@@ -115,14 +115,14 @@ struct WorksTabView: View {
                 Button { Haptics.selection(); withAnimation(.snappy) { day = date } } label: {
                     VStack(spacing: 3) {
                         Text(calendar.isDateInToday(date) ? "сегодня".tr : date.formatted(.dateTime.weekday(.abbreviated)).lowercased())
-                            .font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                            .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                         Text(date.formatted(.dateTime.day())).font(.title3.weight(.bold))
-                        eventIcon(date)
+                        eventIcon(date, on: on)
                             .frame(height: 14)
                     }
                     .foregroundStyle(on ? Theme.onAccent : Theme.ink)
                     .frame(maxWidth: .infinity, minHeight: 74)
-                    .background(on ? Theme.accent : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(on ? Theme.fill : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
                 }
                 .buttonStyle(MaketPressStyle(scale: 0.95))
@@ -132,16 +132,16 @@ struct WorksTabView: View {
     }
 
     /// Значок дня: приёмка, срок замечания, событие графика, задача со сроком.
-    @ViewBuilder private func eventIcon(_ date: Date) -> some View {
+    @ViewBuilder private func eventIcon(_ date: Date, on: Bool) -> some View {
         let calendar = Calendar.current
         if book.acts.contains(where: { calendar.isDate($0.date, inSameDayAs: date) }) {
-            Image(systemName: "checkmark.shield").font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
+            Image(systemName: "checkmark.shield").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : Theme.accent)
         } else if book.remarks.contains(where: { !$0.isClosed && $0.due.map { calendar.isDate($0, inSameDayAs: date) } == true }) {
-            Image(systemName: "exclamationmark.circle").font(.caption2.weight(.bold)).foregroundStyle(Theme.danger)
+            Image(systemName: "exclamationmark.circle").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : Theme.danger)
         } else if book.schedule.contains(where: { $0.kind == .event && calendar.isDate($0.start, inSameDayAs: date) }) {
-            Image(systemName: "shippingbox").font(.caption2.weight(.bold)).foregroundStyle(Theme.warning)
+            Image(systemName: "shippingbox").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : Theme.warning)
         } else if store.projectTasks.contains(where: { $0.status != .done && $0.dueDate.map { calendar.isDate($0, inSameDayAs: date) } == true }) {
-            Image(systemName: "checklist").font(.caption2.weight(.bold)).foregroundStyle(Theme.warning)
+            Image(systemName: "checklist").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : Theme.warning)
         } else {
             Color.clear
         }
@@ -161,7 +161,7 @@ struct WorksTabView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 HStack(spacing: 6) {
-                    Circle().fill(works.isEmpty ? Theme.faint : Theme.accent).frame(width: 10, height: 10)
+                    Circle().fill(works.isEmpty ? Theme.faint : Theme.fill).frame(width: 10, height: 10)
                     Text(works.isEmpty ? "На объекте никого по графику" : "Сейчас на объекте")
                         .font(.subheadline.weight(.bold)).foregroundStyle(works.isEmpty ? Theme.muted : Theme.accent)
                 }
@@ -173,8 +173,8 @@ struct WorksTabView: View {
             }
             if let member {
                 HStack(spacing: 12) {
-                    Text(String(member.name.prefix(2)).uppercased()).font(.headline.weight(.bold)).foregroundStyle(Color.white)
-                        .frame(width: 56, height: 56).background(Theme.sky, in: Circle())
+                    Text(String(member.name.prefix(2)).uppercased()).font(.headline.weight(.bold)).foregroundStyle(Theme.onTag)
+                        .frame(width: 56, height: 56).background(Theme.tag, in: MaketPlate())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(member.name + " · " + (ContactRole(rawValue: member.role)?.title.tr.lowercased() ?? member.role))
                             .font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
@@ -207,7 +207,7 @@ struct WorksTabView: View {
                     if dayPhotos.count > 3 {
                         VStack(spacing: 0) {
                             Text(verbatim: "+\(dayPhotos.count - 3)").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                            Text("фото дня").font(.caption).foregroundStyle(Theme.muted)
+                            Text("фото дня").font(.footnote).foregroundStyle(Theme.muted)
                         }
                         .frame(maxWidth: .infinity, minHeight: 84)
                         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -285,7 +285,7 @@ struct WorksTabView: View {
                     ForEach(Array(items.prefix(8).enumerated()), id: \.element.id) { index, item in
                         HStack(spacing: 12) {
                             Image(systemName: item.symbol).font(.headline).foregroundStyle(item.tint)
-                                .frame(width: 50, height: 50).background(item.tint.opacity(0.14), in: Circle())
+                                .frame(width: 50, height: 50).background(item.tint.opacity(0.14), in: MaketPlate())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                                 Text(item.subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
@@ -418,7 +418,7 @@ struct WorkScheduleMaketView: View {
                     HStack(spacing: 6) {
                         Button { shareICS(items) } label: {
                             Label("В календарь", systemImage: "calendar.badge.plus").font(.headline).foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: Capsule())
+                                .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: MaketPlate())
                         }
                         Button { ContactActions.share([shareText(items)]) } label: {
                             Label("Поделиться", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(Theme.ink)
@@ -426,7 +426,7 @@ struct WorkScheduleMaketView: View {
                         }
                     }
                     .padding(6)
-                    .glassPanel(in: Capsule(), chip: true)
+                    .glassPanel(in: MaketPlate(), chip: true)
                     .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
                     Spacer(minLength: 8)
                     NikaOrbButton()
@@ -474,7 +474,7 @@ struct WorkScheduleMaketView: View {
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
     }
 
@@ -489,9 +489,9 @@ struct WorkScheduleMaketView: View {
 
     private var legend: some View {
         HStack(spacing: 16) {
-            legendItem(Capsule().fill(Theme.accent.opacity(0.45)).frame(width: 30, height: 12), "готово")
-            legendItem(Capsule().fill(Theme.progressFill).frame(width: 30, height: 12), "в работе")
-            legendItem(Capsule().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3])).frame(width: 30, height: 12), "ждёт")
+            legendItem(MaketPlate().fill(Theme.success).frame(width: 30, height: 12), "готово")
+            legendItem(MaketPlate().fill(Theme.progressFill).frame(width: 30, height: 12), "в работе")
+            legendItem(MaketPlate().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3])).frame(width: 30, height: 12), "ждёт")
             legendItem(Rectangle().fill(Theme.ink).frame(width: 11, height: 11).rotationEffect(.degrees(45)), "событие")
         }
         .font(.subheadline).foregroundStyle(Theme.muted)
@@ -585,7 +585,7 @@ struct WorkGantt: View {
                     let date = calendar.date(byAdding: .day, value: week * 7, to: start) ?? start
                     Rectangle().fill(Theme.hairline).frame(width: 1, height: CGFloat(items.count) * rowHeight + 24)
                         .offset(x: x(date), y: 0)
-                    Text(date.formatted(.dateTime.day().month(.abbreviated))).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text(date.formatted(.dateTime.day().month(.abbreviated))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                         .fixedSize()
                         .offset(x: x(date) + 3, y: 0)
                 }
@@ -594,7 +594,7 @@ struct WorkGantt: View {
                     Button { open(item) } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                            Text(rowCaption(item)).font(.caption).foregroundStyle(item.status == .inProgress ? Theme.warning : Theme.muted).lineLimit(1)
+                            Text(rowCaption(item)).font(.footnote).foregroundStyle(item.status == .inProgress ? Theme.warning : Theme.muted).lineLimit(1)
                         }
                         .frame(width: labelWidth - 6, height: rowHeight, alignment: .leading)
                         .contentShape(Rectangle())
@@ -626,20 +626,20 @@ struct WorkGantt: View {
 
     @ViewBuilder private func bar(_ item: WorkItem, width: CGFloat) -> some View {
         if item.kind == .event {
-            Rectangle().fill(item.status == .done ? Theme.accent : Theme.progressFill).frame(width: 16, height: 16)
+            Rectangle().fill(item.status == .done ? Theme.success : Theme.progressFill).frame(width: 16, height: 16)
                 .rotationEffect(.degrees(45))
         } else {
             switch item.status {
             case .done:
-                Capsule().fill(Theme.accent.opacity(0.45)).frame(width: width, height: 18)
+                MaketPlate().fill(Theme.success).frame(width: width, height: 18)
             case .inProgress:
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.progressFill.opacity(0.25))
-                    Capsule().fill(Theme.progressFill).frame(width: max(18, width * CGFloat(item.progress)))
+                    MaketPlate().fill(Theme.progressFill.opacity(0.25))
+                    MaketPlate().fill(Theme.progressFill).frame(width: max(18, width * CGFloat(item.progress)))
                 }
                 .frame(width: width, height: 18)
             case .waiting:
-                Capsule().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])).frame(width: width, height: 18)
+                MaketPlate().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])).frame(width: width, height: 18)
             }
         }
     }
@@ -676,7 +676,7 @@ struct WorkItemEditor: View {
                     .pickerStyle(.segmented)
                     if item.status == .inProgress {
                         Slider(value: $item.progress, in: 0...1, step: 0.05) { Text("Готово") }
-                            .tint(Theme.accent)
+                            .tint(Theme.fill)
                         Text(verbatim: "\(Int((item.progress * 100).rounded())) %").foregroundStyle(Theme.muted)
                     }
                     TextField("Пометка, например: ждёт фото", text: $item.note)
@@ -691,6 +691,7 @@ struct WorkItemEditor: View {
                     }
                 }
             }
+            .maketForm()
             .navigationTitle(Text(isNew ? "Новая работа" : "Работа"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

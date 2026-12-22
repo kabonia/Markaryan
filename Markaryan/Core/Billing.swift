@@ -441,17 +441,17 @@ struct BillingView: View {
 
     private var balance: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("БАЛАНС").font(.caption.weight(.heavy)).tracking(1.6).foregroundStyle(.white.opacity(0.78))
+            Text("Баланс").font(.footnote.weight(.heavy)).foregroundStyle(.white.opacity(0.78))
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 // Сервер ещё не ответил — «—», а не «0»: ноль на балансе пугает, а он просто не загружен.
-                Text(billing.me.map { "\($0.credits)" } ?? "—").font(.system(size: 46, weight: .heavy)).tracking(-1.2).foregroundStyle(.white).monospacedDigit()
+                Text(billing.me.map { "\($0.credits)" } ?? "—").maketFont(46, .heavy, relativeTo: .largeTitle).tracking(-1.2).foregroundStyle(.white).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.5)
                     .contentTransition(.numericText(value: Double(billing.me?.credits ?? 0)))
                     .animation(.snappy, value: billing.me?.credits)
                 Text(CreditsText.word(billing.me?.credits ?? 0)).font(.headline).foregroundStyle(.white.opacity(0.85))
             }
             Text("1 кредит ≈ \(billing.money(1, exact: true)) · на балансе \(billing.money(billing.me?.credits ?? 0))")
-                .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+                .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
             if let plan = billing.me?.plan {
                 HStack(spacing: 6) {
                     Image(systemName: "crown.fill").font(.caption.weight(.bold))
@@ -459,10 +459,10 @@ struct BillingView: View {
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(.white.opacity(0.18), in: Capsule())
+                .background(.white.opacity(0.18), in: MaketPlate())
                 .padding(.top, 2)
             } else {
-                Text("Без подписки · \(billing.me?.helperFreePerDay ?? 20) вопросов помощнику в день бесплатно").font(.caption).foregroundStyle(.white.opacity(0.8))
+                Text("Без подписки · \(billing.me?.helperFreePerDay ?? 20) вопросов помощнику в день бесплатно").font(.footnote).foregroundStyle(.white.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -479,15 +479,14 @@ struct BillingView: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
         }
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
-        .shadow(color: Theme.accent.opacity(0.28), radius: 22, y: 14)
+        .shadow(color: Theme.cardShadow, radius: 22, y: 14)
     }
 
     /// Что даёт оплата: три главные платные функции объёмными плитками — с ценой одной задачи под названием.
     private var perksStrip: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 4) {
-                Text("За что платят кредитами").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
-                    .textCase(.uppercase)
+                Text("За что платят кредитами").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 MaketInfoButton("Что такое кредиты",
                                 text: "Кредиты — внутренняя валюта приложения. Ими платят только за работу ИИ: визуализации, сметы по документам, макет дома по фото. Калькуляторы, скан комнаты, планы и сметы по ценам города — бесплатно. Если ИИ не справился, кредиты возвращаются сами.")
             }
@@ -502,7 +501,7 @@ struct BillingView: View {
     private func perk(_ icon: String, _ palette: IconPalette, _ title: String, kind: String) -> some View {
         VStack(spacing: 6) {
             GradientIconTile(icon, palette: palette, size: 46)
-            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
             HubPriceCaption(kind: kind)
         }
@@ -516,7 +515,7 @@ struct BillingView: View {
         VStack(alignment: .leading, spacing: 12) {
             // Правило App Store 3.1.1/3.1.3(b): внутри приложения не указываем, где и как оплатить мимо App Store —
             // только номер аккаунта (кредиты, купленные в других местах, появляются здесь сами).
-            Text("ВАШ АККАУНТ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+            Text("Ваш аккаунт").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             Text("Номер аккаунта — для обращений в поддержку. Баланс и подписка обновляются здесь автоматически.")
                 .font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -533,11 +532,11 @@ struct BillingView: View {
                     Toggle(isOn: Binding(get: { pay.on }, set: { on in if !on { Task { await billing.setAutopay(false) } } })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Автопродление подписки").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(pay.title ?? "Сохранённый способ оплаты").font(.caption).foregroundStyle(Theme.muted)
+                            Text(pay.title ?? "Сохранённый способ оплаты").font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
                 } else {
-                    Text("Автопродление подписки выключено.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Автопродление подписки выключено.").font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -580,7 +579,7 @@ struct BillingView: View {
     private var storeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 4) {
-                Text("ПОДПИСКИ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+                Text("Подписки и кредиты").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 MaketInfoButton("Подписка, кредиты или пакет",
                                 text: "Подписка — каждый месяц на баланс приходят кредиты, отменить можно в настройках Apple ID. Кредиты — разовая покупка на любые платные функции. Пакет — готовые задачи одной функции (например, визуализации): тратится раньше кредитов.")
             }
@@ -596,7 +595,7 @@ struct BillingView: View {
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Text("Проверьте подключение к интернету и попробуйте ещё раз.")
-                            .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         retryButton
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -632,16 +631,16 @@ struct BillingView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Text("Подписка продлевается автоматически, пока её не отменят в настройках Apple ID не позднее чем за 24 часа до конца периода.")
-                .font(.caption2).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             if let note = trialNote {
-                Text(note).font(.caption2).foregroundStyle(Theme.muted)
+                Text(note).font(.footnote).foregroundStyle(Theme.muted)
             }
             // На узком экране (iPhone SE, крупный шрифт) ссылки встают столбиком, а не обрезаются.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) { legalLinks }
                 VStack(alignment: .leading, spacing: 8) { legalLinks }
             }
-            .font(.caption2.weight(.semibold))
+            .font(.footnote.weight(.semibold))
         }
         .padding(18).panelCard(Theme.Radius.card)
     }
@@ -664,12 +663,12 @@ struct BillingView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ProductBadge(item: item)
                     Text(product.displayName).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                    Text(item?.includesShown ?? product.description).font(.caption).foregroundStyle(Theme.muted).lineLimit(3)
+                    Text(item?.includesShown ?? product.description).font(.footnote).foregroundStyle(Theme.muted).lineLimit(3)
                         .multilineTextAlignment(.leading)
-                    Text(purposeLine(product, item: item)).font(.caption.weight(.medium)).foregroundStyle(Theme.inkSecondary)
+                    Text(purposeLine(product, item: item)).font(.footnote.weight(.medium)).foregroundStyle(Theme.inkSecondary)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     if let trial = trialLine(product) {
-                        Text(trial).font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                        Text(trial).font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                     }
                 }
                 Spacer(minLength: 6)
@@ -677,7 +676,7 @@ struct BillingView: View {
                     ZStack {
                         Circle().strokeBorder(Theme.ink.opacity(0.16), lineWidth: 2).opacity(selected ? 0 : 1)
                         Circle().fill(Theme.accentGradient)
-                            .overlay(Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(.white))
+                            .overlay(Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.onAccent))
                             .scaleEffect(selected ? 1 : 0.3).opacity(selected ? 1 : 0)
                     }
                     .frame(width: 24, height: 24)
@@ -753,7 +752,7 @@ struct BillingView: View {
     @ViewBuilder private var packsCard: some View {
         if let packs = billing.me?.packs, !packs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("ВАШИ ПАКЕТЫ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+                Text("Ваши пакеты").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 ForEach(BillingView.functions.filter { (packs[BillingView.packKey($0.key)] ?? 0) > 0 && $0.title != "План квартиры по картинке" }, id: \.title) { item in
                     HStack(spacing: 10) {
                         GradientIconTile(item.icon, palette: .orange, size: 30)
@@ -762,7 +761,7 @@ struct BillingView: View {
                         PackTag(count: packs[BillingView.packKey(item.key)] ?? 0)
                     }
                 }
-                Text("Пока в пакете есть единицы, функции не тратят кредиты. Если ИИ не справился — единица возвращается.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Пока в пакете есть единицы, функции не тратят кредиты. Если ИИ не справился — единица возвращается.").font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(18).panelCard(20)
         }
@@ -770,14 +769,14 @@ struct BillingView: View {
 
     private var pricesCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("СКОЛЬКО СТОИТ").font(.caption.weight(.semibold)).tracking(1.6).foregroundStyle(Theme.muted)
+            Text("Сколько стоит").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             ForEach(BillingView.functions, id: \.title) { item in
                 if let credits = billing.credits(for: item.key) {
                     HStack(spacing: 12) {
                         GradientIconTile(item.icon, palette: IconPalette.cycle(BillingView.functions.firstIndex { $0.title == item.title } ?? 0), size: 34)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text((item.key == "smeta" && billing.smetaByContent ? "по числу позиций, цена — до запуска" : item.note).tr).font(.caption2).foregroundStyle(Theme.muted)
+                            Text((item.key == "smeta" && billing.smetaByContent ? "по числу позиций, цена — до запуска" : item.note).tr).font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 6)
                         CreditTag(credits: credits)
@@ -787,11 +786,11 @@ struct BillingView: View {
             }
             if billing.sizeBased {
                 Label("Цена — по размеру задачи: модель, разрешение кадра (4K у панорамы 360° дороже), число фото и позиций. Итог считается по факту с одной и той же наценкой — вышло дешевле, разница вернётся сама.", systemImage: "scalemass.fill")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Label("Бесплатно: калькуляторы, AR‑рулетка, скан комнаты, расчёт материалов, сметы по ценам города, проекты", systemImage: "gift.fill")
-                .font(.caption).foregroundStyle(Theme.success)
-            Text("Если ИИ не справился — кредиты возвращаются сами. Купленный пакет тратится раньше кредитов.").font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.success)
+            Text("Если ИИ не справился — кредиты возвращаются сами. Купленный пакет тратится раньше кредитов.").font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(18).panelCard(20)
     }
@@ -895,21 +894,15 @@ enum CreditsText {
     }
 }
 
-/// Значок цены: золотая монета, число кредитов и сумма в деньгах.
+/// Цена словами: жёлтая метка «4 кредита» и сумма в деньгах рядом.
 struct CreditTag: View {
     @ObservedObject private var billing = BillingCenter.shared
     let credits: Int
     var showMoney = true
     var body: some View {
-        HStack(spacing: 6) {
-            HStack(spacing: 4) {
-                CreditCoin(size: 15, shine: false)
-                Text("\(credits)").font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
-            }
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Theme.goldTint, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.goldHairline, lineWidth: 0.8))
-            if showMoney { Text(billing.money(credits)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted) }
+        HStack(spacing: 7) {
+            MaketPriceTag(credits: credits)
+            if showMoney { Text(billing.money(credits)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CreditsText.count(credits) + ", " + billing.money(credits))
@@ -921,12 +914,12 @@ struct PackTag: View {
     let count: Int
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "shippingbox.fill").font(.caption)
+            Image(systemName: "shippingbox.fill").font(.footnote)
             Text("× \(count)").font(.subheadline.weight(.bold)).monospacedDigit()
         }
-        .foregroundStyle(Theme.orange)
+        .foregroundStyle(Theme.accentDeep)
         .padding(.horizontal, 9).padding(.vertical, 4)
-        .background(Theme.accentTint, in: Capsule())
+        .background(Theme.accentTint, in: MaketPlate())
         .accessibilityLabel("В пакете осталось \(count)")
     }
 }
@@ -937,17 +930,17 @@ struct ProductBadge: View {
     var body: some View {
         if let item {
             if item.grants != nil {
-                Label("ПАКЕТ · не сгорает", systemImage: "shippingbox.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.orange)
+                Label("ПАКЕТ · не сгорает", systemImage: "shippingbox.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.orange)
             } else if item.plan != nil {
-                Label(String(format: "ПОДПИСКА · %@ в месяц".tr, CreditsText.count(item.credits)), systemImage: "crown.fill").font(.caption2.weight(.bold)).foregroundStyle(Theme.gold)
+                Label(String(format: "ПОДПИСКА · %@ в месяц".tr, CreditsText.count(item.credits)), systemImage: "crown.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.gold)
             } else {
-                HStack(spacing: 4) { CreditCoin(size: 12, shine: false); Text(CreditsText.count(item.credits).uppercased()).font(.caption2.weight(.bold)).foregroundStyle(Theme.gold) }
+                HStack(spacing: 4) { CreditCoin(size: 12, shine: false); Text(CreditsText.count(item.credits)).font(.footnote.weight(.bold)).foregroundStyle(Theme.gold) }
             }
         }
     }
 }
 
-/// Под платной кнопкой: «Стоит ◎ 4 ≈ 48 ₽» (или «из пакета»); при выключенной оплате ничего не показывает.
+/// Под платной кнопкой: «Стоит [4 кредита] ≈ 48 ₽» (или «из пакета»); при выключенной оплате ничего не показывает.
 struct PaidNote: View {
     @ObservedObject private var billing = BillingCenter.shared
     let kind: String
@@ -955,10 +948,10 @@ struct PaidNote: View {
     var items = BillingCenter.priceItemsLimit
     var body: some View {
         if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
-            HStack(spacing: 6) { Text("Из пакета").font(.caption).foregroundStyle(Theme.muted); PackTag(count: packs) }
+            HStack(spacing: 7) { Text("Из пакета").font(.subheadline).foregroundStyle(Theme.muted); PackTag(count: packs) }
         } else if let credits = kind == "priceEstimate25" ? billing.priceEstimateCredits(items: items) : billing.credits(for: kind) {
             HStack(spacing: 6) {
-                Text(billing.isEstimate(kind) ? (kind == "priceEstimate25" ? "До" : kind == "smeta" && billing.smetaByContent ? "От" : "Около") : "Стоит").font(.caption).foregroundStyle(Theme.muted)
+                Text(billing.isEstimate(kind) ? (kind == "priceEstimate25" ? "До" : kind == "smeta" && billing.smetaByContent ? "От" : "Около") : "Стоит").font(.subheadline).foregroundStyle(Theme.muted)
                 CreditTag(credits: credits)
             }
         }

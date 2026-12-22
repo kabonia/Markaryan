@@ -29,7 +29,7 @@ struct SupportView: View {
                 Button { compose(topic: presetTopic ?? "broken", feature: presetFeature) } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "headphones").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                            .frame(width: 44, height: 44).background(Theme.panelRaised, in: Circle())
+                            .frame(width: 44, height: 44).background(Theme.panelRaised, in: MaketPlate())
                             .symbolEffect(.bounce, value: support.unread)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Написать оператору").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
@@ -39,7 +39,7 @@ struct SupportView: View {
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
                     .padding(14)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -56,7 +56,7 @@ struct SupportView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
                 }
 
@@ -76,7 +76,7 @@ struct SupportView: View {
                     }
                 }
                 .padding(.vertical, 4)
-                .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
             }
             .padding(16)
@@ -123,7 +123,7 @@ struct SupportView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Спросить Нику").font(.body.weight(.bold)).foregroundStyle(Theme.ink)
                     HStack(spacing: 5) {
-                        LiveDot(color: Theme.accent, size: 7)
+                        LiveDot()
                         Text("ответит сразу").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         Text("· знает ваш объект · бесплатно").font(.footnote).foregroundStyle(Theme.muted)
                             .lineLimit(1).minimumScaleFactor(0.8)
@@ -133,7 +133,7 @@ struct SupportView: View {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(14)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
@@ -159,8 +159,8 @@ struct SupportView: View {
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 12).frame(height: 44)
-            .glassPanel(in: Capsule(), chip: true)
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+            .glassPanel(in: MaketPlate(), chip: true)
+            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
     }
@@ -174,10 +174,10 @@ struct SupportView: View {
                 Text(ticket.messages.last?.text ?? "").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 6)
-            Text(unread ? "новый ответ".tr : ticket.statusTitle.tr).font(.caption.weight(.bold))
+            Text(unread ? "новый ответ".tr : ticket.statusTitle.tr).font(.footnote.weight(.bold))
                 .foregroundStyle(unread ? Theme.onAccent : ticket.statusColor)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(unread ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(ticket.statusColor.opacity(0.12)), in: Capsule())
+                .background(unread ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(ticket.statusColor.opacity(0.12)), in: MaketPlate())
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
         .contentShape(Rectangle())
@@ -308,8 +308,8 @@ struct SupportTicketRow: View {
                     Spacer(minLength: 4)
                     if unread { Circle().fill(Theme.danger).frame(width: 9, height: 9).accessibilityLabel("Новый ответ") }
                 }
-                Text(ticket.messages.last?.text ?? "").font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
-                Text(ticket.statusTitle.tr).font(.caption2.weight(.bold)).foregroundStyle(ticket.statusColor)
+                Text(ticket.messages.last?.text ?? "").font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
+                Text(ticket.statusTitle.tr).font(.footnote.weight(.bold)).foregroundStyle(ticket.statusColor)
             }
         }
         .padding(14).panelCard(Theme.Radius.card)
@@ -470,7 +470,7 @@ struct SupportTicketView: View {
                                 Text(ticket.topicTitle.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                                 if let f = ticket.feature { Text("· \(f.tr)").font(.footnote).foregroundStyle(Theme.muted) }
                                 Spacer()
-                                Text(ticket.statusTitle.tr).font(.caption.weight(.bold)).foregroundStyle(ticket.statusColor)
+                                Text(ticket.statusTitle.tr).font(.footnote.weight(.bold)).foregroundStyle(ticket.statusColor)
                             }
                             ForEach(ticket.messages) { m in SupportBubble(message: m).id(m.id) }
                             if ticket.messages.last?.isManager == true && !rated {
@@ -478,7 +478,7 @@ struct SupportTicketView: View {
                                     Text("Помогли?").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                                     Spacer()
                                     Button("Нет") { rate(false) }.buttonStyle(.bordered)
-                                    Button("Да") { rate(true) }.buttonStyle(.borderedProminent).tint(Theme.accent)
+                                    Button("Да") { rate(true) }.buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onAccent)
                                 }
                                 .padding(.top, 6)
                             }
@@ -492,11 +492,11 @@ struct SupportTicketView: View {
                 }
                 .onAppear { if let last = ticket?.messages.last { proxy.scrollTo(last.id, anchor: .bottom) } }
             }
-            if let error = support.error { Text(error).font(.caption).foregroundStyle(Theme.danger).padding(.horizontal, 16) }
+            if let error = support.error { Text(error).font(.footnote).foregroundStyle(Theme.danger).padding(.horizontal, 16) }
             HStack(alignment: .bottom, spacing: 10) {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     Image(systemName: photo == nil ? "photo" : "photo.fill").font(.title3).foregroundStyle(Theme.accent)
-                        .frame(width: 40, height: 40).background(Theme.accentTint, in: Circle())
+                        .frame(width: 40, height: 40).background(Theme.accentTint, in: MaketPlate())
                 }
                 .accessibilityLabel("Приложить снимок")
                 TextField("Сообщение менеджеру", text: $text, axis: .vertical).lineLimit(1...5)
@@ -505,7 +505,7 @@ struct SupportTicketView: View {
                 Button { Task { await send() } } label: {
                     if sending { ProgressView().frame(width: 40, height: 40) } else {
                         Image(systemName: "arrow.up").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .frame(width: 40, height: 40).background(Theme.accentGradient, in: Circle())
+                            .frame(width: 40, height: 40).background(Theme.accentGradient, in: MaketPlate())
                     }
                 }
                 .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -563,17 +563,17 @@ struct SupportBubble: View {
         HStack {
             if !message.isManager { Spacer(minLength: 40) }
             VStack(alignment: message.isManager ? .leading : .trailing, spacing: 4) {
-                if message.isManager { Text("Оператор").font(.caption2.weight(.bold)).foregroundStyle(Theme.accent) }
+                if message.isManager { Text("Оператор").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent) }
                 Text(message.text).font(.subheadline).foregroundStyle(message.isManager ? Theme.ink : Theme.onAccent)
                     .fixedSize(horizontal: false, vertical: true)
                 if let credits = message.credits {
-                    Label("+" + CreditsText.count(credits), systemImage: "gift.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                    Label("+" + CreditsText.count(credits), systemImage: "gift.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                 }
                 HStack(spacing: 6) {
                     if message.photo == true { Image(systemName: "photo") }
                     if let date = message.date { Text(date.formatted(date: .abbreviated, time: .shortened)) }
                 }
-                .font(.caption2).foregroundStyle(message.isManager ? Theme.muted : Theme.onAccent.opacity(0.75))
+                .font(.footnote).foregroundStyle(message.isManager ? Theme.muted : Theme.onAccent)
             }
             .padding(12)
             .background(message.isManager ? AnyShapeStyle(Theme.panel) : AnyShapeStyle(Theme.accentGradient), in: RoundedRectangle(cornerRadius: 18, style: .continuous))

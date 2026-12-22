@@ -4,8 +4,8 @@ import UIKit
 
 @MainActor enum HouseDrawings {
     private static let page = CGRect(x: 0, y: 0, width: 842, height: 595)
-    private static let ink = UIColor(red: 0.09, green: 0.14, blue: 0.12, alpha: 1)
-    private static let gold = UIColor(red: 0.58, green: 0.44, blue: 0.16, alpha: 1)
+    private static let ink = Brand.markInk
+    private static let gold = UIColor(red: 0.33, green: 0.35, blue: 0.36, alpha: 1)
     private static let accent = Brand.markGreenText
     /// Пунктов на метр при масштабе 1:N.
     private static func points(per denominator: Double) -> Double { 72 / 0.0254 / denominator }

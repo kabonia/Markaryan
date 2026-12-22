@@ -8,9 +8,9 @@ import SwiftUI
 enum StudioChromeMetrics {
     /// Верхние кнопки и «Отменить / Вернуть».
     static let button: CGFloat = 44
-    /// Ячейка рельса: значок и подпись под ним (ширина — как у `MaketToolLabel`, высота ниже: рельс из семи ячеек
+    /// Ячейка рельса: значок и подпись 13 pt под ним (высота ниже, чем у `MaketToolLabel`: рельс из семи ячеек
     /// помещается на iPhone SE вместе с ползунком высоты камеры).
-    static let railCellWidth: CGFloat = 58
+    static let railCellWidth: CGFloat = 72
     static let railCell: CGFloat = 48
     /// Ширина рельса справа: ячейка и поля по 4 pt.
     static let railWidth: CGFloat = railCellWidth + 8
@@ -34,7 +34,7 @@ enum StudioChromeMetrics {
 
 // MARK: - Рельс справа
 
-/// Вертикальная стеклянная плашка 66 pt с ячейками «значок + подпись». `scrollHeight` — весь рельс не помещается
+/// Вертикальная плашка 80 pt с ячейками «значок + подпись». `scrollHeight` — весь рельс не помещается
 /// над листом: он такой высоты и прокручивается, а не прячется (nil — рельс целиком).
 struct StudioRail<Content: View>: View {
     let scrollHeight: CGFloat?
@@ -55,7 +55,7 @@ struct StudioRail<Content: View>: View {
             }
         }
         .frame(width: StudioChromeMetrics.railWidth)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 
     private var column: some View {
@@ -73,8 +73,8 @@ struct StudioRailIcon: View {
     let tint: Color
     let enabled: Bool
     let busy: Bool
-    /// Подпись 10 pt; с крупным шрифтом системы растёт до 12 pt — ячейка остаётся того же размера.
-    @ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 10
+    /// Подпись 13 pt; с крупным шрифтом системы растёт до 15 — ячейка остаётся того же размера.
+    @ScaledMetric(relativeTo: .footnote) private var captionSize: CGFloat = 13
 
     init(symbol: String, caption: String, tint: Color = Theme.ink, enabled: Bool = true, busy: Bool = false) {
         self.symbol = symbol
@@ -98,7 +98,7 @@ struct StudioRailIcon: View {
             .frame(height: 22)
             .accessibilityHidden(true)
             Text(caption.tr)
-                .font(.system(size: min(captionSize, 12), weight: .semibold))
+                .font(.system(size: min(captionSize, 15), weight: .semibold))
                 .foregroundStyle(enabled ? Theme.inkSecondary : Theme.faint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -159,7 +159,7 @@ struct StudioRailEstimate: View {
     var delta: String? = nil
     let action: () -> Void
     /// Подпись — как у остальных ячеек рельса.
-    @ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 10
+    @ScaledMetric(relativeTo: .footnote) private var captionSize: CGFloat = 13
 
     private var short: String { StudioRailMoney.compact(total) }
 
@@ -168,24 +168,24 @@ struct StudioRailEstimate: View {
             VStack(spacing: 2) {
                 Group {
                     if let delta {
-                        Text(delta).font(.system(size: 11, weight: .heavy)).monospacedDigit()
-                            .foregroundStyle(Color.white)
+                        Text(delta).maketFont(13, .heavy, relativeTo: .footnote).monospacedDigit()
+                            .foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 4).padding(.vertical, 2)
-                            .background(Theme.accentGradient, in: Capsule())
+                            .background(Theme.accentGradient, in: MaketPlate())
                             .transition(.scale.combined(with: .opacity))
                     } else if short.isEmpty {
                         // Та же валюта, что во всех суммах сметы (CalculationEngine.money).
-                        Text(verbatim: CalculationEngine.currencySymbol).font(.system(size: 17, weight: .bold))
+                        Text(verbatim: CalculationEngine.currencySymbol).maketFont(17, .bold)
                             .foregroundStyle(enabled ? Theme.ink : Theme.faint)
                     } else {
-                        Text(short).font(.system(size: 12, weight: .heavy)).monospacedDigit()
+                        Text(short).maketFont(13, .heavy, relativeTo: .footnote).monospacedDigit()
                             .foregroundStyle(enabled ? Theme.accent : Theme.faint)
                     }
                 }
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(height: 22)
                 Text("Смета")
-                    .font(.system(size: min(captionSize, 12), weight: .semibold))
+                    .font(.system(size: min(captionSize, 15), weight: .semibold))
                     .foregroundStyle(enabled ? Theme.inkSecondary : Theme.faint)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
@@ -232,7 +232,7 @@ struct StudioVoiceCapsule: View {
                 if !compact {
                     Text("Скажите, что сделать")
                         .foregroundStyle(Theme.ink)
-                        .font(.system(size: 14.5, weight: .bold))
+                        .maketFont(14.5, .bold, relativeTo: .subheadline)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 }
@@ -240,8 +240,8 @@ struct StudioVoiceCapsule: View {
             .padding(.leading, compact ? 0 : 9)
             .padding(.trailing, compact ? 0 : 16)
             .frame(width: compact ? StudioChromeMetrics.button : nil, height: StudioChromeMetrics.button)
-            .glassSurface(in: Capsule(), interactive: true)
-            .contentShape(Capsule())
+            .glassSurface(in: MaketPlate(), interactive: true)
+            .contentShape(MaketPlate())
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         // Пока капсула на экране, плавающий шар помощника не нужен.
@@ -289,7 +289,7 @@ struct StudioModeSegment: View {
         .frame(height: StudioChromeMetrics.button)
         .frame(maxWidth: .infinity)
         .background {
-            Capsule()
+            MaketPlate()
                 .fill(Theme.panel)
                 .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 3)
         }
@@ -304,7 +304,7 @@ struct StudioModeSegment: View {
             pick(item.id)
         } label: {
             Text(item.title.tr)
-                .font(.system(size: 14, weight: .heavy))
+                .maketFont(14, .heavy, relativeTo: .subheadline)
                 .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -312,8 +312,8 @@ struct StudioModeSegment: View {
                 .frame(height: 36)
                 .background {
                     if on {
-                        Capsule()
-                            .fill(Theme.accent)
+                        MaketPlate()
+                            .fill(Theme.fill)
                             .matchedGeometryEffect(id: "mode", in: namespace)
                     }
                 }
@@ -343,7 +343,7 @@ struct StudioUndoPill: View {
         }
         .padding(.horizontal, 2)
         .frame(height: StudioChromeMetrics.button)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
     }
 
     private func button(_ icon: String, _ label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
@@ -390,19 +390,19 @@ struct StudioTabRow: View {
                     .font(.system(size: 20, weight: .semibold))
                     .frame(height: 24)
                 Text(item.title.tr)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .maketFont(13, .semibold, relativeTo: .footnote)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(on ? Theme.accent : Theme.inkSecondary)
+            .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
             .padding(.horizontal, 2)
             .padding(.top, 6)
             .padding(.bottom, 5)
             // Значки на одной линии: подпись в две строки растёт вниз.
             .frame(maxWidth: .infinity, minHeight: 56, alignment: .top)
             .background {
-                if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accentTint) }
+                if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill) }
             }
             .contentShape(Rectangle())
         }
@@ -612,7 +612,7 @@ struct StudioBottomSheet<Content: View>: View {
 
     /// Касание ручки: свёрнуто → половина → весь экран → половина. VoiceOver: «Развернуть» и отдельно «Свернуть».
     private var grabber: some View {
-        Capsule()
+        MaketPlate()
             .fill(Theme.faint.opacity(0.55))
             .frame(width: 40, height: 5)
             .frame(maxWidth: .infinity)
@@ -680,17 +680,17 @@ struct StudioStatusChip: View {
             } else {
                 Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
             }
-            Text(text.tr).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(text.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(1)
             if let action {
-                Text(verbatim: "·").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
-                Text(action.tr).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent).lineLimit(1)
+                Text(verbatim: "·").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
+                Text(action.tr).maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.accent).lineLimit(1)
             }
         }
         .minimumScaleFactor(0.85)
         .padding(.horizontal, 12)
         .frame(height: 32)
-        .glassSurface(in: Capsule())
-        .contentShape(Capsule())
+        .glassSurface(in: MaketPlate())
+        .contentShape(MaketPlate())
     }
 }
 
@@ -703,22 +703,22 @@ struct StudioUndoToast: View {
     var body: some View {
         HStack(spacing: 4) {
             Button(action: hide) {
-                Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(text).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                     .lineLimit(2)
                     .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 9)
             }
             .buttonStyle(.plain)
             Button { Haptics.tap(); undo() } label: {
-                Text("Отменить").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
+                Text("Отменить").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.accent)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 36)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.94))
             .tapArea(4)
             .padding(.trailing, 4)
         }
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
         .padding(.horizontal, 24)
         .transition(.move(edge: .top).combined(with: .opacity))
     }

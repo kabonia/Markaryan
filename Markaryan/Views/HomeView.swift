@@ -243,7 +243,7 @@ struct HomeView: View {
                 }
                 .foregroundStyle(Theme.muted)
                 .padding(.horizontal, 14).frame(height: 44)
-                .glassSurface(in: Capsule(), interactive: true)
+                .glassSurface(in: MaketPlate(), interactive: true)
             }
             .buttonStyle(PremiumPressStyle())
             .accessibilityLabel("Поиск по приложению")
@@ -347,7 +347,7 @@ struct HomeView: View {
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "cube.fill").font(.headline).foregroundStyle(Theme.ink)
-                        .frame(width: 46, height: 46).background(.white, in: Circle())
+                        .frame(width: 46, height: 46).background(.white, in: MaketPlate())
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
                 }
                 .padding(16)
@@ -515,23 +515,23 @@ struct HomeView: View {
             // Один список вместо сетки высоких карточек: объёмный значок, название, одна строка пользы.
             VStack(spacing: 0) {
                 NavigationLink { PhotoScanHubView() } label: {
-                    HomeToolRow(icon: "rotate.3d", title: "Скан предметов и участка", text: "3D‑копия предмета, кучи или двора: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "НОВОЕ", palette: .blue)
+                    HomeToolRow(icon: "rotate.3d", title: "Скан предметов и участка", text: "3D‑копия предмета, кучи или двора: замеры пальцем, объём кучи и стоимость вывоза, показ в комнате через камеру.", accent: Theme.sky, badge: "Новое", palette: .blue)
                 }
                 Button { store.showAR = true } label: {
                     HomeToolRow(icon: "viewfinder", title: "AR‑рулетка", text: "Длины, площадь и периметр камерой телефона — без рулетки.", accent: Theme.success, palette: .teal)
                 }
                 NavigationLink { AcceptanceView() } label: {
-                    HomeToolRow(icon: "checkmark.seal.fill", title: "Приёмка ремонта", text: "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.", accent: Theme.orange, badge: "НОВОЕ", palette: .green)
+                    HomeToolRow(icon: "checkmark.seal.fill", title: "Приёмка ремонта", text: "iPhone Pro проверяет ровность стен и пола по нормам, ИИ находит дефекты — готовый акт.", accent: Theme.orange, badge: "Новое", palette: .green)
                 }
                 NavigationLink { QuoteCheckView() } label: {
-                    HomeToolRow(icon: "checkmark.shield.fill", title: "Проверка сметы", text: "Фото сметы подрядчика → где завышено, переплата и что забыли.", accent: Theme.sky, badge: "НОВОЕ", palette: .violet)
+                    HomeToolRow(icon: "checkmark.shield.fill", title: "Проверка сметы", text: "Фото сметы подрядчика → где завышено, переплата и что забыли.", accent: Theme.sky, badge: "Новое", palette: .violet)
                 }
                 NavigationLink { ReceiptScanView() } label: {
-                    HomeToolRow(icon: "receipt.fill", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "НОВОЕ", palette: .orange)
+                    HomeToolRow(icon: "receipt.fill", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "Новое", palette: .orange)
                 }
                 // Кино‑рендер отдельной строкой: в карусели его не находили. Открывает витрину — пример видео, кадры, шаги и цена.
                 Button { watch = ShowcaseStart(item: "walk") } label: {
-                    HomeToolRow(icon: "film.stack", title: "Видеоролик прогулки", text: "Видео‑рендер вашего ремонта, как в кино: пример ролика и кадров, как снять своё и сколько стоит.", accent: Theme.assistant, badge: "НОВОЕ", palette: .violet)
+                    HomeToolRow(icon: "film.stack", title: "Видеоролик прогулки", text: "Видео‑рендер вашего ремонта, как в кино: пример ролика и кадров, как снять своё и сколько стоит.", accent: Theme.assistant, badge: "Новое", palette: .violet)
                 }
                 NavigationLink { IdeasGalleryView() } label: {
                     HomeToolRow(icon: "photo.on.rectangle.angled", title: "Галерея идей", text: "Фотореалистичные кадры и стили — «Сделать так у себя» по фото комнаты.", accent: Theme.assistant, palette: .pink, last: true)
@@ -641,11 +641,11 @@ private struct PinesBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "gift.fill").font(.caption.weight(.bold))
-            Text("Бесплатно").font(.caption.weight(.bold))
+            Text("Бесплатно").font(.footnote.weight(.bold))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .glassSurface(in: Capsule(), tone: .photo)
+        .glassSurface(in: MaketPlate(), tone: .photo)
     }
 }
 
@@ -663,7 +663,7 @@ struct PinesEstimateSheet: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Смета под ключ").captionStyle()
                         Text(CalculationEngine.money(shown ? (facts.estimateTotal ?? 0) : 0))
-                            .font(.system(size: 38, weight: .heavy)).monospacedDigit().tracking(-1)
+                            .maketFont(38, .heavy, relativeTo: .largeTitle).monospacedDigit().tracking(-1)
                             .foregroundStyle(Theme.ink)
                             .contentTransition(.numericText(value: shown ? (facts.estimateTotal ?? 0) : 0))
                     }
@@ -707,8 +707,8 @@ struct PinesEstimateSheet: View {
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.panelRaised)
-                    Capsule().fill(palette.gradient).frame(width: geo.size.width * (shown ? share : 0))
+                    MaketPlate().fill(Theme.panelRaised)
+                    MaketPlate().fill(palette.gradient).frame(width: geo.size.width * (shown ? share : 0))
                         .animation(.spring(response: 0.7, dampingFraction: 0.85).delay(0.08 * Double(index)), value: shown)
                 }
             }
@@ -734,7 +734,7 @@ struct HomeSectionHeader: View {
     let title: String
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(eyebrow.tr.uppercased()).font(.caption.weight(.heavy)).tracking(1).foregroundStyle(Theme.accent)
+            Text(eyebrow.tr).font(.footnote.weight(.heavy)).foregroundStyle(Theme.accent)
             Text(title.tr).sectionTitleStyle()
         }
         .accessibilityElement(children: .combine)
@@ -758,9 +758,7 @@ struct HomeToolRow: View {
                 GradientIconTile(icon, palette: palette, size: 44)
                     .tileFeatured(badge != nil)
             } else {
-                Image(systemName: icon).font(.body.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                    .frame(width: 44, height: 44)
-                    .background(accent.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                GradientIconTile(icon, size: 48)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -815,7 +813,7 @@ struct HomeHeroCard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .padding(.top, 18).padding(.trailing, -18)
             VStack(alignment: .leading, spacing: 10) {
-                Text(greeting.uppercased()).font(.caption.weight(.bold)).tracking(1.8).foregroundStyle(Theme.goldLight)
+                Text(greeting).font(.footnote.weight(.bold)).foregroundStyle(Theme.goldLight)
                 Text("Ремонт и стройка,\nкоторые видно заранее").font(.system(.title, design: .default, weight: .bold)).tracking(-0.4).foregroundStyle(.white)
                 Text("Сфотографируйте комнату — ИИ покажет её в новом стиле.")
                     .font(.subheadline).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
@@ -825,16 +823,16 @@ struct HomeHeroCard: View {
                     Image(systemName: "arrow.right").font(.caption.weight(.bold))
                 }
                 .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 11)
-                .background(Theme.orange, in: Capsule())
+                .background(Theme.fill, in: MaketPlate())
                 .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 .padding(.top, 4)
             }
             .padding(22)
         }
         .frame(maxWidth: .infinity, minHeight: 330, alignment: .bottomLeading)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
-        .shadow(color: Theme.orange.opacity(0.25), radius: 24, y: 12)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
+        .shadow(color: Theme.cardShadow, radius: 24, y: 12)
         .onAppear { withAnimation(.easeInOut(duration: 3).repeatForever(autoreverses: true)) { glow = true } }
     }
 }
@@ -856,13 +854,13 @@ struct HomeToolCard: View {
                     .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(accent.opacity(0.18), lineWidth: 0.6))
                 Spacer(minLength: 0)
                 if let badge {
-                    Text(badge).font(.system(size: 9, weight: .heavy)).tracking(0.8).padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Theme.goldTint, in: Capsule()).foregroundStyle(Theme.gold)
-                        .overlay(Capsule().strokeBorder(Theme.gold.opacity(0.25), lineWidth: 0.5))
+                    Text(badge).maketFont(13, .heavy, relativeTo: .footnote).padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Theme.goldTint, in: MaketPlate()).foregroundStyle(Theme.gold)
+                        .overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 0.5))
                 }
             }
             Text(title.tr).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
-            Text(text.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(4).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+            Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(4).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .padding(15)
@@ -878,10 +876,10 @@ struct HomeWideToolCard: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                .frame(width: 48, height: 48).background(Theme.orange, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .frame(width: 48, height: 48).background(Theme.fill, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                Text(text.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -896,9 +894,9 @@ struct HomeCalculatorChip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: kind.icon).font(.body.weight(.semibold)).foregroundStyle(Theme.orange)
-                .frame(width: 36, height: 36).background(Theme.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .frame(width: 36, height: 36).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             Text(kind.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
-            Text(kind.summary.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+            Text(kind.summary.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .padding(12)
@@ -922,11 +920,11 @@ struct PriceAlertBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "arrow.triangle.2.circlepath.circle.fill").font(.title3).foregroundStyle(Theme.orange)
-            VStack(alignment: .leading, spacing: 5) { Text("Цены обновились").font(.headline); Text(text.tr).font(.caption).foregroundStyle(Theme.muted) }
+            VStack(alignment: .leading, spacing: 5) { Text("Цены обновились").font(.headline); Text(text.tr).font(.footnote).foregroundStyle(Theme.muted) }
             Spacer()
             Button(action: onClose) { Image(systemName: "xmark").foregroundStyle(Theme.muted).padding(4).tapArea(10) }.accessibilityLabel("Скрыть")
         }
-        .padding(16).background(Theme.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(16).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
@@ -941,7 +939,7 @@ struct HomeProjectCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("ТЕКУЩИЙ ОБЪЕКТ").font(.caption2.weight(.bold)).tracking(1.25).foregroundStyle(.white.opacity(0.62))
+                Text("Текущий объект").font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.62))
                 Spacer()
                 Text("\(Int(progress * 100))%").font(.headline.bold()).monospacedDigit().foregroundStyle(.white)
             }
@@ -949,13 +947,13 @@ struct HomeProjectCard: View {
             ProgressView(value: progress).tint(Theme.mint)
             HStack(spacing: 7) {
                 Circle().fill(Theme.mint).frame(width: 7, height: 7)
-                Text(next.map { "Этап: \(stage) · далее: \($0)" } ?? "Все этапы закрыты").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.88)).lineLimit(1)
+                Text(next.map { "Этап: \(stage) · далее: \($0)" } ?? "Все этапы закрыты").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.88)).lineLimit(1)
             }
             if planned > 0 {
                 HStack {
-                    Text("Бюджет \(CalculationEngine.money(planned))").font(.caption).foregroundStyle(.white.opacity(0.75))
+                    Text("Бюджет \(CalculationEngine.money(planned))").font(.footnote).foregroundStyle(.white.opacity(0.75))
                     Spacer()
-                    Text("потрачено \(CalculationEngine.money(actual))").font(.caption.weight(actual > planned ? .bold : .regular))
+                    Text("потрачено \(CalculationEngine.money(actual))").font(.footnote.weight(actual > planned ? .bold : .regular))
                         .foregroundStyle(actual > planned ? Color(red: 1, green: 0.78, blue: 0.78) : .white.opacity(0.75))
                 }
             }
@@ -964,7 +962,7 @@ struct HomeProjectCard: View {
         .padding(20)
         .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 1))
-        .shadow(color: Theme.accent.opacity(0.28), radius: 20, y: 12)
+        .shadow(color: Theme.cardShadow, radius: 20, y: 12)
     }
 }
 
@@ -980,7 +978,7 @@ struct HomeActionCard: View {
                 .frame(width: 40, height: 40).background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Spacer(minLength: 4)
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-            Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
         .padding(16)
@@ -995,7 +993,7 @@ struct HomeMetric: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(value).font(.title2.bold()).monospacedDigit().foregroundStyle(Theme.ink)
-            Text(caption.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            Text(caption.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -1124,7 +1122,7 @@ private struct PassportAddressSection: View {
             Image(systemName: "mappin.circle.fill").foregroundStyle(Theme.accent)
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.title).font(.subheadline).foregroundStyle(Theme.ink)
-                if !result.subtitle.isEmpty { Text(result.subtitle).font(.caption).foregroundStyle(Theme.muted) }
+                if !result.subtitle.isEmpty { Text(result.subtitle).font(.footnote).foregroundStyle(Theme.muted) }
             }
         }
     }
@@ -1251,7 +1249,7 @@ struct ChecklistView: View {
     }
     var body: some View {
         List {
-            Section { VStack(alignment: .leading, spacing: 8) { Text("\(done) из \(allIDs.count) пунктов").font(.title3.bold()); ProgressView(value: Double(done), total: Double(max(1, allIDs.count))).tint(Theme.orange) }.padding(.vertical, 4) }
+            Section { VStack(alignment: .leading, spacing: 8) { Text("\(done) из \(allIDs.count) пунктов").font(.title3.bold()); ProgressView(value: Double(done), total: Double(max(1, allIDs.count))) }.padding(.vertical, 4) }
             ForEach(groups, id: \.title) { group in
                 Section(group.title.tr) {
                     ForEach(group.items, id: \.key) { item in row(item) }
@@ -1269,10 +1267,10 @@ struct ChecklistView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title.tr).foregroundStyle(checked ? Theme.muted : Theme.ink).strikethrough(checked, color: Theme.muted)
                     if item.isNoiseRule {
-                        Text("Проверьте правила вашего региона").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Проверьте правила вашего региона").font(.footnote).foregroundStyle(Theme.muted)
                         if inMoscow {
                             Text("В Москве шумный ремонт — 9:00–19:00 с перерывом 13:00–15:00, в воскресенье и праздники — нельзя (закон № 42).")
-                                .font(.caption).foregroundStyle(Theme.muted)
+                                .font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
                 }
@@ -1298,7 +1296,7 @@ struct ConstructionDiaryView: View {
                 if store.diary.isEmpty { Text("Добавьте первую запись: встреча, решение или выполненный этап.").foregroundStyle(Theme.muted) }
                 else {
                     ForEach(store.diary) { item in
-                        VStack(alignment: .leading, spacing: 6) { Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Theme.orange); Text(item.text).textSelection(.enabled) }
+                        VStack(alignment: .leading, spacing: 6) { Text(item.date.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.orange); Text(item.text).textSelection(.enabled) }
                             .swipeActions { Button(role: .destructive) { delete(item.id) } label: { Label("Удалить", systemImage: "trash") } }
                     }
                 }
@@ -1365,9 +1363,9 @@ struct ProjectHubView: View {
             SmetaSiriTipCard()
             Text(store.passport.address.isEmpty ? "Добавьте район или адрес — он попадёт в PDF‑сметы и чертежи." : store.passport.address).font(.subheadline).foregroundStyle(Theme.muted)
             VStack(alignment: .leading, spacing: 14) {
-                HStack { VStack(alignment: .leading, spacing: 4) { Text("Готовность проекта").font(.caption).foregroundStyle(Theme.muted); Text("\(complete) из \(store.milestones.count) этапов").font(.title3.bold()) }; Spacer(); Text("\(Int(store.projectProgress * 100))%").font(.title.bold()).monospacedDigit().foregroundStyle(Theme.orange).contentTransition(.numericText()) }
-                ProgressView(value: store.projectProgress).tint(Theme.orange)
-                Text(store.nextMilestone.map { "Следующий шаг: \($0.title)" } ?? "Все этапы закрыты — поздравляем!").font(.caption.weight(.medium)).foregroundStyle(Theme.ink)
+                HStack { VStack(alignment: .leading, spacing: 4) { Text("Готовность проекта").font(.footnote).foregroundStyle(Theme.muted); Text("\(complete) из \(store.milestones.count) этапов").font(.title3.bold()) }; Spacer(); Text("\(Int(store.projectProgress * 100))%").font(.title.bold()).monospacedDigit().foregroundStyle(Theme.orange).contentTransition(.numericText()) }
+                ProgressView(value: store.projectProgress)
+                Text(store.nextMilestone.map { "Следующий шаг: \($0.title)" } ?? "Все этапы закрыты — поздравляем!").font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
             }.padding(20).panelCard(22)
             if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
             HStack(spacing: 12) {
@@ -1393,13 +1391,13 @@ struct ProjectMetric: View {
     let value: String
     let title: String
     var alert = false
-    var body: some View { VStack(alignment: .leading, spacing: 6) { Text(title.tr.uppercased()).font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(Theme.muted); Text(value).font(.headline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(alert ? Theme.danger : Theme.ink) }.frame(maxWidth: .infinity, alignment: .leading).padding(16).panelCard(18) }
+    var body: some View { VStack(alignment: .leading, spacing: 6) { Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted); Text(value).font(.headline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(alert ? Theme.danger : Theme.ink) }.frame(maxWidth: .infinity, alignment: .leading).padding(16).panelCard(18) }
 }
 struct ProjectHubRow: View {
     let icon: String
     let title: String
     let subtitle: String
-    var body: some View { HStack(spacing: 14) { Image(systemName: icon).font(.title3).foregroundStyle(Theme.orange).frame(width: 32); VStack(alignment: .leading, spacing: 4) { Text(title.tr).font(.headline).foregroundStyle(Theme.ink); Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted) }; Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.muted) }.padding(18).panelCard(18) }
+    var body: some View { HStack(spacing: 14) { Image(systemName: icon).font(.title3).foregroundStyle(Theme.orange).frame(width: 32); VStack(alignment: .leading, spacing: 4) { Text(title.tr).font(.headline).foregroundStyle(Theme.ink); Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted) }; Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.muted) }.padding(18).panelCard(18) }
 }
 
 struct ProjectPlanView: View {
@@ -1408,7 +1406,7 @@ struct ProjectPlanView: View {
         List {
             Section { Text("Отмечайте закрытые этапы. Карточка «Мой проект» покажет общий прогресс и поможет не потерять следующий шаг.").font(.footnote).foregroundStyle(Theme.muted) }
             Section("Дорожная карта") { ForEach(rows: $store.milestones) { $milestone in
-                Button { Haptics.tap(); withAnimation(.snappy) { milestone.completed.toggle() } } label: { HStack(spacing: 14) { Image(systemName: milestone.completed ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(milestone.completed ? Theme.orange : Theme.muted); VStack(alignment: .leading, spacing: 4) { Text(milestone.title.tr).foregroundStyle(Theme.ink); Text(milestone.subtitle.tr).font(.caption).foregroundStyle(Theme.muted) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain)
+                Button { Haptics.tap(); withAnimation(.snappy) { milestone.completed.toggle() } } label: { HStack(spacing: 14) { Image(systemName: milestone.completed ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(milestone.completed ? Theme.orange : Theme.muted); VStack(alignment: .leading, spacing: 4) { Text(milestone.title.tr).foregroundStyle(Theme.ink); Text(milestone.subtitle.tr).font(.footnote).foregroundStyle(Theme.muted) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain)
             } }
         }.scrollContentBackground(.hidden).background { MeshBackground() }.navigationTitle("План стройки").helperScreen("План стройки")
     }
@@ -1468,7 +1466,7 @@ struct ProjectBudgetTrackerView: View {
                     budgetField(String(format: "Факт, %@".tr, CalculationEngine.currencySymbol), id: item.id, keyPath: \.actual)
                 }
                 if item.actual > item.planned && item.planned > 0 {
-                    Text("Перерасход \(CalculationEngine.money(item.actual - item.planned))").font(.caption).foregroundStyle(Theme.danger)
+                    Text("Перерасход \(CalculationEngine.money(item.actual - item.planned))").font(.footnote).foregroundStyle(Theme.danger)
                 }
             }
         }
@@ -1540,7 +1538,7 @@ struct ProjectPhotoDiaryView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     TextField("Подпись к фото, например: армирование плиты", text: $caption).padding(14).panelCard(14)
                     HStack(spacing: 10) {
-                        PhotosPicker(selection: $item, matching: .images) { Label("Из галереи", systemImage: "photo.badge.plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.onAccent).background(Theme.orange, in: RoundedRectangle(cornerRadius: 15, style: .continuous)) }.buttonStyle(.plain)
+                        PhotosPicker(selection: $item, matching: .images) { Label("Из галереи", systemImage: "photo.badge.plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.onAccent).background(Theme.fill, in: RoundedRectangle(cornerRadius: 15, style: .continuous)) }.buttonStyle(.plain)
                         Button { showCamera = true } label: { Label("Снять", systemImage: "camera.fill").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.ink).panelCard(15, fill: Theme.panelRaised) }
                             .buttonStyle(.plain)
                             .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
@@ -1556,7 +1554,7 @@ struct ProjectPhotoDiaryView: View {
                                     .frame(height: 220).frame(maxWidth: .infinity).clipped()
                                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 HStack {
-                                    VStack(alignment: .leading, spacing: 4) { Text(photo.caption.isEmpty ? "Этап строительства" : photo.caption).font(.headline); Text(photo.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Theme.muted) }
+                                    VStack(alignment: .leading, spacing: 4) { Text(photo.caption.isEmpty ? "Этап строительства" : photo.caption).font(.headline); Text(photo.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.muted) }
                                     Spacer()
                                     if let url = store.projectPhotoURL(photo) { ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }.padding(.trailing, 6) }
                                     Button(role: .destructive) { pendingDelete = photo } label: { Image(systemName: "trash").tapArea(12) }.accessibilityLabel("Удалить фото")
@@ -1603,7 +1601,7 @@ struct HouseScanHomeCard: View {
             ZStack(alignment: .topLeading) {
                 PinesHeroVisual(paused: paused, focus: UnitPoint(x: 0.5, y: 0.45)).frame(height: 200)
                 HouseScanSweep(paused: paused)
-                TileBadge("НОВОЕ", size: 11)
+                TileBadge("Новое", size: 11)
                     .padding(14)
             }
             .frame(height: 200)
@@ -1614,8 +1612,8 @@ struct HouseScanHomeCard: View {
                         .tileFeatured()
                     Text("Макет дома снаружи").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
                     Spacer()
-                    Image(systemName: "arrow.right").font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                        .frame(width: 34, height: 34).background(Theme.accentGradient, in: Circle())
+                    Image(systemName: "arrow.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .frame(width: 34, height: 34).background(Theme.accentGradient, in: MaketPlate())
                 }
                 Text("Обойдите дом с iPhone — получите 3D‑модель с точными размерами стен и крыши, площади кровли и фасадов для сметы.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -1624,7 +1622,7 @@ struct HouseScanHomeCard: View {
                     Label("до сантиметров", systemImage: "scope")
                     Label("крыша и фасады", systemImage: "house")
                 }
-                .font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .padding(16)
         }
@@ -1700,15 +1698,15 @@ struct HomeShowcaseCarousel: View {
         var id: Int { rawValue }
         var kicker: String {
             switch self {
-            case .cinema: "КИНО‑ПРОГУЛКА"
-            case .live360: "ЖИВОЙ РЕНДЕР 360°"
-            case .studio: "3D‑СТУДИЯ НА ВЕСЬ ЭКРАН"
-            case .house: "МАКЕТ ДОМА СНАРУЖИ"
-            case .design: "ДИЗАЙН ПО ФОТО"
-            case .finish: "ПРИМЕРКА ОТДЕЛКИ"
-            case .documents: "СМЕТА ПО ДОКУМЕНТАМ"
-            case .capture: "СКАН ПРЕДМЕТОВ И УЧАСТКА"
-            case .count: "ПОДСЧЁТ ПО ФОТО"
+            case .cinema: "Кино‑прогулка"
+            case .live360: "Живой рендер 360°"
+            case .studio: "3D‑студия на весь экран"
+            case .house: "Макет дома снаружи"
+            case .design: "Дизайн по фото"
+            case .finish: "Примерка отделки"
+            case .documents: "Смета по документам"
+            case .capture: "Скан предметов и участка"
+            case .count: "Подсчёт по фото"
             }
         }
         var title: String {
@@ -1766,7 +1764,7 @@ struct HomeShowcaseCarousel: View {
             .padding(.horizontal, -inset)
             HStack(spacing: 6) {
                 ForEach(Slide.allCases) { slide in
-                    Capsule()
+                    MaketPlate()
                         .fill(slide.rawValue == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.muted.opacity(0.3)))
                         .frame(width: slide.rawValue == index ? 20 : 6, height: 6)
                 }
@@ -1827,7 +1825,7 @@ struct HomeShowcaseCarousel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(slide.title.tr).font(.headline.weight(.heavy)).tracking(-0.3).foregroundStyle(Theme.ink)
                         .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
-                    Text(caption.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(caption.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: slide.icon).font(.title2).foregroundStyle(Theme.accent)

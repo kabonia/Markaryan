@@ -18,7 +18,7 @@ struct EngineComparisonView: View {
                         HStack {
                             Text(result.title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                             Spacer()
-                            Text(String(format: "%.0f с", result.seconds)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                            Text(String(format: "%.0f с", result.seconds)).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
                         }
                         if let image = result.image {
                             Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

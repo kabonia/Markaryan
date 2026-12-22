@@ -428,7 +428,7 @@ struct HowItWorksCard: View {
     var body: some View {
         let count = HowToClip.steps.count
         let current = HowToClip.steps[min(step, count - 1)]
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         let playing = onScreen && phase == .active && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
         return Button { Haptics.tap(); open(step) } label: {
             ZStack(alignment: .bottomLeading) {
@@ -436,13 +436,13 @@ struct HowItWorksCard: View {
                 HowToPlayerLayer(step: $step, playing: playing)
                 LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.64)], startPoint: .center, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: "Как это работает · %d из %d".tr, step + 1, count).uppercased())
-                        .font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Color.white.opacity(0.9))
+                    Text(String(format: "Как это работает · %d из %d".tr, step + 1, count))
+                        .font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.9))
                     Text(current.title.tr).font(.headline).foregroundStyle(Color.white)
                     Text(current.text.tr).font(.footnote).foregroundStyle(Color.white.opacity(0.92)).lineLimit(2)
                     HStack(spacing: 4) {
                         ForEach(0..<count, id: \.self) { i in
-                            Capsule().fill(Color.white.opacity(i == step ? 1 : 0.35)).frame(height: 3)
+                            MaketPlate().fill(Color.white.opacity(i == step ? 1 : 0.35)).frame(height: 3)
                         }
                     }
                     .padding(.top, 4)

@@ -198,9 +198,9 @@ enum LauncherNote: String, Identifiable {
 /// Метка «Пример» на карточках и экранах, которые открывают образец, а не своё.
 struct DemoBadge: View {
     var body: some View {
-        Text("ПРИМЕР").font(.system(size: 10, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.onAccent)
+        Text("Пример").maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Theme.accentGradient, in: Capsule())
+            .background(Theme.accentGradient, in: MaketPlate())
             .fixedSize()
             .accessibilityLabel(Text("Пример"))
     }
@@ -287,9 +287,9 @@ struct ProjectStartSheet: View {
                     Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
                     TileCaption(text, lead: lead, tint: palette.ink, style: .row)
                     Label(steps.tr, systemImage: "arrow.triangle.turn.up.right.circle.fill")
-                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         .padding(.horizontal, 9).padding(.vertical, 4)
-                        .background(Theme.accentTint, in: Capsule())
+                        .background(Theme.accentTint, in: MaketPlate())
                         .padding(.top, 2)
                 }
                 Spacer(minLength: 0)
@@ -380,11 +380,11 @@ struct HomeWelcomeCard: View {
                                    .init(color: .clear, location: 0.26), .init(color: Color.black.opacity(0.88), location: 0.62)],
                            startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 10) {
-                Text(String(format: "ДОБРО ПОЖАЛОВАТЬ В %@".tr, Brand.name.uppercased()))
-                    .font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.85))
+                Text(String(format: "Добро пожаловать в %@".tr, Brand.name))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                 Spacer(minLength: 0)
                 Text("Ремонт и стройка — увидеть, посчитать, проконтролировать")
-                    .font(.system(size: 28, weight: .bold)).tracking(-0.5).foregroundStyle(.white)
+                    .maketFont(28, .bold, relativeTo: .title).tracking(-0.5).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("Как:").font(.subheadline.weight(.bold)).foregroundStyle(.white)
@@ -393,10 +393,10 @@ struct HomeWelcomeCard: View {
                 }
                 HStack(spacing: 6) {
                     ForEach(ShowcaseStep.allCases) { step in
-                        Text("\(step.number) \(step.title.tr)").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                        Text("\(step.number) \(step.title.tr)").font(.footnote.weight(.bold)).foregroundStyle(.white)
                             .lineLimit(1).minimumScaleFactor(0.8)
                             .padding(.horizontal, 8).padding(.vertical, 5)
-                            .background(.white.opacity(0.16), in: Capsule())
+                            .background(.white.opacity(0.16), in: MaketPlate())
                     }
                 }
                 Button(action: onStart) {
@@ -409,7 +409,7 @@ struct HomeWelcomeCard: View {
                 Button(action: onWatch) {
                     HStack(spacing: 8) {
                         Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
-                            .frame(width: 24, height: 24).background(.white, in: Circle())
+                            .frame(width: 24, height: 24).background(.white, in: MaketPlate())
                         Text("Сначала посмотреть, что умеет").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                     }
                     .frame(maxWidth: .infinity).frame(height: 50)
@@ -420,7 +420,7 @@ struct HomeWelcomeCard: View {
             .padding(18)
         }
         .frame(height: 500)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
         .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
     }
@@ -452,9 +452,9 @@ struct HomePathProgress: View {
             }
             .frame(width: 58, height: 58)
             VStack(alignment: .leading, spacing: 3) {
-                Text("МОЙ ПРОЕКТ").font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(Theme.muted)
+                Text("Мой проект").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 Text(name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(status).font(.caption.weight(.medium)).foregroundStyle(Theme.captionInk).lineLimit(2)
+                Text(status).font(.footnote.weight(.medium)).foregroundStyle(Theme.captionInk).lineLimit(2)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -482,29 +482,29 @@ struct HomeStepCard: View {
                            startPoint: .leading, endPoint: .trailing)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text("\(step.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.ink)
-                        .frame(width: 24, height: 24).background(Color.white, in: Circle())
-                    Text(String(format: "ШАГ %lld".tr, step.number)).font(.caption.weight(.semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.85))
+                    Text("\(step.number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.ink)
+                        .frame(width: 24, height: 24).background(Color.white, in: MaketPlate())
+                    Text(String(format: "Шаг %lld".tr, step.number)).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                 }
                 Text(step.title.tr).font(.system(size: 25, weight: .bold, design: .default)).foregroundStyle(.white).padding(.top, 3)
                 Text(step.lead.tr).font(.footnote).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
                 Spacer(minLength: 6)
                 HStack(spacing: 7) {
                     Image(systemName: "play.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.paperInk)
-                        .frame(width: 20, height: 20).background(.white, in: Circle())
-                    Text(String(format: "%lld функций — смотреть вживую".tr, step.items.count)).font(.caption.weight(.heavy)).foregroundStyle(.white)
+                        .frame(width: 20, height: 20).background(.white, in: MaketPlate())
+                    Text(String(format: "%lld функций — смотреть вживую".tr, step.items.count)).font(.footnote.weight(.heavy)).foregroundStyle(.white)
                 }
                 .padding(.leading, 5).padding(.trailing, 11).padding(.vertical, 5)
-                .background(.white.opacity(0.18), in: Capsule())
+                .background(.white.opacity(0.18), in: MaketPlate())
             }
             .padding(.horizontal, 16).padding(.vertical, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             badge.frame(maxWidth: .infinity, alignment: .topTrailing).padding(14)
         }
         .frame(height: 158)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .overlay {
-            if status == .now { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.accentGradient, lineWidth: 3) }
+            if status == .now { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.accentGradient, lineWidth: 3) }
         }
         .shadow(color: status == .now ? Theme.raisedShadow : Theme.cardShadow, radius: status == .now ? 18 : 12, y: status == .now ? 12 : 8)
         .accessibilityElement(children: .combine)
@@ -513,14 +513,14 @@ struct HomeStepCard: View {
     @ViewBuilder private var badge: some View {
         switch status {
         case .done:
-            Label("Готово", systemImage: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.success.opacity(0.92), in: Capsule())
+            Label("Готово", systemImage: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onStatus)
+                .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.success, in: MaketPlate())
         case .now:
-            Text("Сейчас").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.orange, in: Capsule())
+            Text("Сейчас").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.fill, in: MaketPlate())
         case .next:
-            Text("Дальше").font(.caption2.weight(.heavy)).foregroundStyle(.white)
-                .padding(.horizontal, 9).padding(.vertical, 5).background(.white.opacity(0.2), in: Capsule())
+            Text("Дальше").font(.footnote.weight(.heavy)).foregroundStyle(.white)
+                .padding(.horizontal, 9).padding(.vertical, 5).background(.white.opacity(0.2), in: MaketPlate())
         }
     }
 }
@@ -613,7 +613,7 @@ struct AllFeaturesView: View {
         NavigationLink { BillingView() } label: {
             VStack(alignment: .leading, spacing: 8) {
                 GradientIconTile("creditcard.fill", palette: .green, size: 40)
-                Text("ТАРИФЫ И КРЕДИТЫ").font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(Theme.muted)
+                Text("Тарифы и кредиты").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 Text("Что бесплатно, что за кредиты, подписка и пакеты — на одном экране").font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 5) {
@@ -690,7 +690,7 @@ private struct AllFeaturesRow: View {
             CatalogPriceChip(label: price).accessibilityHidden(true)
         } else {
             Text("цена — перед запуском")
-                .font(.caption.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.muted)
         }
     }
@@ -706,8 +706,8 @@ private struct AllFeaturesRow: View {
             .lineLimit(1)
             .padding(.horizontal, 14)
             .frame(maxWidth: wide ? CGFloat.infinity : nil, minHeight: 40)
-            .background(Theme.accentGradient, in: Capsule())
-            .contentShape(Capsule())
+            .background(Theme.accentGradient, in: MaketPlate())
+            .contentShape(MaketPlate())
             .tapArea(2, .vertical)
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -725,8 +725,8 @@ private struct AllFeaturesRow: View {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(maxWidth: wide ? CGFloat.infinity : nil, minHeight: wide ? 40 : 32)
-            .background(Theme.accentTint, in: Capsule())
-            .contentShape(Capsule())
+            .background(Theme.accentTint, in: MaketPlate())
+            .contentShape(MaketPlate())
             .tapArea(6, .vertical)
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -736,7 +736,7 @@ private struct AllFeaturesRow: View {
     /// Метка у названия; «бесплатно» уже на ценнике — не повторяем.
     private var badge: String? {
         guard let tag = item.tag, tag != "бесплатно" else { return nil }
-        return tag.tr.uppercased()
+        return tag.tr
     }
 }
 
@@ -1142,6 +1142,7 @@ struct AppSearchView: View {
         .background { MeshBackground(intensity: 0.8).ignoresSafeArea() }
         .navigationTitle("Поиск")
         .toolbar(.hidden, for: .navigationBar)
+        .maketStatusBarPlate()
         // Найденное — без вкладок, как в макете «Результаты».
         .hidesFloatingTabBar(!needle.isEmpty)
         .animation(.snappy(duration: 0.25), value: searching)
@@ -1176,7 +1177,7 @@ struct AppSearchView: View {
 
     // MARK: Шапка
 
-    /// Без запроса — «Поиск» 32 и «?» над полем; пока ищут — поле и «Отмена».
+    /// Без запроса — общая шапка вкладок над полем; пока ищут — поле и «Отмена».
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !searching {
@@ -1190,7 +1191,7 @@ struct AppSearchView: View {
                 if searching {
                     Button { cancel() } label: {
                         Text("Отмена")
-                            .font(.system(size: 15.5, weight: .semibold))
+                            .maketFont(15.5, .semibold, relativeTo: .subheadline)
                             .foregroundStyle(NikaInk.accentInk)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
@@ -1206,24 +1207,10 @@ struct AppSearchView: View {
         .readableWidth()
     }
 
+    /// Общая шапка вкладок; поиск открыт поверх «Дома» — вместо профиля «Назад».
     private var titleRow: some View {
-        HStack(spacing: 10) {
-            if isPresented {
-                AppSearchRoundButton(symbol: "chevron.left", label: "Назад") { dismiss() }
-            }
-            Text("Поиск")
-                .font(NikaInk.font(32, NikaInk.w750))
-                .tracking(-0.8)
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            AppSearchRoundButton(symbol: "questionmark.circle", label: "Что умеет приложение", caption: "Что умеет") {
-                destination = .capabilities
-            }
-        }
-        .padding(.leading, isPresented ? 0 : 4)
+        let goBack: (() -> Void)? = isPresented ? { dismiss() } : nil
+        return MaketTabHeader("Поиск", title: "Что найти?", back: goBack)
     }
 
     // MARK: Без запроса
@@ -1236,7 +1223,7 @@ struct AppSearchView: View {
                 examples
                 AppSearchSectionTitle(title: "Инструменты".tr) {
                     Text("камерой iPhone · бесплатно")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .maketFont(13, .semibold, relativeTo: .footnote)
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -1245,7 +1232,7 @@ struct AppSearchView: View {
                 AppSearchSectionTitle(title: "Калькуляторы".tr) {
                     Button { openCalculators() } label: {
                         Text(String(format: "Все %lld".tr, CalculationKind.allCases.count))
-                            .font(.system(size: 14, weight: .semibold))
+                            .maketFont(14, .semibold, relativeTo: .subheadline)
                             .foregroundStyle(NikaInk.accentInk)
                     }
                     .buttonStyle(.plain)
@@ -1255,6 +1242,14 @@ struct AppSearchView: View {
                     Haptics.tap()
                     launch("quoteCheck")
                 }
+                // Каталог всех функций с ценами — отсюда, пока ничего не ищут.
+                MaketActionRow(symbol: "square.grid.2x2.fill", title: "Что умеет приложение") {
+                    Haptics.tap()
+                    destination = .capabilities
+                }
+                .padding(.horizontal, 12)
+                .appSearchCard(Theme.Radius.card)
+                .padding(.top, 10)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 28)
@@ -1391,7 +1386,7 @@ struct AppSearchView: View {
     @ViewBuilder private func section(_ kind: AppSearchFilter, found: [ObjectSearchHits], count: Int) -> some View {
         AppSearchSectionTitle(title: kind.section.tr, top: 16) {
             Text(verbatim: "\(count)")
-                .font(.system(size: 14, weight: .semibold))
+                .maketFont(14, .semibold, relativeTo: .subheadline)
                 .monospacedDigit()
                 .foregroundStyle(NikaInk.accentInk)
         }
@@ -1559,7 +1554,7 @@ struct AppSearchView: View {
                         ZStack {
                             Color.black.opacity(0.45)
                             Text(verbatim: "+\(more)")
-                                .font(.system(size: 15, weight: .bold))
+                                .maketFont(15, .bold, relativeTo: .subheadline)
                                 .foregroundStyle(Color.white)
                         }
                     }
@@ -1589,7 +1584,7 @@ struct AppSearchView: View {
         let left = perDay - (me.freeUsed?["helper"] ?? 0)
         let credits = me.prices["assistant"] ?? 0
         if perDay > 0 && (left > 0 || credits <= 0) { return "бесплатно".tr }
-        if credits > 0 { return String(format: "%lld кр.".tr, credits) }
+        if credits > 0 { return CreditsText.count(credits) }
         return nil
     }
 
@@ -1699,7 +1694,7 @@ private struct AppSearchField: View {
         .padding(.leading, 15)
         .padding(.trailing, 6)
         .frame(height: 50)
-        .glassPanel(in: Capsule(), chip: true)
+        .glassPanel(in: MaketPlate(), chip: true)
     }
 
     /// Значок и само поле; касание мимо текста тоже ставит курсор.
@@ -1742,7 +1737,7 @@ private struct AppSearchField: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 38, height: 38)
-                .background(NikaInk.panel2, in: Circle())
+                .background(NikaInk.panel2, in: MaketPlate())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel(Text("Сказать голосом"))
@@ -1758,7 +1753,7 @@ private struct AppSearchField: View {
                 .font(.system(size: 10, weight: .heavy))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 24, height: 24)
-                .background(Theme.stroke, in: Circle())
+                .background(Theme.stroke, in: MaketPlate())
                 .frame(width: 38, height: 38)
                 .contentShape(Rectangle())
         }
@@ -1795,7 +1790,7 @@ private struct AppSearchRoundButton: View {
                     .font(.system(size: 15, weight: .semibold))
                     .accessibilityHidden(true)
                 Text(caption.tr)
-                    .font(.system(size: 14, weight: .semibold))
+                    .maketFont(14, .semibold, relativeTo: .subheadline)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -1832,14 +1827,14 @@ private struct AppSearchExampleChip: View {
                     .foregroundStyle(NikaInk.accentInk)
                     .accessibilityHidden(true)
                 Text(verbatim: text)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .maketFont(13.5, .semibold, relativeTo: .footnote)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
             }
             .padding(.horizontal, 12)
             .frame(height: 34)
-            .glassPanel(in: Capsule(), chip: true)
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            .glassPanel(in: MaketPlate(), chip: true)
+            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 1))
             .tapArea(5, .vertical)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -1861,14 +1856,14 @@ private struct AppSearchRecentChip: View {
                     .foregroundStyle(NikaInk.text3)
                     .accessibilityHidden(true)
                 Text(verbatim: text)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .maketFont(13.5, .semibold, relativeTo: .footnote)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
             }
             .padding(.horizontal, 12)
             .frame(height: 34)
-            .glassPanel(in: Capsule(), chip: true)
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            .glassPanel(in: MaketPlate(), chip: true)
+            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 1))
             .tapArea(5, .vertical)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -1891,7 +1886,7 @@ private struct AppSearchSectionTitle<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: title)
-                .font(.system(size: 16.5, weight: .bold))
+                .maketFont(16.5, .bold)
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -1960,7 +1955,7 @@ private struct AppSearchCalcCell: View {
                 .font(NikaInk.font(14, NikaInk.w650))
                 .foregroundStyle(Theme.ink)
             Text(verbatim: detail)
-                .font(.system(size: 11.5, weight: .medium))
+                .maketFont(13, .medium, relativeTo: .footnote)
                 .foregroundStyle(Theme.muted)
         }
         .lineLimit(1)
@@ -1979,7 +1974,7 @@ private struct AppSearchAllCalcCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: "Ag").font(NikaInk.font(14, NikaInk.w650))
-            Text(verbatim: "Ag").font(.system(size: 11.5, weight: .medium))
+            Text(verbatim: "Ag").maketFont(13, .medium, relativeTo: .footnote)
         }
         .hidden()
         .accessibilityHidden(true)
@@ -2025,19 +2020,13 @@ private struct AppSearchQuoteCard: View {
                         .font(NikaInk.font(15, NikaInk.w650))
                         .foregroundStyle(Theme.ink)
                     Text("по фото или PDF")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .maketFont(13, .medium, relativeTo: .footnote)
                         .foregroundStyle(Theme.muted)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 Spacer(minLength: 8)
-                if let price {
-                    Text(verbatim: price)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Theme.assistant)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
+                if let price { MaketTag(price, kind: .action) }
             }
             .padding(.vertical, 11)
             .padding(.horizontal, 12)
@@ -2063,16 +2052,16 @@ private struct AppSearchChip: View {
                     .font(NikaInk.font(13.5, NikaInk.w650))
                 if let count {
                     Text(verbatim: "\(count)")
-                        .font(.system(size: 12, weight: .semibold))
+                        .maketFont(13, .semibold, relativeTo: .footnote)
                         .monospacedDigit()
-                        .foregroundStyle(selected ? Theme.background.opacity(0.7) : Theme.muted)
+                        .foregroundStyle(selected ? Theme.onAccent : Theme.muted)
                 }
             }
-            .foregroundStyle(selected ? Theme.background : Theme.ink)
+            .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(height: 34)
-            .background { if selected { Capsule().fill(Theme.ink) } else { GlassPanelBackground(shape: Capsule(), chip: true) } }
+            .background { MaketChoicePlate(selected: selected) }
             .tapArea(5, .vertical)
         }
         .buttonStyle(.plain)
@@ -2121,12 +2110,12 @@ private struct AppSearchRowView: View {
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(AppSearchHighlight.text(row.title, needle: needle))
-                        .font(.system(size: 15, weight: .semibold))
+                        .maketFont(15, .semibold, relativeTo: .subheadline)
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                     if !row.subtitle.isEmpty {
                         Text(verbatim: row.subtitle)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .maketFont(13, .medium, relativeTo: .footnote)
                             .foregroundStyle(Theme.muted)
                             .lineLimit(1)
                     }
@@ -2182,7 +2171,7 @@ private struct AppSearchAskRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let price {
                     Text(verbatim: price)
-                        .font(.system(size: 12, weight: .semibold))
+                        .maketFont(13, .semibold, relativeTo: .footnote)
                         .foregroundStyle(Theme.muted)
                         .fixedSize()
                 }

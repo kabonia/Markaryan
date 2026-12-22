@@ -134,7 +134,7 @@ struct MoneySpendingSection: View {
         VStack(alignment: .leading, spacing: 6) {
             DashHeader(title: "Статьи и траты", link: "Открыть") { ProjectBudgetTrackerView() }
             if items.isEmpty {
-                Text("План, факт и остаток по каждому этапу").font(.caption).foregroundStyle(Theme.muted)
+                Text("План, факт и остаток по каждому этапу").font(.footnote).foregroundStyle(Theme.muted)
                     .padding(.top, 4)
             }
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -154,14 +154,14 @@ struct MoneySpendingSection: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .lineLimit(2).multilineTextAlignment(.leading)
-                Text(amounts(item)).font(.caption.weight(.medium)).monospacedDigit()
+                Text(amounts(item)).font(.footnote.weight(.medium)).monospacedDigit()
                     .foregroundStyle(over ? Theme.danger : Theme.muted)
                     .lineLimit(2).minimumScaleFactor(0.85)
                 if item.planned > 0 {
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.panelRaised)
-                            Capsule().fill(over ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient))
+                            MaketPlate().fill(Theme.panelRaised)
+                            MaketPlate().fill(over ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient))
                                 .frame(width: max(4, geometry.size.width * min(1, item.actual / item.planned)))
                         }
                     }
@@ -179,7 +179,7 @@ struct MoneySpendingSection: View {
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 44, height: 44)
-                    .background(Theme.accentTint, in: Circle())
+                    .background(Theme.accentTint, in: MaketPlate())
             }
             .buttonStyle(.pressScale)
             .accessibilityLabel(Text("Добавить трату".tr + ": " + title))

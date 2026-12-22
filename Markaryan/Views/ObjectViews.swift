@@ -49,7 +49,7 @@ struct ObjectPickerSheet: View {
                                     Text((object.passport.name.isEmpty || object.passport.name == "Мой объект") ? "Мой объект".tr : object.passport.name).foregroundStyle(Theme.ink)
                                     HStack(spacing: 6) {
                                         ObjectKindBadge(kind: object.kind)
-                                        if !object.passport.address.isEmpty { Text(object.passport.address).font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
+                                        if !object.passport.address.isEmpty { Text(object.passport.address).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
                                     }
                                 }
                                 Spacer()
@@ -123,14 +123,14 @@ struct ObjectContextChip: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: store.inObject ? "building.2.fill" : "tray.fill").font(.caption)
-                Text(store.inObject ? store.projectDisplayName : "Без объекта".tr).font(.caption.weight(.semibold)).lineLimit(1)
+                Text(store.inObject ? store.projectDisplayName : "Без объекта".tr).font(.footnote.weight(.semibold)).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
             }
             .foregroundStyle(store.inObject ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(store.inObject ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panel), in: Capsule())
-            .overlay(Capsule().strokeBorder(store.inObject ? Color.white.opacity(0.3) : Theme.hairline, lineWidth: 1))
-            .shadow(color: store.inObject ? Theme.accent.opacity(0.25) : Theme.cardShadow, radius: 8, y: 4)
+            .background(store.inObject ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panel), in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(store.inObject ? Color.white.opacity(0.3) : Theme.hairline, lineWidth: 1))
+            .shadow(color: store.inObject ? Theme.cardShadow : Theme.cardShadow, radius: 8, y: 4)
         }
         .accessibilityLabel(store.inObject ? "Объект: \(store.projectDisplayName)" : "Работа без объекта")
         .alert("Новый объект", isPresented: $newObject) {

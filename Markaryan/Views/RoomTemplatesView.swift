@@ -63,7 +63,7 @@ struct RoomTemplatesView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             Text(template.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            Text(template.style.tr + " · " + CalculationEngine.format(template.area) + " " + "м²".tr).font(.caption).foregroundStyle(Theme.muted)
+            Text(template.style.tr + " · " + CalculationEngine.format(template.area) + " " + "м²".tr).font(.footnote).foregroundStyle(Theme.muted)
             HStack(spacing: 4) {
                 ForEach(template.palette, id: \.self) { hex in
                     Circle().fill(Color(hex: hex) ?? .gray).frame(width: 12, height: 12)
@@ -75,7 +75,7 @@ struct RoomTemplatesView: View {
                     Text("Открыть")
                     Image(systemName: "chevron.right").font(.caption2.weight(.bold))
                 }
-                .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                .font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                 .lineLimit(1)
             }
         }

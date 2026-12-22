@@ -36,7 +36,7 @@ struct WorkItemDetailView: View {
                 HStack(spacing: 14) {
                     ZStack {
                         Circle().stroke(Theme.track, lineWidth: 7)
-                        Circle().maketFill(progress: progress(item), lineWidth: 7, color: item.status == .done ? Theme.accent : Theme.progressFill)
+                        Circle().maketFill(progress: progress(item), lineWidth: 7, color: item.status == .done ? Theme.success : Theme.progressFill)
                         Text(verbatim: "\(Int((progress(item) * 100).rounded())) %").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
                     }
                     .frame(width: 64, height: 64)
@@ -59,7 +59,7 @@ struct WorkItemDetailView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(String(format: "Готово: %lld %%".tr, Int((item.progress * 100).rounded()))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Slider(value: Binding(get: { item.progress }, set: { value in update { $0.progress = value } }), in: 0...1, step: 0.05)
-                            .tint(Theme.progressFill)
+                            .tint(Theme.fill)
                     }
                     .padding(14).softCard(radius: 22)
                 }
@@ -121,8 +121,8 @@ struct WorkItemDetailView: View {
                 PhotoPickMenu(pick: { image in addPhoto(image, item: item) }) {
                     Label("Фото", systemImage: "camera").font(.headline).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 18).frame(minHeight: 52)
-                        .glassPanel(in: Capsule(), chip: true)
-                        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                        .glassPanel(in: MaketPlate(), chip: true)
+                        .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
                 }
                 Spacer(minLength: 0)
                 NikaOrbButton()

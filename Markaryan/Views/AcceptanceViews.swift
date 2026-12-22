@@ -359,7 +359,7 @@ struct FlatnessScanView: View {
                     Text("Ровность лидаром").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .glassSurface(in: Capsule(), tone: .dark)
+                .glassSurface(in: MaketPlate(), tone: .dark)
                 Spacer()
                 CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
             }
@@ -374,11 +374,11 @@ struct FlatnessScanView: View {
             Picker("Поверхность", selection: $surface) { ForEach(SurfaceKind.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.menu).tint(Theme.accent)
             TextField("Комната, например «Кухня»", text: $room).foregroundStyle(Theme.ink).padding(12).fieldSurface(14)
             Text("Встаньте в 1–1,5 м, направьте телефон прямо на \(surface.isFloor ? "пол" : surface == .ceiling ? "потолок" : "стену"), держите неподвижно 1 секунду.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             if failed {
                 Text(cameraDenied ? "Нет доступа к камере — включите его в Настройках iPhone и вернитесь сюда."
                                   : "Не хватило точек глубины: подойдите ближе, включите свет, не двигайте телефон.")
-                    .font(.caption).foregroundStyle(Theme.danger)
+                    .font(.footnote).foregroundStyle(Theme.danger)
             }
             PrimaryButton(title: measuring ? "Меряем… не двигайте" : "Измерить", icon: "ruler") {
                 if cameraDenied { failed = true; Haptics.warning(); return }
@@ -414,7 +414,7 @@ struct FlatnessScanView: View {
             Text("\(surface.isWall ? "От вертикали" : "Уклон"): \(fmt(r.slopeMMPerM)) мм на 1 м при норме до \(fmt(surface.slopeMMPerM)) мм · площадь ≈ \(fmt(r.areaM2)) м²")
                 .font(.footnote)
             Text("Зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма. Точность измерений ±2 мм: спорные места проверьте 2‑метровым правилом.")
-                .font(.caption2).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             HStack(spacing: 10) {
                 Button { result = nil } label: { SecondaryActionLabel(title: "Ещё раз", icon: "arrow.counterclockwise") }
                 Button {
@@ -566,7 +566,7 @@ struct AcceptanceView: View {
                 GradientIconTile("checkmark.seal.fill", palette: .green, size: 46)
             }
             .padding(.bottom, 4)
-            Text("ПРИЁМКА БЕЗ ПРИЁМЩИКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.goldLight)
+            Text("Приёмка без приёмщика").font(.footnote.weight(.bold)).foregroundStyle(Theme.goldLight)
             Text("Проверьте ремонт или новостройку сами").font(.system(.title2, design: .default, weight: .heavy)).tracking(-0.5).foregroundStyle(.white)
             Text("iPhone Pro меряет ровность стен и пола по нормам СП и рисует карту отклонений. ИИ находит дефекты на фото. В конце — акт осмотра с фото и нормами для застройщика или бригады.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
@@ -632,10 +632,10 @@ struct AcceptanceView: View {
                     }
                     if let measure = check.measureText {
                         // Статус — значком в заголовке; текст замера — контрастным цветом.
-                        Text(measure).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                        Text(measure).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     }
-                    Text("\(check.room) · \(check.detail)").font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    Text(check.norm.tr).font(.caption2).foregroundStyle(Theme.gold).lineLimit(2)
+                    Text("\(check.room) · \(check.detail)").font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(check.norm.tr).font(.footnote).foregroundStyle(Theme.gold).lineLimit(2)
                     checkActions(check).padding(.top, 4)
                 }
             }
@@ -654,12 +654,12 @@ struct AcceptanceView: View {
             if !check.ok {
                 Button { Haptics.tap(); acceptance.toggleFixed(check.id) } label: {
                     Label((check.fixed ? "Не исправлено" : "Исправлено").tr, systemImage: check.fixed ? "arrow.uturn.backward" : "checkmark")
-                        .font(.caption.weight(.bold))
+                        .font(.footnote.weight(.bold))
                         .foregroundStyle(Theme.accent)
                         .padding(.horizontal, 10)
                         .frame(minHeight: 32)
-                        .background(Theme.accentTint, in: Capsule())
-                        .contentShape(Capsule())
+                        .background(Theme.accentTint, in: MaketPlate())
+                        .contentShape(MaketPlate())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
                 .tapArea(6, .vertical)
@@ -669,8 +669,8 @@ struct AcceptanceView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.danger)
                     .frame(width: 32, height: 32)
-                    .background(Theme.danger.opacity(0.1), in: Circle())
-                    .contentShape(Circle())
+                    .background(Theme.danger.opacity(0.1), in: MaketPlate())
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             .tapArea(6)
@@ -702,7 +702,7 @@ struct AcceptanceView: View {
                     }
                 }
             }
-            Text("Акт — техническое заключение собственника, не замена экспертизы.").font(.caption2).foregroundStyle(Theme.muted)
+            Text("Акт — техническое заключение собственника, не замена экспертизы.").font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 
@@ -746,12 +746,12 @@ struct AcceptanceView: View {
                 y += rect.height + gap
             }
             newPage()
-            text("АКТ ОСМОТРА".tr, .boldSystemFont(ofSize: 20))
+            text("Акт осмотра".tr, .boldSystemFont(ofSize: 20))
             text([store.inObject ? store.projectDisplayName : "", store.passport.address, Date().formatted(date: .long, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · "), .systemFont(ofSize: 11), gold, gap: 12)
             let problems = checks.filter { !$0.ok && !$0.fixed }
             text(String(format: "Проверок: %lld. Замечаний: %lld. В норме: %lld.".tr, checks.count, problems.count, checks.filter(\.ok).count), .systemFont(ofSize: 11), gap: 14)
             for (i, c) in checks.enumerated() {
-                text("\(i + 1). \(c.room.tr): \(c.title.tr) — " + (c.ok ? "в норме" : c.fixed ? "исправлено" : "ЗАМЕЧАНИЕ").tr, .boldSystemFont(ofSize: 11.5), c.ok ? ink : UIColor.systemRed)
+                text("\(i + 1). \(c.room.tr): \(c.title.tr) — " + (c.ok ? "в норме" : c.fixed ? "исправлено" : "Замечание").tr, .boldSystemFont(ofSize: 11.5), c.ok ? ink : UIColor.systemRed)
                 if let measure = c.measureText { text(measure, .boldSystemFont(ofSize: 10.5), c.ok ? ink : UIColor.systemRed) }
                 text(c.detail.tr, .systemFont(ofSize: 10.5))
                 text(String(format: "Норма (справочно): %@".tr, c.norm.tr), .italicSystemFont(ofSize: 9.5), gold)
@@ -816,13 +816,14 @@ struct ManualMeasureSheet: View {
                     }
                 } else if !value.isEmpty {
                     Label {
-                        Text(Units.imperial ? "Введите число, например 0.1" : "Введите число, например 2,5").font(.caption).foregroundStyle(Theme.ink)
+                        Text(Units.imperial ? "Введите число, например 0.1" : "Введите число, например 2,5").font(.footnote).foregroundStyle(Theme.ink)
                     } icon: { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.danger) }
                 }
             } footer: {
                 Text(String(format: "Чем мерить: %@. %@".tr, kind.tool.tr, kind.norm.tr) + " " + AcceptanceMeasureKind.normNote.tr)
             }
         }
+        .maketForm()
         .navigationTitle("Замер вручную".tr).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Отмена".tr) { dismiss() } }

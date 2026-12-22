@@ -102,7 +102,7 @@ struct ObjectMediaView: View {
                         } label: {
                             Text(selecting ? "Отмена" : "Выбрать").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
                                 .padding(.horizontal, 14).frame(minHeight: 36)
-                                .background(Theme.accentTint, in: Capsule())
+                                .background(Theme.accentTint, in: MaketPlate())
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.95))
                     }
@@ -215,8 +215,8 @@ struct ObjectMediaView: View {
             }
             .foregroundStyle(on ? Theme.onSelectedChip : Theme.ink)
             .padding(.horizontal, 16).frame(minHeight: 44)
-            .background(on ? Theme.selectedChip : Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+            .background(on ? Theme.selectedChip : Theme.panel, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -302,13 +302,13 @@ struct ObjectMediaView: View {
                     let noRooms = kind != .estimate && kind != .act && store.floorPlans.isEmpty
                     Button { open(kind) } label: {
                         HStack(spacing: 10) {
-                            Text(verbatim: kind.badge).font(.caption2.weight(.heavy)).foregroundStyle(Theme.accent)
+                            Text(verbatim: kind.badge).font(.footnote.weight(.heavy)).foregroundStyle(Theme.accent)
                                 .frame(width: 38, height: 44)
                                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(kind.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                                     .lineLimit(2).minimumScaleFactor(0.85)
-                                Text(docNote(kind, noRooms: noRooms).tr).font(.caption).foregroundStyle(Theme.muted)
+                                Text(docNote(kind, noRooms: noRooms).tr).font(.footnote).foregroundStyle(Theme.muted)
                                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 0)
@@ -368,13 +368,13 @@ struct ObjectMediaView: View {
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(alignment: .bottomLeading) {
                 HStack(spacing: 6) {
-                    Text("Сделано ИИ").font(.caption.weight(.bold)).foregroundStyle(Color.white)
+                    Text("Сделано ИИ").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(Theme.assistant, in: Capsule())
+                        .background(Theme.fill, in: MaketPlate())
                     if let name = store.floorPlans.first(where: { $0.id == look.id })?.name {
-                        Text(name.tr).font(.caption.weight(.bold)).foregroundStyle(Color.white)
+                        Text(name.tr).font(.footnote.weight(.bold)).foregroundStyle(Color.white)
                             .padding(.horizontal, 9).padding(.vertical, 5)
-                            .background(Theme.heroShade, in: Capsule())
+                            .background(Theme.heroShade, in: MaketPlate())
                     }
                 }
                 .padding(6)
@@ -399,7 +399,7 @@ struct ObjectMediaView: View {
                     if !missing.isEmpty && !sides.isEmpty {
                         HStack(spacing: 12) {
                             Image(systemName: "camera").font(.headline).foregroundStyle(Theme.warning)
-                                .frame(width: 40, height: 40).background(Theme.warning.opacity(0.14), in: Circle())
+                                .frame(width: 40, height: 40).background(Theme.warning.opacity(0.14), in: MaketPlate())
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(String(format: "Снимите стены: %@".tr, missing.map(MaketWalls.letter).joined(separator: ", ")))
                                     .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
@@ -407,9 +407,9 @@ struct ObjectMediaView: View {
                             }
                             Spacer(minLength: 4)
                             Button { if let first = missing.first { openedWall = WallRef(plan: plan.id, wall: first) } } label: {
-                                Text("Снять").font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
-                                    .padding(.horizontal, 14).frame(minHeight: 36)
-                                    .background(Theme.warning, in: Capsule())
+                                Text("Снять").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                                    .padding(.horizontal, 14).frame(minHeight: 44)
+                                    .background(Theme.fill, in: MaketPlate())
                             }
                             .buttonStyle(PressScaleStyle(scale: 0.95))
                         }
@@ -452,7 +452,7 @@ struct ObjectMediaView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 }
             }
             let known = Set(store.floorPlans.map(\.id))
@@ -472,7 +472,7 @@ struct ObjectMediaView: View {
                 Label(String(format: "Поделиться · %lld".tr, urls.count), systemImage: "square.and.arrow.up")
                     .font(.headline).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 22).frame(minHeight: 52)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
             }
             .disabled(urls.isEmpty)
             Button { withAnimation(.snappy) { selecting = false; selected = [] } } label: {
@@ -481,8 +481,8 @@ struct ObjectMediaView: View {
             }
         }
         .padding(6)
-        .glassPanel(in: Capsule(), chip: true)
-        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+        .glassPanel(in: MaketPlate(), chip: true)
+        .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
         .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 8)
         .padding(.bottom, 12)
     }
@@ -492,7 +492,7 @@ struct ObjectMediaView: View {
             Button { camera = true } label: {
                 Label("Снять", systemImage: "camera").font(.headline).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 22).frame(minHeight: 52)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
             }
             .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
             PhotosPicker(selection: $pickerItem, matching: .images) {
@@ -507,8 +507,8 @@ struct ObjectMediaView: View {
             }
         }
         .padding(6)
-        .glassPanel(in: Capsule(), chip: true)
-        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+        .glassPanel(in: MaketPlate(), chip: true)
+        .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
         .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 8)
         .padding(.bottom, 12)
     }
@@ -554,8 +554,8 @@ struct MaketPhotoGrid: View {
                                 let on = selected.contains(photo.id)
                                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                                     .font(.title3.weight(.bold))
-                                    .foregroundStyle(on ? Theme.accent : Color.white)
-                                    .background(Circle().fill(on ? Color.white : Theme.heroShade))
+                                    .foregroundStyle(on ? Theme.fill : Color.white)
+                                    .background(Circle().fill(on ? Theme.photoTag : Theme.heroShade))
                                     .padding(6)
                             }
                         }
@@ -569,14 +569,14 @@ struct MaketPhotoGrid: View {
     @ViewBuilder private func tag(_ photo: ProjectPhoto) -> some View {
         if photo.hidden == true {
             Label(photo.wall.map(MaketWalls.title) ?? "Пол".tr, systemImage: "square.3.layers.3d")
-                .font(.caption.weight(.bold)).foregroundStyle(Color.white)
+                .font(.footnote.weight(.bold)).foregroundStyle(Color.white)
                 .padding(.horizontal, 9).padding(.vertical, 5)
-                .background(Theme.heroShade, in: Capsule())
+                .background(Theme.heroShade, in: MaketPlate())
                 .padding(6)
         } else if ObjectMediaView.isAI(photo) {
-            Text("Сделано ИИ").font(.caption.weight(.bold)).foregroundStyle(Color.white)
+            Text("Сделано ИИ").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 9).padding(.vertical, 5)
-                .background(Theme.assistant, in: Capsule())
+                .background(Theme.fill, in: MaketPlate())
                 .padding(6)
         }
     }
@@ -602,7 +602,7 @@ struct RoomPhotoGrid: View {
             PhotosPicker(selection: $pickerItem, matching: .images) {
                 Label("Добавить фото комнаты", systemImage: "plus").font(.headline).foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(Theme.panelRaised, in: Capsule())
+                    .background(Theme.panelRaised, in: MaketPlate())
             }
         }
         .sheet(item: $viewing) { MaketPhotoViewer(photo: $0) }
@@ -652,7 +652,7 @@ struct MaketPhotoTagSheet: View {
                             }
                         }
                     }
-                    Toggle("Скрытые работы — снято до закрытия стен", isOn: $hidden).tint(Theme.accent)
+                    Toggle("Скрытые работы — снято до закрытия стен", isOn: $hidden)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -737,7 +737,7 @@ struct MaketPhotoViewer: View {
                             }
                         }
                     }
-                    Toggle("Скрытые работы — снято до закрытия стен", isOn: $hidden).tint(Theme.accent)
+                    Toggle("Скрытые работы — снято до закрытия стен", isOn: $hidden)
                 } header: {
                     Text("Где снято")
                 }
@@ -790,7 +790,7 @@ struct MaketPhotoViewer: View {
     private func action(_ symbol: String, _ title: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-            Text(title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, minHeight: 56)

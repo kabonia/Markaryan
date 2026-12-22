@@ -98,9 +98,9 @@ struct VariantsRow: View {
     /// Вариант с пояснением мелким: что значит «эконом», «средний», «премиум».
     private func variant(_ title: String, _ note: String, _ value: Double, _ color: Color) -> some View {
         VStack(spacing: 4) {
-            Text(title.tr).font(.caption2.weight(.bold)).foregroundStyle(color)
+            Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(color)
             Text(CalculationEngine.money(value)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).minimumScaleFactor(0.6).lineLimit(1)
-            Text(note.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.75)
+            Text(note.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.75)
         }
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -122,8 +122,8 @@ struct EstimateToObjectButtons: View {
                 Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }.buttonStyle(PremiumPressStyle())
                 Button { toTasks() } label: { SecondaryActionLabel(title: "План работ", icon: "checklist") }.buttonStyle(PremiumPressStyle())
             }
-            if let done { Label(done, systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.success) }
-            else if !store.inObject { Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.caption2).foregroundStyle(Theme.muted) }
+            if let done { Label(done, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(Theme.success) }
+            else if !store.inObject { Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.footnote).foregroundStyle(Theme.muted) }
         }
     }
 
@@ -213,8 +213,8 @@ struct ContractorLinkButton: View {
                 SecondaryActionLabel(title: busy ? "Готовим ссылку…" : "Ссылка для подрядчика", icon: "link.badge.plus")
             }
             .buttonStyle(PremiumPressStyle()).disabled(busy)
-            if let error { Text(error).font(.caption).foregroundStyle(Theme.danger) }
-            else { Text(caption.tr).font(.caption2).foregroundStyle(Theme.muted) }
+            if let error { Text(error).font(.footnote).foregroundStyle(Theme.danger) }
+            else { Text(caption.tr).font(.footnote).foregroundStyle(Theme.muted) }
         }
         .confirmationDialog("Кому ссылка?", isPresented: $asking, titleVisibility: .visible) {
             Button("Подрядчику по договору") { Task { await make(nil) } }
@@ -338,12 +338,12 @@ struct ContractorLinkButton: View {
             func ensure(_ h: CGFloat) { if y + h > page.height - margin { newPage() } }
             // Обложка
             ctx.beginPage()
-            UIColor(red: 0.04, green: 0.26, blue: 0.21, alpha: 1).setFill()
+            Brand.markInk.setFill()
             UIRectFill(page)
-            let gold = UIColor(red: 0.90, green: 0.78, blue: 0.53, alpha: 1)
+            let gold = Brand.markFill
             ((input.forOwner ? "КОМПЛЕКТ ОБЪЕКТА" : "КОМПЛЕКТ ДЛЯ ПОДРЯДЧИКА") as NSString).draw(at: CGPoint(x: margin, y: 220), withAttributes: [.font: UIFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: gold, .kern: 3])
             (input.name as NSString).draw(in: CGRect(x: margin, y: 245, width: page.width - 2 * margin, height: 120),
-                                          withAttributes: [.font: UIFont(name: "Georgia-Bold", size: 34) ?? UIFont.boldSystemFont(ofSize: 34), .foregroundColor: UIColor.white])
+                                          withAttributes: [.font: UIFont.systemFont(ofSize: 34, weight: .black), .foregroundColor: UIColor.white])
             (input.subtitle as NSString).draw(in: CGRect(x: margin, y: 380, width: page.width - 2 * margin, height: 60), withAttributes: [.font: UIFont.systemFont(ofSize: 13), .foregroundColor: gold])
             (input.brand as NSString).draw(at: CGPoint(x: margin, y: page.height - 60), withAttributes: [.font: UIFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: gold])
             // Картинки по две на страницу
@@ -357,8 +357,8 @@ struct ContractorLinkButton: View {
             }
             // Текст
             newPage()
-            let body: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10.5), .foregroundColor: UIColor(red: 0.09, green: 0.14, blue: 0.12, alpha: 1)]
-            let head: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11.5, weight: .bold), .foregroundColor: UIColor(red: 0.58, green: 0.44, blue: 0.16, alpha: 1)]
+            let body: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10.5), .foregroundColor: Brand.markInk]
+            let head: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11.5, weight: .heavy), .foregroundColor: Brand.markInk]
             for line in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
                 let isHead = line == line.uppercased() && line.count > 3 && line.rangeOfCharacter(from: .letters) != nil
                 let attrs = isHead ? head : body
@@ -412,7 +412,7 @@ struct ObjectToolsSection: View {
             .buttonStyle(PremiumCardPressStyle())
             .disabled(buildingKit)
             if let kitProblem {
-                Label(kitProblem, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
+                Label(kitProblem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
             }
             NavigationLink { TendersListView() } label: {
                 AppTabRow(icon: "person.3.sequence.fill", title: "Тендеры подрядчиков", subtitle: "Цены бригад по вашей точной смете, сравнение и рейтинг по замерам", palette: .violet)

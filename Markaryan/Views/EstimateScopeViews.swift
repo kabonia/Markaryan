@@ -31,9 +31,9 @@ struct EstimateScopeCard: View {
             HStack(spacing: 14) {
                 if Self.understandsWords {
                 Button { Haptics.tap(); Task { if voice.listening { voice.stop() } else { found = nil; await voice.start() } } } label: {
-                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
+                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(voice.listening ? Theme.onStatus : Theme.onAccent)
                         .frame(width: 54, height: 54)
-                        .background(voice.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
+                        .background(voice.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: MaketPlate())
                         .symbolEffect(.pulse, isActive: voice.listening)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.92))
@@ -41,7 +41,7 @@ struct EstimateScopeCard: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(voice.listening ? "Слушаю…" : "Что надо, что не надо").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text(scoped.isChanged ? counters : "Уберите лишнее или вынесите в опции — цена пересчитается сразу, бесплатно.".tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(scoped.isChanged ? counters : "Уберите лишнее или вынесите в опции — цена пересчитается сразу, бесплатно.".tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if !voice.listening, Self.understandsWords {
@@ -55,7 +55,7 @@ struct EstimateScopeCard: View {
             }
             if !voice.text.isEmpty && voice.listening { Text("«\(voice.text)»").font(.callout.weight(.medium)).foregroundStyle(Theme.ink) }
             if let found { preview(found) }
-            if let problem = voice.problem { Text(problem).font(.caption).foregroundStyle(Theme.danger) }
+            if let problem = voice.problem { Text(problem).font(.footnote).foregroundStyle(Theme.danger) }
             Divider()
             taxRow
             if !scoped.options.isEmpty { list("Опции — по желанию заказчика", scoped.options, note: "добавит") }
@@ -69,7 +69,7 @@ struct EstimateScopeCard: View {
             }
             // Подсказка — о том, что сейчас на экране: сначала — где выбирать, про опции — когда они появились.
             Text(scoped.options.isEmpty ? "Нажмите «⋯» у раздела или позиции ниже и выберите: в смете, опция или не входит." : "Опция в итог не входит: в КП, PDF и Excel она идёт отдельно, со своей ценой.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: found)
@@ -102,7 +102,7 @@ struct EstimateScopeCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(String(format: "%@: позиций — %lld".tr, change.state.title.tr, change.keys.count), systemImage: change.state.symbol)
                         .font(.footnote.weight(.semibold)).foregroundStyle(color(change.state))
-                    Text(Self.summary(change, names: names)).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(Self.summary(change, names: names)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let mode = TaxMode(parsing: result.taxMode) {
@@ -110,11 +110,11 @@ struct EstimateScopeCard: View {
             }
             if !result.unmatched.isEmpty {
                 Text(String(format: "Не нашёл в смете: %@".tr, result.unmatched.map { "«\($0)»" }.joined(separator: ", ")))
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
             }
             if result.isEmpty {
                 Text("Назовите позицию или раздел и что с ними сделать: «окна не надо», «электрику в опции», «раздел 3 убери», «только отделку», «с НДС».")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 Button { withAnimation(.snappy) { found = nil } } label: { Text("Понятно").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
             } else {
@@ -125,7 +125,7 @@ struct EstimateScopeCard: View {
                     } label: {
                         Text("Применить").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 18).frame(minHeight: 44)
-                            .background(Theme.accentGradient, in: Capsule())
+                            .background(Theme.accentGradient, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                     Button { withAnimation(.snappy) { found = nil } } label: { Text("Отмена").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).frame(minHeight: 44).contentShape(Rectangle()) }
@@ -184,10 +184,10 @@ struct EstimateScopeCard: View {
         let short = works.count > Self.shortList + 1 && !allShown.contains(state)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title.tr).font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
                 if works.first?.state == .optional {
-                    Text("+ " + CalculationEngine.money(scoped.outcome.optionsAdd.total)).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text("+ " + CalculationEngine.money(scoped.outcome.optionsAdd.total)).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
             }
             ForEach(short ? Array(works.prefix(Self.shortList)) : works) { item in
@@ -195,7 +195,7 @@ struct EstimateScopeCard: View {
                     Image(systemName: item.state.symbol).font(.footnote).foregroundStyle(color(item.state)).padding(.top, 2)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.work.name.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                        Text("\(note.tr) \(CalculationEngine.money(item.add.total))").font(.caption).monospacedDigit().foregroundStyle(Theme.muted)
+                        Text("\(note.tr) \(CalculationEngine.money(item.add.total))").font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 6)
                     ScopeStateMenu(state: item.state, onPick: { state in scope.set(state, [item.key]) })
@@ -243,8 +243,8 @@ struct ScopeStateTag: View {
     var body: some View {
         if state != .included {
             let color = state == .optional ? Theme.sky : Theme.danger
-            Text(label).font(.caption2.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3)
-                .background(color.opacity(0.12), in: Capsule()).foregroundStyle(color)
+            Text(label).font(.footnote.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3)
+                .background(color.opacity(0.12), in: MaketPlate()).foregroundStyle(color)
         }
     }
 

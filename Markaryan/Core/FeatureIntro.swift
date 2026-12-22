@@ -269,8 +269,8 @@ struct FeatureIntroSheet: View {
                             ForEach(Array(intro.steps.enumerated()), id: \.offset) { i, step in
                                 Button { jump(i) } label: {
                                     HStack(alignment: .top, spacing: 10) {
-                                        Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(.white)
-                                            .frame(width: 22, height: 22).background(i == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.heroGradient), in: Circle())
+                                        Text("\(i + 1)").font(.footnote.weight(.bold)).foregroundStyle(i == index ? Theme.onAccent : Theme.onHero)
+                                            .frame(width: 22, height: 22).background(i == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.heroGradient), in: MaketPlate())
                                         Text(step.tr).font(.footnote).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                                         Spacer(minLength: 0)
                                     }
@@ -318,8 +318,8 @@ struct FeatureIntroSheet: View {
                     ForEach(slides.indices, id: \.self) { i in
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.3))
-                                Capsule().fill(.white).frame(width: g.size.width * (i < index ? 1 : i == index ? progress : 0))
+                                MaketPlate().fill(.white.opacity(0.3))
+                                MaketPlate().fill(.white).frame(width: g.size.width * (i < index ? 1 : i == index ? progress : 0))
                             }
                         }
                         .frame(height: 3)
@@ -327,9 +327,9 @@ struct FeatureIntroSheet: View {
                 }
                 .padding(.top, 16)
                 HStack {
-                    Label(intro.localizedTitle, systemImage: intro.icon).font(.caption.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    Label(intro.localizedTitle, systemImage: intro.icon).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .glassSurface(in: Capsule(), tone: .photo)
+                        .glassSurface(in: MaketPlate(), tone: .photo)
                     Spacer()
                 }
                 .padding(.top, 10)
@@ -338,8 +338,8 @@ struct FeatureIntroSheet: View {
                 GradientIconTile(IntroVoice.icon(for: slides[index], fallback: intro.icon), palette: IconPalette.cycle(index), size: 64)
                     .symbolEffect(.bounce, value: index)
                     .padding(.bottom, 14)
-                Text(index < intro.steps.count ? "ШАГ \(index + 1) ИЗ \(intro.steps.count)" : "СОВЕТ")
-                    .font(.caption2.weight(.heavy)).tracking(1.6).foregroundStyle(Theme.mint)
+                Text(index < intro.steps.count ? String(format: "Шаг %lld из %lld".tr, index + 1, intro.steps.count) : "Совет".tr)
+                    .font(.footnote.weight(.heavy)).foregroundStyle(Theme.mint)
                 Text(slides[index].tr).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     .id(index).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
@@ -347,7 +347,7 @@ struct FeatureIntroSheet: View {
                     Button { jump(0) } label: {
                         Label("Смотреть снова", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 14).padding(.vertical, 8).foregroundStyle(.white)
-                            .glassSurface(in: Capsule(), tone: .photo)
+                            .glassSurface(in: MaketPlate(), tone: .photo)
                     }
                     .padding(.top, 10)
                 }
@@ -409,7 +409,7 @@ struct FeatureIntroSheet: View {
     private var actions: some View {
         VStack(spacing: 6) {
             PrimaryButton(title: "Понятно, начнём", icon: "arrow.right") { voice.stop(); dismiss() }
-            Text("Ещё раз — кнопка «?» или «Профиль → Как пользоваться»").font(.caption).foregroundStyle(Theme.muted)
+            Text("Ещё раз — кнопка «?» или «Профиль → Как пользоваться»").font(.footnote).foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 8)
@@ -511,7 +511,7 @@ struct FeatureGuideCard: View {
                     GradientIconTile("list.number", palette: .teal, size: 36)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Как это работает").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(intro.summary.tr).font(.caption).lineLimit(expanded ? nil : 1).multilineTextAlignment(.leading).foregroundStyle(Theme.muted)
+                        Text(intro.summary.tr).font(.footnote).lineLimit(expanded ? nil : 1).multilineTextAlignment(.leading).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -527,10 +527,10 @@ struct FeatureGuideCard: View {
                     ForEach(Array(intro.steps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top, spacing: 12) {
                             VStack(spacing: 0) {
-                                Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                                    .frame(width: 24, height: 24).background(Theme.accentGradient, in: Circle())
+                                Text("\(i + 1)").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                                    .frame(width: 24, height: 24).background(Theme.accentGradient, in: MaketPlate())
                                 if i < intro.steps.count - 1 {
-                                    Rectangle().fill(Theme.orange.opacity(0.22)).frame(width: 2).frame(maxHeight: .infinity)
+                                    Rectangle().fill(Theme.accentTint).frame(width: 2).frame(maxHeight: .infinity)
                                 }
                             }
                             .frame(width: 34)

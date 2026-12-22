@@ -154,7 +154,7 @@ struct HubLinkTile: View {
             Spacer(minLength: 0)
             Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted)
+            Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted)
                 .lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             if let priceKind { HubPriceCaption(kind: priceKind) }
         }
@@ -164,8 +164,8 @@ struct HubLinkTile: View {
     }
 }
 
-/// Цена платной функции под плиткой, как `PaidNote`: «Из пакета × 3», «Стоит ◎ 2 кредита» (оценка — «Около»/«От»/«До»)
-/// или «бесплатно». Пока цены не пришли с сервера — ничего.
+/// Цена платной функции под плиткой, как `PaidNote`: «Из пакета × 3», «Стоит [2 кредита]» (оценка — «Около»/«От»/«До»)
+/// или чёрная метка «бесплатно». Пока цены не пришли с сервера — ничего.
 struct HubPriceCaption: View {
     @ObservedObject private var billing = BillingCenter.shared
     let kind: String
@@ -178,23 +178,21 @@ struct HubPriceCaption: View {
         if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
             HStack(spacing: 4) {
                 Text("Из пакета").foregroundStyle(Theme.muted)
-                Image(systemName: "shippingbox.fill").foregroundStyle(Theme.orange).accessibilityHidden(true)
+                Image(systemName: "shippingbox.fill").foregroundStyle(Theme.accent).accessibilityHidden(true)
                 Text(verbatim: "× \(packs)").foregroundStyle(Theme.ink).monospacedDigit()
             }
-            .font(.caption2.weight(.bold))
+            .font(.footnote.weight(.bold))
             .lineLimit(1).minimumScaleFactor(0.8)
             .accessibilityElement(children: .combine)
         } else if let credits = kind == "priceEstimate25" ? billing.priceEstimateCredits(items: BillingCenter.priceItemsLimit) : billing.credits(for: kind) {
-            HStack(spacing: 4) {
-                Text(prefix).foregroundStyle(Theme.muted)
-                CreditCoin(size: 12, shine: false)
-                Text(CreditsText.count(credits)).foregroundStyle(Theme.ink).monospacedDigit()
+            HStack(spacing: 6) {
+                if billing.isEstimate(kind) { Text(prefix).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted) }
+                MaketPriceTag(credits: credits)
             }
-            .font(.caption2.weight(.bold))
             .lineLimit(1).minimumScaleFactor(0.8)
             .accessibilityElement(children: .combine)
         } else if billing.me != nil {
-            Text("бесплатно").font(.caption2.weight(.bold)).foregroundStyle(Theme.success)
+            MaketPriceTag(credits: 0)
         }
     }
 
@@ -225,10 +223,10 @@ private struct WorkObjectBar: View {
                             .font(.headline.weight(.bold))
                             .foregroundStyle(Theme.onAccent)
                             .frame(width: 48, height: 48)
-                            .background(Theme.accentGradient, in: Circle())
-                            .shadow(color: Theme.accent.opacity(0.28), radius: 10, y: 5)
+                            .background(Theme.accentGradient, in: MaketPlate())
+                            .shadow(color: Theme.cardShadow, radius: 10, y: 5)
                         Text("Новый объект")
-                            .font(.system(size: 10, weight: .semibold))
+                            .maketFont(13, .semibold, relativeTo: .footnote)
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -261,7 +259,7 @@ private struct WorkObjectBar: View {
                 }
                 if store.inObject {
                     Text(verbatim: "\(Int((store.projectProgress * 100).rounded()))% · \(store.passport.stage.tr)")
-                        .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                        .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -360,7 +358,7 @@ private struct WorkTodaySection: View {
             if store.projectTasks.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Задач пока нет").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text("Добавьте работу, укажите ответственного и срок.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Добавьте работу, укажите ответственного и срок.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -404,7 +402,7 @@ private struct WorkTodaySection: View {
                         .font(.headline.weight(.bold))
                         .foregroundStyle(Theme.onAccent)
                         .frame(width: 48, height: 48)
-                        .background(Theme.accentGradient, in: Circle())
+                        .background(Theme.accentGradient, in: MaketPlate())
                 }
                 .buttonStyle(.pressScale)
                 .disabled(quickTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -413,7 +411,7 @@ private struct WorkTodaySection: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Срок — сегодня. Ответственный и детали — в «Подробнее».")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 Button { Haptics.tap(); showNewTask = true } label: {
@@ -434,7 +432,7 @@ private struct WorkTodaySection: View {
                     .foregroundStyle(danger ? Theme.danger : Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 if let caption {
-                    Text(caption).font(.caption.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(caption).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if !tasks.isEmpty {
@@ -444,7 +442,7 @@ private struct WorkTodaySection: View {
                 }
             }
             if tasks.isEmpty, let empty {
-                Text(empty.tr).font(.caption).foregroundStyle(Theme.muted).padding(.top, 2)
+                Text(empty.tr).font(.footnote).foregroundStyle(Theme.muted).padding(.top, 2)
             }
             ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
                 if index > 0 { Divider() }
@@ -528,12 +526,12 @@ private struct WorkPlanSection: View {
             DashHeader(title: "План стройки", link: "Открыть") { ProjectPlanView() }
             if store.milestones.isEmpty {
                 Text("Этапы ведутся в объекте: выберите его или добавьте новый.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             } else {
                 HStack(spacing: 12) {
-                    ProgressView(value: store.projectProgress).tint(Theme.accent)
+                    ProgressView(value: store.projectProgress)
                     Text(String(format: "%lld из %lld этапов".tr, done, store.milestones.count))
-                        .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+                        .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                         .lineLimit(1)
                         .layoutPriority(1)
                 }
@@ -565,7 +563,7 @@ private struct WorkPlanSection: View {
                             .multilineTextAlignment(.leading)
                         if isNext { StatusTag("Сейчас", kind: .accent) }
                     }
-                    Text(milestone.subtitle.tr).font(.caption).foregroundStyle(Theme.muted)
+                    Text(milestone.subtitle.tr).font(.footnote).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
@@ -608,7 +606,7 @@ private struct WorkScheduleCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("График работ").font(.cardTitle).foregroundStyle(Theme.ink)
                     Text("Появится, когда у комнат будет дизайн и смета: срок, бригада и оплата по дням.")
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -663,7 +661,7 @@ private struct ContractRiskPickerView: View {
                 Text(item.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text(item.city + " · " + item.date.formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                    .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 8)
             Text(CalculationEngine.money(item.total)).font(.subheadline.weight(.heavy)).monospacedDigit()
@@ -740,7 +738,7 @@ private struct WorkDiarySection: View {
                 ProjectPhotoDiaryView()
             }
             if store.projectPhotos.isEmpty {
-                Text("Скрытые работы и этапы на фото").font(.caption).foregroundStyle(Theme.muted)
+                Text("Скрытые работы и этапы на фото").font(.footnote).foregroundStyle(Theme.muted)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -810,12 +808,12 @@ private struct WorkDiarySection: View {
             .opacity(canSaveEntry ? 1 : 0.5)
             if store.diary.isEmpty {
                 Text("Добавьте первую запись: встреча, решение или выполненный этап.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             } else {
                 ForEach(store.diary.prefix(3)) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.date.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         Text(item.text).font(.subheadline).foregroundStyle(Theme.ink).lineLimit(3)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

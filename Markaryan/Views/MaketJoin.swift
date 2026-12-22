@@ -67,7 +67,7 @@ struct MaketJoinByCodeSheet: View {
                         .font(.footnote.weight(.bold)).foregroundStyle(Theme.danger)
                     Text("Проверьте код и интернет и попробуйте ещё раз. Не помогает — попросите у хозяина новый код.")
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: error).font(.caption2).foregroundStyle(Theme.faint).lineLimit(2)
+                    Text(verbatim: error).font(.footnote).foregroundStyle(Theme.faint).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)

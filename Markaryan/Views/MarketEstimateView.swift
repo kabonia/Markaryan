@@ -208,11 +208,11 @@ struct OwnEstimateField: View {
                 .padding(12).fieldSurface(12)
                 if let reference, reference > 0 {
                     Text(String(format: "По смете работы ≈ %@ — эту сумму видите только вы".tr, CalculationEngine.money(reference)))
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Text((on ? "Ваша сумма попадёт в сообщение подрядчику." : "Подрядчик получит объёмы и город — без рыночной цены, чтобы назвал свою.").tr)
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,7 +265,7 @@ struct WhoToCallCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader("Кого позвать")
                 Text(resolvedNote.tr)
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 0) {
                     ForEach(Array(scopes.enumerated()), id: \.offset) { index, scope in
                         row(scope)
@@ -283,10 +283,10 @@ struct WhoToCallCard: View {
             GradientIconTile(trade.icon, palette: .blue, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text(trade.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(String(format: "Работ: %lld".tr, scope.lines.count)).font(.caption).foregroundStyle(Theme.muted)
+                Text(String(format: "Работ: %lld".tr, scope.lines.count)).font(.footnote).foregroundStyle(Theme.muted)
                 if let labor = scope.marketLabor, labor > 0 {
                     Text(laborLine(labor, guide: scope.marketLaborIsGuide == true))
-                        .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.8)
+                        .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
             Spacer(minLength: 6)
@@ -348,7 +348,7 @@ struct MarketEstimateView: View {
                         GradientIconTile("magnifyingglass", palette: .green, size: 64)
                             .symbolEffect(.pulse)
                         Text("Ищем цены в магазинах и у мастеров \(store.projectCity)…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-                        Text("Обычно 15–40 секунд. Можно свернуть приложение — пришлём уведомление.").font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        Text("Обычно 15–40 секунд. Можно свернуть приложение — пришлём уведомление.").font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         VStack(spacing: 10) {
                             SkeletonBlock(height: 64, radius: 18)
                             SkeletonBlock(height: 64, radius: 18)
@@ -401,15 +401,15 @@ struct MarketEstimateView: View {
             ], prominent: false)
             if budgetDone {
                 Label("Смета добавлена в бюджет объекта — смотрите во вкладке «Проект».", systemImage: "checkmark.circle.fill")
-                    .font(.caption).foregroundStyle(Theme.success)
+                    .font(.footnote).foregroundStyle(Theme.success)
             } else if !store.inObject {
-                Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.caption2).foregroundStyle(Theme.muted)
+                Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.").font(.footnote).foregroundStyle(Theme.muted)
             }
             ShareLink(item: shareText(estimate)) {
                 HStack(spacing: 8) { Text("Отправить смету".tr).font(.headline); Image(systemName: "square.and.arrow.up").font(.subheadline.weight(.semibold)) }
                     .frame(maxWidth: .infinity).frame(minHeight: 54).foregroundStyle(Theme.onAccent)
                     .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                    .shadow(color: Theme.accent.opacity(0.4), radius: 13, x: 0, y: 12)
+                    .shadow(color: Theme.cardShadow, radius: 13, x: 0, y: 12)
             }
             .buttonStyle(PremiumPressStyle())
             // Сохранённая смета не обновляется сама: свежие цены — новым (платным) расчётом, по кнопке.
@@ -421,7 +421,7 @@ struct MarketEstimateView: View {
             // Пересчёт — платный, как и первый расчёт: цена до нажатия.
             PaidNote(kind: "priceEstimate25", items: MarketEstimateRequestItem.items(plan: plan, proposal: proposal).count)
             if loading { ProgressView().frame(maxWidth: .infinity) }
-            if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
+            if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
     }
 
@@ -464,21 +464,21 @@ struct MarketEstimateView: View {
                 Spacer()
                 StatusTag("Цены города", kind: .success, icon: "checkmark")
             }
-            Text(CalculationEngine.money(total)).font(.system(size: 40, weight: .heavy)).tracking(-1.2).monospacedDigit().foregroundStyle(Theme.ink)
+            Text(CalculationEngine.money(total)).maketFont(40, .heavy, relativeTo: .largeTitle).tracking(-1.2).monospacedDigit().foregroundStyle(Theme.ink)
                 .minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText(value: total))
             if high > low { Text("Вилка: \(CalculationEngine.money(low)) – \(CalculationEngine.money(high))").font(.subheadline.weight(.medium)).monospacedDigit().foregroundStyle(Theme.muted) }
             if total > 0 {
                 GeometryReader { proxy in
                     HStack(spacing: 3) {
-                        Capsule().fill(Theme.accentGradient).frame(width: max(6, proxy.size.width * materials / total))
-                        Capsule().fill(Theme.sky)
+                        MaketPlate().fill(Theme.accentGradient).frame(width: max(6, proxy.size.width * materials / total))
+                        MaketPlate().fill(Theme.ink)
                     }
                 }
                 .frame(height: 8)
                 .accessibilityHidden(true)
             }
             HStack {
-                legend("Материалы", materials, Theme.accent)
+                legend("Материалы", materials, Theme.fill)
                 Spacer()
                 legend("Работы", works, Theme.sky)
             }
@@ -534,14 +534,14 @@ struct MarketEstimateRowCard: View {
             }
             if row.hasPrice {
                 Text("\(CalculationEngine.format(row.quantity ?? 0)) \(row.unit ?? "") × \(CalculationEngine.money(row.typical ?? 0))")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                 rangeBar
                 if let example = row.example, !example.isEmpty {
-                    Label(example.tr, systemImage: "tag").font(.caption).foregroundStyle(Theme.ink).lineLimit(2)
+                    Label(example.tr, systemImage: "tag").font(.footnote).foregroundStyle(Theme.ink).lineLimit(2)
                 }
                 PriceSourceLinks(sources: row.sources ?? [])
             } else {
-                Text("Нет надёжных рыночных данных — уточните цену у продавца.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Нет надёжных рыночных данных — уточните цену у продавца.").font(.footnote).foregroundStyle(Theme.muted)
             }
             if row.kind == "work" {
                 HStack {
@@ -568,8 +568,8 @@ struct MarketEstimateRowCard: View {
         return VStack(spacing: 4) {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.panelRaised).frame(height: 6)
-                    Capsule().fill(Theme.accentTint).frame(height: 6)
+                    MaketPlate().fill(Theme.panelRaised).frame(height: 6)
+                    MaketPlate().fill(Theme.accentTint).frame(height: 6)
                     Circle().fill(Theme.accentGradient).overlay(Circle().strokeBorder(.white, lineWidth: 2)).frame(width: 14, height: 14).offset(x: max(0, min(proxy.size.width - 12, proxy.size.width * position - 6)))
                 }
             }
@@ -577,7 +577,7 @@ struct MarketEstimateRowCard: View {
             HStack {
                 Text(CalculationEngine.money(low)); Spacer(); Text("обычно \(CalculationEngine.money(typical))").fontWeight(.semibold); Spacer(); Text(CalculationEngine.money(high))
             }
-            .font(.caption2).monospacedDigit().foregroundStyle(Theme.muted)
+            .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
         }
     }
 }

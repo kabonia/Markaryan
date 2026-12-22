@@ -42,17 +42,17 @@ struct MaketOnSiteRow: View {
                 Button { Haptics.tap(); showTasks = true } label: {
                     HStack(spacing: 12) {
                         Text(Self.initials(task.assignee))
-                            .font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.onAccent)
+                            .maketFont(17, .bold).foregroundStyle(Theme.onAccent)
                             .frame(width: 44, height: 44)
-                            .background(Theme.accentGradient, in: Circle())
-                            .overlay(Circle().stroke(Theme.accent.opacity(0.45), lineWidth: 2).padding(-4))
+                            .background(Theme.accentGradient, in: MaketPlate())
+                            .overlay(MaketPlate().stroke(Theme.fill, lineWidth: 2).padding(-4))
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Circle().fill(Theme.accent).frame(width: 7, height: 7)
-                                Text("Сейчас на объекте").font(.caption.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                                Circle().fill(Theme.fill).frame(width: 7, height: 7)
+                                Text("Сейчас на объекте").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                             }
                             Text(verbatim: task.assignee + " · " + task.title)
-                                .font(.system(size: 15.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                                .maketFont(15.5, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                                 .lineLimit(2).multilineTextAlignment(.leading)
                         }
                         Spacer(minLength: 4)
@@ -67,7 +67,7 @@ struct MaketOnSiteRow: View {
                         // «значок + слово»: сразу видно, что кнопка звонит.
                         VStack(spacing: 2) {
                             Image(systemName: "phone.fill").font(.subheadline.weight(.semibold))
-                            Text("Позвонить").font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                            Text("Позвонить").maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .foregroundStyle(Theme.accentDeep)
                         .frame(width: 66, height: 48)
@@ -122,11 +122,11 @@ struct MaketNikaHint: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Circle()
-                        .fill(LinearGradient(colors: [Theme.Glass.skyGlow, Theme.assistant], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .fill(Theme.fill)
                         .overlay(Circle().fill(Color.white.opacity(0.55)).frame(width: 7, height: 7).offset(x: -4, y: -4))
                         .frame(width: 22, height: 22)
                         .accessibilityHidden(true)
-                    Text(verbatim: "Ника").font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                    Text(verbatim: "Ника").font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
                     Spacer(minLength: 0)
                     Button { close(task) } label: {
                         Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -138,7 +138,7 @@ struct MaketNikaHint: View {
                 }
                 if let done {
                     Label(done, systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                        .maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(String(format: "%@ — «%@». Напомнить вам накануне, чтобы %@ всё подготовил?".tr,
@@ -147,15 +147,15 @@ struct MaketNikaHint: View {
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
                         Button { remind(task, due: due) } label: {
-                            Label("Напомнить", systemImage: "bell").font(.subheadline.weight(.semibold)).foregroundStyle(Color.white)
+                            Label("Напомнить", systemImage: "bell").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                                 .padding(.horizontal, 14).frame(height: 44)
-                                .background(Theme.assistant, in: Capsule())
+                                .background(Theme.fill, in: MaketPlate())
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.95))
                         Button { close(task) } label: {
                             Text("Не надо").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                                 .padding(.horizontal, 14).frame(height: 44)
-                                .background(Theme.track, in: Capsule())
+                                .background(Theme.track, in: MaketPlate())
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.95))
                     }
@@ -282,7 +282,7 @@ struct MaketHome3DView: View {
             Button { dismiss() } label: {
                 Label("Закрыть", systemImage: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .labelStyle(.iconOnly)
-                    .frame(width: 44, height: 44).glassSurface(in: Circle())
+                    .frame(width: 44, height: 44).glassSurface(in: MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.92))
             VStack(spacing: 1) {
@@ -295,7 +295,7 @@ struct MaketHome3DView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { walk() }
             } label: {
                 Label("Пройтись", systemImage: "figure.walk").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 14).frame(height: 44).glassSurface(in: Capsule())
+                    .padding(.horizontal, 14).frame(height: 44).glassSurface(in: MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             .disabled(store.floorPlans.isEmpty)
@@ -336,7 +336,7 @@ struct MaketHome3DView: View {
             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 14).frame(height: 38)
             .background {
-                if on { Capsule().fill(Theme.accentGradient) } else { Capsule().fill(Color.clear).glassSurface(in: Capsule()) }
+                if on { MaketPlate().fill(Theme.accentGradient) } else { MaketPlate().fill(Color.clear).glassSurface(in: MaketPlate()) }
             }
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -491,8 +491,8 @@ struct MaketHomeTopEdge: View {
     }
 }
 
-/// Шапка главной «Стеклянная карточка»: аватар, «Добрый день» и имя, кредиты, «Добро пожаловать» и подсказка —
-/// в одной стеклянной карточке. При прокрутке карточка остаётся сверху и сжимается в капсулу: аватар,
+/// Шапка главной — одна карточка: аватар, «Добрый день» и имя, кредиты, «Добро пожаловать» и подсказка —
+/// вместе. При прокрутке карточка остаётся сверху и сжимается в полосу: аватар,
 /// «Добро пожаловать», кредиты. Аватар — профиль (долгое нажатие: имя, оформление, настройки, «Как пользоваться»,
 /// поддержка); кредиты — пополнить (долгое нажатие: на что хватит, история, способы оплаты); приветствие — как к вам
 /// обращаться. Сжатие идёт за пальцем, без своих анимаций; постоянных анимаций нет.
@@ -526,7 +526,7 @@ struct MaketHomeHeader: View {
         // 0 — раскрыта, 1 — капсула. Низ стекла едет вместе с лентой, пока карточка не станет капсулой.
         let p = min(max(s / travel, 0), 1)
         let glass = full - travel * p
-        let shape = RoundedRectangle(cornerRadius: min(30, glass / 2), style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: min(Theme.Radius.card, glass / 2), style: .continuous)
 
         VStack(alignment: .leading, spacing: 12) {
             topRow(p)
@@ -576,7 +576,7 @@ struct MaketHomeHeader: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .trailing)))
             }
         }
-        .frame(height: 48)
+        .frame(height: 50)
         .offset(y: -9 * p)
         .animation(.snappy, value: showsCredits)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -585,8 +585,8 @@ struct MaketHomeHeader: View {
     /// «Добро пожаловать»: 30 в карточке, 17 в капсуле — справа от аватара.
     private func title(_ p: CGFloat) -> some View {
         Text("Добро пожаловать")
-            .font(.system(size: 30, weight: .heavy))
-            .tracking(-0.9)
+            .maketFont(30, .black, relativeTo: .title)
+            .tracking(-1)
             .foregroundStyle(Theme.ink)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -622,7 +622,7 @@ struct MaketHomeHeader: View {
                 HStack(spacing: 5) {
                     Image(systemName: hello.symbol)
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(Theme.Glass.sandGlow)
+                        .foregroundStyle(Theme.pick)
                     Text(hello.text.tr)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.muted)
@@ -653,9 +653,9 @@ struct MaketHomeHeader: View {
     }
 }
 
-/// Аватар в шапке главной: буква имени в мятном круге с ободком (шёлк — песок, мята, лаванда, крем; эспрессо — медь,
-/// мята, корица, персик); красная цифра — новые ответы поддержки. Касание — профиль; долгое нажатие — как к вам
-/// обращаться, оформление (Шёлк, Эспрессо, Авто), настройки, «Как пользоваться», поддержка.
+/// Аватар в шапке главной: плитка с буквой имени (`MaketAvatarTile`); красная цифра — новые ответы поддержки.
+/// Касание — профиль; долгое нажатие — как к вам обращаться, оформление (День, Вечер, Авто), настройки,
+/// «Как пользоваться», поддержка.
 private struct MaketHomeAvatar: View {
     /// Имя из приветствия; пусто — буква из «Реквизитов для КП».
     let name: String
@@ -669,25 +669,17 @@ private struct MaketHomeAvatar: View {
     @ObservedObject private var company = ProposalProfileStore.shared
     @ObservedObject private var appearance = AppearanceCenter.shared
 
-    private static let ring: [Color] = [
-        Theme.adaptive(UIColor(red: 0.910, green: 0.827, blue: 0.659, alpha: 1), UIColor(red: 0.627, green: 0.275, blue: 0.157, alpha: 1)), // #E8D3A8 / #A04628
-        Theme.adaptive(UIColor(red: 0.804, green: 0.933, blue: 0.886, alpha: 1), UIColor(red: 0.494, green: 0.902, blue: 0.769, alpha: 1)), // #CDEEE2 / #7EE6C4
-        Theme.adaptive(UIColor(red: 0.906, green: 0.882, blue: 0.969, alpha: 1), UIColor(red: 0.541, green: 0.290, blue: 0.133, alpha: 1)), // #E7E1F7 / #8A4A22
-        Theme.adaptive(UIColor(red: 0.957, green: 0.902, blue: 0.827, alpha: 1), UIColor(red: 1.000, green: 0.706, blue: 0.549, alpha: 1)), // #F4E6D3 / #FFB48C
-    ]
-
     var body: some View {
         let unread = support.unread
         Button {
             Haptics.tap()
             open()
         } label: {
-            face
-                .frame(width: 48, height: 48)
+            MaketAvatarTile(letter: initial, size: 50)
                 .overlay(alignment: .topTrailing) {
                     if unread > 0 { badge(unread) }
                 }
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: unread)
@@ -709,39 +701,14 @@ private struct MaketHomeAvatar: View {
         return String(letter).uppercased()
     }
 
-    private var face: some View {
-        let letter = initial
-        return ZStack {
-            Circle().fill(AngularGradient(colors: Self.ring + [Self.ring[0]], center: .center))
-            Circle().fill(Theme.panel).padding(2.5)
-            Group {
-                if letter.isEmpty {
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Theme.accentDeep)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.accentTint, in: Circle())
-                } else {
-                    Text(verbatim: letter)
-                        .font(.system(size: 19, weight: .heavy))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.accentGradient, in: Circle())
-                }
-            }
-            .padding(4.5)
-        }
-        .shadow(color: Theme.accent.opacity(0.22), radius: 6, x: 0, y: 3)
-    }
-
     private func badge(_ unread: Int) -> some View {
         Text(verbatim: unread > 99 ? "99+" : String(unread))
-            .font(.caption2.weight(.heavy).monospacedDigit())
-            .foregroundStyle(Theme.onAccent)
+            .font(.footnote.weight(.heavy).monospacedDigit())
+            .foregroundStyle(Theme.onStatus)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18)
-            .background(Theme.danger, in: Capsule())
-            .overlay(Capsule().stroke(Theme.panel, lineWidth: 1.5))
+            .background(Theme.danger, in: MaketPlate())
+            .overlay(MaketPlate().stroke(Theme.panel, lineWidth: 1.5))
             .offset(x: 4, y: -3)
             .transition(.scale.combined(with: .opacity))
     }
@@ -761,7 +728,7 @@ private struct MaketHomeAvatar: View {
         Button(action: openSupport) { Label("Поддержка", systemImage: "headphones") }
     }
 
-    /// Шёлк, Эспрессо или Авто — как переключатель в профиле.
+    /// День, Вечер или Авто — как переключатель в профиле.
     private var theme: Binding<AppearanceMode> {
         Binding(get: { appearance.mode }, set: { mode in
             guard mode != appearance.mode else { return }
@@ -771,8 +738,8 @@ private struct MaketHomeAvatar: View {
     }
 }
 
-/// Кредиты в шапке главной: монета и баланс. Касание — «Кредиты» (пополнить); долгое нажатие — на что хватит,
-/// на что ушли кредиты, все способы оплаты. Баланс вырос — монета делает оборот, слева на миг «+N».
+/// Кредиты в шапке главной: плитка с числом и словом под ним. Касание — «Кредиты» (пополнить); долгое нажатие — на что хватит,
+/// на что ушли кредиты, все способы оплаты. Баланс вырос — число прокручивается, слева на миг «+N».
 private struct MaketHeaderCredits: View {
     /// nil — баланс ещё загружается: «…».
     let credits: Int?
@@ -780,39 +747,29 @@ private struct MaketHeaderCredits: View {
     let openHistory: () -> Void
     let openPayments: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Сколько кредитов пришло — плашка «+N» слева на 1,8 с.
     @State private var gained: Int?
-    @State private var turn: Double = 0
 
     var body: some View {
         Button {
             Haptics.tap()
             open()
         } label: {
-            HStack(spacing: 6) {
-                CreditCoin(size: 22, shine: false)
-                    .rotation3DEffect(.degrees(turn), axis: (x: 0, y: 1, z: 0))
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(verbatim: credits?.formatted() ?? "…")
-                        .font(.system(size: 16, weight: .heavy).monospacedDigit())
-                        .foregroundStyle(Theme.ink)
-                        .contentTransition(.numericText(value: Double(credits ?? 0)))
-                    if credits != nil {
-                        Text(verbatim: Self.unit)
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Theme.muted)
-                    }
-                }
-                .lineLimit(1)
-                .fixedSize()
+            VStack(spacing: 0) {
+                Text(verbatim: credits?.formatted() ?? "…")
+                    .font(.system(size: 19, weight: .black).monospacedDigit())
+                    .foregroundStyle(Theme.ink)
+                    .contentTransition(.numericText(value: Double(credits ?? 0)))
+                Text(verbatim: CreditsText.word(credits ?? 0))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.muted)
             }
-            .padding(.leading, 7)
-            .padding(.trailing, 12)
-            .frame(height: 36)
-            .background(Theme.accentTint.opacity(0.9), in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.2), lineWidth: 1))
-            .contentShape(Capsule())
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .frame(minWidth: 62, minHeight: 50)
+            .softCard(radius: Theme.Radius.button)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .animation(.snappy, value: credits)
@@ -823,7 +780,6 @@ private struct MaketHeaderCredits: View {
             guard let old, let new, new > old else { return }
             Haptics.success()
             withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { gained = new - old }
-            if !reduceMotion { withAnimation(.easeInOut(duration: 0.8)) { turn += 360 } }
         }
         .task(id: gained) {
             guard gained != nil else { return }
@@ -836,11 +792,6 @@ private struct MaketHeaderCredits: View {
         .accessibilityAction(named: Text("Все способы оплаты"), openPayments)
     }
 
-    /// «кр.» — ключ «%@ кр.» без числа: на других языках «cr.», «积分».
-    private static var unit: String {
-        "%@ кр.".tr.replacingOccurrences(of: "%@", with: "").trimmingCharacters(in: .whitespaces)
-    }
-
     @ViewBuilder private var gainedPill: some View {
         if let gained {
             Text(verbatim: "+" + gained.formatted())
@@ -848,7 +799,7 @@ private struct MaketHeaderCredits: View {
                 .foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 8)
                 .frame(height: 24)
-                .background(Theme.accent, in: Capsule())
+                .background(Theme.fill, in: MaketPlate())
                 .fixedSize()
                 .alignmentGuide(.leading) { $0[.trailing] + 8 }
                 .transition(.scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))

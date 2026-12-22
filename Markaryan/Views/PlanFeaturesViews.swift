@@ -299,11 +299,11 @@ struct PlanFeaturesList: View {
             }
             if let note {
                 Label(note.tr, systemImage: "exclamationmark.circle.fill")
-                    .font(.footnote.weight(.medium)).foregroundStyle(Color(red: 0.72, green: 0.43, blue: 0))
+                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(red: 1, green: 0.95, blue: 0.85))
+                    .background(Theme.accentTint)
             }
             Divider().overlay(Theme.hairline)
             addMenu.padding(14)
@@ -314,9 +314,9 @@ struct PlanFeaturesList: View {
 
     private func groupHeader(_ group: PlanFeature.Group, count: Int) -> some View {
         HStack {
-            Text(PlanFeatureText.groupTitle(group).uppercased()).font(.caption.weight(.heavy)).tracking(1.1).foregroundStyle(Theme.muted)
+            Text(PlanFeatureText.groupTitle(group)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
             Spacer()
-            Text("\(count)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(Theme.muted)
+            Text("\(count)").font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
         .accessibilityAddTraits(.isHeader)
@@ -338,7 +338,7 @@ struct PlanFeaturesList: View {
                                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             let sub = PlanFeatureText.subtitle(feature, ceiling: plan.ceilingHeight)
                             if !sub.isEmpty {
-                                Text(sub).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                                Text(sub).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             }
                             HStack(spacing: 6) {
@@ -354,14 +354,14 @@ struct PlanFeaturesList: View {
                 .accessibilityHint(Text("Изменить размеры"))
                 if check {
                     Button { confirm(feature.id) } label: {
-                        Text("Верно").font(.caption.weight(.bold)).foregroundStyle(Color(red: 0.6, green: 0.38, blue: 0))
+                        Text("Верно").font(.footnote.weight(.bold)).foregroundStyle(Theme.accentDeep)
                             .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(Color(red: 1, green: 0.93, blue: 0.78), in: Capsule())
+                            .background(Theme.accentTint, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 } else {
                     Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent)
-                        .frame(width: 32, height: 32).background(Theme.accentTint, in: Circle())
+                        .frame(width: 32, height: 32).background(Theme.accentTint, in: MaketPlate())
                         .accessibilityLabel(Text("Проверено"))
                 }
             }
@@ -606,12 +606,12 @@ struct PlanFeaturesCard: View {
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     .lineLimit(4)
                 if let surveyText {
-                    Label(surveyText, systemImage: "ruler").font(.caption).foregroundStyle(Theme.muted)
+                    Label(surveyText, systemImage: "ruler").font(.footnote).foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
                 HStack(spacing: 6) {
                     Text(features.isEmpty ? "Добавить детали".tr : String(format: "Все детали (%lld)".tr, features.count))
-                        .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                     let check = features.filter { $0.needsCheck && !$0.confirmed }.count
                     if check > 0 { StatusTag(String(format: "Проверить: %lld".tr, check), kind: .warning, icon: "questionmark") }
                 }
@@ -731,7 +731,7 @@ struct RoomSurveySection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Геометрия по лидару").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                     Text(String(format: "Объём воздуха %@".tr, PlanFeatureText.cubic(plan.airVolume)))
-                        .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
             }
             ForEach(survey.lines()) { line in
@@ -741,7 +741,7 @@ struct RoomSurveySection: View {
                         Text(line.value).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if let detail = line.detail {
-                            Text(detail).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                            Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -790,11 +790,11 @@ struct RoomSurveySection: View {
         let scale = FeatureText.fine(Double(SurveyHeatMap.scale(map.grid)) / 1000)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("−" + scale).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text("−" + scale).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 LinearGradient(colors: [SurveyHeatMap.low, SurveyHeatMap.middle, SurveyHeatMap.high], startPoint: .leading, endPoint: .trailing)
                     .frame(height: 8)
-                    .clipShape(Capsule())
-                Text("+" + scale).font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
+                    .clipShape(MaketPlate())
+                Text("+" + scale).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             .accessibilityHidden(true)
             if let cell, let value = map.grid.value(cell.i, cell.j) {
@@ -803,11 +803,11 @@ struct RoomSurveySection: View {
                              FeatureText.span(map.grid.cell * (Double(cell.j) + 0.5)))
                     : String(format: "клетка %lld × %lld".tr, cell.i + 1, cell.j + 1)
                 Text(Self.cellText(place: place, value: value))
-                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
+                    .font(.footnote.monospacedDigit()).foregroundStyle(Theme.inkSecondary)
             } else {
                 Text(map.wall ? "Красное — бугор, синее — яма; низ карты — пол. Нажмите на клетку.".tr
                               : "Красное — горб (у потолка — провис), синее — яма. Ковёр и вещи на полу тоже видны горбом. Нажмите на клетку.".tr)
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }

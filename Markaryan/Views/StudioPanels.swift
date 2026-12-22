@@ -98,14 +98,14 @@ struct StudioPanelHeader: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr).font(.system(size: 24, weight: .heavy)).tracking(-0.6).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-                if let subtitle { Text(subtitle.tr).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(2) }
+                Text(title.tr).maketFont(24, .heavy, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                if let subtitle { Text(subtitle.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(2) }
             }
             Spacer(minLength: 8)
             if let close {
                 Button { Haptics.tap(); close() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 34, height: 34).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 34, height: 34).background(Theme.panelRaised, in: MaketPlate())
                         .tapArea(5)
                 }
                 .buttonStyle(.plain)
@@ -120,20 +120,20 @@ struct StudioChip: View {
     let title: String
     var icon: String? = nil
     var selected = false
-    /// Заливка выбранного чипа: тёмная по умолчанию, у фильтров каталога — акцент.
-    var tint: Color = Theme.ink
+    /// Заливка выбранного чипа — жёлтая, как всё выбранное.
+    var tint: Color = Theme.fill
     let action: () -> Void
 
     var body: some View {
         Button { Haptics.selection(); action() } label: {
             HStack(spacing: 5) {
                 if let icon { Image(systemName: icon).font(.system(size: 12, weight: .bold)) }
-                Text(title.tr).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1)
             }
             .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 13).frame(height: 34)
-            .background(selected ? AnyShapeStyle(tint) : AnyShapeStyle(Theme.panel), in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? Color.clear : Theme.ink.opacity(0.12), lineWidth: 1))
+            .background(selected ? AnyShapeStyle(tint) : AnyShapeStyle(Theme.panel), in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(selected ? Color.clear : Theme.ink.opacity(0.12), lineWidth: 1))
             .tapArea(5, .vertical)
         }
         .buttonStyle(.pressScale)
@@ -152,26 +152,26 @@ struct StudioToastView: View {
             if let undo {
                 HStack(spacing: 4) {
                     Button(action: hide) {
-                        Text(text.tr).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                        Text(text.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.leading).lineLimit(2)
                             .padding(.leading, 14).padding(.vertical, 9)
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
                     Button { Haptics.tap(); undo(); hide() } label: {
-                        Text("Отменить").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
+                        Text("Отменить").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.accent)
                             .padding(.horizontal, 12).frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
-                .glassSurface(in: Capsule())
+                .glassSurface(in: MaketPlate())
             } else {
                 Button(action: hide) {
-                    Text(text.tr).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                    Text(text.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.center).lineLimit(3)
                         .padding(.horizontal, 14).padding(.vertical, 9)
-                        .glassSurface(in: Capsule())
+                        .glassSurface(in: MaketPlate())
                 }
                 .buttonStyle(.plain)
             }
@@ -198,15 +198,15 @@ struct StudioLightCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(title.tr).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.inkSecondary)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary)
                 Spacer(minLength: 4)
-                Text(Self.clock(hour)).font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(Theme.accent)
+                Text(Self.clock(hour)).maketFont(13, .bold, relativeTo: .footnote).monospacedDigit().foregroundStyle(Theme.accent)
             }
             GeometryReader { geo in
                 let width = max(1, geo.size.width - 18)
                 let t = (hour - range.lowerBound) / (range.upperBound - range.lowerBound)
                 ZStack(alignment: .leading) {
-                    Capsule()
+                    MaketPlate()
                         .fill(LinearGradient(stops: [.init(color: Color(red: 1, green: 0.72, blue: 0.42), location: 0),
                                                      .init(color: Color(red: 1, green: 0.906, blue: 0.639), location: 0.45),
                                                      .init(color: Color(red: 0.557, green: 0.773, blue: 1), location: 0.75),
@@ -281,12 +281,12 @@ struct StudioPresetColumn: View {
         Button { Haptics.selection(); withAnimation(.snappy) { action() } } label: {
             HStack(spacing: 6) {
                 Image(systemName: icon).font(.system(size: 12, weight: .bold))
-                Text(title.tr).font(.system(size: 12.5, weight: .bold)).lineLimit(1)
+                Text(title.tr).maketFont(13, .bold, relativeTo: .footnote).lineLimit(1)
             }
-            .foregroundStyle(on ? Color.white : Theme.ink)
+            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 11).padding(.vertical, 8)
             .background {
-                if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.ink) }
+                if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill) }
             }
             .glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -314,16 +314,16 @@ struct StudioMeasureKindPicker: View {
             ForEach(ProStudioController.MeasureKind.allCases) { kind in
                 let on: Bool = studio.measureKind == kind
                 Button { Haptics.selection(); studio.measureKind = kind } label: {
-                    Text(kind.title.tr).font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(on ? Theme.accent : Theme.inkSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(on ? Theme.accentTint : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text(kind.title.tr).maketFont(13, .bold, relativeTo: .footnote)
+                        .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .background(on ? Theme.fill : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
-            Text(hint.tr).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Theme.muted)
+            Text(hint.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2).padding(.bottom, 2)
         }
@@ -342,11 +342,11 @@ struct StudioMiniPlan: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text((studio.rooms.count > 1 ? "ПЛАН ЭТАЖА" : "ПЛАН КОМНАТЫ").tr).font(.system(size: 9, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.muted)
+                Text((studio.rooms.count > 1 ? "План этажа" : "План комнаты").tr).maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 Canvas { context, size in draw(context, size: size) }
                     .frame(width: 126, height: 74)
                 // Мини‑план — кнопка: подпись говорит, что касание открывает 2D.
-                Text("Открыть план ›").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.accent)
+                Text("Открыть план ›").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             .padding(10)
@@ -371,7 +371,7 @@ struct StudioMiniPlan: View {
             path.move(to: point(first))
             for p in outline.dropFirst() { path.addLine(to: point(p)) }
             path.closeSubpath()
-            context.fill(path, with: .color(index == studio.focus ? Theme.accent.opacity(0.22) : Color.white.opacity(0.7)))
+            context.fill(path, with: .color(index == studio.focus ? Theme.fill.opacity(0.45) : Color.white.opacity(0.7)))
             context.stroke(path, with: .color(Theme.ink.opacity(0.85)), lineWidth: 1.2)
         }
     }
@@ -450,7 +450,7 @@ struct StudioCatalogPanel: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.muted)
             TextField("Диван, плитка, дверь, светильник…", text: $query)
-                .font(.system(size: 15)).foregroundStyle(Theme.ink)
+                .maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.faint) }.buttonStyle(.plain)
@@ -467,17 +467,17 @@ struct StudioCatalogPanel: View {
             roomTiles
             let list = entries(currentTile)
             if currentTile == .mine {
-                Text("Мои 3D").font(.system(size: 19, weight: .heavy)).foregroundStyle(Theme.ink)
+                Text("Мои 3D").maketFont(19, .heavy).foregroundStyle(Theme.ink)
                 mine
             } else {
-                Text(currentTile.title.tr + " · " + StudioItemsText.count(list.count)).font(.system(size: 19, weight: .heavy)).foregroundStyle(Theme.ink)
+                Text(currentTile.title.tr + " · " + StudioItemsText.count(list.count)).maketFont(19, .heavy).foregroundStyle(Theme.ink)
                 grid(list)
             }
         case .openings:
-            Text("Окна и двери").font(.system(size: 19, weight: .heavy)).foregroundStyle(Theme.ink)
+            Text("Окна и двери").maketFont(19, .heavy).foregroundStyle(Theme.ink)
             openingTiles(Self.openings)
         case .build:
-            Text("Стройка").font(.system(size: 19, weight: .heavy)).foregroundStyle(Theme.ink)
+            Text("Стройка").maketFont(19, .heavy).foregroundStyle(Theme.ink)
             buildTiles
         case .finish:
             EmptyView()
@@ -491,7 +491,7 @@ struct StudioCatalogPanel: View {
                     Button { Haptics.selection(); tile = item } label: {
                         VStack(spacing: 6) {
                             GradientIconTile(item.icon, palette: item.palette, size: 54, selected: currentTile == item)
-                            Text(item.title.tr).font(.system(size: 11, weight: .bold)).foregroundStyle(currentTile == item ? Theme.accent : Theme.inkSecondary).lineLimit(1)
+                            Text(item.title.tr).maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(currentTile == item ? Theme.accent : Theme.inkSecondary).lineLimit(1)
                         }
                         .frame(width: 66)
                     }
@@ -527,25 +527,25 @@ struct StudioCatalogPanel: View {
         Button { Haptics.success(); add(entry) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(red: 0.953, green: 0.957, blue: 0.965))
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panelRaised)
                     Image(systemName: ProStudioView.icon(entry.kind, name: entry.name)).font(.system(size: 34, weight: .regular)).foregroundStyle(Theme.inkSecondary)
                 }
                 .aspectRatio(1, contentMode: .fit)
                 .wowFlySource(entry.name)
                 .overlay(alignment: .topLeading) {
-                    Text("3D").font(.system(size: 9.5, weight: .heavy)).foregroundStyle(Theme.inkSecondary)
-                        .padding(.horizontal, 6).padding(.vertical, 3).background(Color.white.opacity(0.9), in: Capsule()).padding(7)
+                    Text("3D").maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary)
+                        .padding(.horizontal, 6).padding(.vertical, 3).background(Theme.panel, in: MaketPlate()).padding(7)
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "plus").font(.system(size: 13, weight: .heavy)).foregroundStyle(Color.white)
-                        .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
-                        .shadow(color: Theme.accent.opacity(0.4), radius: 4, y: 2).padding(7)
+                    Image(systemName: "plus").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.onAccent)
+                        .frame(width: 26, height: 26).background(Theme.accentGradient, in: MaketPlate())
+                        .shadow(color: Theme.cardShadow, radius: 4, y: 2).padding(7)
                 }
-                Text(entry.name.tr).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
+                Text(entry.name.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
                 Text(Self.sizeLabel(entry.width, entry.depth))
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                    .maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
                 let price = StudioPriceBook.furniture(entry.item)
-                if price > 0 { Text("≈ " + StudioMoney.full(price)).font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.ink).monospacedDigit().lineLimit(1) }
+                if price > 0 { Text("≈ " + StudioMoney.full(price)).maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.ink).monospacedDigit().lineLimit(1) }
             }
         }
         .buttonStyle(.pressScale)
@@ -566,11 +566,11 @@ struct StudioCatalogPanel: View {
                 Button { Haptics.success(); addModel(meta) } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color(red: 0.953, green: 0.957, blue: 0.965))
+                            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panelRaised)
                             if let thumb = ImportedModels.thumbnail(meta.key) { Image(uiImage: thumb).resizable().scaledToFit().padding(8) } else { Image(systemName: "cube").font(.system(size: 30)).foregroundStyle(Theme.inkSecondary) }
                         }
                         .aspectRatio(1, contentMode: .fit)
-                        Text(meta.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                        Text(meta.name).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
                     }
                 }
                 .buttonStyle(.pressScale)
@@ -586,7 +586,7 @@ struct StudioCatalogPanel: View {
                     Image(systemName: icon).font(.system(size: 30, weight: .medium)).foregroundStyle(Theme.accent)
                 }
                 .aspectRatio(1, contentMode: .fit)
-                Text(title.tr).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
             }
         }
         .buttonStyle(.pressScale)
@@ -695,11 +695,11 @@ struct StudioCatalogPanel: View {
         Button { Haptics.tap(); withAnimation(.snappy) { action() } } label: {
             VStack(spacing: 8) {
                 GradientIconTile(icon, palette: palette, size: 48)
-                Text(title.tr).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, minHeight: 112)
             .padding(.horizontal, 4)
-            .background(Color(red: 0.953, green: 0.957, blue: 0.965), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.pressScale)
     }
@@ -710,13 +710,13 @@ struct StudioCatalogPanel: View {
         let openings = Self.openings.filter { $0.title.lowercased().contains(q) || $0.title.tr.lowercased().contains(q) }
         let floors = FinishCatalog.floors.filter { $0.name.lowercased().contains(q) || $0.name.tr.lowercased().contains(q) }
         if found.isEmpty && openings.isEmpty && floors.isEmpty {
-            Text("Ничего не нашли — попробуйте «стол» или «окно»").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+            Text("Ничего не нашли — попробуйте «стол» или «окно»").maketFont(14, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity).padding(.top, 30)
         } else {
             if !found.isEmpty { grid(found) }
             if !openings.isEmpty { openingTiles(openings) }
             if !floors.isEmpty {
-                Text("Отделка").font(.system(size: 17, weight: .heavy)).foregroundStyle(Theme.ink)
+                Text("Отделка").maketFont(17, .heavy).foregroundStyle(Theme.ink)
                 LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 12) {
                     ForEach(floors) { floor in
                         Button { Haptics.success(); studio.setFloor(floor); studio.toast = "Пол".tr + ": " + floor.name.tr } label: {
@@ -726,7 +726,7 @@ struct StudioCatalogPanel: View {
                                 }
                                 .aspectRatio(1, contentMode: .fill)
                                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                Text(floor.name.tr).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                                Text(floor.name.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
                             }
                         }
                         .buttonStyle(.pressScale)
@@ -784,7 +784,7 @@ struct StudioFinishPanel: View {
             roomChips
             StudioSurfacePicker(selection: $studio.finishSurface)
             if !targets.isEmpty {
-                Text(priceLine).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkSecondary).monospacedDigit()
+                Text(priceLine).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             ScrollView {
@@ -801,8 +801,8 @@ struct StudioFinishPanel: View {
             Toggle(isOn: $studio.brush) {
                 Label {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Кисть").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
-                        Text("Коснитесь пола или стены в 3D, комнаты — на плане").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                        Text("Кисть").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                        Text("Коснитесь пола или стены в 3D, комнаты — на плане").maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     }
                 } icon: {
                     Image(systemName: "paintbrush.pointed.fill").foregroundStyle(Theme.accent)
@@ -937,9 +937,9 @@ struct StudioFinishPanel: View {
     /// Заголовок группы образцов во всю ширину сетки. Строки — русские ключи.
     private func gridHeader(_ title: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title.tr).font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.ink)
+            Text(title.tr).maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text(detail.tr).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.muted)
+            Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -967,7 +967,7 @@ struct StudioFinishPanel: View {
                     .lineLimit(2).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, minHeight: 26, alignment: .top)
                 if let price {
-                    Text(price).font(.system(size: 10.5, weight: .bold)).monospacedDigit()
+                    Text(price).maketFont(13, .bold, relativeTo: .footnote).monospacedDigit()
                         .foregroundStyle(on && !allRooms ? Theme.accent : Theme.muted)
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity)
@@ -1046,7 +1046,7 @@ private struct StudioSurfacePicker: View {
             ForEach(Self.items) { item in segment(item) }
         }
         .padding(3)
-        .background(Capsule().fill(Theme.segmentTrack))
+        .background(MaketPlate().fill(Theme.segmentTrack))
         .sensoryFeedback(.selection, trigger: selection)
     }
 
@@ -1056,19 +1056,19 @@ private struct StudioSurfacePicker: View {
             withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { selection = item.surface }
         } label: {
             Text(LocalizedStringKey(item.title))
-                .font(.system(size: 14, weight: .bold))
+                .maketFont(14, .bold, relativeTo: .subheadline)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
                 .padding(.horizontal, 6)
                 .frame(maxWidth: .infinity, minHeight: 36)
                 .background {
                     if on {
-                        Capsule().fill(Theme.panel)
+                        MaketPlate().fill(Theme.panel)
                             .shadow(color: Theme.ink.opacity(0.12), radius: 3, x: 0, y: 2)
                             .matchedGeometryEffect(id: "surface", in: namespace)
                     }
                 }
-                .contentShape(Capsule())
+                .contentShape(MaketPlate())
                 .tapArea(4, .vertical)
         }
         .buttonStyle(.plain)
@@ -1139,7 +1139,7 @@ struct StudioEstimatePanel: View {
                     }
                     if canApplyToBudget {
                         Button { applyToBudget() } label: {
-                            Label("Перенести в бюджет объекта", systemImage: "chart.bar.doc.horizontal").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
+                            Label("Перенести в бюджет объекта", systemImage: "chart.bar.doc.horizontal").maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.accent)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
@@ -1188,11 +1188,11 @@ struct StudioEstimatePanel: View {
     private var documentsBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button { Haptics.tap(); sendPDF() } label: {
-                Label("Выгрузить смету PDF", systemImage: "arrow.down.doc").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.onAccent)
+                Label("Выгрузить смету PDF", systemImage: "arrow.down.doc").maketFont(16, .bold).foregroundStyle(Theme.onAccent)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, minHeight: 54)
                     .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .shadow(color: Theme.accent.opacity(0.3), radius: 10, y: 6)
+                    .shadow(color: Theme.cardShadow, radius: 10, y: 6)
             }
             .buttonStyle(.pressScale)
             .maketDisabled(estimate.lines.isEmpty ? "Смета пока пустая: добавьте мебель или отделку в комнаты." : nil)
@@ -1211,9 +1211,9 @@ struct StudioEstimatePanel: View {
                 Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                     .frame(width: 22).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title.tr).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
+                    Text(title.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(detail.tr).font(.caption).foregroundStyle(Theme.muted)
+                    Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -1348,7 +1348,7 @@ struct StudioEstimatePanel: View {
                 if index < items.count - 1 { Divider().padding(.leading, 66) }
             }
             if items.isEmpty {
-                Text("Добавьте мебель или отделку — здесь появится смета").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+                Text("Добавьте мебель или отделку — здесь появится смета").maketFont(14, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center).padding(24)
             }
         }
@@ -1362,11 +1362,11 @@ struct StudioEstimatePanel: View {
             HStack(spacing: 12) {
                 GradientIconTile(row.icon, palette: row.palette, size: 40)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(row.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(row.detail).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(row.title).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(row.detail).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
                     StudioSplitBar(materials: row.materials, works: row.works, furniture: row.furniture, total: row.total, top: top)
                 }
-                Text(StudioMoney.full(row.total)).font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.ink).monospacedDigit().lineLimit(1)
+                Text(StudioMoney.full(row.total)).maketFont(15, .heavy, relativeTo: .subheadline).foregroundStyle(Theme.ink).monospacedDigit().lineLimit(1)
                 if expandable {
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 180 : 0))
@@ -1410,10 +1410,10 @@ struct StudioEstimateTotalCard: View {
                             .rotationEffect(.degrees(-90))
                     }
                     VStack(spacing: 0) {
-                        Text(StudioMoney.shortNumber(e.total)).font(.system(size: 20, weight: .heavy)).foregroundStyle(Theme.ink)
+                        Text(StudioMoney.shortNumber(e.total)).maketFont(20, .heavy, relativeTo: .title3).foregroundStyle(Theme.ink)
                             .monospacedDigit().minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText(value: e.total))
                         // Под числом — валюта из настроек денег: «рублей» у рубля, иначе знак («$», «€»).
-                        Text(StudioMoney.currencyCaption).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
+                        Text(StudioMoney.currencyCaption).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     }
                     .padding(.horizontal, 22)
                 }
@@ -1426,9 +1426,9 @@ struct StudioEstimateTotalCard: View {
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
                                 Circle().fill(part.2).frame(width: 8, height: 8)
-                                Text(part.0.tr).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.muted)
+                                Text(part.0.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                             }
-                            Text(StudioMoney.full(part.1)).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink).monospacedDigit()
+                            Text(StudioMoney.full(part.1)).maketFont(16, .semibold).foregroundStyle(Theme.ink).monospacedDigit()
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -1438,7 +1438,7 @@ struct StudioEstimateTotalCard: View {
             if area >= 1, e.materials + e.works > 0 {
                 // Ремонт без мебели на квадратный метр — так считают и сравнивают бригады.
                 Text(String(format: "≈ %@ за м²".tr, StudioMoney.full(((e.materials + e.works) / area / 10).rounded() * 10)) + " · " + "без мебели".tr)
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.inkSecondary).monospacedDigit()
+                    .maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
             }
         }
         .padding(16)
@@ -1448,9 +1448,10 @@ struct StudioEstimateTotalCard: View {
 
 /// Полоса строки сметы: длина — доля от самой дорогой строки, цвета — материалы, работы, мебель.
 struct StudioSplitBar: View {
-    static let materialsColor = Color(red: 0.067, green: 0.655, blue: 0.518)
-    static let worksColor = Color(red: 0.184, green: 0.42, blue: 1)
-    static let furnitureColor = Color(red: 0.949, green: 0.529, blue: 0.227)
+    // Три разных по светлоте тона вида «Площадка»: различимы и без цвета (дальтонизм, ч/б печать).
+    static let materialsColor = Theme.fill
+    static let worksColor = Theme.ink
+    static let furnitureColor = Theme.faint
 
     let materials: Double
     let works: Double
@@ -1463,16 +1464,16 @@ struct StudioSplitBar: View {
             let full = geo.size.width * CGFloat(max(0, min(1, total / max(1, top))))
             let sum = max(1, materials + works + furniture)
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.panelRaised)
+                MaketPlate().fill(Theme.panelRaised)
                 if materials + works + furniture > 0 {
                     HStack(spacing: 0) {
                         Rectangle().fill(Self.materialsColor).frame(width: full * CGFloat(materials / sum))
                         Rectangle().fill(Self.worksColor).frame(width: full * CGFloat(works / sum))
                         Rectangle().fill(Self.furnitureColor).frame(width: full * CGFloat(furniture / sum))
                     }
-                    .clipShape(Capsule())
+                    .clipShape(MaketPlate())
                 } else {
-                    Capsule().fill(Theme.accent).frame(width: full)
+                    MaketPlate().fill(Theme.fill).frame(width: full)
                 }
             }
         }
@@ -1510,14 +1511,14 @@ struct StudioEstimateLinesList: View {
         let editable: WorkRate? = rate(line)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(line.title.tr).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(2)
-                Text(detail(line)).font(.system(size: 11, weight: .medium)).foregroundStyle(line.source == .user ? Theme.accent : Theme.muted).lineLimit(1)
+                Text(line.title.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(detail(line)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(line.source == .user ? Theme.accent : Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(StudioMoney.full(line.total)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkSecondary).monospacedDigit()
+                Text(StudioMoney.full(line.total)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
                 if editable != nil {
-                    Text("своя цена ›").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
+                    Text("своя цена ›").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent).lineLimit(1)
                 }
             }
         }
@@ -1643,15 +1644,15 @@ struct EstimatePriceSettingsCard: View {
 
     /// Уровень ремонта: все четыре варианта видны сразу, под ними — что меняет выбранный.
     @ViewBuilder private var tierPicker: some View {
-        Label("Уровень ремонта", systemImage: "slider.horizontal.3").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+        Label("Уровень ремонта", systemImage: "slider.horizontal.3").maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
             .accessibilityAddTraits(.isHeader)
         MaketModeSwitch(tierChoices, selection: tier)
         if let chosen = settings.tier {
-            Text(chosen.summary.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(chosen.summary.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         if let compare {
             Button { Haptics.tap(); compare() } label: {
-                Text("Сравнить три варианта ↓").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
+                Text("Сравнить три варианта ↓").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent)
                     .frame(minHeight: 32, alignment: .leading)
                     .contentShape(Rectangle())
                     .tapArea(6, .vertical)
@@ -1664,14 +1665,14 @@ struct EstimatePriceSettingsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Подпись цен — своей строкой: рядом с заголовком «Цены: ориентир по Москве, 2026» обрезалась.
-            Text("Как считаем").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+            Text("Как считаем").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
             PriceRegionChip()
             if store.activeProjectID != nil {
                 tierPicker
                 Divider()
                 Toggle("С черновыми работами", isOn: toggle(\.includeRough))
                 Text("Демонтаж, грунтовка, штукатурка, стяжка, гидроизоляция и шпаклёвка — по работам каждой комнаты.")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 Toggle("Электрика по точкам", isOn: toggle(\.includeElectrics))
                 if settings.includeElectrics == true {
                     Toggle("По видам работ: штроба, кабель, подрозетник", isOn: toggle(\.electricItemized)).padding(.leading, 14)
@@ -1681,7 +1682,7 @@ struct EstimatePriceSettingsCard: View {
                 if settings.includeLogistics == true { logistics }
             } else {
                 Text("Откройте объект, чтобы выбрать уровень и добавить черновые работы, электрику, сантехнику и вывоз мусора.")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .font(.system(size: 14, weight: .medium))
@@ -1709,7 +1710,7 @@ struct EstimatePriceSettingsCard: View {
                 store.objectPriceSettings = next
             }))
             // У сегментов заголовок не виден — подпись своей строкой, под ними — чем варианты отличаются.
-            Text("Чем вывозить мусор").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+            Text("Чем вывозить мусор").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
             Picker("Вывоз мусора", selection: Binding(get: { current.transport }, set: { value in
                 var next = store.objectPriceSettings
                 next.debrisTransport = value
@@ -1719,9 +1720,9 @@ struct EstimatePriceSettingsCard: View {
             }
             .pickerStyle(.segmented)
             .accessibilityLabel(Text("Чем вывозить мусор"))
-            Text(Self.transportNote(current.transport)).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(Self.transportNote(current.transport)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Label(LogisticsEstimate.noiseNote.tr, systemImage: "speaker.wave.2")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.leading, 14)
     }
@@ -1747,26 +1748,26 @@ struct EstimateHintsCard: View {
         let hints = store.activeProjectID == nil ? [] : store.estimateHints(rooms, estimate: estimate)
         if !hints.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Label("Проверка сметы", systemImage: "checklist").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                Label("Проверка сметы", systemImage: "checklist").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 ForEach(hints) { hint in
                     VStack(alignment: .leading, spacing: 7) {
                         HStack(alignment: .top, spacing: 9) {
                             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 13)).foregroundStyle(Theme.danger)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(hint.title.tr).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                                Text(hint.title.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text(Self.detail(hint.detail)).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                                Text(Self.detail(hint.detail)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .accessibilityElement(children: .combine)
                         HStack(spacing: 10) {
                             if canAdd(hint) {
-                                Button { add(hint) } label: { Text("Добавить").font(.system(size: 13, weight: .semibold)) }
-                                    .buttonStyle(.borderedProminent).tint(Theme.accent).controlSize(.small)
+                                Button { add(hint) } label: { Text("Добавить").maketFont(13, .semibold, relativeTo: .footnote) }
+                                    .buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onAccent).controlSize(.small)
                                     .accessibilityLabel(Text(String(format: "Добавить: %@".tr, hint.title.tr)))
                             }
-                            Button { Haptics.tap(); store.dismissEstimateHint(hint) } label: { Text("Не нужно").font(.system(size: 13, weight: .semibold)) }
+                            Button { Haptics.tap(); store.dismissEstimateHint(hint) } label: { Text("Не нужно").maketFont(13, .semibold, relativeTo: .footnote) }
                                 .buttonStyle(.bordered).tint(Theme.inkSecondary).controlSize(.small)
                                 .accessibilityLabel(Text(String(format: "Не нужно: %@".tr, hint.title.tr)))
                         }
@@ -1774,7 +1775,7 @@ struct EstimateHintsCard: View {
                     }
                 }
                 Text("Подсказки по технологии ремонта, не нормы. «Не нужно» скрывает подсказку на этом объекте.")
-                    .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1818,7 +1819,7 @@ struct TierCompareCard: View {
                 withAnimation(.snappy) { open.toggle() }
             } label: {
                 HStack {
-                    Label("Сравнить варианты", systemImage: "square.split.3x1").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                    Label("Сравнить варианты", systemImage: "square.split.3x1").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                     Spacer()
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 180 : 0))
@@ -1831,7 +1832,7 @@ struct TierCompareCard: View {
                 ForEach(tiers) { item in row(item) }
                 Text(String(format: "Ориентир 2026: работы ×0,8 / ×1 / ×1,35, материалы классом ниже или выше выбранных в дизайне. Срок — для бригады из %lld чел.".tr,
                             store.objectPriceSettings.crew))
-                    .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
@@ -1855,14 +1856,14 @@ struct TierCompareCard: View {
     @ViewBuilder private func rowButtons(_ item: TierSummary, chosen: Bool) -> some View {
         if !chosen {
             Button { Haptics.success(); store.chooseTier(item.tier) } label: {
-                Text("Выбрать этот вариант").font(.system(size: 13, weight: .semibold))
+                Text("Выбрать этот вариант").maketFont(13, .semibold, relativeTo: .footnote)
             }
             .buttonStyle(.bordered).tint(Theme.accent).controlSize(.small)
             .accessibilityLabel(Text(String(format: "Выбрать вариант «%@»".tr, item.tier.title.tr)))
         }
         if item.works > 0 {
             Button { Haptics.tap(); scheduleTier = item } label: {
-                Label("Срок ремонта по смете", systemImage: "calendar").font(.system(size: 13, weight: .semibold))
+                Label("Срок ремонта по смете", systemImage: "calendar").maketFont(13, .semibold, relativeTo: .footnote)
             }
             .buttonStyle(.bordered).tint(Theme.inkSecondary).controlSize(.small)
             .accessibilityLabel(Text(String(format: "Срок ремонта по смете: %@".tr, item.tier.title.tr)))
@@ -1873,21 +1874,21 @@ struct TierCompareCard: View {
         let chosen = store.objectPriceSettings.tier == item.tier
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
-                Text(item.tier.title.tr).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                Text(item.tier.title.tr).maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 if chosen {
-                    Text("выбрано").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent)
-                        .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.accentTint, in: Capsule())
+                    Text("выбрано").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.accentTint, in: MaketPlate())
                 }
                 Spacer()
-                Text(StudioMoney.full(item.total)).font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.ink).monospacedDigit()
+                Text(StudioMoney.full(item.total)).maketFont(15, .heavy, relativeTo: .subheadline).foregroundStyle(Theme.ink).monospacedDigit()
             }
             Text(String(format: "работы %@ · материалы и мебель %@".tr, StudioMoney.full(item.works), StudioMoney.full(item.materials)))
-                .font(.caption).foregroundStyle(Theme.inkSecondary).monospacedDigit()
+                .font(.footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
             if item.perM2 > 0 {
                 Text(String(format: "≈ %@ за м²".tr, StudioMoney.full((item.perM2 / 10).rounded() * 10)) + " · " + String(format: "≈ %lld нед.".tr, item.weeks))
-                    .font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                    .font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
             }
-            Text(item.tier.summary.tr).font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(item.tier.summary.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             // Две кнопки в строку, а если не помещаются (длинные подписи, крупный шрифт) — одна под другой.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { rowButtons(item, chosen: chosen) }
@@ -1951,11 +1952,11 @@ struct EstimateBreakdownCard: View {
                         HStack(spacing: 12) {
                             Image(systemName: item.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent).frame(width: 26)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                Text(item.detail).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                                Text(item.title).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(1)
+                                Text(item.detail).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
                                 StudioSplitBar(materials: item.materials, works: item.works, furniture: item.furniture, total: item.total, top: top)
                             }
-                            Text(StudioMoney.full(item.total)).font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.ink).monospacedDigit().lineLimit(1)
+                            Text(StudioMoney.full(item.total)).maketFont(15, .heavy, relativeTo: .subheadline).foregroundStyle(Theme.ink).monospacedDigit().lineLimit(1)
                             Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.faint)
                                 .rotationEffect(.degrees(open ? 180 : 0))
                         }
@@ -1974,7 +1975,7 @@ struct EstimateBreakdownCard: View {
                     if index < list.count - 1 { Divider().padding(.leading, 52) }
                 }
                 if list.isEmpty {
-                    Text("Подберите отделку в студии — здесь появятся итоги по комнатам и этапам.").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text("Подберите отделку в студии — здесь появятся итоги по комнатам и этапам.").maketFont(14, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center).padding(24)
                 }
             }
@@ -2047,9 +2048,9 @@ struct StudioOpeningsEstimateCard: View {
                     HStack(spacing: 12) {
                         GradientIconTile("window.vertical.closed", palette: .blue, size: 36)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Все окна и двери").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                            Text("Все окна и двери").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                             Text(String(format: "Окна: %lld · двери: %lld — тип, цена, замер".tr, tally.windows, tally.doors))
-                                .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                                .maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.faint)
@@ -2077,22 +2078,22 @@ struct StudioOpeningsEstimateCard: View {
             HStack(alignment: .top, spacing: 12) {
                 GradientIconTile("window.vertical.closed", palette: .amber, size: 40)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Окна и двери не в смете").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text("Окна и двери не в смете").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                     Text(String(format: "Без типа: окна — %lld, двери — %lld".tr, tally.untypedWindows, tally.untypedDoors))
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                        .maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 }
             }
             Text("Тип меняет цену в разы. Выберите тип или посчитайте типовые: ПВХ с двухкамерным стеклопакетом, межкомнатные двери из экошпона.")
-                .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button { Haptics.tap(); showList = true } label: {
-                    Text("Выбрать тип").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.white)
+                    Text("Выбрать тип").maketFont(14, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.pressScale)
                 Button { typical() } label: {
-                    Text("Посчитать типовые").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
+                    Text("Посчитать типовые").maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
@@ -2145,9 +2146,9 @@ struct StudioInfoPanel: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(studio.rooms) { room in
                         HStack {
-                            Text(room.plan.name.tr).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                            Text(room.plan.name.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                             Spacer()
-                            Text(StudioArea.text(room.plan)).font(.system(size: 13)).foregroundStyle(Theme.muted).monospacedDigit()
+                            Text(StudioArea.text(room.plan)).maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted).monospacedDigit()
                         }
                     }
                 }
@@ -2155,7 +2156,7 @@ struct StudioInfoPanel: View {
                 .softCard(radius: 22)
                 if canRename {
                     Button { Haptics.tap(); rename() } label: {
-                        Label("Переименовать…", systemImage: "pencil").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
+                        Label("Переименовать…", systemImage: "pencil").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity, minHeight: 50)
                             .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
@@ -2184,9 +2185,9 @@ struct StudioInfoPanel: View {
 
     private func row(_ title: String, _ value: String) -> some View {
         HStack {
-            Text(title.tr).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+            Text(title.tr).maketFont(14, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
-            Text(value).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1).monospacedDigit()
+            Text(value).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(1).monospacedDigit()
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
     }
@@ -2243,7 +2244,7 @@ struct StudioCoachOverlay: View {
                 .ignoresSafeArea()
                 .onTapGesture { next() }
                 Circle().strokeBorder(Color.white, lineWidth: 2).frame(width: 180, height: 180)
-                    .shadow(color: Theme.accent.opacity(0.8), radius: 14)
+                    .shadow(color: Theme.cardShadow, radius: 14)
                     .position(center)
                     .allowsHitTesting(false)
                 card(index)
@@ -2272,12 +2273,12 @@ struct StudioCoachOverlay: View {
                 GradientIconTile(item.icon, palette: .green, size: 54)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(item.title.tr).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.ink)
+                        Text(item.title.tr).maketFont(20, .bold, relativeTo: .title3).foregroundStyle(Theme.ink)
                         Spacer(minLength: 4)
-                        Text(String(format: "%lld из %lld".tr, index + 1, Self.steps.count)).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: Capsule())
+                        Text(String(format: "%lld из %lld".tr, index + 1, Self.steps.count)).maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: MaketPlate())
                     }
-                    Text(item.body.tr).font(.system(size: 15)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(item.body.tr).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if index == 0 {
@@ -2290,30 +2291,30 @@ struct StudioCoachOverlay: View {
             HStack(spacing: 10) {
                 HStack(spacing: 5) {
                     ForEach(0..<Self.steps.count, id: \.self) { i in
-                        Capsule().fill(i == index ? Theme.accent : Theme.panelRaised).frame(width: i == index ? 18 : 7, height: 7)
+                        MaketPlate().fill(i == index ? Theme.fill : Theme.panelRaised).frame(width: i == index ? 18 : 7, height: 7)
                     }
                 }
                 Spacer()
-                Button("Пропустить") { finish() }.font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted)
+                Button("Пропустить") { finish() }.maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.muted)
                 Button { next() } label: {
-                    Text((index == Self.steps.count - 1 ? "Понятно" : "Дальше").tr).font(.system(size: 15, weight: .bold)).foregroundStyle(Color.white)
-                        .padding(.horizontal, 20).frame(height: 42).background(Theme.accentGradient, in: Capsule())
+                    Text((index == Self.steps.count - 1 ? "Понятно" : "Дальше").tr).maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 20).frame(height: 42).background(Theme.accentGradient, in: MaketPlate())
                 }
                 .buttonStyle(.pressScale)
             }
         }
         .padding(18)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background(Color.white, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
     }
 
     private func gesture(_ icon: String, _ title: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.accent)
-            Text(title.tr).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+            Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, minHeight: 70)
-        .background(Color(red: 0.953, green: 0.957, blue: 0.965), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func next() {

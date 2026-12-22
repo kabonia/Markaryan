@@ -485,14 +485,14 @@ struct HelperNoticeBanner: View {
                         Button { helper.notice = nil; showBilling = true } label: {
                             Label("Пополнить баланс", systemImage: "plus.circle.fill").font(.footnote.weight(.bold))
                                 .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.onAccent)
-                                .background(Theme.accentGradient, in: Capsule())
+                                .background(Theme.accentGradient, in: MaketPlate())
                         }
                         .buttonStyle(.pressScale)
                     } else if !helper.consentNotice {
                         Button { helper.notice = nil; showSupport = true } label: {
                             Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right.fill").font(.footnote.weight(.bold))
                                 .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.accent)
-                                .background(Theme.accentTint, in: Capsule())
+                                .background(Theme.accentTint, in: MaketPlate())
                         }
                         .buttonStyle(.pressScale)
                     }
@@ -500,7 +500,7 @@ struct HelperNoticeBanner: View {
                 Spacer(minLength: 0)
                 Button { helper.notice = nil } label: {
                     Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle()).tapArea(9)
+                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: MaketPlate()).tapArea(9)
                 }
                 .accessibilityLabel("Скрыть")
             }
@@ -585,16 +585,16 @@ struct HelperChatContent: View {
     private func avatar(_ size: CGFloat) -> some View {
         Image(systemName: "lifepreserver.fill")
             .font(.system(size: size * 0.5, weight: .bold))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Theme.onAccent)
             .frame(width: size, height: size)
-            .background(Theme.accentGradient, in: Circle())
+            .background(Theme.accentGradient, in: MaketPlate())
             .accessibilityHidden(true)
     }
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 10) {
             GradientIconTile("lifepreserver.fill", palette: .green, size: 56)
-            Text("Чем помочь?").font(.system(size: 30, weight: .heavy)).tracking(-0.9).foregroundStyle(Theme.ink)
+            Text("Чем помочь?").maketFont(30, .heavy, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
             Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Поддержке».")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             // Пустой чат: что можно спросить — примеры ниже отправляются касанием, как набранный вопрос.
@@ -623,16 +623,16 @@ struct HelperChatContent: View {
                 Button { Haptics.tap(); Task { await helper.ask(question) } } label: {
                     Text(question).font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
                         .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(Theme.accentTint, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.12), lineWidth: 1))
+                        .background(Theme.accentTint, in: MaketPlate())
+                        .overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 1))
                 }
                 .buttonStyle(.pressScale)
             }
             Button { helper.tourFromChat() } label: {
                 Label("Показать, что где в приложении", systemImage: "map").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .glassPanel(in: Capsule(), chip: true)
-                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                    .glassPanel(in: MaketPlate(), chip: true)
+                    .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 1))
             }
             .buttonStyle(.pressScale)
         }
@@ -652,14 +652,14 @@ struct HelperChatContent: View {
                 }
                 if !shown.isEmpty {
                     Text(LocalizedStringKey(shown)).font(.subheadline)
-                        .foregroundStyle(message.role == .user ? Color.white : Theme.ink)
+                        .foregroundStyle(message.role == .user ? Theme.onAccent : Theme.ink)
                         .textSelection(.enabled)
                 }
                 if message.role == .helper && message.offersOperator {
                     Button { Haptics.tap(); onOperator() } label: {
                         Label("Позвать оператора", systemImage: "headphones").font(.footnote.weight(.bold))
                             .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.onAccent)
-                            .background(Theme.accentGradient, in: Capsule())
+                            .background(Theme.accentGradient, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 }
@@ -668,7 +668,7 @@ struct HelperChatContent: View {
             .background(message.role == .user ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panel),
                         in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: message.role == .user ? 20 : 6,
                                                    bottomTrailingRadius: message.role == .user ? 6 : 20, topTrailingRadius: 20, style: .continuous))
-            .shadow(color: message.role == .user ? Theme.accent.opacity(0.22) : Theme.cardShadow, radius: 10, y: 4)
+            .shadow(color: message.role == .user ? Theme.cardShadow : Theme.cardShadow, radius: 10, y: 4)
             if message.role == .helper { Spacer(minLength: 40) }
         }
     }
@@ -681,7 +681,7 @@ struct HelperChatContent: View {
                 Label(helper.messages.isEmpty ? "Позвать оператора".tr : "Не помогло? Позвать оператора".tr, systemImage: "headphones")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
             }
             .buttonStyle(.pressScale)
             .disabled(helper.isThinking)
@@ -703,7 +703,7 @@ struct HelperChatContent: View {
             HStack(alignment: .bottom, spacing: 8) {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Image(systemName: "photo").font(.headline).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 42, height: 42).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 42, height: 42).background(Theme.panelRaised, in: MaketPlate())
                 }
                 .accessibilityLabel("Прикрепить фото")
                 .accessibilityHint(Text("Снимок экрана или ошибки — помощник посмотрит"))
@@ -721,8 +721,8 @@ struct HelperChatContent: View {
                         Task { await helper.ask(question, image: picture) }
                     } label: {
                         Image(systemName: "arrow.up").font(.headline).foregroundStyle(Theme.onAccent)
-                            .frame(width: 42, height: 42).background(Theme.accentGradient, in: Circle())
-                            .shadow(color: Theme.accent.opacity(0.3), radius: 8, y: 4)
+                            .frame(width: 42, height: 42).background(Theme.accentGradient, in: MaketPlate())
+                            .shadow(color: Theme.cardShadow, radius: 8, y: 4)
                     }
                     .disabled(helper.isThinking)
                     .accessibilityLabel("Отправить")
@@ -744,9 +744,9 @@ struct HelperChatContent: View {
             if listener.listening { finishListening() } else { helper.stopSpeaking(); Task { await listener.start() } }
         } label: {
             Image(systemName: listener.listening ? "stop.fill" : "mic.fill").font(.headline)
-                .foregroundStyle(Color.white)
+                .foregroundStyle(listener.listening ? Theme.onStatus : Theme.onAccent)
                 .frame(width: 42, height: 42)
-                .background(listener.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
+                .background(listener.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: MaketPlate())
                 .symbolEffect(.pulse, isActive: listener.listening)
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -810,7 +810,7 @@ struct HelperTourOverlay: View {
                 ZStack {
                     Rectangle()
                     if let spot {
-                        Capsule()
+                        MaketPlate()
                             .frame(width: spot.rect.width, height: spot.rect.height)
                             .position(spot.center)
                             .blendMode(.destinationOut)
@@ -827,9 +827,9 @@ struct HelperTourOverlay: View {
         let width = max(spot.rect.width, 1), height = max(spot.rect.height, 1)
         let grow = min(width, height) * 0.35
         return ZStack {
-            Capsule().strokeBorder(Color.white, lineWidth: 3)
-                .shadow(color: Theme.mint.opacity(0.7), radius: 14)
-            Capsule().strokeBorder(Theme.mint.opacity(pulse ? 0 : 0.6), lineWidth: 2)
+            MaketPlate().strokeBorder(Color.white, lineWidth: 3)
+                .shadow(color: Theme.cardShadow, radius: 14)
+            MaketPlate().strokeBorder(Theme.mint.opacity(pulse ? 0 : 0.6), lineWidth: 2)
                 .scaleEffect(x: pulse ? 1 + grow / width : 1, y: pulse ? 1 + grow / height : 1)
         }
         .frame(width: spot.rect.width, height: spot.rect.height)
@@ -852,7 +852,7 @@ struct HelperTourOverlay: View {
                         .offset(x: arrowX, y: 9)
                 }
             }
-            .glassPanel(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
             .padding(.horizontal, 16)
             .padding(.bottom, bottom)
@@ -884,7 +884,7 @@ struct HelperTourOverlay: View {
                     Text("\(step + 1) из \(helper.tour.count)")
                         .font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).monospacedDigit()
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Theme.panelRaised, in: Capsule())
+                        .background(Theme.panelRaised, in: MaketPlate())
                 }
                 Text(item.text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
@@ -903,8 +903,8 @@ struct HelperTourOverlay: View {
     private func dots(_ step: Int) -> some View {
         HStack(spacing: 5) {
             ForEach(0..<helper.tour.count, id: \.self) { index in
-                Capsule()
-                    .fill(index == step ? Theme.accent : Theme.faint.opacity(0.4))
+                MaketPlate()
+                    .fill(index == step ? Theme.fill : Theme.faint.opacity(0.4))
                     .frame(width: index == step ? 20 : 7, height: 7)
             }
         }
@@ -918,7 +918,7 @@ struct HelperTourOverlay: View {
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 20)
             .frame(height: 44)
-            .background(Theme.accentGradient, in: Capsule())
-            .shadow(color: Theme.accent.opacity(0.3), radius: 10, y: 5)
+            .background(Theme.accentGradient, in: MaketPlate())
+            .shadow(color: Theme.cardShadow, radius: 10, y: 5)
     }
 }

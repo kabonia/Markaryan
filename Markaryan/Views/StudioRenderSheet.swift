@@ -226,7 +226,7 @@ struct StudioRenderCard: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             HStack(alignment: .firstTextBaseline) {
-                Text("Как сделать").font(.system(size: 15, weight: .heavy)).foregroundStyle(Theme.ink)
+                Text("Как сделать").maketFont(15, .heavy, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 Spacer(minLength: 6)
                 balanceLink
             }
@@ -246,8 +246,8 @@ struct StudioRenderCard: View {
             if qualityChoice {
                 Toggle(isOn: $maxQuality) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Максимум качества").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
-                        Text("медленнее · 30–60 с на кадр").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
+                        Text("Максимум качества").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
+                        Text("медленнее · 30–60 с на кадр").maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     }
                 }
                 .tint(Theme.accent)
@@ -259,11 +259,11 @@ struct StudioRenderCard: View {
                     Haptics.tap()
                     close()
                 } label: {
-                    Text("Закрыть").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text("Закрыть").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 18)
                         .frame(minHeight: 52)
-                        .background(Theme.panelRaised, in: Capsule())
-                        .contentShape(Capsule())
+                        .background(Theme.panelRaised, in: MaketPlate())
+                        .contentShape(MaketPlate())
                 }
                 .buttonStyle(.pressScale)
             }
@@ -334,7 +334,7 @@ struct StudioRenderCard: View {
                     Text(String(format: "На счёте: %@".tr, CreditsText.count(shownBalance))).monospacedDigit()
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
                 }
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.accentDeep)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .tapArea(15, .vertical)
@@ -342,7 +342,7 @@ struct StudioRenderCard: View {
             .buttonStyle(.plain)
             .accessibilityHint(Text("Пополнить"))
         } else {
-            Text("цена — до запуска").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+            Text("цена — до запуска").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
         }
     }
 
@@ -350,12 +350,12 @@ struct StudioRenderCard: View {
     private var aspectRow: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Text("Форма кадра").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+                Text("Форма кадра").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 aspectChips
             }
-            Text(LocalizedStringKey(aspect.purpose)).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
+            Text(LocalizedStringKey(aspect.purpose)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -373,14 +373,14 @@ struct StudioRenderCard: View {
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(on ? Theme.accent : Theme.faint)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title.tr).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text(title.tr).maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.8)
-                    Text(detail).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(detail).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 6)
                 if !price.isEmpty {
-                    Text(price).font(.system(size: 14, weight: .heavy)).monospacedDigit()
+                    Text(price).maketFont(14, .heavy, relativeTo: .subheadline).monospacedDigit()
                         .foregroundStyle(paid ? Theme.assistant : Theme.ink).lineLimit(1)
                 }
             }
@@ -421,15 +421,15 @@ struct StudioRenderCard: View {
         return Button { run() } label: {
             HStack(spacing: 6) {
                 if busy && option == .hd { ProgressView().controlSize(.small).tint(Theme.onAccent) }
-                Text(label).font(.system(size: 15, weight: .heavy)).monospacedDigit()
+                Text(label).maketFont(15, .heavy, relativeTo: .subheadline).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Theme.accent, in: Capsule())
+            .background(Theme.fill, in: MaketPlate())
             .opacity(isEnabled ? 1 : 0.6)
-            .contentShape(Capsule())
+            .contentShape(MaketPlate())
         }
         .buttonStyle(.pressScale)
         .disabled(!isEnabled)
@@ -464,7 +464,7 @@ struct StudioRenderCard: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
             Text("Снимок этого вида")
-                .font(.system(size: 17, weight: .heavy)).tracking(-0.3)
+                .maketFont(17, .heavy).tracking(-0.3)
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -476,7 +476,7 @@ struct StudioRenderCard: View {
             } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSecondary)
                     .frame(width: 30, height: 30)
-                    .background(Theme.panelRaised, in: Circle())
+                    .background(Theme.panelRaised, in: MaketPlate())
                     .tapArea(7)
             }
             .buttonStyle(.plain)
@@ -542,7 +542,7 @@ struct StudioRenderCard: View {
                         Text("Пополнить").foregroundStyle(Theme.accentDeep)
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.accentDeep)
                     }
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .frame(minHeight: 32)
                     .tapArea(6, .vertical)
                 }
@@ -612,10 +612,10 @@ struct StudioAspectFrame: View {
                     .position(x: frame.midX, y: frame.midY)
                     .shadow(color: Theme.ink.opacity(0.25), radius: 3)
                 Text(aspect.title)
-                    .font(.system(size: 11, weight: .heavy)).monospacedDigit()
+                    .maketFont(13, .heavy, relativeTo: .footnote).monospacedDigit()
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Theme.panel.opacity(0.92), in: Capsule())
+                    .background(Theme.panel.opacity(0.92), in: MaketPlate())
                     .position(x: frame.minX + 26, y: frame.minY + 16)
             }
             .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: frame)
@@ -650,11 +650,11 @@ struct StudioRenderProgress: View {
         HStack(spacing: 10) {
             ProgressView().controlSize(.small).tint(Theme.accent)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Рендер").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.ink)
+                Text("Рендер").maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.ink)
                 TimelineView(.periodic(from: started, by: 1)) { context in
                     let seconds = max(0, Int(context.date.timeIntervalSince(started)))
                     Text(stage + " · " + String(format: "%lld:%02lld", seconds / 60, seconds % 60))
-                        .font(.system(size: 11.5, weight: .semibold)).monospacedDigit()
+                        .maketFont(13, .semibold, relativeTo: .footnote).monospacedDigit()
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -667,7 +667,7 @@ struct StudioRenderProgress: View {
                 stop()
             } label: {
                 Text("Остановить")
-                    .font(.system(size: 13, weight: .bold))
+                    .maketFont(13, .bold, relativeTo: .footnote)
                     .foregroundStyle(stopping ? Theme.faint : Theme.danger)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
@@ -680,7 +680,7 @@ struct StudioRenderProgress: View {
         .padding(.trailing, 4)
         .frame(minHeight: 48)
         .frame(maxWidth: 360)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
     }
@@ -761,12 +761,12 @@ struct StudioRenderResult: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
                 Text(caption)
-                    .font(.system(size: 12.5, weight: .bold))
+                    .maketFont(13, .bold, relativeTo: .footnote)
                     .foregroundStyle(kind == .fallback ? Theme.ink : Theme.inkSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Theme.meshPeach.opacity(kind == .fallback ? 0.33 : 0), in: Capsule())
-                    .background(Theme.panel.opacity(kind == .fallback ? 1 : 0.92), in: Capsule())
+                    .background(Theme.meshPeach.opacity(kind == .fallback ? 0.33 : 0), in: MaketPlate())
+                    .background(Theme.panel.opacity(kind == .fallback ? 1 : 0.92), in: MaketPlate())
                     .padding(.horizontal, 20)
                 actions
                     .padding(.horizontal, 16)
@@ -855,7 +855,7 @@ struct StudioRenderResult: View {
                         // Перерисовка идёт: видно, что работа есть (кнопка лишь гасла — казалось, что всё зависло).
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("Перерисовываем…").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.paper.opacity(0.85))
+                            Text("Перерисовываем…").maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.paper.opacity(0.85))
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
                     } else if let redraw {
@@ -902,14 +902,14 @@ struct StudioRenderResult: View {
                 } else {
                     Image(systemName: icon).font(.system(size: 15, weight: .bold))
                 }
-                Text(title).font(.system(size: 15.5, weight: .heavy)).monospacedDigit()
+                Text(title).maketFont(15.5, .heavy, relativeTo: .subheadline).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(Theme.onAccent)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Theme.accent, in: Capsule())
+            .background(Theme.fill, in: MaketPlate())
             .opacity(enabled ? 1 : 0.6)
-            .contentShape(Capsule())
+            .contentShape(MaketPlate())
         }
         .buttonStyle(.pressScale)
         .disabled(!enabled)
@@ -922,14 +922,14 @@ struct StudioRenderResult: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: icon).font(.system(size: 13, weight: .bold))
-                Text(title.tr).font(.system(size: 13.5, weight: .bold)).monospacedDigit()
+                Text(title.tr).maketFont(13.5, .bold, relativeTo: .footnote).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(enabled ? Theme.paperInk : Theme.faint)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Theme.paper, in: Capsule())
-            .contentShape(Capsule())
+            .background(Theme.paper, in: MaketPlate())
+            .contentShape(MaketPlate())
         }
         .buttonStyle(.pressScale)
         .disabled(!enabled)

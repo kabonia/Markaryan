@@ -50,7 +50,7 @@ struct RegionPickerView: View {
             HStack(spacing: 14) {
                 GradientIconTile(store.userRegion?.source == .location ? "location.fill" : "mappin.and.ellipse", palette: .green, size: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Сейчас").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text("Сейчас").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     Text(store.userRegion?.city ?? store.projectCity)
                         .font(.title2.weight(.heavy)).tracking(-0.5).foregroundStyle(Theme.ink)
                         .contentTransition(.opacity)
@@ -114,7 +114,7 @@ struct RegionPickerView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Как считаем цены · свой коэффициент").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(store.priceRegionLabel).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                    Text(store.priceRegionLabel).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -169,7 +169,7 @@ struct RegionPickerView: View {
                                 in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(region.city).font(.body.weight(selected ? .bold : .medium)).foregroundStyle(Theme.ink)
-                    if region.region != region.city { Text(region.region).font(.caption).foregroundStyle(Theme.muted) }
+                    if region.region != region.city { Text(region.region).font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 Spacer(minLength: 0)
                 if selected {
@@ -203,7 +203,7 @@ struct RegionChip: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 0)
                 if store.regionDetecting { ProgressView().controlSize(.small).tint(Theme.accent) }
-                else { Text("Изменить").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
+                else { Text("Изменить").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent) }
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .panelCard(16)
@@ -265,10 +265,10 @@ struct PartnerOfferSection: View {
                 }.buttonStyle(PremiumPressStyle())
             } else if !partners.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: "Подрядчики".tr.uppercased() + " · " + (store.userRegion?.city ?? "").uppercased())
-                        .font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.muted)
+                    Text(verbatim: "Подрядчики".tr + " · " + (store.userRegion?.city ?? ""))
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                     Text("Сравните рыночную оценку с ценой подрядчика: отправьте ему расчёт.")
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                     ForEach(partners) { partner in PartnerCard(partner: partner, summary: summary) }
                     if showsEmptyState { ContactsBookButton() }
                 }
@@ -293,7 +293,7 @@ struct PartnerOfferSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Партнёров в вашем городе пока нет — найдите мастера сами").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Отправьте расчёт своему мастеру или позвоните компаниям рядом").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Отправьте расчёт своему мастеру или позвоните компаниям рядом").font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -326,14 +326,14 @@ struct PartnerCard: View {
                     if partner.isAd { adMark }
                     Text(partner.name.tr).font(.headline)
                     if let description = partner.description, !description.isEmpty {
-                        Text(description).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(description).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 8)
                 // Рейтинг — только с указанным источником («4,8 · Яндекс Карты»).
                 if let rating = partner.rating, rating > 0, let source = partner.ratingSource {
                     Label(rating.formatted(.number.precision(.fractionLength(1))) + " · " + source, systemImage: "star.fill")
-                        .font(.caption.weight(.bold)).foregroundStyle(Theme.orangeSoft)
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.warning)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
@@ -356,7 +356,7 @@ struct PartnerCard: View {
                 moreMenu
             }
             if let notice {
-                Label(notice.tr, systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                Label(notice.tr, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
             }
         }
         .padding(16)
@@ -366,15 +366,15 @@ struct PartnerCard: View {
     /// «Реклама» и данные рекламодателя (38‑ФЗ, ст. 18.1).
     private var adMark: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Реклама").font(.caption2.weight(.heavy)).textCase(.uppercase).tracking(0.6).foregroundStyle(Theme.muted)
+            Text("Реклама").font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
             let advertiser = partner.advertiser ?? partner.name
             if let inn = partner.inn {
-                Text(String(format: "Рекламодатель: %@, ИНН %@".tr, advertiser, inn)).font(.caption2).foregroundStyle(Theme.faint)
+                Text(String(format: "Рекламодатель: %@, ИНН %@".tr, advertiser, inn)).font(.footnote).foregroundStyle(Theme.faint)
             } else if partner.advertiser != nil {
-                Text(String(format: "Рекламодатель: %@".tr, advertiser)).font(.caption2).foregroundStyle(Theme.faint)
+                Text(String(format: "Рекламодатель: %@".tr, advertiser)).font(.footnote).foregroundStyle(Theme.faint)
             }
             if let erid = partner.erid {
-                Text(String(format: "erid: %@".tr, erid)).font(.caption2).foregroundStyle(Theme.faint).textSelection(.enabled)
+                Text(String(format: "erid: %@".tr, erid)).font(.footnote).foregroundStyle(Theme.faint).textSelection(.enabled)
             }
         }
         .accessibilityElement(children: .combine)
@@ -421,7 +421,7 @@ struct PartnerCard: View {
             .font(.headline).foregroundStyle(Theme.accent)
             .frame(width: 54, height: 54)
             .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.accent.opacity(0.14), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
     }
 
     private func save() {

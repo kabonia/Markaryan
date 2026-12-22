@@ -131,7 +131,7 @@ struct ExportSendSheet: View {
             Spacer()
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 44).background(Theme.panelRaised, in: Circle())
+                    .frame(width: 44, height: 44).background(Theme.panelRaised, in: MaketPlate())
             }
             .accessibilityLabel(Text("Закрыть"))
         }
@@ -169,7 +169,7 @@ struct ExportSendSheet: View {
                 Label("Мастеру файлы уйдут без цен и бюджета. Нужны с ценами — выберите ниже «Себе и другим».", systemImage: "lock")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             } else if picked.contains(.smeta) && docEstimate != nil {
-                Toggle("Смета без цен — для мастера", isOn: $withoutPrices).tint(Theme.accent)
+                Toggle("Смета без цен — для мастера", isOn: $withoutPrices)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             }
             MaketActionGroup {
@@ -256,15 +256,15 @@ struct ExportSendSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(format.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                         .lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
-                    Text(subtitle(format)).font(.caption).foregroundStyle(Theme.muted)
+                    Text(subtitle(format)).font(.footnote).foregroundStyle(Theme.muted)
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(on ? Theme.accentTint : Theme.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2 : 0.75))
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(on ? Theme.accentTint : Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2 : 0.75))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
         .disabled(disabled)
@@ -288,7 +288,7 @@ struct ExportSendSheet: View {
                 Spacer(minLength: 4)
                 Text("платно").font(.subheadline.weight(.bold)).foregroundStyle(Theme.assistant)
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(Theme.assistantTint, in: Capsule())
+                    .background(Theme.assistantTint, in: MaketPlate())
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
             }
             .padding(.vertical, 8)
@@ -323,17 +323,17 @@ struct ExportSendSheet: View {
             VStack(spacing: 4) {
                 Text(String(member.name.prefix(1)).uppercased()).font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 60, height: 60)
-                    .background(Theme.accent, in: Circle())
-                    .overlay(Circle().strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 3).padding(-5))
+                    .background(Theme.fill, in: MaketPlate())
+                    .overlay(MaketPlate().strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 3).padding(-5))
                     .overlay(alignment: .bottomTrailing) {
                         if on {
                             Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                                .frame(width: 20, height: 20).background(Theme.accent, in: Circle())
-                                .overlay(Circle().strokeBorder(Theme.panel, lineWidth: 2))
+                                .frame(width: 20, height: 20).background(Theme.fill, in: MaketPlate())
+                                .overlay(MaketPlate().strokeBorder(Theme.panel, lineWidth: 2))
                         }
                     }
                 Text(member.name).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(ContactRole(rawValue: member.role)?.title.tr ?? member.role).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(ContactRole(rawValue: member.role)?.title.tr ?? member.role).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             .frame(width: 84)
         }
@@ -348,10 +348,10 @@ struct ExportSendSheet: View {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                     .frame(width: 60, height: 60)
-                    .background(Theme.panelRaised, in: Circle())
-                    .overlay(Circle().strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 3).padding(-5))
+                    .background(Theme.panelRaised, in: MaketPlate())
+                    .overlay(MaketPlate().strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 3).padding(-5))
                 Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted)
+                Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted)
                     .lineLimit(2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 104)
@@ -377,13 +377,13 @@ struct ExportSendSheet: View {
                     }
                     .font(.headline).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 22).frame(minHeight: 54)
-                    .background(Theme.accentGradient, in: Capsule())
-                    .shadow(color: Theme.accent.opacity(0.3), radius: 10, x: 0, y: 6)
+                    .background(Theme.accentGradient, in: MaketPlate())
+                    .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 6)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
                 .disabled(busy || picked.isEmpty)
             }
-            Text(nextLine).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(nextLine).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 20).padding(.vertical, 10)
         .background(Theme.background.opacity(0.96))

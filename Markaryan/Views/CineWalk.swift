@@ -132,7 +132,7 @@ struct CineWalkPlayer: View {
             Text(room.name + " · " + Units.area(room.area))
                 .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .glassSurface(in: Capsule())
+                .glassSurface(in: MaketPlate())
                 .padding(12)
                 .opacity(captionOpacity(state))
         }
@@ -200,7 +200,7 @@ struct CineWalkScreen: View {
                             Button { Haptics.tap(); task.cancel() } label: {
                                 Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
                                     .padding(.horizontal, 22).frame(minHeight: 44)
-                                    .background(Theme.onScene.opacity(0.16), in: Capsule())
+                                    .background(Theme.onScene.opacity(0.16), in: MaketPlate())
                             }
                             .buttonStyle(.plain)
                             .padding(.top, 6)
@@ -261,18 +261,18 @@ struct CineWalkScreen: View {
         VStack(spacing: 6) {
             if !legacy {
                 Text("В этих местах сейчас показана 3D‑модель вместо фото.")
-                    .font(.caption).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                    .font(.footnote).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .glassSurface(in: Capsule())
+                    .glassSurface(in: MaketPlate())
             }
             Button { Haptics.tap(); confirmRedraw = true } label: {
                 Label(redrawTitle, systemImage: "wand.and.stars")
                     .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                     .lineLimit(2).multilineTextAlignment(.center)
                     .padding(.horizontal, 16).padding(.vertical, 4).frame(minHeight: 44)
-                    .glassSurface(in: Capsule())
-                    .contentShape(Capsule())
+                    .glassSurface(in: MaketPlate())
+                    .contentShape(MaketPlate())
             }
             .buttonStyle(.plain)
         }
@@ -286,7 +286,7 @@ struct CineWalkScreen: View {
             HStack(alignment: .top, spacing: 8) {
                 DemoBadge()
                 Text("Это пример — «Дом в соснах». Свой ролик снимается в прогулке по вашим комнатам.")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -302,8 +302,8 @@ struct CineWalkScreen: View {
                     .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .glassSurface(in: Capsule())
-                    .contentShape(Capsule())
+                    .glassSurface(in: MaketPlate())
+                    .contentShape(MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.96))
         }
@@ -330,8 +330,8 @@ struct CineWalkScreen: View {
                     .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .background(Theme.accentGradient, in: Capsule())
-                    .contentShape(Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
+                    .contentShape(MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.96))
             .disabled(busy != nil)
@@ -340,8 +340,8 @@ struct CineWalkScreen: View {
                     .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .glassSurface(in: Capsule())
-                    .contentShape(Capsule())
+                    .glassSurface(in: MaketPlate())
+                    .contentShape(MaketPlate())
             }
             .disabled(busy != nil)
         }
@@ -368,10 +368,10 @@ struct CineWalkScreen: View {
 
     private var storageLine: some View {
         Text("Ролик хранится в приложении: «Профиль → Мои файлы».")
-            .font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink)
+            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12).padding(.vertical, 6)
-            .glassSurface(in: Capsule())
+            .glassSurface(in: MaketPlate())
             .padding(.horizontal, 16)
             .padding(.bottom, onNext == nil ? 24 : 10)
     }
@@ -469,10 +469,10 @@ struct CineWalkScreen: View {
         VStack {
             HStack {
                 Label("Видеоролик прогулки", systemImage: "film.stack").font(.headline).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
+                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: Circle())
+                    Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
                 }
                 .accessibilityLabel("Закрыть")
             }
@@ -483,7 +483,7 @@ struct CineWalkScreen: View {
                 SavedNoticeBar(notice: saved, onClose: { withAnimation { self.saved = nil } })
             }
             if let note {
-                Text(note.tr).font(.caption).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                Text(note.tr).font(.footnote).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(10).glassSurface(in: RoundedRectangle(cornerRadius: 12)).padding(.horizontal, 16)
             }
@@ -509,8 +509,8 @@ struct CineWalkScreen: View {
             }
             .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 16).padding(.vertical, 4).frame(minHeight: 44)
-            .glassSurface(in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.35), lineWidth: 1))
+            .glassSurface(in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .padding(.bottom, 20)
@@ -673,7 +673,7 @@ struct CineWalkProgressOverlay: View {
                 Button { Haptics.tap(); onCancel() } label: {
                     Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
                         .padding(.horizontal, 22).frame(minHeight: 44)
-                        .background(Theme.onScene.opacity(0.16), in: Capsule())
+                        .background(Theme.onScene.opacity(0.16), in: MaketPlate())
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 6)

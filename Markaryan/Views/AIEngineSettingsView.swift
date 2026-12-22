@@ -15,7 +15,7 @@ struct AIEngineSettingsView: View {
                 HStack(spacing: 14) {
                     GradientIconTile(store.usesClaude ? "sparkles" : "server.rack", palette: store.usesClaude ? .violet : .slate, size: 44)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Сейчас отвечает").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Сейчас отвечает").font(.footnote).foregroundStyle(Theme.muted)
                         Text(store.aiEngineTitle.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     }
                 }

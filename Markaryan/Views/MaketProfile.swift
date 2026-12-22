@@ -116,7 +116,7 @@ struct MaketProfileView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 14) {
                     Text(initials).font(.title2.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .frame(width: 64, height: 64).background(Theme.accent, in: Circle())
+                        .frame(width: 64, height: 64).background(Theme.fill, in: MaketPlate())
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(1)
                         Text(String(format: "Объектов: %lld".tr, store.objects.count)).font(.subheadline).foregroundStyle(Theme.muted)
@@ -162,39 +162,36 @@ struct MaketProfileView: View {
         let design = MaketPrice.credits(.photoDesign) ?? 0
         return HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("КРЕДИТЫ").font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Theme.onAccent.opacity(0.85))
+                Text("Кредиты").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
                 Group {
                     if let credits { MaketCountUp(value: Double(credits)) { "\(Int($0.rounded()))" } } else { Text(verbatim: "—") }
                 }
-                .font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.onAccent)
+                .maketFont(40, .black, relativeTo: .largeTitle, digits: true).tracking(-1.2).foregroundStyle(Theme.onHero)
                 if let credits, design > 0 {
-                    Text(String(format: "хватит на %lld дизайнов по фото".tr, credits / design)).font(.caption).foregroundStyle(Theme.onAccent.opacity(0.85))
+                    Text(String(format: "хватит на %lld дизайнов по фото".tr, credits / design)).font(.subheadline).foregroundStyle(Theme.onHeroMuted)
                 } else {
-                    Text("нужны только для ИИ: дизайн, рендер, смета по файлам").font(.caption).foregroundStyle(Theme.onAccent.opacity(0.85))
+                    Text("нужны только для ИИ: дизайн, рендер, смета по файлам").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer()
             NavigationLink { MaketCreditsView() } label: {
-                Text("Пополнить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.paperAccent)
-                    .padding(.horizontal, 16).padding(.vertical, 10).background(.white, in: Capsule())
+                MaketButtonFace(title: "Пополнить", wide: false)
             }
         }
-        .padding(16)
-        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: Theme.accent.opacity(0.25), radius: 12, x: 0, y: 6)
+        .maketHero()
     }
 
     private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
             .padding(.vertical, 4)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }
 
     /// Подпись над группой строк: о чём эта группа.
     private func groupTitle(_ title: String) -> some View {
-        Text(title.tr).font(.footnote.weight(.bold)).tracking(0.4).textCase(.uppercase).foregroundStyle(Theme.muted)
+        Text(title.tr).font(.footnote.weight(.bold)).tracking(0.4).foregroundStyle(Theme.muted)
             .padding(.horizontal, 4).padding(.top, 4).padding(.bottom, -8)
             .accessibilityAddTraits(.isHeader)
     }
@@ -354,7 +351,7 @@ struct MaketCreditsView: View {
 
     private func buyTitle(_ product: Product) -> String {
         guard let credits = item(product)?.credits, credits > 0 else { return String(format: "Купить за %@".tr, product.displayPrice) }
-        return String(format: "Купить %lld кр. · %@".tr, credits, product.displayPrice)
+        return String(format: "Купить %@ · %@".tr, CreditsText.count(credits), product.displayPrice)
     }
 
     private func header(_ title: String, _ note: String) -> some View {
@@ -375,11 +372,11 @@ struct MaketCreditsView: View {
             VStack(spacing: 2) {
                 Text(credits > 0 ? "\(credits)" : product.displayName).font(.title2.weight(.heavy)).monospacedDigit()
                     .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                Text("кредитов").font(.caption).foregroundStyle(Theme.muted)
+                Text("кредитов").font(.footnote).foregroundStyle(Theme.muted)
                 Text(product.displayPrice).font(.subheadline.weight(.bold)).foregroundStyle(on ? Theme.accent : Theme.ink).padding(.top, 6)
                 if credits > 0 {
-                    Text(String(format: "%@ за кр.".tr, (product.price / Decimal(credits)).formatted(product.priceFormatStyle.precision(.fractionLength(1)))))
-                        .font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(String(format: "%@ за кредит".tr, (product.price / Decimal(credits)).formatted(product.priceFormatStyle.precision(.fractionLength(1)))))
+                        .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
             .padding(.vertical, 14).padding(.horizontal, 6)
@@ -388,9 +385,9 @@ struct MaketCreditsView: View {
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2 : 0.75))
             .overlay(alignment: .top) {
                 if product.id == bestID {
-                    Text("Выгоднее").font(.caption2.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    Text("Выгоднее").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Theme.accent, in: Capsule())
+                        .background(Theme.fill, in: MaketPlate())
                         .offset(y: -9)
                 }
             }
@@ -406,16 +403,16 @@ struct MaketCreditsView: View {
         return HStack(spacing: 12) {
             Image(systemName: "star").font(.title3.weight(.semibold)).foregroundStyle(Theme.assistant)
             VStack(alignment: .leading, spacing: 2) {
-                Text(credits > 0 ? String(format: "Про — %lld кр. каждый месяц".tr, credits) : product.displayName)
+                Text(credits > 0 ? String(format: "Про — %@ каждый месяц".tr, CreditsText.count(credits)) : product.displayName)
                     .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 Text(trial ? "и все функции · неделя бесплатно".tr : String(format: "и все функции · %@".tr, product.displayPrice))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer()
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
         }
         .padding(14)
-        .background(Theme.assistant.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func price(_ title: String, _ credits: Int?, from: Bool = false) -> some View {
@@ -538,7 +535,7 @@ struct MaketSettingsView: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
             .padding(.vertical, 4)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }
 
@@ -555,7 +552,7 @@ struct MaketSettingsView: View {
                 if let detail { Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted) }
             }
             Spacer()
-            Toggle("", isOn: isOn).labelsHidden().tint(Theme.accent)
+            Toggle("", isOn: isOn).labelsHidden()
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
     }
@@ -598,10 +595,10 @@ struct MaketNotificationsView: View {
                     }
                     Spacer()
                     Text(verbatim: "22:00–8:00").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Toggle("", isOn: $quiet).labelsHidden().tint(Theme.accent)
+                    Toggle("", isOn: $quiet).labelsHidden()
                 }
                 .padding(12)
-                .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             }
             .padding(16)
         }
@@ -648,7 +645,7 @@ struct MaketNotificationsView: View {
                 }
             }
             .padding(.vertical, 4)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
     }
 }
@@ -777,7 +774,7 @@ struct MaketDataAccountView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 Text("Документы").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 card {
                     if let privacy = BillingView.privacyURL {
@@ -829,7 +826,7 @@ struct MaketDataAccountView: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
             .padding(.vertical, 4)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }
 
@@ -848,9 +845,8 @@ struct MaketDataAccountView: View {
 
 // MARK: Выбор темы
 
-/// Выбор темы — три карточки с живым видом темы: «Шёлк» (основная, белая), «Эспрессо» (кофейная) и «Авто»
-/// (по солнцу: днём шёлк, вечером эспрессо). Цвета карточек постоянные — каждая показывает свою тему, какая бы
-/// ни стояла сейчас.
+/// Выбор темы — три карточки с видом экрана: «День» (светлый бетон), «Вечер» (графит) и «Авто» (по солнцу).
+/// Цвета карточек постоянные — каждая показывает свою тему, какая бы ни стояла сейчас.
 struct MaketThemeChooser: View {
     @Binding var mode: AppearanceMode
 
@@ -881,7 +877,7 @@ struct MaketThemeChooser: View {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.body.weight(.bold))
                                 .symbolRenderingMode(.palette)
-                                .foregroundStyle(.white, Theme.accent)
+                                .foregroundStyle(Theme.onAccent, Theme.fill)
                                 .padding(6)
                                 .transition(.scale.combined(with: .opacity))
                         }
@@ -902,47 +898,45 @@ struct MaketThemeChooser: View {
     @ViewBuilder
     private func preview(_ item: AppearanceMode) -> some View {
         switch item {
-        case .day: ThemeSwatchFace(silk: true)
-        case .evening: ThemeSwatchFace(silk: false)
+        case .day: ThemeSwatchFace(day: true)
+        case .evening: ThemeSwatchFace(day: false)
         case .auto:
             HStack(spacing: 0) {
-                ThemeSwatchFace(silk: true, showsPlate: false).frame(maxWidth: .infinity).clipped()
-                ThemeSwatchFace(silk: false, showsPlate: false).frame(maxWidth: .infinity).clipped()
+                ThemeSwatchFace(day: true, showsPlate: false).frame(maxWidth: .infinity).clipped()
+                ThemeSwatchFace(day: false, showsPlate: false).frame(maxWidth: .infinity).clipped()
             }
             .overlay {
                 Image(systemName: "circle.lefthalf.filled")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(Color(red: 0.090, green: 0.098, blue: 0.110))
-                    .padding(7)
-                    .background(.white.opacity(0.85), in: Circle())
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Theme.onAccent)
+                    .padding(8)
+                    .background(Theme.fill, in: MaketPlate())
             }
         }
     }
 }
 
-/// Лицо карточки темы: фон темы, маленькая стеклянная плашка с «Аа» и точкой акцента.
+/// Лицо карточки темы: страница темы, на ней карточка с «Аа» и жёлтой кнопкой.
 private struct ThemeSwatchFace: View {
-    let silk: Bool
+    let day: Bool
     var showsPlate = true
 
     var body: some View {
         ZStack {
-            Image(silk ? "SilkBackdrop" : "EspressoBackdrop").resizable().scaledToFill()
+            page
             if showsPlate {
-                HStack(spacing: 6) {
-                    Text(verbatim: "Аа").font(.system(size: 17, weight: .heavy)).foregroundStyle(ink)
-                    Circle().fill(accent).frame(width: 9, height: 9)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: "Аа").font(.system(size: 17, weight: .black)).foregroundStyle(ink)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.fill).frame(width: 44, height: 12)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(plate, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(edge, lineWidth: 0.75))
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
         .accessibilityHidden(true)
     }
 
-    private var ink: Color { silk ? Color(red: 0.090, green: 0.098, blue: 0.110) : Color(red: 1, green: 0.949, blue: 0.906) }
-    private var accent: Color { silk ? Color(red: 0.055, green: 0.561, blue: 0.431) : Color(red: 0.494, green: 0.902, blue: 0.769) }
-    private var plate: Color { silk ? .white.opacity(0.72) : Color(red: 1, green: 0.925, blue: 0.878).opacity(0.12) }
-    private var edge: Color { silk ? .white.opacity(0.9) : Color(red: 1, green: 0.871, blue: 0.8).opacity(0.2) }
+    private var page: Color { Theme.rgb(day ? 0xECECE9 : 0x17181A) }
+    private var card: Color { Theme.rgb(day ? 0xFFFFFF : 0x26282B) }
+    private var ink: Color { Theme.rgb(day ? 0x17181A : 0xF5F5F2) }
 }

@@ -341,11 +341,11 @@ struct ContactActionsMenu: View {
                 Image(systemName: notice == nil ? "phone.fill" : "checkmark")
                 Text((notice ?? "Связаться").tr).lineLimit(1)
             }
-            .font(.caption.weight(.bold))
+            .font(.footnote.weight(.bold))
             .foregroundStyle(Theme.accent)
             .padding(.horizontal, 11).padding(.vertical, 7)
-            .background(Theme.accentTint, in: Capsule())
-            .contentShape(Capsule())
+            .background(Theme.accentTint, in: MaketPlate())
+            .contentShape(MaketPlate())
         }
         .disabled(cleanPhone == nil && telegramLink == nil && cleanMessage == nil)
         .accessibilityLabel(Text(accessibilityName.isEmpty ? "Связаться".tr : String(format: "Связаться: %@".tr, accessibilityName)))
@@ -516,9 +516,9 @@ struct CallRecapSheet: View {
                         .keyboardType(.numbersAndPunctuation)
                 }
                 Section {
-                    Toggle("Приедет или начнёт", isOn: $hasVisit.animation(.snappy)).tint(Theme.accent)
+                    Toggle("Приедет или начнёт", isOn: $hasVisit.animation(.snappy))
                     if hasVisit { DatePicker("Когда", selection: $visit) }
-                    Toggle("Перезвонить", isOn: $hasCallBack.animation(.snappy)).tint(Theme.accent)
+                    Toggle("Перезвонить", isOn: $hasCallBack.animation(.snappy))
                     if hasCallBack { DatePicker("Когда перезвонить", selection: $callBack) }
                 } footer: {
                     Text((hasObject ? "Запись появится в журнале объекта, даты — в задачах с напоминанием." : "Объект не выбран: итог сохранится в заметках контакта.").tr)
@@ -702,7 +702,7 @@ struct ContactsBookView: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if !book.contacts.isEmpty {
-                    Text(String(format: "Контактов: %lld".tr, book.contacts.count)).font(.caption).foregroundStyle(Theme.muted)
+                    Text(String(format: "Контактов: %lld".tr, book.contacts.count)).font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             Spacer(minLength: 0)
@@ -766,7 +766,7 @@ struct ContactsBookView: View {
             .font(.footnote.weight(.semibold))
             .foregroundStyle(trade == nil ? Theme.ink : Theme.onAccent)
             .padding(.horizontal, 13).frame(minHeight: 38)
-            .background { trade == nil ? AnyView(Color.clear.glassSurface(in: Capsule())) : AnyView(Capsule().fill(Theme.accentGradient)) }
+            .background { trade == nil ? AnyView(Color.clear.glassSurface(in: MaketPlate())) : AnyView(MaketPlate().fill(Theme.accentGradient)) }
         }
         .disabled(used.isEmpty)
     }
@@ -811,7 +811,7 @@ struct ContactsBookView: View {
             Toggle(isOn: Binding(get: { !recapOff }, set: { recapOff = !$0 })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Итог разговора после звонка").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("Вернулись после звонка из приложения — запишем, о чём договорились").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Вернулись после звонка из приложения — запишем, о чём договорились").font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             .tint(Theme.accent)
@@ -842,9 +842,9 @@ struct ContactRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: contact.name.isEmpty ? (contact.phone.map(PhoneRU.display) ?? "Без имени".tr) : contact.name)
                             .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(verbatim: contact.subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(verbatim: contact.subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                         if let rating = contact.rating {
-                            Text(String(repeating: "★", count: rating)).font(.caption2).foregroundStyle(Theme.orangeSoft)
+                            Text(String(repeating: "★", count: rating)).font(.footnote).foregroundStyle(Theme.pick)
                                 .accessibilityLabel(Text(String(format: "Моя оценка: %lld из 5".tr, rating)))
                         }
                     }
@@ -951,7 +951,7 @@ struct ContactCardView: View {
                 headerCard(c)
                 actionsGrid(c)
                 if let notice {
-                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                 }
                 detailsCard(c)
                 if c.role.isCraft || !c.trades.isEmpty {
@@ -1030,11 +1030,11 @@ struct ContactCardView: View {
             }
             if let price = c.priceNote, !price.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Цены и условия").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                    Text("Цены и условия").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                     Text(verbatim: price).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Text(sourceText(c)).font(.caption2).foregroundStyle(Theme.faint)
+            Text(sourceText(c)).font(.footnote).foregroundStyle(Theme.faint)
         }
         .font(.subheadline).foregroundStyle(Theme.inkSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1051,14 +1051,14 @@ struct ContactCardView: View {
             }
             let quotes = (c.quotes ?? []).sorted { $0.date > $1.date }
             if quotes.isEmpty {
-                Text("Цены из разговоров и предложений появятся здесь").font(.caption).foregroundStyle(Theme.muted)
+                Text("Цены из разговоров и предложений появятся здесь").font(.footnote).foregroundStyle(Theme.muted)
             }
             ForEach(Array(quotes.enumerated()), id: \.offset) { _, q in
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: q.scope.isEmpty ? (q.trade.map { $0.title.tr } ?? "Цена".tr) : q.scope)
                             .font(.subheadline).foregroundStyle(Theme.ink)
-                        Text(q.date.formatted(date: .abbreviated, time: .omitted)).font(.caption2).foregroundStyle(Theme.muted)
+                        Text(q.date.formatted(date: .abbreviated, time: .omitted)).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     Text(CalculationEngine.money(q.amount)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
@@ -1072,7 +1072,7 @@ struct ContactCardView: View {
     @ViewBuilder private func notesCard(_ c: CraftContact) -> some View {
         if let note = c.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Заметки — видите только вы").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("Заметки — видите только вы").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
@@ -1168,7 +1168,7 @@ struct RatingStars: View {
                 } label: {
                     Image(systemName: (rating ?? 0) >= value ? "star.fill" : "star")
                         .font(.subheadline)
-                        .foregroundStyle((rating ?? 0) >= value ? Theme.orangeSoft : Theme.faint)
+                        .foregroundStyle((rating ?? 0) >= value ? Theme.pick : Theme.faint)
                         .frame(width: 30, height: 30)
                         .contentShape(Rectangle())
                 }
@@ -1197,7 +1197,7 @@ struct CraftChecklistCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Что спросить у мастера").font(.headline).foregroundStyle(Theme.ink)
                         Text(String(format: "Договорились: %lld из %lld".tr, items.filter { done.contains($0) }.count, items.count))
-                            .font(.caption).foregroundStyle(Theme.muted)
+                            .font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
@@ -1259,7 +1259,7 @@ struct CraftCheckLinks: View {
                     }
                 }
             } else {
-                Text("Попросите ИНН — честный мастер даст его для договора").font(.caption).foregroundStyle(Theme.muted)
+                Text("Попросите ИНН — честный мастер даст его для договора").font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(CraftChecks.services) { service in
@@ -1526,6 +1526,7 @@ struct TradePickerView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .maketForm()
         .navigationTitle("Специальность")
         .navigationBarTitleDisplayMode(.inline)
     }

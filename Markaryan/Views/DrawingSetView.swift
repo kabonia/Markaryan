@@ -110,7 +110,7 @@ struct DrawingSetView: View {
                             Text("Собираем листы…").font(.subheadline).foregroundStyle(Theme.muted)
                         }
                         .padding(20)
-                        .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     } else if let error {
                         Text(error).font(.subheadline).foregroundStyle(Theme.muted).padding(20)
                     }
@@ -141,7 +141,7 @@ struct DrawingSetView: View {
             groupTitle("Для кого комплект")
             audienceRow
             Text(Self.audienceDetail(audience).tr)
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
             groupTitle("Что показать на листах")
@@ -155,7 +155,7 @@ struct DrawingSetView: View {
     /// Заголовок ряда чипов: что выбирает этот ряд.
     private func groupTitle(_ text: LocalizedStringKey) -> some View {
         Text(text)
-            .font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            .font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             .padding(.horizontal, 16)
             .accessibilityAddTraits(.isHeader)
     }
@@ -184,7 +184,7 @@ struct DrawingSetView: View {
                     Label(standardTitle, systemImage: "globe")
                         .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).frame(minHeight: 34)
-                        .glassPanel(in: Capsule(), chip: true)
+                        .glassPanel(in: MaketPlate(), chip: true)
                 }
                 .accessibilityHint(Text("Рамка и подписи листа, стадия и шифр"))
                 ForEach(["AR", "EOM", "VK", "OV"], id: \.self) { code in
@@ -216,7 +216,7 @@ struct DrawingSetView: View {
             Label(title, systemImage: "eye.slash")
                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).frame(minHeight: 34)
-                .glassPanel(in: Capsule(), chip: true)
+                .glassPanel(in: MaketPlate(), chip: true)
         }
     }
 
@@ -224,16 +224,16 @@ struct DrawingSetView: View {
     @ViewBuilder private var statusLine: some View {
         if let hint {
             Label(hint, systemImage: "exclamationmark.circle")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
         } else if progress.remaining {
             Label("Досчитываем остальные листы…", systemImage: "hourglass")
-                .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 16)
+                .font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16)
         } else if let files, files.sheets == 0 {
             Label("Листов нет — включите другой раздел", systemImage: "exclamationmark.circle")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
         } else if let files {
             Text(String(format: "Листов: %lld · листайте вбок или по миниатюрам снизу".tr, files.sheets))
-                .font(.caption).foregroundStyle(Theme.muted).lineLimit(2).padding(.horizontal, 16)
+                .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).padding(.horizontal, 16)
         }
     }
 
@@ -317,8 +317,8 @@ struct DrawingSetView: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
                 .padding(.horizontal, 12).frame(minHeight: 34)
-                .background { if selected { Capsule().fill(Theme.accent) } }
-                .glassPanel(in: Capsule(), chip: true)
+                .background { if selected { MaketPlate().fill(Theme.fill) } }
+                .glassPanel(in: MaketPlate(), chip: true)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -386,20 +386,20 @@ struct DrawingSetView: View {
     @ViewBuilder private var panelStatus: some View {
         if let preparing {
             Label(preparing, systemImage: "hourglass")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
         } else if let exportNote {
             Label(exportNote, systemImage: "exclamationmark.circle")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning)
                 .fixedSize(horizontal: false, vertical: true)
         } else if files == nil, error != nil {
             // Сборка не вышла: кнопки приглушены — объясняем почему и что сделать.
             Label("Чертежи не собрались — выгружать пока нечего. Измените настройки листов или откройте экран заново.",
                   systemImage: "exclamationmark.triangle")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                 .fixedSize(horizontal: false, vertical: true)
         } else if files == nil && (progress.waiting || progress.remaining) {
             Label("Собираем листы…", systemImage: "hourglass")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
         }
     }
 
@@ -420,9 +420,9 @@ struct DrawingSetView: View {
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Theme.panelRaised, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .contentShape(Capsule())
+            .background(Theme.panelRaised, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
+            .contentShape(MaketPlate())
         }
     }
 
@@ -781,6 +781,7 @@ struct DrawingSettingsSheet: View {
                         + Text("Организация и исполнитель в штампе — из профиля коммерческого предложения. Пустые графы остаются пустыми.")
                 }
             }
+            .maketForm()
             .navigationTitle(Text("Оформление листов"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("Готово") } } }

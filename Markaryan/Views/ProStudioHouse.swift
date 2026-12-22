@@ -691,9 +691,9 @@ struct StudioHouseColumn: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "square.stack.3d.up").font(.system(size: 11, weight: .bold))
-                Text(String(format: "Этаж %lld".tr, index + 1)).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                Text(String(format: "Этаж %lld".tr, index + 1)).maketFont(13, .bold, relativeTo: .footnote).lineLimit(1)
             }
-            .foregroundStyle(on ? Color.white : Theme.ink)
+            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 9).frame(minHeight: 30)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
@@ -709,12 +709,12 @@ struct StudioHouseColumn: View {
         Button { Haptics.selection(); withAnimation(.snappy) { action() } } label: {
             HStack(spacing: 6) {
                 Image(systemName: icon).font(.system(size: 12, weight: .bold))
-                Text(title.tr).font(.system(size: 12.5, weight: .bold)).lineLimit(1)
+                Text(title.tr).maketFont(13, .bold, relativeTo: .footnote).lineLimit(1)
             }
-            .foregroundStyle(on ? Color.white : Theme.ink)
+            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 11).padding(.vertical, 8)
             .background {
-                if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.ink) }
+                if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill) }
             }
             .glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }

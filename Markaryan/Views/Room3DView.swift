@@ -2253,8 +2253,8 @@ struct Room3DView: View {
                 presetChips
                 Spacer()
                 Text(mode == .interior ? "Смотрите по сторонам пальцем, шагайте двумя пальцами" : "Вращайте одним пальцем, двигайте двумя, приближайте щипком")
-                    .font(.caption.weight(.medium)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: Capsule())
+                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: MaketPlate())
                     .id(mode)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 bottomBar
@@ -2334,7 +2334,7 @@ struct Room3DView: View {
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.subheadline.weight(.semibold))
-                Text(title.tr).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(Theme.ink)
             .frame(width: 64, height: 54)

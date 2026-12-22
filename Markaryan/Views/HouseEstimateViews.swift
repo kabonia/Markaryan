@@ -310,7 +310,7 @@ struct HouseEstimateParamsView: View {
                         numberField("Ширина, м", text: $widthText, id: "width")
                     }
                     if let note = sizeLimitNote {
-                        Label(note, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
+                        Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
                     }
                     Stepper("Этажей: \(p.floors)", value: $p.floors, in: 1...3)
                     ForEach(0..<p.floors, id: \.self) { i in
@@ -320,22 +320,22 @@ struct HouseEstimateParamsView: View {
                     if p.basement {
                         HeightRow(title: "Цоколь".tr, value: $p.basementHeight)
                         OptionChips([("monolith", "Монолит"), ("fbs", "Блоки ФБС")], selection: $p.basementWalls, title: "Стены цоколя")
-                        Text("ФБС — готовые бетонные блоки с завода: быстрее монолита, но нужен кран.").font(.caption).foregroundStyle(Theme.muted)
+                        Text("ФБС — готовые бетонные блоки с завода: быстрее монолита, но нужен кран.").font(.footnote).foregroundStyle(Theme.muted)
                         Toggle("Гидроизоляция, утепление и дренаж", isOn: $p.basementInsulate)
                     }
                     Text("Высота этажа — от пола до пола следующего, до 8 м: второй свет, гараж, мастерская.")
-                        .font(.caption).foregroundStyle(Theme.muted)
-                    Text(areaLine).font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                    Text(areaLine).font(.footnote).foregroundStyle(Theme.muted)
                 }
                 ParamCard("Фундамент", icon: "square.stack.3d.down.right.fill", palette: .slate) {
                     MultiOptionChips(HouseOptions.foundation, selected: p.foundations) { p.toggleFoundation($0) }
-                    Text("Можно сочетать: «сваи + плита», «сваи + лента», «лента + плита», «УШП на сваях».").font(.caption).foregroundStyle(Theme.muted)
-                    Label(p.foundationHint.tr, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.ink)
+                    Text("Можно сочетать: «сваи + плита», «сваи + лента», «лента + плита», «УШП на сваях».").font(.footnote).foregroundStyle(Theme.muted)
+                    Label(p.foundationHint.tr, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.ink)
                     Text("УШП — утеплённая плита с тёплым полом внутри. Буронабивные сваи — бетон, залитый в пробуренные скважины. Ростверк — балка, которая связывает сваи поверху.")
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                     if p.needsRigidBase {
                         Label("Винтовые сваи и столбы не держат тяжёлые стены — добавьте плиту или ленту, выберите буронабивные сваи или лёгкие стены.", systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(Theme.danger)
+                            .font(.footnote).foregroundStyle(Theme.danger)
                     }
                 }
                 ParamCard("Стены", icon: "square.grid.3x3.fill", palette: .orange) {
@@ -352,7 +352,7 @@ struct HouseEstimateParamsView: View {
                         OptionChips(HouseOptions.roofCover, selection: $p.roofCover, title: "Покрытие")
                         Stepper("Уклон: \(Int(p.pitch))°", value: $p.pitch, in: (p.roof == "shed" ? 5 : 10)...60, step: 5)
                         OptionChips(HouseOptions.roofInsulation, selection: $p.roofInsulation, title: "Утепление")
-                        Text((HouseOptions.roofInsulationNote[p.roofInsulation] ?? "").tr).font(.caption).foregroundStyle(Theme.muted)
+                        Text((HouseOptions.roofInsulationNote[p.roofInsulation] ?? "").tr).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
                 ParamCard("Фасад", icon: "building.2.fill", palette: .amber) {
@@ -362,16 +362,16 @@ struct HouseEstimateParamsView: View {
                                     selection: Binding(get: { String(p.facadeInsulationThick) }, set: { p.facadeInsulationThick = Int($0) ?? 100 }), title: "Толщина утеплителя")
                     }
                     OptionChips(HouseOptions.facade, selection: $p.facade, title: "Отделка фасада")
-                    Label(HouseOptions.facadeNote(p).tr, systemImage: "info.circle").font(.caption).foregroundStyle(Theme.ink)
+                    Label(HouseOptions.facadeNote(p).tr, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.ink)
                 }
                 ParamCard("Шумоизоляция", icon: "speaker.slash.fill", palette: .violet) {
                     Toggle("Перегородки", isOn: $p.soundPartitions)
                     if p.floors > 1 || p.basement { Toggle("Межэтажные перекрытия", isOn: $p.soundSlabs) }
-                    Text("Минвата в перегородках, звукоизоляционный мат под стяжкой — тише между комнатами и этажами.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Минвата в перегородках, звукоизоляционный мат под стяжкой — тише между комнатами и этажами.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 ParamCard("Отделка", icon: "paintbrush.pointed.fill", palette: .pink) {
                     OptionChips(HouseOptions.finish, selection: $p.finish)
-                    Text((HouseOptions.finishNote[p.finish] ?? "").tr).font(.caption).foregroundStyle(Theme.muted)
+                    Text((HouseOptions.finishNote[p.finish] ?? "").tr).font(.footnote).foregroundStyle(Theme.muted)
                 }
                 ParamCard("Инженерия", icon: "bolt.fill", palette: .green) {
                     Toggle("Электрика", isOn: $p.electric)
@@ -397,7 +397,7 @@ struct HouseEstimateParamsView: View {
                         .maketDisabled(blockReason, dims: false)
                     if canCalculate {
                         Label("Бесплатно · по ценам вашего города", systemImage: "gift.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                     }
                     aiNote
                     if let lastResult, result == nil { HouseCrewSection(result: lastResult, title: houseTitle) { result = lastResult } }
@@ -429,7 +429,7 @@ struct HouseEstimateParamsView: View {
     @ViewBuilder private var aiNote: some View {
         if aiSent {
             Label("Готово через 10–30 минут — пришлём уведомление. Смета появится в «Смета по документам».", systemImage: "checkmark.circle.fill")
-                .font(.caption).foregroundStyle(Theme.success)
+                .font(.footnote).foregroundStyle(Theme.success)
             NavigationLink { DocEstimateHubView() } label: { SecondaryActionLabel(title: "Открыть «Смета по документам»", icon: "doc.text") }
                 .buttonStyle(PremiumPressStyle())
         } else {
@@ -562,7 +562,7 @@ struct HouseEstimateParamsView: View {
                 .pickerStyle(.menu)
                 .tint(Theme.accent)
             }
-            Text(p.tax.estimateHint.tr).font(.caption).foregroundStyle(Theme.muted)
+            Text(p.tax.estimateHint.tr).font(.footnote).foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -581,7 +581,7 @@ struct HouseCrewSection: View {
                     GradientIconTile("doc.text.fill", palette: .green, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Смета готова").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(CalculationEngine.money(result.totals.typical.total)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+                        Text(CalculationEngine.money(result.totals.typical.total)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 6)
                     Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -621,7 +621,7 @@ struct HeightRow: View {
                     .accessibilityLabel(Text(String(format: "Увеличить: %@".tr, title)))
             }
             .buttonStyle(.plain).foregroundStyle(Theme.orange)
-            Slider(value: Binding(get: { value }, set: { set($0) }), in: range, step: 0.1).tint(Theme.orange)
+            Slider(value: Binding(get: { value }, set: { set($0) }), in: range, step: 0.1).tint(Theme.fill)
                 .accessibilityLabel(title).accessibilityValue(Units.length(value, digits: 1))
                 .accessibilityAdjustableAction { direction in
                     switch direction {
@@ -654,8 +654,8 @@ struct MultiOptionChips: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                    .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
-                    .shadow(color: Theme.accent.opacity(on ? 0.25 : 0), radius: 6, x: 0, y: 3)
+                    .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                    .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
@@ -725,7 +725,7 @@ struct OptionChips: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let title { Text(title.tr).font(.caption).foregroundStyle(Theme.muted) }
+            if let title { Text(title.tr).font(.footnote).foregroundStyle(Theme.muted) }
             ChipFlow(spacing: 8) {
                 ForEach(options, id: \.0) { option in
                     let on = selection == option.0
@@ -733,8 +733,8 @@ struct OptionChips: View {
                         Text(option.1.tr).font(.subheadline.weight(on ? .semibold : .regular))
                             .padding(.horizontal, 14).padding(.vertical, 9)
                             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                            .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
-                            .shadow(color: Theme.accent.opacity(on ? 0.25 : 0), radius: 6, x: 0, y: 3)
+                            .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                            .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -752,7 +752,7 @@ struct NumberInputField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.tr).font(.caption).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
             TextField("0", text: $text).keyboardType(.decimalPad).focused(focused, equals: id)
                 .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).padding(12).fieldSurface(14)
         }

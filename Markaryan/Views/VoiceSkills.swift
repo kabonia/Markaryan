@@ -75,11 +75,10 @@ struct VoiceSkillsView: View {
         }
         .padding(18)
         .background(
-            LinearGradient(colors: [OrbPalette.indigo, OrbPalette.violet, Color(red: 0.86, green: 0.30, blue: 0.62)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            Theme.heroPanel,
             in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
         )
-        .shadow(color: OrbPalette.violet.opacity(0.3), radius: 20, y: 12)
+        .shadow(color: Theme.cardShadow, radius: 12, y: 6)
         .accessibilityElement(children: .combine)
     }
 
@@ -115,7 +114,7 @@ struct VoiceSkillsView: View {
         .lineLimit(2)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(Theme.panelRaised, in: Capsule())
+        .background(Theme.panelRaised, in: MaketPlate())
         .accessibilityElement(children: .combine)
     }
 }
@@ -244,7 +243,7 @@ struct VoiceContactSheet: View {
                     if let phone = c.phone, let e164 = PhoneRU.normalize(phone) {
                         Text(verbatim: PhoneRU.display(e164)).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
                     }
-                    Text((c.fromTeam ? "Из команды объекта" : "Из «Моих мастеров и магазинов»").tr).font(.caption).foregroundStyle(Theme.muted)
+                    Text((c.fromTeam ? "Из команды объекта" : "Из «Моих мастеров и магазинов»").tr).font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 0)
             }
@@ -267,7 +266,7 @@ struct VoiceContactSheet: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: c.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(verbatim: c.detail).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(verbatim: c.detail).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 8)
             if !message, let phone = c.phone, PhoneRU.telURL(phone) != nil {
@@ -275,8 +274,8 @@ struct VoiceContactSheet: View {
                     ContactActions.call(name: c.name, phone: phone, trade: callTrade)
                     close()
                 } label: {
-                    Image(systemName: "phone.fill").font(.headline).foregroundStyle(.white)
-                        .frame(width: 44, height: 44).background(Theme.accent, in: Circle())
+                    Image(systemName: "phone.fill").font(.headline).foregroundStyle(Theme.onAccent)
+                        .frame(width: 44, height: 44).background(Theme.fill, in: MaketPlate())
                 }
                 .buttonStyle(PremiumPressStyle())
                 .accessibilityLabel(Text(String(format: "Позвонить: %@".tr, c.name)))

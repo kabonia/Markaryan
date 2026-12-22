@@ -6,7 +6,7 @@ import SwiftUI
 // закрываемая подсказка, «i» у непонятного слова, блок «Что дальше» и причина под недоступной кнопкой.
 // Строки — русские ключи: компоненты переводят их сами (`.tr`), снаружи пишут обычный литерал без `.tr`
 // (уже переведённая строка тоже годится — лишний перевод её не меняет). Отклик Haptics компоненты дают сами.
-// Цвета — только токены `Theme`: «Шёлк» и «Эспрессо» переключаются сами. Зона касания везде не меньше 44 pt.
+// Цвета — только токены `Theme`: «День» и «Вечер» переключаются сами. Зона касания везде не меньше 44 pt.
 
 // MARK: - Тон: где стоит компонент
 
@@ -14,20 +14,20 @@ import SwiftUI
 enum MaketClarityTone {
     /// На странице и в листах: карточки и цвета `Theme`.
     case page
-    /// Поверх 3D, фото и видео: светлое стекло и тёмный текст — как рельс студии и подсказки скана.
+    /// Поверх светлой 3D‑сцены: белая плашка и тёмный текст — столбик инструментов студии.
     case overlay
-    /// Поверх камеры рядом с тёмными кнопками (`CircleGlassButton(…, tone: .dark)`): тёмное стекло и светлый текст.
+    /// Поверх камеры, фото и видео: графитовая плашка и белый текст (как `CircleGlassButton(…, tone: .dark)`).
     case overlayDark
 }
 
 fileprivate extension MaketClarityTone {
-    /// Тон стекла подложки.
+    /// Тон плашки.
     var glass: GlassTone { self == .overlayDark ? GlassTone.dark : GlassTone.light }
-    /// Цвет пояснений: на странице — `muted`, на стекле — плотнее, чтобы читалось на любом фоне.
+    /// Цвет пояснений: на странице — `muted`, поверх сцен — плотнее, чтобы читалось на любом фоне.
     var detailInk: Color { self == .page ? Theme.muted : Theme.inkSecondary }
 }
 
-/// Тёмный тон: содержимое берёт «вечерние» значения токенов `Theme` (светлый текст, мятный акцент) — на тёмном стекле
+/// Тёмный тон: содержимое берёт «вечерние» значения токенов `Theme` (светлый текст, жёлтый акцент) — на графите
 /// оно читается в обеих темах. У остальных тонов тема экрана остаётся как есть.
 private struct MaketClarityScheme: ViewModifier {
     let tone: MaketClarityTone
@@ -42,7 +42,7 @@ private struct MaketClarityScheme: ViewModifier {
     }
 }
 
-/// Подложка карточки по тону: на странице — обычная карточка, поверх 3D и камеры — стекло с размытием.
+/// Подложка карточки по тону: на странице — обычная карточка, поверх 3D и камеры — плашка.
 private struct MaketClarityCard: ViewModifier {
     let radius: CGFloat
     let tone: MaketClarityTone
@@ -56,69 +56,55 @@ private struct MaketClarityCard: ViewModifier {
     }
 }
 
-/// Подложка мелкой плашки (кнопка инструмента, рельс, переключатель): на странице — стеклянная панель с волосяной
-/// линией, поверх 3D и камеры — стекло с размытием. `shown: false` — без подложки (деталь стоит внутри общей плашки).
+/// Подложка мелкой плашки (кнопка инструмента, рельс, переключатель). `shown: false` — без подложки (деталь стоит
+/// внутри общей плашки).
 private struct MaketClarityChipPlate: ViewModifier {
     let radius: CGFloat
     let tone: MaketClarityTone
     var shown = true
 
     @ViewBuilder func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.fit(radius), style: .continuous)
         if !shown {
             content
         } else if tone == .page {
-            content
-                .glassPanel(in: shape, chip: true)
-                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.75))
+            content.glassPanel(in: shape, chip: true)
         } else {
             content.glassSurface(in: shape, tone: tone.glass)
         }
     }
 }
 
-fileprivate extension StatusTag.Kind {
-    /// Цвет текста метки и значения справа.
-    var clarityInk: Color {
-        switch self {
-        case .accent: return Theme.accentDeep
-        case .success: return Theme.success
-        case .warning: return Theme.warning
-        case .danger: return Theme.danger
-        case .info: return Theme.sky
-        case .neutral: return Theme.muted
-        case .assistant: return Theme.assistant
-        }
-    }
-
-    /// Подложка метки.
-    var clarityFill: Color {
-        switch self {
-        case .accent: return Theme.accentTint
-        case .assistant: return Theme.assistantTint
-        case .neutral: return Theme.panelRaised
-        case .success: return Theme.success.opacity(0.12)
-        case .warning: return Theme.warning.opacity(0.12)
-        case .danger: return Theme.danger.opacity(0.12)
-        case .info: return Theme.sky.opacity(0.12)
-        }
-    }
-}
-
-/// Короткая метка у названия: «Советуем», «бесплатно», «2 кредита», «нужен iPhone Pro». В одну строку; не влезает
-/// (очень крупный шрифт) — мельчает, а не вылезает за карточку.
+/// Короткая метка у названия: «Советуем», «бесплатно», «2 кредита», «нужен iPhone Pro». Цена — словами: «бесплатно»
+/// на чёрной метке, кредиты на жёлтой. В одну строку; не влезает (очень крупный шрифт) — мельчает, а не вылезает.
 private struct MaketClarityBadge: View {
     let title: String
     let kind: StatusTag.Kind
 
+    private var ink: Color {
+        switch kind {
+        case .success: return Theme.onTag
+        case .assistant: return Theme.onAccent
+        default: return kind.ink
+        }
+    }
+
+    private var plate: Color {
+        switch kind {
+        case .success: return Theme.tag
+        case .assistant: return Theme.fill
+        default: return kind.plate
+        }
+    }
+
     var body: some View {
         Text(title.tr)
-            .font(.caption.weight(.bold))
-            .foregroundStyle(kind.clarityInk)
+            .font(.footnote.weight(.heavy))
+            .foregroundStyle(ink)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(kind.clarityFill, in: Capsule())
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(plate, in: MaketPlate(limit: Theme.Radius.tag))
     }
 }
 
@@ -148,7 +134,7 @@ private struct MaketClarityTitle: View {
 
     private var titleText: some View {
         Text(title.tr)
-            .font(.headline)
+            .font(.headline.weight(.heavy))
             .foregroundStyle(ink)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -164,10 +150,10 @@ private struct MaketClarityReason: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: symbol)
-                .font(.caption2.weight(.bold))
+                .font(.footnote.weight(.bold))
                 .accessibilityHidden(true)
             Text(text.tr)
-                .font(.footnote.weight(.medium))
+                .font(.subheadline.weight(.medium))
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -194,7 +180,7 @@ struct MaketChoice<ID: Hashable>: Identifiable {
     var disabledReason: String?
     /// Ключ цены `BillingCenter` («vision», «imageEdit», «smeta»…): под пояснением появится цена с сервера.
     var priceKind: String?
-    /// Цвет значка.
+    /// Прежний цвет значка — на вид не влияет.
     var palette: IconPalette
 
     init(id: ID, symbol: String, title: String, detail: String, badge: String? = nil, badgeKind: StatusTag.Kind = .accent,
@@ -221,6 +207,26 @@ private enum MaketChoiceMark {
     case chevron
 }
 
+/// Отметка выбора: жёлтый квадрат с чёрной галочкой; не выбрано — пустой с линией.
+struct MaketCheckMark: View {
+    let on: Bool
+    var size: CGFloat = 26
+
+    var body: some View {
+        let shape = MaketPlate(limit: 8)
+        ZStack {
+            if on {
+                shape.fill(Theme.fill)
+                Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .black)).foregroundStyle(Theme.onAccent)
+            } else {
+                shape.strokeBorder(Theme.stroke, lineWidth: 2)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Карточка варианта: значок в плитке, название с меткой, пояснение (или причина) и отметка справа.
 private struct MaketChoiceBody: View {
     let symbol: String
@@ -242,9 +248,9 @@ private struct MaketChoiceBody: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         HStack(alignment: .top, spacing: 14) {
-            GradientIconTile(symbol, palette: palette, size: 46)
+            GradientIconTile(symbol, palette: palette, size: 54)
                 .saturation(locked ? 0 : 1)
                 .opacity(locked ? 0.55 : 1)
             VStack(alignment: .leading, spacing: 4) {
@@ -258,7 +264,7 @@ private struct MaketChoiceBody: View {
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .modifier(MaketClarityCard(radius: 20, tone: tone))
         .overlay {
-            if selected { shape.strokeBorder(Theme.accent, lineWidth: 2) }
+            if selected { shape.strokeBorder(Theme.accent, lineWidth: 2.5) }
         }
         .contentShape(shape)
         .modifier(MaketClarityScheme(tone: tone))
@@ -282,32 +288,29 @@ private struct MaketChoiceBody: View {
         }
     }
 
-    /// Отметка справа стоит по центру значка (значок 46 pt).
+    /// Отметка справа стоит по центру значка (значок 54 pt).
     @ViewBuilder private var markView: some View {
         switch mark {
         case .radio(let on):
-            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(on ? Theme.accent : Theme.faint.opacity(0.6))
-                .frame(minWidth: 26, minHeight: 46)
-                .accessibilityHidden(true)
+            MaketCheckMark(on: on)
+                .frame(minHeight: 54)
         case .locked:
             Image(systemName: "lock.fill")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.faint)
-                .frame(minWidth: 26, minHeight: 46)
+                .frame(minWidth: 26, minHeight: 54)
                 .accessibilityHidden(true)
         case .chevron:
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.faint)
-                .frame(minWidth: 14, minHeight: 46)
+                .frame(minWidth: 14, minHeight: 54)
                 .accessibilityHidden(true)
         }
     }
 }
 
-/// Список карточек выбора: все варианты видны сразу, у каждого — что он даёт; выбранный — в акцентной рамке с галочкой,
+/// Список карточек выбора: все варианты видны сразу, у каждого — что он даёт; выбранный — в плотной рамке с галочкой,
 /// недоступный — приглушён и с причиной вместо пояснения (нажатие на него ничего не выбирает).
 /// `onPick` — после касания доступного варианта (уже выбранного — тоже).
 struct MaketChoiceList<ID: Hashable>: View {
@@ -434,7 +437,7 @@ struct MaketChoiceCard: View {
             MaketChoiceCardLabel(symbol: symbol, title: title, detail: detail, badge: badge, badgeKind: badgeKind,
                                  disabledReason: disabledReason, priceKind: priceKind, palette: palette, tone: tone)
         }
-        .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 4))
+        .buttonStyle(PressScaleStyle())
     }
 }
 
@@ -443,7 +446,7 @@ struct MaketChoiceCard: View {
 /// Переключатель режима «на месте» (режим камеры, вида, скана): 2–4 сегмента «значок + слово» и под ними строка‑пояснение
 /// выбранного режима (`detail` варианта). Режим с `disabledReason` виден, но приглушён и с замком: касание показывает
 /// причину на месте пояснения и ничего не переключает. Метка `badge` в сегментах не показывается.
-/// На стекле (`.overlay`, `.overlayDark`) сегменты и пояснение стоят на одной плашке — читается на любом фоне.
+/// Поверх сцен (`.overlay`, `.overlayDark`) сегменты и пояснение стоят на одной плашке — читается на любом фоне.
 /// `onPick` — после смены режима.
 struct MaketModeSwitch<ID: Hashable>: View {
     private let modes: [MaketChoice<ID>]
@@ -467,7 +470,7 @@ struct MaketModeSwitch<ID: Hashable>: View {
 
     /// Значок над словом: когда сегментов четыре или шрифт крупный — иначе слова не помещаются в строку.
     private var stacked: Bool { modes.count >= 4 || typeSize >= DynamicTypeSize.xxLarge }
-    private var trackRadius: CGFloat { stacked ? 18 : 26 }
+    private var trackRadius: CGFloat { 14 }
     private var shownID: ID { refused ?? selection }
 
     var body: some View {
@@ -476,7 +479,7 @@ struct MaketModeSwitch<ID: Hashable>: View {
             captions
         }
         .padding(tone == .page ? 0 : 6)
-        .modifier(MaketClarityChipPlate(radius: trackRadius + 6, tone: tone, shown: tone != .page))
+        .modifier(MaketClarityChipPlate(radius: trackRadius + 4, tone: tone, shown: tone != .page))
         .modifier(MaketClarityScheme(tone: tone))
         .accessibilityElement(children: .contain)
         .onChange(of: selection) { _, _ in refused = nil }
@@ -497,7 +500,7 @@ struct MaketModeSwitch<ID: Hashable>: View {
         }
         .padding(4)
         .background {
-            // На стекле дорожка — лёгкое затемнение внутри общей плашки.
+            // Поверх сцен дорожка — лёгкое затемнение внутри общей плашки.
             if tone != .page { shape.fill(Theme.ink.opacity(0.07)) }
         }
         .modifier(MaketClarityChipPlate(radius: trackRadius, tone: MaketClarityTone.page, shown: tone == .page))
@@ -508,7 +511,7 @@ struct MaketModeSwitch<ID: Hashable>: View {
         let locked: Bool = mode.disabledReason != nil
         let ink: Color = on ? Theme.onAccent : (locked ? Theme.faint : Theme.ink)
         let layout: AnyLayout = stacked ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
-        let textFont: Font = stacked ? Font.caption.weight(.semibold) : Font.subheadline.weight(.semibold)
+        let textFont: Font = stacked ? Font.footnote.weight(.bold) : Font.subheadline.weight(.heavy)
         let hint: String = (mode.disabledReason ?? mode.detail).tr
         return Button {
             pick(mode)
@@ -535,8 +538,7 @@ struct MaketModeSwitch<ID: Hashable>: View {
             .background {
                 if on {
                     RoundedRectangle(cornerRadius: trackRadius - 4, style: .continuous)
-                        .fill(Theme.accentGradient)
-                        .shadow(color: Theme.accent.opacity(0.3), radius: 6, x: 0, y: 3)
+                        .fill(Theme.fill)
                         .matchedGeometryEffect(id: "pill", in: pill)
                 }
             }
@@ -570,7 +572,7 @@ struct MaketModeSwitch<ID: Hashable>: View {
         } else {
             VStack(alignment: .leading, spacing: 3) {
                 Text(mode.detail.tr)
-                    .font(.footnote.weight(.medium))
+                    .font(.subheadline)
                     .foregroundStyle(tone.detailInk)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -600,16 +602,16 @@ struct MaketModeSwitch<ID: Hashable>: View {
 
 /// Размеры кнопки инструмента и рельса — чтобы экран мог оставить под них место.
 enum MaketToolMetrics {
-    /// Кнопка: 58 × 52 pt.
-    static let width: CGFloat = 58
-    static let height: CGFloat = 52
+    /// Кнопка: 76 × 60 pt — подпись 13 помещается целиком.
+    static let width: CGFloat = 76
+    static let height: CGFloat = 60
     /// Поля рельса вокруг кнопок и зазор между кнопками.
-    static let railPadding: CGFloat = 4
+    static let railPadding: CGFloat = 3
     static let railSpacing: CGFloat = 2
-    /// Ширина вертикального рельса: 66 pt.
-    static let railWidth: CGFloat = 66
-    /// Высота горизонтального ряда: 60 pt.
-    static let rowHeight: CGFloat = 60
+    /// Ширина вертикального рельса: 82 pt.
+    static let railWidth: CGFloat = 82
+    /// Высота горизонтального ряда: 66 pt.
+    static let rowHeight: CGFloat = 66
 
     /// Высота вертикального рельса из `count` кнопок.
     static func railHeight(_ count: Int) -> CGFloat {
@@ -624,8 +626,8 @@ enum MaketToolMetrics {
 
 /// Вид кнопки инструмента без самой кнопки: значок сверху, короткое слово снизу — для `Menu { } label: { }`,
 /// `NavigationLink` и `ShareLink` на рельсах и панелях поверх камеры и 3D.
-/// `active` — инструмент включён (на стекле — акцентная заливка, на странице — мятная подложка);
-/// `enabled: false` — приглушён; `standalone` — своя стеклянная плашка (кнопка стоит одна, не в `MaketToolRail`).
+/// `active` — инструмент включён: жёлтая заливка, чёрный текст; `enabled: false` — приглушён;
+/// `standalone` — своя плашка (кнопка стоит одна, не в `MaketToolRail`).
 struct MaketToolLabel: View {
     private let symbol: String
     private let title: String
@@ -633,8 +635,8 @@ struct MaketToolLabel: View {
     private let enabled: Bool
     private let tone: MaketClarityTone
     private let standalone: Bool
-    /// Подпись 10,5 pt; с крупным шрифтом системы растёт до 12,5 pt — кнопка остаётся того же размера.
-    @ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 10.5
+    /// Подпись 13 pt; с крупным шрифтом системы растёт до 15 pt — кнопка остаётся того же размера.
+    @ScaledMetric(relativeTo: .footnote) private var captionSize: CGFloat = 13
 
     init(symbol: String, title: String, active: Bool = false, enabled: Bool = true, tone: MaketClarityTone = .overlay,
          standalone: Bool = false) {
@@ -648,18 +650,18 @@ struct MaketToolLabel: View {
 
     private var ink: Color {
         if !enabled { return Theme.faint.opacity(0.75) }
-        if active { return tone == .page ? Theme.accentDeep : Theme.onAccent }
+        if active { return Theme.onAccent }
         return Theme.ink
     }
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 3) {
             Image(systemName: symbol)
-                .font(.system(size: 19, weight: .semibold))
-                .frame(height: 24)
+                .font(.system(size: 21, weight: .semibold))
+                .frame(height: 25)
                 .accessibilityHidden(true)
             Text(title.tr)
-                .font(.system(size: min(captionSize, 12.5), weight: .semibold))
+                .font(.system(size: min(captionSize, 15), weight: .bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -667,20 +669,13 @@ struct MaketToolLabel: View {
         .padding(.horizontal, 3)
         .frame(width: MaketToolMetrics.width, height: MaketToolMetrics.height)
         .background { activeFill }
-        .modifier(MaketClarityChipPlate(radius: 16, tone: tone, shown: standalone))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .modifier(MaketClarityChipPlate(radius: 14, tone: tone, shown: standalone))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .modifier(MaketClarityScheme(tone: tone))
     }
 
     @ViewBuilder private var activeFill: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        if active && enabled {
-            if tone == .page {
-                shape.fill(Theme.accentTint)
-            } else {
-                shape.fill(Theme.accentGradient)
-            }
-        }
+        if active && enabled { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill) }
     }
 }
 
@@ -729,7 +724,7 @@ struct MaketToolButton: View {
     }
 }
 
-/// Рельс инструментов: общая стеклянная плашка для `MaketToolButton` и `MaketToolLabel` — столбиком (справа над 3D)
+/// Рельс инструментов: общая плашка для `MaketToolButton` и `MaketToolLabel` — столбиком (справа над 3D)
 /// или в ряд (внизу над камерой). Размеры — в `MaketToolMetrics`. Кнопкам внутри задайте тот же `tone`.
 struct MaketToolRail<Content: View>: View {
     private let axis: Axis
@@ -752,7 +747,7 @@ struct MaketToolRail<Content: View>: View {
             content
         }
         .padding(MaketToolMetrics.railPadding)
-        .modifier(MaketClarityChipPlate(radius: 20, tone: tone))
+        .modifier(MaketClarityChipPlate(radius: 17, tone: tone))
         .modifier(MaketClarityScheme(tone: tone))
     }
 }
@@ -774,10 +769,13 @@ struct MaketActionRowLabel: View {
     private let chevron: Bool
     private let separator: Bool
     private let tone: MaketClarityTone
+    private let clip: String?
 
     init(symbol: String, title: String, detail: String? = nil, value: String? = nil, valueKind: StatusTag.Kind = .neutral,
          enabled: Bool = true, disabledReason: String? = nil, priceKind: String? = nil, palette: IconPalette = .green,
-         destructive: Bool = false, chevron: Bool = true, separator: Bool = false, tone: MaketClarityTone = .page) {
+         destructive: Bool = false, chevron: Bool = true, separator: Bool = false, tone: MaketClarityTone = .page,
+         clip: String? = nil) {
+        self.clip = clip
         self.symbol = symbol
         self.title = title
         self.detail = detail
@@ -805,7 +803,7 @@ struct MaketActionRowLabel: View {
             icon
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.tr)
-                    .font(.headline)
+                    .font(.headline.weight(.heavy))
                     .foregroundStyle(titleInk)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -814,12 +812,10 @@ struct MaketActionRowLabel: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
-        .padding(.vertical, 11)
-        .frame(minHeight: 56)
+        .padding(.vertical, 10)
+        .frame(minHeight: 68)
         .overlay(alignment: .bottom) {
-            if separator {
-                Rectangle().fill(Theme.hairline).frame(height: 0.75).padding(.leading, 52)
-            }
+            if separator { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
         .contentShape(Rectangle())
         .modifier(MaketClarityScheme(tone: tone))
@@ -828,9 +824,9 @@ struct MaketActionRowLabel: View {
 
     @ViewBuilder private var icon: some View {
         if destructive {
-            MWCircleIcon(symbol: symbol, tint: off ? Theme.faint : Theme.danger, size: 40)
+            MWCircleIcon(symbol: symbol, tint: off ? Theme.faint : Theme.danger, size: 48)
         } else {
-            GradientIconTile(symbol, palette: palette, size: 40)
+            GradientIconTile(symbol, palette: palette, size: 48, clip: clip)
                 .saturation(off ? 0 : 1)
                 .opacity(off ? 0.55 : 1)
         }
@@ -854,10 +850,13 @@ struct MaketActionRowLabel: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        if let value, !value.isEmpty {
+        if let value, !value.isEmpty, !off, valueKind == .success || valueKind == .assistant {
+            // Цена словами: «бесплатно» — чёрная метка, «4 кредита» — жёлтая.
+            MaketTag(value, kind: valueKind == .success ? .dark : .action)
+        } else if let value, !value.isEmpty {
             Text(value.tr)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(off ? Theme.faint : valueKind.clarityInk)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(off ? Theme.faint : valueKind.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         } else if chevron && !off {
@@ -888,12 +887,15 @@ struct MaketActionRow: View {
     private let chevron: Bool
     private let separator: Bool
     private let tone: MaketClarityTone
+    private let clip: String?
     private let action: () -> Void
 
+    /// `clip` — свой ролик («render», «docs»), если у символа ролика нет или он от другой функции.
     init(symbol: String, title: String, detail: String? = nil, value: String? = nil, valueKind: StatusTag.Kind = .neutral,
          enabled: Bool = true, disabledReason: String? = nil, priceKind: String? = nil, palette: IconPalette = .green,
          destructive: Bool = false, chevron: Bool = true, separator: Bool = false, tone: MaketClarityTone = .page,
-         action: @escaping () -> Void) {
+         clip: String? = nil, action: @escaping () -> Void) {
+        self.clip = clip
         self.symbol = symbol
         self.title = title
         self.detail = detail
@@ -917,14 +919,14 @@ struct MaketActionRow: View {
         } label: {
             MaketActionRowLabel(symbol: symbol, title: title, detail: detail, value: value, valueKind: valueKind,
                                 enabled: enabled, disabledReason: disabledReason, priceKind: priceKind, palette: palette,
-                                destructive: destructive, chevron: chevron, separator: separator, tone: tone)
+                                destructive: destructive, chevron: chevron, separator: separator, tone: tone, clip: clip)
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
         .disabled(!enabled || disabledReason != nil)
     }
 }
 
-/// Группа строк действий на одной подложке: на странице — карточка, поверх 3D и камеры — стекло.
+/// Группа строк действий на одной подложке: на странице — карточка, поверх 3D и камеры — плашка.
 /// Линии между строками — параметр `separator: true` у строк (или `MWDivider()` между ними).
 struct MaketActionGroup<Content: View>: View {
     private let tone: MaketClarityTone
@@ -965,7 +967,7 @@ enum MaketHintStore {
         UserDefaults.standard.removeObject(forKey: keyPrefix + key)
     }
 
-    /// Показать все подсказки заново (для «Профиль → Как пользоваться → Показать подсказки заново»).
+    /// Показать все подсказки заново (кнопка в «Как пользоваться»).
     static func resetAll() {
         let defaults = UserDefaults.standard
         let names: [String] = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(keyPrefix) }
@@ -1005,14 +1007,14 @@ struct MaketHint: View {
         if !closed {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: symbol)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.headline)
                     .foregroundStyle(tone == .page ? Theme.accentDeep : Theme.accent)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 26, height: 28)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(text.tr)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Theme.ink)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(tone == .page ? Theme.accentDeep : Theme.ink)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
@@ -1038,13 +1040,12 @@ struct MaketHint: View {
                     Text(actionTitle.tr)
                     Image(systemName: "chevron.right").font(.caption2.weight(.bold)).accessibilityHidden(true)
                 }
-                .font(.footnote.weight(.bold))
+                .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.accent)
-                .frame(minHeight: 30)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .tapArea(7, .vertical)
         }
     }
 
@@ -1053,11 +1054,10 @@ struct MaketHint: View {
             close()
         } label: {
             Image(systemName: "xmark")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(tone.detailInk)
-                .frame(width: 26, height: 26)
-                .background(Theme.ink.opacity(0.07), in: Circle())
-                .tapArea(9)
+                .font(.footnote.weight(.heavy))
+                .foregroundStyle(tone == .page ? Theme.accentDeep : tone.detailInk)
+                .frame(width: 28, height: 28)
+                .tapArea(8)
         }
         .buttonStyle(PressScaleStyle(scale: 0.9))
         .accessibilityLabel(Text("Скрыть подсказку"))
@@ -1070,16 +1070,14 @@ struct MaketHint: View {
     }
 }
 
-/// Подложка подсказки: на странице — мятная с тонкой акцентной линией, поверх 3D и камеры — стекло.
+/// Подложка подсказки: на странице — тихая жёлтая, поверх 3D и камеры — плашка.
 private struct MaketHintPlate: ViewModifier {
     let tone: MaketClarityTone
 
     @ViewBuilder func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         if tone == .page {
-            content
-                .background(Theme.accentTint, in: shape)
-                .overlay(shape.strokeBorder(Theme.accent.opacity(0.14), lineWidth: 1))
+            content.background(Theme.accentTint, in: shape)
         } else {
             content.glassSurface(in: shape, tone: tone.glass)
         }
@@ -1118,7 +1116,7 @@ struct MaketInfoButton: View {
                 .foregroundStyle(tone.detailInk)
                 .frame(width: 24, height: 24)
                 .padding(tone == .page ? 0 : 4)
-                .modifier(MaketClarityChipPlate(radius: 16, tone: tone, shown: tone != .page))
+                .modifier(MaketClarityChipPlate(radius: 10, tone: tone, shown: tone != .page))
                 .tapArea(10)
         }
         .buttonStyle(PressScaleStyle(scale: 0.9))
@@ -1148,7 +1146,7 @@ private struct MaketInfoCard: View {
                     .foregroundStyle(Theme.accent)
                     .accessibilityHidden(true)
                 Text(title.tr)
-                    .font(.title3.weight(.heavy))
+                    .font(.title3.weight(.black))
                     .tracking(-0.4)
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1186,13 +1184,7 @@ private struct MaketInfoSheet: View {
                     Haptics.tap()
                     dismiss()
                 } label: {
-                    Text("Понятно")
-                        .font(.headline)
-                        .foregroundStyle(Theme.ink)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Theme.panelRaised, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                        .contentShape(Capsule())
+                    MaketButtonFace(title: "Понятно", kind: .second)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
             }
@@ -1211,7 +1203,7 @@ private struct MaketInfoSheet: View {
         .presentationDetents([.height(fittedHeight), .large])
         .presentationBackground(Theme.panel)
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(28)
+        .presentationCornerRadius(Theme.Radius.sheet)
     }
 }
 
@@ -1238,7 +1230,7 @@ struct MaketNextStep: Identifiable {
     }
 }
 
-/// Блок «Что дальше» на экране результата: 1–3 шага. Первый — заметная зелёная кнопка с пояснением, остальные — строки
+/// Блок «Что дальше» на экране результата: 1–3 шага. Первый — жёлтая кнопка с пояснением, остальные — строки
 /// со стрелкой. `prominent: false` — все шаги строками (на экране уже есть своя главная кнопка).
 struct MaketNextSteps: View {
     private let steps: [MaketNextStep]
@@ -1260,7 +1252,7 @@ struct MaketNextSteps: View {
         if !steps.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Text(title.tr)
-                    .font(.title3.weight(.heavy))
+                    .font(.title3.weight(.black))
                     .tracking(-0.4)
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -1292,25 +1284,23 @@ struct MaketNextSteps: View {
     }
 
     private func leadButton(_ step: MaketNextStep) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
         return Button {
             Haptics.tap()
             step.action()
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: step.symbol)
-                    .font(.headline)
-                    .frame(width: 38, height: 38)
-                    .background(Theme.onAccent.opacity(0.16), in: Circle())
+                    .font(.title3.weight(.bold))
+                    .frame(width: 34)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(step.title.tr)
-                        .font(.headline)
+                        .maketFont(18, .heavy)
                         .fixedSize(horizontal: false, vertical: true)
                     if !step.detail.isEmpty {
                         Text(step.detail.tr)
-                            .font(.footnote.weight(.medium))
-                            .opacity(0.88)
+                            .font(.subheadline.weight(.medium))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -1323,21 +1313,18 @@ struct MaketNextSteps: View {
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 14).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            .background {
-                shape.fill(Theme.accentGradient)
-                    .shadow(color: Theme.accent.opacity(0.32), radius: 12, x: 0, y: 8)
-            }
+            .background { shape.fill(Theme.fill) }
             .contentShape(shape)
             .accessibilityElement(children: .combine)
         }
-        .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 3))
+        .buttonStyle(PressScaleStyle())
     }
 }
 
 // MARK: - 8. Причина под недоступной кнопкой
 
-/// Мелкая подпись под недоступной кнопкой: почему она недоступна и что сделать. `actionTitle` и `action` — ссылка
-/// на следующий шаг («Добавить комнату», «Пополнить»). Поверх 3D и камеры подпись стоит на стекле.
+/// Подпись 15 под недоступной кнопкой: почему она недоступна и что сделать. `actionTitle` и `action` — ссылка
+/// на следующий шаг («Добавить комнату», «Пополнить»). Поверх 3D и камеры подпись стоит на плашке.
 struct MaketDisabledReason: View {
     private let text: String
     private let symbol: String
@@ -1358,10 +1345,10 @@ struct MaketDisabledReason: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: symbol)
-                    .font(.caption.weight(.semibold))
+                    .font(.footnote.weight(.bold))
                     .accessibilityHidden(true)
                 Text(text.tr)
-                    .font(.footnote)
+                    .font(.subheadline)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1384,13 +1371,12 @@ struct MaketDisabledReason: View {
                     Text(actionTitle.tr)
                     Image(systemName: "chevron.right").font(.caption2.weight(.bold)).accessibilityHidden(true)
                 }
-                .font(.footnote.weight(.bold))
+                .font(.subheadline.weight(.bold))
                 .foregroundStyle(Theme.accent)
-                .frame(minHeight: 30)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .tapArea(7, .vertical)
         }
     }
 }
@@ -1416,7 +1402,7 @@ private struct MaketDisabledModifier: ViewModifier {
 extension View {
     /// Недоступная кнопка с объяснением вместо молчаливого `.disabled`: `reason` (русский ключ) — почему недоступно
     /// и что сделать; nil — кнопка работает как обычно. `dims: false` — если кнопка сама сереет при `.disabled`
-    /// (`PrimaryButton`).
+    /// (`PrimaryButton`, `MaketButton`, `MaketButtonFace`).
     func maketDisabled(_ reason: String?, dims: Bool = true, tone: MaketClarityTone = .page) -> some View {
         modifier(MaketDisabledModifier(reason: reason, dims: dims, tone: tone))
     }
@@ -1425,8 +1411,8 @@ extension View {
 #if DEBUG
 // MARK: - Витрина (только отладка)
 
-/// Витрина «набора понятности»: каждый компонент во всех состояниях — на странице, на светлом стекле «как поверх 3D»
-/// и на тёмном «как поверх камеры». Маршруты снимка: «clarity-kit» — всё подряд; «clarity-kit-<раздел>» — один раздел:
+/// Витрина «набора понятности»: каждый компонент во всех состояниях — на странице, на белых плашках «как поверх 3D»
+/// и на графите «как поверх камеры». Маршруты снимка: «clarity-kit» — всё подряд; «clarity-kit-<раздел>» — один раздел:
 /// choice, switch, tools, rows, hints, next, overlay, camera. Тексты здесь — примеры, в каталог переводов их не вносят.
 struct MaketClarityGallery: View {
     private let section: String?
@@ -1588,7 +1574,7 @@ struct MaketClarityGallery: View {
             }
             heading("8. MaketDisabledReason", "Причина под недоступной кнопкой и модификатор .maketDisabled(…).")
             MaketButton(title: "Сделать рендер", icon: "sparkles", fill: true) {}
-                .maketDisabled("Сначала добавьте хотя бы одну комнату.")
+                .maketDisabled("Сначала добавьте хотя бы одну комнату.", dims: false)
             MaketDisabledReason("Не хватает 2 кредитов.", actionTitle: "Пополнить") {}
         }
     }
@@ -1611,11 +1597,11 @@ struct MaketClarityGallery: View {
 
     // MARK: Поверх 3D и камеры
 
-    /// Все компоненты на стекле: `dark: false` — светлое стекло над «3D‑сценой», `dark: true` — тёмное над «камерой».
+    /// Все компоненты поверх сцен: `dark: false` — белые плашки над «3D‑сценой», `dark: true` — графит над «камерой».
     private func overlayBlock(tone: MaketClarityTone, dark: Bool, selection: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             heading(dark ? "Поверх камеры (.overlayDark)" : "Поверх 3D (.overlay)",
-                    dark ? "Тёмное стекло и светлый текст — рядом с тёмными кнопками скана." : "Светлое стекло и тёмный текст — как рельс студии.")
+                    dark ? "Графитовые плашки и белый текст — рядом с кнопками скана." : "Белые плашки и тёмный текст — как столбик студии.")
             VStack(alignment: .leading, spacing: 12) {
                 MaketModeSwitch(dark ? cameraModes : Array(lookModes.prefix(3)), selection: selection, tone: tone)
                 HStack(alignment: .top, spacing: 12) {
@@ -1655,7 +1641,7 @@ struct MaketClarityGallery: View {
         }
     }
 
-    /// Пёстрая подложка вместо 3D‑сцены или кадра камеры — проверить, что стекло читается на любом фоне.
+    /// Пёстрая подложка вместо 3D‑сцены или кадра камеры — проверить, что плашки читаются на любом фоне.
     private func scene(dark: Bool) -> some View {
         let top: Color = dark ? Color(red: 0.10, green: 0.12, blue: 0.15) : Color(red: 0.80, green: 0.82, blue: 0.84)
         let bottom: Color = dark ? Color(red: 0.26, green: 0.23, blue: 0.20) : Color(red: 0.66, green: 0.58, blue: 0.48)

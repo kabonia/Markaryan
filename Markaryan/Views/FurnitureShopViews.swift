@@ -133,6 +133,7 @@ struct FurnitureShopSheet: View {
                 photoSection
                 actionSection
             }
+            .maketForm()
             .navigationTitle("Подобрать товар")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -169,7 +170,7 @@ struct FurnitureShopSheet: View {
                     Text(item.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
                     Text(FurnitureProductText.size(item)).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
                     if !roomName.isEmpty {
-                        Text(roomName.tr).font(.caption).foregroundStyle(Theme.muted)
+                        Text(roomName.tr).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
                 Spacer(minLength: 0)
@@ -474,14 +475,14 @@ private struct FurnitureStoreRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(String(store.name.tr.prefix(1)))
-                .font(.system(size: 16, weight: .heavy))
+                .maketFont(16, .heavy)
                 .foregroundStyle(Theme.accent)
                 .frame(width: 34, height: 34)
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.name.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(store.note.tr).font(.caption).foregroundStyle(Theme.muted)
+                Text(store.note.tr).font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 8)
             Image(systemName: "arrow.up.right.square").foregroundStyle(Theme.accent).accessibilityHidden(true)
@@ -501,7 +502,7 @@ private struct FurnitureChosenRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(product.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 if let detail = FurnitureProductText.detail(product) {
-                    Text(detail).font(.caption).foregroundStyle(Theme.muted)
+                    Text(detail).font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             Spacer(minLength: 6)
@@ -527,13 +528,13 @@ private struct FurnitureFitRow: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(fit.fits ? Theme.success : Theme.danger)
             if let change = Self.changeText(fit) {
-                Text(change).font(.caption).foregroundStyle(Theme.muted)
+                Text(change).font(.footnote).foregroundStyle(Theme.muted)
             }
             if fit.biggerThanRoom {
-                Text("Товар больше самой комнаты.").font(.caption).foregroundStyle(Theme.inkSecondary)
+                Text("Товар больше самой комнаты.").font(.footnote).foregroundStyle(Theme.inkSecondary)
             }
             ForEach(Array(fit.problems.prefix(3)), id: \.self) { problem in
-                Text(problem.tr).font(.caption).foregroundStyle(Theme.inkSecondary)
+                Text(problem.tr).font(.footnote).foregroundStyle(Theme.inkSecondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -613,6 +614,7 @@ struct FurnitureShoppingListView: View {
             }
             if !chosen.isEmpty { actions }
         }
+        .maketForm()
         .navigationTitle("Мебель к покупке")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
@@ -633,12 +635,12 @@ struct FurnitureShoppingListView: View {
                     .font(.headline).foregroundStyle(Theme.ink)
                 if total > 0 {
                     Text(CalculationEngine.money(total))
-                        .font(.system(size: 28, weight: .heavy)).tracking(-0.5).foregroundStyle(Theme.accent).monospacedDigit()
+                        .maketFont(28, .heavy, relativeTo: .title).tracking(-0.5).foregroundStyle(Theme.accent).monospacedDigit()
                 }
                 if missing > 0 {
-                    Text(String(format: "Без цены: %lld — впишите цену в товаре".tr, missing)).font(.caption).foregroundStyle(Theme.muted)
+                    Text(String(format: "Без цены: %lld — впишите цену в товаре".tr, missing)).font(.footnote).foregroundStyle(Theme.muted)
                 }
-                Text("Цены — те, что вы вписали из магазина; проверьте их перед покупкой.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Цены — те, что вы вписали из магазина; проверьте их перед покупкой.").font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
@@ -670,19 +672,19 @@ struct FurnitureShoppingListView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                         if let product = item.product {
-                            Text(product.title).font(.caption).foregroundStyle(Theme.inkSecondary).lineLimit(2)
+                            Text(product.title).font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(2)
                             if let detail = FurnitureProductText.detail(product) {
-                                Text(detail).font(.caption2).foregroundStyle(Theme.muted)
+                                Text(detail).font(.footnote).foregroundStyle(Theme.muted)
                             }
                         } else {
-                            Text("Товар не выбран").font(.caption).foregroundStyle(Theme.muted)
+                            Text("Товар не выбран").font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
                     Spacer(minLength: 6)
                     if item.product == nil {
-                        Text("Подобрать").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                        Text("Подобрать").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.accentTint, in: Capsule())
+                            .background(Theme.accentTint, in: MaketPlate())
                     }
                 }
                 .contentShape(Rectangle())

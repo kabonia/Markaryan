@@ -561,7 +561,7 @@ struct ReelMakerView: View {
                     }
                     .overlay(alignment: .bottomLeading) {
                         if !item.title.isEmpty {
-                            Text(verbatim: item.title).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                            Text(verbatim: item.title).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(.white)
                                 .lineLimit(1).padding(.horizontal, 6).padding(.vertical, 4)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom))
@@ -569,11 +569,11 @@ struct ReelMakerView: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(order == nil ? Theme.stroke : Theme.accent, lineWidth: order == nil ? 1 : 3))
+                        .strokeBorder(order == nil ? Theme.stroke : Theme.fill, lineWidth: order == nil ? 1 : 3))
                 ZStack {
                     Circle().fill(order == nil ? AnyShapeStyle(Color.black.opacity(0.28)) : AnyShapeStyle(Theme.accentGradient))
                     if let order {
-                        Text(verbatim: "\(order + 1)").font(.caption.weight(.bold)).foregroundStyle(.white)
+                        Text(verbatim: "\(order + 1)").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                     } else {
                         Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5)
                     }
@@ -603,7 +603,7 @@ struct ReelMakerView: View {
                             .frame(width: 64, height: 48).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                             HStack(spacing: 2) {
                                 orderButton("chevron.left", label: "Раньше", enabled: index > 0) { model.move(item.id, by: -1) }
-                                Text(verbatim: "\(index + 1)").font(.caption2.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink).frame(minWidth: 14)
+                                Text(verbatim: "\(index + 1)").font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink).frame(minWidth: 14)
                                 orderButton("chevron.right", label: "Позже", enabled: index < model.chosen.count - 1) { model.move(item.id, by: 1) }
                             }
                         }
@@ -618,7 +618,7 @@ struct ReelMakerView: View {
         Button(action: action) {
             Image(systemName: symbol).font(.caption2.weight(.bold)).frame(width: 22, height: 22)
                 .foregroundStyle(enabled ? Theme.accent : Theme.faint)
-                .background(Theme.accentTint.opacity(enabled ? 1 : 0.4), in: Circle())
+                .background(Theme.accentTint.opacity(enabled ? 1 : 0.4), in: MaketPlate())
                 .tapArea(8)
         }
         .buttonStyle(.plain).disabled(!enabled)
@@ -728,7 +728,7 @@ struct ReelMakerView: View {
             Button(role: .cancel) { model.cancel() } label: {
                 Label("Отменить", systemImage: "xmark").font(.buttonLabel).foregroundStyle(Theme.danger)
                     .padding(.horizontal, 22).padding(.vertical, 12)
-                    .background(Theme.danger.opacity(0.08), in: Capsule())
+                    .background(Theme.danger.opacity(0.08), in: MaketPlate())
             }
             .buttonStyle(.pressScale)
         }
@@ -756,7 +756,7 @@ struct ReelMakerView: View {
             }
             .aspectRatio(CGFloat(model.format.aspect), contentMode: .fit)
             .frame(maxHeight: model.format == .vertical ? 520 : nil)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .frame(maxWidth: .infinity)
 
             HStack(spacing: 8) {

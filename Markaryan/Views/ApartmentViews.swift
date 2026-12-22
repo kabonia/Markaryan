@@ -6,9 +6,9 @@ struct ApartmentCanvas: View {
     let layout: ApartmentLayout
     var compact = false
 
-    private let paper = Color(red: 0.97, green: 0.96, blue: 0.93)
-    private let ink = Color(red: 0.13, green: 0.15, blue: 0.14)
-    private let floorTint = Color(red: 0.93, green: 0.90, blue: 0.84)
+    private let paper = Theme.paper
+    private let ink = Theme.paperInk
+    private let floorTint = Theme.rgb(0xE9E8E4)
 
     static func margin(compact: Bool) -> Double { compact ? 8 : 30 }
 
@@ -84,7 +84,7 @@ struct ApartmentRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(apartment.name.tr).font(.headline).foregroundStyle(Theme.ink)
                 Text("\(apartment.rooms.count) \(ApartmentView.roomsWord(apartment.rooms.count)) · \(CalculationEngine.format((apartment.area * 10).rounded() / 10)) м²")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                 StatusTag(store.objectKind.wholeTitle, kind: .accent, icon: "square.grid.2x2")
             }
             Spacer(minLength: 0)
@@ -230,7 +230,7 @@ struct ApartmentView: View {
                 VStack(spacing: 6) {
                     PrimaryButton(title: "Открыть в студии", icon: "cube.transparent") { proStudio = true }
                     Text("Вся квартира в 3D: мебель, стены, отделка, свет и замеры — правьте сразу во всех комнатах.")
-                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let next { nextRoomRow(next) }
@@ -256,7 +256,7 @@ struct ApartmentView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(room.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                     let concepts = room.plan.proposals.count
-                                    Text(concepts == 0 ? "Дизайн ещё не создан" : "Концепций: \(concepts)").font(.caption)
+                                    Text(concepts == 0 ? "Дизайн ещё не создан" : "Концепций: \(concepts)").font(.footnote)
                                         .foregroundStyle(concepts == 0 ? Theme.accent : Theme.muted)
                                 }
                                 Spacer(minLength: 8)
@@ -285,7 +285,7 @@ struct ApartmentView: View {
                     }
                 }
                 Text(multi ? "Кнопка «Этаж» у комнаты — перенести её на другой этаж. Лестница — в «Мебели» комнаты." : "Двухуровневая квартира или дом: кнопка «Этаж» у комнаты — «На новый этаж 2».")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
 
                 HStack(spacing: 6) {
                     SectionHeader("Чертежи квартиры")
@@ -293,7 +293,7 @@ struct ApartmentView: View {
                 }
                 .padding(.top, 8)
                 Text("Общий план с перегородками, номерами и площадями комнат — лист А3 для печати. Листы каждой комнаты — в её разделе.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                 HStack(spacing: 10) {
                     Button { openDrawings(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "План PDF", icon: "doc.text.magnifyingglass") }
                     Button { shareDXF(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "Файл DXF", icon: "square.and.arrow.up") }
@@ -321,10 +321,10 @@ struct ApartmentView: View {
     /// Подсказка прямо на плане: комнаты открываются касанием.
     private var planHint: some View {
         Label("Коснитесь комнаты — откроется её план и дизайн", systemImage: "hand.tap")
-            .font(.caption2.weight(.semibold)).foregroundStyle(Color.white)
+            .font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
             .lineLimit(1).minimumScaleFactor(0.75)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .glassSurface(in: Capsule(), tone: .dark)
+            .glassSurface(in: MaketPlate(), tone: .dark)
             .padding(10)
             .allowsHitTesting(false)
     }

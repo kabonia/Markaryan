@@ -218,13 +218,13 @@ struct EngNormRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text(verbatim: (norm.status == .norm ? "норма" : "рекомендация").tr)
-                    .font(.caption2.weight(.heavy)).textCase(.uppercase)
+                    .font(.footnote.weight(.heavy))
                     .foregroundStyle(norm.status == .norm ? Theme.accentDeep : Theme.warning)
                     .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background((norm.status == .norm ? Theme.accentTint : Theme.warning.opacity(0.14)), in: Capsule())
-                Text(verbatim: EngText.source(norm)).font(.caption.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    .background((norm.status == .norm ? Theme.accentTint : Theme.warning.opacity(0.14)), in: MaketPlate())
+                Text(verbatim: EngText.source(norm)).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(2)
             }
-            Text(norm.rule.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(norm.rule.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -254,7 +254,7 @@ struct EngineeringCard: View {
                 Spacer(minLength: 4)
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 36, height: 36).background(Theme.panelRaised, in: MaketPlate())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.92))
                 .accessibilityLabel(Text("Закрыть"))
@@ -287,7 +287,7 @@ struct EngineeringCard: View {
             }
         }
         .padding(14)
-        .glassPanel(in: RoundedRectangle(cornerRadius: 24, style: .continuous), raised: true)
+        .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous), raised: true)
     }
 }
 
@@ -303,7 +303,7 @@ struct EngineeringLayersPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Нажмите розетку, трубу или щиток на плане — покажем, что это и почему здесь.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if let onSettings {
                 MaketActionGroup {
                     MaketActionRow(symbol: "slider.horizontal.3", title: "Что учесть в схеме",
@@ -332,7 +332,7 @@ struct EngineeringLayersPane: View {
                     }
                 }
             }
-            Text(plan.disclaimer.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(plan.disclaimer.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -346,11 +346,11 @@ struct EngineeringLayersPane: View {
         let detail = parts.joined(separator: " · ")
         return Toggle(isOn: Binding(get: { visible.contains(layer) }, set: { on in if on { _ = visible.insert(layer) } else { _ = visible.remove(layer) } })) {
             HStack(spacing: 10) {
-                Capsule().fill(EngPalette.color(layer)).frame(width: 22, height: 6)
+                MaketPlate().fill(EngPalette.color(layer)).frame(width: 22, height: 6)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: layer.mark + " · " + layer.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     if !detail.isEmpty {
-                        Text(verbatim: detail).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -457,7 +457,7 @@ struct EngineeringPanelPane: View {
                         Image(systemName: "arrow.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
                     }
                     Text(verbatim: (panel.standard == .us ? "шины L1, L2, N, заземление" : "шины L, N, PE").tr)
-                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 }
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(blocks(panel)) { block in
@@ -467,10 +467,10 @@ struct EngineeringPanelPane: View {
                             case .rcd(let rcd, let members):
                                 VStack(spacing: 6) {
                                     Text(String(format: "УЗО %ld · %ld А · %ld мА".tr, rcd.number, rcd.rating, rcd.leakage))
-                                        .font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                                        .font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
                                         .padding(.horizontal, 8).padding(.vertical, 5)
                                         .frame(maxWidth: .infinity)
-                                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                                     HStack(alignment: .top, spacing: 6) { ForEach(members) { column($0) } }
                                 }
                                 .padding(6)
@@ -497,8 +497,8 @@ struct EngineeringPanelPane: View {
         HStack(spacing: 6) {
             Image(systemName: symbol).font(.caption.weight(.bold))
             VStack(alignment: .leading, spacing: 0) {
-                Text(title.tr).font(.caption.weight(.bold))
-                Text(verbatim: detail).font(.caption2).foregroundStyle(Theme.muted)
+                Text(title.tr).font(.footnote.weight(.bold))
+                Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .foregroundStyle(tint)
@@ -508,14 +508,14 @@ struct EngineeringPanelPane: View {
 
     private func column(_ circuit: EngCircuit) -> some View {
         VStack(spacing: 4) {
-            Text(verbatim: "QF\(circuit.number)").font(.caption2.weight(.heavy)).foregroundStyle(Theme.muted)
+            Text(verbatim: "QF\(circuit.number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
             VStack(spacing: 1) {
-                Text(verbatim: circuit.breakerTitle + (circuit.poles == 2 ? " 2P" : "")).font(.caption.weight(.heavy)).monospacedDigit()
+                Text(verbatim: circuit.breakerTitle + (circuit.poles == 2 ? " 2P" : "")).font(.footnote.weight(.heavy)).monospacedDigit()
                 if circuit.gfci || circuit.afci {
                     Text(verbatim: [circuit.afci ? "AFCI" : nil, circuit.gfci ? "GFCI" : nil].compactMap { $0 }.joined(separator: "/"))
-                        .font(.caption2.weight(.bold))
+                        .font(.footnote.weight(.bold))
                 } else if case .differential(let mA) = circuit.protection {
-                    Text(verbatim: String(format: "%ld мА".tr, mA)).font(.caption2.weight(.bold))
+                    Text(verbatim: String(format: "%ld мА".tr, mA)).font(.footnote.weight(.bold))
                 }
             }
             .foregroundStyle(Theme.ink)
@@ -523,11 +523,11 @@ struct EngineeringPanelPane: View {
             .background(EngPalette.color(circuit.layer).opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(EngPalette.color(circuit.layer), lineWidth: 1.2))
             Rectangle().fill(EngPalette.color(circuit.layer)).frame(width: 2, height: 10)
-            Text(verbatim: circuit.cable.replacingOccurrences(of: "ВВГнг(А)‑LS ", with: "")).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(verbatim: EngText.circuit(circuit)).font(.caption2).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+            Text(verbatim: circuit.cable.replacingOccurrences(of: "ВВГнг(А)‑LS ", with: "")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+            Text(verbatim: EngText.circuit(circuit)).font(.footnote).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
                 .frame(width: 64).fixedSize(horizontal: false, vertical: true)
             if circuit.phase > 1 || plan.panel?.phases == 3 {
-                Text(verbatim: "L\(circuit.phase)").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
+                Text(verbatim: "L\(circuit.phase)").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             }
         }
         .frame(width: 64)
@@ -544,7 +544,7 @@ struct EngineeringPanelPane: View {
                         Text(verbatim: [circuit.breakerTitle + protection(circuit), circuit.cable,
                                         EngText.power(circuit.power),
                                         String(format: "точек: %lld".tr, circuit.points)].joined(separator: " · "))
-                            .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                 }
@@ -603,7 +603,7 @@ struct EngineeringLintPane: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Что проверяем").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
                 Text(verbatim: checks.tr)
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -631,10 +631,10 @@ struct EngineeringLintPane: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(issue.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 let place = EngText.place(issue, plan: plan)
-                if !place.isEmpty { Text(verbatim: place).font(.caption).foregroundStyle(Theme.muted) }
+                if !place.isEmpty { Text(verbatim: place).font(.footnote).foregroundStyle(Theme.muted) }
                 if let norm = issue.norm {
                     Text(verbatim: (norm.status == .norm ? "норма".tr : "рекомендация".tr) + " · " + EngText.source(norm))
-                        .font(.caption2.weight(.bold)).foregroundStyle(norm.status == .norm ? Theme.accentDeep : Theme.warning)
+                        .font(.footnote.weight(.bold)).foregroundStyle(norm.status == .norm ? Theme.accentDeep : Theme.warning)
                 }
             }
             Spacer(minLength: 0)
@@ -643,9 +643,9 @@ struct EngineeringLintPane: View {
                 Image(systemName: "scope").accessibilityHidden(true)
                 Text("на плане").lineLimit(1)
             }
-            .font(.caption2.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Theme.accentTint, in: Capsule())
+            .background(Theme.accentTint, in: MaketPlate())
             .fixedSize()
         }
         .padding(.vertical, 10)
@@ -684,7 +684,7 @@ struct EngineeringSpecPane: View {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(verbatim: line.name.tr + (line.variant.isEmpty ? "" : " " + line.variant)).font(.subheadline).foregroundStyle(Theme.ink)
                                             .fixedSize(horizontal: false, vertical: true)
-                                        if !line.note.isEmpty { Text(line.note.tr).font(.caption2).foregroundStyle(Theme.muted) }
+                                        if !line.note.isEmpty { Text(line.note.tr).font(.footnote).foregroundStyle(Theme.muted) }
                                     }
                                     Spacer(minLength: 6)
                                     Text(verbatim: EngText.quantity(line)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
@@ -699,7 +699,7 @@ struct EngineeringSpecPane: View {
                 }
             }
             Text("Количество — по трассам схемы с запасом (кабель 15 %, трубы 10 %). Точные марки и цены — в закупке и у мастера.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .fullScreenCover(item: $drawings) { request in
             DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering,
@@ -714,7 +714,7 @@ struct EngineeringSpecPane: View {
                 MaketButton(title: "В список покупок", icon: "cart.badge.plus", fill: true, action: onShopping)
                     .disabled(demo).opacity(demo ? 0.5 : 1)
                 Text("материалы схемы с запасом добавятся в список покупок")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
             }
             MaketActionGroup {
@@ -731,7 +731,7 @@ struct EngineeringSpecPane: View {
                                palette: .green, action: onShare)
             }
             if demo {
-                Text("Это пример. Список покупок, смета и чертежи — для вашего объекта.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Это пример. Список покупок, смета и чертежи — для вашего объекта.").font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -777,7 +777,7 @@ struct EngineeringSpecPane: View {
             }
             Text(String(format: "работы %@ · материалы %@ · электроточек %lld, сантехточек %lld".tr,
                         CalculationEngine.money(work), CalculationEngine.money(stuff), points, fixtures))
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -884,7 +884,7 @@ struct EngineeringNormsSheet: View {
                             }
                         }
                     }
-                    Text(EngineeringPlan.disclaimer(for: standard).tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(EngineeringPlan.disclaimer(for: standard).tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(20)
                 .readableWidth()

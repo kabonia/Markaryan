@@ -661,11 +661,11 @@ private struct StudioToolCard<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let close {
                 Button { Haptics.tap(); close() } label: {
-                    Text("Готово").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.onAccent)
+                    Text("Готово").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.onAccent)
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, 12).frame(height: 32)
-                        .background(Theme.accentGradient, in: Capsule())
-                        .contentShape(Capsule())
+                        .background(Theme.accentGradient, in: MaketPlate())
+                        .contentShape(MaketPlate())
                         .tapArea(6)
                 }
                 .buttonStyle(.pressScale)
@@ -680,7 +680,7 @@ private struct StudioToolCard<Content: View>: View {
 
 private func studioCardTitle(_ text: String, detail: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-        Text(text).font(.system(size: 15.5, weight: .semibold)).foregroundStyle(Theme.ink).monospacedDigit()
+        Text(text).maketFont(15.5, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).monospacedDigit()
         if let detail { Text(detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
     }
 }
@@ -938,7 +938,7 @@ private struct StudioOpeningsCard: View {
     private func stepButton(_ symbol: String, label: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
             Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                .frame(width: 34, height: 30).background(Theme.panel.opacity(0.7), in: Capsule())
+                .frame(width: 34, height: 30).background(Theme.panel.opacity(0.7), in: MaketPlate())
                 .tapArea(7)
         }
         .buttonStyle(.plain)
@@ -2799,12 +2799,12 @@ enum StudioPlanDraw {
     static let major = Theme.ink.opacity(0.05)
     static let minor = Theme.ink.opacity(0.025)
     static let wall = Theme.ink
-    static let glass = Theme.sky                                             // #2F6BFF
+    static let glass = Theme.sky
     static let roomName = Theme.inkSecondary
     static let roomArea = Theme.muted
     static let dimension = Theme.inkSecondary
     static let wallSize = Theme.accentDeep
-    static let alarm = Theme.danger                                          // #E5484D
+    static let alarm = Theme.danger
 
     /// Пастель пола по типу комнаты — как на макете (кухня, спальня, гостиная, детская), остальные в той же гамме.
     /// Токены темы с прозрачностью: пол ложится на светлую подложку комнаты, оттенок близок к макетному.
@@ -2814,9 +2814,9 @@ enum StudioPlanDraw {
         case .bedroom: return Theme.meshBlue.opacity(0.13)
         case .living: return Theme.meshMint.opacity(0.08)
         case .kids: return Theme.meshLilac.opacity(0.11)
-        case .bathroom: return Theme.accentDeep.opacity(0.11)
+        case .bathroom: return Theme.sky.opacity(0.10)
         case .hall: return Theme.meshPeach.opacity(0.08)
-        case .office: return Theme.assistantTint
+        case .office: return Theme.panelRaised
         case .cafe: return Theme.meshPeach.opacity(0.2)
         case .shop: return Theme.meshPeach.opacity(0.12)
         case .garage, .warehouse: return Theme.panelRaised
@@ -2848,25 +2848,25 @@ enum StudioPlanDraw {
         let t = scene.transform
         for guide in scene.guides {
             var path = Path(); path.move(to: t.screen(guide.0)); path.addLine(to: t.screen(guide.1))
-            context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            context.stroke(path, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         for gap in scene.gaps { dimensionLine(&context, from: t.screen(gap.from), to: t.screen(gap.to), text: scene.prefs.length(gap.length), capsule: true) }
         if scene.landing.count == 4 { landing(&context, scene) }
         if let item = scene.selected { selection(&context, item, scene) }
         if let wall = scene.pickedWall {
             var path = Path(); path.move(to: t.screen(wall.from)); path.addLine(to: t.screen(wall.to))
-            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.accent), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.fill), style: StrokeStyle(lineWidth: 5, lineCap: .round))
             if let label = scene.pickedLabel { pill(&context, text: label.text, at: label.point, tint: scene.invalid ? alarm : Theme.accent) }
         }
         if let opening = scene.pickedOpening {
             let a = t.screen(opening.from), b = t.screen(opening.to)
             var path = Path(); path.move(to: a); path.addLine(to: b)
-            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.accent), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.fill), style: StrokeStyle(lineWidth: 6, lineCap: .round))
             for p in [a, b] { handle(&context, at: p) }
         }
         if let column = scene.pickedColumn, column.count >= 3 {
             var path = Path(); path.addLines(column.map { t.screen($0) }); path.closeSubpath()
-            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.accent), lineWidth: 2)
+            context.stroke(path, with: .color(scene.invalid ? alarm : Theme.pick), lineWidth: 2)
         }
         measure(&context, scene)
     }
@@ -2975,7 +2975,7 @@ enum StudioPlanDraw {
         }
         if size >= 22 {
             var image = context.resolve(Image(systemName: icon))
-            image.shading = .color(Theme.onAccent)
+            image.shading = .color(.white)
             let side = min(22, size * 0.5)
             let center = t.screen(PlanPoint(x: item.x, y: item.y))
             if mirrored {
@@ -2993,7 +2993,7 @@ enum StudioPlanDraw {
             let top = corners.min { $0.y < $1.y } ?? .zero
             let badge = CGRect(x: top.x - 8, y: top.y - 8, width: 16, height: 16)
             context.fill(Path(ellipseIn: badge), with: .color(alarm))
-            context.draw(Text("!").font(.system(size: 11, weight: .heavy)).foregroundColor(Theme.onAccent), at: CGPoint(x: badge.midX, y: badge.midY))
+            context.draw(Text("!").font(.system(size: 11, weight: .heavy)).foregroundColor(Theme.onStatus), at: CGPoint(x: badge.midX, y: badge.midY))
         }
     }
 
@@ -3078,8 +3078,8 @@ enum StudioPlanDraw {
     private static func focusOutline(_ context: inout GraphicsContext, _ room: StudioPlanRoom, _ t: StudioPlanTransform) {
         guard room.outline.count >= 3 else { return }
         var path = Path(); path.addLines(room.outline.map { t.screen($0) }); path.closeSubpath()
-        context.fill(path, with: .color(Theme.accent.opacity(0.05)))
-        context.stroke(path, with: .color(Theme.accent), lineWidth: 1.5)
+        context.fill(path, with: .color(Theme.fill.opacity(0.10)))
+        context.stroke(path, with: .color(Theme.pick), lineWidth: 1.5)
     }
 
     // MARK: Подписи
@@ -3161,7 +3161,7 @@ enum StudioPlanDraw {
     // MARK: Выбор
 
     /// Синяя рамка выбранного предмета (как на макете) — синий токен темы.
-    static let selectionTint = Theme.sky
+    static let selectionTint = Theme.pick
 
     /// Выбранный предмет: рамка на 3 pt снаружи, ручки по углам (у крошечного — без них), подпись «220 × 95 см» под ним
     /// (касание — лист «Размер») и круглая ручка поворота в строке подписи (у совсем мелкого на экране — без неё).
@@ -3205,8 +3205,8 @@ enum StudioPlanDraw {
         let t = scene.transform
         let points = scene.landing.map { t.screen($0) }
         var path = Path(); path.addLines(points); path.closeSubpath()
-        context.fill(path, with: .color(Theme.accent.opacity(0.12)))
-        context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+        context.fill(path, with: .color(Theme.fill.opacity(0.18)))
+        context.stroke(path, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
         let minY = points.map(\.y).min() ?? 0
         let midX = (points.map(\.x).min() ?? 0) / 2 + (points.map(\.x).max() ?? 0) / 2
         var text = "сюда встанет".tr
@@ -3215,13 +3215,13 @@ enum StudioPlanDraw {
     }
 
     /// Круглая ручка: белая, с цветной обводкой.
-    static func handle(_ context: inout GraphicsContext, at p: CGPoint, tint: Color = Theme.accent, radius: CGFloat = 5) {
+    static func handle(_ context: inout GraphicsContext, at p: CGPoint, tint: Color = Theme.pick, radius: CGFloat = 5) {
         let r = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
         context.fill(Path(ellipseIn: r), with: .color(Theme.panel))
         context.stroke(Path(ellipseIn: r), with: .color(tint), lineWidth: 2)
     }
 
-    /// Подпись размера под выбранным предметом: синяя капсула, белый текст.
+    /// Подпись размера под выбранным предметом: жёлтая плашка, чёрный текст.
     @discardableResult
     private static func caption(_ context: inout GraphicsContext, text: String, at center: CGPoint) -> CGRect {
         let resolved = context.resolve(Text(text).font(StudioPlanFont.wallFocus.font).foregroundColor(Theme.onAccent))
@@ -3230,7 +3230,7 @@ enum StudioPlanDraw {
         let shape = Path(roundedRect: box, cornerRadius: box.height / 2)
         context.drawLayer { layer in
             layer.addFilter(.shadow(color: Theme.glassShadow, radius: 4, x: 0, y: 2))
-            layer.fill(shape, with: .color(selectionTint))
+            layer.fill(shape, with: .color(Theme.fill))
         }
         context.draw(resolved, at: center)
         return box
@@ -3254,14 +3254,14 @@ enum StudioPlanDraw {
         let points = scene.measure.map { t.screen($0) }
         if points.count == 2 {
             var path = Path(); path.move(to: points[0]); path.addLine(to: points[1])
-            context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            context.stroke(path, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 2, lineCap: .round))
             let length = scene.measure[0].distance(to: scene.measure[1])
             pill(&context, text: scene.prefs.length(length), at: CGPoint(x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 - 18), tint: Theme.accent)
         }
         for p in points {
             let r = CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)
-            context.fill(Path(ellipseIn: r), with: .color(Theme.accent))
-            context.stroke(Path(ellipseIn: r), with: .color(Theme.panel), lineWidth: 2.5)
+            context.fill(Path(ellipseIn: r), with: .color(Theme.fill))
+            context.stroke(Path(ellipseIn: r), with: .color(Theme.ink), lineWidth: 2)
         }
     }
 }

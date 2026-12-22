@@ -55,7 +55,7 @@ struct FloorPlanCanvas: View {
                     let color = zoneColors[index % zoneColors.count]
                     context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(color.opacity(0.10)))
                     context.stroke(Path(roundedRect: rect, cornerRadius: 6), with: .color(color.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    if !compact { context.draw(Text(zone.name.uppercased()).font(.system(size: 8, weight: .bold)).foregroundColor(color.opacity(0.9)), at: CGPoint(x: rect.minX + 4, y: rect.minY + 4), anchor: .topLeading) }
+                    if !compact { context.draw(Text(zone.name).font(.system(size: 8, weight: .bold)).foregroundColor(color.opacity(0.9)), at: CGPoint(x: rect.minX + 4, y: rect.minY + 4), anchor: .topLeading) }
                 }
             }
             // Scanned furniture (only when no AI concept is shown)
@@ -237,7 +237,7 @@ struct PlanMeasurementsView: View {
                 }
                 if !walls.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("ПО СТЕНАМ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                        Text("ПО СТЕНАМ").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                         FloorPlanCanvas(plan: plan, wallNumbers: true)
                             .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

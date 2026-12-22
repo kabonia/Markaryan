@@ -139,22 +139,11 @@ struct MaketObjectsView: View {
     // MARK: Шапка
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: "square.grid.2x2").font(.footnote.weight(.bold)).foregroundStyle(Theme.warning)
-                Text(String(format: "Ваши объекты · %lld".tr, store.objects.count - archived.count))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            }
-            Text("Объекты").font(.system(size: 28, weight: .heavy)).tracking(-0.7).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-        }
-        .padding(.top, 8)
+        MaketTabHeader(String(format: "Ваши объекты · %lld".tr, store.objects.count - archived.count), title: "Объекты")
     }
 
     private func sectionTitle(_ text: String) -> some View {
-        Text(text.tr.uppercased()).font(.system(size: 13, weight: .bold)).tracking(0.5).foregroundStyle(Theme.faint)
-            .padding(.horizontal, 4)
-            .accessibilityAddTraits(.isHeader)
+        SectionHeader(text)
     }
 
     // MARK: Открытый объект
@@ -198,7 +187,7 @@ struct MaketObjectsView: View {
         Button { Haptics.tap(); run() } label: {
             VStack(spacing: 7) {
                 MaketShelfClipIcon(name: icon, size: 54, playing: true)
-                Text(title.tr).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
             .frame(maxWidth: .infinity)
@@ -215,7 +204,7 @@ struct MaketObjectsView: View {
             model(workspace, height: 150)
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(workspace.displayName).font(.system(size: 20, weight: .heavy)).tracking(-0.3)
+                    Text(workspace.displayName).maketFont(20, .heavy, relativeTo: .title3).tracking(-0.3)
                         .foregroundStyle(Theme.ink).lineLimit(1)
                     Text(summary(path)).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
@@ -230,15 +219,15 @@ struct MaketObjectsView: View {
                     }
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 12).frame(minHeight: 44)
-                    .glassPanel(in: Capsule(), chip: true)
-                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                    .contentShape(Capsule())
+                    .glassPanel(in: MaketPlate(), chip: true)
+                    .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                    .contentShape(MaketPlate())
                 }
                 .accessibilityLabel(Text("Ещё"))
                 Button { open(workspace) } label: {
                     Text("Открыть").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 16).frame(minHeight: 44)
-                        .background(Theme.accentGradient, in: Capsule())
+                        .background(Theme.accentGradient, in: MaketPlate())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
             }
@@ -276,9 +265,9 @@ struct MaketObjectsView: View {
             HStack(spacing: 10) {
                 Image(systemName: "plus").font(.system(size: 19, weight: .bold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 40, height: 40)
-                    .background(Theme.accentGradient, in: Circle())
+                    .background(Theme.accentGradient, in: MaketPlate())
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Новый объект").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text("Новый объект").maketFont(18, .bold).foregroundStyle(Theme.ink)
                     Text("Выберите, с чего начать: скан, рисунок и пустой — бесплатно, план по фото — ИИ за кредиты")
                         .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -300,9 +289,9 @@ struct MaketObjectsView: View {
         Button { Haptics.tap(); newWay = way; newName = ""; naming = true } label: {
             VStack(spacing: 0) {
                 MaketShelfClipIcon(name: icon, size: 58, playing: true)
-                Text(title.tr).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.75).padding(.top, 8)
-                Text(note.tr).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
+                Text(note.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     .lineLimit(1).padding(.top, 1)
             }
             .frame(maxWidth: .infinity)

@@ -130,10 +130,10 @@ enum FeatureCatalog {
 
     private static func creditsLabel(_ credits: Int, approx: Bool, from: Bool) -> CatalogPriceLabel {
         if from {
-            let text = String(format: "от %lld кр.".tr, credits)
+            let text = String(format: "от %@".tr, CreditsText.count(credits))
             return CatalogPriceLabel(text: text, spoken: text, style: .credits)
         }
-        let exact = String(format: "%lld кр.".tr, credits)
+        let exact = CreditsText.count(credits)
         return CatalogPriceLabel(text: approx ? "≈ " + exact : exact,
                                  spoken: approx ? "≈ " + CreditsText.count(credits) : CreditsText.count(credits),
                                  style: .credits)
@@ -220,7 +220,7 @@ struct CatalogHomeHeader: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(home.heading).font(.headline).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(home.lead).font(.caption).foregroundStyle(Theme.muted)
+                Text(home.lead).font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -234,7 +234,7 @@ struct CatalogHomeHeader: View {
         case .stage(let step):
             Text(verbatim: String(step.number)).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
                 .frame(minWidth: 34, minHeight: 34)
-                .background(step.palette.gradient, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .accessibilityHidden(true)
         case .tools:
             GradientIconTile("hammer.fill", palette: .slate, size: 34)
@@ -284,7 +284,7 @@ struct CatalogFeatureRow: View {
                     CatalogPriceChip(label: price).accessibilityHidden(true)
                 } else {
                     // Цена зависит от задачи — функция покажет её сама, до запуска.
-                    Text("цена — перед запуском").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text("цена — перед запуском").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 // Подписанная кнопка вместо безымянного ▶: «Пример» — посмотреть функцию вживую.
@@ -298,8 +298,8 @@ struct CatalogFeatureRow: View {
                     .lineLimit(1)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 38)
-                    .background(Theme.accentTint, in: Capsule())
-                    .contentShape(Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
+                    .contentShape(MaketPlate())
                     .tapArea(3, .vertical)
                 }
                 .buttonStyle(PremiumPressStyle())
@@ -313,7 +313,7 @@ struct CatalogFeatureRow: View {
     /// Метка у названия; «бесплатно» уже на ценнике — не повторяем.
     private var badge: String? {
         guard let tag = item.tag, tag != "бесплатно" else { return nil }
-        return tag.tr.uppercased()
+        return tag.tr
     }
 }
 
@@ -333,11 +333,11 @@ struct CatalogPriceChip: View {
             case .credits:
                 if coin { CreditCoin(size: 14, shine: false) }
             }
-            Text(label.text).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1)
+            Text(label.text).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(fill, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+        .background(fill, in: MaketPlate())
+        .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label.spoken)
@@ -451,7 +451,7 @@ struct CatalogBestCard: View {
                     .lineLimit(1)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 32)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
                     .accessibilityHidden(true)
                 }
             }

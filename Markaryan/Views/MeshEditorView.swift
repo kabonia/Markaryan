@@ -308,19 +308,19 @@ struct MeshEditorView: View {
             Button { if model.changed { confirmDiscard = true } else { dismiss() } } label: {
                 Text("Отмена").font(.headline).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 16).frame(minHeight: 44)
-                    .glassSurface(in: Capsule(), interactive: true)
+                    .glassSurface(in: MaketPlate(), interactive: true)
             }
             .buttonStyle(.pressScale)
             Spacer()
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                 .padding(.horizontal, 14).frame(minHeight: 36)
-                .glassSurface(in: Capsule())
+                .glassSurface(in: MaketPlate())
             Spacer()
             Button { save() } label: {
                 Text("Сохранить").font(.headline).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 16).frame(minHeight: 44)
-                    .background(Theme.accentGradient, in: Capsule())
-                    .shadow(color: Theme.accent.opacity(model.changed ? 0.35 : 0), radius: 8, x: 0, y: 5)
+                    .background(Theme.accentGradient, in: MaketPlate())
+                    .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 5)
             }
             .buttonStyle(.pressScale)
             .disabled(!model.changed).opacity(model.changed ? 1 : 0.5)
@@ -332,21 +332,21 @@ struct MeshEditorView: View {
         VStack(alignment: .leading, spacing: 12) {
             Group {
                 if let failed {
-                    Label(failed.tr, systemImage: "exclamationmark.triangle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                    Label(failed.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                 } else if let notice = model.notice {
-                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                 } else {
-                    Text(tool.hint.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(tool.hint.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .transition(.opacity)
             switch tool {
             case .erase, .patch:
-                Text("Размер кисти").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                Text("Размер кисти").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                     .accessibilityHidden(true)
                 HStack(spacing: 10) {
                     Image(systemName: "circle.fill").font(.system(size: 8)).foregroundStyle(Theme.muted)
-                    Slider(value: $brush, in: 0...1).tint(Theme.accent)
+                    Slider(value: $brush, in: 0...1).tint(Theme.fill)
                     Image(systemName: "circle.fill").font(.system(size: 18)).foregroundStyle(Theme.muted)
                 }
                 .accessibilityLabel("Размер кисти")
@@ -367,7 +367,7 @@ struct MeshEditorView: View {
                     Button { tool = item; model.notice = nil; Haptics.selection() } label: {
                         VStack(spacing: 6) {
                             GradientIconTile(item.icon, palette: IconPalette.cycle(index), size: 38, selected: tool == item)
-                            Text(item.title.tr).font(.caption2.weight(.semibold)).foregroundStyle(tool == item ? Theme.accent : Theme.ink)
+                            Text(item.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(tool == item ? Theme.accent : Theme.ink)
                                 .lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -392,7 +392,7 @@ struct MeshEditorView: View {
     }
 
     private func chip(_ text: String, icon: String) -> some View {
-        Label(text.tr, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+        Label(text.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             .lineLimit(1).minimumScaleFactor(0.8)
             .frame(maxWidth: .infinity, minHeight: 40)
             .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

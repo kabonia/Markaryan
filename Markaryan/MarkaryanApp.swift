@@ -25,15 +25,22 @@ import AVFoundation
         Self.applyAppearance()
         QAPerf.mark("app_init_done")
     }
-    /// Системные части в тон светлой теме: крупные заголовки навигации — 34 heavy с плотным трекингом, точки страниц —
-    /// изумрудные. Цвет текста не задаём: его берёт система (на тёмных экранах камеры заголовки остаются светлыми).
+    /// Системные части в тон вида: крупные заголовки навигации — 34, самые жирные и плотные, точки страниц — цвета
+    /// действия, выбранный системный сегмент — жёлтый с чёрным. Цвет заголовков не задаём: его берёт система (на тёмных
+    /// экранах камеры они остаются светлыми).
     private static func applyAppearance() {
         let nav = UINavigationBar.appearance()
-        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: UIFont.systemFont(ofSize: 34, weight: .heavy))
+        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: UIFont.systemFont(ofSize: 34, weight: .black))
         nav.largeTitleTextAttributes = [.font: large, .kern: -1.1]
-        nav.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
+        nav.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .bold)]
         UIPageControl.appearance().currentPageIndicatorTintColor = UIColor(Theme.accent)
-        UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.ink).withAlphaComponent(0.18)
+        UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.track)
+        let segments = UISegmentedControl.appearance()
+        segments.selectedSegmentTintColor = UIColor(Theme.fill)
+        segments.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 14, weight: .bold),
+                                         .foregroundColor: UIColor(Theme.onAccent)], for: .selected)
+        segments.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 14, weight: .semibold),
+                                         .foregroundColor: UIColor(Theme.ink)], for: .normal)
     }
     /// Карточка процесса: вкладка функции и «Что сейчас происходит» этого процесса (по номеру из ссылки). Кнопка в конце
     /// (&open=1) — сразу к результату. Старая ссылка без номера или процесс, о котором ничего не известно, — только вкладка.
@@ -342,8 +349,8 @@ struct SplashRuler: View, Animatable {
         GeometryReader { geo in
             let w = geo.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(SplashPalette.line).frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
-                Capsule().fill(SplashPalette.green).frame(width: w * progress, height: 3).frame(maxHeight: .infinity, alignment: .bottom)
+                MaketPlate().fill(SplashPalette.line).frame(height: 3).frame(maxHeight: .infinity, alignment: .bottom)
+                MaketPlate().fill(SplashPalette.green).frame(width: w * progress, height: 3).frame(maxHeight: .infinity, alignment: .bottom)
                 ForEach(0...20, id: \.self) { i in
                     let x = w * Double(i) / 20
                     Rectangle().fill(Double(i) / 20 <= progress ? SplashPalette.green : SplashPalette.ink.opacity(0.18))
@@ -417,42 +424,24 @@ struct LaunchGateView: View {
     }
 }
 
-/// Главное действие экрана: кнопка во всю ширину (54 pt, скругление 18), изумрудный градиент, белый текст,
-/// цветная тень и «утопление» при нажатии. Выключенная (`.disabled`) — серая.
+/// Главное действие экрана: жёлтая кнопка во всю ширину, 60 pt, чёрная надпись 19. Одна на экран.
+/// Выключенная (`.disabled`) — тихая серая с плотным серым текстом; причину пишут под ней (`MaketDisabledReason`).
 struct PrimaryButton: View {
     let title: String
     var icon = "plus"
     let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
     var body: some View {
-        // Главное действие экрана: одна заметная кнопка во всю ширину, подпись по центру.
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 8) { Text(title.tr).font(.headline); Image(systemName: icon).font(.subheadline.weight(.semibold)) }
-                .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16).foregroundStyle(Theme.onAccent)
-                .background {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Theme.accentGradient.shadow(.inner(color: Color.white.opacity(0.35), radius: 0, x: 0, y: 1)))
-                        .shadow(color: Theme.accent.opacity(isEnabled ? 0.4 : 0), radius: 13, x: 0, y: 12)
-                }
-                .saturation(isEnabled ? 1 : 0)
-                .opacity(isEnabled ? 1 : 0.55)
-                .tilePressGloss(RoundedRectangle(cornerRadius: 18, style: .continuous), intensity: 0.4)
-        }
-        .buttonStyle(TiltPressStyle(scale: 0.97, maxTilt: 3))
-        // Шар Ники не закрывает главную кнопку экрана — встаёт над ней.
-        .nikaOrbAvoids()
+        Button { Haptics.tap(); action() } label: { MaketButtonFace(title: title, icon: icon) }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            // Шар Ники не закрывает главную кнопку экрана — встаёт над ней.
+            .nikaOrbAvoids()
     }
 }
-/// Второе действие той же геометрии, что PrimaryButton: изумрудный текст на мятной подложке.
+/// Второе действие той же геометрии, что PrimaryButton: белая кнопка с графитовой линией (вечером — светлой).
 struct SecondaryActionLabel: View {
     let title: String
     let icon: String
-    var body: some View {
-        Label(title.tr, systemImage: icon).font(.headline).foregroundStyle(Theme.accent)
-            .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16)
-            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.accent.opacity(0.14), lineWidth: 1))
-    }
+    var body: some View { MaketButtonFace(title: title, icon: icon, kind: .second) }
 }
 /// Нажатие кнопок: лёгкое «утопление» на пружине.
 struct PremiumPressStyle: ButtonStyle {
@@ -474,25 +463,28 @@ struct PremiumCardPressStyle: ButtonStyle {
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
-/// Заголовок экрана с «кикером»: изумрудная надпись капсом и крупный заголовок 28 heavy.
+/// Заголовок экрана с короткой строкой над ним: 15 обычными буквами и крупный заголовок 28, самый жирный.
 struct SectionTitle: View {
     let eyebrow: String
     let title: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(eyebrow.tr).font(.caption.weight(.heavy)).textCase(.uppercase).tracking(0.6).foregroundStyle(Theme.accent)
-            Text(title.tr).font(.title.weight(.heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
+        VStack(alignment: .leading, spacing: 2) {
+            if !eyebrow.isEmpty {
+                Text(eyebrow.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            }
+            Text(title.tr).font(.title.weight(.black)).tracking(-0.9).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
         }
         .accessibilityElement(children: .combine)
     }
 }
-/// Тихая заметка: значок «i» и серый текст на светло‑серой подложке.
+/// Тихая заметка: значок «i» и серый текст 15 на светлой подложке.
 struct InfoNote: View {
     let text: String
     var body: some View {
-        Label { Text(text.tr).font(.footnote).foregroundStyle(Theme.muted) } icon: { Image(systemName: "info.circle.fill").foregroundStyle(Theme.sky.opacity(0.75)) }
+        Label { Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted) } icon: { Image(systemName: "info.circle.fill").foregroundStyle(Theme.muted) }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -537,7 +529,7 @@ struct RootView: View {
                 Tab("Дом", systemImage: "house.fill", value: 0) { tabStack { LiveHomeView() } }
                 Tab("Работы", systemImage: "hammer.fill", value: 3) { tabStack { WorksTabView() } }
                 Tab("Деньги", systemImage: "rublesign.circle.fill", value: 1) { tabStack { MoneyHubView() } }
-                Tab("Объекты", systemImage: "square.grid.2x2.fill", value: 5) { tabStack(chrome: false) { MaketObjectsView() } }
+                Tab("Объекты", systemImage: "square.grid.2x2.fill", value: 5) { tabStack { MaketObjectsView() } }
                 Tab("Студия", systemImage: "paintbrush.pointed.fill", value: 2) { tabStack(chrome: false) { FloorPlansView() } }
                 Tab("Профиль", systemImage: "person.crop.circle", value: 4) { tabStack(chrome: false) { MaketProfileView() } }
                     .badge(support.unread)
@@ -554,7 +546,7 @@ struct RootView: View {
                 tabStack { MoneyHubView() }
                     .tabItem { Label("Деньги", systemImage: "rublesign.circle.fill") }
                     .tag(1)
-                tabStack(chrome: false) { MaketObjectsView() }
+                tabStack { MaketObjectsView() }
                     .tabItem { Label("Объекты", systemImage: "square.grid.2x2.fill") }
                     .tag(5)
                 tabStack(chrome: false) { FloorPlansView() }
@@ -569,8 +561,8 @@ struct RootView: View {
     }
 
     /// Стек вкладки. На узком экране системная полоса вкладок скрыта для всего стека, а снизу — отступ под
-    /// плавающую панель (пропадает, когда экран прячет панель или открыта клавиатура). `chrome` — шапка корня:
-    /// аватар профиля слева и баланс справа (TabRootChrome); у Студии своя шапка, у Профиля она не нужна.
+    /// плавающую панель (пропадает, когда экран прячет панель или открыта клавиатура). `chrome` — у корня своя шапка
+    /// в прокрутке (`MaketTabHeader`), системной полосы нет (TabRootChrome); у Студии и Профиля — системная.
     private func tabStack<Content: View>(chrome: Bool = true, @ViewBuilder _ root: () -> Content) -> some View {
         let content = root()
         return NavigationStack {
@@ -586,7 +578,7 @@ struct RootView: View {
     private var shell: some View {
         tabs
         .tint(Theme.accent)
-        .toolbarBackground(.regularMaterial, for: .tabBar)
+        .toolbarBackground(Theme.panel, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .overlay { floatingBar }
         .onChange(of: store.tab) { old, tab in tabChanged(from: old, to: tab) }
@@ -864,21 +856,21 @@ private struct UndoToast: View {
     var body: some View {
         if let item = center.current {
             HStack(spacing: 10) {
-                Image(systemName: "arrow.uturn.backward.circle.fill").font(.title3).foregroundStyle(Theme.accentTint)
+                Image(systemName: "arrow.uturn.backward").font(.headline.weight(.bold)).foregroundStyle(Theme.sceneAccent)
                     .accessibilityHidden(true)
-                Text(verbatim: item.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.panel)
+                Text(verbatim: item.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 Button { center.undoCurrent() } label: {
-                    Text("Отменить").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accentTint)
-                        .padding(.horizontal, 12).frame(minHeight: 44)
+                    Text("Отменить").font(.headline.weight(.heavy)).foregroundStyle(Theme.sceneAccent)
+                        .padding(.horizontal, 14).frame(minHeight: 52)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PremiumPressStyle())
                 .accessibilityHint(Text("Возвращает последнее действие"))
             }
             .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4)
-            .background(Theme.ink.opacity(0.94), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: .black.opacity(0.18), radius: 16, x: 0, y: 8)
+            .background(Theme.bar, in: MaketPlate())
+            .shadow(color: Theme.raisedShadow, radius: 12, x: 0, y: 6)
             .frame(maxWidth: 520)
             .padding(.horizontal, 16)
             .padding(.bottom, bottom)

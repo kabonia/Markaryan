@@ -255,14 +255,14 @@ struct ShoppingListView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Записать в траты").font(.cardTitle).foregroundStyle(Theme.ink)
                         Text(verbatim: lines.map { "\($0.title.tr) — \(CalculationEngine.money($0.amount))" }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                            .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 10) {
                     Button { recordSpend(lines) } label: {
                         Label(String(format: "Записать %@".tr, CalculationEngine.money(total)), systemImage: "checkmark")
-                            .font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
@@ -300,7 +300,7 @@ struct ShoppingListView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Напомню купить").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                     Text(verbatim: date.formatted(.dateTime.weekday(.wide).day().month().hour().minute()))
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
                 Spacer()
                 Button("Изменить") { sheet = .reminder }.font(.subheadline.weight(.semibold)).tint(Theme.accent)
@@ -412,8 +412,8 @@ struct ShoppingListView: View {
                                 .accessibilityLabel("Скрыть подсказку")
                             }
                             .padding(.horizontal, 12).frame(height: 38)
-                            .glassPanel(in: Capsule(), chip: true)
-                            .overlay(Capsule().strokeBorder(Theme.hairline))
+                            .glassPanel(in: MaketPlate(), chip: true)
+                            .overlay(MaketPlate().strokeBorder(Theme.hairline))
                         }
                     }
                     .padding(.vertical, 2)
@@ -436,10 +436,10 @@ struct ShoppingListView: View {
                 HStack(spacing: 8) {
                     Image(systemName: group.symbol).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
                     Text(group.title.tr).font(.headline).foregroundStyle(Theme.ink)
-                    Text(verbatim: "\(group.bought)/\(group.items.count)").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).monospacedDigit()
+                    Text(verbatim: "\(group.bought)/\(group.items.count)").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).monospacedDigit()
                     Spacer()
                     if group.planned > 0 {
-                        Text(verbatim: CalculationEngine.money(group.planned)).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).monospacedDigit()
+                        Text(verbatim: CalculationEngine.money(group.planned)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).monospacedDigit()
                     }
                 }
                 .padding(.horizontal, 4)
@@ -510,15 +510,15 @@ struct ShoppingListView: View {
         VStack(alignment: .leading, spacing: 10) {
             if !list.sources.isEmpty {
                 Text(String(format: "Из сметы: %@".tr, list.sources.map(\.title).joined(separator: ", ")))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
             if list.reservePercent > 0 {
                 Text(String(format: "Общий запас списка +%@ %% — к позициям, где запас ещё не учтён в расчёте. Количество округлено до упаковок.".tr,
                             ShoppingText.number(list.reservePercent, digits: 0)))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             } else if list.items.contains(where: { $0.reserveIncluded == true }) {
                 Text("Запас уже учтён в расчёте. Количество округлено до упаковок.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
             Text("Действия со списком").font(.headline).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
@@ -613,7 +613,7 @@ struct ShoppingListView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("В корзине: \(t.inCart)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                     if t.cart > 0 {
-                        Text(verbatim: CalculationEngine.money(t.cart)).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).monospacedDigit()
+                        Text(verbatim: CalculationEngine.money(t.cart)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).monospacedDigit()
                     }
                 }
                 Spacer()
@@ -623,9 +623,9 @@ struct ShoppingListView: View {
                     show(String(format: "Куплено позиций: %lld".tr, ids.count))
                 } label: {
                     Label("Оплатил", systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 16).frame(height: 44)
-                        .background(Theme.accentGradient, in: Capsule())
+                        .background(Theme.accentGradient, in: MaketPlate())
                 }
                 .buttonStyle(PremiumPressStyle())
             }
@@ -885,10 +885,10 @@ private struct ShoppingHeroPill: View {
 
     var body: some View {
         Label(text, systemImage: icon)
-            .font(.caption.weight(.semibold)).foregroundStyle(.white)
+            .font(.footnote.weight(.semibold)).foregroundStyle(.white)
             .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 10).frame(height: 28)
-            .background(Color.white.opacity(0.16), in: Capsule())
+            .background(Color.white.opacity(0.16), in: MaketPlate())
     }
 }
 
@@ -930,7 +930,7 @@ private struct ShoppingItemRow: View {
                             .lineLimit(2).multilineTextAlignment(.leading)
                         Text(verbatim: item.buyText(reserve: reserve))
                             .font(.subheadline.weight(.semibold)).foregroundStyle(item.isBought ? Theme.muted : Theme.accent)
-                        if let detail { Text(verbatim: detail).font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
+                        if let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
                     }
                     Spacer(minLength: 4)
                     VStack(alignment: .trailing, spacing: 4) {
@@ -938,7 +938,7 @@ private struct ShoppingItemRow: View {
                             Text(verbatim: CalculationEngine.money(price)).font(.subheadline.weight(.bold)).monospacedDigit()
                                 .foregroundStyle(item.isBought ? Theme.muted : Theme.ink)
                         } else if !item.isBought {
-                            Text("цена?").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
+                            Text("цена?").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
                         }
                         if let rest = item.topUpCount(reserve: reserve) {
                             StatusTag(String(format: "докупить %@".tr, item.countText(rest)), kind: .warning)
@@ -1265,7 +1265,7 @@ private struct ShoppingLinkSheet: View {
                                     GradientIconTile(item.symbol, palette: ShoppingListView.palette(item.stage), size: 34)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(verbatim: item.name.tr).foregroundStyle(Theme.ink)
-                                        Text(verbatim: item.buyText()).font(.caption).foregroundStyle(Theme.muted)
+                                        Text(verbatim: item.buyText()).font(.footnote).foregroundStyle(Theme.muted)
                                     }
                                 }
                             }
@@ -1273,6 +1273,7 @@ private struct ShoppingLinkSheet: View {
                     }
                 }
             }
+            .maketForm()
             .searchable(text: $query, prompt: Text("Найти в списке"))
             .navigationTitle("Что это за товар?")
             .navigationBarTitleDisplayMode(.inline)
@@ -1412,7 +1413,7 @@ struct StoreSearchLinksList: View {
                     Image(systemName: "magnifyingglass").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 22)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(link.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(verbatim: link.domain).font(.caption2).foregroundStyle(Theme.muted)
+                        Text(verbatim: link.domain).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 4)
                     Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -1454,7 +1455,7 @@ struct WhereToBuyButton: View {
 
     var body: some View {
         Button { open = true } label: {
-            Label("Где купить", systemImage: "magnifyingglass").font(.caption.weight(.semibold))
+            Label("Где купить", systemImage: "magnifyingglass").font(.footnote.weight(.semibold))
         }
         .buttonStyle(.bordered)
         .tint(Theme.accent)
@@ -1525,7 +1526,7 @@ private struct ShoppingWhereToBuySheet: View {
             GradientIconTile(item.symbol, palette: ShoppingListView.palette(item.stage), size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: item.name.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).lineLimit(2)
-                Text(String(format: "Найти в магазине: «%@»".tr, item.searchQuery)).font(.caption).foregroundStyle(Theme.muted).lineLimit(2)
+                Text(String(format: "Найти в магазине: «%@»".tr, item.searchQuery)).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
             }
             Spacer(minLength: 0)
         }
@@ -1543,7 +1544,7 @@ private struct ShoppingWhereToBuySheet: View {
                 Label("Вставить ссылку на товар", systemImage: "doc.on.clipboard").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
             if pasteFailed {
-                Text("В буфере обмена нет ссылки — скопируйте адрес товара на сайте магазина.").font(.caption).foregroundStyle(Theme.muted)
+                Text("В буфере обмена нет ссылки — скопируйте адрес товара на сайте магазина.").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 18)
@@ -1698,7 +1699,7 @@ private struct StoreRequestSheet: View {
                     }
                 }
             }
-            Toggle("Можно аналоги", isOn: $analogs).tint(Theme.accent)
+            Toggle("Можно аналоги", isOn: $analogs)
         } footer: {
             Text(String(format: "Позиций в заявке: %lld. Цены не пишем — их называет магазин.".tr, items.count))
         }
@@ -1706,7 +1707,7 @@ private struct StoreRequestSheet: View {
 
     private var deliverySection: some View {
         Section {
-            Toggle("Нужна доставка", isOn: $deliver).tint(Theme.accent)
+            Toggle("Нужна доставка", isOn: $deliver)
             if deliver {
                 TextField("Адрес доставки", text: $address, axis: .vertical)
                 if isApartment {
@@ -1715,10 +1716,10 @@ private struct StoreRequestSheet: View {
                         Spacer()
                         TextField("—", text: $floorText).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(maxWidth: 80)
                     }
-                    Toggle("Есть грузовой лифт", isOn: $lift).tint(Theme.accent)
+                    Toggle("Есть грузовой лифт", isOn: $lift)
                 }
             }
-            Toggle("Желательная дата", isOn: $hasDate).tint(Theme.accent)
+            Toggle("Желательная дата", isOn: $hasDate)
             if hasDate {
                 DatePicker("Дата", selection: $date, in: Date()..., displayedComponents: .date).tint(Theme.accent)
             }
@@ -1730,7 +1731,7 @@ private struct StoreRequestSheet: View {
 
     private var invoiceSection: some View {
         Section {
-            Toggle("Счёт на компанию", isOn: $invoice).tint(Theme.accent)
+            Toggle("Счёт на компанию", isOn: $invoice)
             if invoice {
                 TextField("ИП или ООО", text: $company)
                 TextField("ИНН", text: $inn).keyboardType(.numberPad)
@@ -1756,7 +1757,7 @@ private struct StoreRequestSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verbatim: r.name).foregroundStyle(Theme.ink)
                                 if let phone = r.phone, let e164 = PhoneRU.normalize(phone) {
-                                    Text(verbatim: PhoneRU.display(e164)).font(.caption).foregroundStyle(Theme.muted)
+                                    Text(verbatim: PhoneRU.display(e164)).font(.footnote).foregroundStyle(Theme.muted)
                                 }
                             }
                             Spacer()
@@ -1776,7 +1777,7 @@ private struct StoreRequestSheet: View {
     private var previewSection: some View {
         Section {
             Text(verbatim: text).font(.footnote).foregroundStyle(Theme.ink).textSelection(.enabled)
-            Toggle("Приложить таблицу (CSV)", isOn: $attachCSV).tint(Theme.accent)
+            Toggle("Приложить таблицу (CSV)", isOn: $attachCSV)
         } header: {
             Text("Текст заявки")
         } footer: {
@@ -1807,7 +1808,7 @@ private struct StoreRequestSheet: View {
                 note = "Текст скопирован".tr
                 markSent()
             } label: { Label("Скопировать текст", systemImage: "doc.on.doc") }
-            if let note { Text(verbatim: note).font(.caption).foregroundStyle(Theme.success) }
+            if let note { Text(verbatim: note).font(.footnote).foregroundStyle(Theme.success) }
         } footer: {
             Text("WhatsApp в России работает с перебоями — надёжнее SMS, Telegram или «Отправить».")
         }

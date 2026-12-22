@@ -180,8 +180,8 @@ struct ScanGuideView<Extras: View>: View {
                 HStack(spacing: 6) {
                     Text(step.title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     if step.isNew {
-                        Text("Новое").font(.caption2.weight(.heavy)).foregroundStyle(Theme.background)
-                            .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.ink, in: Capsule())
+                        Text("Новое").font(.footnote.weight(.heavy)).foregroundStyle(Theme.background)
+                            .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.photoTag, in: MaketPlate())
                     }
                 }
                 Text(step.text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -198,7 +198,7 @@ struct ScanGuideView<Extras: View>: View {
         VStack(spacing: 8) {
             // Что выбрано выше — видно и тогда, когда карточки выбора ушли за край экрана.
             if let startNote, onStart != nil {
-                Text(startNote).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                Text(startNote).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity)
             }
@@ -327,7 +327,7 @@ struct ScanGuideIllustration: View {
                 badges
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Схема: обойдите колонну по кругу в 1–1,5 м")
     }
@@ -360,11 +360,13 @@ struct ScanGuideIllustration: View {
         }
     }
 
-    private static let floorColor = Color(red: 0.937, green: 0.835, blue: 0.682)
-    private static let plankColor = Color(red: 0.851, green: 0.725, blue: 0.553)
-    private static let leftWall = Color(red: 0.925, green: 0.918, blue: 0.898)
-    private static let rightWall = Color(red: 0.973, green: 0.969, blue: 0.957)
-    private static let edge = Color(red: 0.780, green: 0.784, blue: 0.800)
+    // Комната — бетонная, как макеты приложения; дверь и телефон — жёлтые.
+    private static let floorColor = Theme.rgb(0xD3D2CE)
+    private static let plankColor = Theme.rgb(0xB4B3AE)
+    private static let leftWall = Theme.rgb(0xE9E8E4)
+    private static let rightWall = Theme.rgb(0xF7F6F3)
+    private static let edge = Theme.rgb(0xB9BABD)
+    private static let glassColor = Theme.rgb(0xC9D3DB)
 
     private func draw(_ context: inout GraphicsContext, _ iso: Iso) {
         let L = Self.length, W = Self.width, H = Self.height
@@ -382,11 +384,11 @@ struct ScanGuideIllustration: View {
         context.fill(iso.poly([(-0.14, W, 0), (0, W, 0), (0, W, H), (-0.14, W, H)]), with: .color(Self.edge))
         context.fill(iso.poly([(L, -0.14, 0), (L, 0, 0), (L, 0, H), (L, -0.14, H)]), with: .color(Self.edge))
         // Окно на правой стене, дверь на левой.
-        context.fill(iso.poly([(2.7, 0, 0.9), (3.9, 0, 0.9), (3.9, 0, 2.05), (2.7, 0, 2.05)]), with: .color(Color(red: 0.62, green: 0.80, blue: 0.97)))
+        context.fill(iso.poly([(2.7, 0, 0.9), (3.9, 0, 0.9), (3.9, 0, 2.05), (2.7, 0, 2.05)]), with: .color(Self.glassColor))
         context.stroke(iso.poly([(2.7, 0, 0.9), (3.9, 0, 0.9), (3.9, 0, 2.05), (2.7, 0, 2.05)]), with: .color(.white), lineWidth: 2.5)
         var mullion = Path(); mullion.move(to: iso(3.3, 0, 0.9)); mullion.addLine(to: iso(3.3, 0, 2.05))
         context.stroke(mullion, with: .color(.white), lineWidth: 2)
-        context.fill(iso.poly([(0, 3.0, 0), (0, 3.8, 0), (0, 3.8, 2.05), (0, 3.0, 2.05)]), with: .color(Color(red: 0.82, green: 0.73, blue: 0.62)))
+        context.fill(iso.poly([(0, 3.0, 0), (0, 3.8, 0), (0, 3.8, 2.05), (0, 3.0, 2.05)]), with: .color(Theme.fill))
         // Точки лидара на стенах.
         var dots = Path()
         for zi in stride(from: 0.35, to: H - 0.2, by: 0.38) {
@@ -411,9 +413,9 @@ struct ScanGuideIllustration: View {
             if i == 0 { ring.move(to: p) } else { ring.addLine(to: p) }
         }
         context.fill(ring, with: .color(Theme.orangeSoft.opacity(0.14)))
-        context.stroke(ring, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, dash: [7, 6]))
+        context.stroke(ring, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, dash: [7, 6]))
         var reach = Path(); reach.move(to: iso(cx, cy)); reach.addLine(to: iso(cx + Self.pathRadius, cy))
-        context.stroke(reach, with: .color(Theme.accent.opacity(0.7)), style: StrokeStyle(lineWidth: 1.2, dash: [2, 3]))
+        context.stroke(reach, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 1.2, dash: [2, 3]))
         // Колонна посередине.
         box(&context, iso, x0: c.x, x1: c.x + c.size, y0: c.y, y1: c.y + c.size, z1: H, highlight: true)
     }
@@ -421,7 +423,7 @@ struct ScanGuideIllustration: View {
     /// Брусок с видимыми гранями: верх, грань x = x1 и грань y = y1.
     private func box(_ context: inout GraphicsContext, _ iso: Iso, x0: Double, x1: Double, y0: Double, y1: Double, z1: Double, highlight: Bool) {
         let fill = highlight ? Theme.accentTint.opacity(0.92) : Color.white.opacity(0.95)
-        let line = highlight ? Theme.accent : Theme.orangeSoft
+        let line = highlight ? Theme.pick : Theme.fill
         let faces = [
             iso.poly([(x1, y0, 0), (x1, y1, 0), (x1, y1, z1), (x1, y0, z1)]),
             iso.poly([(x0, y1, 0), (x1, y1, 0), (x1, y1, z1), (x0, y1, z1)]),
@@ -440,7 +442,7 @@ struct ScanGuideIllustration: View {
                     dots.addEllipse(in: CGRect(x: b.x - 1.5, y: b.y - 1.5, width: 3, height: 3))
                 }
             }
-            context.fill(dots, with: .color(Theme.accent))
+            context.fill(dots, with: .color(Theme.pick))
         }
     }
 
@@ -452,10 +454,10 @@ struct ScanGuideIllustration: View {
         return ZStack(alignment: .topLeading) {
             tag("пилон").position(offset(iso(0.14, 1.3, Self.height + 0.55), dy: 0))
             tag("колонна").position(offset(iso(cx, cy, Self.height + 0.35), dy: 0))
-            Text("1–1,5 м").font(.subheadline.weight(.heavy)).foregroundStyle(.white)
+            Text("1–1,5 м").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Theme.accentGradient, in: Capsule())
-                .shadow(color: Theme.accent.opacity(0.35), radius: 6, x: 0, y: 3)
+                .background(Theme.accentGradient, in: MaketPlate())
+                .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                 .position(offset(iso(cx + Self.pathRadius * 0.95, cy + Self.pathRadius * 0.55), dy: 10))
         }
     }
@@ -463,10 +465,10 @@ struct ScanGuideIllustration: View {
     private func offset(_ p: CGPoint, dy: CGFloat) -> CGPoint { CGPoint(x: p.x, y: p.y + dy) }
 
     private func tag(_ title: String) -> some View {
-        Text(title.tr).font(.caption.weight(.heavy)).foregroundStyle(Theme.Day.accentDeep)
+        Text(title.tr).font(.footnote.weight(.heavy)).foregroundStyle(Theme.Day.accentDeep)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(Color.white, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.orangeSoft, lineWidth: 1.5))
+            .background(Color.white, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.orangeSoft, lineWidth: 1.5))
     }
 
     private func phone(_ iso: Iso) -> some View {
@@ -477,8 +479,8 @@ struct ScanGuideIllustration: View {
             let angle = 2.1 + t * 0.45
             let p = iso(cx + cos(angle) * Self.pathRadius, cy + sin(angle) * Self.pathRadius, 0.9)
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.19, blue: 0.22), Color(red: 0.05, green: 0.07, blue: 0.09)], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Theme.accent.opacity(0.85)).padding(3))
+                .fill(Theme.photoTag)
+                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Theme.fill).padding(3))
                 .frame(width: 20, height: 34)
                 .rotationEffect(.degrees(-18))
                 .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 3)
@@ -505,7 +507,7 @@ struct ScanGuideIllustration: View {
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .glassSurface(in: Capsule())
+                .glassSurface(in: MaketPlate())
             }
             Spacer()
             HStack {
@@ -513,11 +515,11 @@ struct ScanGuideIllustration: View {
                     Button { Haptics.tap(); onVideo() } label: {
                         HStack(spacing: 9) {
                             Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(.white)
-                                .frame(width: 30, height: 30).background(Theme.ink, in: Circle())
+                                .frame(width: 30, height: 30).background(Theme.photoTag, in: MaketPlate())
                             Text("Видеоурок").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         }
                         .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 6)
-                        .glassSurface(in: Capsule(), interactive: true)
+                        .glassSurface(in: MaketPlate(), interactive: true)
                     }
                     .buttonStyle(.pressScale)
                     .accessibilityLabel("Видеоурок")
@@ -560,14 +562,14 @@ struct ScanHUDTopBar<Trailing: View>: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title.tr).font(.headline).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
                         if let subtitle {
-                            Text(subtitle).font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(.white.opacity(0.75))
+                            Text(subtitle).font(.footnote.weight(.medium).monospacedDigit()).foregroundStyle(.white.opacity(0.75))
                                 .lineLimit(1).contentTransition(.numericText())
                         }
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 14).frame(minHeight: 52)
-                .glassSurface(in: RoundedRectangle(cornerRadius: 20, style: .continuous), tone: .dark)
+                .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous), tone: .dark)
                 trailing
             }
             if let progress { ScanProgressBar(progress: progress) }
@@ -604,8 +606,8 @@ struct ScanProgressBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.3))
-                Capsule().fill(LinearGradient(colors: [Theme.mint, Theme.orangeSoft], startPoint: .leading, endPoint: .trailing))
+                MaketPlate().fill(Color.white.opacity(0.3))
+                MaketPlate().fill(LinearGradient(colors: [Theme.mint, Theme.orangeSoft], startPoint: .leading, endPoint: .trailing))
                     .frame(width: max(8, geo.size.width * min(1, max(0, progress))))
                     .animation(.spring(response: 0.5, dampingFraction: 0.85), value: progress)
             }
@@ -625,16 +627,16 @@ struct ScanCoachPill: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.subheadline.weight(.bold)).foregroundStyle(.white)
+            Image(systemName: icon).font(.subheadline.weight(.bold)).foregroundStyle(warning ? Theme.onStatus : Theme.onAccent)
                 .frame(width: 36, height: 36)
-                .background(warning ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
+                .background(warning ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: MaketPlate())
                 .symbolEffect(.bounce, value: text)
             Text(text.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
         }
         .padding(.leading, 8).padding(.trailing, 18).padding(.vertical, 8)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: text)
         .accessibilityElement(children: .combine)
     }
@@ -652,7 +654,7 @@ struct ScanShutterButton: View {
             ZStack {
                 Circle().strokeBorder(Color.white.opacity(0.85), lineWidth: 4)
                     .frame(width: size + 14, height: size + 14)
-                    .glassSurface(in: Circle(), tone: .dark)
+                    .glassSurface(in: MaketPlate(), tone: .dark)
                 Circle().fill(Color.white).frame(width: size, height: size)
                     .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 6)
                 Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.Day.accentDeep)
@@ -682,12 +684,12 @@ struct ScanProgressChips: View {
 
     private func chip(_ text: String, done: Bool) -> some View {
         HStack(spacing: 5) {
-            if done { Image(systemName: "checkmark").font(.caption2.weight(.heavy)) }
+            if done { Image(systemName: "checkmark").font(.footnote.weight(.heavy)) }
             Text(text).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
         }
-        .foregroundStyle(done ? Color(red: 0.48, green: 0.94, blue: 0.74) : Color.white.opacity(0.75))
+        .foregroundStyle(done ? Theme.sceneAccent : Theme.onScene.opacity(0.85))
         .frame(maxWidth: .infinity, minHeight: 30)
-        .background(done ? Color(red: 0.24, green: 0.86, blue: 0.59).opacity(0.18) : Color.white.opacity(0.1), in: Capsule())
+        .background(done ? Theme.sceneAccent.opacity(0.18) : Color.white.opacity(0.1), in: MaketPlate())
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: done)
     }
 }
@@ -705,7 +707,7 @@ struct ScanSmallControl: View {
             VStack(spacing: 5) {
                 Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(Color.white.opacity(0.12), in: Circle())
+                    .background(Color.white.opacity(0.12), in: MaketPlate())
                 Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
@@ -728,13 +730,13 @@ struct ScanHUDButton: View {
     var body: some View {
         Button { Haptics.tap(); action() } label: {
             Label(title.tr, systemImage: icon).font(.subheadline.weight(.semibold))
-                .foregroundStyle(highlighted ? Theme.accent : .white)
+                .foregroundStyle(highlighted ? Theme.onAccent : .white)
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .padding(.horizontal, 10)
                 .background {
                     if highlighted {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.fill)
                     } else {
                         Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous), tone: .dark, interactive: true)
                     }

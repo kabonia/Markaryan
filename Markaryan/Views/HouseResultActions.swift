@@ -157,23 +157,23 @@ struct HouseNextSteps: View {
 
     private var estimateCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            cardHeader("rublesign.circle.fill", .amber, "СМЕТА ПО ЭТИМ РАЗМЕРАМ")
+            cardHeader("rublesign.circle.fill", .amber, "Смета по этим размерам")
             Text("Дом \(CalculationEngine.format(params.length)) × \(CalculationEngine.format(params.width)) м, \(params.floors) эт., кровля \(Int(params.pitch))° — из макета дома. Выберите материалы:")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             OptionChips(HouseOptions.walls, selection: Binding(get: { params.walls }, set: { params.walls = $0; params.wallThick = 0 }), title: "Стены")
             OptionChips(HouseOptions.facadeInsulation, selection: $params.facadeInsulation, title: "Утепление фасада")
             OptionChips(HouseOptions.facade, selection: $params.facade, title: "Фасад")
             OptionChips(params.flatRoof ? HouseOptions.flatCover : HouseOptions.roofCover, selection: $params.roofCover, title: "Кровля")
             VStack(alignment: .leading, spacing: 6) {
-                Text("Фундамент".tr).font(.caption).foregroundStyle(Theme.muted)
+                Text("Фундамент".tr).font(.footnote).foregroundStyle(Theme.muted)
                 MultiOptionChips(HouseOptions.foundation, selected: params.foundations) { params.toggleFoundation($0) }
             }
-            Toggle("Цокольный этаж", isOn: $params.basement).font(.subheadline).tint(Theme.accent)
+            Toggle("Цокольный этаж", isOn: $params.basement).font(.subheadline)
             OptionChips(HouseOptions.finish, selection: $params.finish, title: "Готовность")
             Stepper("Этажей: \(params.floors)", value: $params.floors, in: 1...3).font(.subheadline)
             if params.needsRigidBase {
                 Label("Винтовые сваи и столбы не держат тяжёлые стены — добавьте плиту или ленту, выберите буронабивные сваи или лёгкие стены.", systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(Theme.danger)
+                    .font(.footnote).foregroundStyle(Theme.danger)
             }
             if let estimate {
                 estimateSummary(estimate)
@@ -191,11 +191,11 @@ struct HouseNextSteps: View {
 
     private func estimateSummary(_ r: DocEstimateResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(CalculationEngine.money(r.totals.typical.total)).font(.system(size: 34, weight: .heavy)).tracking(-1).monospacedDigit()
+            Text(CalculationEngine.money(r.totals.typical.total)).maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-1).monospacedDigit()
                 .foregroundStyle(Theme.ink)
                 .contentTransition(.numericText(value: r.totals.typical.total))
             Text("Диапазон рынка: \(CalculationEngine.money(r.totals.low.total)) – \(CalculationEngine.money(r.totals.high.total))")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             HStack {
                 PlanStat(value: CalculationEngine.money(r.totals.typical.materials), title: "Материалы")
                 PlanStat(value: CalculationEngine.money(r.totals.typical.works + r.totals.typical.machines), title: "Работа и техника")
@@ -220,14 +220,14 @@ struct HouseNextSteps: View {
         }
         return VStack(alignment: .leading, spacing: 6) {
             Label("Цены: \(linked.count) из \(priced.count) позиций — реальные предложения \(r.city), остальные — ориентир", systemImage: "link")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             if !sites.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(sites.prefix(6), id: \.0) { site in
                             Link(destination: site.1) {
-                                Text(site.0).font(.caption2.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 5)
-                                    .background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.orange)
+                                Text(site.0).font(.footnote.weight(.semibold)).padding(.horizontal, 9).padding(.vertical, 5)
+                                    .background(Theme.accentTint, in: MaketPlate()).foregroundStyle(Theme.orange)
                             }
                         }
                     }
@@ -239,7 +239,7 @@ struct HouseNextSteps: View {
     private func cardHeader(_ symbol: String, _ palette: IconPalette, _ title: String) -> some View {
         HStack(spacing: 10) {
             GradientIconTile(symbol, palette: palette, size: 32)
-            Text(title.tr).font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
         }
     }
 
@@ -257,7 +257,7 @@ struct HouseNextSteps: View {
     // MARK: Отправить
 
     private var shareText: String {
-        var lines = ["МАКЕТ ДОМА СНАРУЖИ".tr]
+        var lines = ["Макет дома снаружи".tr]
         if let l = result.footprint?.length?.value, let w = result.footprint?.gableWidth?.value { lines.append(String(format: "Размеры: %@ × %@".tr, Units.length(l), Units.length(w))) }
         if let e = result.eaveHeight?.value { lines.append("Высота до карниза".tr + ": " + Units.length(e)) }
         if let r = result.roof?.ridgeHeight?.value { lines.append("Высота конька".tr + ": " + Units.length(r)) }
@@ -267,7 +267,7 @@ struct HouseNextSteps: View {
         if let a = result.facadeNetArea ?? result.facadeArea { lines.append("Фасады".tr + ": " + Units.area(a)) }
         if let s = result.openingsSummary { lines.append(String(format: "Окон: %lld, дверей: %lld".tr, s.windows ?? 0, s.doors ?? 0)) }
         if let r = estimate {
-            lines += ["", String(format: "СМЕТА · %@".tr, r.city),
+            lines += ["", String(format: "Смета · %@".tr, r.city),
                       String(format: "Итого: %@ (рынок %@ – %@)".tr, CalculationEngine.money(r.totals.typical.total),
                              CalculationEngine.money(r.totals.low.total), CalculationEngine.money(r.totals.high.total)),
                       "Материалы".tr + ": " + CalculationEngine.money(r.totals.typical.materials),
@@ -307,17 +307,17 @@ struct HouseVisualCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 GradientIconTile("wand.and.stars", palette: .violet, size: 32)
-                Text("ДОМ С ЭТОЙ ОТДЕЛКОЙ").font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("Дом с этой отделкой").font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
             }
             Text(hasModel ? "Нарисуем ваш дом по 3D‑модели — с фасадом и кровлей из сметы. Поверните модель выше, чтобы выбрать ракурс."
                           : "Нарисуем дом по вашим размерам — с фасадом и кровлей из сметы.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             OptionChips(HouseLook.wallColors, selection: $look.wallColor, title: "Цвет стен")
             if params.roof != "flat" { OptionChips(HouseLook.roofColors, selection: $look.roofColor, title: "Цвет кровли") }
             if let picture {
                 if let before {
                     BeforeAfterSlider(before: before, after: picture).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                    Button("Открыть картинку") { openedPicture = true }.font(.caption.weight(.semibold))
+                    Button("Открыть картинку") { openedPicture = true }.font(.footnote.weight(.semibold))
                 } else {
                     Button { openedPicture = true } label: {
                         Image(uiImage: picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -395,10 +395,10 @@ struct HouseScansInline: View {
         VStack(alignment: .leading, spacing: 10) {
             if !scans.isEmpty {
                 HStack {
-                    Text("МОИ МАКЕТЫ ДОМА").font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
+                    Text("Мои макеты дома").font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
                     Spacer()
                     // Список открыт всегда: только там можно удалить макет и увидеть ошибку.
-                    Button("Все") { showAll = true }.font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Button("Все") { showAll = true }.font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
                 ForEach(Array(scans.prefix(3).enumerated()), id: \.element.id) { index, scan in
                     Group {

@@ -33,7 +33,7 @@ struct TorchButton: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(torch.isOn ? Theme.orange : Theme.ink)
                     .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .background(.ultraThinMaterial, in: MaketPlate())
             }
             .accessibilityLabel(torch.isOn ? "Выключить фонарик" : "Включить фонарик")
             .onDisappear { torch.set(false) }

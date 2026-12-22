@@ -148,7 +148,7 @@ struct MoneyMaketHeader: View {
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    MaketCountUp(value: spent, format: { $0 > 0 ? LiveHomeMoney.short($0) : "0 ₽" }).font(.system(size: 34, weight: .heavy)).tracking(-0.8)
+                    MaketCountUp(value: spent, format: { $0 > 0 ? LiveHomeMoney.short($0) : "0 ₽" }).maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-0.8)
                         .foregroundStyle(over ? Theme.danger : Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                     if planned > 0 {
                         Text(String(format: "из %@".tr, LiveHomeMoney.short(planned))).font(.title3.weight(.medium))
@@ -159,8 +159,8 @@ struct MoneyMaketHeader: View {
                     HStack(spacing: 10) {
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Theme.track)
-                                Capsule().fill(over ? Theme.danger : Theme.accent)
+                                MaketPlate().fill(Theme.track)
+                                MaketPlate().fill(over ? Theme.danger : Theme.fill)
                                     .frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
                                     .maketFill(progress: 1)
                                 if let plan {
@@ -189,7 +189,7 @@ struct MoneyMaketHeader: View {
                     .foregroundStyle(Theme.accent)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
                 }
             }
             .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 26)
@@ -205,16 +205,16 @@ struct MoneyMaketHeader: View {
             HStack(alignment: .top, spacing: 12) {
                 ForEach(Array(items)) { item in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(item.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             MaketCountUp(value: item.actual, format: { LiveHomeMoney.short($0) }).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                            Text(String(format: "из %@".tr, LiveHomeMoney.short(item.planned))).font(.caption2).foregroundStyle(Theme.muted)
+                            Text(String(format: "из %@".tr, LiveHomeMoney.short(item.planned))).font(.footnote).foregroundStyle(Theme.muted)
                         }
                         .lineLimit(1).minimumScaleFactor(0.6)
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Theme.track)
-                                Capsule().fill(item.actual > item.planned ? Theme.danger : Theme.accent.opacity(0.7))
+                                MaketPlate().fill(Theme.track)
+                                MaketPlate().fill(item.actual > item.planned ? Theme.danger : Theme.fill)
                                     .frame(width: proxy.size.width * CGFloat(min(item.actual / item.planned, 1)))
                                     .maketFill(progress: 1)
                             }
@@ -251,10 +251,10 @@ struct MoneyMaketHeader: View {
                     GlassIconImage(name: name, size: 44, radius: 13)
                 } else {
                     Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
-                        .frame(width: 38, height: 38).background(Theme.accentTint, in: Circle())
+                        .frame(width: 38, height: 38).background(Theme.accentTint, in: MaketPlate())
                 }
                 Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-                Text(value).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.6)
+                Text(value).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(.vertical, 11).padding(.horizontal, 4).frame(maxWidth: .infinity).softCard(radius: 20)
         }
@@ -398,10 +398,10 @@ struct PaymentDetailView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let paid {
                             Label("Оплачено", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                            MaketCountUp(value: paid, format: { CalculationEngine.money($0) }).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
+                            MaketCountUp(value: paid, format: { CalculationEngine.money($0) }).maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-0.8).foregroundStyle(Theme.ink)
                         } else {
                             Text("К переводу сейчас").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                            MaketCountUp(value: now, format: { CalculationEngine.money($0) }).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
+                            MaketCountUp(value: now, format: { CalculationEngine.money($0) }).maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-0.8).foregroundStyle(Theme.ink)
                                 .lineLimit(1).minimumScaleFactor(0.6)
                         }
                         if held > 0, paid == nil || left > 0 {
@@ -421,11 +421,11 @@ struct PaymentDetailView: View {
                 if let act {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.shield").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .frame(width: 34, height: 34).background(act.signedByBoth ? Theme.accent : Theme.progressFill, in: Circle())
+                            .frame(width: 34, height: 34).background(act.signedByBoth ? Theme.fill : Theme.progressFill, in: MaketPlate())
                         VStack(alignment: .leading, spacing: 1) {
                             Text(act.signedByBoth ? "Акт подписан обоими" : "Акт ещё не подписан").font(.subheadline.weight(.bold))
                                 .foregroundStyle(act.signedByBoth ? Theme.accent : Theme.warning)
-                            Text(act.room).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(act.room).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                         Spacer(minLength: 6)
                         Button("Акт") { openAct = act.id }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
@@ -556,7 +556,7 @@ struct PaymentWhenSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Дата оплаты", isOn: $hasDate).tint(Theme.accent)
+                    Toggle("Дата оплаты", isOn: $hasDate)
                     if hasDate {
                         DatePicker("Когда", selection: Binding(get: { stage.due ?? Date() }, set: { stage.due = $0 }), displayedComponents: .date)
                     }
@@ -571,12 +571,13 @@ struct PaymentWhenSheet: View {
                     }
                 }
                 Section {
-                    Toggle("Напомнить накануне и в день оплаты", isOn: $stage.remind).tint(Theme.accent)
+                    Toggle("Напомнить накануне и в день оплаты", isOn: $stage.remind)
                         .disabled(!hasDate)
                 } footer: {
                     Text("Напоминание придёт уведомлением на этот iPhone.")
                 }
             }
+            .maketForm()
             .navigationTitle(Text(stage.title.tr))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -620,7 +621,7 @@ struct ReceiptsMaketView: View {
                 HStack(spacing: 10) {
                     NavigationLink { ReceiptScanView() } label: {
                         addTile(symbol: "qrcode.viewfinder", title: "Чек с QR", subtitle: "сумма, дата, ФН и ФД — бесплатно") {
-                            Text("бесплатно").font(.caption2.weight(.bold)).foregroundStyle(Theme.success)
+                            Text("бесплатно").font(.footnote.weight(.bold)).foregroundStyle(Theme.success)
                         }
                     }
                     NavigationLink { ReceiptScanView() } label: {
@@ -648,7 +649,7 @@ struct ReceiptsMaketView: View {
                                 .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                             if !receipt.fn.isEmpty {
                                 Text(verbatim: "ФН \(receipt.fn) · ФД \(receipt.fd) · ФП \(receipt.fp)")
-                                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.faint).lineLimit(1).minimumScaleFactor(0.7)
+                                    .font(.footnote.monospacedDigit()).foregroundStyle(Theme.faint).lineLimit(1).minimumScaleFactor(0.7)
                             }
                         }
                         Spacer(minLength: 0)
@@ -675,7 +676,7 @@ struct ReceiptsMaketView: View {
         VStack(alignment: .leading, spacing: 6) {
             MWCircleIcon(symbol: symbol, size: 40)
             Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-            Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+            Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             price()
         }

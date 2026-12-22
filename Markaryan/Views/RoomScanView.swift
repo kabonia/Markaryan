@@ -306,8 +306,8 @@ struct RoomScanView: View {
     private func introHeader(_ title: String, number: Int?) -> some View {
         HStack(spacing: 8) {
             if let number {
-                Text(verbatim: String(number)).font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                    .frame(width: 22, height: 22).background(Theme.accentGradient, in: Circle())
+                Text(verbatim: String(number)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 22, height: 22).background(Theme.accentGradient, in: MaketPlate())
             }
             Text(title.tr).font(.headline).foregroundStyle(Theme.ink)
         }
@@ -345,7 +345,7 @@ struct RoomScanView: View {
                 }
                 HStack(spacing: 6) {
                     StatusTag("Платно", kind: .assistant, icon: "sparkles")
-                    Text("Один разбор:").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Один разбор:").font(.footnote).foregroundStyle(Theme.muted)
                     PaidNote(kind: "vision")
                 }
                 aiLine("Что даёт: подписывает находки (арка, короб, балка, стояк) и находит то, что датчик iPhone пропустил.", icon: "text.viewfinder")
@@ -354,7 +354,7 @@ struct RoomScanView: View {
                                  : "Выключено — скан бесплатный, план и размеры получатся и без ИИ.",
                        icon: aiDetails ? "sparkles" : "checkmark.seal")
                 Text("Работает вместе с датчиком глубины iPhone (раньше — «ИИ в паре с лидаром»).")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
         }
@@ -627,12 +627,12 @@ struct RoomScanView: View {
                     }
                     ScanHUDButton(title: "Следующая комната", icon: "arrow.right") { finishRoom(next: true) }
                     Text("Одна комната — «Готово». Квартира — «Следующая комната»: скан не закроется, комнаты сами встанут на общий план.")
-                        .font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.65))
+                        .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.65))
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
                 }
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 14)
-                .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-                .glassSurface(in: RoundedRectangle(cornerRadius: 30, style: .continuous), tone: .dark)
+                .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous), tone: .dark)
             }
         }
         .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
@@ -684,9 +684,9 @@ struct RoomScanView: View {
         let full = modelScan ? "Снимаем: план + 3D" : "Снимаем: план"
         let title = short ? (modelScan ? "План + 3D" : "План") : full
         return Label(title.tr, systemImage: modelScan ? "cube.transparent" : "square.dashed")
-            .font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+            .font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
             .padding(.horizontal, 10).frame(minHeight: 32)
-            .glassSurface(in: Capsule(), tone: .dark)
+            .glassSurface(in: MaketPlate(), tone: .dark)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(full.tr))
     }
@@ -703,11 +703,11 @@ struct RoomScanView: View {
                     Text(title.tr).lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold)).opacity(0.7)
                 }
-                .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                .font(.footnote.weight(.semibold)).foregroundStyle(.white)
                 .padding(.horizontal, 10).frame(minHeight: 32)
-                .background(on ? Theme.assistant.opacity(0.55) : Color.clear, in: Capsule())
-                .glassSurface(in: Capsule(), tone: .dark)
-                .contentShape(Capsule())
+                .background(on ? Theme.assistant.opacity(0.55) : Color.clear, in: MaketPlate())
+                .glassSurface(in: MaketPlate(), tone: .dark)
+                .contentShape(MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.96))
             .tapArea(6)
@@ -720,7 +720,7 @@ struct RoomScanView: View {
     private var aiChoiceMessage: String {
         let price = "Платно: до 2 разборов на комнату. Без ИИ скан бесплатный — план и размеры получатся.".tr
         // Цена разбора — до включения, как на первом экране.
-            + (BillingCenter.shared.credits(for: "vision").map { "\n" + String(format: "Один разбор — %lld кр.".tr, $0) } ?? "")
+            + (BillingCenter.shared.credits(for: "vision").map { "\n" + String(format: "Один разбор — %@".tr, CreditsText.count($0)) } ?? "")
         guard !aiOn, !AIConsent.shared.isGranted else { return price }
         return price + "\n" + "ИИ включается на первом экране скана — до «Начать скан».".tr
     }
@@ -758,12 +758,12 @@ struct RoomScanView: View {
         }
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: q.kind.symbol).font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                    .frame(width: 34, height: 34).background(Theme.accentGradient, in: Circle())
+                Image(systemName: q.kind.symbol).font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 34, height: 34).background(Theme.accentGradient, in: MaketPlate())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(header).font(.subheadline.weight(.semibold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                     if let detail {
-                        Text(detail).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(3)
+                        Text(detail).font(.footnote).foregroundStyle(.white.opacity(0.75)).lineLimit(3)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -792,7 +792,7 @@ struct RoomScanView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             Text("Не ответите — пометим «проверить», решите после скана")
-                .font(.caption2).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .glassCard(radius: 24, tone: .dark)
@@ -815,10 +815,10 @@ struct RoomScanView: View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.body.weight(.semibold))
-                Text(title.tr).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
+                Text(title.tr).font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
                     .lineLimit(2).minimumScaleFactor(0.75)
                 if let caption {
-                    Text(caption.tr).font(.caption2).foregroundStyle(Color.white.opacity(0.7)).multilineTextAlignment(.center)
+                    Text(caption.tr).font(.footnote).foregroundStyle(Color.white.opacity(0.7)).multilineTextAlignment(.center)
                         .lineLimit(2).minimumScaleFactor(0.75)
                 }
             }
@@ -892,7 +892,7 @@ struct RoomScanView: View {
                 ScanHUDButton(title: "Отмена", icon: "xmark") { aiming = false }
             }
             Text("Без выбора панель закроется сама через 8 секунд")
-                .font(.caption2).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .glassCard(radius: 24, tone: .dark)
@@ -927,13 +927,13 @@ struct RoomScanView: View {
     private func labelPanel(_ feature: PlanFeature) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: feature.symbol).font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                    .frame(width: 34, height: 34).background(Theme.accentGradient, in: Circle())
+                Image(systemName: feature.symbol).font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 34, height: 34).background(Theme.accentGradient, in: MaketPlate())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(feature.displayTitle).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     let sizes = PlanFeatureText.sizes(feature)
                     Text(sizes.isEmpty ? PlanFeatureText.source(feature.source) : sizes + " · " + PlanFeatureText.source(feature.source))
-                        .font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                        .font(.footnote).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -966,7 +966,7 @@ struct RoomScanView: View {
     private func markToast(_ toast: RoomScanMarkToast) -> some View {
         HStack(spacing: 10) {
             Image(systemName: toast.removal ? "trash.circle.fill" : "checkmark.circle.fill").font(.title3)
-                .foregroundStyle(toast.removal ? Color.white.opacity(0.85) : Theme.accent)
+                .foregroundStyle(toast.removal ? Color.white.opacity(0.85) : Theme.sceneAccent)
             Text(toast.text).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 6)
             // Убранное отменить нельзя — только отметку.
@@ -975,7 +975,7 @@ struct RoomScanView: View {
             }
         }
         .padding(.leading, 14).padding(.trailing, toast.removal ? 14 : 6).padding(.vertical, toast.removal ? 12 : 6)
-        .glassSurface(in: Capsule(), tone: .dark)
+        .glassSurface(in: MaketPlate(), tone: .dark)
         .task(id: toast.id) {
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled, marked?.id == toast.id { marked = nil }
@@ -995,7 +995,7 @@ struct RoomScanView: View {
         } label: {
             Label("Отменить", systemImage: "arrow.uturn.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.Day.ink)
                 .padding(.horizontal, 12).frame(minHeight: 38)
-                .background(Color.white, in: Capsule())
+                .background(Color.white, in: MaketPlate())
         }
         .buttonStyle(.pressScale)
     }
@@ -1058,7 +1058,7 @@ struct RoomScanView: View {
                     Text(String(format: "%@ %lld %%".tr, parts[i].title.tr, percent))
                         .font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(.white).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 7)
-                        .glassSurface(in: Capsule(), tone: .dark)
+                        .glassSurface(in: MaketPlate(), tone: .dark)
                 }
                 Spacer(minLength: 0)
             }
@@ -1111,7 +1111,7 @@ struct RoomScanView: View {
                 Text("Собираем стены, проёмы и мебель…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             }
             .padding(.horizontal, 20).padding(.vertical, 16)
-            .glassSurface(in: Capsule())
+            .glassSurface(in: MaketPlate())
             if let error { errorLabel(error).padding(.horizontal, 20) }
             Spacer().frame(height: 60)
         }
@@ -1222,8 +1222,8 @@ struct RoomScanView: View {
             ForEach(Array(saved.enumerated()), id: \.element) { index, id in
                 if let plan = store.floorPlans.first(where: { $0.id == id }) {
                     HStack(spacing: 10) {
-                        Text("\(index + 1)").font(.caption.weight(.heavy)).foregroundStyle(.white)
-                            .frame(width: 22, height: 22).background(Theme.accentGradient, in: Circle())
+                        Text("\(index + 1)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                            .frame(width: 22, height: 22).background(Theme.accentGradient, in: MaketPlate())
                         Text(plan.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         Spacer()
                         Text(Units.area(plan.area)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted)
@@ -1401,7 +1401,7 @@ struct RoomScanView: View {
             }
             Spacer()
             Text("Оранжевое — ещё не снято, красное — закрывал человек. Людей и лишнее движение в модель не берём.")
-                .font(.caption).foregroundStyle(.white.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(.white.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tone: .dark)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1883,8 +1883,8 @@ struct RoomScanLiveStrip: View {
         let photo = self.photoText
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                Image(systemName: "eye.fill").font(.caption.weight(.bold)).foregroundStyle(.white)
-                    .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
+                Image(systemName: "eye.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 26, height: 26).background(Theme.accentGradient, in: MaketPlate())
                 Text("Вижу:").font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.75))
                 ForEach(found) { group in
                     let new = fresh.contains(group.kind)
@@ -1894,19 +1894,19 @@ struct RoomScanLiveStrip: View {
                     }
                     .foregroundStyle(new ? Theme.Day.ink : .white)
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(new ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.14)), in: Capsule())
+                    .background(new ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.white.opacity(0.14)), in: MaketPlate())
                     .scaleEffect(new ? 1.06 : 1)
                 }
                 if !photo.isEmpty {
                     Label(String(format: "нашёл ИИ: %@".tr, photo), systemImage: "sparkles")
                         .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                        .overlay(MaketPlate().strokeBorder(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                 }
             }
             .padding(.horizontal, 8).padding(.vertical, 6)
         }
-        .glassSurface(in: Capsule(), tone: .dark)
+        .glassSurface(in: MaketPlate(), tone: .dark)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: features)
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: fresh)
         .accessibilityElement(children: .ignore)
@@ -1960,12 +1960,12 @@ struct RoomScanLabelsLayer: View {
             case .photo: Image(systemName: "sparkles").font(.caption2)
             case .lidar: EmptyView()
             }
-            Text(item.title).font(.caption.weight(.semibold)).lineLimit(1)
+            Text(item.title).font(.footnote.weight(.semibold)).lineLimit(1)
         }
         .foregroundStyle(chosen ? Theme.Day.ink : .white)
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(chosen ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.black.opacity(0.55)), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(chosen ? 0 : 0.35), lineWidth: 1))
+        .background(chosen ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.black.opacity(0.55)), in: MaketPlate())
+        .overlay(MaketPlate().strokeBorder(Color.white.opacity(chosen ? 0 : 0.35), lineWidth: 1))
         .padding(6)
         .contentShape(Rectangle())
     }
@@ -1977,7 +1977,7 @@ struct RoomScanLabelsLayer: View {
             Rectangle().fill(Color.white).frame(width: 2, height: 14).offset(y: 29)
             Rectangle().fill(Color.white).frame(width: 14, height: 2).offset(x: -29)
             Rectangle().fill(Color.white).frame(width: 14, height: 2).offset(x: 29)
-            Circle().fill(Theme.accent).frame(width: 6, height: 6)
+            Circle().fill(Theme.fill).frame(width: 6, height: 6)
         }
         .shadow(color: .black.opacity(0.45), radius: 3)
         .accessibilityHidden(true)
@@ -3426,10 +3426,10 @@ struct ScanReviewView: View {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small).tint(Theme.accent)
                             Text(model.stage == .cleaning ? "Выравниваем…" : (model.stage == .columns ? "Ищем колонны…" : "Ищем детали…"))
-                                .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                         }
                         .padding(.horizontal, 12).padding(.vertical, 8)
-                        .glassSurface(in: Capsule())
+                        .glassSurface(in: MaketPlate())
                         .transition(.scale.combined(with: .opacity))
                     }
                 }
@@ -3438,7 +3438,7 @@ struct ScanReviewView: View {
                 legend(dashed: false, title: "после выравнивания")
                 Spacer(minLength: 0)
                 Text(String(format: "%@ · без колонн %@".tr, Units.area(model.plan.area), Units.area(model.plan.netFloorArea)))
-                    .font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.muted)
+                    .font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.muted)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
         }
@@ -3451,7 +3451,7 @@ struct ScanReviewView: View {
             Path { p in p.move(to: CGPoint(x: 0, y: 2)); p.addLine(to: CGPoint(x: 18, y: 2)) }
                 .stroke(dashed ? ScanReviewPlan.rawColor : Theme.ink, style: StrokeStyle(lineWidth: dashed ? 2 : 4, dash: dashed ? [4, 3] : []))
                 .frame(width: 18, height: 4)
-            Text(title.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
         }
     }
 
@@ -3470,8 +3470,8 @@ struct ScanReviewView: View {
 
     private func fix(_ title: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(.white)
-                .frame(width: 24, height: 24).background(Theme.accentGradient, in: Circle())
+            Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                .frame(width: 24, height: 24).background(Theme.accentGradient, in: MaketPlate())
             Text(title).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
         }
         .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 6)
@@ -3486,7 +3486,7 @@ struct ScanReviewView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Колонны и пилоны").font(.cardTitle).foregroundStyle(Theme.ink)
                     Text("Колонна стоит отдельно, пилон — выступ у стены.")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 if model.needsCheckCount > 0 {
@@ -3553,11 +3553,11 @@ struct ScanReviewView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(ScanReviewModel.columnName(column)).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                                 .contentTransition(.numericText())
-                            Text(columnSubtitle(column)).font(.caption).foregroundStyle(Theme.muted)
+                            Text(columnSubtitle(column)).font(.footnote).foregroundStyle(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                             // Строка раскрывается: без подсказки правку размера и удаление не найти.
                             if !isSelected {
-                                Text("Коснитесь, чтобы поправить размер или удалить").font(.caption2).foregroundStyle(Theme.muted)
+                                Text("Коснитесь, чтобы поправить размер или удалить").font(.footnote).foregroundStyle(Theme.muted)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -3572,14 +3572,14 @@ struct ScanReviewView: View {
                 .accessibilityHint(Text("Поправить размер или удалить"))
                 if column.needsCheck {
                     Button { model.confirm(column.id) } label: {
-                        Text("Верно").font(.caption.weight(.bold)).foregroundStyle(Color(red: 0.6, green: 0.38, blue: 0))
+                        Text("Верно").font(.footnote.weight(.bold)).foregroundStyle(Color(red: 0.6, green: 0.38, blue: 0))
                             .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(Color(red: 1, green: 0.93, blue: 0.78), in: Capsule())
+                            .background(Color(red: 1, green: 0.93, blue: 0.78), in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 } else {
                     Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent)
-                        .frame(width: 34, height: 34).background(Theme.accentTint, in: Circle())
+                        .frame(width: 34, height: 34).background(Theme.accentTint, in: MaketPlate())
                         .transition(.scale.combined(with: .opacity))
                 }
             }
@@ -3637,7 +3637,7 @@ struct ScanReviewView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Сверить с рулеткой").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                         Text(model.calibrationNote ?? "Измерьте одну стену — план подгонится по ней".tr)
-                            .font(.caption).foregroundStyle(model.calibrationNote == nil ? Theme.muted : Theme.success)
+                            .font(.footnote).foregroundStyle(model.calibrationNote == nil ? Theme.muted : Theme.success)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
@@ -3710,14 +3710,14 @@ struct ScanReviewView: View {
         VStack(spacing: 6) {
             // Что будет после сохранения — до нажатия.
             if let footnote {
-                Text(footnote).font(.caption).foregroundStyle(Theme.muted)
+                Text(footnote).font(.footnote).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
             }
             if model.stage == .columns {
                 // Колонны и точные проёмы меняют сам план: сохранить раньше — потерять их.
                 MaketDisabledReason("Сверяем колонны и проёмы — сохранить можно через несколько секунд.")
             } else if model.findingDetails {
-                Text("Детали ещё ищутся — можно сохранять, они допишутся в план сами.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Детали ещё ищутся — можно сохранять, они допишутся в план сами.").font(.footnote).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
             }
             PrimaryButton(title: "Сохранить план", icon: "checkmark.circle") { onSave(model.plan) }
@@ -3727,7 +3727,7 @@ struct ScanReviewView: View {
                 VStack(spacing: 2) {
                     Text("Сохранить без правок").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     Text("Как снял iPhone: углы не выровнены, колонны и найденные детали не сохранятся.")
-                        .font(.caption2).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -3797,7 +3797,7 @@ struct ScanReviewPlan: View {
                         ZStack {
                             Color.clear.frame(width: 44, height: 44).contentShape(Rectangle())
                             if column.needsCheck {
-                                Text("?").font(.caption.weight(.heavy)).foregroundStyle(Theme.Day.ink)
+                                Text("?").font(.footnote.weight(.heavy)).foregroundStyle(Theme.Day.ink)
                                     .frame(width: 22, height: 22)
                                     .background(Color(red: 1, green: 0.78, blue: 0.2), in: Circle())
                                     .overlay(Circle().strokeBorder(.white, lineWidth: 2))
@@ -3849,7 +3849,7 @@ struct ScanReviewPlan: View {
             let path = fit.path(column.footprint)
             context.fill(path, with: .color(Theme.ink))
             if column.id == selected {
-                context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 6, lineJoin: .round))
+                context.stroke(path, with: .color(Theme.fill), style: StrokeStyle(lineWidth: 6, lineJoin: .round))
                 context.stroke(path, with: .color(.white), lineWidth: 1.5)
             }
             let label = String(format: "%lld×%lld", Int((column.width * 100).rounded()), Int((column.depth * 100).rounded()))
@@ -3866,10 +3866,10 @@ struct ScanReviewPlan: View {
             let on = wall.number == highlightWall
             if on {
                 var path = Path(); path.move(to: fit(wall.start)); path.addLine(to: fit(wall.end))
-                context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                context.stroke(path, with: .color(Theme.fill), style: StrokeStyle(lineWidth: 7, lineCap: .round))
             }
             let r: CGFloat = 9
-            context.fill(Path(ellipseIn: CGRect(x: mid.x - r, y: mid.y - r, width: r * 2, height: r * 2)), with: .color(on ? Theme.accent : .white))
+            context.fill(Path(ellipseIn: CGRect(x: mid.x - r, y: mid.y - r, width: r * 2, height: r * 2)), with: .color(on ? Theme.fill : .white))
             context.draw(Text("\(wall.number)").font(.system(size: 10, weight: .heavy)).foregroundColor(on ? Theme.onAccent : Theme.Day.ink), at: mid)
         }
         let b = plan.bounds
