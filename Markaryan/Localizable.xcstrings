@@ -320377,6 +320377,29 @@
           }
         }
       }
+    },
+    "размеры, материалы, этапы и платежи по договору — в браузере, 30 дней": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dimensions, materials, stages and contract payments — in a browser, 30 days"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "medidas, materiales, etapas y pagos del contrato: en el navegador, 30 días"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸、材料、阶段和合同付款，浏览器打开，30 天有效"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -151,6 +151,8 @@ check(SendScope.level(1).includes(room: kitchen, level: 1) && !SendScope.level(1
 check(SendLink.page(for: SendRecipient.me.kit) == .master && SendLink.page(for: .assignee("Иван")) == .assignee("Иван") && SendLink.page(for: SendRecipient.client.kit) == .client,
       "A link never carries the budget: it is easy to forward")
 check(SendLink.allCases.allSatisfy { $0.problem(in: empty) != nil && $0.problem(in: usual) == nil } && SendLink.only("Кухня") == "только Кухня", "A link needs a room; one room is said honestly")
+check(SendLink.page.note(for: .master).contains("без цен") && SendLink.page.note(for: .me).contains("без цен") && SendLink.page.note(for: .contractor).contains("платежи по договору"),
+      "What the page shows is said for each reader")
 check(ProgramFile.allCases.map(\.server) == [nil, nil, "ifc", "step", nil, "ifc"], "Free files first; the full model, STEP and the canopy are built by the server")
 check(ProgramFile.allCases.filter { $0.problem(in: empty) == nil } == [.canopy], "Only the canopy works without rooms")
 check(ProgramFile.ifc.title == "Модель для архитектора (IFC)" && ProgramFile.ifcFull.title == "То же с мебелью и сантехникой", "The free model first, the paid one — the same with furniture")

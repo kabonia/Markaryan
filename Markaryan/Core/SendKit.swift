@@ -293,11 +293,12 @@ enum SendLink: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Ключ каталога строк.
-    var note: String {
-        switch self {
-        case .model: return "модель откроется в браузере, 30 дней"
-        case .page: return "размеры, материалы и этапы без цен — в браузере, 30 дней"
+    /// Что откроется (ключ каталога строк): платежи по договору видят только те, кто его подписал.
+    func note(for recipient: SendRecipient) -> String {
+        guard self == .page else { return "модель откроется в браузере, 30 дней" }
+        switch recipient.money {
+        case .prices, .payments: return "размеры, материалы, этапы и платежи по договору — в браузере, 30 дней"
+        case .all, .none: return "размеры, материалы и этапы без цен — в браузере, 30 дней"
         }
     }
 
