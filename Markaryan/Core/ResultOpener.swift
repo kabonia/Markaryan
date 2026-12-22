@@ -41,6 +41,8 @@ import UIKit
     @discardableResult
     static func open(_ wanted: ResultAddress) -> Bool {
         guard exists(wanted) else { return false }
+        // Вернулись по уведомлению, а нужный экран и так открыт: второй такой же поверх него не нужен.
+        if ShownResults.isOnTop(wanted) { return true }
         var address = wanted
         // График переписали после того, как поставили напоминание: этого платежа нет — открываем все.
         if address.place == .payment, !hasStage(address) { address.id = nil }
@@ -99,21 +101,29 @@ import UIKit
     }
 
     private static func present(_ address: ResultAddress) -> Bool {
-        // Платёж и задача живут в своём объекте: их экран читает открытый.
+        // Платёж, задача и комната живут в своём объекте: их экран читает открытый.
         var object = address.object
-        if address.place == .task, let id = address.id.flatMap(UUID.init(uuidString:)) { object = owner(ofTask: id) }
+        if let id = address.id.flatMap(UUID.init(uuidString:)) {
+            if address.place == .task { object = owner(ofTask: id) }
+            if address.place == .design { object = owner(ofPlan: id) }
+        }
+        let before = store.activeProjectID
         select(object)
         if isRootFree {
             TaskCenter.shared.presented = .result(address)
             return true
         }
-        guard let top = AssistantOverlay.shared.appTopController() else { return false }
-        let screen = ResultScreen(address: address).environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        let host = UIHostingController(rootView: screen)
-        host.modalPresentationStyle = .fullScreen
-        host.overrideUserInterfaceStyle = AppearanceCenter.shared.interfaceStyle
-        top.present(host, animated: true)
+        let opened = store.activeProjectID
+        TopScreen.present {
+            let screen = ResultScreen(address: address).environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            let host = ResultHost(rootView: screen)
+            host.modalPresentationStyle = .fullScreen
+            host.overrideUserInterfaceStyle = AppearanceCenter.shared.interfaceStyle
+            // Под окном — студия или прогулка прежнего объекта: закрыли — он снова открыт. Выбрали другой сами — его и оставляем.
+            host.closed = { if let before, before != opened, store.activeProjectID == opened { store.selectProject(before) } }
+            return host
+        }
         return true
     }
 
@@ -203,6 +213,35 @@ import UIKit
             }
         }
         return nil
+    }
+}
+
+// MARK: - Окно поверх того, что открыто
+
+/// Меню, вопрос или лист, из которого попросили окно, ещё закрывается, а пока экран занят, iOS новое молча не показывает: ждём.
+@MainActor enum TopScreen {
+    static func present(_ screen: @escaping @MainActor () -> UIViewController) {
+        Task {
+            for _ in 0..<60 {
+                if let top = AssistantOverlay.shared.appTopController(), top.presentedViewController == nil, !top.isBeingPresented {
+                    top.present(screen(), animated: true)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+}
+
+/// Окно результата: сообщает, когда его закрыли, а не просто накрыли другим.
+private final class ResultHost<Content: View>: UIHostingController<Content> {
+    var closed: (() -> Void)?
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isBeingDismissed else { return }
+        closed?()
+        closed = nil
     }
 }
 
@@ -311,13 +350,17 @@ struct ResultScreen: View {
 private struct ResultTaskEditor: View {
     let id: UUID
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         if let task = store.projectTasks.first(where: { $0.id == id }) {
             ProjectTaskEditor(task: task, shared: store.activeProjectID.flatMap { ObjectSync.code($0) } != nil, objectName: store.projectDisplayName,
                               onSave: { save($0) }, onDelete: { store.deleteTask(id) })
         } else {
-            ContentUnavailableView("Задача удалена", systemImage: "trash")
+            NavigationStack {
+                ContentUnavailableView("Задача удалена", systemImage: "trash")
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            }
         }
     }
 
@@ -374,9 +417,11 @@ final class ResultMarkView: UIView {
 
     static func remove(_ view: ResultMarkView) { marks.removeAll { $0.view == nil || $0.view === view } }
 
-    static func shows(_ address: ResultAddress?) -> Bool {
-        guard address != nil, !marks.isEmpty, UIApplication.shared.applicationState == .active,
-              let top = AssistantOverlay.shared.appTopController() else { return false }
+    static func shows(_ address: ResultAddress?) -> Bool { UIApplication.shared.applicationState == .active && isOnTop(address) }
+
+    /// Экран с этим результатом — верхний, даже если приложение только возвращается на экран.
+    static func isOnTop(_ address: ResultAddress?) -> Bool {
+        guard address != nil, !marks.isEmpty, let top = AssistantOverlay.shared.appTopController() else { return false }
         return marks.contains { mark in
             guard let view = mark.view, view.address?.covers(address) == true else { return false }
             return AssistantOrbRegistry.visibleFrame(view, in: top) != nil

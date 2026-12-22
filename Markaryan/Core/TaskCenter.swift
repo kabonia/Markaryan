@@ -383,9 +383,13 @@ final class TaskCenter: ObservableObject {
 
     /// «Открыть»: идёт — экран, откуда запустили; готово — сам результат; не вышло — туда, где можно повторить.
     /// Плашка уходит, когда результат показан.
-    /// `section` — вид задачи, если о ней ничего не известно (карточка Dynamic Island после перезапуска).
-    func open(_ id: String, section: String = "") {
-        let item = item(id)
+    /// `section` — вид задачи, если о ней ничего не известно (карточка Dynamic Island после перезапуска). `failed` — задачи не
+    /// помнит и карточка, а вышла ли она, известно: пришли из уведомления «не получилось».
+    func open(_ id: String, section: String = "", failed unknown: Bool = false) {
+        // Приложение перезапускали — чем кончилось, знает карточка на экране блокировки: не вышло — прошлый результат той же
+        // комнаты за новый не выдаём.
+        let item = item(id) ?? LiveProgress.shared.snapshot(id)
+        let failed = item?.failed ?? unknown
         let address = item?.address ?? .of(task: id)
         let kind = item?.kind ?? (section.isEmpty ? Self.section(address) : section)
         let opener = openers[id]
@@ -397,8 +401,8 @@ final class TaskCenter: ObservableObject {
         // Прогулку и дом открывает их экран: он помнит, с чего запускали. Остальное — сразу результат.
         let own = address.map { $0.place == .walk || $0.place == .house } ?? true
         // Самого результата уже нет или его не вышло — туда, где его делали: в комнату, к сметам.
-        let targets = (item?.failed == true ? [] : [address]) + [address.flatMap(ResultOpener.origin)]
-        if let opener, own || item?.failed == true {
+        let targets = (failed ? [] : [address]) + [address.flatMap(ResultOpener.origin)]
+        if let opener, own || failed {
             opener()
         } else if targets.compactMap({ $0 }).contains(where: ResultOpener.open) {
         } else if let opener {
@@ -412,7 +416,7 @@ final class TaskCenter: ObservableObject {
     /// Показать результат по адресу: касание уведомления, ссылка.
     func show(_ address: ResultAddress) {
         if address.place == .process {
-            open(address.id ?? "")
+            open(address.id ?? "", failed: true)
         } else if let item = items.first(where: { $0.finished && !$0.failed && $0.address == address }) {
             open(item.id)
         } else if !ResultOpener.open(address) {

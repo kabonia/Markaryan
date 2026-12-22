@@ -1142,6 +1142,19 @@ extension SmetaProBackup {
         if id == activeProjectID { scheduleStamps() }
     }
 
+    /// То же для задач: у открытого объекта они в `projectTasks`, у остальных — в самом объекте.
+    func updateTasks(of id: UUID, _ change: (inout [ProjectTask]) -> Void) {
+        guard id != activeProjectID else { change(&projectTasks); return }
+        guard let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
+        let old = projectWorkspaces[index]
+        var next = old
+        change(&next.tasks)
+        guard next.tasks != old.tasks else { return }
+        next.recordChanges(from: old, plansChanged: false)
+        projectWorkspaces[index] = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+    }
+
     // MARK: Платежи по договору — в объекте (график этапов, отметки оплаты — траты бюджета)
 
     /// График платежей открытого объекта; пусто — графика нет.

@@ -50,10 +50,7 @@ extension AppStore {
     func deleteTask(_ id: UUID) {
         guard let object = activeProjectID, let index = projectTasks.firstIndex(where: { $0.id == id }) else { return }
         let task = projectTasks.remove(at: index)
-        UndoCenter.shared.deleted("Задача удалена".tr) { [self] in
-            guard activeProjectID == object else { return }
-            projectTasks.putBack(task, at: index)
-        }
+        UndoCenter.shared.deleted("Задача удалена".tr) { [self] in updateTasks(of: object) { $0.putBack(task, at: index) } }
     }
 
     // MARK: «Деньги» открытого объекта

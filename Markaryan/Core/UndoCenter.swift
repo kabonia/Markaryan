@@ -61,7 +61,7 @@ import UIKit
         if let undo { undos.append(undo) }
         files += entries
         withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = next.toast }
-        let spoken = toast.kind == .saved ? toast.message : next.toast.message + ". " + "Можно отменить".tr
+        let spoken = toast.kind == .saved ? toast.message : Phrases.line([next.toast.message, "Можно отменить".tr])
         UIAccessibility.post(notification: .announcement, argument: spoken)
         countdown(next.toast.id)
     }
@@ -132,13 +132,11 @@ import UIKit
 /// «Да или нет» поверх любого экрана — только там, где «Отменить» мало: акт с подписями, неотправленный обход дома.
 @MainActor enum AskFirst {
     static func ask(_ question: DeletedRecord.Question, _ run: @escaping () -> Void) {
-        // Через такт: меню «Ещё», из которого спросили, успевает закрыться.
-        DispatchQueue.main.async {
-            guard let top = AssistantOverlay.shared.appTopController() else { return }
+        TopScreen.present {
             let alert = UIAlertController(title: question.title.tr, message: question.text.tr, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: question.cancel.tr, style: .cancel))
             alert.addAction(UIAlertAction(title: question.confirm.tr, style: .destructive) { _ in run() })
-            top.present(alert, animated: true)
+            return alert
         }
     }
 }
