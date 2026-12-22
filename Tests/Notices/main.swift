@@ -34,6 +34,8 @@ check(fail("Ошибка нейросети", action: "Рендер HD")!.kind =
 check(fail("Пропала сеть")!.kind == .offline, "«сеть» is a network")
 check(fail("Нужен доступ к камере")!.buttons == [.settings], "permission → settings")
 check(fail("Нет доступа к этой функции", explained: true)!.kind == .failure, "explained text is never a permission")
+check(fail("Нет доступа к фото")!.kind == .access && fail("Доступ к камере закрыт")!.kind == .access, "access from the start of the word")
+check(fail("Сервер временно недоступен")!.kind == .failure && fail("Макет дома снаружи сейчас недоступен")!.buttons == [.support, .askNika], "«недоступен» is not a permission")
 check(fail("Дневной лимит исчерпан")!.kind == .limit, "limit")
 check(fail("неизвестно что")!.title == "Что‑то пошло не так", "no action → plain title")
 check(fail("неизвестно что")!.text.hasPrefix("Попробуйте ещё раз"), "no explanation → advice")
@@ -105,6 +107,14 @@ tasks.resolve(scope: "render-1")
 check(tasks.items.map(\.scope) == ["render-2"], "a restarted task takes its own notice away")
 tasks.closeAll()
 check(tasks.isEmpty, "close all")
+
+// MARK: Фразы в одну строку
+
+check(Phrases.line(["Рендер готов · за 42 с", "Нажмите, чтобы открыть результат."]) == "Рендер готов · за 42 с. Нажмите, чтобы открыть результат.", "a full stop between")
+check(Phrases.line(["Попробуйте позже.", "Откройте — там причина."]) == "Попробуйте позже. Откройте — там причина.", "never two in a row")
+check(Phrases.line(["Кредиты закончились!", nil, "", "  ", "Пополните."]) == "Кредиты закончились! Пополните.", "empty ones are skipped")
+check(Phrases.line(["渲染完成", "点按即可打开结果。"]) == "渲染完成。点按即可打开结果。" && Phrases.line(["已完成。", "点按"]) == "已完成。点按", "Chinese full stop, no space")
+check(Phrases.line([]) == "" && Phrases.line([nil, " "]) == "", "nothing to say")
 
 // MARK: Плашка «Удалено · Отменить»
 

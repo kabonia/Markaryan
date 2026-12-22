@@ -313726,7 +313726,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要你的同意"
+            "value": "需要您的同意"
           }
         }
       }
@@ -313772,7 +313772,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "AI 请求未发送：你还没有允许向 AI 服务传输数据。"
+            "value": "AI 请求未发送：您还没有允许向 AI 服务传输数据。"
           }
         }
       }
@@ -313818,7 +313818,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "充值后再试一次——你填写的内容都已保存。"
+            "value": "充值后再试一次——您填写的内容都已保存。"
           }
         }
       }

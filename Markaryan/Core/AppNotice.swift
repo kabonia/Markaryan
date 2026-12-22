@@ -81,7 +81,20 @@ struct AppNotice: Identifiable, Equatable, Sendable {
     var count = 1
 
     /// Одной строкой: для озвучивания экрана и переписки с помощником.
-    var spoken: String { [title + ".", text, money].compactMap { $0 }.filter { $0 != "." && !$0.isEmpty }.joined(separator: " ") }
+    var spoken: String { Phrases.line([title, text, money]) }
+}
+
+/// Фразы в одну строку — уведомление, озвучивание экрана: у каждой в конце ровно один знак (слова сервера и имена задач бывают
+/// уже с точкой); после иероглифов — «。» без пробела.
+enum Phrases {
+    static func line(_ parts: [String?]) -> String {
+        parts.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.reduce("") { line, next in
+            guard let last = line.last else { return next }
+            if ".!?…".contains(last) { return line + " " + next }
+            if "。！？".contains(last) { return line + next }
+            return line + (last.unicodeScalars.contains { $0.value >= 0x2E80 } ? "。" : ". ") + next
+        }
+    }
 }
 
 // MARK: - Из ошибки — сообщение
@@ -121,7 +134,9 @@ extension AppNotice {
         // Сервер объяснил сам: слова «доступ» или «лимит» в его тексте — часть объяснения, а не системный запрет.
         if failure.explained { return .failure }
         if lower.contains("лимит") || lower.contains("429") { return .limit }
-        if lower.contains("камер") || lower.contains("доступ") || lower.contains("разреш") { return .access }
+        // «Доступ», но не «недоступен»: сервер, который не отвечает, настройками iPhone не включить.
+        let access = lower.range(of: "(^|[^а-яё])доступ", options: .regularExpression) != nil
+        if access || lower.contains("камер") || lower.contains("разреш") { return .access }
         return .failure
     }
 

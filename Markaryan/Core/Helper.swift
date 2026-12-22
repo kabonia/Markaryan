@@ -391,10 +391,17 @@ struct HelperMessage: Identifiable {
     }
 
     nonisolated private static func failure(_ error: Error, action: String?, task: String?, canRetry: Bool) -> AppNotice.Failure {
-        // Ошибки сервера и ИИ уже говорят, что случилось и что делать; «не хватает кредитов» — с кнопкой «Пополнить».
-        AppNotice.Failure(description: error.localizedDescription, action: action, explained: error is ClaudeError || error is DocEstimateError
-                            || error is RenderStop || error is RenderBusy || error is RenderEngineRejected,
-                          needsTopUp: isShortOfCredits(error), offline: isOffline(error), canRetry: canRetry, task: task)
+        let words = words(error)
+        return AppNotice.Failure(description: words.text, action: action, explained: words.own, needsTopUp: isShortOfCredits(error),
+                                 offline: isOffline(error), canRetry: canRetry, task: task)
+    }
+
+    /// Свои ошибки приложения и сервера уже говорят, что случилось и что делать («Готово 5 из 8 кадров…»), — показываем их слова;
+    /// у системной ошибки — общий совет. На другом языке русские слова без перевода не показываем: тоже общий совет.
+    nonisolated private static func words(_ error: Error) -> (text: String, own: Bool) {
+        guard let own = (error as? LocalizedError)?.errorDescription, !own.isEmpty else { return (error.localizedDescription, false) }
+        let text = own.tr
+        return (text, AppLanguage.isRussian || !text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) })
     }
 
     nonisolated private static func isShortOfCredits(_ error: Error) -> Bool {

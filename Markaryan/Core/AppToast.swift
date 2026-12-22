@@ -39,7 +39,7 @@ struct AppToast: Identifiable, Equatable, Sendable {
     var count = 1
 
     /// Одной строкой: для плашки в одну строку и для озвучивания.
-    var message: String { [text, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ") }
+    var message: String { Phrases.line([text, note]) }
 
     /// Новая плашка поверх прежней: удаления подряд складываются (`many` — «Удалено: 3»), всё остальное заменяет.
     static func next(after old: AppToast?, _ new: AppToast, many: (Int) -> String) -> (toast: AppToast, merged: Bool) {
