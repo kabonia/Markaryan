@@ -187,20 +187,23 @@ struct MoneyHubView: View {
 
     private var shelf: [MaketGlassFunction] {
         let items = list?.items ?? []
-        let bought = items.filter(\.isBought).count
         let stages = store.paymentStages
-        let paid = stages.filter { store.paymentPaid($0) != nil }.count
         let receipts = store.objectMoney.receipts.count
         let planned = store.budgetPlanned
+        let estimate: String = planned > 0 ? LiveHomeMoney.short(planned) : "не посчитана"
+        let bought = share("куплено %lld из %lld", items.filter(\.isBought).count, items.count, none: "собрать список")
+        let paid = share("оплачено %lld из %lld", stages.filter { store.paymentPaid($0) != nil }.count, stages.count, none: "составить")
+        let checks: String = receipts > 0 ? String(format: "чеков: %lld".tr, receipts) : "пока нет"
         return [
-            .place(.estimate, "smeta", "Смета", note: planned > 0 ? LiveHomeMoney.short(planned) : "не посчитана", open: open),
-            .place(.shopping, "cart", "Закупка", note: items.isEmpty ? "собрать список" : String(format: "куплено %lld из %lld".tr, bought, items.count),
-                   open: open),
-            .place(.receipts, "receipt", "Чеки", note: receipts > 0 ? String(format: "чеков: %lld".tr, receipts) : "пока нет", open: open),
-            .place(.payments, "pay", "Платежи", note: stages.isEmpty ? "составить" : String(format: "оплачено %lld из %lld".tr, paid, stages.count),
-                   open: open)
+            .place(.estimate, "smeta", "Смета", note: estimate, open: open),
+            .place(.shopping, "cart", "Закупка", note: bought, open: open),
+            .place(.receipts, "receipt", "Чеки", note: checks, open: open),
+            .place(.payments, "pay", "Платежи", note: paid, open: open)
         ]
     }
+
+    /// «куплено 4 из 15» или слово, когда считать нечего. Русские ключи.
+    private func share(_ text: String, _ done: Int, _ all: Int, none: String) -> String { all > 0 ? String(format: text.tr, done, all) : none }
 
     // MARK: Строки
 

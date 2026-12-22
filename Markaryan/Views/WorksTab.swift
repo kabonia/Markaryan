@@ -119,20 +119,23 @@ struct WorksTabView: View {
     // MARK: Плитки
 
     private var tiles: [MaketGlassFunction] {
+        let works = book.schedule.count
         let done = book.schedule.filter { $0.status == .done }.count
-        let openRemarks = book.remarks.filter { !$0.isClosed }.count
+        let plan: String = works > 0 ? String(format: "готово %lld из %lld".tr, done, works) : "составить"
+        let remarks = book.remarks.filter { !$0.isClosed }.count
         let tasks = store.projectTasks.filter { $0.status != .done }.count
-        let team = store.projectTeam.count
         return [
-            .place(.schedule, "cal", "График", note: book.schedule.isEmpty ? "составить" : String(format: "готово %lld из %lld".tr, done, book.schedule.count),
-                   open: open),
-            .place(.remarks, "remarks", "Замечания", note: openRemarks > 0 ? String(format: "открыто: %lld".tr, openRemarks) : "нет", open: open),
-            .place(.acceptance, "shield", "Приёмка", note: book.acts.isEmpty ? "проверка и акт" : String(format: "актов: %lld".tr, book.acts.count), open: open),
-            .place(.reports, "photo", "Отчёты", note: book.reports.isEmpty ? "что сделали" : String(format: "отчётов: %lld".tr, book.reports.count), open: open),
-            .place(.team, "team", "Команда", note: team > 0 ? String(format: "человек: %lld".tr, team) : "добавить", open: open),
-            .place(.tasks, "hammer", "Задачи", note: tasks > 0 ? String(format: "осталось: %lld".tr, tasks) : "нет", open: open)
+            .place(.schedule, "cal", "График", note: plan, open: open),
+            .place(.remarks, "remarks", "Замечания", note: count("открыто: %lld", remarks, none: "нет"), open: open),
+            .place(.acceptance, "shield", "Приёмка", note: count("актов: %lld", book.acts.count, none: "проверка и акт"), open: open),
+            .place(.reports, "photo", "Отчёты", note: count("отчётов: %lld", book.reports.count, none: "что сделали"), open: open),
+            .place(.team, "team", "Команда", note: count("человек: %lld", store.projectTeam.count, none: "добавить"), open: open),
+            .place(.tasks, "hammer", "Задачи", note: count("осталось: %lld", tasks, none: "нет"), open: open)
         ]
     }
+
+    /// «открыто: 3» или слово, когда считать нечего. Русские ключи.
+    private func count(_ text: String, _ value: Int, none: String) -> String { value > 0 ? String(format: text.tr, value) : none }
 
     private func dayTitle(_ date: Date) -> String {
         let text = date.formatted(.dateTime.day().month(.abbreviated))

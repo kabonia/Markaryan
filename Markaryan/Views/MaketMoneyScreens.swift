@@ -35,7 +35,8 @@ struct PaymentsMaketView: View {
                         EmptyView()
                     }
                     if !store.inObject {
-                        InfoNote(text: "Платежи по договору ведутся в объекте: выберите или добавьте его во вкладке «Работы».")
+                        MaketEmptyState(clip: "house", title: "Сначала выберите объект", text: "Платежи по договору ведутся в объекте.",
+                                        button: "Мои объекты") { AppNavigator.shared.open(.objects) }
                     } else if stages.isEmpty {
                         VStack(spacing: 12) {
                             MaketIcon(asset: "i3d_estimate", symbol: "banknote", size: 84, clip: "pay")
