@@ -210,9 +210,10 @@ enum SavedResult {
         }
     }
 
-    /// Результат из «Оплаченных»: снимки лежат в той же папке архива (`PaidArchive.files`).
+    /// Результат из «Оплаченных»: снимки лежат в той же папке архива (`PaidArchive.files`). Цены одной комнаты удаляли дважды
+    /// — в папке оба файла, нужен последний.
     static func archived(_ item: PaidArchiveItem) -> SavedResult? {
-        PaidArchive.files(item).first { $0.pathExtension.lowercased() == "json" }
+        PaidArchive.files(item).last { $0.pathExtension.lowercased() == "json" }
             .flatMap { try? Data(contentsOf: $0) }.flatMap(read)
     }
 }

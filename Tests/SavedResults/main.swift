@@ -371,6 +371,12 @@ let result = DataDeletion.execute(targets, projectName: "Дача")
 check(result.archived == targets.filter { !$0.key.isEmpty }.count - 1, "everything paid is archived, the empty count is not: \(result.archived) of \(targets.count)")
 check(QuoteCheckRecord.all().isEmpty && PhotoCountRecord.all().isEmpty && RoomSizesRecord.all().isEmpty && !SavedResults.exists(.prices, room), "nothing left in the lists")
 check(PaidArchive.list().contains { $0.kind == "prices" }, "room prices archived as prices")
+var kazan = FoundPrices(city: "Казань")
+kazan.merge([ask("Клей", "шт", 1)], [row("Клей", 7)], city: "Казань")
+SavedResults.save(MaterialPriceRecord(id: room, title: "Кухня", prices: kazan))
+SavedResults.remove(.prices, room, title: "Цены материалов · Кухня")
+let twice = PaidArchive.list().first { $0.ref == SavedResults.request(.prices, room) }
+if let twice, case .prices(let last)? = SavedResult.archived(twice) { check(twice.files.count == 2 && last.prices.city == "Казань", "deleted twice — the last prices open") } else { check(false, "archived prices open") }
 if case .market(let estimate)? = SavedResult.read(try! JSONEncoder().encode(answer([row("Плитка", 5)]))) { check(estimate.items.count == 1, "market estimate opens from the archive") } else { check(false, "market estimate recognised") }
 
 try? fm.removeItem(at: tmp)
