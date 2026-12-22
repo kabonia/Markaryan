@@ -311,7 +311,7 @@ private struct LockedVerifyPrep: Sendable {
         let sketch = request.sketch
         // Прошлый раз за этот кадр заплатили, а увидеть не успели (приложение закрыли) — просим его прежним ключом (FrameKeys).
         // Ход на плашке и «Остановить» — всегда по ключу этого запуска.
-        let baseKey = request.requestKey.map { FrameKeys.shared.begin($0, mark: frameMark(request)) }
+        let baseKey = request.requestKey.map { FrameKeys.shared.begin($0, mark: frameMark(request, engine: store.renderPrefer)) }
         let jobID = request.requestKey.flatMap { RenderJobKey.job(requestKey: $0) }
         let item = request.requestKey.flatMap { RenderJobKey.item(requestKey: $0) }
         let context = RenderContext(job: jobID, item: item, title: "")
@@ -489,12 +489,14 @@ private struct LockedVerifyPrep: Sendable {
                                   seconds: Date().timeIntervalSince(started))
     }
 
-    /// Какой это кадр: рецепт, факты сцены, товары и грубый отпечаток эскиза.
-    private static func frameMark(_ request: LockedRenderRequest) -> String {
+    /// Какой это кадр: рецепт, факты сцены, товары и грубый отпечаток эскиза. Включили «Максимум качества» или сменили размер —
+    /// уже другой: по прежнему ключу сервер отдал бы прежнюю картинку.
+    private static func frameMark(_ request: LockedRenderRequest, engine: String?) -> String {
         let recipe = (try? JSONSerialization.data(withJSONObject: request.recipe.json, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? ""
         let pixels = RenderSketch.rgba(request.sketch.beauty, width: 12, height: 9) ?? []
         let goods = request.products.map { $0.title + " " + $0.english }
-        return FrameKeyBook.mark(words: [recipe, request.facts, String(request.seedOffset)] + goods, pixels: pixels)
+        let look = [recipe, request.recipe.aspect, request.recipe.resolution, engine ?? ""]
+        return FrameKeyBook.mark(words: look + [request.facts, String(request.seedOffset)] + goods, pixels: pixels)
     }
 
     private static func isStop(_ error: Error) -> Bool {

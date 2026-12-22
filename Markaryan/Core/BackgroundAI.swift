@@ -77,6 +77,7 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         // Этот же запрос уже оплачен, а его ответ ещё не показывали (приложение закрывали): отдать сразу.
         if let paid, let answer = paid.answer, let url = request.url,
            let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) {
+            if let ticket = PaidAnswers.shared.ticket(paid.ticket) { await PaidDelivery.taken(ticket) }
             hand(paid.ticket, answer)
             return (answer, ok)
         }
@@ -106,7 +107,7 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
     }
 
     /// Ответ отдан экрану: через несколько секунд, когда экран его сохранит, наша копия не нужна.
-    private func hand(_ ticket: String, _ answer: Data) {
+    func hand(_ ticket: String, _ answer: Data) {
         PaidAnswers.shared.hand(ticket, answer: answer)
         Task.detached {
             try? await Task.sleep(for: .seconds(5))
@@ -147,7 +148,8 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         let data = job?.data ?? Data(), status = http?.statusCode ?? 0
         if let ticket = label.ticket {
             let refused = error == nil && !ok && PaidAnswers.isRefusal(status: status, body: data)
-            landed(ticket, answer: ok ? data : nil, refusal: refused ? AIErrorText.server(data, status: status) : nil, orphan: orphan)
+            landed(ticket, answer: ok ? data : nil, refusal: refused ? AIErrorText.server(data, status: status) : nil, topUp: status == 402,
+                   orphan: orphan)
         } else if orphan, ok, task.originalRequest?.url?.path.hasSuffix("/wait") == true {
             // Long polls of a running job («смета по документам»): the estimate centre goes on following or files the result.
             Task { @MainActor in DocEstimateCenter.shared.landed(data) }
@@ -158,14 +160,15 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
     /// Чем кончился платный запрос: ответ — экрану или на своё место; обрыв — запомнить; отказ (кредиты вернулись) экран
     /// показал сам — забыть, а без экрана — запомнить слова сервера. Приложение свёрнуто — уведомление, которое ведёт к
     /// результату.
-    private func landed(_ ticket: String, answer: Data?, refusal: String?, orphan: Bool) {
+    private func landed(_ ticket: String, answer: Data?, refusal: String?, topUp: Bool, orphan: Bool) {
         let vault = PaidAnswers.shared
         // Тот же ответ придёт и живому экрану — покажет и сообщит он.
         guard let paid = vault.ticket(ticket), !(orphan && awaited(ticket)) else { return }
         if let answer {
             if orphan { vault.keep(ticket, answer: answer) } else { hand(ticket, answer) }
         } else if let refusal {
-            if orphan { vault.refused(ticket, words: refusal) } else { vault.close(ticket) }
+            // Тот же запрос ещё ждёт другой экран — билет и тело нужны ему.
+            if orphan { vault.refused(ticket, words: refusal, topUp: topUp) } else if !awaited(ticket) { vault.close(ticket) }
         } else {
             vault.lostLine(ticket, told: !orphan)
         }
@@ -232,7 +235,7 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         let content = UNMutableNotificationContent()
         content.title = String(format: (failed ? "%@: не получилось" : "%@: готово").tr, title)
         let advice = (failed ? "Откройте — там причина и что можно сделать." : "Нажмите, чтобы открыть результат.").tr
-        content.body = [stage, advice].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
+        content.body = Phrases.line([stage, advice])
         // «Не беспокоить · 22:00–8:00» из «Уведомлений»: ночью — без звука.
         let silent = quiet || NotifyPrefs.quiet && NotifyPrefs.isQuiet(Date())
         content.sound = silent ? nil : .default
@@ -264,6 +267,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                     PaidDelivery.recover(alive: alive)
                 }
             }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { PaidDelivery.sleeping() }
         }
         // Оформление «День»/«Вечер» (Views/AppChrome.swift): новые окна сразу в выбранной теме.
         MainActor.assumeIsolated { UIWindow.appearance().overrideUserInterfaceStyle = AppearanceCenter.shared.interfaceStyle }

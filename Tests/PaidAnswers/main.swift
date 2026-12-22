@@ -104,6 +104,40 @@ check(!shown.lost(alive: [], now: t0).contains { $0.id == "e1" }, "the screen ha
 check(shown.open(path: path, body: body("e2", text: "экран сказал"), owner: owner, now: t0.addingTimeInterval(60))?.ticket == "e1", "and the old key still works")
 shown.close("e1", now: t0)
 
+// Повтор за повтором: сервер помнит ответ полчаса с первого раза, и обещание «без второй оплаты» дальше не тянется.
+let chainRoot = FileManager.default.temporaryDirectory.appendingPathComponent("chain-\(UUID().uuidString)", isDirectory: true)
+let chain = PaidAnswers(root: chainRoot, launch: "1")
+_ = chain.open(path: path, body: body("c1"), owner: owner, now: t0)
+chain.lostLine("c1", now: t0)
+let half = t0.addingTimeInterval(20 * 60), late2 = t0.addingTimeInterval(45 * 60)
+check(chain.open(path: path, body: body("c2"), owner: owner, now: half)?.ticket == "c1", "the first repeat — the old key")
+check(chain.ticket("c1", now: half)?.firstAt == t0 && chain.ticket("c1", now: half)?.canAskAgain(now: half) == true, "and it remembers when it began")
+chain.lostLine("c1", now: half)
+check(chain.ticket("c1", now: half)?.canAskAgain(now: t0.addingTimeInterval(30 * 60)) == false, "half an hour from the first try, not from the last")
+check(PaidAnswers(root: chainRoot, launch: "2").ticket("c1", now: half)?.firstAt == t0, "remembered on disk")
+let third2 = chain.open(path: path, body: body("c3"), owner: owner, now: late2)
+check(third2?.ticket == "c1", "the old key is never worse than a new one")
+check(chain.ticket("c1", now: late2)?.canAskAgain(now: late2.addingTimeInterval(60)) == true, "the server has forgotten it — a new half hour begins")
+// Прежний ответ потерялся с диска, а ключ свеж — сервер отдаст его ещё раз.
+_ = chain.keep("c1", answer: answer, now: late2)
+try? FileManager.default.removeItem(at: third2!.file.deletingLastPathComponent().appendingPathComponent("answer.json"))
+let lostFile = chain.open(path: path, body: body("c4"), owner: owner, now: late2.addingTimeInterval(120))
+check(lostFile?.answer == nil && lostFile?.ticket == "c1", "no file any more — ask with the old key")
+try? FileManager.default.removeItem(at: chainRoot)
+
+// Цены материалов стареют за неделю, остальное ждёт месяц.
+let priceRoot = FileManager.default.temporaryDirectory.appendingPathComponent("prices-\(UUID().uuidString)", isDirectory: true)
+let prices = PaidAnswers(root: priceRoot, launch: "1"), pricePath = "v1/ai/price-estimate", week: TimeInterval = 7 * 86_400
+func priceBody(_ key: String) -> Data { try! JSONSerialization.data(withJSONObject: ["city": "Казань", "items": [["name": "Плитка"]], "requestKey": key]) }
+_ = prices.open(path: pricePath, body: priceBody("p1"), owner: owner, now: t0)
+_ = prices.keep("p1", answer: answer, now: t0)
+check(prices.open(path: pricePath, body: priceBody("p2"), owner: owner, now: t0.addingTimeInterval(week - 60))?.answer == answer, "prices of this week are given at once")
+let fresh = prices.open(path: pricePath, body: priceBody("p3"), owner: owner, now: t0.addingTimeInterval(week + 60))
+check(fresh?.answer == nil && fresh?.ticket == "p3", "older ones are asked again")
+prices.close("p3", now: t0)
+check(PaidAnswers(root: priceRoot, launch: "2").ready(now: t0.addingTimeInterval(week + 60)).isEmpty, "and are not shown as ready")
+try? FileManager.default.removeItem(at: priceRoot)
+
 // MARK: Отказ сервера
 
 let html = Data("<html>504 Gateway Time-out</html>".utf8), own = Data(#"{"error":"Движки заняты","refunded":true}"#.utf8)
@@ -120,6 +154,19 @@ check(woken.travelling(["r1"], now: t0).isEmpty, "not any more")
 let next = PaidAnswers(root: refusedRoot, launch: "3").lost(alive: ["r1"], now: t0)
 check(next.map(\.id) == ["r1"] && next.first?.refusal == "Движки заняты. Кредиты не списаны.", "refused without a screen — its words wait for the next start")
 check(PaidAnswers(root: refusedRoot, launch: "4").body("r1")?["requestKey"] as? String == "r1", "and it can be asked again")
+check(next.first?.needsTopUp == false, "not about the balance")
+woken.refused("r1", words: "Not enough credits", topUp: true, now: t0)
+check(PaidAnswers(root: refusedRoot, launch: "5").lost(alive: [], now: t0).first?.needsTopUp == true, "short of credits — remembered whatever the language")
+// Билет закрыт отказом, а «Повторить» на сообщении осталось: тело и ключ те же — билет заводится снова.
+let again2 = woken.body("r1").flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+woken.close("r1", now: t0)
+let reopened = again2.flatMap { woken.open(path: path, body: $0, owner: owner, now: t0.addingTimeInterval(60)) }
+check(reopened?.ticket == "r1" && woken.ticket("r1", now: t0)?.refusal == nil && woken.ticket("r1", now: t0)?.needsTopUp == false, "asked again after a refusal")
+check(woken.holdsHanded == false, "nothing handed yet")
+woken.hand("r1", answer: answer, now: t0)
+check(woken.holdsHanded, "a screen has just got it")
+woken.settled(now: t0)
+check(!woken.holdsHanded, "and has saved it")
 try? FileManager.default.removeItem(at: refusedRoot)
 
 // MARK: Что без билета
@@ -157,7 +204,8 @@ put("new", #"{"id":"new","path":"v1/ai/json","state":"paused","sentAt":\#(t0.tim
 put("bad", "не билет")
 let sixth = PaidAnswers(root: root, launch: "7")
 check(sixth.ready(now: t0).map(\.id) == ["old"], "a ticket of an older version is read")
-check(sixth.ticket("old", now: t0)?.refusal == nil && sixth.ticket("old", now: t0)?.told == false, "what it did not know is empty")
+check(sixth.ticket("old", now: t0)?.refusal == nil && sixth.ticket("old", now: t0)?.told == false && sixth.ticket("old", now: t0)?.firstAt == nil
+      && sixth.ticket("old", now: t0)?.needsTopUp == false, "what it did not know is empty")
 check(sixth.lost(alive: [], now: t0).map(\.id) == ["new"], "an unknown state is «unclear»")
 check(!FileManager.default.fileExists(atPath: root.appendingPathComponent("bad").path), "garbage is swept away")
 

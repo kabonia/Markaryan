@@ -71,10 +71,20 @@ struct PaidAnswer {
     /// Экрану при открытии: ответ, который пришёл без него, и снимки, по которым он сделан. Отдаётся один раз; нет — nil.
     static func take(tool: String, object: UUID? = nil) -> PaidAnswer? {
         guard let ticket = vault.ready(tool: tool, object: object).last else { return nil }
-        let answer = vault.answer(ticket.id).flatMap { PaidAnswer($0, images: vault.images(ticket.id)) }
-        vault.close(ticket.id)
-        TaskCenter.shared.dismiss(task(ticket))
+        taken(ticket)
+        guard let raw = vault.answer(ticket.id), let answer = PaidAnswer(raw, images: vault.images(ticket.id)) else {
+            vault.close(ticket.id)
+            return nil
+        }
+        BackgroundAI.shared.hand(ticket.id, raw)
         return answer
+    }
+
+    /// Ответ забрал экран — открыл его сам или повторил тот же запрос: плашка и уведомление о нём больше не нужны. Плашку
+    /// занял новый запуск — его не трогаем.
+    static func taken(_ ticket: PaidTicket) {
+        let id = task(ticket)
+        if TaskCenter.shared.item(id)?.finished == true { TaskCenter.shared.dismiss(id) }
     }
 
     private static func show(_ ticket: PaidTicket, stage: String, address: ResultAddress) {
@@ -133,8 +143,15 @@ struct PaidAnswer {
               var proposal = try? DesignComposer.proposal(from: answer.data, plan: plan, purpose: ticket.owner.note ?? ""),
               !proposal.furniture.isEmpty else { return .nowhere }
         proposal.designModel = answer.model
-        store.addDesign(proposal, planID: id, project: object)
-        return .stored(ResultAddress(.design, id: id.uuidString, part: proposal.id.uuidString, object: object))
+        // Экран успел сохранить этот вариант, а приложение закрыли раньше, чем мы об этом узнали: второго такого же не нужно.
+        let kept = plan.proposals.last { sameAnswer($0, proposal) }
+        if kept == nil { store.addDesign(proposal, planID: id, project: object) }
+        return .stored(ResultAddress(.design, id: id.uuidString, part: (kept ?? proposal).id.uuidString, object: object))
+    }
+
+    /// Номер и время у варианта каждый раз новые, а мебель могла не встать — узнаём ответ по его словам.
+    private static func sameAnswer(_ a: DesignProposal, _ b: DesignProposal) -> Bool {
+        !(a.summary + a.renderPrompt).isEmpty && a.title == b.title && a.summary == b.summary && a.renderPrompt == b.renderPrompt && a.palette == b.palette
     }
 
     /// Прочитанный план — в черновик своего объекта: «План по фото» откроет его как готовый.
@@ -174,12 +191,14 @@ struct PaidAnswer {
 
     private static func tellLost(_ ticket: PaidTicket) {
         vault.told(ticket.id)
-        guard let words = ticket.refusal else {
-            tell(ticket, title: "%@: ответ не дошёл", text: "Приложение закрылось, пока ИИ работал.", money: ticket.canAskAgain())
-            return
-        }
-        let failure = AppNotice.Failure(description: words, action: ticket.work?.title ?? "Ответ ИИ", explained: true, canRetry: true, task: task(ticket))
+        guard let words = ticket.refusal else { return tellMissing(ticket) }
+        let failure = AppNotice.Failure(description: words, action: ticket.work?.title ?? "Ответ ИИ", explained: true,
+                                        needsTopUp: ticket.needsTopUp, canRetry: true, task: task(ticket))
         if let notice = AppNotice.make(failure, tr: { $0.tr }) { HelperCenter.shared.tell(notice, retry: { fetch(ticket) }) }
+    }
+
+    private static func tellMissing(_ ticket: PaidTicket) {
+        tell(ticket, title: "%@: ответ не дошёл", text: "Приложение закрылось, пока ИИ работал.", money: ticket.canAskAgain())
     }
 
     /// На плашке — «Дизайн комнаты · ИИ работает…»: открывать пока нечего, но видно, что запрос не пропал.
@@ -193,13 +212,17 @@ struct PaidAnswer {
         let notice = AppNotice(kind: .failure, scope: task(ticket), title: String(format: title.tr, name(ticket)), text: text.tr,
                                money: (again ? "Повторите: готовый ответ отдадим без второй оплаты." : "Если кредиты списаны, напишите в поддержку.").tr,
                                buttons: again ? [.retry, .support] : [.support], at: Date())
-        let retry: @MainActor () -> Void = { fetch(ticket) }
+        // Сообщение могло провисеть час, а сервер помнит ответ полчаса: позже повтор стал бы второй оплатой.
+        let retry: @MainActor () -> Void = { if ticket.canAskAgain() { fetch(ticket) } else { tellMissing(ticket) } }
         HelperCenter.shared.tell(notice, retry: again ? retry : nil)
     }
 
-    /// Забрать ответ прежним ключом: сервер помнит его полчаса и второй раз не списывает.
-    private static func fetch(_ ticket: PaidTicket) {
-        guard let base = AIServerConfig.baseURL, let body = vault.body(ticket.id) else { return }
+    /// Забрать ответ прежним ключом: сервер помнит его полчаса и второй раз не списывает. `sent` — тело прошлой попытки:
+    /// сервер отказал — билета уже нет, а «Повторить» на сообщении осталось.
+    private static func fetch(_ ticket: PaidTicket, sent: [String: Any]? = nil) {
+        guard let base = AIServerConfig.baseURL, let body = sent ?? vault.body(ticket.id) else {
+            return tell(ticket, title: "%@: ответ не дошёл", text: "Приложение закрылось, пока ИИ работал.", money: false)
+        }
         showRunning(ticket, stage: "Забираем ответ…")
         Task {
             do {
@@ -210,7 +233,7 @@ struct PaidAnswer {
                 TaskNotice.post(task: task(ticket), title: name(ticket), stage: nil, failed: address == nil, address: address)
             } catch {
                 TaskCenter.shared.remove(task(ticket))
-                HelperCenter.shared.failed(error, action: ticket.work?.title, task: task(ticket), retry: { fetch(ticket) })
+                HelperCenter.shared.failed(error, action: ticket.work?.title, task: task(ticket), retry: { fetch(ticket, sent: body) })
                 TaskNotice.post(task: task(ticket), title: name(ticket), stage: nil, failed: true, address: home(ticket))
             }
         }
@@ -223,5 +246,15 @@ struct PaidAnswer {
         try? await Task.sleep(for: .seconds(2))
         AppStore.main().flush(wait: true)
         vault.settled()
+    }
+
+    /// Свернули сразу после ответа: экран его уже получил, наша копия не нужна — иначе в следующий раз она придёт снова.
+    static func sleeping() {
+        guard vault.holdsHanded else { return }
+        let time = ServerAIClient.beginBackground()
+        Task {
+            await settle()
+            time.end()
+        }
     }
 }

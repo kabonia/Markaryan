@@ -330,7 +330,7 @@ struct ServerAIClient: AIEngine {
 
     /// Запрос в пути, а приложение свернули: iOS даёт ещё немного времени дослать его и получить ответ.
     /// Номер фоновой задачи общий для обработчика истечения и `endBackground`: задача завершается ровно один раз.
-    @MainActor private final class BackgroundTicket {
+    @MainActor final class BackgroundTicket {
         var id = UIBackgroundTaskIdentifier.invalid
         func end() {
             guard id != .invalid else { return }
@@ -339,7 +339,7 @@ struct ServerAIClient: AIEngine {
         }
     }
 
-    @MainActor private static func beginBackground() -> BackgroundTicket {
+    @MainActor static func beginBackground() -> BackgroundTicket {
         let ticket = BackgroundTicket()
         ticket.id = UIApplication.shared.beginBackgroundTask(withName: "smetapro-ai") { ticket.end() }
         return ticket

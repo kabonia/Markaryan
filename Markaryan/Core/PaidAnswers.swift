@@ -43,6 +43,8 @@ struct PaidTicket: Codable, Identifiable, Equatable, Sendable {
     /// Метка содержания: у того же запроса та же.
     var mark: String
     var sentAt: Date
+    /// Когда этот ключ ушёл впервые: сервер помнит ответ полчаса с первого раза, повторы срок не продлевают. nil — как `sentAt`.
+    var firstAt: Date?
     var answeredAt: Date?
     var state: State
     /// Какой запуск приложения отправил запрос.
@@ -51,6 +53,8 @@ struct PaidTicket: Codable, Identifiable, Equatable, Sendable {
     var told = false
     /// Сервер отказал, а экрана, чтобы это показать, уже не было: его слова, на языке приложения.
     var refusal: String?
+    /// Отказал из‑за баланса: в сообщении — «Пополнить», на каком бы языке ни были слова.
+    var needsTopUp = false
 
     var work: AIWait? { AIWait(path: path, tool: tool) }
 
@@ -68,17 +72,22 @@ struct PaidTicket: Codable, Identifiable, Equatable, Sendable {
         owner = (try? c.decodeIfPresent(PaidOwner.self, forKey: .owner)) ?? PaidOwner()
         mark = (try? c.decodeIfPresent(String.self, forKey: .mark)) ?? ""
         sentAt = (try? c.decodeIfPresent(Date.self, forKey: .sentAt)) ?? .distantPast
+        firstAt = (try? c.decodeIfPresent(Date.self, forKey: .firstAt)) ?? nil
         answeredAt = (try? c.decodeIfPresent(Date.self, forKey: .answeredAt)) ?? nil
         state = (try? c.decode(State.self, forKey: .state)) ?? .unclear
         launch = (try? c.decodeIfPresent(String.self, forKey: .launch)) ?? ""
         told = (try? c.decodeIfPresent(Bool.self, forKey: .told)) ?? false
         refusal = (try? c.decodeIfPresent(String.self, forKey: .refusal)) ?? nil
+        needsTopUp = (try? c.decodeIfPresent(Bool.self, forKey: .needsTopUp)) ?? false
     }
 
-    private enum CodingKeys: String, CodingKey { case id, path, tool, owner, mark, sentAt, answeredAt, state, launch, told, refusal }
+    private enum CodingKeys: String, CodingKey {
+        case id, path, tool, owner, mark, sentAt, firstAt, answeredAt, state, launch, told, refusal, needsTopUp
+    }
 
-    /// Сервер ещё помнит ответ по ключу: повтор с ним отдаст готовое без оплаты.
-    func canAskAgain(now: Date = Date()) -> Bool { now.timeIntervalSince(sentAt) < PaidAnswers.repeatWindow }
+    /// Сервер ещё помнит ответ по ключу: повтор с ним отдаст готовое без оплаты. Спрашивать и когда обещаем, и когда нажали:
+    /// сообщение с «Повторить» могло провисеть час.
+    func canAskAgain(now: Date = Date()) -> Bool { now.timeIntervalSince(firstAt ?? sentAt) < PaidAnswers.repeatWindow }
 }
 
 final class PaidAnswers: @unchecked Sendable {
@@ -89,6 +98,8 @@ final class PaidAnswers: @unchecked Sendable {
     /// Ответ, который так и не показали, ждёт месяц; запрос без ответа — три дня.
     static let keepAnswered: TimeInterval = 30 * 86_400
     static let keepWaiting: TimeInterval = 3 * 86_400
+    /// Цены стареют раньше: сервер сам считает их свежими неделю — старые за новые не выдаём.
+    static let keepPrices: TimeInterval = 7 * 86_400
     static let limit = 40
 
     /// Этот запуск приложения: билеты прошлых запусков ждать уже некому.
@@ -123,16 +134,21 @@ final class PaidAnswers: @unchecked Sendable {
         var all = read(now: now)
         // Тот же запрос, ответ на который ещё не показали: отдать готовый или спросить сервер прежним ключом.
         let same = all.values.filter { $0.path == path && $0.state != .handed && ($0.id == key || $0.mark == mark) }.max { $0.sentAt < $1.sentAt }
-        if let same, same.state == .answered, let answer = try? Data(contentsOf: answerURL(same.id)) {
+        if let same, same.state == .answered, !expired(same, now: now), let answer = try? Data(contentsOf: answerURL(same.id)) {
             return Sending(ticket: same.id, file: bodyURL(same.id), answer: answer)
         }
         var ticket = PaidTicket(id: key, path: path, tool: json["name"] as? String, owner: owner, mark: mark, sentAt: now, launch: launch)
         var data = body
-        if let same, same.canAskAgain(now: now), same.id != key {
-            ticket.id = same.id
-            json["requestKey"] = same.id
-            guard let again = try? JSONSerialization.data(withJSONObject: json) else { return nil }
-            data = again
+        // Прежний ключ не хуже нового и когда сервер его забыл: посчитает как новый запрос. Обещать «без второй оплаты» — только
+        // полчаса с первого раза.
+        if let same, now.timeIntervalSince(same.sentAt) < Self.repeatWindow {
+            if same.canAskAgain(now: now) { ticket.firstAt = same.firstAt ?? same.sentAt }
+            if same.id != key {
+                ticket.id = same.id
+                json["requestKey"] = same.id
+                guard let again = try? JSONSerialization.data(withJSONObject: json) else { return nil }
+                data = again
+            }
         }
         guard write(ticket), (try? data.write(to: bodyURL(ticket.id), options: .atomic)) != nil else {
             try? FileManager.default.removeItem(at: folder(ticket.id))
@@ -161,6 +177,12 @@ final class PaidAnswers: @unchecked Sendable {
         done.forEach { close($0, now: now) }
     }
 
+    /// Экран получил ответ только что и, может быть, ещё не сохранил.
+    var holdsHanded: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return read(now: Date()).values.contains { $0.state == .handed && $0.launch == launch }
+    }
+
     @discardableResult
     private func save(_ id: String, _ answer: Data, _ state: PaidTicket.State, now: Date) -> PaidTicket? {
         guard ticket(id, now: now) != nil, (try? answer.write(to: answerURL(id), options: .atomic)) != nil else { return nil }
@@ -181,11 +203,13 @@ final class PaidAnswers: @unchecked Sendable {
         }
     }
 
-    /// Сервер отказал, а показать это некому: запрос остаётся на диске, чтобы сказать и дать повторить.
-    func refused(_ id: String, words: String, now: Date = Date()) {
+    /// Сервер отказал, а показать это некому: запрос остаётся на диске, чтобы сказать и дать повторить. `topUp` — не хватило
+    /// кредитов.
+    func refused(_ id: String, words: String, topUp: Bool = false, now: Date = Date()) {
         edit(id, now: now) {
             $0.state = .unclear
             $0.refusal = words
+            $0.needsTopUp = topUp
         }
     }
 
@@ -320,7 +344,8 @@ final class PaidAnswers: @unchecked Sendable {
     }
 
     private func expired(_ ticket: PaidTicket, now: Date) -> Bool {
-        if ticket.state == .answered || ticket.state == .handed { return now.timeIntervalSince(ticket.answeredAt ?? ticket.sentAt) > Self.keepAnswered }
-        return now.timeIntervalSince(ticket.sentAt) > Self.keepWaiting
+        guard ticket.state == .answered || ticket.state == .handed else { return now.timeIntervalSince(ticket.sentAt) > Self.keepWaiting }
+        let keep = ticket.path == "v1/ai/price-estimate" ? Self.keepPrices : Self.keepAnswered
+        return now.timeIntervalSince(ticket.answeredAt ?? ticket.sentAt) > keep
     }
 }
