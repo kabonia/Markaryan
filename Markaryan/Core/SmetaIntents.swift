@@ -179,7 +179,7 @@ struct AddProjectTaskIntent: AppIntent {
 /// задачи и расчёты — без открытия приложения; что нужно показать (студия, скан, функции) — приложение откроется,
 /// и помощник продолжит там. Переспросил — Siri спросит и вернётся с ответом.
 struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
-    static let title: LocalizedStringResource = "Спросить помощника"
+    static let title: LocalizedStringResource = "Спросить Нику"
     static let description = IntentDescription("Любая просьба своими словами: посчитать материалы и работу, ответить по бюджету и задачам, записать трату или задачу, открыть нужный экран.")
     /// Бюджет и задачи — личное: на заблокированном iPhone Siri сначала попросит разблокировать.
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -397,8 +397,8 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
 
     static func context(_ store: AppStore) -> AssistantContext {
         let plans = store.floorPlans.map(\.name)
-        var context = AssistantContext(screen: "Siri", roomNames: plans, projectNames: plans, english: !AppLanguage.isRussian,
-                                       features: Dictionary(ShowcaseItem.all.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }))
+        var context = AssistantContext(screen: "Siri", roomNames: plans, projectNames: plans + store.objects.map(\.displayName), english: !AppLanguage.isRussian,
+                                       features: AppGuide.names { $0.tr })
         context.imperial = Units.imperial
         return context
     }
@@ -491,7 +491,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     private static func failure(_ error: Error) -> String {
         if let refusal = VoiceAssistantModel.refusal(error) {
             return refusal.status == 402 && !refusal.message.lowercased().contains("приостановлен")
-                ? "Кредиты на балансе закончились. Пополнить можно в приложении: Профиль → «Тарифы и баланс».".tr
+                ? "Кредиты закончились. Пополнить можно в приложении: справа вверху «Кредиты».".tr
                 : refusal.message
         }
         if case .noServer? = error as? AssistantClientError { return "Умный помощник сейчас недоступен. Попробуйте позже.".tr }
@@ -502,7 +502,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
 // MARK: Открыть приложение на нужном экране
 
 struct OpenVoiceAssistantIntent: AppIntent {
-    static let title: LocalizedStringResource = "Голосовой помощник"
+    static let title: LocalizedStringResource = "Поговорить с Никой"
     static let description = IntentDescription("Открывает приложение и сразу слушает: трата, задача, скан, смета или вопрос.")
     static let openAppWhenRun = true
 
@@ -514,7 +514,7 @@ struct OpenVoiceAssistantIntent: AppIntent {
 
 struct ScanRoomIntent: AppIntent {
     static let title: LocalizedStringResource = "Скан комнаты"
-    static let description = IntentDescription("Открывает скан комнаты: камера и LiDAR строят точный план за минуту.")
+    static let description = IntentDescription("Открывает скан комнаты: обойдите её с камерой — план готов за 2 минуты.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
@@ -525,7 +525,7 @@ struct ScanRoomIntent: AppIntent {
 
 struct OpenEstimateIntent: AppIntent {
     static let title: LocalizedStringResource = "Открыть смету"
-    static let description = IntentDescription("Открывает раздел «Смета»: сметы по документам, калькуляторы и расчёты.")
+    static let description = IntentDescription("Открывает смету объекта: работы и материалы по комнатам.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
@@ -579,7 +579,7 @@ struct SmetaProShortcuts: AppShortcutsProvider {
             "Посчитай в \(.applicationName)",
             "Вопрос в \(.applicationName)",
             "\(.applicationName), помоги"
-        ], shortTitle: "Спросить помощника", systemImageName: "sparkles")
+        ], shortTitle: "Спросить Нику", systemImageName: "sparkles")
         AppShortcut(intent: AddExpenseIntent(), phrases: [
             "Добавь трату в \(.applicationName)",
             "Запиши трату в \(.applicationName)",
@@ -595,7 +595,7 @@ struct SmetaProShortcuts: AppShortcutsProvider {
             "Открой голосового помощника \(.applicationName)",
             "Голосовой помощник \(.applicationName)",
             "Помощник \(.applicationName)"
-        ], shortTitle: "Голосовой помощник", systemImageName: "waveform")
+        ], shortTitle: "Поговорить с Никой", systemImageName: "waveform")
         AppShortcut(intent: AddProjectTaskIntent(), phrases: [
             "Добавь задачу в \(.applicationName)",
             "Новая задача в \(.applicationName)"
@@ -850,7 +850,7 @@ struct SmetaSiriGuideView: View {
             GradientIconTile("hand.tap.fill", palette: .slate, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Кнопка действия").font(.headline).foregroundStyle(Theme.ink)
-                Text("iPhone 15 Pro и новее: Настройки → Кнопка действия → «Команда» → «Голосовой помощник». Одно нажатие — и можно говорить.")
+                Text("iPhone 15 Pro и новее: Настройки → Кнопка действия → «Команда» → «Поговорить с Никой». Одно нажатие — и можно говорить.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -923,9 +923,9 @@ private struct SmetaSiriPhrase: Identifiable {
         SmetaSiriPhrase(id: "voice", symbol: "waveform", palette: .violet, phrase: "Открой голосового помощника %@",
                         detail: "Приложение откроется и сразу будет слушать"),
         SmetaSiriPhrase(id: "scan", symbol: "camera.metering.matrix", palette: .blue, phrase: "Сканируй комнату в %@",
-                        detail: "Сразу камера и LiDAR — план за минуту"),
+                        detail: "Сразу камера — план комнаты за 2 минуты"),
         SmetaSiriPhrase(id: "estimate", symbol: "doc.text.fill", palette: .orange, phrase: "Открой смету в %@",
-                        detail: "Сметы, калькуляторы и расчёты"),
+                        detail: "Работы и материалы по комнатам"),
         SmetaSiriPhrase(id: "demo", symbol: "house.lodge.fill", palette: .green, phrase: "Покажи дом в соснах в %@",
                         detail: "Вилла в 3D: прогулка, мебель, отделка и смета"),
         SmetaSiriPhrase(id: "shopping", symbol: "cart.fill", palette: .pink, phrase: "Покажи закупку в %@",
