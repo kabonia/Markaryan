@@ -35,6 +35,31 @@ struct RoomMaketFace: Equatable {
     var isWall: Bool { [.wall, .rim, .window, .door, .gap].contains(kind) }
 }
 
+/// Что стоит в комнате: стены с проёмами, мебель, перегородки и колонны. Собрать это дороже всего (мебель проверяется на
+/// стены и двери), поэтому собираем один раз на вид комнаты (`FloorPlan.lookStamp`), а за пальцем только поворачиваем.
+struct RoomMaketScene {
+    let outline: [PlanPoint]
+    let ceiling: Double
+    let walls: [RoomWall]
+    let items: [RoomMaketItem]
+    /// Перегородки кусками между проходами.
+    fileprivate let partitions: [(start: PlanPoint, end: PlanPoint, pieces: [(PlanPoint, PlanPoint)])]
+    fileprivate let columns: [(center: PlanPoint, footprint: [PlanPoint])]
+
+    init(_ plan: FloorPlan) {
+        outline = plan.outline
+        ceiling = plan.ceilingHeight
+        walls = RoomWalls.list(plan)
+        items = plan.maketItems
+        partitions = plan.partitions.map { ($0.start, $0.end, RoomMaket.passages($0, plan)) }
+        columns = plan.columns.map { ($0.center, $0.footprint) }
+    }
+
+    /// Грани от дальних к ближним — в таком порядке их и рисовать. `turn` — поворот макета пальцем, радианы; `low` — дальние
+    /// стены, которые всё равно рисуем кромкой: у квартиры за ними стоит соседняя комната.
+    func faces(turn: Double, low: Set<Int> = []) -> [RoomMaketFace] { RoomMaket.faces(self, turn: turn, low: low) }
+}
+
 enum RoomMaket {
     /// Высота кромки ближних стен, м.
     static let rim = 0.12
@@ -44,9 +69,11 @@ enum RoomMaket {
     /// Высота на макете: стены чуть ниже настоящих — так виден весь пол.
     static func lift(_ z: Double) -> Double { min(max(z, 0), 3) * 0.8 }
 
-    /// Грани от дальних к ближним — в таком порядке их и рисовать. `turn` — поворот макета пальцем, радианы.
-    static func faces(_ plan: FloorPlan, turn: Double) -> [RoomMaketFace] {
-        let outline = plan.outline
+    /// То же для одного кадра. Макет крутят или он в списке — держите `RoomMaketScene`.
+    static func faces(_ plan: FloorPlan, turn: Double) -> [RoomMaketFace] { RoomMaketScene(plan).faces(turn: turn) }
+
+    fileprivate static func faces(_ scene: RoomMaketScene, turn: Double, low lowered: Set<Int>) -> [RoomMaketFace] {
+        let outline = scene.outline
         guard outline.count >= 3 else { return [] }
         // Зритель — справа‑снизу от плана: туда макет «глубже».
         let viewer = PlanPoint(x: cos(turn) + sin(turn), y: cos(turn) - sin(turn)) * 0.5.squareRoot()
@@ -71,8 +98,9 @@ enum RoomMaket {
             return sides + [RoomMaketFace(kind: .top, corners: corners.map { .init(at: $0, z: high) }, index: index)]
         }
 
-        let walls = RoomWalls.list(plan).sorted { depth($0.middle) < depth($1.middle) }
-        let items = plan.maketItems
+        let walls = scene.walls.sorted { depth($0.middle) < depth($1.middle) }
+        let items = scene.items
+        func isFull(_ wall: RoomWall) -> Bool { wall.isBack(turn: turn) && !lowered.contains(wall.index) }
         var out = [RoomMaketFace(kind: .floor, corners: outline.map { .init(at: $0, z: 0) }, index: 0)]
         out += items.filter(\.isFlat).map { item in
             RoomMaketFace(kind: .rug, corners: item.corners.map { .init(at: $0, z: 0) }, index: item.id)
@@ -81,21 +109,21 @@ enum RoomMaket {
         var solids = items.filter { !$0.isFlat }.map { item in
             Solid(center: item.center, bottom: item.bottom, faces: box(item.corners, .side, lift(item.bottom), lift(item.top), item.id))
         }
-        solids += plan.columns.enumerated().map { index, column in
-            Solid(center: column.center, bottom: 0, faces: box(column.footprint, .column, 0, lift(plan.ceilingHeight), index))
+        solids += scene.columns.enumerated().map { index, column in
+            Solid(center: column.center, bottom: 0, faces: box(column.footprint, .column, 0, lift(scene.ceiling), index))
         }
         solids.sort { a, b in
             let one = depth(a.center), two = depth(b.center)
             return one == two ? a.bottom < b.bottom : one < two
         }
-        var screens = walls.filter { $0.isBack(turn: turn) }.map { wall -> Screen in
+        var screens = walls.filter { isFull($0) }.map { wall -> Screen in
             let openings = wall.openings.map { opening in
                 upright(kind(opening), wall.point(opening.from), wall.point(opening.to), lift(opening.bottom), lift(opening.top), wall.index)
             }
             return Screen(start: wall.start, end: wall.end, faces: [upright(.wall, wall.start, wall.end, 0, lift(wall.height), wall.index)] + openings)
         }
-        screens += plan.partitions.enumerated().map { index, wall in
-            Screen(start: wall.start, end: wall.end, faces: passages(wall, plan).map { upright(.partition, $0.0, $0.1, 0, lift(low), index) })
+        screens += scene.partitions.enumerated().map { index, wall in
+            Screen(start: wall.start, end: wall.end, faces: wall.pieces.map { upright(.partition, $0.0, $0.1, 0, lift(low), index) })
         }
         screens.sort { depth(($0.start + $0.end) * 0.5) < depth(($1.start + $1.end) * 0.5) }
         for screen in screens {
@@ -105,7 +133,7 @@ enum RoomMaket {
             out += screen.faces
         }
         for solid in solids { out += solid.faces }
-        for wall in walls where !wall.isBack(turn: turn) {
+        for wall in walls where !isFull(wall) {
             var from = 0.0
             func piece(_ kind: RoomMaketFace.Kind, to end: Double) {
                 if end - from > 0.01 { out.append(upright(kind, wall.point(from), wall.point(end), 0, rim, wall.index)) }
@@ -143,7 +171,7 @@ enum RoomMaket {
     }
 
     /// Перегородка кусками между проходами: где дверь или проём, стены нет.
-    private static func passages(_ wall: PlanSegment, _ plan: FloorPlan) -> [(PlanPoint, PlanPoint)] {
+    fileprivate static func passages(_ wall: PlanSegment, _ plan: FloorPlan) -> [(PlanPoint, PlanPoint)] {
         let length = wall.length, along = (wall.end - wall.start) * (1 / max(1e-9, length))
         let gaps = plan.partitionOpenings.filter { $0.kind != .window && PlanMath.distance(($0.start + $0.end) * 0.5, toSegment: wall.start, wall.end) < 0.25 }
             .map { opening -> (from: Double, to: Double) in
