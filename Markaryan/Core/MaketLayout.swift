@@ -13,7 +13,8 @@ struct MaketLayout {
         /// Точка внутри комнаты для ярлыка: у буквы «Г» середина рамки лежит снаружи.
         let label: PlanPoint
         let height: Double
-        /// Комната на своём месте макета: по ней рисуют окна, двери и мебель.
+        /// Комната на своём месте макета: по ней рисуют окна, двери и мебель. Только для рисунка — это облегчённая копия без
+        /// скана и прежних вариантов: открывают и сохраняют комнату по `id`.
         let plan: FloorPlan
 
         init(plan: FloorPlan, name: String) {
@@ -39,22 +40,24 @@ struct MaketLayout {
     /// `level` — какой этаж показать; nil или пустой этаж — первый этаж квартиры или дома.
     init(plans: [FloorPlan], level wanted: Int? = nil) {
         let real = plans.filter { Self.isDrawable($0) }
-        let main = Apartment.group(real).filter { $0.rooms.count > 1 }.max { $0.rooms.count < $1.rooms.count }
+        // Квартира со скана — одним куском. Сканов несколько (вторая квартира, досняли на другой день) — каждый своим,
+        // самый большой первым: раньше второй рассыпался на отдельные комнаты.
+        let homes = Self.bySize(Apartment.group(real).filter { $0.rooms.count > 1 })
         let floors = Set(real.map { $0.level ?? 0 }).sorted()
-        let first = main?.levels.first ?? floors.first ?? 0
+        let first = homes.first?.levels.first ?? floors.first ?? 0
         let shown = floors.contains(wanted ?? first) ? wanted ?? first : first
         levels = floors
         level = shown
 
-        // Квартира или дом одним куском: этажи стоят друг над другом, поэтому при переключении макет не прыгает.
+        // Этажи дома стоят друг над другом, поэтому при переключении макет не прыгает.
         var blocks: [Block] = []
-        if let main {
-            let light = Apartment(id: main.id, name: main.name, rooms: main.rooms.map { Self.light($0) })
+        for home in homes {
+            let light = Apartment(id: home.id, name: home.name, rooms: home.rooms.map { Self.light($0) })
             let layout = ApartmentLayout(light, level: shown)
             if !layout.rooms.isEmpty { blocks.append(Block(plans: layout.rooms.map(\.plan), width: layout.width, depth: layout.depth)) }
         }
-        let inMain = Set(main?.rooms.map(\.id) ?? [])
-        let single = real.filter { !inMain.contains($0.id) && ($0.level ?? 0) == shown }.map { plan -> Block in
+        let placed = Set(homes.flatMap { $0.rooms.map(\.id) })
+        let single = real.filter { !placed.contains($0.id) && ($0.level ?? 0) == shown }.map { plan -> Block in
             let box = plan.bounds
             let corner = PlanPoint(x: -box.minX, y: -box.minY)
             return Block(plans: [Self.light(plan).moved(turn: 0, shift: corner)], width: box.maxX - box.minX, depth: box.maxY - box.minY)
@@ -75,14 +78,17 @@ struct MaketLayout {
     /// «1 этаж» (уже переведено).
     static func floorTitle(_ level: Int) -> String { String(format: "%lld этаж".tr, level + 1) }
 
-    /// За стеной a—b этой комнаты — другая комната: такую перегородку рисуем низкой, иначе она закроет соседнюю.
+    /// За стеной a—b этой комнаты — другая комната: такую перегородку рисуем низкой, иначе она закроет соседнюю. Смотрим не
+    /// только середину: за длинной стеной гостиной — две спальни, и посередине как раз перегородка между ними.
     func isShared(_ a: PlanPoint, _ b: PlanPoint, of room: UUID) -> Bool {
         let along = b - a, length = along.length
         guard length > 1e-6 else { return false }
         let side = PlanPoint(x: along.y / length, y: -along.x / length) * 0.3
-        let middle = (a + b) * 0.5
-        return rooms.contains { other in
-            other.id != room && (PlanMath.contains(other.outline, middle + side) || PlanMath.contains(other.outline, middle - side))
+        return [0.5, 0.25, 0.75].contains { share in
+            let point = a + along * share
+            return rooms.contains { other in
+                other.id != room && (PlanMath.contains(other.outline, point + side) || PlanMath.contains(other.outline, point - side))
+            }
         }
     }
 
@@ -98,6 +104,14 @@ struct MaketLayout {
     }
 
     // MARK: Расстановка
+
+    /// Комнат больше — раньше; поровну — в том порядке, в каком снимали.
+    private static func bySize(_ homes: [Apartment]) -> [Apartment] {
+        homes.enumerated().sorted { a, b in
+            let one = a.element.rooms.count, two = b.element.rooms.count
+            return one == two ? a.offset < b.offset : one > two
+        }.map(\.element)
+    }
 
     private struct Block {
         let plans: [FloorPlan]

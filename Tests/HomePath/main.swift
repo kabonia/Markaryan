@@ -474,6 +474,23 @@ for room in first.rooms + mixed.rooms {
         check(gap < 0.3, "проём стоит на стене макета: \(room.name)")
     }
 }
+// За длинной стеной две комнаты, посередине — перегородка между ними: стена всё равно общая.
+let hallway = placed("Гостиная", 8.2, 4, x: 0), left = placed("Спальня 1", 4, 3, x: 0, y: 4.1), right = placed("Спальня 2", 4, 3, x: 4.2, y: 4.1)
+let behind = MaketLayout(plans: [hallway, left, right])
+let wide = behind.rooms.first { $0.name == "Гостиная" }!
+let walls = wide.outline.indices.map { (wide.outline[$0], wide.outline[($0 + 1) % wide.outline.count]) }
+same(walls.filter { behind.isShared($0.0, $0.1, of: wide.id) }.count, 1, "стена с двумя комнатами за ней — перегородка")
+// Два скана: вторая квартира тоже стоит одним куском, а не рассыпается на комнаты.
+let other = UUID()
+func second(_ name: String, x: Double) -> FloorPlan {
+    var plan = placed(name, 3, 3, x: x)
+    plan.apartmentID = other
+    return plan
+}
+let twoScans = MaketLayout(plans: [second("Кабинет", x: 0), second("Тамбур", x: 3.1), hallway, left, right])
+let study = box(twoScans.rooms.first { $0.name == "Кабинет" }!), porch = box(twoScans.rooms.first { $0.name == "Тамбур" }!)
+check(near(porch.x.lowerBound - study.x.upperBound, 0.1) && near(porch.y.lowerBound, study.y.lowerBound), "комнаты второго скана — рядом, как сняты")
+same(twoScans.rooms.count, 5, "на макете все комнаты")
 let corner = FloorPlanBuilder.manual(name: "Г", width: 6, depth: 6, cutWidth: 4, cutDepth: 4)!
 check(PlanMath.contains(MaketLayout(plans: [corner]).rooms[0].outline, MaketLayout(plans: [corner]).rooms[0].label), "у комнаты буквой «Г» ярлык внутри")
 var broken = room("Без контура")
