@@ -200,7 +200,7 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
     /// разрешения, получают «нет»; открывает её кнопка «Как работает».
     var mayAutoShow: Bool { false }
 
-    /// «Показать подсказки заново» в настройках: карточки «Как это работает», подсказки студий, скана, шара и Siri — как в первый раз.
+    /// «Показать подсказки заново»: карточки «Как это работает», подсказки студий, скана, шара и Siri — как в первый раз.
     static func resetAll() {
         let defaults = UserDefaults.standard
         for intro in allCases {
