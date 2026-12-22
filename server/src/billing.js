@@ -188,13 +188,8 @@ function migrateSandbox(s) {
     if (box.since !== undefined) { delete box.since; box.rub = 0; }
   }
 }
-/**
- * При запуске: баланс из billing.json сверяется с журналом операций. Если записи журнала новее файла (сервер упал
- * до записи файла), баланс берётся из журнала — последняя запись с остатком по каждой установке. Читается хвост журнала.
- */
-function reconcile(s) {
-  let since = 0;
-  try { since = fs.statSync(file()).mtimeMs; } catch { /* файла нет — сверять не с чем, кроме журнала */ }
+/** Последние записи журнала операций (хвост 8 МБ), в порядке времени. */
+function ledgerTail() {
   let text = '';
   try {
     const fd = fs.openSync(ledgerFile(), 'r');
@@ -204,14 +199,29 @@ function reconcile(s) {
       fs.readSync(fd, buf, 0, tail, size - tail);
       text = buf.toString('utf8');
     } finally { fs.closeSync(fd); }
-  } catch { return; }
-  const latest = new Map();
+  } catch { return []; }
+  const entries = [];
   for (const line of text.split('\n')) {
     if (!line.startsWith('{')) continue;
-    let e; try { e = JSON.parse(line); } catch { continue; }
-    if (!e?.installId || !Number.isFinite(e.balance) || !(Date.parse(e.at) > since)) continue;
+    try { entries.push(JSON.parse(line)); } catch { /* оборванная строка */ }
+  }
+  return entries;
+}
+/** Установки, у которых при загрузке остаток взят из журнала, а не из billing.json. */
+let fromLedger = new Set();
+/**
+ * При запуске: баланс из billing.json сверяется с журналом операций. Если записи журнала новее файла (сервер упал
+ * до записи файла), баланс берётся из журнала — последняя запись с остатком по каждой установке. Читается хвост журнала.
+ */
+function reconcile(s) {
+  let since = 0;
+  try { since = fs.statSync(file()).mtimeMs; } catch { /* файла нет — сверять не с чем, кроме журнала */ }
+  const latest = new Map();
+  for (const e of ledgerTail()) {
+    if (!e.installId || !Number.isFinite(e.balance) || !(Date.parse(e.at) > since)) continue;
     latest.set(e.installId, e.balance);
   }
+  fromLedger = new Set(latest.keys());
   let fixed = 0;
   for (const [installId, balance] of latest) {
     const acc = s.accounts[installId];
@@ -398,11 +408,13 @@ export function findByCode(code) {
  * Списание до вызова ИИ: бесплатная квота дня, единицы пакета или кредиты; 402 с понятным текстом, если не хватает.
  * Возвращает {credits — списано кредитов, free, pack, budgetUsd — сколько можно потратить на ИИ в этом вызове,
  * extraCredits — сколько кредитов можно дописать после вызова, если ответ вышел дороже цены}.
+ * `live` — ответ отдаётся в этом же запросе (не задание со своим файлом): до settle, finish или refund операция
+ * «идёт», и после перезапуска сервера её списание возвращается (recoverInterrupted).
  */
 /** Виды, у которых бесплатное — только подлинному приложению (ATTEST_STRICT через запятую; tenders проверяет index.js). */
 export const attestStrict = () => new Set(String(process.env.ATTEST_STRICT || '').split(',').map((k) => k.trim()).filter(Boolean));
 
-export function chargeCall(installId, kind, units = {}, ip = '', { attested = false, ref, title } = {}) {
+export function chargeCall(installId, kind, units = {}, ip = '', { attested = false, ref, title, live = false } = {}) {
   const base = Math.max(1, price(kind, units));
   // Цена со скидкой до потолка (кадр по рецепту — не дороже цены на кнопке): бюджет расхода на ИИ — по цене без потолка.
   // Только когда потолок задан: иначе бюджет — как раньше (кадр из пакета — по цене пакета, а не по цене в кредитах).
@@ -412,7 +424,8 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
   ref = cleanRef(ref);
   title = cleanTitle(title);
   if (!enabled()) return { credits: 0, budgetUsd: (2 * Math.max(base, spend) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, extraCredits: 0, op, ref };
-  const what = { op, ...(ref ? { ref } : {}), ...(title ? { title } : {}), ...ledgerUnits(units) };
+  const what = { op, ...(ref ? { ref } : {}), ...(title ? { title } : {}), ...ledgerUnits(units), ...(live ? { live: true } : {}) };
+  const running = live ? { live: true, quote: base } : {};
   const s = load();
   const acc = account(installId, ip, { attested });
   if (overdrawn(acc)) throw new ApiError(402, limitText(acc));
@@ -429,7 +442,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     if ((acc.freeUsed[pool] || 0) < FREE_PER_DAY[pool] && day.freeCalls < FREE_CALLS_PER_DAY) {
       acc.freeUsed[pool] = (acc.freeUsed[pool] || 0) + 1;
       day.freeCalls += 1;
-      remember(acc, { kind, used: {}, free: true, op, ref });
+      remember(acc, { kind, used: {}, free: true, op, ref, ...running });
       log({ installId, type: 'free', kind, credits: 0, ...what });
       save();
       return { credits: 0, free: true, budgetUsd: FREE_CALL_RUB / RUB_PER_USD_COST, extraCredits: 0, op, ref };
@@ -441,7 +454,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
     // Остаток (например, листы сметы сверх пакета) — кредитами; если их не хватает, единицы пакета не тратятся.
     if (acc.credits < amount) throw new ApiError(402, `Недостаточно кредитов: нужно ${amount} сверх пакета, на балансе ${acc.credits}.`);
     for (const [k, n] of Object.entries(fromPack.used)) acc.packs[k] -= n;
-    remember(acc, { kind, used: fromPack.used, op, ref, charged: amount });
+    remember(acc, { kind, used: fromPack.used, op, ref, charged: amount, ...running });
     acc.credits -= amount;
     log({ installId, type: 'pack', kind, used: fromPack.used, credits: -amount, balance: acc.credits, ...what });
   } else if (amount) {
@@ -449,7 +462,7 @@ export function chargeCall(installId, kind, units = {}, ip = '', { attested = fa
       throw new ApiError(402, `Недостаточно кредитов: нужно ${amount}, на балансе ${acc.credits}. Пополните баланс в Профиле → «Тарифы и баланс».`);
     }
     acc.credits -= amount;
-    remember(acc, { kind, used: {}, op, ref, charged: amount });
+    remember(acc, { kind, used: {}, op, ref, charged: amount, ...running });
     log({ installId, type: 'charge', kind, credits: -amount, balance: acc.credits, ...what });
   }
   save();
@@ -532,9 +545,16 @@ export function settle(installId, kind, units, costUsd, extraCredits = 0, paid =
   // Сколько в итоге списано за операцию (с доплатой или сверкой) — для «фактически списано» и возврата за брак.
   const use = paid?.op ? load().accounts[installId]?.packUses?.find((u) => u.op === paid.op) : null;
   if (use && change) { use.charged = Math.max(0, (use.charged || 0) + change); save(); }
-  // Готово: операция в истории — «Готово» (без этой отметки она «идёт», пока не выйдет её время).
-  if (paid?.op && (paid.credits > 0 || paid.pack)) log({ installId, type: 'done', kind, ...opFields(paid) });
+  finish(installId, kind, paid);
   return change;
+}
+
+/** Готово: операция больше не «идёт» — в истории «Готово» (без этой отметки она «идёт», пока не выйдет её время). */
+export function finish(installId, kind, paid) {
+  if (!enabled() || !paid?.op) return;
+  const use = load().accounts[installId]?.packUses?.find((u) => u.op === paid.op);
+  if (use?.live) { delete use.live; save(); }
+  if (paid.credits > 0 || paid.pack) log({ installId, type: 'done', kind, ...opFields(paid) });
 }
 
 function settleCredits(installId, kind, units, costUsd, extraCredits, paid) {
@@ -695,6 +715,96 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
   if (back || more || amount || last?.free) log({ installId, type: 'refund', kind, credits: back - more, kept: Math.min(amount || 0, keep) + more, balance: acc.credits, ...tag });
   save();
   return back;
+}
+
+/** Сколько после списания повтор с тем же ключом — тот же заказ (как у ответов в памяти сервера, index.js). */
+export const REPEAT_MS = 30 * 60_000;
+/**
+ * Один раз при запуске сервера, до приёма запросов: вызовы, прерванные перезапуском, — вернуть то, чем платили
+ * (кредиты, единицы пакета, бесплатную попытку). Только операции с отметкой `live` — задания со своим файлом (смета,
+ * сканы, видеокарта, CAD) продолжаются сами, списания прежних версий сервера не трогаются.
+ * Ровно один раз: возврат пишется в журнал сразу, и операция с такой записью больше не «идёт». Списание могло не попасть
+ * в billing.json (он пишется с задержкой) — тогда возвращается только то, что в загруженном балансе действительно списано.
+ * Возвращает число возвращённых операций.
+ */
+export function recoverInterrupted() {
+  if (!enabled()) return 0;
+  const s = load();
+  const paid = new Map(), closed = new Map();
+  for (const e of ledgerTail()) {
+    if (!e.op) continue;
+    if ((e.type === 'charge' || e.type === 'pack') && e.live) paid.set(e.op, { ...e, charged: -(Number(e.credits) || 0) });
+    else if (e.type === 'refund' || e.type === 'pack-refund') closed.set(e.op, 'refund');
+    else if (e.type === 'done' || e.type === 'trueup' || e.type === 'extra') {
+      closed.set(e.op, 'done');
+      const entry = paid.get(e.op);
+      if (entry && e.type !== 'done') entry.charged -= Number(e.credits) || 0;
+    }
+  }
+  let count = 0, changed = false;
+  const giveUnits = (acc, use) => {
+    acc.packs ||= {};
+    for (const [k, n] of Object.entries(use.used || {})) acc.packs[k] = (acc.packs[k] || 0) + n;
+    if (use.free && acc.freeDay === new Date(use.at).toISOString().slice(0, 10) && acc.freeUsed?.[freeKind(use.kind)] > 0) acc.freeUsed[freeKind(use.kind)] -= 1;
+  };
+  const write = (installId, acc, { kind, used: units, op, ref, free }, credits) => {
+    const tag = { ...opFields({ op, ref }), reason: 'restart' };
+    if (Object.keys(units || {}).length) log({ installId, type: 'pack-refund', kind, used: units, balance: acc.credits, ...tag });
+    if (credits || free) log({ installId, type: 'refund', kind, credits, kept: 0, balance: acc.credits, ...tag });
+  };
+  for (const [installId, acc] of Object.entries(s.accounts)) {
+    if (!acc?.packUses?.some((u) => u.live)) continue;
+    acc.packUses = acc.packUses.filter((use) => {
+      if (!use.live) return true;
+      changed = true;
+      const how = closed.get(use.op);
+      if (how === 'done') {
+        delete use.live;
+        if (paid.has(use.op)) use.charged = Math.max(0, paid.get(use.op).charged);
+        return true;
+      }
+      // Возврат уже в журнале, а файл его не застал: остаток взят из журнала, единицы пакета — отсюда.
+      if (!how) { acc.credits += use.charged || 0; count += 1; }
+      giveUnits(acc, use);
+      if (!how) write(installId, acc, use, use.charged || 0);
+      closed.set(use.op, 'refund');
+      return false;
+    });
+  }
+  // Списание есть только в журнале: в файле его нет, единицы пакета в нём не уменьшены.
+  for (const [op, e] of paid) {
+    const acc = s.accounts[e.installId];
+    if (!acc || acc.packUses?.some((u) => u.op === op) || closed.get(op) === 'refund') continue;
+    if (closed.get(op) === 'done') {
+      // Готово, но файл этого не застал: повтор с тем же ключом должен узнать оплаченную операцию.
+      if (e.ref && Date.now() - Date.parse(e.at) < REPEAT_MS) {
+        (acc.packUses ||= []).push({ kind: e.kind, used: {}, op, ref: e.ref, charged: Math.max(0, e.charged), quote: Math.max(1, e.charged, PRICES[e.kind] || 0), at: Date.parse(e.at) });
+        changed = true;
+      }
+      continue;
+    }
+    if (Date.now() - Date.parse(e.at) > USE_MAX_AGE_MS) continue;
+    if (fromLedger.has(e.installId)) acc.credits += e.charged;
+    write(e.installId, acc, e, e.charged);
+    count += 1; changed = true;
+  }
+  if (changed) saveNow();
+  return count;
+}
+
+/**
+ * Повтор с тем же ключом после перезапуска сервера: операция оплачена и выполнена до `before` (запуск сервера), а ответ
+ * в памяти не пережил перезапуск, — ещё раз выполнить без второго списания. Один раз на операцию, не позже 30 минут.
+ * Возвращает {budgetUsd — потолок расхода ИИ, как у оплаченного вызова, undo — вернуть право, если ИИ не справился} или null.
+ */
+export function claimRepeat(installId, kind, ref, before) {
+  ref = cleanRef(ref);
+  if (!enabled() || !ref || isOverdrawn(installId)) return null;
+  const use = load().accounts[installId]?.packUses?.findLast((u) => u.ref === ref && u.kind === kind);
+  if (!use || !use.quote || use.live || use.rejected || use.repeated || !(use.at < before) || Date.now() - use.at > REPEAT_MS) return null;
+  use.repeated = true;
+  saveNow();
+  return { budgetUsd: use.free ? FREE_CALL_RUB / RUB_PER_USD_COST : (2 * use.quote * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, undo: () => { delete use.repeated; save(); } };
 }
 
 /** Сколько кредитов фактически списано за операцию (после сверки по факту); null — операция не найдена. */
