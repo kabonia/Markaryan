@@ -26,14 +26,14 @@ extension DocEstimateResult {
     /// Свои строки («Вывоз мусора — 12 000 ₽»): в итог — с их долей непредвиденных и НДС, как у остальных работ.
     /// Убрать такую строку — вернуть прежний итог до копейки.
     func adding(_ lines: [SmetaOwnLine]) -> DocEstimateResult {
-        let lines = lines.filter { $0.sum.isFinite && $0.sum > 0 }
-        guard !lines.isEmpty else { return self }
-        let sum = lines.reduce(0) { $0 + $1.sum }
-        var result = self
-        let items = lines.enumerated().map { index, line in
-            DocWork(id: "Д\(index + 1)", section: Self.ownTitle, name: line.name, unit: "компл.", quantity: 1,
+        // Номер — по месту в списке, и у пустой строки тоже: по нему помнится «считаем / не считаем» (`SmetaWorkspace.ownKey`).
+        let items = lines.enumerated().filter { $0.element.isCounted }.map { index, line in
+            DocWork(id: SmetaWorkspace.ownNumber(index), section: Self.ownTitle, name: line.name, unit: "компл.", quantity: 1,
                     price: .own(line.sum), laborSum: line.sum, sum: line.sum)
         }
+        guard !items.isEmpty else { return self }
+        let sum = items.reduce(0) { $0 + ($1.sum ?? 0) }
+        var result = self
         result.sections.append(DocSection(title: Self.ownTitle, works: DocRange(low: sum, typical: sum, high: sum), materials: DocRange(),
                                           machines: DocRange(), items: items))
         result.move(by: ScopeShift(works: ScopeAmount(sum)), items: scopeItems, base: scopeBase)
@@ -110,6 +110,86 @@ extension DocEstimateResult {
         guard change != .zero else { return }
         let t = EstimateScopeMath.totals(base: base, items: items, change: change)
         totals = Totals(typical: DocTotals(t.typical), low: DocTotals(t.low), high: DocTotals(t.high))
+    }
+}
+
+// MARK: - Правки человека, когда меняется сама смета
+
+extension SmetaOwnLine {
+    /// Строка с суммой: пустая и испорченная в итог не идут.
+    var isCounted: Bool { sum.isFinite && sum > 0 }
+}
+
+extension SmetaWorkspace {
+    /// Номер своей строки в смете: «Д1», «Д2» — по порядку.
+    static func ownNumber(_ index: Int) -> String { "Д\(index + 1)" }
+    /// Ключ её состояния («считаем / не считаем») в `scope`.
+    static func ownKey(_ index: Int, _ line: SmetaOwnLine) -> String { ScopeKey.of(id: ownNumber(index), name: line.name) }
+
+    /// «Добавить»: своя строка. Без названия или суммы — false, добавлять нечего.
+    @discardableResult
+    mutating func addOwn(_ name: String, sum: Double) -> Bool {
+        let line = SmetaOwnLine(name: name.trimmingCharacters(in: .whitespacesAndNewlines), sum: sum)
+        guard !line.name.isEmpty, line.isCounted else { return false }
+        ownLines.append(line)
+        return true
+    }
+
+    /// Другое название или сумма своей строки. Пусто или ноль — остаётся прежняя.
+    mutating func setOwn(_ id: UUID, name: String, sum: Double) {
+        let line = SmetaOwnLine(id: id, name: name.trimmingCharacters(in: .whitespacesAndNewlines), sum: sum)
+        guard !line.name.isEmpty, line.isCounted else { return }
+        editOwn { rows in if let index = rows.firstIndex(where: { $0.line.id == id }) { rows[index].line = line } }
+    }
+
+    /// Убрать свою строку.
+    mutating func removeOwn(_ id: UUID) { editOwn { $0.removeAll { $0.line.id == id } } }
+
+    /// Номера остальных строк сдвигаются, а их «не считаем» остаётся за ними: иначе убранное молча вернулось бы в итог.
+    private mutating func editOwn(_ change: (inout [(line: SmetaOwnLine, state: ScopeState)]) -> Void) {
+        var rows = ownLines.enumerated().map { (line: $0.element, state: scope.state(Self.ownKey($0.offset, $0.element))) }
+        scope.set(.included, ownLines.enumerated().map { Self.ownKey($0.offset, $0.element) })
+        change(&rows)
+        ownLines = rows.map(\.line)
+        for (index, row) in rows.enumerated() { scope.set(row.state, [Self.ownKey(index, row.line)]) }
+    }
+
+    /// Смету пересчитали, и строки получили другие номера (в квартире прибавилась комната). «Не считаем», «по желанию» и своя
+    /// цена работы остаются за той же работой — по разделу и названию; одинаковых несколько — по порядку. true — что‑то переехало.
+    @discardableResult
+    mutating func follow(from old: DocEstimateResult, to new: DocEstimateResult) -> Bool {
+        let was = Self.places(old), now = Self.places(new)
+        var moved: [String: String] = [:]
+        for (name, keys) in was {
+            for (key, next) in zip(keys, now[name] ?? []) where key != next { moved[key] = next }
+        }
+        guard !moved.isEmpty else { return false }
+        /// Что не переехало (строки больше нет, своя строка) — на прежнем месте, но переехавшему уступает.
+        func following<Value>(_ values: [String: Value], _ target: (String) -> String?) -> [String: Value] {
+            var out: [String: Value] = [:]
+            for (key, value) in values where target(key) == nil { out[key] = value }
+            for (key, value) in values { if let next = target(key) { out[next] = value } }
+            return out
+        }
+        let before = self
+        scope.states = following(scope.states) { moved[$0] }
+        ownPrices = following(ownPrices) { key in key.hasPrefix("w|") ? moved[String(key.dropFirst(2))].map { "w|" + $0 } : nil }
+        return self != before
+    }
+
+    /// Раздел и название работы → её ключи по порядку сметы.
+    private static func places(_ r: DocEstimateResult) -> [String: [String]] {
+        var out: [String: [String]] = [:]
+        for section in r.sections {
+            for work in section.items { out[section.title + "|" + SmetaMatch.normalize(work.name), default: []].append(DocEstimateResult.scopeKey(work)) }
+        }
+        return out
+    }
+
+    /// Что показать в «На что обратить внимание». В быстром расчёте ремонта материалы — на метр, вместе с затиркой, подложкой
+    /// и лентой: о них не предупреждаем.
+    func open(_ checks: [EstimateCheck], for result: DocEstimateResult) -> [EstimateCheck] {
+        open(checks).filter { !result.isGuidePrices || !$0.isConsumable }
     }
 }
 

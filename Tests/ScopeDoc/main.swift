@@ -253,6 +253,92 @@ do {
     check(brick.fileNote == "цена заказчика" && DocResource(name: "Материалы", unit: "компл.", quantity: 1).fileNote.isEmpty, "нормы нет — не пишем «норма 0»")
 }
 
+// Свои строки правят и убирают: «не считаем» остаётся за своей строкой, хотя номера остальных сдвигаются.
+do {
+    var workspace = SmetaWorkspace()
+    check(workspace.addOwn(" Вывоз мусора\n", sum: 12_000) && workspace.addOwn("Электрощит", sum: 29_000) && workspace.addOwn("Уборка", sum: 5000), "добавили три строки")
+    check(!workspace.addOwn("  ", sum: 100) && !workspace.addOwn("Даром", sum: 0) && !workspace.addOwn("Не число", sum: .nan) && workspace.ownLines.map(\.name) == ["Вывоз мусора", "Электрощит", "Уборка"],
+          "без названия или суммы добавлять нечего")
+    let ids = workspace.ownLines.map(\.id)
+    workspace.scope.set(.excluded, [SmetaWorkspace.ownKey(2, workspace.ownLines[2])])
+    workspace.scope.set(.optional, [SmetaWorkspace.ownKey(1, workspace.ownLines[1])])
+    workspace.scope.set(.excluded, keys(full, ["4.1"]))
+    func own(_ list: [ScopedWork]) -> [String] { list.filter { $0.work.section == DocEstimateResult.ownTitle }.map(\.work.name) }
+    let was = full.chosen(workspace)
+    check(own(was.excluded) == ["Уборка"] && own(was.options) == ["Электрощит"], "строки со своим состоянием")
+    workspace.removeOwn(ids[0])
+    let now = full.chosen(workspace)
+    check(own(now.excluded) == ["Уборка"] && own(now.options) == ["Электрощит"] && now.result.sections.last?.title != DocEstimateResult.ownTitle, "первую убрали — у остальных всё по-прежнему")
+    check(now.result.totals.typical.total < was.result.totals.typical.total - 12_000 + 0.01 && now.excluded.contains { $0.work.id == "4.1" }, "итог меньше на неё, выбор по смете цел")
+    workspace.setOwn(ids[2], name: "Генеральная уборка", sum: 7000)
+    check(own(full.chosen(workspace).excluded) == ["Генеральная уборка"] && workspace.ownLines[1].sum == 7000 && workspace.ownLines[1].id == ids[2], "переименовали — всё ещё «не считаем»")
+    workspace.setOwn(ids[2], name: " ", sum: 7000)
+    workspace.setOwn(ids[2], name: "Уборка", sum: -1)
+    workspace.setOwn(UUID(), name: "Чужая", sum: 1)
+    workspace.removeOwn(UUID())
+    check(workspace.ownLines.map(\.name) == ["Электрощит", "Генеральная уборка"], "пустое название, минус и чужая строка — ничего не меняют")
+    workspace.removeOwn(ids[1]); workspace.removeOwn(ids[2])
+    check(workspace.ownLines.isEmpty && workspace.scope.states.count == 1, "убрали все — лишних отметок не осталось")
+    // Пустая строка из прошлой записи номер держит, а в смету не идёт.
+    workspace.ownLines = [SmetaOwnLine(name: "Пусто", sum: 0), SmetaOwnLine(name: "Уборка", sum: 5000)]
+    workspace.scope.set(.excluded, [SmetaWorkspace.ownKey(1, workspace.ownLines[1])])
+    check(own(full.chosen(workspace).excluded) == ["Уборка"], "номер — по месту в списке")
+}
+
+// Смету пересчитали, и номера сдвинулись: «не считаем» и своя цена — за той же работой, а не за тем же номером.
+do {
+    let window = full.sections[3].items[0], first = full.sections[0].items[0]
+    var workspace = SmetaWorkspace()
+    workspace.scope = scope(full, excluded: ["4.1"], optional: ["4.2"], tax: "usn5")
+    workspace.ownPrices = [SmetaPriceKey.work(first): 777, SmetaPriceKey.work(window): 3000, SmetaPriceKey.material(name: "Дверь в комплекте", unit: "шт"): 1]
+    check(workspace.addOwn("Вывоз мусора", sum: 12_000), "своя строка")
+    workspace.scope.set(.excluded, [SmetaWorkspace.ownKey(0, workspace.ownLines[0])])
+    workspace.scope.set(.excluded, ["9.9|работа, которой больше нет"])
+    var shifted = full
+    for s in shifted.sections.indices { for w in shifted.sections[s].items.indices {
+        let parts = shifted.sections[s].items[w].id.split(separator: ".")
+        if parts.count == 2, let number = Int(parts[0]) { shifted.sections[s].items[w].id = "\(number + 1).\(parts[1])" }
+    } }
+    let extra = DocWork(id: "1.1", section: "Демонтаж", name: "Демонтаж стяжки", unit: "м²", quantity: 10, price: .own(100), laborSum: 1000, sum: 1000)
+    shifted.sections.insert(DocSection(title: "Демонтаж", works: DocRange(low: 1000, typical: 1000, high: 1000), materials: DocRange(), machines: DocRange(), items: [extra]), at: 0)
+    let before = workspace
+    check(shifted.chosen(workspace).excluded.map(\.work.id).contains("4.1") == false, "по старым номерам выбор потерялся бы")
+    check(workspace.follow(from: full, to: shifted), "номера сдвинулись — выбор пошёл за ними")
+    let got = shifted.chosen(workspace)
+    check(got.excluded.map(\.work.name).sorted() == [window.name, "Вывоз мусора"].sorted() && got.options.map(\.work.id) == ["5.2"] && got.tax == .usn5, "«не считаем», «по желанию» и налог — на месте: \(got.excluded.map(\.work.id))")
+    let priced = shifted.priced(workspace.ownPrices).sections.flatMap(\.items)
+    check(priced.first { $0.id == "2.1" }?.price?.typical == 777 && priced.first { $0.id == "5.1" }?.price?.typical == 3000 && priced.first { $0.id == "1.1" }?.price?.typical == 100, "свои цены — у своих работ")
+    check(workspace.ownPrices[SmetaPriceKey.material(name: "Дверь в комплекте", unit: "шт")] == 1 && workspace.scope.states["9.9|работа, которой больше нет"] == .excluded, "цена материала и то, чего нет, не тронуты")
+    var back = workspace
+    check(back.follow(from: shifted, to: full) && back == before, "вернулись к прежней — выбор прежний")
+    check(!back.follow(from: full, to: full) && back == before, "номера те же — ничего не меняется")
+    // Одинаковые работы в одном разделе — по порядку.
+    var twins = full
+    twins.sections[3].items[1].name = window.name
+    var swapped = twins
+    swapped.sections[3].items[0].id = "4.5"; swapped.sections[3].items[1].id = "4.6"
+    var pick = SmetaWorkspace()
+    pick.scope.set(.excluded, [DocEstimateResult.scopeKey(twins.sections[3].items[1])])
+    check(pick.follow(from: twins, to: swapped) && swapped.chosen(pick).excluded.map(\.work.id) == ["4.6"], "две одинаковые работы — вторая остаётся второй")
+}
+
+// «На что обратить внимание»: в быстром расчёте материалы — на метр, с мелочами; в смете по документам о них напоминаем.
+do {
+    func run(_ name: String) -> [EstimateCheck] {
+        EstimateChecks.run(works: [EstimateCheckWork(section: "Полы", name: name, unit: "м²", quantity: 20, hasPrice: true)], materials: [])
+    }
+    let checks = run("Укладка плитки в санузле") + run("Укладка ламината") + run("Стяжка пола")
+    let small = checks.filter(\.isConsumable).map { $0.text.render() }
+    check(small == ["Нет затирки швов", "Нет подложки под напольное покрытие", "Нет демпферной ленты у стяжки"], "мелочи: \(small)")
+    var guide = full
+    guide.priceSource = "guide"
+    var workspace = SmetaWorkspace()
+    check(workspace.open(checks, for: full).count == checks.count && workspace.open(checks, for: guide).count == checks.count - 3, "в быстром расчёте о мелочах молчим")
+    check(workspace.open(checks, for: guide).contains { $0.addition == "Гидроизоляция санузла" }, "о гидроизоляции — говорим")
+    workspace.dismissedChecks = checks.filter { !$0.isConsumable }.map(\.id)
+    check(workspace.open(checks, for: guide).isEmpty, "«Не нужно» — и там не показываем")
+}
+
 // Книги для сверки пересчётом (LibreOffice): пишем, если просили.
 if CommandLine.arguments.count > 2 {
     let folder = URL(fileURLWithPath: CommandLine.arguments[2])

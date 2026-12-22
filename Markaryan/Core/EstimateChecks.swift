@@ -19,6 +19,8 @@ struct EstimateCheck: Hashable, Identifiable {
     var hint: SmetaText?
     /// «Добавить»: как назвать свою строку (`SmetaOwnLine`), чтобы замечание ушло; nil — одной строкой не исправить.
     var addition: String? = nil
+    /// Забыта мелочь, которую считают вместе с материалом: затирка, подложка, демпферная лента.
+    var isConsumable = false
     var id: String { severity.rawValue + text.format + text.args.joined(separator: "|") }
 }
 
@@ -74,8 +76,8 @@ enum EstimateChecks {
         }
 
         // Забытые сопутствующие работы.
-        func need(_ condition: Bool, _ severity: EstimateCheck.Severity, _ text: String, _ hint: String, add addition: String? = nil) {
-            if condition { out.append(EstimateCheck(severity: severity, text: SmetaText(text), hint: SmetaText(hint), addition: addition)) }
+        func need(_ condition: Bool, _ severity: EstimateCheck.Severity, _ text: String, _ hint: String, add addition: String? = nil, consumable: Bool = false) {
+            if condition { out.append(EstimateCheck(severity: severity, text: SmetaText(text), hint: SmetaText(hint), addition: addition, isConsumable: consumable)) }
         }
         // Мокрая зона: санузел в любом падеже («в санузле»), ванная, душ (не «подушка»). Кухня — нет: фартук не требует гидроизоляции.
         let wet = (works.map(\.section) + works.map(\.name)).contains { SmetaMatch.has(SmetaMatch.normalize($0), "санузл|санузел|ванн|(^|[^а-я])душ|с/у|туалет") }
@@ -85,15 +87,15 @@ enum EstimateChecks {
         need(has("плитк|керамогранит") && wet && !has("гидроизол"), .critical, "Нет гидроизоляции в мокрой зоне",
              "Без гидроизоляции под плиткой в санузле — риск протечки к соседям.", add: "Гидроизоляция санузла")
         need(has("плитк|керамогранит|мозаик") && !has("затирк"), .warning, "Нет затирки швов",
-             "Затирку покупают отдельно; цвет часто выбирает заказчик.", add: "Затирка швов")
-        need(has("ламинат|паркет|кварцвинил") && !has("подложк"), .warning, "Нет подложки под напольное покрытие", "", add: "Подложка под напольное покрытие")
+             "Затирку покупают отдельно; цвет часто выбирает заказчик.", add: "Затирка швов", consumable: true)
+        need(has("ламинат|паркет|кварцвинил") && !has("подложк"), .warning, "Нет подложки под напольное покрытие", "", add: "Подложка под напольное покрытие", consumable: true)
         need(anyWork && !mentions("мусор|отход|контейнер|вывоз"), mentions("демонтаж|разборк") ? .critical : .warning, "Нет вывоза мусора",
              "Демонтаж и отделка дают мусор: погрузка, вывоз, контейнер.", add: "Вывоз мусора")
         need(has("окраск|покраск") && !has("шпакл|шпатл"), .warning, "Покраска без шпаклёвки",
              "Под покраску стены шпаклюют в 2 слоя со шлифовкой.", add: "Шпаклёвка под покраску")
         need(has("кабел|розетк|светильник") && !has("(^|[^а-я])щит|автомат|(^|[^а-я])узо([^а-я]|$)"), .info, "Электрощит не учтён",
              "Если проводка новая — нужен щит с автоматами и УЗО.", add: "Электрощит с автоматами и УЗО")
-        need(has("стяжк") && !has("демпфер"), .info, "Нет демпферной ленты у стяжки", "Без неё стяжка трескается у стен.", add: "Демпферная лента")
+        need(has("стяжк") && !has("демпфер"), .info, "Нет демпферной ленты у стяжки", "Без неё стяжка трескается у стен.", add: "Демпферная лента", consumable: true)
         need(materials.contains { $0.party == .client } && anyWork, .info, "Давальческие материалы: пропишите порядок в договоре",
              "Акт передачи, хранение, отчёт о расходе и возврат остатков. Сроки поставок заказчика лучше привязать к графику.")
         let rank: [EstimateCheck.Severity: Int] = [.critical: 0, .warning: 1, .info: 2]
