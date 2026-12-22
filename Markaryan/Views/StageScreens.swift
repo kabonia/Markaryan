@@ -731,6 +731,7 @@ struct MaketCameraView: View {
 struct MaketDemoObjectView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     @State private var selected: UUID?
     @State private var threeD = true
     @State private var walk = false
@@ -868,7 +869,7 @@ struct MaketDemoObjectView: View {
     /// Комнаты примера — копией в свой объект: их можно менять.
     private func adopt() {
         Haptics.success()
-        AppNavigator.shared.open(.apartment(store.adoptExample()))
+        open(.apartment(store.adoptExample()))
     }
 
     private func demoStages(_ path: MaketPath) -> some View {

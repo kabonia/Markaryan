@@ -130,8 +130,7 @@ import UIKit
             return
         }
         run { [self] in
-            guard await closeWindows() else { waiting = (place, false); return }
-            await put(place)
+            if await clear(for: place, jump: false) { await put(place) }
         }
     }
 
@@ -143,7 +142,7 @@ import UIKit
         return run { [self] in
             if place == .nika { AssistantBus.shared.listen(); return }
             if shown(place) { return }
-            guard await closeWindows() else { waiting = (place, true); return }
+            guard await clear(for: place, jump: true) else { return }
             switch place.shape {
             case .page, .tab: await land(place, on: place.home)
             case .window, .cover:
@@ -289,7 +288,13 @@ import UIKit
 
     // MARK: Закрыть то, что сверху
 
-    private var host: UIViewController? { rail(page).hostWindow?.rootViewController }
+    /// Корень главного окна: на нём висят все листы и обложки. Обычно окно видно через стек вкладки; системная камера и
+    /// выбор фото снимают вкладки с экрана — тогда берём обычное окно сцены (окна Ники и согласия стоят уровнем выше).
+    private var host: UIViewController? {
+        if let seen = rail(page).hostWindow { return seen.rootViewController }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap(\.windows).first { $0.windowLevel == .normal }?.rootViewController
+    }
     private var covered: Bool { host?.presentedViewController != nil }
 
     /// Закрыть всё, что лежит поверх вкладок. false — открыт занятый экран (`holdsScreen`): не трогаем.
@@ -309,6 +314,14 @@ import UIKit
             try? await Task.sleep(for: .milliseconds(40))
         }
         return false
+    }
+
+    /// Освободить место для просьбы. Экран занят — она подождёт. Не закрылось чужое окно (выбор файла, «Поделиться») —
+    /// страницу и вкладку всё равно открываем под ним: ждать нечего, `hold` о таком окне не скажет.
+    private func clear(for place: AppPlace, jump: Bool) async -> Bool {
+        if await closeWindows() { return true }
+        if busy { waiting = (place, jump); return false }
+        return place.shape == .page || place.shape == .tab
     }
 
     /// Экран занят или освободился (`holdsScreen`). Освободился — открываем то, о чём просили тем временем.

@@ -599,13 +599,10 @@ struct ShoppingListView: View {
                 Text("Или соберите из расчётов").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
                     .accessibilityAddTraits(.isHeader)
                 MaketActionGroup {
-                    MaketActionRow(symbol: "square.split.bottomrightquarter", title: "Из комнаты",
-                                   detail: "«Материалы, цены и визуализация» → «В список покупок»", palette: .green,
-                                   separator: true) { AppNavigator.shared.open(.roomMaterials) }
-                    MaketActionRow(symbol: "function", title: "Из сметы",
-                                   detail: "калькулятор или смета дома → «Список покупок»", palette: .blue, separator: true) {
-                        AppNavigator.shared.open(.estimate)
-                    }
+                    // Списком приходят и с калькулятора, и из комнаты: PlaceRow ляжет поверх него, откуда бы ни открыли.
+                    PlaceRow(.roomMaterials, "square.split.bottomrightquarter", "Из комнаты",
+                             "«Материалы, цены и визуализация» → «В список покупок»")
+                    PlaceRow(.estimate, "function", "Из сметы", "калькулятор или смета дома → «Список покупок»")
                     MaketActionRow(symbol: "barcode.viewfinder", title: "Сканировать штрихкод",
                                    detail: "в магазине — товар добавится или отметится сам", palette: .teal) { scanning = true }
                 }
