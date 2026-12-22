@@ -318698,6 +318698,75 @@
           }
         }
       }
+    },
+    "Не скопировались объекты: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These projects weren't copied: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se copiaron estos proyectos: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下项目未能复制：%@。"
+          }
+        }
+      }
+    },
+    "Не скопировалось файлов: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files not copied: %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos sin copiar: %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能复制的文件：%lld 个。"
+          }
+        }
+      }
+    },
+    "Освободите место на iPhone и соберите архив ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free up space on your iPhone and build the archive again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libera espacio en el iPhone y vuelve a crear el archivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 iPhone 上腾出空间，然后重新生成归档。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

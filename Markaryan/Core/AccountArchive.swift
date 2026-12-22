@@ -49,6 +49,14 @@ enum AccountArchive {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
+    /// Что не попало в архив — до удаления данных человек должен это знать; nil — попало всё.
+    static func warning(objects: [String], files: Int) -> String? {
+        guard !objects.isEmpty || files > 0 else { return nil }
+        let lost = [objects.isEmpty ? nil : String(format: "Не скопировались объекты: %@.".tr, objects.joined(separator: ", ")),
+                    files > 0 ? String(format: "Не скопировалось файлов: %lld.".tr, files) : nil].compactMap { $0 }
+        return (lost + ["Освободите место на iPhone и соберите архив ещё раз.".tr]).joined(separator: " ")
+    }
+
     /// «Прочтите» в корне архива: что в нём и как открыть обратно.
     static func readme(app: String, objects: Int) -> String {
         [String(format: "Архив приложения %@".tr, app),

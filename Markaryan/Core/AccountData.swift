@@ -29,34 +29,40 @@ enum AccountData {
     }
 
     /// Архив: копия каждого объекта (её приложение открывает обратно), фото, видео, рендеры и прогулки обычными файлами → zip
-    /// средствами системы (NSFileCoordinator .forUploading). Не собралась копия одного объекта — остальные всё равно в архиве.
-    @MainActor static func archive(_ store: AppStore) async throws -> URL {
+    /// средствами системы (NSFileCoordinator .forUploading). Что‑то не скопировалось — остальное всё равно в архиве, а `warning`
+    /// говорит, чего в нём нет.
+    @MainActor static func archive(_ store: AppStore) async throws -> (url: URL, warning: String?) {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("Export-\(UUID().uuidString)", isDirectory: true)
         let folder = root.appendingPathComponent(Brand.name.replacingOccurrences(of: " ", with: "-") + "-" + Date().formatted(.iso8601.year().month().day()), isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: folder) }
-        var copies: [AccountArchive.Item] = []
+        var copies: [AccountArchive.Item] = [], lost: [String] = []
         for object in store.projectWorkspaces {
-            guard let copy = try? await store.exportBackup(object.id) else { continue }
+            guard let copy = try? await store.exportBackup(object.id) else { lost.append(object.displayName); continue }
             copies.append(AccountArchive.Item(source: copy.url, folder: .objects, title: object.displayName))
         }
+        let lostObjects = lost
         let items = copies + photos(store) + media()
         let readme = AccountArchive.readme(app: Brand.name, objects: copies.count)
         return try await Task.detached(priority: .userInitiated) {
-            for (source, path) in AccountArchive.layout(items) {
-                let target = folder.appendingPathComponent(path)
-                try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? fm.copyItem(at: source, to: target)
+            var lostFiles = 0
+            func copy(_ source: URL, to target: URL) {
+                // Файла уже нет (запись о фото пережила само фото) — терять нечего.
+                guard fm.fileExists(atPath: source.path) else { return }
+                do {
+                    try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try fm.copyItem(at: source, to: target)
+                } catch { lostFiles += 1 }
             }
+            for (source, path) in AccountArchive.layout(items) { copy(source, to: folder.appendingPathComponent(path)) }
             // Всё, чему своей папки нет: 3D‑модели, панорамы, расчёты.
             let rest = folder.appendingPathComponent(AccountArchive.Folder.rest.rawValue.tr, isDirectory: true)
-            try? fm.createDirectory(at: rest, withIntermediateDirectories: true)
             for source in folders.flatMap({ (try? fm.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }) where !shelved.contains(source.lastPathComponent) {
-                try? fm.copyItem(at: source, to: rest.appendingPathComponent(source.lastPathComponent))
+                copy(source, to: rest.appendingPathComponent(source.lastPathComponent))
             }
-            try? Data(readme.utf8).write(to: folder.appendingPathComponent("Прочтите".tr + ".txt"))
-            return try zip(folder, into: root)
+            try Data(readme.utf8).write(to: folder.appendingPathComponent("Прочтите".tr + ".txt"))
+            return (try zip(folder, into: root), AccountArchive.warning(objects: lostObjects, files: lostFiles))
         }.value
     }
 

@@ -679,8 +679,10 @@ struct MaketDataAccountView: View {
         error = nil
         defer { preparing = false }
         do {
-            archive = try await AccountData.archive(store)
-            Haptics.success()
+            let made = try await AccountData.archive(store)
+            archive = made.url
+            error = made.warning
+            made.warning == nil ? Haptics.success() : Haptics.warning()
         } catch {
             self.error = "Не удалось собрать архив: ".tr + error.localizedDescription
         }

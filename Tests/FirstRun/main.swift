@@ -98,6 +98,8 @@ let items = [AccountArchive.Item(source: URL(fileURLWithPath: "/tmp/x.smetapro")
 same(AccountArchive.layout(items, calendar: utc).map(\.path), ["Объекты/Квартира на Лесной 5.smetapro", "Фото/Дом/2026-12-01 Кухня.jpg", "Фото/Дом/2026-12-01 кухня 2.jpg",
                                                                "Фото/Дом/2026-12-01 Кухня 3.jpg", "Видео/Без названия.mp4"], "имена в архиве")
 check(AccountArchive.safe(String(repeating: "я", count: 200)).count == 60, "длинное имя")
+check(AccountArchive.warning(objects: [], files: 0) == nil, "скопировалось всё")
+same(AccountArchive.warning(objects: ["Дом"], files: 2), "Не скопировались объекты: Дом. Не скопировалось файлов: 2. Освободите место на iPhone и соберите архив ещё раз.", "чего в архиве нет")
 
 // MARK: Переводы
 
@@ -110,7 +112,7 @@ for language in ["en", "es", "zh-Hans"] {
     for folder in AccountArchive.Folder.allCases { _ = folder.rawValue.tr }
     for question in HelpContent.questions { _ = question.title.tr; _ = question.answer.tr; _ = question.button?.tr }
     _ = HelpContent.operatorHours.tr
-    _ = AccountArchive.safe(""); _ = AccountArchive.readme(app: "X", objects: 2)
+    _ = AccountArchive.safe(""); _ = AccountArchive.readme(app: "X", objects: 2); _ = AccountArchive.warning(objects: ["X"], files: 1)
     let letter = ObjectCode.invitation(object: "X", code: "AB2CD34F", app: "Y", link: nil)
     _ = ObjectCode.invitation(object: "X", code: "AB2CD34F", app: "Y", link: photo)
     same(ObjectCode.find(in: letter), "AB2CD34F", "код из приглашения, \(language)")
