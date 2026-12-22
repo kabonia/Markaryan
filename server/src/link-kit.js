@@ -113,7 +113,7 @@ export function closedPage(req, closed) {
 main{width:100%;max-width:440px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px 22px 20px}
 .mark{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:15px;background:#FFC400;color:#17181A}
 h1{margin:18px 0 8px;font-size:27px;line-height:1.12;font-weight:900;letter-spacing:-.03em}p{margin:0;color:var(--muted)}
-.rule{height:10px;margin:22px 0 12px;background:repeating-linear-gradient(90deg,var(--tick) 0 2px,transparent 2px 25%) 0 0/100% 6px no-repeat,linear-gradient(#FFC400,#FFC400) 0 100%/100% 3px no-repeat;opacity:.9}
+.rule{height:10px;margin:22px 0 12px;background:repeating-linear-gradient(90deg,var(--tick) 0 2px,transparent 2px 25%) 0 0/100% 6px no-repeat,linear-gradient(var(--tick),var(--tick)) 100% 0/2px 6px no-repeat,linear-gradient(#FFC400,#FFC400) 0 100%/100% 3px no-repeat}
 small{color:var(--muted);font-size:15px;font-weight:600}
 </style></head><body><main>
 <div class="mark" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6"/><path d="M8 10.5V7.4a4 4 0 0 1 8 0v3.1"/></svg></div>
