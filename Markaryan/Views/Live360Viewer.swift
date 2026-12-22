@@ -347,7 +347,7 @@ import simd
     private static func ring() -> SCNNode {
         let gold = SCNMaterial()
         gold.lightingModel = .constant
-        gold.diffuse.contents = UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 1)
+        gold.diffuse.contents = Brand.markFill
         gold.readsFromDepthBuffer = false
         let torus = SCNTorus(ringRadius: 0.3, pipeRadius: 0.024)
         torus.materials = [gold]

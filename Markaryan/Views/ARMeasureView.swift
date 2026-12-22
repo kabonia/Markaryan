@@ -145,7 +145,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
     func redraw() {
         anchors.forEach { $0.removeFromParent() }; anchors.removeAll()
         guard let view = arView else { return }
-        let material = SimpleMaterial(color: .systemOrange, isMetallic: false)
+        let material = SimpleMaterial(color: Brand.markFill, isMetallic: false)
         for (index, point) in points.enumerated() {
             let anchor = AnchorEntity(world: point)
             anchor.addChild(ModelEntity(mesh: .generateSphere(radius: 0.014), materials: [material]))
@@ -159,7 +159,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         let delta = end - start, length = simd_length(delta)
         guard length > 0 else { return }
         let anchor = AnchorEntity(world: (start + end) / 2)
-        let line = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(0.007, length, 0.007)), materials: [SimpleMaterial(color: .systemOrange, isMetallic: false)])
+        let line = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(0.007, length, 0.007)), materials: [SimpleMaterial(color: Brand.markFill, isMetallic: false)])
         line.orientation = simd_quatf(from: SIMD3<Float>(0,1,0), to: simd_normalize(delta))
         anchor.addChild(line); view.scene.addAnchor(anchor); anchors.append(anchor)
     }
@@ -208,7 +208,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         slab.position.y = previewHeight / 2 + 0.025
         anchor.addChild(slab)
 
-        let edgeMaterial = material(color: .systemOrange, roughness: 0.58)
+        let edgeMaterial = material(color: Brand.markFill, roughness: 0.58)
         let topY = previewHeight + 0.04
         let edgeThickness: Float = 0.018
         for (position, size) in [
@@ -240,7 +240,7 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
         view.scene.addAnchor(anchor)
         previewAnchor = anchor
         Haptics.success()
-        status = String(format: "Плита %@ × %@ × %@ м. Оранжевая кромка и сетка — визуальный макет, не схема армирования.".tr, widthText, lengthText, heightText)
+        status = String(format: "Плита %@ × %@ × %@ м. Жёлтая кромка и сетка — визуальный макет, не схема армирования.".tr, widthText, lengthText, heightText)
     }
 
     private func finishPreview(_ anchor: AnchorEntity, description: String) {
@@ -337,16 +337,16 @@ enum ARBlueprintPreset: CaseIterable, Identifiable {
 
     private func addSeptic(to anchor: AnchorEntity, diameter: Float, height: Float) {
         let side = max(0.16, diameter)
-        let body = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side, height, side)), materials: [material(color: UIColor(red: 0.28, green: 0.5, blue: 0.42, alpha: 0.9), roughness: 0.76)])
+        let body = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side, height, side)), materials: [material(color: UIColor(red: 0.42, green: 0.44, blue: 0.47, alpha: 0.9), roughness: 0.76)])
         body.position.y = height / 2
         anchor.addChild(body)
-        let bandMaterial = material(color: UIColor(red: 0.16, green: 0.31, blue: 0.25, alpha: 1), roughness: 0.86)
+        let bandMaterial = material(color: UIColor(red: 0.20, green: 0.21, blue: 0.23, alpha: 1), roughness: 0.86)
         for y in [height * 0.22, height * 0.5, height * 0.78] {
             let band = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side + 0.012, 0.035, side + 0.012)), materials: [bandMaterial])
             band.position = [0, y, 0]
             anchor.addChild(band)
         }
-        let hatch = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side * 0.45, 0.04, side * 0.45)), materials: [material(color: .systemOrange, roughness: 0.55)])
+        let hatch = ModelEntity(mesh: .generateBox(size: SIMD3<Float>(side * 0.45, 0.04, side * 0.45)), materials: [material(color: Brand.markFill, roughness: 0.55)])
         hatch.position.y = height + 0.02
         anchor.addChild(hatch)
     }

@@ -305,11 +305,11 @@ struct WalkPrebuilt {
         setEvening(false)
     }
 
-    /// Метка цели: золотое кольцо на земле и тонкий луч — видно издалека, куда идти.
+    /// Метка цели: жёлтое кольцо на земле и тонкий луч — видно издалека, куда идти.
     private func buildBeacon() {
         let gold = SCNMaterial()
         gold.lightingModel = .constant
-        gold.diffuse.contents = UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 1)
+        gold.diffuse.contents = Brand.markFill
         let ring = SCNTorus(ringRadius: 0.36, pipeRadius: 0.03)
         ring.materials = [gold]
         let ringNode = SCNNode(geometry: ring)
@@ -2052,12 +2052,12 @@ enum WalkMiniMap {
             let plot = site.plot
             let fence = [PlanPoint(x: plot.minX, y: plot.minY), PlanPoint(x: plot.maxX, y: plot.minY), PlanPoint(x: plot.maxX, y: plot.maxY), PlanPoint(x: plot.minX, y: plot.maxY)]
             cg.move(to: p(fence[0])); fence.dropFirst().forEach { cg.addLine(to: p($0)) }; cg.closePath()
-            cg.setFillColor(UIColor(red: 0.3, green: 0.55, blue: 0.35, alpha: 0.18).cgColor); cg.fillPath()
+            cg.setFillColor(UIColor.white.withAlphaComponent(0.06).cgColor); cg.fillPath()
             cg.move(to: p(fence[0])); fence.dropFirst().forEach { cg.addLine(to: p($0)) }; cg.closePath()
             cg.setStrokeColor(UIColor.white.withAlphaComponent(0.4).cgColor); cg.setLineWidth(1)
             cg.setLineDash(phase: 0, lengths: [4, 3]); cg.strokePath(); cg.setLineDash(phase: 0, lengths: [])
             cg.move(to: p(site.terrace[0])); site.terrace.dropFirst().forEach { cg.addLine(to: p($0)) }; cg.closePath()
-            cg.setFillColor(UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 0.38).cgColor); cg.fillPath()
+            cg.setFillColor(Brand.markFill.withAlphaComponent(0.25).cgColor); cg.fillPath()
             let pathStart: PlanPoint = site.center + site.out * (WalkSite.wallThickness + site.terraceDepth)
             cg.move(to: p(pathStart)); cg.addLine(to: p(site.gate))
             cg.setStrokeColor(UIColor.white.withAlphaComponent(0.32).cgColor); cg.setLineWidth(2); cg.strokePath()
@@ -2088,20 +2088,20 @@ enum WalkMiniMap {
                 UIGraphicsPopContext()
             }
         }
-        // Точки съёмки 360° — золотые точки.
+        // Точки съёмки 360° — жёлтые точки.
         if !points.isEmpty {
             let r = max(2, rect.width * 0.014)
-            cg.setFillColor(UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 0.95).cgColor)
+            cg.setFillColor(Brand.markFill.cgColor)
             for q in points {
                 let c = p(q)
                 cg.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
             }
         }
-        // Цель шага маршрута — золотое кольцо.
+        // Цель шага маршрута — жёлтое кольцо.
         if let target {
             let c = p(target)
             let r = max(5, rect.width * 0.035)
-            let gold = UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 1)
+            let gold = Brand.markFill
             cg.setStrokeColor(gold.cgColor); cg.setLineWidth(2)
             cg.strokeEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
             cg.setFillColor(gold.cgColor); cg.fillEllipse(in: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4))
@@ -2901,7 +2901,7 @@ struct WalkthroughView: View {
     @ViewBuilder private var bottomBar: some View {
         if model.in360 {
             // Фото нарисованы днём и с дизайном — поэтому переключателей «Вечер» и «Сейчас» здесь нет.
-            Text("Фото 360°: ведите пальцем — осмотреться; джойстик или золотые кольца — перейти дальше. Вечер и вид «Сейчас» — только в 3D‑модели.")
+            Text("Фото 360°: ведите пальцем — осмотреться; джойстик или жёлтые кольца — перейти дальше. Вечер и вид «Сейчас» — только в 3D‑модели.")
                 .font(.footnote.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -3351,7 +3351,7 @@ struct WalkthroughView: View {
             Haptics.success()
             store.registerMeaningfulAction()
             LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Фото 360° улицы готовы — гуляйте" : "Фото 360° готовы — гуляйте").tr, action: "Гулять".tr)
-            note = "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Золотые кольца на полу — переходы между точками."
+            note = "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Жёлтые кольца на полу — переходы между точками."
         } else {
             let text = String(format: "Готово %lld из %lld точек обзора. Нажмите «Фото 360°» ещё раз — дорисуем только недостающие.".tr, done, total)
             // Точный 3D вместо грани показан, но не считается готовым: та же кнопка перерисует эти точки.
