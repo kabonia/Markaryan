@@ -11,6 +11,7 @@ enum WorksKey {
     /// Одна отметка на всю книгу — так писали прошлые версии (и пишем мы, чтобы они нас понимали).
     static let book = "worksBook"
     static let remark = "remark:", report = "report:", act = "act:", work = "job:", check = "inspect:", scan = "after:", stage = "stage:"
+    static let contract = "contract:"
 }
 
 /// Слияние «Работ» с этого iPhone (`local`) и с сервера (`remote`).
@@ -41,6 +42,7 @@ struct WorksMerge {
         out.checks = list(WorksKey.check, local.checks, remote.checks, key: { $0.id.uuidString }) { _, _ in }
         out.scans = list(WorksKey.scan, local.scans, remote.scans, key: { $0.id.uuidString }) { _, _ in }
         out.stages = list(WorksKey.stage, local.stages, remote.stages, key: { $0.id }) { _, _ in }
+        out.contracts = contracts(local.contracts, remote.contracts)
         out.lastNumber = max(local.lastNumber, remote.lastNumber)
         let renumbered = out.renumber()
         out.tidy()
@@ -106,6 +108,17 @@ struct WorksMerge {
         }
     }
 
+    /// Договоры: пока один правил черновик, второй отметил «подписан» — верно более позднее состояние вместе с текстом,
+    /// под которым подписались. Состояние одно — решает время правки, как у всех записей.
+    private func contracts(_ local: [WorkContract], _ remote: [WorkContract]) -> [WorkContract] {
+        let mine = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let theirs = Dictionary(remote.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return list(WorksKey.contract, local, remote, key: { $0.id.uuidString }) { _, _ in }.map { picked in
+            guard let l = mine[picked.id], let r = theirs[picked.id], l.state != r.state, l.isSigned || r.isSigned else { return picked }
+            return l.stateAt > r.stateAt ? l : r
+        }
+    }
+
     /// Книга одного участника без записей, которые другой уже удалил.
     private func kept(_ works: ObjectWorks) -> ObjectWorks {
         var out = works
@@ -116,6 +129,7 @@ struct WorksMerge {
         out.checks.removeAll { !alive(WorksKey.check + $0.id.uuidString) }
         out.scans.removeAll { !alive(WorksKey.scan + $0.id.uuidString) }
         out.stages.removeAll { !alive(WorksKey.stage + $0.id) }
+        out.contracts.removeAll { !alive(WorksKey.contract + $0.id.uuidString) }
         out.tidy()
         return out
     }
@@ -200,10 +214,13 @@ extension ObjectWorks {
             if let id = scan.roomID { next.roomID = room(id) ?? id }
             return next
         }
+        // У договоров копии — свои номера: личное к договору и подписанная бумага лежат в папке с этим номером, и удаление
+        // договора в копии не должно стереть их у оригинала (ContractFiles.carry).
+        for index in book.contracts.indices { book.contracts[index].id = UUID() }
         return book
     }
 
-    /// Шаблон: график остаётся (снова «ждёт»), замечания, отчёты, проверки, акты и отметки этапов — нет.
+    /// Шаблон: график остаётся (снова «ждёт»), замечания, отчёты, проверки, акты, договоры и отметки этапов — нет.
     var template: ObjectWorks {
         var clean = ObjectWorks()
         clean.schedule = schedule.map { item in

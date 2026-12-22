@@ -5,6 +5,7 @@ import Foundation
 // Приёмка комнаты — одни данные на весь путь: проверка → замечания → акт → подписи (RoomAcceptance.swift, RemarkFlow.swift).
 // Кто сегодня на объекте и график — WorksPlan.swift; что ждёт человека — WorksWaiting.swift; этапы объекта —
 // ObjectStages.swift; слияние с соавторами — WorksSync.swift; действия над открытым объектом — AppStore+Works.swift.
+// Договоры с мастерами — WorkContract.swift.
 // Только Foundation — проверяется тестами без UIKit (Tests/Works).
 
 struct ObjectWorks: Codable, Equatable {
@@ -18,6 +19,8 @@ struct ObjectWorks: Codable, Equatable {
     var scans: [RoomAfterScan] = []
     /// Этапы объекта, которые человек сам отметил: «Уже сделано» или «Не нужно».
     var stages: [StageMark] = []
+    /// Договоры с мастерами: черновики, отправленные и подписанные (WorkContract.swift). Паспортов в них нет.
+    var contracts: [WorkContract] = []
     /// Самый большой выданный номер замечания: удалили последнее — его номер другому уже не достанется.
     var lastNumber = 0
 
@@ -34,13 +37,18 @@ struct ObjectWorks: Codable, Equatable {
         checks = c.kept(.checks)
         scans = c.kept(.scans)
         stages = c.kept(.stages)
+        contracts = c.kept(.contracts)
         lastNumber = (try? c.decodeIfPresent(Int.self, forKey: .lastNumber)) ?? 0
     }
 
-    private enum CodingKeys: String, CodingKey { case schedule, remarks, reports, acts, checks, scans, stages, lastNumber }
+    private enum CodingKeys: String, CodingKey {
+        case schedule, remarks, reports, acts, checks, scans, stages, lastNumber
+        case contracts
+    }
 
     var isEmpty: Bool {
         schedule.isEmpty && remarks.isEmpty && reports.isEmpty && acts.isEmpty && checks.isEmpty && scans.isEmpty && stages.isEmpty
+            && contracts.isEmpty
     }
 
     /// Следующий номер замечания (номера не переиспользуются: старый номер мог уже уйти мастеру).
