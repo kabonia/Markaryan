@@ -921,8 +921,11 @@ struct Live360Cube {
         // Точка, оборванная на полпути (кончились кредиты, пропала связь, «Стоп»), дорисовывается с прежней меткой запуска:
         // уже оплаченные грани сервер отдаёт из кэша, а не рисует и не списывает второй раз. Метка живёт, пока куб не сохранён.
         let pendingID = "\(kind):\(key):" + (recipe.feature == .windowPlate ? "plate" : point.id)
-        let launch = nonce.map { $0.isEmpty ? "" : Live360Pending.nonce(pendingID, fresh: $0) }
-        let item = (recipe.feature == .windowPlate ? "plate" : point.id) + (launch.map { $0.isEmpty ? "" : "-" + $0 } ?? "")
+        // Метка — у каждой грани своя: повтор после искажённой грани рисует заново только её, хорошие отдаёт кэш.
+        func item(_ k: Int) -> String {
+            let launch = nonce.map { $0.isEmpty ? "" : Live360Pending.nonce("\(pendingID):f\(k)", fresh: $0) }
+            return (recipe.feature == .windowPlate ? "plate" : point.id) + (launch.map { $0.isEmpty ? "" : "-" + $0 } ?? "")
+        }
         var faceRecipe = recipe
         faceRecipe.fov = faceFOV
         faceRecipe.aspect = "1:1"
@@ -940,7 +943,7 @@ struct Live360Cube {
                 request.products = point.products
                 // Вид за окном — только грани, где через стекло правда видно улицу (не потолку, полу и глухим стенам).
                 request.outsidePlate = sketch.outsideShare > 0.002 ? outsidePlates.flatMap { $0.indices.contains(k) ? $0[k] : nil } : nil
-                request.requestKey = "\(kind):\(key):\(item)-f\(k)"
+                request.requestKey = "\(kind):\(key):\(item(k))-f\(k)"
                 request.composeOutside = composeOutside
                 request.run = run
                 request.timeBudget = faceBudget
@@ -981,7 +984,9 @@ struct Live360Cube {
         Live360Store.saveV2(cube, meta: meta, key: key)
         // Грань, не дождавшаяся ответа (срок, ошибка сервера), могла дорисоваться на сервере и быть оплаченной:
         // метка запуска остаётся — «Фото 360°» ещё раз заберёт её из кэша, а не нарисует и не спишет снова.
-        if !ordered.contains(where: { $0.fallback && $0.attempts == 0 }) { Live360Pending.clear(pendingID) }
+        // Все грани хорошие — точка закончена, метки не нужны; искажённая грань получит новую метку и нарисуется заново.
+        let finished = !ordered.contains(where: \.fallback)
+        for (k, face) in ordered.enumerated() where finished || (face.fallback && face.attempts > 0) { Live360Pending.clear("\(pendingID):f\(k)") }
         report(.done)
         return cube
     }

@@ -505,6 +505,7 @@ struct FloorPlanDetailView: View {
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(isGenerating || edits.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            PaidNote(kind: "json")
         }
         .padding(16).softCard()
         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -592,7 +593,7 @@ struct FloorPlanDetailView: View {
         let text = edits.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let base = "Возьми за основу текущую концепцию «\(proposal.title)»: \(proposal.summary). Внеси правки клиента: \(text)"
-        generate(style: proposal.style.isEmpty ? "Современный" : proposal.style, purpose: proposal.roomPurpose, wishes: base)
+        generate(style: proposal.style.isEmpty ? "Современный" : proposal.style, purpose: proposal.roomPurpose, wishes: base, correction: text)
         edits = ""
         showEdits = false
     }
@@ -663,7 +664,9 @@ struct FloorPlanDetailView: View {
     private func mainButton(_ button: PlanMainButton, plan: FloorPlan) -> some View {
         let isRender: Bool = button.action == .buildPresentation
         let busy: Bool = isRendering && isRender
-        let blocked: Bool = (isRender && (isRendering || isComparing)) || (button.action == .createDesign && isGenerating)
+        // Нераспознанный образец в кадры не попадёт — не даём заплатить за презентацию без него.
+        let waitsMaterial: Bool = isRender && !busy && materials.contains { $0.recognizing || $0.failure != nil }
+        let blocked: Bool = waitsMaterial || (isRender && (isRendering || isComparing)) || (button.action == .createDesign && isGenerating)
         let paid: Bool = isRender && !busy && canRender
         let title: String = busy ? (progressText ?? "Готовим презентацию…").tr : button.title.tr
         return VStack(spacing: 10) {
@@ -679,6 +682,10 @@ struct FloorPlanDetailView: View {
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(blocked)
+            if waitsMaterial {
+                Text(materials.contains(where: \.recognizing) ? "Подождите: ИИ распознаёт ваш материал" : "Материал не распознан — повторите или уберите его")
+                    .font(.caption).foregroundStyle(Theme.accent).fixedSize(horizontal: false, vertical: true)
+            }
             if paid { PresentationPriceNote(frames: min(4, Room3DBuilder.interiorShots(plan: plan, proposal: proposal).count)) }
             if busy {
                 Text("Не закрывайте экран — готовые кадры появятся здесь по одному.")
@@ -872,7 +879,8 @@ struct FloorPlanDetailView: View {
         RoomKind.fromScan(plan) ?? plan.proposals.last.flatMap { RoomKind.keyword($0.roomPurpose) }
     }
 
-    private func generate(style: String, purpose: String, wishes: String) {
+    /// `correction` — правка словами: при ошибке её текст возвращается в поле.
+    private func generate(style: String, purpose: String, wishes: String, correction: String? = nil) {
         guard let plan else { return }
         error = nil
         isGenerating = true
@@ -881,14 +889,17 @@ struct FloorPlanDetailView: View {
         let image = planImage(plan, proposal: nil, wallNumbers: true)
         Task {
             do {
-                let result = try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes)
+                let result = try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes, allowOffline: correction == nil)
                 if var updated = store.floorPlans.first(where: { $0.id == plan.id }) {
                     updated.proposals.append(result)
                     store.savePlan(updated)
                 }
                 withAnimation(.snappy) { selectedProposal = result.id }
                 Haptics.success()
-            } catch { self.error = error.localizedDescription; HelperCenter.shared.failed(error); Haptics.warning() }
+            } catch {
+                if let correction, edits.isEmpty { edits = correction; showEdits = true }
+                self.error = error.localizedDescription; HelperCenter.shared.failed(error); Haptics.warning()
+            }
             isGenerating = false
             UIApplication.shared.isIdleTimerDisabled = false
         }

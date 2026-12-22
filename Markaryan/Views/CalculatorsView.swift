@@ -2480,7 +2480,7 @@ struct AIVisionStudioView: View {
     private func loadPhoto(_ selection: PhotosPickerItem?) async {
         guard let selection else { return }
         do {
-            guard let data = try await selection.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+            guard let data = try await selection.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else {
                 throw VisualizationError.imagePreparation
             }
             source = image
@@ -2494,7 +2494,8 @@ struct AIVisionStudioView: View {
             let url = try importResult.get()
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-            guard let image = UIImage(data: try Data(contentsOf: url)) else { throw VisualizationError.imagePreparation }
+            let data = try Data(contentsOf: url)
+            guard let image = PhotoQuality.downsample(data) ?? UIImage(data: data) else { throw VisualizationError.imagePreparation }
             source = image
             error = nil
         } catch { self.error = error.localizedDescription; HelperCenter.shared.failed(error) }
@@ -2508,11 +2509,17 @@ struct AIVisionStudioView: View {
         Task {
             do {
                 let wishes = brief.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Запуск был без сети — возможности сервера ещё не пришли: спросить сейчас.
+                if !store.photorealAvailable { await store.refreshAICapabilities(force: true) }
                 if let source, store.photorealAvailable {
                     // The server's picture engines edit the source photo.
                     let english = await store.englishPrompt(wishes.isEmpty ? style.subtitle : wishes)
                     let prompt = "Transform this photo into a professional photorealistic architectural visualization. \(english). Keep the same camera angle, perspective and main geometry of the scene. Natural daylight, realistic materials and textures, high detail, magazine-quality architectural photography."
-                    result = try await store.photorealRender(source, prompt: prompt).image
+                    // Обрыв связи или возврат из фона — повтор с тем же ключом: сервер отдаёт готовый кадр.
+                    let key = "facade:\(UUID().uuidString.prefix(8)):0"
+                    result = try await RenderRetry.run(track: false) {
+                        try await store.photorealRender(source, prompt: prompt, requestKey: key)
+                    }.image
                 } else if source == nil, store.picturesByDescriptionAvailable {
                     // No photo: a picture by description from the same engines.
                     let english = await store.englishPrompt(wishes.isEmpty ? style.subtitle : wishes)

@@ -173,6 +173,8 @@ struct ProStudioView: View {
     @State private var leaveAsk = false
     /// Эта студия в списке «стереть после сбоя» (`StudioPendingPurge`): её удаления ещё можно отменить, пока она открыта.
     @State private var session = UUID()
+    /// Объект, в котором открыли студию: дизайн ИИ, пришедший после закрытия, ложится в него.
+    @State private var openedProject: UUID?
     /// «Выгрузка» из «Поиска» и голосом: выбор, что выгрузить (тот же набор, что в меню рельса).
     @State private var shareAsk = false
     /// «Удалено: диван · Отменить» — после удаления и замены предмета.
@@ -350,6 +352,8 @@ extension ProStudioView {
     // MARK: Жизненный цикл, публикация для голоса
 
     private func appear() {
+        studio.closed = false
+        if openedProject == nil { openedProject = store.activeProjectID }
         if persist {
             studio.onSave = { plan in
                 store.savePlan(plan)
@@ -412,6 +416,7 @@ extension ProStudioView {
     }
 
     private func disappear() {
+        studio.closed = true
         let bus = AssistantBus.shared
         bus.studioMode = nil
         bus.studioRooms = []
@@ -1879,7 +1884,7 @@ extension ProStudioView {
         } else if studio.mode == .inside, studio.wholeHouse {
             studio.enterHouse(studio.housePreset)
         } else if studio.mode == .inside {
-            studio.applyCamera(studio.cameraPreset ?? .corner)
+            studio.applyCamera(studio.cameraPreset ?? .corner, cycle: false)
         } else if let twin = studio.twin {
             let size = studio.canvasSize
             twin.frameHouse(twin.cameraNode, angle: 0.75, elevation: 0.34, fill: 0.62, aspect: Double(size.height > 0 ? size.width / size.height : 0.5))
@@ -2069,6 +2074,12 @@ extension ProStudioView {
             }
             do {
                 let result = try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes)
+                // Студию закрыли, пока ИИ работал: дизайн — к нынешнему плану комнаты, а не к копии закрытой студии
+                // (она затёрла бы более новые правки или попала в другой открытый объект).
+                if studio.closed, persist {
+                    store.addDesign(result, planID: plan.id, project: openedProject)
+                    return
+                }
                 // За минуту могли уйти на другой этаж. Этаж сам не переключаем (под пальцем мог идти жест или быть
                 // открыт лист): дизайн оплачен — он сохраняется в комнате и будет выбран на её этаже.
                 // Комнату удалили — сказать, а не молчать.
@@ -2092,7 +2103,8 @@ extension ProStudioView {
                 }
                 Haptics.success()
                 // Что изменилось и как вернуть; следующий шаг — плашка «Дизайн готов · Сделать рендер».
-                studio.toast = "Мебель и отделка обновлены. Не понравилось — «Отменить»".tr
+                studio.toast = (result.designModel == nil ? "ИИ не ответил — дизайн собран на iPhone, бесплатно"
+                    : "Мебель и отделка обновлены. Не понравилось — «Отменить»").tr
                 showDesignDone()
             } catch {
                 studio.toast = error.localizedDescription
@@ -2760,6 +2772,7 @@ extension ProStudioView {
             reply(String(format: "Копия: %@".tr, item.name.tr), undoable: true)
         case .rotateSelected(let degrees):
             guard studio.selectedItem != nil else { reply("Сначала выберите предмет".tr, ok: false); return }
+            if studio.explainWallMounted() { reply("Предмет висит на стене — перетащите его на другую стену".tr, ok: false); return }
             studio.rotateSelected(by: degrees)
             reply(String(format: "Повернул на %lld°".tr, Int(degrees.rounded())), undoable: true)
         case .finish(let surface, let query, let room):
@@ -3614,11 +3627,11 @@ extension ProStudioView {
         let value = meters > 5 ? meters / 100 : meters
         guard let item = studio.voiceEdit(s, { item, room in
             let ceiling = room.plan.ceilingHeight > 0.5 ? room.plan.ceilingHeight : 3
-            let top = max(0, ceiling - min(item.estimatedHeight, ceiling))
-            let height = min(max(0, value), top)
+            let top = max(0, ceiling - min(item.mountBase + item.estimatedHeight, ceiling))
+            let height = min(max(0, value - item.mountBase), top)
             item.elevation = height > 0.001 ? height : nil
         }) else { reply("Не получилось поднять предмет".tr, ok: false); return }
-        reply(String(format: "Над полом: %@".tr, item.name.tr), detail: prefs.units.length(item.elevation ?? 0), undoable: true)
+        reply(String(format: "Над полом: %@".tr, item.name.tr), detail: prefs.units.length(item.bottom), undoable: true)
     }
 
     private func voiceRenameRoom(room: String?, name: String) {

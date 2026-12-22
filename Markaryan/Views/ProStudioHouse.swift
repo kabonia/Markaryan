@@ -428,7 +428,8 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
     func isGhost(_ level: Int) -> Bool { (floors[level]?.opacity ?? 1) < 0.5 }
 
     /// Касание: этаж, комната и предмет под пальцем (nil — не дом: активный этаж студии, участок или пусто).
-    func pick(_ hits: [SCNHitTestResult]) -> (level: Int, room: Int?, item: Int?)? {
+    /// `cut` — этаж «В разрезе»: его фасад и плита спрятаны только шейдером, касание проходит сквозь них к комнатам студии.
+    func pick(_ hits: [SCNHitTestResult], cut: Int? = nil) -> (level: Int, room: Int?, item: Int?)? {
         for hit in hits {
             var node: SCNNode? = hit.node
             var item: Int?, room: Int?, level: Int?
@@ -445,7 +446,7 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             }
             guard ours else { return nil }
             guard let level else { continue }
-            if isGhost(level) { continue }
+            if isGhost(level) || level == cut { continue }
             return (level, room, room == nil ? nil : item)
         }
         return nil
@@ -530,7 +531,7 @@ extension ProStudioController {
         if wasDollhouse { dollhouseChanged() }
         refreshBackdrop()
         applyLayers()
-        applyCamera(.corner)
+        applyCamera(.corner, cycle: false)
     }
 
     /// Ракурс «Весь дом»; «Снаружи» ещё раз — дом поворачивается.
@@ -627,7 +628,7 @@ extension ProStudioController {
     func houseTap(_ point: CGPoint) -> Bool {
         guard wholeHouse, let view else { return false }
         let hits = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .ignoreHiddenNodes: true])
-        guard let picked = houseStage.pick(hits) else { return false }
+        guard let picked = houseStage.pick(hits, cut: housePreset == .cutaway ? level : nil) else { return false }
         Haptics.tap()
         let preset: StudioHousePreset = housePreset == .outside ? .inside : housePreset
         if picked.level != level { setLevel(picked.level) }

@@ -2441,6 +2441,7 @@ struct WalkthroughView: View {
         }
         .statusBarHidden()
         .task {
+            PhotoTourStore.adoptLegacy(model.map)
             let key = PhotoTourStore.key(model.map)
             tourInfo = (PhotoTourStore.exists(key), PhotoTourStore.poses(model.map).count)
             cineReady = CineWalkStore.ready(key)
@@ -2634,7 +2635,8 @@ struct WalkthroughView: View {
         note = nil
         let total = max(1, CineWalkPipeline.keyframes(for: model.map).count)
         cineStatus = CineWalkPipeline.Status(done: 0, total: total, title: "")
-        defer { cineStatus = nil }
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { cineStatus = nil; UIApplication.shared.isIdleTimerDisabled = false }
         LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, 0, total), steps: [], place: title,
                                   expected: RenderSpeed.walkSeconds(frames: total, fast: store.renderFast, lanes: CineWalkPipeline.inFlight,
@@ -3321,6 +3323,8 @@ struct WalkthroughView: View {
                         if WalkthroughModel.needs360(p, key: key) { exact = true } else { done += 1 }
                     } else if let error {
                         if failure == nil { failure = error.localizedDescription }
+                        // Кончились кредиты — сразу с кнопкой «Пополнить».
+                        if !unanswered, let cause = (error as? Live360Unanswered)?.underlying { HelperCenter.shared.offerTopUp(cause) }
                         if error is Live360Unanswered { unanswered = true }
                         if stopped(error) || unanswered { halted = true }
                     }
@@ -3537,7 +3541,9 @@ struct WalkthroughView: View {
         model.stop()
         model.paused = true
         exporting = 0
-        defer { exporting = nil; model.resume() }
+        // Съёмка идёт минуты: погасший экран обрывает запись видео.
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { exporting = nil; model.resume(); UIApplication.shared.isIdleTimerDisabled = false }
         do {
             let url = try await WalkthroughVideo.render(map: model.map, bodies: model.bodies, shots: model.shots, after: model.after, evening: model.evening,
                                                         vertical: vertical, uhd: uhd, title: title, setting: model.setting) { exporting = $0 }

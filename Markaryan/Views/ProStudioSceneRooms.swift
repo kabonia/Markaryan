@@ -141,7 +141,7 @@ extension ProStudioController {
         revision += 1
         issues = [:]
         refreshDerived()
-        if wasInside, mode == .inside { applyCamera(.corner) }
+        if wasInside, mode == .inside { applyCamera(.corner, cycle: false) }
         refreshLanding()
         return true
     }

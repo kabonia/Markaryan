@@ -3518,7 +3518,7 @@ enum FurnitureCase {
     /// панель с ручками, духовка со стеклянной дверью и ящик внизу.
     private static func cooker(_ spec: FurnitureSpec) -> SCNNode {
         let root = SCNNode()
-        let w = spec.width, d = spec.depth
+        let w = spec.width
         let h = max(0.6, min(spec.applianceHeight, 1.0))
         let shell = enamel(spec)
         let steel = FurnitureLook.metal(.brushed)

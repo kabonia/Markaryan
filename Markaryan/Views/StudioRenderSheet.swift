@@ -855,7 +855,7 @@ struct StudioRenderResult: View {
                         // Перерисовка идёт: видно, что работа есть (кнопка лишь гасла — казалось, что всё зависло).
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("Перерисовываем…").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted)
+                            Text("Перерисовываем…").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.paper.opacity(0.85))
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
                     } else if let redraw {
@@ -1209,7 +1209,9 @@ struct StudioRenderRun {
         LiveProgress.shared.start(run.liveID, kind: "render", title: title, symbol: "sparkles",
                                   stage: "Рисуем фотореалистичный рендер этого вида…".tr, place: run.title,
                                   expected: RenderSpeed.hdSeconds(fast: store.renderFast),
-                                  stop: { RenderJobs.stop(run.jobID) })
+                                  stop: { RenderJobs.stop(run.jobID) },
+                                  // «Повторить» — тот же ключ кадра: дорисованный за время обрыва сервер отдаёт готовым.
+                                  retry: { Task { _ = try? await render(run, store: store, seedOffset: seedOffset, job: given) } })
         var request = LockedRenderRequest(sketch: run.sketch, recipe: run.recipe, facts: run.facts)
         request.products = run.products
         request.requestKey = run.requestKey

@@ -309,6 +309,8 @@ final class ProStudioController: NSObject, ObservableObject {
     /// Тип объекта: у квартиры и помещения нет дома снаружи, «Вся квартира» без фасадов и кровли.
     let setting: ObjectSetting
     var onSave: ((FloorPlan) -> Void)?
+    /// Экран студии закрыт (задачи, начатые в ней, ещё могут закончиться).
+    var closed = false
     weak var view: SCNView?
 
     let roomsNode = SCNNode()
@@ -507,12 +509,6 @@ final class ProStudioController: NSObject, ObservableObject {
         group.enumerateHierarchy { node, _ in
             if let light = node.light, light.type != .ambient { light.intensity = min(light.intensity, cap) }
         }
-        // «Над полом» у моделей по виду: Room3DBuilder поднимает только свои модели из файла.
-        for (i, item) in room.furniture.enumerated() where item.asset == nil {
-            guard let lift = item.elevation, lift > 0.001,
-                  let node = group.childNode(withName: "furniture-\(i)", recursively: false) else { continue }
-            node.position.y += Float(lift)
-        }
         group.eulerAngles.y = -Float(room.turn)
         group.position = SCNVector3(Float(room.shift.x), 0, Float(room.shift.y))
         return group
@@ -695,7 +691,7 @@ final class ProStudioController: NSObject, ObservableObject {
             }
             guard furniture else { continue }
             for item in room.furniture where !item.isCeiling {
-                let height = (item.elevation ?? 0) + item.estimatedHeight
+                let height = item.bottom + item.estimatedHeight
                 for c in item.footprint.corners.map(room.toApartment) { points.append(SIMD3(c.x, height, c.y)) }
             }
         }
@@ -809,7 +805,7 @@ final class ProStudioController: NSObject, ObservableObject {
     private func itemCorners(_ s: Selection) -> [SIMD3<Float>]? {
         guard rooms.indices.contains(s.room), rooms[s.room].furniture.indices.contains(s.item) else { return nil }
         let room = rooms[s.room], item = room.furniture[s.item]
-        let bottom = Float(item.elevation ?? 0), top = bottom + Float(max(0.02, item.estimatedHeight))
+        let bottom = Float(item.bottom), top = bottom + Float(max(0.02, item.estimatedHeight))
         let feet = item.footprint.corners.map(room.toApartment)
         return feet.flatMap { c in [SIMD3<Float>(Float(c.x), bottom, Float(c.y)), SIMD3<Float>(Float(c.x), top, Float(c.y))] }
     }
@@ -1176,7 +1172,7 @@ final class ProStudioController: NSObject, ObservableObject {
             let tops = layers.ceiling && interior && !open
             for child in group.childNodes {
                 guard let name = child.name else { continue }
-                if name.hasPrefix("furniture-") { child.isHidden = !shown }
+                if name.hasPrefix("furniture-") || name.hasPrefix("scan-") { child.isHidden = !shown }
                 if ["ceiling", "lamp", "wellLiner"].contains(name) { child.isHidden = !tops }
                 if name == "terrain" { child.isHidden = !interior || outdoors }
             }
@@ -1404,6 +1400,17 @@ final class ProStudioController: NSObject, ObservableObject {
         return nil
     }
 
+    /// Под пальцем — серый предмет со скана (у комнаты ещё нет своей расстановки, выбрать его нельзя).
+    private func isScanned(at point: CGPoint) -> Bool {
+        guard let view, furnitureShown else { return false }
+        var node = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue, .ignoreHiddenNodes: true]).first?.node
+        while let current = node {
+            if current.name?.hasPrefix("scan-") == true { return true }
+            node = current.parent
+        }
+        return false
+    }
+
     /// Камеру взяли (жест, кнопки, ползунок высоты): отложенное меню комнаты уже не откроется.
     func cancelRoomMenu() { roomMenuToken += 1 }
 
@@ -1426,6 +1433,9 @@ final class ProStudioController: NSObject, ObservableObject {
         }
         let hadSelection = selection != nil
         selection = nil
+        if isScanned(at: point) {
+            toast = "Это предмет со скана. Добавьте любой предмет или выберите отделку — и мебель комнаты можно будет двигать".tr
+        }
         guard let p = floorPoint(point), let r = room(at: p) else { return }
         let now = CACurrentMediaTime()
         floorTap = (r, now)
@@ -1739,7 +1749,15 @@ final class ProStudioController: NSObject, ObservableObject {
         commit(s.room)
     }
 
+    /// Зеркало, полотенцесушитель, бра на стене — всегда лицом в комнату: поворачивать нечего, говорим, что делать.
+    func explainWallMounted() -> Bool {
+        guard snapsToWalls, let item = selectedItem, item.isMounted, !item.isCeiling, item.wall != nil else { return false }
+        toast = "Предмет висит на стене — перетащите его на другую стену".tr
+        return true
+    }
+
     func rotateSelected() {
+        guard !explainWallMounted() else { return }
         let snap = snapsToWalls
         editSelected { item, room in item = FurnitureEditor.rotated(item, by: 90, walls: PlanWalls.numbered(room.plan), snap: snap) }
     }
@@ -1805,11 +1823,20 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Предметы скана (LiDAR) как мебель — в том же порядке, в каком их получит свой дизайн комнаты.
-    static func scannedFurniture(_ plan: FloorPlan) -> [DesignFurniture] {
-        plan.objects.map { object in
-            DesignFurniture(name: object.name, kind: FixtureModel.scanned(object.name), x: object.center.x, y: object.center.y,
-                            width: max(0.2, object.width), depth: max(0.2, object.depth), rotation: FurnitureEditor.normalized(object.rotation * 180 / .pi),
-                            height: object.height)
+    /// Как в 3D (`Room3DBuilder`): один предмет, увиденный лидаром дважды, — один, «шкаф» без высоты — 0,9 м.
+    /// `merged: false` — все предметы по порядку `plan.objects` (номер — номер предмета в плане).
+    static func scannedFurniture(_ plan: FloorPlan, merged: Bool = true) -> [DesignFurniture] {
+        var shown: [PlanObject] = []
+        for object in plan.objects {
+            let reach = max(0.25, min(object.width, object.depth) * 0.5)
+            if merged, shown.contains(where: { $0.name == object.name && $0.center.distance(to: object.center) < reach }) { continue }
+            shown.append(object)
+        }
+        return shown.map { object in
+            let kind = FixtureModel.scanned(object.name)
+            return DesignFurniture(name: object.name, kind: kind, x: object.center.x, y: object.center.y,
+                                   width: max(0.2, object.width), depth: max(0.2, object.depth), rotation: FurnitureEditor.normalized(object.rotation * 180 / .pi),
+                                   height: object.height ?? (kind == "storage" ? 0.9 : nil))
         }
     }
 
@@ -1908,9 +1935,10 @@ final class ProStudioController: NSObject, ObservableObject {
     }
 
     /// Ракурс 3D: сверху, из угла (повторно — следующий угол), от двери (глазами человека).
-    func applyCamera(_ preset: CameraPreset, animated: Bool = true) {
+    /// `cycle: false` — «показать целиком» и возврат в 3D: угол остаётся прежним.
+    func applyCamera(_ preset: CameraPreset, animated: Bool = true, cycle: Bool = true) {
         guard mode != .outside else { return }
-        if preset == .corner, cameraPreset == .corner { corner = (corner + 1) % 4 }
+        if cycle, preset == .corner, cameraPreset == .corner { corner = (corner + 1) % 4 }
         let previousEye = eyeRoom
         eyeRoom = preset == .door ? (rooms.indices.contains(focus) ? focus : nil) : nil
         if previousEye != eyeRoom {
@@ -2482,13 +2510,23 @@ final class ProStudioController: NSObject, ObservableObject {
         if rooms.count == 1, plans.count <= 1, rooms[0].plan.apartmentID == nil, snapshot[0].plan.name != rooms[0].plan.name {
             if title == rooms[0].plan.name { title = snapshot[0].plan.name } else if title == rooms[0].plan.name.tr { title = snapshot[0].plan.name.tr }
         }
+        // Выбранный предмет держим за сам предмет, а не за номер: «Отменить» удаления сдвигает номера соседей.
+        let chosen = selectedItem
+        let before: (count: Int, concept: UUID?)? = selection.flatMap { s in rooms.indices.contains(s.room) ? (count: rooms[s.room].furniture.count, concept: rooms[s.room].proposalID) : nil }
         // Места комнат — нынешние: снимок отложенной истории этажа мог остаться от прежней раскладки дома
         // (на другом этаже добавили или убрали комнату — дом разложен заново).
         rooms = snapshot.indices.map { i in
             StudioRoom(plan: snapshot[i].plan, proposalID: snapshot[i].proposalID, turn: rooms[i].turn, shift: rooms[i].shift,
                        revision: snapshot[i].revision)
         }
-        if let s = selection, !(rooms.indices.contains(s.room) && rooms[s.room].furniture.indices.contains(s.item)) { selection = nil }
+        if let s = selection {
+            if let chosen, let before, rooms.indices.contains(s.room), rooms[s.room].proposalID == before.concept {
+                let list = rooms[s.room].furniture
+                if list.count != before.count {
+                    selection = list.firstIndex(of: chosen).map { Selection(room: s.room, item: $0) }
+                } else if !list.indices.contains(s.item) { selection = nil }
+            } else { selection = nil }
+        }
         for index in changed { syncPlan(index); rebuildRoom(index); onSave?(rooms[index].plan) }
         if !changed.isEmpty { houseEdited(walls: true) }
         revision += 1
@@ -3273,7 +3311,7 @@ extension ProStudioController {
         guard let view, let rect = freeRect(), rooms.indices.contains(s.room), rooms[s.room].furniture.indices.contains(s.item) else { return true }
         let item = rooms[s.room].furniture[s.item]
         let c = rooms[s.room].toApartment(PlanPoint(x: item.x, y: item.y))
-        let p = view.projectPoint(SCNVector3(Float(c.x), Float((item.elevation ?? 0) + item.estimatedHeight / 2), Float(c.y)))
+        let p = view.projectPoint(SCNVector3(Float(c.x), Float(item.bottom + item.estimatedHeight / 2), Float(c.y)))
         return p.z > 0 && p.z < 1 && rect.insetBy(dx: 24, dy: 24).contains(CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)))
     }
 
@@ -3404,6 +3442,7 @@ extension ProStudioController {
 
     /// Повернуть выбранный (меню: «на 90°»); на четверть оборота у стены — снова вплотную к ней.
     func rotateSelection(degrees: Double) {
+        guard !explainWallMounted() else { return }
         let snap = snapsToWalls
         editSelected { item, room in item = FurnitureEditor.rotated(item, by: degrees, walls: PlanWalls.numbered(room.plan), snap: snap) }
     }
@@ -3448,8 +3487,8 @@ extension ProStudioController {
         guard meters.isFinite else { return }
         editSelection(streak: "elevation") { item, room in
             let ceiling = room.plan.ceilingHeight > 0.5 ? room.plan.ceilingHeight : 3
-            let top = max(0, ceiling - min(item.estimatedHeight, ceiling))
-            let value = min(max(0, meters), top)
+            let top = max(0, ceiling - min(item.mountBase + item.estimatedHeight, ceiling))
+            let value = min(max(0, meters - item.mountBase), top)
             item.elevation = value > 0.001 ? value : nil
         }
     }

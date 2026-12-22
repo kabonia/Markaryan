@@ -103,6 +103,8 @@ struct CineWalkPlayer: View {
         .onAppear { paused ? video.pause() : video.play() }
         .onDisappear { video.pause() }
         .onChange(of: paused) { _, stop in stop ? video.pause() : video.play() }
+        // Свёрнутое приложение iOS ставит на паузу — после возврата ролик идёт дальше.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in if !paused { video.play() } }
         .accessibilityHidden(true)
     }
 

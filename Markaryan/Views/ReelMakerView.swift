@@ -200,6 +200,8 @@ enum ReelSourceKind: String, Hashable { case project, demo }
                 }
                 UIApplication.shared.isIdleTimerDisabled = false
                 Haptics.success()
+                // Как остальные видео приложения — копией в «Мои файлы»: «Назад» не теряет готовый ролик.
+                MyFiles.add(file: url, to: .videos, title: request.fileName)
                 self.phase = .done(url)
             } catch {
                 guard let self, self.run == current else { return }
@@ -275,7 +277,12 @@ enum ReelSourceKind: String, Hashable { case project, demo }
         // 2. Кадры сохранённых фото‑прогулок (по три с прогулки).
         let walks = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("PhotoTours", isDirectory: true)
-        for walk in PhotoTourStore.saved().prefix(3) {
+        // Только прогулки этого объекта: кадры чужой квартиры в ролик клиенту не попадают.
+        let own = Set(DataDeletionCenter.derivedKeys(store.floorPlans).walks)
+        let mine = PhotoTourStore.saved().filter { walk in
+            own.contains(walk.key) || (store.activeProjectID != nil && DataLedger.project(of: .walk, key: walk.key) == store.activeProjectID)
+        }
+        for walk in mine.prefix(3) {
             let dir = walks.appendingPathComponent(walk.key, isDirectory: true)
             let picks = walk.frames <= 3 ? Array(0..<walk.frames) : [0, walk.frames / 2, walk.frames - 1]
             for index in picks {
@@ -402,6 +409,8 @@ struct ReelMakerView: View {
         }
         .onChange(of: model.phase) { _, phase in
             if case .done(let url) = phase {
+                // Голос за кадром слышен и при выключенном звонке.
+                try? AVAudioSession.sharedInstance().setCategory(.playback)
                 let next = AVPlayer(url: url)
                 player = next
                 next.play()
@@ -764,7 +773,7 @@ struct ReelMakerView: View {
 
             Button { model.saveToPhotos(url) } label: { SecondaryActionLabel(title: "Сохранить в «Фото»", icon: "square.and.arrow.down") }
                 .buttonStyle(.pressScale).disabled(model.isSaving)
-            Text("Ролик не хранится в приложении — сохраните его в «Фото» или отправьте.").captionStyle()
+            Text("Ролик сохранён в «Профиль → Мои файлы».").captionStyle()
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if let state = model.saveState {
                 Text(verbatim: state).font(.captionMedium).foregroundStyle(Theme.muted)

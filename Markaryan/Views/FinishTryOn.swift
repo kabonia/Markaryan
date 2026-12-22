@@ -74,6 +74,9 @@ struct FinishTryOnView: View {
 
     private var nothingChosen: Bool { wall == nil && floor == nil && ceiling == nil }
 
+    /// Отделка, которая правда на картинке (плитки могли сменить уже после «Примерить»).
+    @State private var appliedSummary = ""
+
     private var chosenSummary: String {
         var parts: [String] = []
         if let wall { parts.append("Стены".tr + ": " + wall.name.tr) }
@@ -274,7 +277,7 @@ struct FinishTryOnView: View {
             BeforeAfterSlider(before: before, after: after)
                 .aspectRatio(after.size.width / max(1, after.size.height), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            Text(chosenSummary).font(.caption).foregroundStyle(Theme.muted)
+            Text(appliedSummary).font(.caption).foregroundStyle(Theme.muted)
             if let resultTime { PerfDoneLabel(text: resultTime) }
             HStack(spacing: 10) {
                 Button { save(after) } label: {
@@ -374,7 +377,7 @@ struct FinishTryOnView: View {
 
     private func addToProject(_ image: UIImage) {
         do {
-            try store.addProjectPhoto(image, caption: "Примерка отделки".tr + ": " + chosenSummary)
+            try store.addProjectPhoto(image, caption: "Примерка отделки".tr + ": " + appliedSummary)
             addedToProject = true
             Haptics.success()
         } catch { self.error = error.localizedDescription }
@@ -410,6 +413,7 @@ struct FinishTryOnView: View {
         defer { progress = nil; UIApplication.shared.isIdleTimerDisabled = false }
         let started = Date()
         resultTime = nil
+        let asked = chosenSummary
         var choice = FinishChoice()
         choice.wall = wall.flatMap { FinishChoice.linear(hex: $0.hex) }
         choice.ceiling = ceiling.flatMap { FinishChoice.linear(hex: $0.hex) }
@@ -424,6 +428,7 @@ struct FinishTryOnView: View {
             let seconds = Date().timeIntervalSince(started)
             PerfLog.record(kind: .finishTryOn, seconds: seconds, firstFrame: seconds, started: started)
             resultTime = PerfText.done(seconds)
+            appliedSummary = asked
             withAnimation(.snappy) { result = output.image }
             var missing: [String] = []
             if choice.wall != nil && !output.found.walls { missing.append("стены".tr) }

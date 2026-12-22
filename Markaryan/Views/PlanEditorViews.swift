@@ -2649,7 +2649,7 @@ extension PlanEditorView {
             let name = action.string("name") ?? ""
             let objects = current.objects
             guard !objects.isEmpty else { return AssistantScreenText.failed("Предметов со скана нет".tr) }
-            guard let index = FurnitureEditor.match(name, in: ProStudioController.scannedFurniture(current))
+            guard let index = FurnitureEditor.match(name, in: ProStudioController.scannedFurniture(current, merged: false))
                     ?? AssistantScreenText.match(name, in: objects.map { $0.name.tr }), objects.indices.contains(index) else {
                 return AssistantScreenText.failed(String(format: "Не вижу здесь: %@".tr, name),
                                                   detail: String(format: "Есть: %@".tr, objects.map { $0.name.tr.lowercased() }.joined(separator: ", ")))

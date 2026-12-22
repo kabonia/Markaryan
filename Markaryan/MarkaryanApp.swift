@@ -21,6 +21,7 @@ import AVFoundation
         }
         // Сводка лидара (неровности, высоты) — в единицах, выбранных в приложении («м / ft»).
         FeatureText.imperial = { Units.imperial }
+        PlanEditor.translate = { $0.tr }
         Self.applyAppearance()
         QAPerf.mark("app_init_done")
     }

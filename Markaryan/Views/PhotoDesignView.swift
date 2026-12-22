@@ -49,6 +49,8 @@ struct PhotoDesignView: View {
     /// «Всё равно продолжить» — для этого фото больше не предупреждаем.
     @State private var qualityAccepted = false
     @State private var qualityNudge = 0
+    /// Ключ варианта, ответ на который не дошёл (связь, срок): тот же запрос ещё раз забирает готовый кадр.
+    @State private var pending: (signature: String, key: String)?
     /// Последний выбор: что на фото, что сделать и стиль — подставляются при следующем открытии.
     @AppStorage("photoDesign.room") private var savedRoom = ""
     @AppStorage("photoDesign.mode") private var savedMode = ""
@@ -120,7 +122,7 @@ struct PhotoDesignView: View {
             Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
         }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-        .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Дизайн · \((room ?? .other).title)") } }
+        .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Дизайн".tr + " · " + (room ?? .other).title.tr) } }
     }
 
     // MARK: Parts
@@ -309,6 +311,9 @@ struct PhotoDesignView: View {
         if room == nil { return "Выберите, что на фото" }
         if mode == .redesign && style == nil { return "Выберите стиль" }
         if mode == .refine && style == nil && wishes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Напишите, что изменить, или выберите стиль" }
+        // Нераспознанный образец в рендер не попадёт — не даём заплатить за картинку без него.
+        if materials.contains(where: \.recognizing) { return "Подождите: ИИ распознаёт ваш материал" }
+        if materials.contains(where: { $0.failure != nil }) { return "Материал не распознан — повторите или уберите его" }
         return nil
     }
 
@@ -366,7 +371,7 @@ struct PhotoDesignView: View {
                 MaketButton(title: isLoading ? "ИИ работает…" : String(format: "Показать · %@".tr, variantLabel), icon: "wand.and.stars", fill: true) { generate() }
                     .disabled(isLoading || missingChoice != nil)
                     .opacity(isLoading || missingChoice != nil ? 0.5 : 1)
-                MaketButton(title: "Отменить", primary: false) { dismiss() }
+                MaketButton(title: isLoading ? "Закрыть" : "Отменить", primary: false) { dismiss() }
             }
         }
     }
@@ -633,7 +638,7 @@ struct PhotoDesignView: View {
             record = item
             library = PhotoDesignLibrary.all()
         } catch {
-            self.error = "Результат не сохранился на iPhone: \(error.localizedDescription)"
+            self.error = String(format: "Результат не сохранился на iPhone: %@".tr, error.localizedDescription)
         }
     }
 
@@ -679,7 +684,13 @@ struct PhotoDesignView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         let token = photoToken
         // Ключ задачи: обрыв связи или возврат из фона — повтор с тем же ключом, сервер отдаёт готовый кадр без второй оплаты.
-        let requestKey = "photodesign:\(token.uuidString.prefix(8)):\(results.count)\(RenderJobKey.nonce())"
+        let samplesMark = materials.map { "\($0.id.uuidString)/\($0.placement?.en ?? "")/\($0.method?.en ?? "")/\($0.note)" }.joined(separator: ";")
+        let signature = [token.uuidString, "\(results.count)", "\(shown)", mode.rawValue, room?.rawValue ?? "", style?.id ?? "", wishes,
+                         keep.map(\.rawValue).sorted().joined(separator: ","), samplesMark].joined(separator: "|")
+        let requestKey: String
+        if let pending, pending.signature == signature { requestKey = pending.key }
+        else { requestKey = "photodesign:\(token.uuidString.prefix(8)):\(results.count)\(RenderJobKey.nonce())" }
+        pending = (signature, requestKey)
         let started = Date()
         Task {
             var english = wishes.isEmpty ? "" : await store.englishPrompt(wishes)
@@ -693,6 +704,7 @@ struct PhotoDesignView: View {
                 let result = try await RenderRetry.run(track: false) {
                     try await store.photorealRender(base, prompt: prompt, references: samples, requestKey: requestKey)
                 }
+                pending = nil
                 let seconds = Date().timeIntervalSince(started)
                 PerfLog.record(kind: .photoDesign, seconds: seconds, firstFrame: seconds, engine: result.title, credits: result.chargedCredits, started: started)
                 guard token == photoToken else {
@@ -713,6 +725,10 @@ struct PhotoDesignView: View {
             } catch {
                 let stopped = error is CancellationError || (error as? RenderStop) == .cancelled
                 PerfLog.record(kind: .photoDesign, seconds: Date().timeIntervalSince(started), outcome: stopped ? .stopped : .failed, started: started)
+                // Сервер ответил отказом — кадра нет, следующий запуск новый; обрыв связи — ключ остаётся.
+                if error is ClaudeError { pending = nil }
+                // Текст правки не пропадает вместе с ошибкой.
+                if mode == .refine, style == nil, correction.isEmpty, results.contains(where: { $0 === base }) { correction = wishes }
                 self.error = error.localizedDescription; HelperCenter.shared.failed(error)
                 Haptics.warning()
             }
@@ -739,7 +755,7 @@ struct PhotoDesignView: View {
 
     private func addToProject(_ image: UIImage) {
         do {
-            try store.addProjectPhoto(image, caption: "Дизайн по фото: \((room ?? .other).title.lowercased())\(style.map { ", \($0.title.lowercased())" } ?? "")")
+            try store.addProjectPhoto(image, caption: "Дизайн по фото".tr + ": \((room ?? .other).title.tr.lowercased())\(style.map { ", \($0.title.tr.lowercased())" } ?? "")")
             addedToProject = true
             Haptics.success()
         } catch { self.error = error.localizedDescription; HelperCenter.shared.failed(error) }
@@ -844,7 +860,7 @@ struct PhotoDesignRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 let room = PhotoDesignRoom(rawValue: record.room) ?? .other
                 let style = record.style.flatMap { id in DesignStyle.all.first { $0.id == id } }
-                Text("\(room.title)\(style.map { " · \($0.title)" } ?? "")").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(verbatim: "\(room.title.tr)\(style.map { " · \($0.title.tr)" } ?? "")").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("\(record.date.formatted(date: .abbreviated, time: .shortened)) · вариантов: \(record.versions.count)")
                     .font(.caption).foregroundStyle(Theme.muted)
             }

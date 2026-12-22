@@ -515,11 +515,11 @@ struct StudioObjectSheet: View {
             }, nudge: { steps in
                 edit { current in studio.setSelectionSize(width: nil, depth: nil, height: stepped(current.estimatedHeight, steps), keepProportions: keep) }
             })
-            StudioNumberCell(title: "Над полом", unit: unit, value: units.number(item.elevation ?? 0), commit: { text in
+            StudioNumberCell(title: "Над полом", unit: unit, value: units.number(item.bottom), commit: { text in
                 guard let m = StudioSizeText.meters(text, units) else { return }
                 edit { _ in studio.setSelectionElevation(m) }
             }, nudge: { steps in
-                edit { current in studio.setSelectionElevation(max(0, stepped(current.elevation ?? 0, steps))) }
+                edit { current in studio.setSelectionElevation(max(0, stepped(current.bottom, steps))) }
             })
             StudioNumberCell(title: "Поворот", unit: "°", value: String(Int(FurnitureEditor.normalized(item.rotation).rounded()) % 360), commit: { text in
                 guard let degrees = StudioSizeText.parse(text) else { return }
