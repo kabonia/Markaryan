@@ -94,11 +94,12 @@ enum DrawingExport {
 
     /// «Отправить этот лист»: одна страница готового комплекта отдельным файлом — «План розеток, 1 этаж — Дом в соснах.pdf».
     static func sheet(_ entry: DrawingSheetEntry, of pdf: URL, object: String) throws -> URL {
-        guard let page = PDFDocument(url: pdf)?.page(at: entry.page) else { throw CocoaError(.fileReadCorruptFile) }
+        guard let whole = PDFDocument(url: pdf), let page = whole.page(at: entry.page) else { throw CocoaError(.fileReadCorruptFile) }
         let single = PDFDocument()
         single.insert(page, at: 0)
         let url = ExportFiles.url(DrawingFileName.sheet(entry, object: object) + ".pdf")
-        guard single.write(to: url) else { throw CocoaError(.fileWriteUnknown) }
+        // Страница рисуется из своего документа: он нужен, пока файл не записан.
+        guard withExtendedLifetime(whole, { single.write(to: url) }) else { throw CocoaError(.fileWriteUnknown) }
         return url
     }
 
