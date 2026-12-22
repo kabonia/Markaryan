@@ -83,6 +83,85 @@ test('фраза была не к Нике — вопрос не считает�
   assert.equal(billing.unanswered(id, render.op), false);
 });
 
+test('за фразу не к Нике не платят: возвращается и дробь кредита, расход — за счёт сервера', () => {
+  billing.reset();
+  const id = ID(10);
+  const acc = billing.account(id, '', { attested: true });
+  for (let i = 0; i < FREE; i += 1) billing.chargeCall(id, 'assistant');
+  const units = { v2: true, credits: 1 };
+  const kept = billing.chargeCall(id, 'assistant', units, '', { maxCredits: 1, live: true });
+  billing.settle(id, 'assistant', units, 0.0004, 0, kept);
+  const carry = acc.carry;
+  assert.ok(carry > 0.9, 'за настоящий вопрос переплаченная дробь идёт в следующую работу');
+  const aside = billing.chargeCall(id, 'assistant', units, '', { maxCredits: 1, live: true });
+  billing.settle(id, 'assistant', units, 0.0004, 0, aside);
+  billing.spent(id, 0.0004);
+  const cost = [acc.costRub, acc.freeCostRub || 0];
+  assert.equal(billing.unanswered(id, aside.op, 0.0004), true);
+  assert.equal(acc.credits, 9);
+  assert.equal(acc.carry, carry, 'и дробь — как до этой фразы');
+  assert.deepEqual([acc.costRub, acc.freeCostRub], [Math.round((cost[0] - 0.04) * 100) / 100, Math.round((cost[1] + 0.04) * 100) / 100]);
+});
+
+test('звонок забыли рядом с телевизором: дальше сервер молчит сам, пока к Нике не обратятся', () => {
+  billing.reset();
+  const id = ID(11);
+  billing.account(id, '', { attested: true });
+  const aside = () => { const paid = billing.chargeCall(id, 'assistant', {}, '', { maxCredits: 1 }); billing.settle(id, 'assistant', {}, 0, 0, paid); billing.unanswered(id, paid.op); };
+  for (let i = 0; i < 149; i += 1) aside();
+  assert.equal(billing.tooNoisy(id), false);
+  aside();
+  assert.equal(billing.tooNoisy(id), true);
+  assert.deepEqual([billing.question(id).used, billing.account(id).credits], [0, 10], 'ни вопросов, ни кредитов не ушло');
+  billing.addressed(id);
+  assert.equal(billing.tooNoisy(id), false, 'к ней обратились — слушает снова');
+  billing.account(id).overheard.day = '2020-01-01';
+  billing.account(id).overheard.row = 999;
+  assert.equal(billing.tooNoisy(id), false, 'вчерашний счёт не действует');
+  assert.equal(billing.tooNoisy(ID(12)), false);
+});
+
+test('бесплатную попытку, взятую до полуночи, новому дню не возвращаем', () => {
+  billing.reset();
+  const id = ID(13);
+  billing.account(id, '', { attested: true });
+  const late = billing.chargeCall(id, 'assistant');
+  billing.account(id).packUses[0].at -= 86_400_000;
+  billing.chargeCall(id, 'assistant');
+  billing.account(id).freeUsed.helper = 1; // сегодня — один вопрос
+  billing.refund(id, 'assistant', 0, { op: late.op });
+  assert.equal(billing.question(id).used, 1);
+});
+
+test('пустой дизайн: второй заход — за счёт сервера, один на оплаченный и не больше трёх в день', () => {
+  billing.reset();
+  const id = ID(14);
+  billing.compensate(id, 100, 'x');
+  const pay = (ref) => { const paid = billing.chargeCall(id, 'json', {}, '', { ref, live: true }); return () => billing.settle(id, 'json', {}, 0, 0, paid); };
+  const done = pay('d1');
+  assert.equal(billing.claimRedo(id, 'json', 'd1'), null, 'первый ещё идёт');
+  done();
+  const claim = billing.claimRedo(id, 'json', 'd1');
+  assert.ok(claim.budgetUsd > 0);
+  assert.equal(billing.claimRedo(id, 'json', 'd1'), null, 'второго права нет');
+  claim.undo();
+  assert.ok(billing.claimRedo(id, 'json', 'd1'), 'ИИ не справился — право осталось');
+  assert.equal(billing.claimRedo(id, 'vision', 'd1'), null, 'другая работа');
+  assert.equal(billing.claimRedo(ID(15), 'json', 'd1'), null, 'чужая работа');
+  for (const ref of ['d2', 'd3', 'd4']) pay(ref)();
+  assert.deepEqual(['d2', 'd3', 'd4'].map((ref) => Boolean(billing.claimRedo(id, 'json', ref))), [true, true, false]);
+});
+
+test('подарок: кредиты уже тратили или покупали — об этом сказано', () => {
+  billing.reset();
+  const id = ID(16);
+  assert.equal(billing.me(id, { attested: true }).welcomeUsed, false);
+  billing.spent(id, 0.01, { free: true });
+  assert.equal(billing.me(id, { attested: true }).welcomeUsed, false, 'бесплатные вопросы подарка не трогают');
+  billing.spent(id, 0.01);
+  assert.equal(billing.me(id, { attested: true }).welcomeUsed, true);
+});
+
 test('второй круг ответа — часть вопроса: право одно, только у отвеченного вопроса', () => {
   billing.reset();
   const id = ID(6);
@@ -268,6 +347,54 @@ test('через сервер: вопрос и его голос — одно; �
     // Прежняя сборка (без поля) или согласие на эту цену — как раньше.
     assert.notEqual((await json(undefined)).body.code, 'ask_pay');
     assert.notEqual((await json(500)).body.code, 'ask_pay');
+  });
+
+  await t.test('рядом говорит телевизор: полтораста чужих фраз подряд — дальше молчим без ИИ; обратились к Нике — отвечаем', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    await stop();
+    const state = JSON.parse(fs.readFileSync(`${dir}/billing.json`, 'utf8'));
+    state.accounts[NEW].overheard = { day, row: 150, total: 150 };
+    fs.writeFileSync(`${dir}/billing.json`, JSON.stringify(state));
+    await start();
+    const before = [asked, (await me(NEW)).credits];
+    const quiet = await ask(NEW, { text: QUIET, maxCredits: 1 });
+    assert.deepEqual([quiet.status, quiet.body.addressed, quiet.body.say], [200, false, '']);
+    assert.deepEqual([asked, (await me(NEW)).credits], before, 'ни вызова, ни списания');
+    // Назвали по имени или написали — приложение не присылает «ignore».
+    const named = await ask(NEW, { maxCredits: 1, capabilities: ['results'] });
+    assert.match(named.body.say, /Ответ номер/);
+    assert.equal((await ask(NEW, { maxCredits: 1 })).body.addressed, true, 'и дальше слушает как обычно');
+  });
+
+  await t.test('перевод пожеланий к картинке — часть рендера: ни вопросов дня, ни кредитов', async () => {
+    const before = await me(POOR);
+    const r = await post(POOR, '/v1/ai/chat', { tier: 'helper', purpose: 'prompt', maxCredits: 0, system: 'не та подсказка', messages: [{ role: 'user', text: 'больше дерева' }] });
+    assert.equal(r.status, 200);
+    assert.match(r.body.text, /Ответ номер/);
+    assert.deepEqual([(await me(POOR)).question, (await me(POOR)).credits], [before.question, before.credits]);
+  });
+
+  await t.test('пустой дизайн: второй заход бесплатный, без права — вопрос о цене; не вышло — кредиты назад', async () => {
+    const design = (extra) => post(OLD, '/v1/ai/json', { name: 'design_proposal', schema: { type: 'object' }, messages: [{ role: 'user', text: 'кухня' }], ...extra });
+    const credits = async () => (await me(OLD)).credits;
+    const start = await credits();
+    assert.equal((await design({ requestKey: 'e1', maxCredits: 50 })).status, 200);
+    const paid = await credits();
+    assert.ok(paid < start);
+    assert.equal((await design({ requestKey: 'e2', parentKey: 'e1', maxCredits: 0 })).status, 200, 'второй заход');
+    assert.equal((await design({ requestKey: 'e2', parentKey: 'e1', maxCredits: 0 })).status, 200, 'его повтор');
+    assert.equal(await credits(), paid);
+    assert.deepEqual((({ status, body }) => [status, body.code])(await design({ requestKey: 'e3', parentKey: 'e1', maxCredits: 0 })), [402, 'ask_pay'], 'третий — уже платный');
+    const back = await post(OLD, '/v1/ai/json/reject', { requestKey: 'e1' });
+    assert.deepEqual([back.status, back.body.refundedCredits, back.body.balance], [200, start - paid, start]);
+    assert.equal((await post(OLD, '/v1/ai/json/reject', { requestKey: 'e1' })).body.reason, 'already');
+    assert.equal(await credits(), start);
+  });
+
+  await t.test('автопродление: ответ — тот же баланс, с ценами и бесплатными вопросами', async () => {
+    const r = await post(OLD, '/v1/billing/autopay', { on: false });
+    const full = await (await fetch(`http://127.0.0.1:${PORT}/v1/billing/me`, { headers: { 'X-Install-ID': OLD, 'X-App-Pricing': '2' } })).json();
+    assert.deepEqual([r.body.question, Boolean(r.body.pricing)], [full.question, true]);
   });
 
   await t.test('кредитов нет — 402 с ценой и остатком', async () => {

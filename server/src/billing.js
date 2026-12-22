@@ -742,7 +742,8 @@ export function refund(installId, kind, amount, { costUsd = 0, op, ref } = {}) {
     log({ installId, type: 'pack-refund', kind, used: last.used, balance: acc.credits, ...tag });
   }
   // Бесплатная попытка из дневной квоты не сгорает, если функция не сработала (её расход — наш, он ограничен).
-  if (last?.free && acc.freeUsed?.[freeKind(kind)] > 0) acc.freeUsed[freeKind(kind)] -= 1;
+  // Взяли её до полуночи, вернули после — у нового дня свой счёт.
+  if (last?.free && acc.freeDay === new Date(last.at).toISOString().slice(0, 10) && acc.freeUsed?.[freeKind(kind)] > 0) acc.freeUsed[freeKind(kind)] -= 1;
   const keep = last?.free ? 0 : creditsFor(costUsd);
   const back = Math.max(0, (amount || 0) - keep);
   // Платили пакетом и ИИ не справился — расход сбоя наш: с баланса за несостоявшуюся работу ничего не берём.
@@ -857,21 +858,65 @@ export function claimFollowUp(installId, parentRef) {
   return { undo: () => { delete use.followUp; save(); } };
 }
 
-/** Столько фраз «не к Нике» в день не считаются вопросами; дальше звонок, забытый рядом с телевизором, — обычные вопросы. */
-const UNANSWERED_PER_DAY = 200;
+/** Пустых ответов в день переделываем за свой счёт — на установку. */
+const REDOS_PER_DAY = 3;
+/**
+ * Оплаченный ответ пустой (в дизайне ни одного предмета, который встал бы в комнату) — второй заход за счёт сервера: человек
+ * платит за дизайн один раз. Один на операцию, не позже REPEAT_MS. Возвращает {budgetUsd, undo — ИИ не справился} или null.
+ */
+export function claimRedo(installId, kind, parentRef) {
+  const ref = cleanRef(parentRef);
+  if (!enabled() || !ref || isOverdrawn(installId)) return null;
+  const acc = load().accounts[installId];
+  const use = acc?.packUses?.findLast((u) => u.ref === ref && u.kind === kind);
+  if (!use || use.live || use.rejected || use.redone || Date.now() - use.at > REPEAT_MS) return null;
+  if (acc.redo?.day !== utcDay()) acc.redo = { day: utcDay(), count: 0 };
+  if (acc.redo.count >= REDOS_PER_DAY) return null;
+  use.redone = true;
+  acc.redo.count += 1;
+  save();
+  return { budgetUsd: (2 * (use.quote || PRICES[kind] || 1) * CREDIT_FLOOR_RUB) / RUB_PER_USD_COST, undo: () => { delete use.redone; acc.redo.count -= 1; save(); } };
+}
+
+/**
+ * Микрофон звонка слышит и чужие разговоры. За фразу не к Нике не платят никогда — сколько бы их ни было. Столько подряд
+ * (или за день) — звонок забыли рядом с телевизором: дальше сервер на такие фразы молчит сам, без ИИ, пока к Нике не
+ * обратятся — по имени, текстом или ответом на её вопрос.
+ */
+const OVERHEARD_IN_A_ROW = 150;
+const OVERHEARD_PER_DAY = 1_000;
+const utcDay = () => new Date().toISOString().slice(0, 10);
+/** Рядом говорят без конца: фразу, про которую неясно, к Нике ли она, не разбираем. */
+export function tooNoisy(installId) {
+  const heard = enabled() ? load().accounts[installId]?.overheard : null;
+  return heard?.day === utcDay() && (heard.row >= OVERHEARD_IN_A_ROW || heard.total >= OVERHEARD_PER_DAY);
+}
+/** Ника ответила — счёт чужих фраз подряд начинается заново. */
+export function addressed(installId) {
+  const heard = enabled() ? load().accounts[installId]?.overheard : null;
+  if (heard?.row) { heard.row = 0; save(); }
+}
 /**
  * Фраза оказалась не к Нике (говорят рядом, телевизор) — ответа нет, вопрос не считается: возвращается то, чем за него
- * платили. Только своя операция и один раз.
+ * платили, и дробь кредита, которую он накопил; расход ИИ (`costUsd`) — за счёт сервера. Только своя операция и один раз.
  */
-export function unanswered(installId, op) {
+export function unanswered(installId, op, costUsd = 0) {
   if (!enabled() || !op) return false;
-  const acc = load().accounts[installId];
+  const s = load();
+  const acc = s.accounts[installId];
   const use = acc?.packUses?.find((u) => u.op === op && isQuestion(u.kind));
   if (!use) return false;
-  const day = new Date().toISOString().slice(0, 10);
-  if (acc.unansweredDay !== day) { acc.unansweredDay = day; acc.unansweredCount = 0; }
-  if (acc.unansweredCount >= UNANSWERED_PER_DAY) return false;
-  acc.unansweredCount += 1;
+  if (acc.overheard?.day !== utcDay()) acc.overheard = { day: utcDay(), row: 0, total: 0 };
+  acc.overheard.row += 1;
+  acc.overheard.total += 1;
+  if (use.carryDelta) acc.carry = Math.round(Math.min(0.999, Math.max(0, (Number(acc.carry) || 0) - use.carryDelta)) * 10_000) / 10_000;
+  if (use.free) {
+    if (new Date(use.at).toISOString().slice(0, 10) === utcDay() && today(s).freeCalls > 0) today(s).freeCalls -= 1;
+  } else if (costUsd > 0) {
+    const rub = Math.min(acc.costRub || 0, costUsd * RUB_PER_USD_COST);
+    acc.costRub = round2((acc.costRub || 0) - rub);
+    acc.freeCostRub = round2((acc.freeCostRub || 0) + rub);
+  }
   refund(installId, use.kind, use.charged || 0, { op });
   return true;
 }
@@ -1403,6 +1448,7 @@ function mergeHelper(rows) {
     const merged = days.get(key);
     if (!merged) {
       const first = { ...row, id: key, count: answered(row), lastAt: row.at };
+      for (const own of ['ref', 'feature', 'subject', 'units']) delete first[own]; // строка — о всех вопросах дня, а не о последнем
       days.set(key, first); out.push(first);
       continue;
     }
@@ -1543,6 +1589,8 @@ export function me(installId, { ip = '', attested = false, devProof = null } = {
     prices: PRICES, helperFreePerDay: HELPER_FREE_PER_DAY, freePerDay: FREE_PER_DAY, smetaMaxPages: SMETA_MAX_PAGES, textPerPage: TEXT_PER_PAGE,
     // Подарок новичку: сколько кредитов и ждёт ли он ещё («Подарок — 10 кредитов — придёт в ближайшие дни»).
     welcomePending: Boolean(acc.welcomePending), welcomeCredits: WELCOME_CREDITS,
+    // Кредиты уже тратили или покупали: остаток, равный подарку, — уже не подарок.
+    welcomeUsed: Boolean(acc.costRub > 0 || acc.netRub > 0),
     question: question(installId, { attested }),
     // Сколько бесплатных уже ушло сегодня (лист Ники: «Бесплатно сегодня: 14 из 20»).
     freeUsed: acc.freeDay === new Date().toISOString().slice(0, 10) ? { ...(acc.freeUsed || {}) } : {},

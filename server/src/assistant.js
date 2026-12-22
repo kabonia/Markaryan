@@ -412,6 +412,11 @@ const SENSITIVE = /парол|password|пин[- ]?код|(?<!\p{L})(?:pin|инн
 
 const DONE = { ru: 'Готово.', en: 'Done.', es: 'Listo.', zh: '好了。' };
 
+const echoOf = (caps) => (caps.size ? { capabilities: CAPABILITIES.filter((c) => caps.has(c)) } : {});
+/** Фраза не к помощнику: он молчит, приложение слушает дальше. */
+export const silence = (input) => ({ say: '', actions: [], remember: [], forget: [], expectReply: false, emotion: 'neutral', addressed: false,
+  ...echoOf(new Set(input.capabilities || [])) });
+
 /** Ответ ИИ → ответ приложению: только присланные инструменты, только описанные аргументы, понятные типы. */
 export function normalizeReply(raw, input) {
   const caps = new Set(input.capabilities || []);
@@ -436,10 +441,8 @@ export function normalizeReply(raw, input) {
   // Фраза не к помощнику (и действий нет) — молчим: приложение слушает дальше.
   // Новое приложение узнаёт по `capabilities` в ответе, что сервер их понял: второй круг шлёт только тогда
   // (старый сервер принял бы итоги действий за новую просьбу и повторил бы действие).
-  const echo = caps.size ? { capabilities: CAPABILITIES.filter((c) => caps.has(c)) } : {};
-  if (caps.has('ignore') && raw?.addressed === false && !actions.length) {
-    return { say: '', actions: [], remember: [], forget: [], expectReply: false, emotion: 'neutral', addressed: false, ...echo };
-  }
+  const echo = echoOf(caps);
+  if (caps.has('ignore') && raw?.addressed === false && !actions.length) return silence(input);
   const facts = (list, max) => [...new Set((Array.isArray(list) ? list : []).map((fact) => str(fact, LIMITS.fact)).filter(Boolean))].slice(0, max);
   const known = new Set(input.memory.map((fact) => fact.toLowerCase()));
   const remember = facts(raw?.remember, LIMITS.remember).filter((fact) => !SENSITIVE.test(fact) && !known.has(fact.toLowerCase()));
