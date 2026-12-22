@@ -93,6 +93,11 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
 "$OUT/markaryan-shopping-tests"
+# Деньги объекта: список трат внутри статей, старые суммы, та же покупка с чеком, бюджет и смета, статьи по типу объекта,
+# слияние трат двух участников.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
+"$OUT/markaryan-money-tests"
 
 # Студия 2D: привязки, размеры, проёмы и колонны на плане.
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/StudioPlan/main.swift -o "$OUT/markaryan-studioplan-tests"

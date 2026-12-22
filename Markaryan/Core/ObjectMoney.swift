@@ -1,21 +1,24 @@
 import Foundation
 
-// MARK: - «Деньги» объекта: чеки с фото и данными QR (сумма, дата, ФН, ФД, ФП).
+// MARK: - «Деньги» объекта: список трат и чеки с фото и данными QR (сумма, дата, ФН, ФД, ФП).
 // Хранится в объекте (ProjectWorkspace.money): уходит соавторам и в резервную копию. Только Foundation.
 
 struct ObjectMoney: Codable, Equatable {
     var receipts: [ReceiptRecord] = []
+    /// Список трат: дата, сумма, на что, кому и чек (ObjectPurchase.swift).
+    var spends: [SpendRecord] = []
 
     init() {}
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         receipts = (try? c.decodeIfPresent([ReceiptRecord].self, forKey: .receipts)) ?? []
+        spends = (try? c.decodeIfPresent([SpendRecord].self, forKey: .spends)) ?? []
     }
 
-    private enum CodingKeys: String, CodingKey { case receipts }
+    private enum CodingKeys: String, CodingKey { case receipts, spends }
 
-    var isEmpty: Bool { receipts.isEmpty }
+    var isEmpty: Bool { receipts.isEmpty && spends.isEmpty }
 }
 
 /// Чек объекта: фото, сумма, когда, где куплено, фискальные данные из QR и в какую статью ушёл.
@@ -25,12 +28,13 @@ struct ReceiptRecord: Codable, Identifiable, Equatable {
     var photoID: UUID?
     var total: Double
     var date: Date?
+    /// Магазин или что купили — по этой строке чек находят в списке через месяц (в QR названия магазина нет).
     var storeName: String = ""
     /// Фискальный накопитель, номер документа и фискальный признак (из QR чека).
     var fn: String = ""
     var fd: String = ""
     var fp: String = ""
-    /// Статья бюджета, куда записана трата.
+    /// Статья расходов, куда записана трата; nil — чек только хранится, в «Потрачено» его суммы нет.
     var budgetItemID: String?
     var createdAt = Date()
 
