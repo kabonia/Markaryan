@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import PhotosUI
 import UIKit
 
@@ -30,12 +31,18 @@ struct HelperMessage: Identifiable {
     @Published private(set) var screenDetails = ""
     @Published var messages: [HelperMessage] = []
     @Published private(set) var isThinking = false
-    /// Short apology shown on top of any screen after an error.
-    @Published var notice: String?
-    /// Последняя ошибка — нехватка кредитов: в сообщении кнопка «Пополнить».
-    @Published var needsTopUp = false
-    /// Плашка — о согласии на обработку нейросетью, а не о сбое: без кнопки «Написать в поддержку».
-    @Published private(set) var consentNotice = false
+    /// Сообщения на экране (правила и слова — Core/AppNotice.swift): верхнее видно, прежние ждут под ним. Сами не исчезают.
+    @Published private(set) var notices = NoticeDeck()
+    /// Окно, которое открыла кнопка сообщения.
+    @Published var noticeSheet: NoticeSheet?
+    enum NoticeSheet: String, Identifiable { case billing, support; var id: String { rawValue } }
+    /// Чем повторить дело сообщения (по номеру сообщения).
+    private var retries: [UUID: @MainActor () -> Void] = [:]
+    /// Последняя ошибка — нехватка кредитов: помощник поддержки сразу предлагает вопрос о балансе.
+    private(set) var needsTopUp = false
+    private var creditsWatch: AnyCancellable?
+    /// Текст верхнего сообщения — для анимации смены.
+    var notice: String? { notices.current.map { $0.title + $0.text } }
     /// Tour: nil — off, -1 — the offer, 0… — steps.
     @Published var tourStep: Int?
     weak var store: AppStore? {
@@ -316,76 +323,143 @@ struct HelperMessage: Identifiable {
         if speaks { speak(messages[index].text) }
     }
 
-    // MARK: Errors: apology for the user, report for the developers
+    // MARK: Ошибки: человеку — сообщение с кнопками, разработчикам — отчёт
 
-    /// Экран показал ошибку рендера своим текстом: кончились кредиты — ещё и окно с кнопкой «Пополнить».
+    /// Экран показал ошибку рендера своим текстом: кончились кредиты — ещё и сообщение с кнопкой «Пополнить».
     nonisolated func offerTopUp(_ error: Error) {
-        guard (error as? ClaudeError)?.needsTopUp == true else { return }
+        guard Self.isShortOfCredits(error) else { return }
         failed(error)
     }
 
-    /// Call from any `catch`: shows a short apology with what to do next and sends a report.
-    nonisolated func failed(_ error: Error, action: String? = nil) {
-        // Не дали согласия на обработку нейросетью — не сбой: без извинений и отчёта, только как дать согласие.
+    /// Из любого `catch`: сообщение — что случилось и что нажать — и отчёт разработчикам. `action` — русский ключ действия
+    /// («Рендер HD»), `task` — номер задачи (её повтор сам уберёт сообщение), `retry` — чем повторить: кнопка «Повторить».
+    nonisolated func failed(_ error: Error, action: String? = nil, task: String? = nil, retry: (@MainActor () -> Void)? = nil) {
+        // Не дали согласия на обработку нейросетью — не сбой: без отчёта, с кнопкой «Разрешить».
         if error is AIConsentDeclined {
-            let text = error.localizedDescription
-            Task { @MainActor in self.showConsentNotice(text) }
+            Task { @MainActor in self.show(.consent(action: action, tr: { $0.tr }), retry: retry) }
             return
         }
-        let description = error.localizedDescription
+        guard !Self.isStop(error) else { return }
+        let failure = Self.failure(error, action: action, task: task, canRetry: retry != nil)
+        Task { @MainActor in self.handleFailure(failure, retry: retry) }
+    }
+
+    /// Экран сам показал ошибку рядом с кнопкой: второе сообщение не нужно, но помощник о ней знает и отчёт уходит.
+    /// Кончились кредиты — сообщение всё же покажем: в нём «Пополнить».
+    nonisolated func noted(_ error: Error, action: String? = nil) {
+        if Self.isShortOfCredits(error) { failed(error, action: action); return }
+        guard !(error is AIConsentDeclined), !Self.isStop(error) else { return }
+        let failure = Self.failure(error, action: action, task: nil, canRetry: false)
+        Task { @MainActor in self.remember(failure) }
+    }
+
+    /// Дело получилось или его запустили снова (`scope` — действие или номер задачи): прежняя ошибка о нём уходит.
+    func worked(_ scope: String) { change { $0.resolve(scope: scope) } }
+
+    /// Ответ сервера дошёл: сообщение «нет интернета» больше не правда.
+    func online() { change { $0.resolve(.offline) } }
+
+    func closeNotice(_ id: UUID) { change { $0.close(id) } }
+
+    /// Кнопка сообщения: сообщение уходит вместе с нажатием («Разрешить» — когда согласие дано).
+    func press(_ button: NoticeButton, on notice: AppNotice) {
+        let again = retries[notice.id]
+        if button != .allow { closeNotice(notice.id) }
+        switch button {
+        case .retry: again?()
+        case .topUp: noticeSheet = .billing
+        case .support: noticeSheet = .support
+        case .askNika: VoiceAssistantModel.shared.openSheet()
+        case .settings:
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        case .allow:
+            Task {
+                guard await AIConsent.require(AIConsent.shared.lastAsked ?? .text, askAgain: true) else { return }
+                self.change { $0.resolve(.consent) }
+                again?()
+            }
+        }
+    }
+
+    nonisolated private static func failure(_ error: Error, action: String?, task: String?, canRetry: Bool) -> AppNotice.Failure {
         // Ошибки сервера и ИИ уже говорят, что случилось и что делать; «не хватает кредитов» — с кнопкой «Пополнить».
-        let topUp = (error as? ClaudeError)?.needsTopUp ?? false
-        let explained = error is ClaudeError || error is DocEstimateError
-        Task { @MainActor in self.handleFailure(description: description, action: action, topUp: topUp, explained: explained) }
+        AppNotice.Failure(description: error.localizedDescription, action: action, explained: error is ClaudeError || error is DocEstimateError
+                            || error is RenderStop || error is RenderBusy || error is RenderEngineRejected,
+                          needsTopUp: isShortOfCredits(error), offline: isOffline(error), canRetry: canRetry, task: task)
     }
 
-    private func showConsentNotice(_ text: String) {
-        needsTopUp = false
-        consentNotice = true
-        notice = text
+    nonisolated private static func isShortOfCredits(_ error: Error) -> Bool {
+        (error as? ClaudeError)?.needsTopUp == true || (error as? DocEstimateError)?.needsTopUp == true
     }
 
-    private func handleFailure(description: String, action: String?, topUp: Bool = false, explained: Bool = false) {
-        if description.lowercased().contains("отмен") || description.lowercased().contains("cancel") { return }
-        consentNotice = false
-        // Кончились кредиты — в сообщении сразу кнопка «Пополнить», а не только текст «зайдите в Профиль…».
-        let lower = description.lowercased()
-        needsTopUp = topUp || (lower.contains("кредит") && (lower.contains("недостаточно") || lower.contains("пополните")))
-        let text = apology(description: description, action: action, explained: explained || needsTopUp)
-        notice = text
-        messages.append(HelperMessage(role: .helper, text: text))
-        recentFailures.append(Failure(screen: workScreen, action: action, text: description, at: Date()))
+    /// Остановил сам человек: ни сообщения, ни отчёта.
+    nonisolated private static func isStop(_ error: Error) -> Bool {
+        if error is CancellationError || (error as? RenderStop) == .cancelled { return true }
+        return (error as? URLError)?.code == .cancelled
+    }
+
+    nonisolated private static func isOffline(_ error: Error) -> Bool {
+        guard let code = (error as? URLError)?.code else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .timedOut,
+                .dataNotAllowed, .internationalRoamingOff].contains(code)
+    }
+
+    private func change(_ edit: (inout NoticeDeck) -> Void) {
+        var next = notices
+        edit(&next)
+        guard next != notices else { return }
+        notices = next
+        retries = retries.filter { id, _ in next.items.contains { $0.id == id } }
+    }
+
+    private func show(_ notice: AppNotice, retry: (@MainActor () -> Void)?) {
+        var shown = notice
+        change { shown = $0.show(notice) }
+        retries[shown.id] = retry
+        if notice.kind == .credits { watchCredits() }
+        // Та же беда ещё раз — сообщение уже на экране, второй раз не озвучиваем.
+        if shown.count == 1 { UIAccessibility.post(notification: .announcement, argument: shown.spoken) }
+    }
+
+    /// Баланс вырос (пополнили, вернулись кредиты) — «Не хватает кредитов» больше не правда.
+    private func watchCredits() {
+        guard creditsWatch == nil else { return }
+        var last = BillingCenter.shared.me?.credits
+        creditsWatch = BillingCenter.shared.$me.sink { [weak self] me in
+            defer { last = me?.credits ?? last }
+            guard let now = me?.credits, let before = last, now > before else { return }
+            Task { @MainActor in
+                self?.needsTopUp = false
+                self?.change { $0.resolve(.credits) }
+            }
+        }
+    }
+
+    private func handleFailure(_ failure: AppNotice.Failure, retry: (@MainActor () -> Void)?) {
+        guard let notice = AppNotice.make(failure, tr: { $0.tr }) else { return }
+        needsTopUp = notice.kind == .credits
+        let known = notices.items.contains { $0.kind == notice.kind && $0.scope == notice.scope && $0.text == notice.text }
+        show(notice, retry: retry)
+        // Одинаковые ошибки кадров одной задачи — одной строкой в переписке.
+        if !known { messages.append(HelperMessage(role: .helper, text: notice.spoken)) }
+        remember(failure)
+    }
+
+    /// Недавний сбой — помощнику и оператору; отчёт — разработчикам.
+    private func remember(_ failure: AppNotice.Failure) {
+        guard !AppNotice.isCancel(failure.description) else { return }
+        recentFailures.append(Failure(screen: workScreen, action: failure.action, text: failure.description, at: Date()))
         if recentFailures.count > 5 { recentFailures.removeFirst(recentFailures.count - 5) }
-        send(description: description, action: action, autoFixed: false)
+        send(description: failure.description, action: failure.action, autoFixed: false)
     }
 
     private func report(_ error: Error, action: String, autoFixed: Bool) {
         send(description: error.localizedDescription, action: action, autoFixed: autoFixed)
     }
 
+    /// Извинение в переписке с помощником — теми же словами, что и в сообщении.
     private func apology(for error: Error, action: String) -> String {
-        apology(description: error.localizedDescription, action: action, explained: error is ClaudeError)
-    }
-
-    /// Шаблон «что случилось → что сделать»; кнопку («Пополнить» или «Написать в поддержку») показывает плашка.
-    private func apology(description: String, action: String?, explained: Bool = false) -> String {
-        let what = action.map { String(format: "%@: не получилось.".tr, $0.tr) } ?? "Что‑то пошло не так.".tr
-        // Текст сервера или ИИ уже объясняет, что делать, — показываем его, а не общий совет.
-        if explained, !description.isEmpty { return what + " " + description }
-        let lower = description.lowercased()
-        let advice: String
-        // «Сеть», «сети», но не «нейросеть»: ошибка нейросети — не обрыв связи.
-        let network = lower.range(of: "(^|[^а-яё])сет(ь|и|ью)([^а-яё]|$)", options: .regularExpression) != nil
-        if lower.contains("интернет") || lower.contains("offline") || lower.contains("connection") || network || lower.contains("timed out") || lower.contains("время ожидания") {
-            advice = "Похоже, пропал интернет. Проверьте связь и нажмите ещё раз — всё, что вы ввели, сохранилось.".tr
-        } else if lower.contains("лимит") || lower.contains("429") {
-            advice = "Сегодняшний лимит ИИ закончился. Калькуляторы и сметы работают как обычно, а ИИ снова будет доступен завтра.".tr
-        } else if lower.contains("камер") || lower.contains("доступ") || lower.contains("разреш") {
-            advice = String(format: "Нужно разрешение. Откройте Настройки → %@ и включите доступ, затем вернитесь сюда.".tr, Brand.name)
-        } else {
-            advice = "Попробуйте ещё раз через минуту. Если повторится — мы уже получили отчёт и исправим это.".tr
-        }
-        return what + " " + advice
+        AppNotice.make(Self.failure(error, action: action, task: nil, canRetry: false), tr: { $0.tr })?.spoken ?? error.localizedDescription
     }
 
     private func send(description: String, action: String?, autoFixed: Bool) {
@@ -462,57 +536,66 @@ private struct HelperScreenModifier: ViewModifier {
 
 // MARK: - Views
 
-/// Apology after an error; tap — «Помощник поддержки» разберёт, что случилось; «Написать в поддержку» — обращение оператору.
+/// Сообщение поверх экрана: что случилось, строка о кредитах и кнопки по делу. Само не исчезает и от касания текста ничего
+/// не запускает: закрывает крестик, кнопка или само дело, когда оно получилось. Правила и слова — Core/AppNotice.swift.
 struct HelperNoticeBanner: View {
     @ObservedObject var helper = HelperCenter.shared
-    @State private var showBilling = false
-    @State private var showSupport = false
+
     var body: some View {
         // Окна — снаружи плашки: она исчезает при нажатии, а окно должно остаться.
-        ZStack { banner }
-            .sheet(isPresented: $showBilling) { NavigationStack { BillingView() } }
-            .sheet(isPresented: $showSupport) { NavigationStack { SupportView(presetTopic: "broken", presetFeature: nil) } }
-    }
-
-    @ViewBuilder private var banner: some View {
-        if let notice = helper.notice {
-            HStack(alignment: .top, spacing: 12) {
-                GradientIconTile(helper.needsTopUp ? "creditcard.fill" : helper.consentNotice ? "hand.raised.fill" : "sparkles",
-                                 palette: helper.needsTopUp ? .amber : .violet, size: 38)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(notice).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    if helper.needsTopUp {
-                        Button { helper.notice = nil; showBilling = true } label: {
-                            Label("Пополнить баланс", systemImage: "plus.circle.fill").font(.footnote.weight(.bold))
-                                .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.onAccent)
-                                .background(Theme.accentGradient, in: Capsule())
-                        }
-                        .buttonStyle(.pressScale)
-                    } else if !helper.consentNotice {
-                        Button { helper.notice = nil; showSupport = true } label: {
-                            Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right.fill").font(.footnote.weight(.bold))
-                                .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.accent)
-                                .background(Theme.accentTint, in: Capsule())
-                        }
-                        .buttonStyle(.pressScale)
+        ZStack { if let notice = helper.notices.current { card(notice) } }
+            .sheet(item: $helper.noticeSheet) { sheet in
+                NavigationStack {
+                    switch sheet {
+                    case .billing: BillingView()
+                    case .support: SupportView(presetTopic: "broken", presetFeature: nil)
                     }
                 }
-                Spacer(minLength: 0)
-                Button { helper.notice = nil } label: {
-                    Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle()).tapArea(9)
-                }
-                .accessibilityLabel("Скрыть")
             }
-            .padding(14)
-            .glassCard(radius: 22)
-            .padding(.horizontal, 14)
-            // Нажатие на плашку — голосовой помощник (текстовый — только в Профиле → Поддержка): спросите голосом, что случилось.
-            .onTapGesture { helper.notice = nil; if !helper.needsTopUp { VoiceAssistantModel.shared.listen() } }
-            .accessibilityAction(named: Text("Спросить помощника")) { helper.notice = nil; VoiceAssistantModel.shared.listen() }
-            .transition(.move(edge: .top).combined(with: .opacity))
-            .task(id: notice) { try? await Task.sleep(for: .seconds(9)); if helper.notice == notice { withAnimation { helper.notice = nil } } }
+    }
+
+    private func card(_ notice: AppNotice) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            GradientIconTile(notice.kind.symbol, palette: notice.kind == .failure ? .orange : .amber, size: 38)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: notice.title).font(.headline).foregroundStyle(Theme.ink)
+                Text(verbatim: notice.text).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                if let money = notice.money { Text(verbatim: money).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success) }
+                if !notice.buttons.isEmpty { buttons(notice) }
+                if helper.notices.more > 0 {
+                    Text(String(format: "Ещё сообщений: %lld".tr, helper.notices.more)).font(.footnote).foregroundStyle(Theme.muted)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button { Haptics.tap(); helper.closeNotice(notice.id) } label: {
+                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                    .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle()).tapArea(9)
+            }
+            .accessibilityLabel("Закрыть")
         }
+        .padding(14)
+        .glassCard(radius: 22)
+        .padding(.horizontal, 14)
+        .accessibilityElement(children: .contain)
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .id(notice.id)
+    }
+
+    private func buttons(_ notice: AppNotice) -> some View {
+        FlowLayout(spacing: 8) {
+            ForEach(notice.buttons, id: \.self) { button in
+                let main = button == notice.buttons.first
+                Button { Haptics.tap(); helper.press(button, on: notice) } label: {
+                    Label(button.title.tr, systemImage: button.symbol).font(.subheadline.weight(.bold))
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .foregroundStyle(main ? Theme.onAccent : Theme.accent)
+                        .background(main ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.accentTint), in: Capsule())
+                }
+                .buttonStyle(.pressScale)
+            }
+        }
+        .padding(.top, 4)
     }
 }
 
