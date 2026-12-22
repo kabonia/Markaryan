@@ -9,11 +9,14 @@ struct HomeRootView: View {
     @ObservedObject private var network = MaketNetwork.shared
     @Environment(\.openPlace) private var open
     @State private var unsentScans = 0
+    /// «Ваши объекты теперь здесь» — один раз и только тем, у кого объекты уже были: вкладки «Объекты» больше нет.
+    @AppStorage("hint.objectsInHeader") private var hintSeen = false
+    @State private var showsHint = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                FreshLookHint()
+                if showsHint { MovedObjectsHint { withAnimation(.snappy) { showsHint = false } } }
                 alerts
                 if store.isActiveObjectBlank { HomeStart() } else { HomeObject() }
                 links
@@ -25,6 +28,11 @@ struct HomeRootView: View {
         .helperScreen("Главная")
         .refreshable { await store.refreshPriceBook(silent: true) }
         .task { await countScans() }
+        .onAppear {
+            guard !hintSeen else { return }
+            hintSeen = true
+            showsHint = !store.isFreshStart
+        }
         .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in
             unsentScans = HouseScanStore.pending().count
         }
@@ -370,40 +378,28 @@ struct MaketRoomPicture: View {
 
 // MARK: - Кто обновился: «Ваши объекты теперь здесь»
 
-/// Один раз и только тем, у кого объекты уже были: вкладки «Объекты» больше нет, они открываются по имени в шапке.
-struct FreshLookHint: View {
-    @EnvironmentObject private var store: AppStore
-    @AppStorage("hint.objectsInHeader") private var seen = false
-    @State private var shown = false
+private struct MovedObjectsHint: View {
+    let close: () -> Void
 
     var body: some View {
-        Group {
-            if shown {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "arrow.up").font(.headline.weight(.black)).foregroundStyle(Theme.onAccent)
-                        .frame(width: 40, height: 40).background(Theme.fill, in: MaketPlate())
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Ваши объекты теперь здесь").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-                        Text("Нажмите на название объекта вверху — оно есть на каждой вкладке.").font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Button { withAnimation(.snappy) { shown = false } } label: {
-                        Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("Закрыть"))
-                }
-                .padding(14)
-                .softCard()
-                .transition(.opacity)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "arrow.up").font(.headline.weight(.black)).foregroundStyle(Theme.onAccent)
+                .frame(width: 40, height: 40).background(Theme.fill, in: MaketPlate())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Ваши объекты теперь здесь").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("Нажмите на название объекта вверху — оно есть на каждой вкладке.").font(.subheadline).foregroundStyle(Theme.muted)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: close) {
+                Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Закрыть"))
         }
-        .onAppear {
-            guard !seen else { return }
-            seen = true
-            shown = !store.isFreshStart
-        }
+        .padding(14)
+        .softCard()
+        .transition(.opacity)
     }
 }
