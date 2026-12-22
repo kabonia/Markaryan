@@ -314627,6 +314627,52 @@
           }
         }
       }
+    },
+    "Ремонт %@ м², %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovation, %@ m², %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reforma de %@ m², %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修 %@ 平方米，%@"
+          }
+        }
+      }
+    },
+    "%@: ремонт %@ м², %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: renovation, %@ m², %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: reforma de %@ m², %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：装修 %@ 平方米，%@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

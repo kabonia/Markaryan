@@ -1,0 +1,89 @@
+import Foundation
+
+// MARK: - «Сколько стоит ремонт» и открытый объект: комнаты, цены, «Сохранить в объект», куда ведёт «Смета»
+// Сами расчёты — RepairQuote, OwnEstimate (с тестами); здесь только данные приложения.
+
+extension AppStore {
+    /// Город для цен: выбран или нет. На экране — он, а не `projectCity`: у того есть запасной город.
+    var priceCity: PriceCity { PriceCity(city: userRegion?.city, region: userRegion?.region) }
+
+    /// Комнаты для расчёта: с дизайном — по нему, без дизайна — обычная отделка с работами, которые уже выбраны в комнате.
+    func quoteRooms(_ plans: [FloorPlan]? = nil) -> [RepairQuote.Room] {
+        (plans ?? floorPlans).map { RepairQuote.room($0, works: roomWorks(for: $0.id)) }
+    }
+
+    /// Простой, обычный и дорогой ремонт этих комнат — с ценами города и настройками открытого объекта. `whole` false — одна комната.
+    func repairQuotes(_ rooms: [RepairQuote.Room], whole: Bool = true) -> [RepairQuote] {
+        RepairQuote.tiers(rooms, options: studioEstimateOptions(RepairQuote.turnkey(objectPriceSettings, tier: .standard)), whole: whole)
+    }
+
+    /// От чего зависит сумма по комнатам. Считать — в `.task(id: store.quoteKey)`: на большую квартиру уходят десятки миллисекунд,
+    /// при каждой перерисовке этого делать нельзя.
+    var quoteKey: Int {
+        var hasher = Hasher()
+        hasher.combine(activeProjectID)
+        for plan in floorPlans {
+            hasher.combine(plan.id)
+            hasher.combine(plan.editedAt)
+            hasher.combine(plan.netFloorArea)
+            hasher.combine(roomWorks(for: plan.id))
+            if let design = plan.proposals.last {
+                hasher.combine(design.id)
+                hasher.combine([design.floor, design.walls, design.ceiling])
+                hasher.combine(design.furniture)
+            }
+        }
+        hasher.combine(objectPriceSettings)
+        hasher.combine(workPriceOverrides)
+        hasher.combine(userRegion)
+        hasher.combine(RegionPriceFactor.userOverride)
+        hasher.combine(priceBook.updatedAt)
+        return hasher.finalize()
+    }
+
+    /// «Сохранить в объект»: смета — в «Мои сметы» и в открытый объект; у всей квартиры ещё и какой ремонт и что вошло — в настройки
+    /// цен объекта, поэтому «Смета» в студии дальше показывает ту же сумму. `input` — если считали по площади.
+    /// Возвращает номер сметы для «Открыть»; не записалась — nil.
+    @discardableResult
+    func saveRepairQuote(_ quote: RepairQuote, rooms: [RepairQuote.Room], input: RepairQuote.Input? = nil) -> String? {
+        let asked = input?.saved ?? ["rooms": quote.whole ? "all" : rooms.map(\.plan.id.uuidString).joined(separator: ","), "tier": quote.tier.rawValue]
+        let title = quote.title(room: quote.whole ? nil : rooms.first?.plan.name.tr)
+        let result = quote.document(title: title, city: priceCity.city, rooms: rooms)
+        guard let id = DocEstimateCenter.shared.keep(result, .repair, answers: OwnEstimate.answers(asked), object: inObject ? activeProjectID : nil) else { return nil }
+        if quote.whole { objectPriceSettings = RepairQuote.turnkey(objectPriceSettings, tier: quote.tier) }
+        if let input { lastInputs[RepairQuote.Input.key] = input.saved }
+        return id
+    }
+
+    /// Смета дома, навеса, ангара или забора: в «Мои сметы» — всегда, в открытый объект — если это дом (`OwnEstimate.belongs`).
+    @discardableResult
+    func saveOwnEstimate(_ result: DocEstimateResult, _ kind: OwnEstimate, answers: String) -> String? {
+        let object = inObject && kind.belongs(toHouse: objectKind == .house) ? activeProjectID : nil
+        return DocEstimateCenter.shared.keep(result, kind, answers: answers, object: object)
+    }
+
+    /// Куда ведёт «Смета» и какая сумма на плитке. Экрану, который её показывает, нужны `@ObservedObject` на `DocEstimateCenter.shared`
+    /// и `ObjectLinks.shared`: сметы меняются там.
+    var smetaEntry: SmetaEntry {
+        let links = ObjectLinks.shared.links.filter { $0.kind == ObjectLinks.Kind.docEstimate.rawValue }
+            .map { SmetaEntry.Link(id: $0.itemID, object: $0.object, addedAt: $0.addedAt) }
+        return SmetaEntry.pick(DocEstimateCenter.shared.saved, links: links, object: inObject ? activeProjectID : nil, hasRooms: !floorPlans.isEmpty)
+    }
+}
+
+extension RepairQuote {
+    /// Тот же расчёт сметой: открывается, сравнивается и отправляется, как любая другая. Документы — по‑русски, как все файлы смет.
+    func document(title: String, city: String, rooms: [Room]) -> DocEstimateResult {
+        var result = estimate.proposal(title: title, city: city, rooms: rooms.map { (plan: $0.plan, proposal: $0.design) }, spread: true)
+        var notes = result.assumptions ?? []
+        if isGuessed {
+            // Плана ещё нет — ссылаться на него нельзя.
+            notes.removeAll { $0.hasPrefix("Размеры помещений") }
+            notes.append("Комнаты взяты обычные для такой площади, без замера: по скану или плану будет точнее.")
+        }
+        if city.isEmpty { notes.append("Город не выбран: цены средние по Москве.") }
+        if !missing.isEmpty { notes.append("Не вошло: " + missing.map(\.title).joined(separator: ", ") + ".") }
+        result.assumptions = notes
+        return result
+    }
+}

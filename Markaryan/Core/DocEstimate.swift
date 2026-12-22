@@ -408,13 +408,7 @@ final class DocEstimateCenter: ObservableObject {
         var taxMode: String? = nil
     }
 
-    struct Saved: Codable, Identifiable, Hashable {
-        var id: String
-        var title: String
-        var city: String
-        var total: Double
-        var date: Date
-    }
+    typealias Saved = SavedEstimate
 
     /// «Запустить» отправлен, а ответа нет (обрыв связи): сервер мог уже списать и запустить смету. Номер задания
     /// помним, пока не узнаем, что с ним, — смета не теряется, а повтор «Запустить» с тем же номером сервер не списывает.
@@ -444,7 +438,7 @@ final class DocEstimateCenter: ObservableObject {
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.runningKey), let list = try? JSONDecoder().decode([Running].self, from: data) { running = list }
         if let data = UserDefaults.standard.data(forKey: Self.pendingKey), let list = try? JSONDecoder().decode([PendingStart].self, from: data) { pendingStarts = list }
-        if let data = try? Data(contentsOf: Self.folder.appendingPathComponent("index.json")), let list = try? JSONDecoder().decode([Saved].self, from: data) { saved = list }
+        if let data = try? Data(contentsOf: Self.folder.appendingPathComponent("index.json")) { saved = Saved.list(from: data) }
     }
 
     func resumeAll() {
@@ -523,6 +517,25 @@ final class DocEstimateCenter: ObservableObject {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         SmetaWorkspaceStore.remove(id: id, folder: SmetaWorkspaceStore.folder(documents: documents))
         persist()
+    }
+
+    /// Смета без документов (дом, навес, ангар, забор, быстрый расчёт ремонта): сервер её не хранит — сохраняем сами в «Мои сметы».
+    /// Те же ответы ещё раз — та же запись: цены и дата новые, выбор «что надо, что не надо» остаётся. `object` — в какой объект
+    /// её сразу положить; nil — только в «Мои сметы». Не записалась на диск — nil: «Сохранено» не писать.
+    @discardableResult
+    func keep(_ result: DocEstimateResult, _ kind: OwnEstimate, answers: String, object: UUID? = nil) -> String? {
+        let id = kind.id(answers: answers, object: object)
+        guard let data = try? JSONEncoder().encode(result),
+              (try? data.write(to: Self.folder.appendingPathComponent("\(id).json"), options: .atomic)) != nil else { return nil }
+        // Сумма — с тем, что человек уже убрал или вынес отдельной ценой в этой смете.
+        let total = result.scoped(SmetaWorkspaceModel.currentScope(id: id)).result.totals.typical.total
+        saved = Saved.adding(Saved(id: id, title: result.title, city: result.city, total: total, date: Date(), answers: answers), to: saved)
+        persist()
+        if let object {
+            DataLedger.record(.docEstimate, key: id, project: object)
+            ObjectLinks.shared.link(.docEstimate, id: id, to: object, title: result.title, subtitle: CalculationEngine.money(total))
+        }
+        return id
     }
 
     /// Sends everything to the server and starts following the job (old way: the price — by sheets, charged at once).
@@ -674,8 +687,7 @@ final class DocEstimateCenter: ObservableObject {
             result.options = TaxMode.reconciled(result.options, chosen: running[index].taxMode)
             if let data = try? JSONEncoder().encode(result) { try? data.write(to: Self.folder.appendingPathComponent("\(status.id).json"), options: .atomic) }
             let job = running.remove(at: index)
-            saved.removeAll { $0.id == status.id }
-            saved.insert(Saved(id: status.id, title: job.title, city: result.city, total: result.totals.typical.total, date: Date()), at: 0)
+            saved = Saved.adding(Saved(id: status.id, title: job.title, city: result.city, total: result.totals.typical.total, date: Date()), to: saved)
             Haptics.success()
             LiveProgress.shared.finish("smeta-\(status.id)", stage: "Смета готова".tr, action: "Открыть смету".tr)
         } else if status.status == "failed" {

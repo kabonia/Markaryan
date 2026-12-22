@@ -1501,13 +1501,15 @@ extension StudioEstimate {
     /// Смета дизайна в виде «сметы»: коммерческое предложение с реквизитами, суммой прописью и Приложением № 1 прямо из студии.
     /// Раздел — вид работ (полы, стены, потолок, плинтус, окна, двери…), строка — комната; мебель — материалами раздела «Мебель».
     /// Цены — ориентир (`priceSource = "guide"`), диапазона нет: низ = обычная = верх; доставки, резерва и НДС нет.
-    func proposal(title: String, city: String, rooms: [(plan: FloorPlan, proposal: DesignProposal?)]) -> DocEstimateResult {
-        func price(_ total: Double, _ quantity: Double) -> DocPrice? {
-            guard total > 0.005, quantity > 0.0001 else { return nil }
-            let unit = total / quantity
-            return DocPrice(low: unit, typical: unit, high: unit)
+    /// `spread` — с «от и до» по каждой строке, как в «Сколько стоит ремонт» (заказчику в КП разброс не нужен).
+    func proposal(title: String, city: String, rooms: [(plan: FloorPlan, proposal: DesignProposal?)], spread: Bool = false) -> DocEstimateResult {
+        func labor(_ line: Line) -> MoneyRange { spread ? line.laborRange : MoneyRange(exact: line.labor) }
+        func stuff(_ line: Line) -> MoneyRange { MoneyRange(exact: line.furniture) + (spread ? line.materialRange : MoneyRange(exact: line.material)) }
+        func price(_ total: MoneyRange, _ quantity: Double) -> DocPrice? {
+            guard total.typical > 0.005, quantity > 0.0001 else { return nil }
+            return DocPrice(low: total.low / quantity, typical: total.typical / quantity, high: total.high / quantity)
         }
-        func range(_ x: Double) -> DocRange { DocRange(low: x, typical: x, high: x) }
+        func range(_ x: MoneyRange) -> DocRange { DocRange(low: x.low, typical: x.typical, high: x.high) }
         let verbs: [String: String] = ["Полы": "Устройство покрытия пола", "Стены": "Отделка стен", "Потолок": "Отделка потолка", "Плинтус": "Монтаж плинтуса"]
         var order: [String] = []
         var byGroup: [String: [Line]] = [:]
@@ -1521,32 +1523,34 @@ extension StudioEstimate {
         var sections: [DocSection] = []
         for (sIndex, group) in order.enumerated() {
             let groupLines = byGroup[group] ?? []
-            let works = groupLines.reduce(0) { $0 + $1.labor }
-            let materials = groupLines.reduce(0) { $0 + $1.material + $1.furniture }
+            let works = groupLines.reduce(MoneyRange.zero) { $0 + labor($1) }
+            let materials = groupLines.reduce(MoneyRange.zero) { $0 + stuff($1) }
             var items: [DocWork] = []
             if group == "Мебель" {
                 let resources = groupLines.map { l in
                     DocResource(name: l.room.isEmpty ? l.title : "\(l.title) (\(l.room))", unit: l.unit, quantity: l.quantity,
-                                price: price(l.material + l.furniture, l.quantity), sum: l.material + l.furniture)
+                                price: price(stuff(l), l.quantity), sum: l.material + l.furniture)
                 }
                 items.append(DocWork(id: "\(sIndex + 1).1", section: group, name: "Мебель и предметы интерьера — поставка", unit: "компл.", quantity: 1,
-                                     price: price(works, 1), materials: resources, laborSum: works, sum: works + materials))
+                                     price: price(works, 1), materials: resources, laborSum: works.typical, sum: works.typical + materials.typical))
             } else {
                 for (wIndex, l) in groupLines.enumerated() {
                     let place = l.room.isEmpty ? "" : " (\(l.room))"
                     let name = verbs[group].map { "\($0)\(place): \(l.title)" } ?? "\(l.title)\(place)"
-                    let stuff = l.material + l.furniture
-                    let resources = stuff > 0.5 ? [DocResource(name: l.title, unit: l.unit, quantity: l.quantity, price: price(stuff, l.quantity), sum: stuff)] : []
+                    let goods = l.material + l.furniture
+                    let resources = goods > 0.5 ? [DocResource(name: l.title, unit: l.unit, quantity: l.quantity, price: price(stuff(l), l.quantity), sum: goods)] : []
                     items.append(DocWork(id: "\(sIndex + 1).\(wIndex + 1)", section: group, name: name, unit: l.unit, quantity: l.quantity,
-                                         price: price(l.labor, l.quantity), materials: resources, laborSum: l.labor, sum: l.total))
+                                         price: price(labor(l), l.quantity), materials: resources, laborSum: l.labor, sum: l.total))
                 }
             }
-            sections.append(DocSection(title: group, works: range(works), materials: range(materials), machines: range(0), items: items))
+            sections.append(DocSection(title: group, works: range(works), materials: range(materials), machines: DocRange(), items: items))
         }
-        let worksSum = sections.reduce(0) { $0 + $1.works.typical }
-        let materialsSum = sections.reduce(0) { $0 + $1.materials.typical }
-        let total = worksSum + materialsSum
-        let t = DocTotals(works: worksSum, materials: materialsSum, machines: 0, delivery: 0, contingency: 0, subtotal: total, vat: 0, total: total)
+        func totals(_ band: KeyPath<DocRange, Double>) -> DocTotals {
+            let worksSum = sections.reduce(0) { $0 + $1.works[keyPath: band] }
+            let materialsSum = sections.reduce(0) { $0 + $1.materials[keyPath: band] }
+            let total = worksSum + materialsSum
+            return DocTotals(works: worksSum, materials: materialsSum, machines: 0, delivery: 0, contingency: 0, subtotal: total, vat: 0, total: total)
+        }
         let priced = Set(lines.map(\.roomID))
         let used = rooms.filter { priced.contains($0.plan.id) }
         let area = used.reduce(0) { $0 + $1.plan.netFloorArea }
@@ -1562,7 +1566,7 @@ extension StudioEstimate {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
         return DocEstimateResult(title: title, city: city, createdAt: f.string(from: Date()),
                                  object: .init(name: title, type: "Ремонт и отделка", area: area > 0 ? (area * 10).rounded() / 10 : nil, summary: nil),
-                                 sections: sections, totals: .init(typical: t, low: t, high: t),
+                                 sections: sections, totals: .init(typical: totals(\.typical), low: totals(\.low), high: totals(\.high)),
                                  options: .init(vat: false, vatPct: 22, deliveryPct: 0, contingencyPct: 0, deliveryMode: "lines"),
                                  assumptions: assumptions, priceSource: "guide")
     }

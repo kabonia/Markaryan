@@ -134,6 +134,8 @@ struct StudioEstimate: Equatable {
         var stage: WorkStage? = nil
         /// Откуда цена работы: ваша, рынок города или ориентир; nil — ориентир студии.
         var source: WorksPriceBook.Source? = nil
+        /// Цену материалов вписал человек: она точная, без «от и до».
+        var ownMaterial = false
         var total: Double { material + labor + furniture }
         /// Этап для итогов и бюджета: свой или по группе.
         var workStage: WorkStage { stage ?? WorkStage.forGroup(group) }
@@ -387,7 +389,8 @@ struct WorkPricer {
         let labor = WorksPriceBook.price(q.code, tier: tier ?? .standard, factor: laborFactor, overrides: overrides)
         let materialRate = overrides[q.code]?.material ?? (rate.material ?? 0) * materialsFactor * (tier?.materialFactor ?? 1)
         return StudioEstimate.Line(id: id, roomID: roomID, room: room, group: StudioEstimate.group(for: rate), title: rate.title, quantity: q.quantity, unit: rate.unit,
-                                   material: q.quantity * materialRate, labor: q.quantity * labor.value, furniture: 0, code: q.code, stage: rate.stage, source: labor.source)
+                                   material: q.quantity * materialRate, labor: q.quantity * labor.value, furniture: 0, code: q.code, stage: rate.stage, source: labor.source,
+                                   ownMaterial: overrides[q.code]?.material != nil)
     }
 
     /// Отделка по дизайну: цены студии (как раньше) × регион × уровень; ваша цена по коду работы заменяет ставку.
@@ -398,7 +401,8 @@ struct WorkPricer {
         let materialRate = own?.material ?? price.material * materialsFactor * (tier?.materialFactor ?? 1)
         let source: WorksPriceBook.Source? = own?.labor != nil ? .user : nil
         return StudioEstimate.Line(id: id, roomID: roomID, room: room, group: group, title: title, quantity: quantity, unit: unit,
-                                   material: quantity * waste * materialRate, labor: quantity * laborRate, furniture: 0, code: code, stage: .finish, source: source)
+                                   material: quantity * waste * materialRate, labor: quantity * laborRate, furniture: 0, code: code, stage: .finish, source: source,
+                                   ownMaterial: own?.material != nil)
     }
 }
 

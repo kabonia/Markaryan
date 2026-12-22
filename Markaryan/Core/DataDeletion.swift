@@ -52,7 +52,7 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
         case .presentation: return "image"
         case .roomLook: return "finish"
         case .photoScan: return "photo3d"
-        case .docEstimate: return "smeta"
+        case .docEstimate: return key.hasPrefix("own-") ? nil : "smeta"      // смета по размерам бесплатная (OwnEstimate)
         case .houseScan: return "houseScan"
         case .roomScan, .projectPhoto, .panorama: return nil
         }

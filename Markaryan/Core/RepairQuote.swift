@@ -12,6 +12,8 @@ struct RepairQuote: Equatable {
         var design: DesignProposal
         /// Дизайна у комнаты нет: посчитана обычная отделка (`typicalDesign`).
         var isPlain: Bool
+        /// Комнаты в объекте нет: взята обычная для вписанной площади, без замера.
+        var isGuessed = false
 
         var kind: RoomKind { RoomKind.detect(plan: plan, proposal: design) }
     }
@@ -34,6 +36,8 @@ struct RepairQuote: Equatable {
     /// Сколько комнат посчитано и сколько из них — с обычной отделкой: дизайна у них ещё нет.
     var rooms: Int
     var plainRooms: Int
+    /// Посчитано по одной площади, без замера: точнее будет по скану.
+    var isGuessed: Bool
 
     /// Итог складывается из тех же округлённых сумм, что на экране: 195 + 125 = 320.
     var total: MoneyRange { works + materials }
@@ -134,7 +138,7 @@ struct RepairQuote: Equatable {
             guard var plan = box(part) else { return nil }
             // Номера одни и те же при каждом пересчёте: списки на экране не мигают, одинаковые расчёты равны.
             plan.id = UUID(uuidString: String(format: "5E7A0000-0000-4000-8000-%012X", index + 1)) ?? plan.id
-            return Room(plan: plan, design: typicalDesign(for: plan, kind: part.kind), isPlain: true)
+            return Room(plan: plan, design: typicalDesign(for: plan, kind: part.kind), isPlain: true, isGuessed: true)
         }
     }
 
@@ -259,14 +263,15 @@ struct RepairQuote: Equatable {
             guard whole || line.roomID != StudioEstimate.objectRoomID else { continue }
             lines.append(line)
             works = works + line.laborRange
-            materials = materials + line.materialRange(own: line.code.flatMap { options.overrides[$0]?.material } != nil)
+            materials = materials + line.materialRange
         }
         let estimate = StudioEstimate(lines: lines)
         let step = MoneyRange.step(for: works.typical + materials.typical)
         return RepairQuote(tier: options.tier ?? .standard, whole: whole, estimate: estimate, area: rooms.reduce(0) { $0 + $1.plan.netFloorArea },
                            works: works.rounded(to: step), materials: materials.rounded(to: step), furniture: furniture,
                            missing: missing(estimate, kinds: rooms.map(\.kind), options: options, whole: whole),
-                           finish: finish(rooms, tier: options.tier ?? .standard), rooms: rooms.count, plainRooms: plain.count)
+                           finish: finish(rooms, tier: options.tier ?? .standard), rooms: rooms.count, plainRooms: plain.count,
+                           isGuessed: rooms.contains(where: \.isGuessed))
     }
 
     /// Три ремонта сразу — на карточках видно, во сколько обойдётся каждый. Настройки объекта, кроме уровня, — из `options`.
@@ -285,6 +290,13 @@ struct RepairQuote: Equatable {
 
     /// Виды работ по ходу ремонта: обычная цена каждого — для «Что вошло».
     var groups: [(group: String, total: Double)] { estimate.byGroup() }
+
+    /// Название сохранённой сметы: «Ремонт 54 м², обычный» · «Гостиная: ремонт 18 м², обычный» (уже переведено).
+    func title(room: String? = nil) -> String {
+        let size = CalculationEngine.format((area * 10).rounded() / 10), kind = PriceText.tr(tier.title).lowercased()
+        guard let room, !room.isEmpty else { return String(format: PriceText.tr("Ремонт %@ м², %@"), size, kind) }
+        return String(format: PriceText.tr("%@: ремонт %@ м², %@"), room, size, kind)
+    }
 
     /// Что за ремонт — под суммой: «покраска, прочный ламинат, плитка на кухне и в санузле» (уже переведено).
     var finishText: String { finish.map(PriceText.tr).joined(separator: ", ") }
@@ -410,36 +422,9 @@ extension StudioEstimate.Line {
         return MoneyRange(low: labor * down, typical: labor, high: labor * up)
     }
 
-    /// Материалы: дешевле обычного процентов на 15, дороже — на 20. `own` — цена вписана человеком.
-    func materialRange(own: Bool = false) -> MoneyRange {
-        let sum = material + furniture
-        guard sum > 0, !own else { return MoneyRange(exact: sum) }
-        return MoneyRange(low: sum * 0.85, typical: sum, high: sum * 1.2)
-    }
-}
-
-// MARK: - Куда ведёт «Смета»
-
-/// Плитка и кнопки «Смета» по всему приложению: сразу сумма, а не пустой список. Сохранённая смета объекта →
-/// комнаты объекта (бесплатный расчёт) → «Что считаем?».
-enum SmetaEntry: Equatable {
-    /// Последняя сохранённая в объект смета: открыть её.
-    case saved(id: String, total: Double)
-    /// Сметы ещё нет, комнаты есть: открыть «Моя квартира» — сумма считается сама.
-    case rooms
-    /// Нет ни сметы, ни комнат: открыть «Сколько стоит ремонт».
-    case ask
-
-    struct Saved: Equatable {
-        var id: String
-        var total: Double
-        var date: Date
-    }
-
-    /// `saved` — сметы этого объекта; пустые (сумма ноль) не в счёт.
-    static func pick(saved: [Saved], hasRooms: Bool) -> SmetaEntry {
-        let ready = saved.filter { $0.total.isFinite && $0.total > 0 }
-        if let last = ready.max(by: { $0.date < $1.date }) { return .saved(id: last.id, total: last.total) }
-        return hasRooms ? .rooms : .ask
+    /// Материалы: дешевле обычного процентов на 15, дороже — на 20. Своя цена — без разброса.
+    var materialRange: MoneyRange {
+        guard material > 0, !ownMaterial else { return MoneyRange(exact: material) }
+        return MoneyRange(low: material * 0.85, typical: material, high: material * 1.2)
     }
 }

@@ -155,7 +155,7 @@ let ownPrice = ["finish.laminate": WorkPriceOverride(code: "finish.laminate", ti
 let priced = RepairQuote.make([RepairQuote.room(living)], options: turnkey(own: ownPrice))
 if let floor = priced.estimate.lines.first(where: { $0.code == "finish.laminate" }) {
     check(near(floor.labor, 20 * 700) && near(floor.material, 20 * 1.1 * 2_000), "ваша цена — в расчёте")
-    check(floor.laborRange == MoneyRange(exact: floor.labor) && floor.materialRange(own: true) == MoneyRange(exact: floor.material), "у вашей цены нет «от и до»")
+    check(floor.laborRange == MoneyRange(exact: floor.labor) && floor.materialRange == MoneyRange(exact: floor.material), "у вашей цены нет «от и до»")
     let guide = RepairQuote.make([RepairQuote.room(living)], options: turnkey())
     let spread = { (q: RepairQuote) in q.estimate.lines.reduce(0) { $0 + $1.laborRange.high - $1.laborRange.low } }
     check(spread(priced) < spread(guide), "со своей ценой разброс меньше")
@@ -265,12 +265,49 @@ if let settings = try? JSONDecoder().decode(ObjectPriceSettings.self, from: Data
     check(false, "настройки из новой версии не открылись")
 }
 
+// MARK: Сметы без документов: номер, список с диска, старые данные
+
+struct Form: Codable, Equatable { var length = 12.0; var walls = "gasblock"; var floors = 1; var foundations = ["strip", "slab"] }
+let answers = OwnEstimate.answers(Form()), objectA = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!, objectB = UUID()
+check(answers == #"{"floors":1,"foundations":["strip","slab"],"length":12,"walls":"gasblock"}"#, "ответы анкеты — ключи по порядку: \(answers)")
+check(OwnEstimate.form(Form.self, from: answers) == Form() && OwnEstimate.form(Form.self, from: nil) == nil && OwnEstimate.form(Form.self, from: "{") == nil, "анкета открывается с теми же ответами")
+let houseID = OwnEstimate.house.id(answers: answers, object: objectA)
+check(houseID == "own-house-5fbf87a28045862b", "номер постоянный — иначе сохранённые сметы потеряют свои настройки: \(houseID)")
+check(houseID == OwnEstimate.house.id(answers: OwnEstimate.answers(Form()), object: objectA), "те же ответы — та же запись")
+var brick = Form()
+brick.walls = "brick"
+check(Set([houseID, OwnEstimate.house.id(answers: OwnEstimate.answers(brick), object: objectA), OwnEstimate.house.id(answers: answers, object: objectB),
+           OwnEstimate.house.id(answers: answers, object: nil), OwnEstimate.metal.id(answers: answers, object: objectA)]).count == 5, "другие стены, другой объект, другой вид — другая смета")
+check(OwnEstimate.allCases.allSatisfy { OwnEstimate(id: $0.id(answers: "x", object: nil)) == $0 }, "вид узнаётся по номеру")
+check(OwnEstimate(id: "job-7") == nil && OwnEstimate(id: "own-castle-1") == nil && !OwnEstimate.isOwn("6f1c") && OwnEstimate.isOwn(houseID), "смета по документам — не своя")
+check(OwnEstimate.repair.belongs(toHouse: false) && !OwnEstimate.house.belongs(toHouse: false) && OwnEstimate.metal.belongs(toHouse: true), "чужой дом сам в квартиру не ложится")
+
+// Список прошлой сборки: полей `answers` в нём нет; одна испорченная строка не прячет остальные.
+let index = #"[{"id":"6f1c","title":"Дом в соснах","city":"Сочи","total":31400000,"date":786000000},{"id":"broken"},{"id":"77aa","title":"Кухня","city":"Казань","total":410000.5,"date":785000000}]"#
+let oldList = SavedEstimate.list(from: Data(index.utf8))
+check(oldList.map(\.id) == ["6f1c", "77aa"] && oldList[0].title == "Дом в соснах" && oldList[0].total == 31_400_000 && oldList[0].answers == nil && oldList[0].own == nil, "старый список смет: \(oldList)")
+check(oldList[0].date == Date(timeIntervalSinceReferenceDate: 786_000_000), "дата старой сметы")
+check(SavedEstimate.list(from: Data("не список".utf8)).isEmpty, "файл испорчен — пусто, но не падаем")
+let mine = SavedEstimate(id: houseID, title: "Дом 12×10", city: "", total: 9_000_000, date: Date(timeIntervalSinceReferenceDate: 787_000_000), answers: answers)
+var list = SavedEstimate.adding(mine, to: oldList)
+var again = mine
+again.total = 9_100_000
+list = SavedEstimate.adding(again, to: list)
+check(list.map(\.id) == [houseID, "6f1c", "77aa"] && list[0].total == 9_100_000, "повторный расчёт обновляет запись, а не добавляет вторую")
+if let data = try? JSONEncoder().encode(list) { check(SavedEstimate.list(from: data) == list && SavedEstimate.list(from: data)[0].own == .house, "записали — прочитали") } else { check(false, "список не записался") }
+
 // MARK: Куда ведёт «Смета»
 
-let day = 86_400.0, now = Date(timeIntervalSince1970: 1_800_000_000)
-let list = [SmetaEntry.Saved(id: "a", total: 1_200_000, date: now - 9 * day), SmetaEntry.Saved(id: "b", total: 900_000, date: now - day), SmetaEntry.Saved(id: "c", total: 0, date: now)]
-check(SmetaEntry.pick(saved: list, hasRooms: true) == .saved(id: "b", total: 900_000), "последняя смета с суммой")
-check(SmetaEntry.pick(saved: [list[2]], hasRooms: true) == .rooms && SmetaEntry.pick(saved: [], hasRooms: false) == .ask, "сметы нет: комнаты или «Что считаем?»")
+let links = [SmetaEntry.Link(id: "6f1c", object: objectA, addedAt: oldList[0].date), SmetaEntry.Link(id: "77aa", object: objectA, addedAt: Date(timeIntervalSinceReferenceDate: 788_000_000))]
+check(SmetaEntry.pick(list, links: links, object: objectA, hasRooms: true) == .saved(id: "77aa", total: 410_000.5), "последней положили в объект — она и на плитке")
+check(SmetaEntry.pick(list, links: [links[0]], object: objectA, hasRooms: true) == .saved(id: "6f1c", total: 31_400_000), "смета этого объекта")
+check(SmetaEntry.pick(list, links: links, object: objectB, hasRooms: true) == .rooms && SmetaEntry.pick(list, links: links, object: objectB, hasRooms: false) == .ask, "чужих смет на плитке нет: комнаты или «Что считаем?»")
+check(SmetaEntry.pick(list, links: links, object: nil, hasRooms: false) == .saved(id: houseID, total: 9_100_000), "без объекта — та, что никуда не положена")
+var empty = mine
+empty.total = 0
+check(SmetaEntry.pick([empty], links: [], object: nil, hasRooms: true) == .rooms, "смета без суммы — не смета")
+check(byArea.title() == "Ремонт 54 м², обычный" && singles[0].title(room: "Гостиная") == "Гостиная: ремонт 20 м², обычный", "название в «Моих сметах»: \(byArea.title()), \(singles[0].title(room: "Гостиная"))")
+check(byArea.isGuessed && !flat.isGuessed, "по площади — без замера")
 
 if failures > 0 { print("RepairQuote: ошибок — \(failures)"); exit(1) }
 print("RepairQuote: всё сходится")
