@@ -255162,24 +255162,24 @@
         }
       }
     },
-    "Чек к оплате этапа: сумма уже в «Потрачено», второй раз не запишем.": {
+    "Чек к оплате этапа: сумма попадёт в «Потрачено» один раз, как оплата этапа.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Receipt for a stage payment: the amount is already counted as spent and won’t be added twice."
+            "value": "Receipt for a stage payment: the amount is counted as spent once, as the stage payment."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recibo del pago de la etapa: el importe ya consta como gastado y no se sumará dos veces."
+            "value": "Recibo del pago de la etapa: el importe se suma a lo gastado una sola vez, como pago de la etapa."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "阶段付款的收据：金额已计入支出，不会重复记录。"
+            "value": "阶段付款的收据：金额只计入支出一次，作为该阶段的付款。"
           }
         }
       }

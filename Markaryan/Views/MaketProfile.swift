@@ -639,7 +639,7 @@ struct MaketNotificationsView: View {
                                                  set: { value in
                                                      states[kind] = value
                                                      NotifyPrefs.set(kind, value)
-                                                     if kind == .payments { if value { store.syncPaymentReminders() } else { PaymentReminders.cancelAll() } }
+                                                     if kind == .payments { if value { store.syncAllPaymentReminders() } else { PaymentReminders.cancelAll() } }
                                                      Haptics.selection()
                                                  }))
                             .labelsHidden().tint(Theme.accent)

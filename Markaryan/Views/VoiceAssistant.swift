@@ -2287,18 +2287,32 @@ import os
             // функцией, как у первой Ники (камера прячет панель — звонок замирает и продолжается, когда она закрыта).
             return inCall ? .done(nil) : .ended
         case .openStudio(let project, let mode):
+            var named = project
             // Назвали проект или комнату: такой нет — говорим, а не открываем пример как свой; студия открыта на другом — переходим.
             if let project, !project.trimmingCharacters(in: .whitespaces).isEmpty, store?.floorPlans.isEmpty == false,
                !(bus.studioMode != nil && AssistantScreenText.match(project, in: bus.studioRooms) != nil) {
-                guard matchingPlan(project) != nil else { return .failed(String(format: "Не нашёл проект «%@»".tr, project)) }
-                if bus.studioMode != nil { await clearModals() }
+                if matchingPlan(project) != nil {
+                    if bus.studioMode != nil { await clearModals() }
+                } else if let store, AssistantScreenText.match(project, in: [store.projectDisplayName]) == nil {
+                    // Не комната и не открытый объект — может быть, другой объект: «открой проект Дача».
+                    let others = store.objects.filter { $0.id != store.activeProjectID }
+                    guard let index = AssistantScreenText.match(project, in: others.map(\.displayName)) else {
+                        return .failed(String(format: "Не нашёл проект «%@»".tr, project))
+                    }
+                    if bus.studioMode != nil { await clearModals() }
+                    store.selectProject(others[index].id)
+                    guard !store.floorPlans.isEmpty else { return .failed("В этом проекте нет комнат".tr) }
+                    named = nil
+                } else {
+                    named = nil
+                }
             }
             usedStudio = true
             if bus.studioMode != nil {
                 if let mode { _ = await sendStudio(.mode(mode)) }
                 return .done(nil)
             }
-            return await ensureStudio(project: project, mode: mode) ? .done(nil) : .failed("Студия не открылась".tr)
+            return await ensureStudio(project: named, mode: mode) ? .done(nil) : .failed("Студия не открылась".tr)
         case .studio(let studioCommand):
             usedStudio = true
             guard await ensureStudio(project: nil, mode: nil) else { return .failed("Студия не открылась".tr) }

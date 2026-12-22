@@ -1145,6 +1145,19 @@ extension SmetaProBackup {
         syncPaymentReminders()
     }
 
+    /// «Платежи» снова включили в «Уведомлениях»: напоминания всех объектов, а не только открытого.
+    func syncAllPaymentReminders() {
+        for object in objects {
+            guard let workspace = workspaceSnapshot(object.id), let plan = workspace.paymentStages, !plan.isEmpty else { continue }
+            let stages = plan.map { stage in
+                var next = stage
+                if workspace.paymentPaid(stage) != nil { next.remind = false }
+                return next
+            }
+            PaymentReminders.sync(object: object.id, name: workspace.displayName, stages: stages, amounts: workspace.paymentAmounts)
+        }
+    }
+
     /// Напоминания об оплате открытого объекта: только по этапам, которые ещё не оплачены.
     func syncPaymentReminders() {
         guard inObject, let activeProjectID else { return }

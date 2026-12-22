@@ -293,7 +293,8 @@ struct ReceiptReading: Codable {
 }
 
 struct ReceiptScanView: View {
-    /// Чек к оплате этапа договора: сумма уже записана отметкой «Оплачено» — чек только прикладывается, без второй траты.
+    /// Чек к оплате этапа договора: этап уже отмечен оплаченным — чек только прикладывается, без второй траты; ещё нет — чек
+    /// и отмечает оплату.
     var payment: PaymentStage? = nil
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -313,6 +314,8 @@ struct ReceiptScanView: View {
     @State private var fiscal: FiscalQR?
     /// Запись чека в объекте — для «Отменить».
     @State private var lastReceipt: UUID?
+    /// Оплату этапа отметил этот чек — «Отменить» снимет и отметку.
+    @State private var markedPayment = false
 
     private var amount: Double? {
         let clean = totalText.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
@@ -410,7 +413,7 @@ struct ReceiptScanView: View {
                 HStack { Text(item.name.tr).font(.caption).lineLimit(1); Spacer(); Text(CalculationEngine.money(item.sum)).font(.caption.monospacedDigit()) }
             }
             if payment != nil {
-                Text("Чек к оплате этапа: сумма уже в «Потрачено», второй раз не запишем.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Чек к оплате этапа: сумма попадёт в «Потрачено» один раз, как оплата этапа.").font(.caption).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Куда записать").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -468,6 +471,8 @@ struct ReceiptScanView: View {
         let itemID: String, created: Bool
         if let payment {
             itemID = ProjectWorkspace.paymentBudgetID(payment); created = false
+            markedPayment = store.paymentPaid(payment) == nil
+            if markedPayment { store.markPaymentPaid(payment, amount: sum) }
         } else if let i = store.budgetItems.firstIndex(where: { $0.title == category }) {
             store.budgetItems[i].actual += sum
             itemID = store.budgetItems[i].id; created = false
@@ -493,6 +498,8 @@ struct ReceiptScanView: View {
     /// Отменить запись чека: сумма уходит из статьи (новая пустая статья удаляется), запись дневника — тоже.
     private func undo() {
         guard let last else { return }
+        if markedPayment, let payment { store.unmarkPaymentPaid(payment) }
+        markedPayment = false
         if let i = store.budgetItems.firstIndex(where: { $0.id == last.itemID }) {
             store.budgetItems[i].actual = max(0, store.budgetItems[i].actual - last.amount)
             if last.created, store.budgetItems[i].actual == 0, store.budgetItems[i].planned == 0 { store.budgetItems.remove(at: i) }

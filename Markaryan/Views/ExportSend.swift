@@ -466,7 +466,7 @@ struct ExportSendSheet: View {
         switch format {
         case .smeta:
             if let result = docEstimate, let url = DocEstimateExport.pdf(result, showPrices: !hidesMoney) { return [url] }
-            if let url = await ObjectKit.pdf(store: store, audience: hidesMoney ? .contractor : .owner) { return [url] }
+            if let url = await ObjectKit.pdf(store: store, audience: hidesMoney ? .contractor : .owner, payments: !hidesMoney) { return [url] }
             return []
         case .csv:
             // Таблица — вся из цен: мастеру и «без цен» её не отдаём.

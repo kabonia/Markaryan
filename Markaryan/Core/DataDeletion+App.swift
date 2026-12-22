@@ -176,9 +176,9 @@ struct ProjectDeletionPreview: Identifiable {
             DocEstimateCenter.shared.delete(id)
         case .houseScan(let id, let result):
             DataLedger.hide(.houseScan, key: id)
-            ObjectLinks.shared.unlink(.houseScan, id: id)
             Task {
                 if await secureHouseScan(id: id, known: result, title: "Макет дома снаружи", projectName: nil) {
+                    ObjectLinks.shared.unlink(.houseScan, id: id)
                     for path in UserDataPaths.paths(.houseScan, key: id) { try? FileManager.default.removeItem(at: path) }
                 } else {
                     DataLedger.unhide(.houseScan, key: id)
