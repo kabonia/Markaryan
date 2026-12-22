@@ -558,8 +558,10 @@ extension SmetaProBackup {
 
     /// Перенести план комнаты (со всеми концепциями и рендерами) в другой объект.
     func moveFloorPlan(_ planID: FloorPlan.ID, to target: UUID) {
-        guard target != activeProjectID, let plan = floorPlans.first(where: { $0.id == planID }),
+        guard target != activeProjectID, var plan = floorPlans.first(where: { $0.id == planID }),
               projectWorkspaces.contains(where: { $0.id == target }) else { return }
+        // Смета у каждого объекта своя: в новом комнату ещё не считали.
+        plan.estimateMark = nil
         // Работы комнаты (расчёт материалов) переезжают вместе с ней: у прежнего объекта их уберёт отметка удаления.
         let works = roomWorks(for: planID)
         floorPlans.removeAll { $0.id == planID }
@@ -828,14 +830,16 @@ extension SmetaProBackup {
         ObjectSetting.publish(setting)
     }
 
-    func addProjectTask(title: String, assignee: String, dueDate: Date?, notes: String) {
+    /// `roomID` — задача этой комнаты («Добавить работу в «Кухню»»); nil — всего объекта.
+    func addProjectTask(title: String, assignee: String, dueDate: Date?, notes: String, roomID: UUID? = nil) {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTitle.isEmpty else { return }
         projectTasks.insert(ProjectTask(
             title: cleanTitle,
             assignee: assignee.trimmingCharacters(in: .whitespacesAndNewlines),
             dueDate: dueDate,
-            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
+            roomID: roomID
         ), at: 0)
     }
 
@@ -1250,6 +1254,7 @@ extension SmetaProBackup {
         copy.apartmentID = nil
         copy.apartmentName = nil
         copy.placement = nil
+        copy.estimateMark = nil
         floorPlans.insert(copy, at: min(index + 1, floorPlans.count))
         if let works = roomWorks(for: id) { setRoomWorks(works, for: copy.id) }
         return copy.id
@@ -1329,6 +1334,10 @@ extension SmetaProBackup {
             fresh.id = UUID()
             fresh.presentation = nil
             return fresh
+        }
+        // Отметка сметы помнит вариант по номеру — у копии варианта номер новый.
+        if let counted = plan.estimateMark?.proposal, let index = plan.proposals.firstIndex(where: { $0.id == counted }) {
+            copy.estimateMark?.proposal = copy.proposals[index].id
         }
         copy.modelFilename = nil
         if let file = plan.modelFilename, let folder = try? Self.planModelFolder() {
@@ -1702,19 +1711,23 @@ extension SmetaProBackup {
         }
     }
 
-    /// Готовая концепция — в комнату объекта `project`, даже если сейчас открыт другой объект; комнаты уже нет — ничего.
-    func addDesign(_ proposal: DesignProposal, planID: FloorPlan.ID, project: UUID?) {
+    /// Готовый вариант дизайна — в комнату объекта `project`, даже если сейчас открыт другой объект; он сразу выбран.
+    /// false — комнаты уже нет, класть некуда.
+    @discardableResult
+    func addDesign(_ proposal: DesignProposal, planID: FloorPlan.ID, project: UUID?) -> Bool {
         if project == nil || project == activeProjectID {
-            guard let index = floorPlans.firstIndex(where: { $0.id == planID }),
-                  !floorPlans[index].proposals.contains(where: { $0.id == proposal.id }) else { return }
-            floorPlans[index].proposals.append(proposal)
-            return
+            guard let index = floorPlans.firstIndex(where: { $0.id == planID }) else { return false }
+            if !floorPlans[index].proposals.contains(where: { $0.id == proposal.id }) { floorPlans[index].proposals.append(proposal) }
+            return true
         }
         guard let w = projectWorkspaces.firstIndex(where: { $0.id == project }),
-              let index = projectWorkspaces[w].floorPlans.firstIndex(where: { $0.id == planID }),
-              !projectWorkspaces[w].floorPlans[index].proposals.contains(where: { $0.id == proposal.id }) else { return }
-        projectWorkspaces[w].floorPlans[index].proposals.append(proposal)
-        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+              let index = projectWorkspaces[w].floorPlans.firstIndex(where: { $0.id == planID }) else { return false }
+        if !projectWorkspaces[w].floorPlans[index].proposals.contains(where: { $0.id == proposal.id }) {
+            projectWorkspaces[w].floorPlans[index].proposals.append(proposal)
+            projectWorkspaces[w].touch(ProjectWorkspace.SyncKey.plan + planID.uuidString)
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        }
+        return true
     }
     // MARK: Apartments (rooms of one scan)
 
@@ -1747,6 +1760,7 @@ extension SmetaProBackup {
     /// Оплаченное — в «Оплаченные» (DataDeletionCenter.purge(plan:)).
     func deletePlan(_ plan: FloorPlan) {
         DataDeletionCenter.purge(plan: plan, projectName: objectName(activeProjectID))
+        DataDeletionCenter.purgeWalks(ofOtherVariants: plan, projectName: objectName(activeProjectID))
         floorPlans.removeAll { $0.id == plan.id }
         // Работы комнаты (расчёт материалов) уходят вместе с ней.
         if let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }),
@@ -1776,8 +1790,11 @@ extension SmetaProBackup {
     }
 
     /// Keeps a finished presentation with its concept: opening the plan again shows it without paying for new renders.
+    /// `marks` — номер ракурса и «точный вид из 3D вместо рендера» у каждой картинки, `shots` — сколько ракурсов заказали:
+    /// по ним видно, сколько вышло, и дорисовать можно только недостающие (`RoomRenders`).
     @discardableResult
-    func savePresentation(pdf: URL, pictures: [(title: String, image: UIImage)], engine: String?, proposalID: UUID, planID: UUID) throws -> SavedPresentation {
+    func savePresentation(pdf: URL, pictures: [(title: String, image: UIImage)], engine: String?, proposalID: UUID, planID: UUID,
+                          marks: [(shot: Int, exact: Bool)] = [], shots: Int? = nil) throws -> SavedPresentation {
         let folderName = proposalID.uuidString
         let folder = try Self.presentationsFolder().appendingPathComponent(folderName, isDirectory: true)
         try? FileManager.default.removeItem(at: folder)
@@ -1788,12 +1805,14 @@ extension SmetaProBackup {
             guard let data = picture.image.jpegData(compressionQuality: 0.93) else { continue }
             let name = "picture-\(index + 1).jpg"
             try data.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtection])
-            saved.append(SavedPresentation.Picture(title: picture.title, file: name))
+            let mark = marks.indices.contains(index) ? marks[index] : nil
+            saved.append(SavedPresentation.Picture(title: picture.title, file: name, shot: mark?.shot, exact: mark?.exact == true ? true : nil))
         }
-        let record = SavedPresentation(folder: folderName, pdf: pdf.lastPathComponent, pictures: saved, engine: engine)
-        if var plan = floorPlans.first(where: { $0.id == planID }), let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) {
+        let record = SavedPresentation(folder: folderName, pdf: pdf.lastPathComponent, pictures: saved, engine: engine, shots: shots)
+        // Пока картинки рисовались, могли открыть другой объект: оплаченное ложится в свою комнату, где бы она ни была.
+        if var plan = planInAnyObject(planID), let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) {
             plan.proposals[index].presentation = record
-            savePlan(plan)
+            updatePlanInAnyObject(plan)
         }
         return record
     }
@@ -2048,7 +2067,21 @@ extension AppStore {
     func applyStudioEstimateToBudget(_ estimate: StudioEstimate) -> Int {
         let kind = objectKind
         let sections = EstimateBreakdown.make(estimate, plans: floorPlans).budgetSections
-        return applyEstimateToBudget(sections.map { (title: Self.budgetTitle($0.title, kind: kind), amount: $0.amount) })
+        let count = applyEstimateToBudget(sections.map { (title: Self.budgetTitle($0.title, kind: kind), amount: $0.amount) })
+        if count > 0 { markRoomsEstimated(Set(estimate.lines.map(\.roomID))) }
+        return count
+    }
+
+    /// Эти комнаты теперь в смете объекта (по нынешним вариантам дизайна) — по отметке комната знает свой следующий шаг.
+    private func markRoomsEstimated(_ rooms: Set<UUID>) {
+        guard floorPlans.contains(where: { rooms.contains($0.id) }) else { return }
+        let now = Date()
+        floorPlans = floorPlans.map { plan in
+            guard rooms.contains(plan.id) else { return plan }
+            var marked = plan
+            marked.markEstimated(at: now)
+            return marked
+        }
     }
 
     /// Статья бюджета для этапа ремонта: у квартиры — как есть, у дома и помещения — их статьи (ProjectKind.budgetTitles).

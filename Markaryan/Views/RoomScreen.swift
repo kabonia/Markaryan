@@ -526,7 +526,7 @@ enum WallTraces {
         let sides = MaketWalls.sides(plan)
         guard sides.indices.contains(index) else { return [] }
         let side = sides[index]
-        let proposal = plan.proposals.last
+        let proposal = plan.chosenProposal
         let room = RoomKind.detect(plan: plan, proposal: proposal)
         let electric = ElectricPlanner.plan(for: plan, proposal: proposal, room: room)
         let mep = MEPRoom.plan(plan: plan, electric: electric, furniture: proposal?.furniture ?? [], room: room)
@@ -544,30 +544,13 @@ enum WallTraces {
 
     /// Куски трасс, что идут по стене a→b (ближе 15 см к её линии): расстояние от начала стены и высота.
     static func traces(runs: [WallRun], a: PlanPoint, b: PlanPoint) -> [WallTrace] {
-        let dx = b.x - a.x, dy = b.y - a.y
-        let length = max(a.distance(to: b), 0.01)
-        func onWall(_ node: MEPNode) -> CGPoint? {
-            let t = ((node.x - a.x) * dx + (node.y - a.y) * dy) / (length * length)
-            guard t > -0.02, t < 1.02 else { return nil }
-            let px = a.x + dx * t, py = a.y + dy * t
-            let off = ((node.x - px) * (node.x - px) + (node.y - py) * (node.y - py)).squareRoot()
-            guard off < 0.15 else { return nil }
-            return CGPoint(x: min(max(t, 0), 1) * length, y: node.z)
-        }
-        var out: [WallTrace] = []
-        for run in runs {
-            var current: [CGPoint] = []
-            var pieces: [[CGPoint]] = []
-            for node in run.nodes {
-                if let p = onWall(node) { current.append(p) } else if !current.isEmpty { pieces.append(current); current = [] }
-            }
-            if !current.isEmpty { pieces.append(current) }
-            for (n, piece) in pieces.enumerated() where piece.count >= 2 {
-                let len = zip(piece, piece.dropFirst()).reduce(0.0) { $0 + hypot(Double($1.1.x - $1.0.x), Double($1.1.y - $1.0.y)) }
-                out.append(WallTrace(id: "\(run.id)-\(n)", system: run.system, points: piece, length: len, tint: run.tint, label: run.label))
+        runs.flatMap { run -> [WallTrace] in
+            let nodes = run.nodes.map { WallScheme.Node(at: $0.plan, height: $0.z) }
+            return WallScheme.pieces(nodes, from: a, to: b).enumerated().map { n, piece in
+                WallTrace(id: "\(run.id)-\(n)", system: run.system, points: piece.map { CGPoint(x: $0.along, y: $0.height) },
+                          length: WallScheme.length(piece), tint: run.tint, label: run.label)
             }
         }
-        return out
     }
 
     static func color(_ system: MEPSystem) -> Color {

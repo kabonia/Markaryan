@@ -1,0 +1,239 @@
+import Foundation
+import UIKit
+
+// MARK: - Комната в приложении: факты для следующего шага, варианты дизайна, дизайн «в работе»
+// Правила — в RoomDesigns.swift, RoomSteps.swift, ApartmentSummary.swift (Tests/Room); здесь — данные объекта и файлы.
+
+extension AppStore {
+    // MARK: Что известно о комнате
+
+    /// Задачи комнаты открытого объекта: привязанные к ней и старые, где она названа словами.
+    func roomTasks(_ planID: UUID) -> [ProjectTask] { roomTasks(planID, in: taskRooms) }
+
+    private var taskRooms: RoomTasks.Rooms { RoomTasks.Rooms(floorPlans.map { (id: $0.id, name: $0.name) }) }
+
+    private func roomTasks(_ planID: UUID, in rooms: RoomTasks.Rooms) -> [ProjectTask] {
+        projectTasks.filter { RoomTasks.belongs(text: $0.title + " " + $0.notes, link: $0.roomID, to: planID, in: rooms) }
+    }
+
+    /// Замечания, которые человек сам отметил на приёмке этой комнаты.
+    func roomRemarks(_ planID: UUID) -> [Remark] { objectWorks.remarks.filter { $0.roomID == planID } }
+
+    /// Последний акт приёмки комнаты.
+    func roomAct(_ planID: UUID) -> RoomAcceptanceAct? { objectWorks.acts.last { $0.roomID == planID } }
+
+    /// Снимки этой комнаты, новые первыми.
+    func roomPhotos(_ planID: UUID) -> [ProjectPhoto] {
+        projectPhotos.filter { $0.roomID == planID }.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// Факты о комнате открытого объекта — по ним `RoomStep.next` и `RoomButton.on` решают, что дальше.
+    /// `shots` — сколько ракурсов у комнаты (`Room3DBuilder.interiorShots`, не больше четырёх): от них цена рендеров.
+    func roomFacts(_ plan: FloorPlan, shots: Int = 4) -> RoomFacts { roomFacts(plan, shots: shots, rooms: taskRooms) }
+
+    private func roomFacts(_ plan: FloorPlan, shots: Int, rooms: RoomTasks.Rooms) -> RoomFacts {
+        var facts = RoomFacts()
+        let design = plan.chosenProposal
+        facts.variants = plan.proposals.count
+        facts.hasFurniture = design?.furniture.isEmpty == false
+        facts.designing = RoomDesignJobs.shared.isRunning(plan.id)
+        facts.rendering = design.map { RoomDesignJobs.isRendering($0.id) } ?? false
+        facts.renders = RoomRenders(plan: plan)
+        facts.shots = shots
+        facts.canRender = photorealAvailable || usesAIServer
+        facts.estimate = estimateState(plan)
+        let tasks = roomTasks(plan.id, in: rooms)
+        facts.tasks = tasks.count
+        facts.tasksStarted = tasks.filter { $0.status != .planned }.count
+        facts.tasksDone = tasks.filter { $0.status == .done }.count
+        let remarks = roomRemarks(plan.id)
+        facts.remarks = remarks.count
+        facts.remarksOpen = remarks.filter { !$0.isClosed }.count
+        facts.remarksToSend = remarks.filter { $0.status == .open }.count
+        facts.remarksToCheck = remarks.filter(\.awaitsCheck).count
+        facts.act = roomAct(plan.id).map { $0.signedByBoth ? .signed : .draft } ?? .missing
+        facts.photos = roomPhotos(plan.id).count
+        return facts
+    }
+
+    /// Смету объекта перенесли ещё прежней версией — отметок у комнат нет ни у одной, но план в бюджете уже есть:
+    /// заново считать не просим.
+    private func estimateState(_ plan: FloorPlan) -> FloorPlan.EstimateState {
+        let state = plan.estimateState
+        guard state == .missing, budgetPlanned > 0, !floorPlans.contains(where: { $0.estimateMark != nil }) else { return state }
+        return .ready
+    }
+
+    /// Следующий шаг комнаты — для страницы комнаты и плитки на «Доме».
+    func roomStep(_ plan: FloorPlan) -> RoomStep { RoomStep.next(roomFacts(plan)) }
+
+    /// Шаги всех комнат открытого объекта разом (плитки «Комнаты»).
+    func roomSteps() -> [UUID: RoomStep] {
+        let rooms = taskRooms
+        return Dictionary(floorPlans.map { ($0.id, RoomStep.next(roomFacts($0, shots: 4, rooms: rooms))) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Сводка квартиры или дома: этажи, комнаты, что дальше.
+    func apartmentSummary(_ apartment: Apartment) -> ApartmentSummary {
+        let rooms = taskRooms
+        return ApartmentSummary(apartment) { roomFacts($0, shots: 4, rooms: rooms) }
+    }
+
+    // MARK: Варианты дизайна
+
+    /// Выбрать вариант дизайна комнаты: с этого момента его берут прогулка, 360°, ролик, студия, чертежи и смета.
+    @discardableResult
+    func chooseDesign(_ proposalID: UUID, planID: FloorPlan.ID) -> Bool {
+        guard var plan = planInAnyObject(planID), plan.chooseProposal(proposalID) else { return false }
+        updatePlanInAnyObject(plan)
+        return true
+    }
+
+    /// Удалить вариант дизайна вместе с его картинками и прогулками; оплаченное — в «Оплаченные», как при удалении
+    /// комнаты. Спросить человека — дело экрана. false — такого варианта нет.
+    @discardableResult
+    func deleteDesign(_ proposalID: UUID, planID: FloorPlan.ID) -> Bool {
+        guard let before = planInAnyObject(planID) else { return false }
+        var plan = before
+        guard let removed = plan.removeProposal(proposalID) else { return false }
+        updatePlanInAnyObject(plan)
+        DataDeletionCenter.purge(design: removed, before: before, after: plan, projectName: objectName(activeProjectID))
+        return true
+    }
+
+    // MARK: Смета комнаты
+
+    /// «Добавить в общую смету»: комната — к тем, что уже в смете объекта; суммы статей пересчитываются по всем сразу.
+    /// `design` — дизайн, по которому считать комнату (без дизайна — обычная отделка). Возвращает число статей.
+    @discardableResult
+    func addRoomToEstimate(_ planID: UUID, design: (FloorPlan) -> DesignProposal? = { $0.chosenProposal?.placed(in: $0) }) -> Int {
+        let rooms = floorPlans.filter { $0.id == planID || $0.estimateMark != nil }.map { (plan: $0, proposal: design($0)) }
+        guard rooms.contains(where: { $0.plan.id == planID }) else { return 0 }
+        return applyStudioEstimateToBudget(StudioEstimate.make(rooms, options: studioEstimateOptions()))
+    }
+}
+
+// MARK: - Дизайн, который сейчас делает ИИ
+
+/// Дизайн комнаты «в работе» — в приложении, а не на экране: ушли со страницы и вернулись — видно ход, а не кнопку с
+/// ценой, второй раз не заплатят. Готовый вариант ложится в свою комнату, даже если открыт другой объект.
+@MainActor final class RoomDesignJobs: ObservableObject {
+    static let shared = RoomDesignJobs()
+
+    struct Request: Equatable {
+        var style: String
+        var purpose: String
+        var wishes: String
+        /// Правка словами, как её написал человек: не вышло — вернуть в поле.
+        var correction: String? = nil
+    }
+
+    struct Job: Equatable {
+        let request: Request
+        let startedAt: Date
+        /// Почему не вышло; nil — ещё делается.
+        var failure: String?
+        var isRunning: Bool { failure == nil }
+    }
+
+    @Published private(set) var jobs: [UUID: Job] = [:]
+
+    /// Сколько обычно ждать, с.
+    static let expected: TimeInterval = 60
+
+    func job(_ planID: UUID) -> Job? { jobs[planID] }
+    func isRunning(_ planID: UUID) -> Bool { jobs[planID]?.isRunning == true }
+    /// Ошибку прочитали или запускают снова.
+    func clear(_ planID: UUID) { if !isRunning(planID) { jobs[planID] = nil } }
+
+    /// Рисуются картинки этого варианта (ход — на общей плашке задач).
+    static func isRendering(_ proposalID: UUID) -> Bool {
+        TaskCenter.shared.items.contains { !$0.finished && $0.id == "design-pres-" + proposalID.uuidString }
+    }
+
+    /// Запустить. `image` — план с номерами стен для ИИ, `open` — как вернуться к комнате с плашки задач.
+    /// false — эту комнату уже делают: второго запроса и второй оплаты нет.
+    @discardableResult
+    func start(_ request: Request, plan: FloorPlan, image: UIImage?, store: AppStore, open: (@MainActor () -> Void)? = nil) -> Bool {
+        guard !isRunning(plan.id) else { return false }
+        jobs[plan.id] = Job(request: request, startedAt: Date(), failure: nil)
+        let project = store.activeProjectID
+        let task = "roomdesign-" + plan.id.uuidString
+        LiveProgress.shared.start(task, kind: "render", title: "Дизайн комнаты".tr, symbol: "wand.and.stars", stage: "ИИ подбирает мебель и отделку…".tr,
+                                  place: plan.name.tr, expected: Self.expected, open: open,
+                                  retry: { [weak self] in _ = self?.start(request, plan: plan, image: image, store: store, open: open) })
+        Task {
+            do {
+                // Правка словами без ИИ невозможна; новый дизайн без связи соберёт сам iPhone — бесплатно.
+                let result = try await store.generateDesign(for: plan, planImage: image, style: request.style, purpose: request.purpose,
+                                                            wishes: request.wishes, allowOffline: request.correction == nil)
+                jobs[plan.id] = nil
+                guard store.addDesign(result, planID: plan.id, project: project) else {
+                    LiveProgress.shared.finish(task, stage: "Комнату удалили — дизайн не применён".tr, failed: true)
+                    return
+                }
+                LiveProgress.shared.finish(task, stage: "Дизайн готов".tr, action: "Открыть".tr)
+            } catch {
+                // Остановили или не дали согласия отправить данные ИИ — это не «дизайн не получился».
+                if error is CancellationError || error is AIConsentDeclined {
+                    jobs[plan.id] = nil
+                    LiveProgress.shared.cancel(task)
+                    if error is AIConsentDeclined { HelperCenter.shared.failed(error) }
+                    return
+                }
+                jobs[plan.id]?.failure = error.localizedDescription
+                LiveProgress.shared.finish(task, stage: "Дизайн не получился".tr, failed: true)
+                HelperCenter.shared.failed(error)
+            }
+        }
+        return true
+    }
+}
+
+// MARK: - Файлы вариантов
+
+extension DataDeletionCenter {
+    /// Файлы удалённого варианта: рендеры студии, презентация, прогулка и 360° по комнате с ним. Ключи, которые нужны
+    /// оставшимся вариантам (копия с той же мебелью), не трогаем.
+    static func purge(design: DesignProposal, before: FloorPlan, after: FloorPlan, projectName: String?) {
+        let title = before.name
+        var targets = [DeletionTarget(kind: .studioRender, key: design.id.uuidString, title: "Рендеры · " + title),
+                       DeletionTarget(kind: .presentation, key: design.id.uuidString, title: "Презентация · " + title)]
+        targets += walkTargets(before, variants: [design.id], keeping: after)
+        remove(targets, projectName: projectName)
+    }
+
+    /// Удаляют комнату: прогулки и 360°, снятые, когда был выбран другой её вариант (выбранного убирает `purge(plan:)`).
+    static func purgeWalks(ofOtherVariants plan: FloorPlan, projectName: String?) {
+        var chosen = plan
+        chosen.proposals = Array(plan.proposals.suffix(1))
+        remove(walkTargets(plan, variants: plan.proposals.dropLast().map(\.id), keeping: chosen), projectName: projectName)
+    }
+
+    /// Прогулка и 360° комнаты, как их строит приложение при каждом из этих вариантов, — кроме нужных комнате `kept`.
+    private static func walkTargets(_ plan: FloorPlan, variants: [UUID], keeping kept: FloorPlan) -> [DeletionTarget] {
+        guard !variants.isEmpty else { return [] }
+        var walks = Set<String>(), live = Set<String>()
+        for id in variants {
+            let keys = derivedKeys([plan.choosing(id)])
+            walks.formUnion(keys.walks)
+            live.formUnion(keys.live360)
+        }
+        for id in kept.proposals.map(\.id) {
+            let keys = derivedKeys([plan.choosing(id)])
+            walks.subtract(keys.walks)
+            live.subtract(keys.live360)
+        }
+        return walks.sorted().map { DeletionTarget(kind: .walk, key: $0, title: "Прогулка · " + plan.name) }
+            + live.sorted().map { DeletionTarget(kind: .live360, key: $0, title: "Рендер 360° · " + plan.name) }
+    }
+
+    private static func remove(_ targets: [DeletionTarget], projectName: String?) {
+        let existing = targets.filter(\.exists)
+        guard !existing.isEmpty else { return }
+        Task.detached(priority: .userInitiated) {
+            DataDeletion.execute(existing, projectName: projectName)
+            await MainActor.run { announce() }
+        }
+    }
+}
