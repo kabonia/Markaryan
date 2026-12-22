@@ -173,13 +173,8 @@ struct CreditsHistoryView: View {
             VStack(spacing: 10) {
                 ForEach(running) { item in
                     RunningTaskRow(item: item) {
-                        // На iPhone Профиль — лист: он закрывается, и только потом открывается экран задачи.
-                        guard UIDevice.current.userInterfaceIdiom == .phone, store.tab == 4 else { tasks.open(item.id); return }
-                        store.tab = 0
-                        Task {
-                            try? await Task.sleep(for: .milliseconds(600))
-                            tasks.open(item.id)
-                        }
+                        // «Кредиты» — окно: сначала закрыть его, потом открыть экран задачи.
+                        Task { if await AppNavigator.shared.closeWindows() { tasks.open(item.id) } }
                     }
                 }
             }
@@ -277,7 +272,7 @@ struct CreditsHistoryView: View {
             showSupportChat = true
             return
         case .tab(let tab):
-            store.tab = tab
+            AppNavigator.shared.go(.tab(AppTab(rawValue: tab) ?? .home))
             return
         case .none:
             break
