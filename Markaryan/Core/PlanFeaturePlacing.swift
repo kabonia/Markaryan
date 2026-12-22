@@ -54,6 +54,16 @@ extension PlanFeatureShape {
         slide(f, on: wall, along: distance + (measuredToCenter(f.kind) ? 0 : half(f)))
     }
 
+    /// Поменяли размер или число штук: «От угла» остаётся тем, что ввели, — деталь растёт от угла, а не от середины. Не
+    /// поместилась — отодвигается, длиннее стены — посередине.
+    static func resize(_ f: PlanFeature, on wall: WallSide, _ change: (inout PlanFeature) -> Void) -> PlanFeature {
+        var next = f
+        change(&next)
+        guard f.center != nil else { return next }
+        guard let before = spot(f, on: wall) else { return place(next, on: wall) }
+        return place(next, on: wall, fromCorner: before.fromCorner)
+    }
+
     /// Центр детали — в `along` м от начала стены, но не за её концами; деталь длиннее стены — посередине.
     private static func slide(_ f: PlanFeature, on wall: WallSide, along: Double) -> PlanFeature {
         let half = half(f)

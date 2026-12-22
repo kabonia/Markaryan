@@ -33,6 +33,19 @@ func placingTests() {
     var block = PlanFeatureShape.make(.socket, plan: plan, wall: top)
     block.count = 3
     near(PlanFeatureShape.spot(block, on: top)!.range.lowerBound, 0.115, 1e-9, "a block of three sockets needs room at the corner")
+    // Размер поправили — «От угла» то же: короб в 0,35 м от угла остаётся в 0,35 м, каким бы широким ни стал.
+    let placed = PlanFeatureShape.place(box, on: top, fromCorner: 0.35)
+    let wider = PlanFeatureShape.resize(placed, on: top) { $0.width = 0.9 }
+    near(PlanFeatureShape.spot(wider, on: top)!.fromCorner, 0.35, 1e-9, "a wider box keeps its distance from the corner")
+    near(top.project(wider.center!).along, 0.8, 1e-9, "it grows away from the corner")
+    near(PlanFeatureShape.spot(PlanFeatureShape.resize(placed, on: top) { $0.width = 3.8 }, on: top)!.fromCorner, 0.2, 1e-9, "no room — it moves just enough")
+    near(top.project(PlanFeatureShape.resize(placed, on: top) { $0.width = 5 }.center!).along, 2, 1e-9, "longer than the wall — in the middle")
+    let one = PlanFeatureShape.place(PlanFeatureShape.make(.socket, plan: plan, wall: top), on: top, fromCorner: 0.05)
+    near(PlanFeatureShape.spot(PlanFeatureShape.resize(one, on: top) { $0.count = 3 }, on: top)!.fromCorner, 0.115, 1e-9, "a block of three does not go behind the corner")
+    let skirting = PlanFeatureShape.make(.skirting, plan: plan, wall: top)
+    check(PlanFeatureShape.spot(PlanFeatureShape.resize(skirting, on: top) { $0.length = 2 }, on: top) != nil, "a shortened skirting can be moved")
+    check(PlanFeatureShape.resize(PlanFeature(kind: .socket), on: top) { $0.width = 0.1 }.center == nil, "a detail without a place gets none by itself")
+
     // Плинтус на всю стену двигать некуда; деталь без места — тоже.
     check(PlanFeatureShape.spot(PlanFeatureShape.make(.skirting, plan: plan, wall: top), on: top) == nil, "a skirting along the whole wall does not move")
     check(PlanFeatureShape.spot(PlanFeature(kind: .socket), on: top) == nil, "a detail without a place")
