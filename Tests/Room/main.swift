@@ -569,6 +569,39 @@ same(RoomKind.guess(room("Моя кухня", [(0, 0), (3, 0), (3, 3), (0, 3)]))
 same(RoomKind.guess(scanned)?.reason, .objects(["Диван"]), "По предметам, которые увидела камера")
 check(RoomKind.guess(room("Комната 1", [(0, 0), (3, 0), (3, 3), (0, 3)])) == nil, "Не знаем — не гадаем")
 
+// MARK: «Переснять»: новые размеры — в ту же комнату
+
+var kept = measured
+kept.apartmentID = home; kept.level = 1; kept.placement = PlanPlacement(x: 5, y: 0, rotation: 0)
+kept.segments[kept.segments.firstIndex { $0.id == window.id }!].window = WindowSpec(profile: .aluminiumWarm)
+kept.proposals = [warm]; kept.modelFilename = "old.usdz"
+kept.markEstimated(at: day(1))
+kept.features = [PlanFeature(kind: .socket, wall: 1, center: p(3.6, 0.02), opening: window.id), PlanFeature(kind: .beam, source: .lidar)]
+// Та же комната, но камера начала с другой стены: повёрнута, сдвинута, обход и первый угол другие, размеры чуть точнее.
+var again = room("Комната 2", [(0, 0), (4.46, 0), (4.46, 4.14), (0, 4.14)], openings: [segment(.window, 1.45, 0, 2.65, 0, height: 1.5), segment(.door, 0, 2.95, 0, 2.15, height: 2.05)],
+                 objects: [PlanObject(name: "Стол", center: p(1, 1), width: 1, depth: 0.6, rotation: 0)], source: .lidar).moved(turn: .pi / 2, shift: p(9, -3))
+again.floorPolygon = [again.floorPolygon[2], again.floorPolygon[1], again.floorPolygon[0], again.floorPolygon[3]]
+again.modelFilename = "new.usdz"; again.ceilingHeight = 2.72
+again.features = [PlanFeature(kind: .cornice, source: .lidar)]
+let retaken = kept.retaken(with: again, at: day(3))
+check(retaken.id == kept.id && retaken.name == "Гостиная" && retaken.apartmentID == home && retaken.level == 1 && retaken.placement == kept.placement, "Комната та же: имя, квартира, этаж, место")
+check(retaken.proposals.map(\.id) == [warm.id] && retaken.modelFilename == "new.usdz" && retaken.source == .lidar, "Дизайн прежний, модель новая")
+near(retaken.ceilingHeight, 2.72, "Высота — новая")
+let newWalls = RoomWalls.list(retaken)
+same(newWalls.map(\.mark), [.window, .blank, .blank, .door], "Стены остались при своих буквах: окно на А, дверь на Г")
+same(newWalls.map { ($0.length * 100).rounded() / 100 }, [4.46, 4.14, 4.46, 4.14], "Длины — новые")
+check(newWalls[0].outward.distance(to: p(0, -1)) < 1e-6, "Стена А — там же, где была")
+near(retaken.objects[0].center.y, 1.03, "Предметы скана повернулись вместе с ней", 0.01)
+let twin2 = retaken.segments.first { $0.kind == .window }!
+check(twin2.id == window.id && twin2.window?.profile == .aluminiumWarm, "Окно — то же самое: номер и выбранный тип на месте")
+same(retaken.features.map(\.kind), [.cornice, .socket], "Детали скана — новые, добавленные руками — остались")
+same(retaken.features[1].wall, PlanWalls.numbered(retaken).min { PlanMath.distance(p(3.6, 0.02), toSegment: $0.start, $0.end) < PlanMath.distance(p(3.6, 0.02), toSegment: $1.start, $1.end) }?.number, "Розетка — у своей стены")
+same(retaken.estimateState, .outdated, "Смету пересчитать")
+same(kept.retaken(with: kept, at: day(3)).floorPolygon, kept.floorPolygon, "Та же съёмка — тот же контур")
+let bigger = kept.retaken(with: room("Г", [(0, 0), (4.4, 0), (4.4, 2), (3, 2), (3, 4.2), (0, 4.2)]), at: day(3))
+check(bigger.floorPolygon.count == 6 && bigger.floorPolygon[0].distance(to: p(0, 0)) < 0.01, "Углов прибавилось — первый угол прежний")
+same(FloorPlan.starting([p(0, 0), p(1, 0)], like: kept.floorPolygon).count, 2, "Не контур — не трогаем")
+
 // MARK: Вкладка «Дизайн»: какая комната показана
 
 let earlier = inFlat(room("Кухня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 1), later = inFlat(room("Спальня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 2)

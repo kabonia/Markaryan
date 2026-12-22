@@ -143,6 +143,27 @@ extension AppStore {
         return true
     }
 
+    // MARK: Переснять
+
+    /// «Переснять»: съёмка `scan`, которую камера сохранила новой комнатой, даёт размеры комнате `room`; второй комнаты не
+    /// остаётся, фото новой съёмки переходят к прежней, её старая 3D‑модель удаляется. false — одной из комнат уже нет.
+    @discardableResult
+    func retakeRoom(_ room: FloorPlan.ID, with scan: FloorPlan.ID) -> Bool {
+        guard room != scan, let before = floorPlans.first(where: { $0.id == room }), let fresh = floorPlans.first(where: { $0.id == scan }) else { return false }
+        let after = before.retaken(with: fresh)
+        floorPlans = floorPlans.compactMap { $0.id == scan ? nil : ($0.id == room ? after : $0) }
+        if projectPhotos.contains(where: { $0.roomID == scan }) {
+            projectPhotos = projectPhotos.map { photo in
+                var kept = photo
+                if photo.roomID == scan { kept.roomID = room }
+                return kept
+            }
+        }
+        MaketMeasureLog.set(MaketMeasureLog.method(fresh), for: room)
+        DataDeletionCenter.purgeScan(of: before, keeping: after, projectName: objectName(activeProjectID))
+        return true
+    }
+
     // MARK: Смета комнаты
 
     /// «Добавить в общую смету»: комната — к тем, что уже в смете объекта; суммы статей пересчитываются по всем сразу.
@@ -246,6 +267,14 @@ extension DataDeletionCenter {
                        DeletionTarget(kind: .presentation, key: design.id.uuidString, title: "Презентация · " + title)]
         targets += walkTargets(before, variants: [design.id], keeping: after)
         remove(targets, projectName: projectName)
+    }
+
+    /// Комнату пересняли: файлы прежней съёмки, которые новой не нужны.
+    static func purgeScan(of before: FloorPlan, keeping after: FloorPlan, projectName: String?) {
+        let kept = Set([after.modelFilename, after.scan3D?.folder].compactMap { $0 })
+        let stale = [(key: before.modelFilename, title: before.name), (key: before.scan3D?.folder, title: "3D‑модель · " + before.name)]
+        remove(stale.compactMap { item in item.key.flatMap { kept.contains($0) ? nil : DeletionTarget(kind: .roomScan, key: $0, title: item.title) } },
+               projectName: projectName)
     }
 
     /// Удаляют комнату: прогулки и 360°, снятые, когда был выбран другой её вариант (выбранного убирает `purge(plan:)`).
