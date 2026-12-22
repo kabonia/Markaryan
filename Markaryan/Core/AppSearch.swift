@@ -122,10 +122,18 @@ struct SearchQuery {
         let weak: Bool
         /// Последнее слово: человек мог его не допечатать.
         let last: Bool
+        /// Слово дописано: началом другого слова его не считаем.
+        var whole = false
     }
 
-    let terms: [Term]
+    private(set) var terms: [Term]
     var isEmpty: Bool { terms.isEmpty }
+    /// Тот же запрос, где все слова уже дописаны.
+    var finished: SearchQuery {
+        var query = self
+        for index in query.terms.indices { query.terms[index].whole = true }
+        return query
+    }
     /// Ничего не напечатано. Одни знаки («…», «-») — уже запрос, просто по нему ничего нет.
     private let blank: Bool
 
@@ -146,8 +154,9 @@ struct SearchQuery {
         for one in a.stems where b.stems.contains(one) { return 4 }
         let count = a.text.count
         // «сме…» — ещё печатает; одну букву ищем только в начале последнего слова.
-        if starts(b.text, a.text), count >= 2 || term.last { return count >= 2 ? 3 : 1 }
-        for stem in a.stems where stem.count >= 4 && starts(b.text, stem) { return 3 }
+        if !term.whole, starts(b.text, a.text), count >= 2 || term.last { return count >= 2 ? 3 : 1 }
+        // Дальше основы — только окончание: «блоки» — это не «блокировка»; короткая основа дописанного слова — не «планки» от «плана».
+        for stem in a.stems where stem.count >= (term.whole ? 5 : 4) && b.text.count - stem.count <= 5 && starts(b.text, stem) { return 3 }
         for stem in b.stems where stem.count >= 5 && count - stem.count <= 4 && starts(a.text, stem) { return 2 }
         // «гранит» — конец слова «керамогранит», «блок» — «пеноблок»; «город» посреди «перегородки» не считаем.
         for stem in a.stems where stem.count >= 4 && b.stems.contains(where: { ends($0, stem) }) { return 1 }
@@ -315,18 +324,31 @@ final class AppSearch {
     /// Функции по запросу: лучшие первыми.
     func functions(_ text: String) -> Result<AppFunction> {
         if let lastFunctions, lastFunctions.text == text { return lastFunctions.result }
-        let result = Self.find(SearchQuery(text), in: functionIndex)
+        let query = SearchQuery(text)
+        var result = Self.find(Self.settled(query, by: calculatorIndex), in: functionIndex)
+        // Сказано словами калькулятора — опечатку и похожее не ищем: «паркет» — ламинат, а не «пакеты» кредитов.
+        if result.match != .exact, Self.finds(query, in: calculatorIndex) { result = Result() }
         lastFunctions = (text, result)
         return result
     }
 
     func calculators(_ text: String) -> Result<CalculationKind> {
         if let lastCalculators, lastCalculators.text == text { return lastCalculators.result }
-        var result = Self.find(SearchQuery(text), in: calculatorIndex)
+        var result = Self.find(Self.settled(SearchQuery(text), by: functionIndex), in: calculatorIndex)
         // Похожие калькуляторы не предлагаем («смеситель» — не «смесь»), а опечатку прощаем, только если и функций нет.
         if result.similar || (result.match == .typo && functions(text).match == .exact) { result = Result() }
         lastCalculators = (text, result)
         return result
+    }
+
+    /// Слово целиком есть в соседнем списке — значит, дописано: «блоки» — кладка, а не «экран блокировки», «план» — не «планки».
+    private static func settled<Item>(_ query: SearchQuery, by index: [Entry<Item>]) -> SearchQuery {
+        finds(query.finished, in: index) ? query.finished : query
+    }
+
+    /// Есть ли что‑то по самим словам, без опечаток.
+    private static func finds<Item>(_ query: SearchQuery, in index: [Entry<Item>]) -> Bool {
+        !query.isEmpty && index.contains { best(query, $0, typos: false, whole: true) > 0 }
     }
 
     private static func find<Item>(_ query: SearchQuery, in index: [Entry<Item>]) -> Result<Item> {
@@ -375,8 +397,11 @@ final class AppSearch {
                 }
             }
             guard matched > 0, whole ? complete : sure else { continue }
-            // Запрос — вся фраза целиком (слово в слово — ещё лучше); фраза начинается с него.
-            if matched == phrase.words.count, matched == query.terms.count, weakest >= 4 { score += weakest == 5 ? 60 : 40 }
+            // Кусок слова в имени слабее целого слова у людей: «sign» — «подписать акт», а не «Design».
+            if weakest == 1 { score -= 40 }
+            // Запрос — вся фраза целиком (слово в слово — ещё лучше); фраза вся в запросе: «купить плитку» — это «плитка», а не
+            // «примерить плитку»; фраза начинается с него.
+            if matched == phrase.words.count, weakest >= 4 { score += matched == query.terms.count ? (weakest == 5 ? 60 : 40) : 15 }
             if let first = query.terms.first, let word = phrase.words.first, SearchQuery.level(first, word, typos: typos) > 0 { score += 10 }
             top = max(top, score)
         }
