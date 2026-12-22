@@ -103,6 +103,9 @@ check(AccountArchive.safe(String(repeating: "я", count: 200)).count == 60, "д�
 check(AccountArchive.warning(objects: [], files: 0) == nil, "скопировалось всё")
 same(AccountArchive.warning(objects: ["Дом"], files: 2), "Не скопировались объекты: Дом. Не скопировалось файлов: 2. Освободите место на iPhone и соберите архив ещё раз.", "чего в архиве нет")
 
+same(AccountArchive.warning(objects: [], files: 0, partial: ["Дом", "Дача"]), "В копию поместились не все фото и сканы: Дом, Дача. Остальные — в папках «Фото» и «Остальное».", "неполная копия — где остальное")
+check(AccountArchive.warning(objects: ["Дом"], files: 0, partial: ["Дача"])?.contains("Освободите место") == true, "и то и другое")
+
 // MARK: Переводы
 
 for language in ["en", "es", "zh-Hans"] {
@@ -115,7 +118,9 @@ for language in ["en", "es", "zh-Hans"] {
     for folder in AccountArchive.Folder.allCases { _ = folder.rawValue.tr }
     for question in HelpContent.questions { _ = question.title.tr; _ = question.answer.tr; _ = question.button?.tr }
     _ = HelpContent.operatorHours.tr
-    _ = AccountArchive.safe(""); _ = AccountArchive.readme(app: "X", objects: 2); _ = AccountArchive.warning(objects: ["X"], files: 1)
+    _ = AccountArchive.safe(""); _ = AccountArchive.warning(objects: ["X"], files: 1, partial: ["X"])
+    let readme = AccountArchive.readme(app: "X", objects: 2)
+    for folder in AccountArchive.Folder.allCases where folder != .acts { check(readme.contains(folder.rawValue.tr), "«Прочтите» называет папку «\(folder.rawValue)» её именем, \(language)") }
     let letter = ObjectCode.invitation(object: "X", code: "AB2CD34F", app: "Y", link: nil)
     _ = ObjectCode.invitation(object: "X", code: "AB2CD34F", app: "Y", link: photo)
     same(ObjectCode.find(in: letter), "AB2CD34F", "код из приглашения, \(language)")
