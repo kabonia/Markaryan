@@ -26,7 +26,9 @@ struct ProStudioScreen: View {
                           startOutside: startOutside, persist: false, startMode: startMode, startPanel: startPanel, startPlanTool: startPlanTool, isDemo: true)
         } else {
             let plans = rooms
-            let focusID = planID ?? (house == nil && apartmentID == nil ? latest?.id : nil)
+            // «Дом из комнат»: у дома свой фасад — открываем с ним откуда угодно, а не с чужим образцом.
+            let house = house ?? (apartmentID ?? plans.first?.apartmentID).flatMap { HouseFromRoomsStore.house(for: $0) }
+            let focusID = planID ?? (self.house == nil && apartmentID == nil ? latest?.id : nil)
             let first = plans.first { $0.id == focusID } ?? plans.first
             let title = first?.apartmentName ?? first?.name ?? (house != nil ? "Мой дом".tr : "3D‑студия".tr)
             ProStudioView(plans: plans, focus: first.map { ($0.id, $0.id == planID ? proposalID : nil) }, title: title,
