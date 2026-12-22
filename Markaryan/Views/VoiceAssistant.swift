@@ -98,6 +98,8 @@ import os
     }
     /// Голос в звонке не прозвучал (живой голос недоступен) — ответ ждёт в чате: одна строка под шаром.
     @Published private(set) var callNote: String?
+    /// В звонке не хватило кредитов: «Чат» покажет кнопку «Пополнить баланс» (true — не хватило на платное, а не кончились).
+    private var callTopUp: Bool?
     /// Последний замер «конец фразы → первый звук» (настройки помощника, отладка); читается при открытии, не при запуске.
     @Published private(set) var latency: VoiceLatency?
 
@@ -203,6 +205,8 @@ import os
     private var awaitingReply = false
     /// Подряд быстрых сбоев распознавания (нет сети, диктовка выключена): пауза перед новым растёт, после пяти — объясняем.
     private var quickFailures = 0
+    /// В звонке под шаром строка «распознавание не отвечает» — до первого услышанного слова.
+    private var deaf = false
     /// «Секунду…» уже звучит — ответ дождётся конца короткой фразы.
     private var fillerSpeaking = false
     /// Перезапуски микрофона после смены наушников и маршрута звука — не больше трёх за 10 секунд.
@@ -245,10 +249,11 @@ import os
     private var voiceCineAt: Date?
     /// Вопрос без ответа дольше двух минут — снят: «да» потом к нему не относится.
     static let heldLimit: TimeInterval = 120
-    /// Как вернуть последнюю трату, бюджет, задачу или запись журнала («отмени», кнопка «Отменить»).
-    private var dataUndo: AssistantDataUndo?
-    /// Строка журнала «Что делал ИИ» для `dataUndo`: «Отменить» в панели отменяет через журнал.
-    private var dataUndoEntry: UUID?
+    /// Как вернуть одно действие: трату, бюджет, задачу, запись журнала — со строкой журнала «Что делал ИИ» (отмена идёт через
+    /// журнал) — или шаг студии.
+    private enum UndoStep { case data(AssistantDataUndo, entry: UUID?), studio }
+    /// Всё, что сделано по последней просьбе, по порядку: «отмени» и кнопка «Отменить» возвращают её целиком, а не последний шаг.
+    private var undoSteps: [UndoStep] = []
     /// Для журнала: фраза, по которой помощник действует (после «да» — исходная просьба), и как её дали.
     private var journalSaid = ""
     private var journalSource: AIActionSource = .voice
@@ -329,6 +334,7 @@ import os
         voiceScreen = true
         callSuspended = false
         callNote = nil
+        callTopUp = nil
         ignoredInARow = 0
         needsTopUp = false
         if !bus.assistantOpen { bus.assistantOpen = true }
@@ -417,6 +423,8 @@ import os
         case .other: chooseVoice(HumanVoice.voiceSetting == "male" ? "female" : "male")
         }
         let words = (HumanVoice.voiceSetting == "male" ? "Готово, теперь говорю мужским голосом." : "Готово, теперь говорю женским голосом.").tr
+        // «Отмени» после этого — не про прежнее действие (трату, задачу).
+        outcome = nil
         remember(user: said, assistant: words)
         beginSpeaking()
         await voice.say(words, emotion: "good")
@@ -445,6 +453,12 @@ import os
         problem = nil
         needsSettings = false
         needsTopUp = false
+        // Из звонка, где не хватило кредитов: кнопка «Пополнить баланс» — здесь, в чате.
+        if voiceScreen, let shortfall = callTopUp {
+            needsTopUp = true
+            paidShortfall = shortfall
+        }
+        callTopUp = nil
         phase = .idle
         typing = true
         voiceScreen = false
@@ -598,6 +612,7 @@ import os
         memoryOffer = []
         callSuspended = false
         callNote = nil
+        callTopUp = nil
         dozing = false
         pendingLatency = nil
         recognizerCache = nil
@@ -643,9 +658,12 @@ import os
     private var inCall: Bool { panelOpen && voiceScreen && !typing && !sampleMode }
 
     /// Приложение ушло в фон или звук забрала система (звонок, Siri): звонок замирает и отпускает микрофон, обычный
-    /// разговор кончается, как раньше.
+    /// разговор кончается, как раньше. Переписка остаётся открытой: ответ на отправленный вопрос не теряется.
     private func interrupted() {
-        guard inCall else { endConversation(); return }
+        guard inCall else {
+            if panelOpen, !engineRunning, typing || phase == .idle { voice.stop() } else { endConversation() }
+            return
+        }
         suspendCall()
     }
 
@@ -708,8 +726,7 @@ import os
         lastActivity = .distantPast
         dropHeld()
         droppedHeld = nil
-        dataUndo = nil
-        dataUndoEntry = nil
+        undoSteps = []
         journalSaid = ""
         memoryOffer = []
         // «Забыть всё»: и просьба, отложенная до согласия, — тоже.
@@ -804,6 +821,7 @@ import os
         if let text, !text.isEmpty {
             quickFailures = 0
             let full = carried.isEmpty ? text : carried + " " + text
+            if deaf { deaf = false; callNote = nil }
             if full != transcript {
                 transcript = full
                 lastChangeAt = Date()
@@ -828,7 +846,11 @@ import os
             return
         }
         quickFailures += 1
-        // Звонок сам не кончается: распознавание пробуем снова, не чаще раза в 3,2 с.
+        // Звонок сам не кончается: распознавание пробуем снова, не чаще раза в 3,2 с, — и пишем под шаром, почему тихо.
+        if voiceScreen, quickFailures == 5 {
+            deaf = true
+            callNote = "Распознавание речи не отвечает. Можно написать — кнопка «Чат»".tr
+        }
         guard quickFailures < 5 || voiceScreen else {
             quickFailures = 0
             let myTurn = turn
@@ -1431,7 +1453,9 @@ import os
             return
         }
         if let failure = results.first(where: { !$0.ok }) {
-            await voice.say(String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text)), emotion: "sorry")
+            let failed = String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text))
+            appendAssistant(failed)
+            await voice.say(failed, emotion: "sorry")
             guard turn == myTurn else { return }
         } else if words.isEmpty {
             await voice.say("Готово.".tr, emotion: "good")
@@ -1446,6 +1470,7 @@ import os
         working = true
         var results: [AssistantResult] = []
         var ends = false
+        var steps: [UndoStep] = []
         // Фраза и способ — этого ответа: пока идут долгие шаги, человек может сказать следующее.
         let said = journalSaid, source = journalSource
         for action in actions {
@@ -1457,8 +1482,8 @@ import os
             case .done(let result, let undo):
                 if let result {
                     outcome = result
-                    dataUndo = undo
-                    dataUndoEntry = undo == nil ? nil : entry
+                    if let undo { steps.append(.data(undo, entry: entry)) } else if result.undoable { steps.append(.studio) }
+                    undoSteps = steps
                 }
                 let text = [result?.title, result?.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
                 results.append(AssistantResult(name: action.name, ok: true, text: text))
@@ -1512,7 +1537,9 @@ import os
                 return
             }
             if let failure = more.first(where: { !$0.ok }) {
-                await voice.say(String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text)), emotion: "sorry")
+                let failed = String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text))
+                appendAssistant(failed)
+                await voice.say(failed, emotion: "sorry")
                 guard turn == myTurn else { return }
             }
             afterTurn(expectReply: expects, turn: myTurn)
@@ -1613,8 +1640,16 @@ import os
         lastSpokeAt = Date()
         phase = .idle
         guard !typing else { return }
+        noteTopUpInCall()
         stopAudio()
         scheduleCollapse(after: 20)
+    }
+
+    /// Кредитов не хватило в звонке: текста и кнопок там нет, а голос без кредитов может молчать — строка под шаром, куда нажать.
+    private func noteTopUpInCall() {
+        guard voiceScreen, needsTopUp else { return }
+        callTopUp = paidShortfall
+        callNote = "Нужны кредиты — нажмите «Чат», чтобы пополнить".tr
     }
 
     /// Только рендер в вопросе — на «нет» так и сказать.
@@ -1789,6 +1824,9 @@ import os
         case .removeItem(let name):
             guard let name, !name.isEmpty else { return "удалить выбранный предмет".tr }
             return String(format: "убрать «%@»".tr, name)
+        case .deleteRoom(let room):
+            guard let room, !room.isEmpty else { return "удалить текущую комнату".tr }
+            return String(format: "удалить комнату «%@»".tr, room)
         case .removeWall(let number):
             guard let number else { return "убрать выбранную стену с её дверями и окнами".tr }
             return String(format: "убрать стену %lld с её дверями и окнами".tr, number)
@@ -1929,7 +1967,12 @@ import os
         }
         // Звонок: сразу снова слушает, что бы ни стояло в «Слушать дальше». Голос не прозвучал — ответ ждёт в чате.
         if voiceScreen {
-            if voice.silentReason != nil {
+            callTopUp = nil
+            deaf = false
+            if !HumanVoice.speaksAnswers {
+                // «Отвечать голосом» выключено: в звонке нет текста — иначе непонятно, почему тихо.
+                callNote = "Ответы голосом выключены — ответ в чате".tr
+            } else if voice.silentReason != nil {
                 callNote = "Голос не ответил — ответ в чате".tr
             } else {
                 // Без связи новые фразы не звучат (готовые — звучат): пусть будет видно, почему Ника промолчала.
@@ -2053,7 +2096,9 @@ import os
             screen = AssistantScreenInfo(id: top.id, title: top.title, details: Self.clip(details, 3900))
         } else {
             let helper = HelperCenter.shared
-            screen = AssistantScreenInfo(id: "app", title: helper.screen, details: Self.clip(helper.screenDetails, 3900))
+            // На экранах сметы в описании — суммы: деньги в «Что видит» выключены — описание не уходит.
+            let details = AssistantMemory.shared.access.money ? helper.screenDetails : ""
+            screen = AssistantScreenInfo(id: "app", title: helper.screen, details: Self.clip(details, 3900))
         }
         // Инструменты экрана, общие и студии (студию помощник откроет сам, если нужно), без повторов, не больше 90.
         var tools: [AssistantTool] = []
@@ -2242,12 +2287,32 @@ import os
             // функцией, как у первой Ники (камера прячет панель — звонок замирает и продолжается, когда она закрыта).
             return inCall ? .done(nil) : .ended
         case .openStudio(let project, let mode):
+            var named = project
+            // Назвали проект или комнату: такой нет — говорим, а не открываем пример как свой; студия открыта на другом — переходим.
+            if let project, !project.trimmingCharacters(in: .whitespaces).isEmpty, store?.floorPlans.isEmpty == false,
+               !(bus.studioMode != nil && AssistantScreenText.match(project, in: bus.studioRooms) != nil) {
+                if matchingPlan(project) != nil {
+                    if bus.studioMode != nil { await clearModals() }
+                } else if let store, AssistantScreenText.match(project, in: [store.projectDisplayName]) == nil {
+                    // Не комната и не открытый объект — может быть, другой объект: «открой проект Дача».
+                    let others = store.objects.filter { $0.id != store.activeProjectID }
+                    guard let index = AssistantScreenText.match(project, in: others.map(\.displayName)) else {
+                        return .failed(String(format: "Не нашёл проект «%@»".tr, project))
+                    }
+                    if bus.studioMode != nil { await clearModals() }
+                    store.selectProject(others[index].id)
+                    guard !store.floorPlans.isEmpty else { return .failed("В этом проекте нет комнат".tr) }
+                    named = nil
+                } else {
+                    named = nil
+                }
+            }
             usedStudio = true
             if bus.studioMode != nil {
                 if let mode { _ = await sendStudio(.mode(mode)) }
                 return .done(nil)
             }
-            return await ensureStudio(project: project, mode: mode) ? .done(nil) : .failed("Студия не открылась".tr)
+            return await ensureStudio(project: named, mode: mode) ? .done(nil) : .failed("Студия не открылась".tr)
         case .studio(let studioCommand):
             usedStudio = true
             guard await ensureStudio(project: nil, mode: nil) else { return .failed("Студия не открылась".tr) }
@@ -2275,7 +2340,7 @@ import os
             return .done(nil)
         case .openDemo:
             usedStudio = true
-            if bus.studioMode == nil {
+            if bus.studioMode == nil || !bus.studioIsDemo {
                 await clearModals()
                 bus.openStudio(demo: true)
                 guard await waitUntil(seconds: 8, { self.bus.studioMode != nil }) else { return .failed("Студия не открылась".tr) }
@@ -2353,8 +2418,10 @@ import os
 
     private func matchingPlan(_ project: String?) -> UUID? {
         guard let plans = store?.floorPlans, !plans.isEmpty else { return nil }
-        guard let project = project?.lowercased(), !project.isEmpty else { return plans.first?.id }
-        return plans.first { $0.name.lowercased().contains(project) }?.id
+        guard let project = project?.trimmingCharacters(in: .whitespaces), !project.isEmpty else { return plans.first?.id }
+        // Комната или квартира целиком, в любом падеже: «открой спальню», «открой дачу».
+        if let index = AssistantScreenText.match(project, in: plans.map { $0.name.tr }) { return plans[index].id }
+        return AssistantScreenText.match(project, in: plans.map { $0.apartmentName ?? "" }).map { plans[$0].id }
     }
 
     /// Открыть студию, если она закрыта, и дождаться, пока она опубликует режим.
@@ -2423,6 +2490,8 @@ import os
                 noConsentExplained = true
                 words = "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — скажите «даю согласие» или нажмите кнопку ниже.".tr
             }
+            // И текстом: в чате ответ должен быть виден, даже если голос не прозвучал или выключен.
+            appendAssistant(words)
             await sayLocal(words, emotion: "sorry")
             afterTurn(expectReply: false, turn: myTurn)
             return
@@ -2435,8 +2504,10 @@ import os
                 guard turn == myTurn, panelOpen else { return }
                 if done.ends { endConversation(); return }
                 if let failure = done.failure {
+                    let words = String(format: "Не получилось: %@.".tr, Self.lowerFirst(failure))
+                    appendAssistant(words)
                     beginSpeaking()
-                    await sayLocal(String(format: "Не получилось: %@.".tr, Self.lowerFirst(failure)), emotion: "sorry")
+                    await sayLocal(words, emotion: "sorry")
                     afterTurn(expectReply: false, turn: myTurn)
                     return
                 }
@@ -2507,6 +2578,7 @@ import os
         working = true
         defer { working = false }
         var last: AssistantOutcome?
+        var made: [UndoStep] = []
         let said = journalSaid, source = journalSource
         for step in steps {
             let risk = AssistantRisk.of(step.command)
@@ -2522,8 +2594,8 @@ import os
                 if let result {
                     last = result
                     outcome = result
-                    dataUndo = undo
-                    dataUndoEntry = undo == nil ? nil : entry
+                    if let undo { made.append(.data(undo, entry: entry)) } else if result.undoable { made.append(.studio) }
+                    undoSteps = made
                 }
             case .failed(let message):
                 return (last, message, false)
@@ -2543,6 +2615,8 @@ import os
         problem = refusal.message
         needsTopUp = credits
         paidShortfall = false
+        // В звонке текста нет: слова останутся в беседе — их видно в «Чате».
+        if voiceScreen { appendAssistant(words) }
         beginSpeaking()
         Haptics.warning()
         await sayLocal(words, emotion: "sorry")
@@ -2552,6 +2626,8 @@ import os
         phase = .idle
         // Пишет — панель не сворачиваем посреди фразы.
         guard !typing else { return }
+        if voiceScreen, !credits, voice.silentReason != nil { callNote = "Голос не ответил — ответ в чате".tr }
+        noteTopUpInCall()
         stopAudio()
         scheduleCollapse(after: credits ? 20 : 12)
     }
@@ -2640,7 +2716,11 @@ import os
 
     /// Можно отменить последнее действие в студии.
     /// Можно отменить последнее действие помощника: трату, бюджет, задачу, запись журнала или шаг в студии.
-    var canUndo: Bool { outcome?.undoable == true && (dataUndo != nil || usedStudio && bus.studioMode != nil) }
+    var canUndo: Bool {
+        guard outcome != nil, let last = undoSteps.last else { return false }
+        if case .studio = last { return bus.studioMode != nil }
+        return true
+    }
 
     func undoLast() {
         Haptics.tap()
@@ -2672,10 +2752,30 @@ import os
     /// назад в студии. nil — возвращать нечего.
     /// said — «отмени» голосом или текстом; nil — кнопка «Отменить».
     private func revertLast(said: String?) async -> AssistantOutcome? {
-        if let undo = dataUndo {
-            dataUndo = nil
-            let entry = dataUndoEntry
-            dataUndoEntry = nil
+        let steps = undoSteps
+        undoSteps = []
+        // Просьба из нескольких дел: с последнего к первому. Шаги студии — пока она открыта.
+        if steps.count > 1 {
+            guard let store else { return nil }
+            var reverted = 0
+            for step in steps.reversed() {
+                switch step {
+                case .data(let undo, let entry):
+                    if undo.revert(entry: entry, store: store) { reverted += 1 }
+                case .studio:
+                    guard bus.studioMode != nil, let studio = await sendStudio(.undo), studio.ok else { continue }
+                    journal("studio.undo", .done(studio), said: said ?? "", source: said == nil ? (typing ? .text : .voice) : journalSource)
+                    reverted += 1
+                }
+            }
+            let ok = reverted == steps.count
+            let title = ok ? "" : (reverted == 0 ? "Это уже поменяли — возвращать нечего".tr
+                                   : String(format: "Вернулось не всё: %lld из %lld — остальное уже поменяли".tr, reverted, steps.count))
+            let result = AssistantOutcome(title: title, detail: nil, ok: ok, undoable: false)
+            outcome = result
+            return result
+        }
+        if case .data(let undo, let entry)? = steps.first {
             guard let store else { return nil }
             let ok = undo.revert(entry: entry, store: store)
             let result = AssistantOutcome(title: ok ? "" : "Это уже поменяли — возвращать нечего".tr, detail: nil, ok: ok, undoable: false)

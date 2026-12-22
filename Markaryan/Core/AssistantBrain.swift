@@ -109,7 +109,7 @@ struct AssistantAction: Codable, Hashable, Sendable {
 
     func string(_ key: String) -> String? { args[key]?.string }
     func number(_ key: String) -> Double? { args[key]?.number }
-    func int(_ key: String) -> Int? { number(key).map { Int($0.rounded()) } }
+    func int(_ key: String) -> Int? { number(key).flatMap { abs($0) < 1e9 ? Int($0.rounded()) : nil } }
     func bool(_ key: String) -> Bool? { args[key]?.bool }
 }
 
@@ -313,24 +313,27 @@ enum AssistantSpeech {
         if compact.count <= 12, !compact.contains("不") {
             if compact.contains("男声") { return .male }
             if compact.contains("女声") { return .female }
+            if compact.contains("声音"), compact.contains("男") != compact.contains("女") { return compact.contains("男") ? .male : .female }
             if ["换声音", "换个声音", "换一个声音"].contains(compact) { return .other }
         }
         let words = lower.split { !$0.isLetter }.map(String.init)
         guard !words.isEmpty, words.count <= 8 else { return nil }
         let voice: Set<String> = ["голос", "голосом", "голоса", "voice", "voz"]
-        let male: Set<String> = ["мужской", "мужским", "мужского", "male", "man", "masculina", "hombre"]
-        let female: Set<String> = ["женский", "женским", "женского", "female", "woman", "femenina", "mujer"]
+        let male: Set<String> = ["мужской", "мужским", "мужского", "male", "man", "masculina", "masculino", "hombre"]
+        let female: Set<String> = ["женский", "женским", "женского", "female", "woman", "femenina", "femenino", "mujer"]
         let change: Set<String> = ["смени", "сменить", "смените", "поменяй", "поменять", "поменяйте", "измени", "изменить", "переключи",
                                    "переключить", "переключись", "change", "switch", "cambia", "cambiar"]
+        // «Говори другим голосом», «хочу другой голос» — то же, что «смени голос».
+        let another: Set<String> = ["другой", "другим", "другого", "another", "different", "otra"]
         let ask: Set<String> = ["говори", "говорите", "поговори", "отвечай", "отвечайте", "включи", "включить", "включите", "поставь",
-                                "поставить", "поставьте", "выбери", "верни", "вернуть", "сделай", "хочу", "можно", "давай", "use", "speak",
+                                "поставить", "поставьте", "выбери", "верни", "вернуть", "сделай", "хочу", "можно", "можешь", "можете", "давай", "use", "speak",
                                 "talk", "set", "want", "usa", "usar", "pon", "habla", "quiero"]
-        let soft: Set<String> = ["на", "с", "со", "мне", "ты", "теперь", "пожалуйста", "другой", "другим", "свой", "помощника", "помощнику",
-                                 "твой", "а", "и", "ну", "to", "a", "an", "the", "in", "with", "your", "please", "i", "s", "another", "different",
-                                 "now", "me", "la", "una", "un", "de", "con", "tu", "otra", "por", "favor"]
+        let soft: Set<String> = ["на", "с", "со", "мне", "ты", "теперь", "пожалуйста", "свой", "помощника", "помощнику", "для",
+                                 "твой", "а", "и", "ну", "to", "a", "an", "the", "in", "with", "your", "please", "i", "s",
+                                 "now", "me", "la", "una", "un", "de", "con", "tu", "por", "favor"]
         guard words.contains(where: voice.contains) else { return nil }
         guard words.allSatisfy({ voice.contains($0) || male.contains($0) || female.contains($0) || change.contains($0) || ask.contains($0)
-            || soft.contains($0) }) else { return nil }
+            || another.contains($0) || soft.contains($0) }) else { return nil }
         let wantsMale = words.contains(where: male.contains), wantsFemale = words.contains(where: female.contains)
         // «Смени мужской голос на женский» — последний названный.
         if wantsMale, wantsFemale {
@@ -339,7 +342,7 @@ enum AssistantSpeech {
         }
         if wantsMale { return .male }
         if wantsFemale { return .female }
-        return words.contains(where: change.contains) ? .other : nil
+        return words.contains { change.contains($0) || another.contains($0) } ? .other : nil
     }
 
     private static let interjections: Set<String> = [
@@ -599,6 +602,8 @@ enum AssistantRisk: Equatable, Sendable {
     case wallLength(number: Int, meters: Double)
     /// kind: door, window, arch, opening; nil — любой проём.
     case removeOpening(kind: String?, wall: Int?)
+    /// Комната целиком, со сканом и мебелью; nil — текущая.
+    case deleteRoom(String?)
     case shopRemove(String)
     case shopClearDone
     case payStage(String, amount: Double?)
@@ -622,6 +627,7 @@ enum AssistantRisk: Equatable, Sendable {
         switch self {
         case .spend(let value, let item): return .spend(value, item: n(item))
         case .removeItem(let name): return .removeItem(n(name))
+        case .deleteRoom(let room): return .deleteRoom(n(room))
         case .removeOpening(let kind, let wall): return .removeOpening(kind: n(kind), wall: wall)
         case .shopRemove(let name): return .shopRemove(n(name) ?? "")
         case .payStage(let stage, let amount): return .payStage(n(stage) ?? "", amount: amount)
@@ -662,6 +668,7 @@ enum AssistantRisk: Equatable, Sendable {
             case .removeWall(_, let number): return .removeWall(number)
             case .setWallLength(_, let number, let meters): return .wallLength(number: number, meters: meters)
             case .removeOpening(let kind, _, let wall): return .removeOpening(kind: kind, wall: wall)
+            case .deleteRoom(let room): return .deleteRoom(room)
             case .render: return .render
             case .cineTour: return .cineTour
             default: return nil
@@ -789,7 +796,7 @@ enum AssistantToolCatalog {
                                  "width": "number? — ширина, м (у ленточного фундамента — мм)",
                                  "height": "number? — высота, м (у ленточного фундамента — мм)",
                                  "thickness": "number? — толщина, мм", "count": "int? — количество, шт.", "layers": "int? — число слоёв",
-                                 "diameter": "number? — диаметр, мм", "angle": "number? — уклон кровли, градусы", "volume": "number? — объём, м³"]),
+                                 "diameter": "number? — диаметр, мм", "perimeter": "number? — периметр, м", "angle": "number? — уклон кровли, градусы", "volume": "number? — объём, м³"]),
             AssistantTool("global.openDemo", "Открыть бесплатный пример проекта «Дом в соснах»"),
             AssistantTool("global.budget", "Задать бюджет ремонта", args: ["amount": "number — сумма, рубли"]),
             AssistantTool("global.spend", "Записать трату в бюджет объекта",
@@ -884,6 +891,8 @@ struct AssistantPlanStep: Equatable, Sendable {
     var credits: Int?
     /// Шаг делает нейросеть (рендер, кино‑прогулка) — помечен «Сделает ИИ».
     var byAI: Bool
+    /// Цену назовёт экран перед запуском (видеоролик прогулки) — в плане не «бесплатно».
+    var priceLater = false
 }
 
 enum AssistantStepPlan {
@@ -903,7 +912,7 @@ enum AssistantStepPlan {
             } else {
                 title = action.name
             }
-            return AssistantPlanStep(title: title, credits: risk == .render ? renderCredits : nil, byAI: risk?.isPaid == true)
+            return AssistantPlanStep(title: title, credits: risk == .render ? renderCredits : nil, byAI: risk?.isPaid == true, priceLater: risk == .cineTour)
         }
     }
 
@@ -959,10 +968,16 @@ enum AssistantMemoryOffer {
     private static let askWords = ["запомни", "запиши себе", "не забудь", "remember", "keep in mind", "don't forget", "dont forget",
                                    "recuerda", "no olvides", "记住", "别忘"]
 
+    private static let selfWords = ["меня зовут", "зови меня", "зовите меня", "называй меня", "называйте меня", "давай на ты", "давай на вы",
+                                    "давайте на ты", "давайте на вы", "my name is", "call me", "me llamo", "llámame", "tutéame"]
+
     /// Человек сам попросил запомнить.
     static func asked(_ said: String) -> Bool {
         let text = said.lowercased()
-        return askWords.contains { text.contains($0) }
+        // Имя и обращение человек называет, чтобы их помнили: карточки «Запомнить это?» в звонке нет.
+        let words = " " + text.split { !$0.isLetter }.joined(separator: " ") + " "
+        return askWords.contains { text.contains($0) } || selfWords.contains { words.contains(" " + $0 + " ") }
+            || ["我叫", "叫我"].contains { text.contains($0) }
     }
 
     /// Что предложить: уже предложенное — первым, без повторов и без того, что уже в памяти; не больше `limit`.
@@ -1195,10 +1210,10 @@ enum AssistantActionMapper {
             return .calculator(kind: kind, values: values)
         case "opendemo", "demo": return .openDemo
         case "budget", "setbudget":
-            guard let amount = a.number("amount", "value", "sum", "budget"), amount > 0 else { return nil }
+            guard let amount = a.number("amount", "value", "sum", "budget"), amount > 0, amount < 1e12 else { return nil }
             return .budget(amount)
         case "spend", "expense", "addexpense":
-            guard let amount = a.number("amount", "value", "sum"), amount > 0 else { return nil }
+            guard let amount = a.number("amount", "value", "sum"), amount > 0, amount < 1e12 else { return nil }
             return .spend(amount, item: a.string("item", "category", "what").flatMap { AssistantVocabulary.spendItem($0) })
         case "task", "addtask": return a.string("text", "title", "task").map { AssistantCommand.task($0) }
         case "note", "addnote", "log": return a.string("text", "note", "title").map { AssistantCommand.note($0) }

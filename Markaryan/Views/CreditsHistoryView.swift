@@ -172,7 +172,15 @@ struct CreditsHistoryView: View {
             SectionHeader("Идёт сейчас")
             VStack(spacing: 10) {
                 ForEach(running) { item in
-                    RunningTaskRow(item: item) { tasks.open(item.id) }
+                    RunningTaskRow(item: item) {
+                        // На iPhone Профиль — лист: он закрывается, и только потом открывается экран задачи.
+                        guard UIDevice.current.userInterfaceIdiom == .phone, store.tab == 4 else { tasks.open(item.id); return }
+                        store.tab = 0
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(600))
+                            tasks.open(item.id)
+                        }
+                    }
                 }
             }
         }

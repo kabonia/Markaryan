@@ -498,13 +498,20 @@ for (phrase, wish) in [("говори мужским голосом", AssistantS
                        ("Смени голос на мужской", .male), ("смени мужской голос на женский", .female), ("поменяй голос", .other),
                        ("переключись на другой голос", .other), ("Speak in a male voice", .male), ("switch to a female voice", .female),
                        ("change your voice", .other), ("habla con voz de hombre", .male), ("voz femenina, por favor", .female),
-                       ("换成男声", .male), ("用女声说话", .female), ("换个声音", .other)] {
+                       ("говори другим голосом", .other), ("хочу другой голос", .other), ("Можешь мужским голосом?", .male), ("cambia la voz a femenino", .female),
+                       ("用男生的声音", .male), ("换成男声", .male), ("用女声说话", .female), ("换个声音", .other)] {
     check(AssistantSpeech.voiceWish(phrase) == wish, "voice wish: \(phrase)")
 }
 for other in ["запиши заметку голосом", "мужской голос в ролике", "не говори мужским голосом", "голос", "верни голос", "поставь мужской туалет",
               "смени пол в спальне", "поменяй плитку", "женский", "добавь задачу поменять голос диктора", "record a voice note", "", "不要男声"] {
     check(AssistantSpeech.voiceWish(other) == nil, "not voice wish: \(other)")
 }
+
+// Удаление комнаты — только после «да»; имя и «на ты» запоминаются сразу.
+check(AssistantRisk.of(.studio(.deleteRoom(room: "Спальня"))) == .deleteRoom("Спальня"), "delete room asks first")
+check(AssistantRisk.same([.deleteRoom("Спальня")], [.deleteRoom("спальня ")]), "delete room: same question")
+for said in ["Меня зовут Анна", "давай на ты", "My name is Ann", "我叫安娜"] { check(AssistantMemoryOffer.asked(said), "remember at once: \(said)") }
+for said in ["давай на выходных купим плитку", "положи плитку"] { check(!AssistantMemoryOffer.asked(said), "not at once: \(said)") }
 
 // После отказа в согласии: «даю согласие» голосом открывает окно согласия; отрицание и «согласуй» — нет.
 for yes in ["даю согласие", "ладно, согласен", "Хорошо, согласна", "разрешаю", "хорошо, разрешаю обработку", "согласие даю",

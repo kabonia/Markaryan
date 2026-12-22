@@ -64,6 +64,11 @@ struct ExportSendSheet: View {
     @State private var drawings: DrawingRequest? = nil
 
     private var plan: FloorPlan? { planID.flatMap { id in store.floorPlans.first { $0.id == id } } }
+    /// Мастеру из команды и «без цен» — без цен, бюджета и итогов: подрядчик их не видит.
+    private var hidesMoney: Bool {
+        if case .member = recipient { return true }
+        return withoutPrices
+    }
     private var roomScope: Bool { plan != nil && scope == .room }
     private var scopePlans: [FloorPlan] { roomScope ? plan.map { [$0] } ?? [] : store.floorPlans }
 
@@ -160,7 +165,10 @@ struct ExportSendSheet: View {
             if scopePlans.isEmpty {
                 MaketDisabledReason("Чертежи, план, 3D‑модель и файлы для специалистов появятся, когда в объекте будет хотя бы одна комната.")
             }
-            if picked.contains(.smeta) && docEstimate != nil {
+            if case .member = recipient, picked.contains(.smeta) || picked.contains(.csv) {
+                Label("Мастеру файлы уйдут без цен и бюджета. Нужны с ценами — выберите ниже «Себе и другим».", systemImage: "lock")
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            } else if picked.contains(.smeta) && docEstimate != nil {
                 Toggle("Смета без цен — для мастера", isOn: $withoutPrices).tint(Theme.accent)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             }
@@ -457,10 +465,12 @@ struct ExportSendSheet: View {
         let plans = scopePlans
         switch format {
         case .smeta:
-            if let result = docEstimate, let url = DocEstimateExport.pdf(result, showPrices: !withoutPrices) { return [url] }
-            if let url = await ObjectKit.pdf(store: store) { return [url] }
+            if let result = docEstimate, let url = DocEstimateExport.pdf(result, showPrices: !hidesMoney) { return [url] }
+            if let url = await ObjectKit.pdf(store: store, audience: hidesMoney ? .contractor : .owner, payments: !hidesMoney) { return [url] }
             return []
         case .csv:
+            // Таблица — вся из цен: мастеру и «без цен» её не отдаём.
+            if hidesMoney { throw ClaudeError.api("в таблице только цены и бюджет, а мастеру и «без цен» их не отправляем. Выберите «Смета PDF»".tr) }
             if let result = docEstimate, let url = DocEstimateExport.csv(result) { return [url] }
             let rows = store.budgetItems.filter(\.included).map { [$0.title.tr, CSVTable.number($0.planned), CSVTable.number($0.actual)] }
             return [CSVTable.write(name: "Бюджет".tr + " — " + store.projectDisplayName,

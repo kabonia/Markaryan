@@ -311,6 +311,9 @@ struct ReceiptReading: Codable {
 }
 
 struct ReceiptScanView: View {
+    /// Чек к оплате этапа договора: этап уже отмечен оплаченным — чек только прикладывается, без второй траты; ещё нет — чек
+    /// и отмечает оплату.
+    var payment: PaymentStage? = nil
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var pickerItem: PhotosPickerItem?
@@ -329,6 +332,8 @@ struct ReceiptScanView: View {
     @State private var fiscal: FiscalQR?
     /// Запись чека в объекте — для «Отменить».
     @State private var lastReceipt: UUID?
+    /// Оплату этапа отметил этот чек — «Отменить» снимет и отметку.
+    @State private var markedPayment = false
 
     private var amount: Double? {
         let clean = totalText.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
@@ -428,14 +433,21 @@ struct ReceiptScanView: View {
             ForEach((r.items ?? []).prefix(8), id: \.self) { item in
                 HStack { Text(item.name.tr).font(.caption).lineLimit(1); Spacer(); Text(CalculationEngine.money(item.sum)).font(.caption.monospacedDigit()) }
             }
-            Text("Куда записать").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-            Picker("Статья бюджета", selection: $category) {
-                ForEach(store.budgetItems.map(\.title), id: \.self) { Text($0.tr).tag($0) }
+            if payment != nil {
+                Text("Чек к оплате этапа: сумма попадёт в «Потрачено» один раз, как оплата этапа.").font(.caption).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Куда записать").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Picker("Статья бюджета", selection: $category) {
+                    ForEach(store.budgetItems.map(\.title), id: \.self) { Text($0.tr).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .disabled(added)
             }
-            .pickerStyle(.menu)
-            .disabled(added)
             if added {
-                Label(isRefund ? String(format: "Возврат учтён в «%@»".tr, category.tr) : String(format: "Добавлено в «%@» · %@".tr, category.tr, store.projectDisplayName), systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success).font(.subheadline.weight(.semibold))
+                Label(payment != nil ? "Чек приложен к оплате".tr
+                      : isRefund ? String(format: "Возврат учтён в «%@»".tr, category.tr)
+                      : String(format: "Добавлено в «%@» · %@".tr, category.tr, store.projectDisplayName), systemImage: "checkmark.circle.fill").foregroundStyle(Theme.success).font(.subheadline.weight(.semibold))
                 MaketNextSteps([
                     MaketNextStep(symbol: "checkmark", title: "Готово", detail: "трата уже видна в «Деньги» → «Потрачено»") { dismiss() },
                     MaketNextStep(symbol: "camera.fill", title: "Снять ещё чек", detail: "следующая покупка — так же быстро") { showCamera = true }
@@ -445,31 +457,55 @@ struct ReceiptScanView: View {
                                    detail: "сумма уйдёт из статьи, фото чека удалим", destructive: true, chevron: false) { undo() }
                 }
             } else {
-                if isRefund {
+                if isRefund, payment == nil {
                     Label("Это чек возврата — сумма вычтется из статьи.", systemImage: "arrow.uturn.backward.circle").font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
-                PrimaryButton(title: isRefund ? "Вычесть из «Потрачено»" : "Добавить в «Потрачено»", icon: isRefund ? "minus.circle" : "plus.circle") { add(r) }
-                    .disabled(amount == nil)
-                    .maketDisabled(amount == nil ? "Впишите сумму с чека — тогда можно записать" : nil, dims: false)
+                let reason = refusal
+                PrimaryButton(title: payment != nil ? "Приложить к оплате" : isRefund ? "Вычесть из «Потрачено»" : "Добавить в «Потрачено»",
+                              icon: isRefund && payment == nil ? "minus.circle" : "plus.circle") { add(r) }
+                    .disabled(reason != nil)
+                    .maketDisabled(reason, dims: false)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
     }
 
-    private func add(_ r: ReceiptReading) {
-        guard let amount, !added else { return }
-        // Тот же чек второй раз (ФН, ФД и ФП совпали) — сумма в бюджете не удваивается.
-        if let fiscal, !fiscal.fd.isEmpty, store.objectMoney.receipts.contains(where: { $0.fn == fiscal.fn && $0.fd == fiscal.fd && $0.fp == fiscal.fp }) {
-            error = "Этот чек уже записан в объект."
-            Haptics.warning()
-            return
+    /// Почему чек нельзя записать: нет суммы, возврат прикладывают к оплате или такой чек (ФН, ФД, ФП) в объекте уже есть.
+    private var refusal: String? {
+        if let fiscal {
+            if fiscal.kind == 2, payment != nil { return "Это чек возврата — к оплате этапа он не подходит" }
+            if !fiscal.fd.isEmpty, store.objectMoney.receipts.contains(where: { $0.fn == fiscal.fn && $0.fd == fiscal.fd && $0.fp == fiscal.fp }) {
+                return "Этот чек уже записан в объекте"
+            }
         }
+        return amount == nil ? "Впишите сумму с чека — тогда можно записать" : nil
+    }
+
+    /// Дата, прочитанная ИИ: «ДД.ММ.ГГГГ».
+    private static func date(_ text: String?) -> Date? {
+        guard let text else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "dd.MM.yyyy"
+        guard let date = formatter.date(from: String(text.trimmingCharacters(in: .whitespaces).prefix(10))), date <= Date(),
+              date > Date().addingTimeInterval(-10 * 365 * 86_400) else { return nil }
+        return date
+    }
+
+    private func add(_ r: ReceiptReading) {
+        guard let amount, !added, refusal == nil else { return }
         let sum = isRefund ? -amount.rounded() : amount.rounded()
         let itemID: String, created: Bool
-        /// На сколько изменилась статья (возврат не уводит её ниже нуля) — столько вернёт «Отменить».
+        /// На сколько изменилась статья (возврат не уводит её ниже нуля) — столько вернёт «Отменить». Чек к оплате этапа
+        /// статью не трогает: сумму записывает сама оплата.
         var applied = max(sum, 0)
-        if let i = store.budgetItems.firstIndex(where: { $0.title == category }) {
+        if let payment {
+            itemID = ProjectWorkspace.paymentBudgetID(payment); created = false
+            markedPayment = store.paymentPaid(payment) == nil
+            if markedPayment { store.markPaymentPaid(payment, amount: sum) }
+            applied = 0
+        } else if let i = store.budgetItems.firstIndex(where: { $0.title == category }) {
             let before = store.budgetItems[i].actual
             store.budgetItems[i].actual = max(0, before + sum)
             applied = store.budgetItems[i].actual - before
@@ -480,10 +516,11 @@ struct ReceiptScanView: View {
             store.budgetItems.append(item)
             itemID = item.id; created = true
         }
-        store.addDiary("Чек \(r.store ?? ""): \(CalculationEngine.money(sum)) → «\(category)»")
+        let shop = ["Чек".tr, r.store ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+        store.addDiary(shop + ": " + CalculationEngine.money(sum) + " → «" + (payment?.title ?? category).tr + "»")
         // Фото чека и его данные — в объект («Деньги» → «Чеки»).
         let photoID = photo.flatMap { try? store.addProjectPhoto($0, caption: "Чек".tr + " · " + CalculationEngine.money(sum), roomID: nil, wall: nil, hidden: nil) }
-        let record = ReceiptRecord(photoID: photoID, total: sum, date: fiscal?.date ?? Date(), storeName: r.store ?? "",
+        let record = ReceiptRecord(photoID: photoID, total: sum, date: fiscal?.date ?? Self.date(r.date) ?? Date(), storeName: r.store ?? "",
                                    fn: fiscal?.fn ?? "", fd: fiscal?.fd ?? "", fp: fiscal?.fp ?? "", budgetItemID: itemID)
         store.updateMoney { $0.receipts.append(record) }
         lastReceipt = record.id
@@ -495,11 +532,17 @@ struct ReceiptScanView: View {
     /// Отменить запись чека: сумма уходит из статьи (новая пустая статья удаляется), запись дневника — тоже.
     private func undo() {
         guard let last else { return }
+        if markedPayment, let payment { store.unmarkPaymentPaid(payment) }
+        markedPayment = false
         if let i = store.budgetItems.firstIndex(where: { $0.id == last.itemID }) {
             store.budgetItems[i].actual = max(0, store.budgetItems[i].actual - last.amount)
             if last.created, store.budgetItems[i].actual == 0, store.budgetItems[i].planned == 0 { store.budgetItems.remove(at: i) }
         }
         if let diary = last.diary { store.diary.removeAll { $0.id == diary } }
+        if let photoID = lastReceipt.flatMap({ id in store.objectMoney.receipts.first { $0.id == id }?.photoID }),
+           let index = store.projectPhotos.firstIndex(where: { $0.id == photoID }) {
+            store.deleteProjectPhotos(at: IndexSet(integer: index))
+        }
         if let receipt = lastReceipt { store.updateMoney { $0.receipts.removeAll { $0.id == receipt } } }
         lastReceipt = nil
         self.last = nil

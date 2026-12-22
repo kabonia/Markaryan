@@ -247,10 +247,10 @@ struct AsBuiltCheckView: View {
         VStack(alignment: .leading, spacing: 8) {
             Button { makeAct(report) } label: {
                 HStack(spacing: 8) {
-                    if makingAct { ProgressView().tint(.white) } else { Image(systemName: "doc.richtext") }
+                    if makingAct { ProgressView().tint(Theme.onAccent) } else { Image(systemName: "doc.richtext") }
                     Text("Акт приёмки (PDF)").font(.headline)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
                 .frame(maxWidth: .infinity).frame(minHeight: 54)
                 .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }

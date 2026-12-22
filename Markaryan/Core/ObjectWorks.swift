@@ -207,6 +207,8 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
     var remarkIDs: [UUID] = []
     /// Итог: «Принято с замечанием: исправить перепад до пт, 26 дек».
     var verdict: String = ""
+    /// Итог, который составило приложение: пока он совпадает с `verdict`, человек его не правил и итог можно обновить.
+    var autoVerdict: String?
     /// Подписи — PNG штриха пальцем.
     var ownerSignature: Data?
     var ownerSignedAt: Date?
@@ -230,6 +232,7 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
         passed = (try? c.decodeIfPresent(Int.self, forKey: .passed)) ?? 0
         remarkIDs = (try? c.decodeIfPresent([UUID].self, forKey: .remarkIDs)) ?? []
         verdict = (try? c.decodeIfPresent(String.self, forKey: .verdict)) ?? ""
+        autoVerdict = try? c.decodeIfPresent(String.self, forKey: .autoVerdict)
         ownerSignature = try? c.decodeIfPresent(Data.self, forKey: .ownerSignature)
         ownerSignedAt = try? c.decodeIfPresent(Date.self, forKey: .ownerSignedAt)
         executorSignature = try? c.decodeIfPresent(Data.self, forKey: .executorSignature)
@@ -237,7 +240,7 @@ struct RoomAcceptanceAct: Codable, Identifiable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, roomID, room, date, works, executor, executorID, checked, passed, remarkIDs, verdict
+        case id, roomID, room, date, works, executor, executorID, checked, passed, remarkIDs, verdict, autoVerdict
         case ownerSignature, ownerSignedAt, executorSignature, executorSignedAt
     }
 

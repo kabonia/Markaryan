@@ -368,7 +368,11 @@ struct WorkScheduleMaketView: View {
                     Button { creating = true } label: { Label("Работа", systemImage: "hammer") }
                     Button { fromEstimate() } label: { Label("Собрать из сметы", systemImage: "doc.text") }
                     if !items.isEmpty {
-                        Button(role: .destructive) { store.updateWorks { $0.schedule = [] } } label: { Label("Очистить график", systemImage: "trash") }
+                        Button(role: .destructive) {
+                            let old = store.objectWorks.schedule
+                            store.updateWorks { $0.schedule = [] }
+                            offerUndo("График очищен", old: old)
+                        } label: { Label("Очистить график", systemImage: "trash") }
                     }
                 }
                 if items.isEmpty {
@@ -503,17 +507,29 @@ struct WorkScheduleMaketView: View {
         let estimate = StudioEstimate.make(rooms, options: store.studioEstimateOptions())
         let schedule = store.workSchedule(estimate)
         let items = schedule.stages.map { stage in
-            WorkItem(title: stage.stage.title, start: stage.start, end: stage.end)
+            WorkItem(title: stage.stage.title.tr, start: stage.start, end: stage.end)
         }
         guard !items.isEmpty else {
             creating = true
             return
         }
+        let old = store.objectWorks.schedule
         store.updateWorks { book in
             let manual = book.schedule.filter { $0.kind == .event }
             book.schedule = items + manual
         }
         Haptics.success()
+        // Работы, добавленные вручную, и их ход заменены — вернуть можно одним нажатием.
+        if old.contains(where: { $0.kind != .event }) { offerUndo("График собран заново из сметы", old: old) }
+    }
+
+    /// «Отменить» — прежний график, если открыт тот же объект.
+    private func offerUndo(_ message: String, old: [WorkItem]) {
+        let object = store.activeProjectID
+        UndoCenter.shared.offer(message.tr) {
+            guard store.activeProjectID == object else { return }
+            store.updateWorks { $0.schedule = old }
+        }
     }
 
     private func shareText(_ items: [WorkItem]) -> String {

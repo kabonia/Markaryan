@@ -865,7 +865,7 @@ private struct UndoToast: View {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.uturn.backward.circle.fill").font(.title3).foregroundStyle(Theme.accentTint)
                     .accessibilityHidden(true)
-                Text(verbatim: item.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                Text(verbatim: item.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.panel)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 Button { center.undoCurrent() } label: {
                     Text("Отменить").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accentTint)

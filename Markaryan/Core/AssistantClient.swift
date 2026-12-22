@@ -99,7 +99,7 @@ struct AssistantRequest: Encodable, Sendable {
     static var deviceUnits: String { Units.imperial ? "imperial" : "metric" }
 
     private enum CodingKeys: String, CodingKey {
-        case text, history, memory, screen, tools, persona, language, requestKey, parentKey, capabilities, app, results, spoken, units
+        case text, history, memory, screen, tools, persona, language, requestKey, parentKey, capabilities, app, results, spoken, units, appName
     }
 
     func encode(to encoder: Encoder) throws {
@@ -116,6 +116,7 @@ struct AssistantRequest: Encodable, Sendable {
         if let requestKey, !requestKey.isEmpty { try c.encode(AssistantLimits.clip(requestKey, 80), forKey: .requestKey) }
         if let parentKey, !parentKey.isEmpty { try c.encode(AssistantLimits.clip(parentKey, 80), forKey: .parentKey) }
         if units == "imperial" { try c.encode(units, forKey: .units) }
+        if !appName.isEmpty { try c.encode(AssistantLimits.clip(appName, 40), forKey: .appName) }
         let known = capabilities.filter { AssistantSpeech.known.contains($0) }
         guard !known.isEmpty else { return }
         try c.encode(known, forKey: .capabilities)

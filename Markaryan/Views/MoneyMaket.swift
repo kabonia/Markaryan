@@ -14,6 +14,14 @@ enum PaymentReminders {
     }
 
     /// Перепланировать напоминания объекта: старые снимаются, ставятся для этапов с датой и «напомнить».
+    /// «Платежи» выключили в «Уведомлениях»: снять то, что уже поставлено.
+    static func cancelAll() {
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { pending in
+            center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("payment-") })
+        }
+    }
+
     static func sync(object: UUID, name: String, stages: [PaymentStage], amounts: [Double]) {
         let center = UNUserNotificationCenter.current()
         let prefix = "payment-\(object.uuidString)-"
@@ -503,7 +511,7 @@ struct PaymentDetailView: View {
         .overlay { MaketSuccess(isPresented: $success) }
         .sheet(isPresented: $when) { PaymentWhenSheet(stage: stage) }
         .navigationDestination(item: $openAct) { AcceptanceActView(actID: $0) }
-        .navigationDestination(isPresented: $receipt) { ReceiptScanView() }
+        .navigationDestination(isPresented: $receipt) { ReceiptScanView(payment: stage) }
         .alert("Перевод через банк", isPresented: $transferHint) {
             Button("Уже оплачено") { store.markPaymentPaid(stage, amount: now); success = true }
             Button("Позже", role: .cancel) {}
@@ -623,7 +631,7 @@ struct ReceiptsMaketView: View {
                 }
                 .buttonStyle(MaketPressStyle())
                 if receipts.isEmpty {
-                    Text("Чеков пока нет. Выберите выше, какой у вас чек. Фото чека и его данные хранятся в объекте — их видят участники объекта.")
+                    Text("Чеков пока нет. Выберите выше, какой у вас чек. Данные чека хранятся в объекте, а фото — только на этом iPhone.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                 } else {
                     MaketHint("Чтобы убрать чек из списка, нажмите на него и подержите.", key: "receipts.remove")

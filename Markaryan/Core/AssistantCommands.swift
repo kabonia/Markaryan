@@ -1309,6 +1309,12 @@ private enum AssistantRules {
         ("roof", ["кровл", "крыш", "черепиц", "металлочерепиц", "roof"]),
         ("fence", ["забор", "профнастил", "огражден", "fence"]),
         ("concreteMix", ["бетон", "цемент", "замес", "concrete", "cement"]),
+        ("laminate", ["ламинат", "laminate"]),
+        ("wallpaper", ["обои", "обоев", "обоям", "wallpaper"]),
+        ("skirting", ["плинтус", "skirting"]),
+        ("waterproofing", ["гидроизоляц", "waterproof"]),
+        ("primer", ["грунтовк", "primer"]),
+        ("selfLeveling", ["selfleveling"]),
     ]
 
     static func calcKind(_ w: AssistantWords) -> String? {
@@ -1339,8 +1345,15 @@ private enum AssistantRules {
         "drywall": [("area", "m2"), ("layers", "layer")],
         "insulation": [("area", "m2"), ("thickness", "mm")],
         "fence": [("length", "m"), ("height", "m")],
+        "laminate": [("area", "m2"), ("perimeter", "m")],
+        "wallpaper": [("perimeter", "m"), ("height", "m")],
+        "skirting": [("perimeter", "m")],
+        "waterproofing": [("area", "m2"), ("perimeter", "m")],
+        "primer": [("area", "m2")],
+        "selfLeveling": [("area", "m2"), ("thickness", "mm")],
     ]
-    static let areaKinds: Set<String> = ["tiles", "paint", "screed", "plaster", "drywall", "insulation"]
+    static let areaKinds: Set<String> = ["tiles", "paint", "screed", "plaster", "drywall", "insulation",
+                                         "laminate", "waterproofing", "primer", "selfLeveling"]
     /// В этих калькуляторах «толщина 5» без единиц — сантиметры.
     static let centimeterKinds: Set<String> = ["screed", "slab", "insulation", "strip"]
 
@@ -3032,6 +3045,8 @@ enum AssistantTitles {
         "masonry": ("Кладка блоков", "Block masonry"), "screed": ("Стяжка пола", "Floor screed"), "plaster": ("Штукатурка", "Plaster"), "paint": ("Покраска", "Painting"),
         "tiles": ("Плитка", "Tiles"), "rebar": ("Арматура", "Rebar"), "roof": ("Двускатная кровля", "Gable roof"), "concreteMix": ("Бетон своими руками", "Concrete mix"),
         "drywall": ("Гипсокартон", "Drywall"), "insulation": ("Утеплитель", "Insulation"), "fence": ("Забор из профнастила", "Fence"),
+        "laminate": ("Ламинат", "Laminate"), "wallpaper": ("Обои", "Wallpaper"), "skirting": ("Плинтус", "Skirting"),
+        "waterproofing": ("Гидроизоляция", "Waterproofing"), "primer": ("Грунтовка", "Primer"), "selfLeveling": ("Наливной пол", "Self-levelling floor"),
     ]
     static let kindNames: [String: (String, String)] = [
         "sofa": ("диван", "a sofa"), "bed": ("кровать", "a bed"), "table": ("стол", "a table"), "chair": ("стул", "a chair"), "storage": ("шкаф", "storage"),

@@ -162,7 +162,9 @@ struct WorkItemDetailView: View {
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: item.start)
         let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: item.end)) ?? item.end
-        return store.projectPhotos.filter { $0.createdAt >= start && $0.createdAt < end }.sorted { $0.createdAt > $1.createdAt }
+        // И снятые прямо отсюда раньше или позже срока: у них подпись — название работы.
+        let caption = Self.caption(item)
+        return store.projectPhotos.filter { $0.createdAt >= start && $0.createdAt < end || !item.title.isEmpty && $0.caption == caption }.sorted { $0.createdAt > $1.createdAt }
     }
 
     /// Замечания там же, где работа (по комнате или месту); без места — все открытые.
@@ -192,8 +194,10 @@ struct WorkItemDetailView: View {
         }
     }
 
+    private static func caption(_ item: WorkItem) -> String { item.title + (item.place.isEmpty ? "" : " · " + item.place) }
+
     private func addPhoto(_ image: UIImage, item: WorkItem) {
-        let caption = item.title + (item.place.isEmpty ? "" : " · " + item.place)
+        let caption = Self.caption(item)
         if (try? store.addProjectPhoto(image, caption: caption)) != nil { Haptics.success() }
     }
 }
@@ -241,6 +245,8 @@ struct WorksTeamMaketView: View {
                     MWGroupHeader(title: String(format: "Все · %lld".tr, store.projectTeam.count))
                 }
                 ObjectTeamCard()
+                // Код объекта: сюда ведёт приглашение «Работы → Команда → «Открыть объект по коду»».
+                ObjectShareCard()
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()

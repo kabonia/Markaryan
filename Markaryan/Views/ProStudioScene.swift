@@ -3364,7 +3364,8 @@ extension ProStudioController {
         } else {
             lines.append("Свет в 3D: \(StudioLightCard.clock(daylightHour)).")
         }
-        if estimate.total > 0 { lines.append("Смета студии: ≈ \(CalculationEngine.money(estimate.total)) (ориентир 2026).") }
+        // «Что видит»: смету выключили — сумма не уходит и отсюда.
+        if estimate.total > 0, AssistantMemory.shared.access.money { lines.append("Смета студии: ≈ \(CalculationEngine.money(estimate.total)) (ориентир 2026).") }
         lines.append("Отменить можно: \(canUndo ? "да" : "нет").")
         // Другие комнаты — в конце: при длинном списке обрезается сначала это.
         for index in rooms.indices where index != current {

@@ -59,6 +59,25 @@ struct Tender: Codable, Identifiable, Hashable {
         guard known.count >= max(1, lines.count / 2) else { return nil }
         return known.reduce(0) { $0 + ($1.market ?? 0) * $1.quantity }
     }
+    /// Насколько предложение выше (+) или ниже (−) рынка, %: только по строкам, где есть и цена подрядчика, и рынок.
+    /// Таких меньше половины — не сравниваем.
+    func percentToMarket(_ bid: TenderBid) -> Int? {
+        var own = 0.0, market = 0.0, known = 0
+        for (position, line) in lines.enumerated() {
+            guard let base = line.market, base > 0, let asked = self.price(bid, at: position), asked > 0 else { continue }
+            own += asked * line.quantity
+            market += base * line.quantity
+            known += 1
+        }
+        guard known >= max(1, lines.count / 2), market > 0 else { return nil }
+        let percent = (own / market - 1) * 100
+        return percent.isFinite ? Int(min(max(percent, -100), 9_999)) : nil
+    }
+    /// Самое дешёвое среди предложений с ценой по каждой строке (неполное дешевле лишь потому, что в нём не всё).
+    var bestBid: TenderBid? {
+        let full = bids.filter { $0.missing == 0 }
+        return full.count > 1 ? full.min { $0.total < $1.total } : nil
+    }
     var winnerBid: TenderBid? { bids.first { $0.id == winner } }
 
     /// Цена подрядчика по строке. Сервер хранит цены по порядку строк тендера, поэтому читаем по позиции строки

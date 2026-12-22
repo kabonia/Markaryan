@@ -339,7 +339,10 @@ struct ShoppingListView: View {
         let content = UNMutableNotificationContent()
         content.title = list.reminderTitle + (list.title.isEmpty ? "" : " · " + list.title)
         content.body = list.reminderBody()
-        NotifyPrefs.configure(content, .deliveries, at: date)
+        guard NotifyPrefs.configure(content, .deliveries, at: date) else {
+            show("Уведомления о доставках выключены: Профиль → Уведомления".tr)
+            return
+        }
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         let request = UNNotificationRequest(identifier: reminderID, content: content,
                                             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))

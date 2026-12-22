@@ -304,17 +304,20 @@ struct ContractorLinkButton: View {
     }
 
     /// Снимок для PDF на главном потоке: тексты, id картинок и комнаты. Рисуется и пишется файл — в фоне.
-    static func pdfInput(store: AppStore, audience: KitAudience = .owner) -> ObjectKitPDFInput {
+    static func pdfInput(store: AppStore, audience: KitAudience = .owner, payments: Bool = true) -> ObjectKitPDFInput {
+        var content = input(store: store)
+        if !payments { content.payments = [] }
         let pictureIDs = store.activeProjectID.map { ObjectLinks.shared.items(in: $0, kind: .picture).map(\.itemID) } ?? []
         let subtitle = [store.passport.address, Date().formatted(date: .long, time: .omitted), ProposalProfileStore.shared.profile.company]
             .filter { !$0.isEmpty }.joined(separator: " · ")
-        return ObjectKitPDFInput(name: store.projectDisplayName, subtitle: subtitle, brand: Brand.name, text: text(store: store, audience: audience),
+        return ObjectKitPDFInput(name: store.projectDisplayName, subtitle: subtitle, brand: Brand.name,
+                                 text: ContractorKit.text(content, audience: audience, money: { CalculationEngine.money($0) }),
                                  pictureIDs: pictureIDs, plans: store.floorPlans, forOwner: audience.forOwner)
     }
 
     /// Комплект объекта одним PDF. Планы всех комнат рисуются долго — не на главном потоке; nil — не получилось.
-    static func pdf(store: AppStore, audience: KitAudience = .owner) async -> URL? {
-        let input = HouseBuildBox(value: pdfInput(store: store, audience: audience))
+    static func pdf(store: AppStore, audience: KitAudience = .owner, payments: Bool = true) async -> URL? {
+        let input = HouseBuildBox(value: pdfInput(store: store, audience: audience, payments: payments))
         return await Task.detached(priority: .userInitiated) { ObjectKit.render(input.value) }.value
     }
 

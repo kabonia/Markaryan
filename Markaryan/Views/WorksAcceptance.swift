@@ -783,7 +783,7 @@ struct AcceptanceHubView: View {
                             trailingCaption: "Замечание", trailingAction: { newRemark = true }, back: { dismiss() }) {
                     EmptyView()
                 }
-                stepTitle("1", "Проверьте работу", detail: "по чек‑листу или сканом — что не так, станет замечанием")
+                stepTitle("1", "Проверьте работу", detail: "по чек‑листу или сканом; что не так — запишите новым замечанием")
                 VStack(spacing: 0) {
                     tool("Чек‑лист приёмки", subtitle: "По нормам СП, по шагам", asset: "i3d_acceptance") { open("acceptance") }
                     Divider().padding(.leading, 82)
@@ -823,7 +823,7 @@ struct AcceptanceHubView: View {
                     }
                     .buttonStyle(MaketPressStyle())
                 }
-                Label("Подписи хранятся на этом iPhone.", systemImage: "info.circle")
+                Label("Подписи хранятся в объекте: на этом iPhone и, если включён совместный доступ, у его участников.", systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
@@ -867,7 +867,11 @@ struct AcceptanceHubView: View {
 
     /// Акт комнаты: есть — открыть; нет — собрать из замечаний и задач комнаты.
     private func openAct(_ plan: FloorPlan, existing: RoomAcceptanceAct?) {
-        if let existing { opened = existing.id; return }
+        if let existing {
+            refresh(existing, plan: plan)
+            opened = existing.id
+            return
+        }
         var act = RoomAcceptanceAct(roomID: plan.id, room: plan.name.tr)
         let remarks = store.objectWorks.remarks.filter { $0.roomID == plan.id }
         let tasks = MaketRoomInfo.tasks(of: plan.id, plans: store.floorPlans, tasks: store.projectTasks)
@@ -876,14 +880,34 @@ struct AcceptanceHubView: View {
             act.executor = member.name
             act.executorID = member.id
         }
-        act.remarkIDs = remarks.map(\.id)
-        act.checked = max(remarks.count, tasks.count)
-        act.passed = act.checked - remarks.filter { !$0.isClosed }.count
-        let open = remarks.filter { !$0.isClosed }
-        act.verdict = open.isEmpty ? "Принято без замечаний".tr
-            : String(format: "Принято с замечаниями: %@".tr, open.map(\.title).joined(separator: "; "))
+        fill(&act, remarks: remarks, tasks: tasks.count)
         store.updateWorks { $0.acts.append(act) }
         opened = act.id
+    }
+
+    /// Акт ещё не подписан: замечания, добавленные или закрытые после первого открытия, попадают в него.
+    private func refresh(_ existing: RoomAcceptanceAct, plan: FloorPlan) {
+        guard existing.ownerSignature == nil, existing.executorSignature == nil else { return }
+        let remarks = store.objectWorks.remarks.filter { $0.roomID == plan.id }
+        let tasks = MaketRoomInfo.tasks(of: plan.id, plans: store.floorPlans, tasks: store.projectTasks)
+        var act = existing
+        fill(&act, remarks: remarks, tasks: tasks.count)
+        guard act != existing else { return }
+        store.updateWorks { book in
+            if let index = book.acts.firstIndex(where: { $0.id == act.id }) { book.acts[index] = act }
+        }
+    }
+
+    /// Состав и итог по замечаниям комнаты; итог, который человек написал сам, не трогаем.
+    private func fill(_ act: inout RoomAcceptanceAct, remarks: [Remark], tasks: Int) {
+        let open = remarks.filter { !$0.isClosed }
+        act.remarkIDs = remarks.map(\.id)
+        act.checked = max(remarks.count, tasks)
+        act.passed = act.checked - open.count
+        let verdict = open.isEmpty ? "Принято без замечаний".tr
+            : String(format: "Принято с замечаниями: %@".tr, open.map(\.title).joined(separator: "; "))
+        if act.verdict.isEmpty || act.verdict == (act.autoVerdict ?? "Принято без замечаний".tr) { act.verdict = verdict }
+        act.autoVerdict = verdict
     }
 }
 
@@ -921,6 +945,8 @@ struct AcceptanceActView: View {
     private func content(_ act: RoomAcceptanceAct) -> some View {
         let remarks = store.objectWorks.remarks.filter { act.remarkIDs.contains($0.id) }
         let photos = remarks.compactMap { $0.afterPhoto ?? $0.beforePhoto }
+        // Подписанное не меняется: иначе подпись стояла бы под другим текстом.
+        let signed = act.ownerSignature != nil || act.executorSignature != nil
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 MaketTopBar(title: "Акт приёмки".tr, subtitle: act.room + " · " + act.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)),
@@ -936,8 +962,8 @@ struct AcceptanceActView: View {
                     Text("Акт приёмки работ").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                     Text([act.room, store.projectDisplayName, act.date.formatted(.dateTime.day().month(.abbreviated))].joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(Theme.muted)
-                    field("Работы", value: binding(\.works), placeholder: "плитка, затирка, герметик")
-                    field("Исполнитель", value: binding(\.executor), placeholder: "имя, бригада")
+                    field("Работы", value: binding(\.works), placeholder: "плитка, затирка, герметик").disabled(signed)
+                    field("Исполнитель", value: binding(\.executor), placeholder: "имя, бригада").disabled(signed)
                     HStack {
                         Text("Проверено").foregroundStyle(Theme.muted)
                         Spacer()
@@ -957,6 +983,11 @@ struct AcceptanceActView: View {
                         .font(.body.weight(.semibold)).foregroundStyle(Theme.warning)
                         .padding(14)
                         .background(Theme.progressFill.opacity(0.14), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .disabled(signed)
+                    if signed {
+                        Label("Подписанный акт не меняется. Нужно исправить — удалите его («Ещё») и соберите заново.", systemImage: "lock")
+                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .padding(18).softCard(radius: 26)
                 HStack {
@@ -1036,7 +1067,7 @@ struct AcceptanceActView: View {
 
     private func signRow(name: String, initials: String, data: Data?, at: Date?, signer: Signer) -> some View {
         HStack(spacing: 12) {
-            Text(initials.isEmpty ? "?" : initials).font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
+            Text(initials.isEmpty ? "?" : initials).font(.subheadline.weight(.bold)).foregroundStyle(signer == .owner ? Theme.onAccent : Color.white)
                 .frame(width: 50, height: 50).background(signer == .owner ? Theme.accent : Theme.sky, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
@@ -1155,8 +1186,12 @@ struct SignatureSheet: View {
             [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color]
         }
         func draw(_ text: String, _ y: inout CGFloat, size: CGFloat = 12, weight: UIFont.Weight = .regular, color: UIColor? = nil, height: CGFloat = 18) {
-            (text as NSString).draw(in: CGRect(x: margin, y: y, width: page.width - margin * 2, height: height), withAttributes: attrs(size, weight, color ?? ink))
-            y += height + 4
+            // Длинный итог или список работ занимает столько строк, сколько нужно, — в подписанном акте ничего не обрезано.
+            let style = attrs(size, weight, color ?? ink), width = page.width - margin * 2
+            let need = (text as NSString).boundingRect(with: CGSize(width: width, height: 600), options: .usesLineFragmentOrigin, attributes: style, context: nil).height
+            let tall = max(height, ceil(need))
+            (text as NSString).draw(in: CGRect(x: margin, y: y, width: width, height: tall), withAttributes: style)
+            y += tall + 4
         }
         do {
             try UIGraphicsPDFRenderer(bounds: page).writePDF(to: url) { context in

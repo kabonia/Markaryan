@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import ARKit
 import RealityKit
 import PhotosUI
@@ -275,6 +276,7 @@ enum FlatnessMeter {
 final class FlatnessCamera: NSObject, ARSessionDelegate, ObservableObject {
     private var buffer: [ARFrame] = []
     private var collecting = false
+    private var attempt = 0
     private var done: (([ARFrame]) -> Void)?
     weak var session: ARSession?
 
@@ -289,7 +291,18 @@ final class FlatnessCamera: NSObject, ARSessionDelegate, ObservableObject {
         }
     }
 
-    func capture(_ completion: @escaping ([ARFrame]) -> Void) { buffer = []; done = completion; collecting = true }
+    func capture(_ completion: @escaping ([ARFrame]) -> Void) {
+        buffer = []; done = completion; collecting = true
+        // Камера не дала 15 кадров за 5 секунд (нет разрешения, прервали) — отдаём что есть, а не «Меряем…» без конца.
+        attempt += 1
+        let mine = attempt
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, self.collecting, self.attempt == mine else { return }
+            self.collecting = false
+            let frames = self.buffer; self.buffer = []
+            completion(frames)
+        }
+    }
 
     static func configuration() -> ARWorldTrackingConfiguration {
         let c = ARWorldTrackingConfiguration()
@@ -354,14 +367,21 @@ struct FlatnessScanView: View {
         }
     }
 
+    private var cameraDenied: Bool { [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) }
+
     private var controls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("Поверхность", selection: $surface) { ForEach(SurfaceKind.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.menu).tint(Theme.accent)
             TextField("Комната, например «Кухня»", text: $room).foregroundStyle(Theme.ink).padding(12).fieldSurface(14)
             Text("Встаньте в 1–1,5 м, направьте телефон прямо на \(surface.isFloor ? "пол" : surface == .ceiling ? "потолок" : "стену"), держите неподвижно 1 секунду.")
                 .font(.caption).foregroundStyle(Theme.muted)
-            if failed { Text("Не хватило точек глубины: подойдите ближе, включите свет, не двигайте телефон.").font(.caption).foregroundStyle(Theme.danger) }
+            if failed {
+                Text(cameraDenied ? "Нет доступа к камере — включите его в Настройках iPhone и вернитесь сюда."
+                                  : "Не хватило точек глубины: подойдите ближе, включите свет, не двигайте телефон.")
+                    .font(.caption).foregroundStyle(Theme.danger)
+            }
             PrimaryButton(title: measuring ? "Меряем… не двигайте" : "Измерить", icon: "ruler") {
+                if cameraDenied { failed = true; Haptics.warning(); return }
                 measuring = true; failed = false
                 let orientation = CameraOrientation.image(CameraOrientation.interface)
                 camera.capture { frames in
@@ -487,7 +507,8 @@ struct AcceptanceView: View {
     @State private var finding = false
     @State private var error: String?
     @State private var act: SharedFile?
-    @State private var tasksAdded = false
+    /// Фото, на котором поиск дефектов не удался (нет связи, кредитов, согласия): «Повторить» — без новой съёмки.
+    @State private var retryPhoto: UIImage?
     @State private var manual = false
 
     private var problems: [AcceptanceCheck] { acceptance.checks.filter { !$0.ok && !$0.fixed } }
@@ -500,6 +521,10 @@ struct AcceptanceView: View {
                          hint: acceptance.checks.isEmpty ? "померьте ровность лидаром или снимите фото — ИИ найдёт дефекты" : (problems.isEmpty ? "всё исправлено — отправьте акт" : "отметьте исправленное — затем сформируйте акт"))
                 if finding { HStack(spacing: 10) { ProgressView(); Text("Ищем дефекты…").foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity) }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+                if let retryPhoto, !finding {
+                    Button { Task { await findDefects(retryPhoto) } } label: { SecondaryActionLabel(title: "Искать на этом фото ещё раз", icon: "arrow.clockwise") }
+                        .buttonStyle(PremiumPressStyle())
+                }
                 // Пусто — сразу способы проверки; есть пункты — сначала итог и «Что дальше», добавить ещё — ниже.
                 if acceptance.checks.isEmpty { tools } else { summary; checksList; actions; tools }
                 // Подробная инструкция — второстепенное: под инструментами, а не между шагом и кнопками.
@@ -657,20 +682,23 @@ struct AcceptanceView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Что дальше").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            PrimaryButton(title: "Акт осмотра (PDF)", icon: "doc.richtext") { if let url = AcceptanceAct.pdf(checks: acceptance.checks, store: store, images: acceptance.image) { act = SharedFile(url: url); Haptics.success() } }
+            PrimaryButton(title: "Акт осмотра (PDF)", icon: "doc.richtext") { if let url = AcceptanceAct.pdf(checks: acceptance.checks, store: store, images: acceptance.image) { error = nil; act = SharedFile(url: url); Haptics.success() } else { error = "Не удалось сохранить акт. Проверьте, есть ли место на iPhone."; Haptics.warning() } }
             Text("Бесплатно. Фото, миллиметры и пункты норм — отправьте застройщику или бригаде.")
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            if !problems.isEmpty || tasksAdded {
+            if !problems.isEmpty {
+                // Добавлены все нынешние замечания; появилось новое — кнопка снова работает и добавит только его.
+                let waiting = problems.filter { c in !store.projectTasks.contains { $0.title == Self.taskTitle(c) } }
+                let tasksAdded = waiting.isEmpty
                 MaketActionGroup {
                     MaketActionRow(symbol: tasksAdded ? "checkmark" : "checklist",
                                    title: tasksAdded ? "Замечания в задачах объекта" : "Замечания → задачи бригаде",
                                    detail: tasksAdded ? "бригада увидит их во вкладке «Работы»" : "каждое замечание станет задачей с замером и нормой",
                                    enabled: !tasksAdded, palette: .green, chevron: false) {
-                        for c in problems {
+                        for c in waiting {
                             let notes = [c.measureText, c.detail, c.norm.tr].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-                            store.projectTasks.insert(ProjectTask(title: "Устранить: \(c.title) (\(c.room))", notes: notes), at: 0)
+                            store.projectTasks.insert(ProjectTask(title: Self.taskTitle(c), notes: notes), at: 0)
                         }
-                        tasksAdded = true; Haptics.success()
+                        Haptics.success()
                     }
                 }
             }
@@ -678,8 +706,10 @@ struct AcceptanceView: View {
         }
     }
 
+    private static func taskTitle(_ c: AcceptanceCheck) -> String { String(format: "Устранить: %@ (%@)".tr, c.title.tr, c.room.tr) }
+
     private func findDefects(_ image: UIImage) async {
-        finding = true; error = nil
+        finding = true; error = nil; retryPhoto = nil
         defer { finding = false; photo = nil }
         do {
             let reading = try await DefectFinder.find(image, room: room)
@@ -688,12 +718,13 @@ struct AcceptanceView: View {
             } else {
                 let marked = DefectFinder.marked(image, reading.defects)
                 for (i, d) in reading.defects.enumerated() {
-                    acceptance.add(AcceptanceCheck(kind: .defect, room: room, title: "\(i + 1). \(d.title)", detail: "\(d.severity)" + (d.fix.map { " · исправить: \($0)" } ?? ""), norm: d.norm ?? "Визуальный осмотр", ok: false), image: i == 0 ? marked : nil)
+                    acceptance.add(AcceptanceCheck(kind: .defect, room: room, title: "\(i + 1). \(d.title)", detail: d.severity.tr + (d.fix.map { " · " + String(format: "исправить: %@".tr, $0) } ?? ""), norm: d.norm ?? "Визуальный осмотр", ok: false), image: i == 0 ? marked : nil)
                 }
             }
             Haptics.success()
         } catch {
             self.error = error.localizedDescription
+            retryPhoto = image
         }
     }
 }
@@ -715,15 +746,15 @@ struct AcceptanceView: View {
                 y += rect.height + gap
             }
             newPage()
-            text("АКТ ОСМОТРА", .boldSystemFont(ofSize: 20))
+            text("АКТ ОСМОТРА".tr, .boldSystemFont(ofSize: 20))
             text([store.inObject ? store.projectDisplayName : "", store.passport.address, Date().formatted(date: .long, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · "), .systemFont(ofSize: 11), gold, gap: 12)
             let problems = checks.filter { !$0.ok && !$0.fixed }
-            text("Проверок: \(checks.count). Замечаний: \(problems.count). В норме: \(checks.filter(\.ok).count).", .systemFont(ofSize: 11), gap: 14)
+            text(String(format: "Проверок: %lld. Замечаний: %lld. В норме: %lld.".tr, checks.count, problems.count, checks.filter(\.ok).count), .systemFont(ofSize: 11), gap: 14)
             for (i, c) in checks.enumerated() {
-                text("\(i + 1). \(c.room): \(c.title)\(c.ok ? " — в норме" : c.fixed ? " — исправлено" : " — ЗАМЕЧАНИЕ")", .boldSystemFont(ofSize: 11.5), c.ok ? ink : UIColor.systemRed)
+                text("\(i + 1). \(c.room.tr): \(c.title.tr) — " + (c.ok ? "в норме" : c.fixed ? "исправлено" : "ЗАМЕЧАНИЕ").tr, .boldSystemFont(ofSize: 11.5), c.ok ? ink : UIColor.systemRed)
                 if let measure = c.measureText { text(measure, .boldSystemFont(ofSize: 10.5), c.ok ? ink : UIColor.systemRed) }
-                text(c.detail, .systemFont(ofSize: 10.5))
-                text("Норма (справочно): \(c.norm)", .italicSystemFont(ofSize: 9.5), gold)
+                text(c.detail.tr, .systemFont(ofSize: 10.5))
+                text(String(format: "Норма (справочно): %@".tr, c.norm.tr), .italicSystemFont(ofSize: 9.5), gold)
                 if let image = images(c) {
                     let w = min(300, page.width - 2 * m), h = w * image.size.height / max(1, image.size.width)
                     if y + h > page.height - m { newPage() }
@@ -732,17 +763,19 @@ struct AcceptanceView: View {
                 y += 6
             }
             y += 10
-            if !problems.isEmpty { text("Требуется устранить замечания №\(checks.enumerated().filter { !$0.element.ok && !$0.element.fixed }.map { "\($0.offset + 1)" }.joined(separator: ", ")) до подписания акта приёма‑передачи / оплаты этапа.", .boldSystemFont(ofSize: 11)) }
+            if !problems.isEmpty { text(String(format: "Требуется устранить замечания № %@ до подписания акта приёма‑передачи или оплаты этапа.".tr, checks.enumerated().filter { !$0.element.ok && !$0.element.fixed }.map { "\($0.offset + 1)" }.joined(separator: ", ")), .boldSystemFont(ofSize: 11)) }
             // Откуда числа: лидар (и старые замеры ровности — они все лидаром) или ручные замеры рейкой, уровнем, щупом.
             let byLidar = checks.contains { $0.lidar == true || ($0.kind == .flatness && $0.measure == nil) }
             let byHand = checks.contains { $0.measure != nil && $0.lidar != true }
-            let source = [byLidar ? "Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом." : nil,
-                          byHand ? "Ручные замеры — рейкой, уровнем или щупом, как указано в пункте." : nil].compactMap { $0 }.joined(separator: " ")
-            text((source.isEmpty ? "" : source + " ") + "Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.", .systemFont(ofSize: 9), gold, gap: 20)
-            text("Собственник: ____________________        Представитель подрядчика / застройщика: ____________________", .systemFont(ofSize: 10.5))
-            text("Подготовлено в приложении «\(Brand.name)»", .systemFont(ofSize: 9), gold)
+            let source = [byLidar ? "Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом.".tr : nil,
+                          byHand ? "Ручные замеры — рейкой, уровнем или щупом, как указано в пункте.".tr : nil].compactMap { $0 }.joined(separator: " ")
+            text((source.isEmpty ? "" : source + " ") + "Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.".tr, .systemFont(ofSize: 9), gold, gap: 20)
+            text("Собственник".tr + ": ____________________        " + "Представитель подрядчика или застройщика".tr + ": ____________________", .systemFont(ofSize: 10.5))
+            text(String(format: "Подготовлено в приложении «%@»".tr, Brand.name), .systemFont(ofSize: 9), gold)
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Акт осмотра — \(store.projectDisplayName).pdf")
+        // «Ленина 5/1» — косая черта в имени файла стала бы папкой, и акт не сохранился бы.
+        let safe = String(store.projectDisplayName.components(separatedBy: CharacterSet(charactersIn: "/\\:\n")).joined(separator: "-").prefix(80))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\("Акт осмотра".tr) — \(safe.isEmpty ? Brand.name : safe).pdf")
         do { try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return url } catch { return nil }
     }
 }

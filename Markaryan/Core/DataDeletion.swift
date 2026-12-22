@@ -318,6 +318,8 @@ enum DataLedger {
         let id = kind.rawValue + ":" + key
         mutate { if !$0.hidden.contains(id) { $0.hidden.append(id) } }
     }
+    /// Удаление не удалось довести (нет связи, оплаченное не скачано) — снова показывать.
+    static func unhide(_ kind: UserDataKind, key: String) { mutate { $0.hidden.removeAll { $0 == kind.rawValue + ":" + key } } }
     static func isHidden(_ kind: UserDataKind, key: String) -> Bool { read().hidden.contains(kind.rawValue + ":" + key) }
     static func hiddenKeys(_ kind: UserDataKind) -> Set<String> {
         let prefix = kind.rawValue + ":"

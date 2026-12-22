@@ -310,7 +310,7 @@ private struct HelpLessonCard: View {
                     SkeletonBlock(height: 150, radius: 22)
                 }
                 LinearGradient(colors: [Color.clear, Theme.heroShade.opacity(0.5)], startPoint: .center, endPoint: .bottom)
-                Image(systemName: "play.fill").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+                Image(systemName: "play.fill").font(.title3.weight(.bold)).foregroundStyle(Theme.paperInk)
                     .frame(width: 52, height: 52)
                     .background(Color.white, in: Circle())
                     .shadow(color: Color.black.opacity(0.18), radius: 10, y: 4)
@@ -409,7 +409,7 @@ struct HelpGuideView: View {
 
     private func stepRow(index: Int, text: String, last: Bool) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Text("\(index + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Color.white)
+            Text("\(index + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
                 .frame(width: 32, height: 32)
                 .background(Theme.accentGradient, in: Circle())
                 .shadow(color: Theme.accent.opacity(0.3), radius: 6, y: 3)

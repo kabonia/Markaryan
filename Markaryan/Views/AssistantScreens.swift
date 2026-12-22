@@ -141,7 +141,8 @@ enum AssistantScreenText {
             let parts = name.split(separator: " ").map(String.init)
             return (index, words.filter { w in parts.contains { $0.hasPrefix(w) } }.count)
         }
-        guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 > 0 else { return nil }
+        // Совпасть должно большинство слов: «купить клей» — не «Купить плитку», иначе отметили бы чужую задачу.
+        guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 * 3 >= words.count * 2 else { return nil }
         return best.0
     }
 

@@ -1017,7 +1017,7 @@ private struct SmetaWidgetPreview: View {
     private func tile(_ symbol: String, _ title: String, _ palette: IconPalette) -> some View {
         VStack(spacing: 7) {
             GradientIconTile(symbol, palette: palette, size: 36)
-            Text(title.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.paperInk)
                 .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 10).padding(.horizontal, 2)
