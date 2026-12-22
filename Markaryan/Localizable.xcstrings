@@ -308412,6 +308412,857 @@
           }
         }
       }
+    },
+    "%@: %@ × %@ × %@ м. Это визуальный макет, размеры перепроверьте на объекте.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@ × %@ × %@ m. This is a visual mock-up; double-check the dimensions on site."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@ × %@ × %@ m. Es una maqueta visual; verifique las medidas en la obra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：%@ × %@ × %@ 米。仅为可视化模型，请在现场核对尺寸。"
+          }
+        }
+      }
+    },
+    "%lld кадров · не отправлен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld frames · not sent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fotogramas · sin enviar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 帧 · 未发送"
+          }
+        }
+      }
+    },
+    "Выбран макет: %@. Наведите центр на поверхность и разместите его.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mock-up selected: %@. Point the center at a surface and place it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maqueta elegida: %@. Apunte el centro a una superficie y colóquela."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选模型：%@。将中心对准平面并放置。"
+          }
+        }
+      }
+    },
+    "Высота потолка — от 1,8 до 8 м: поправьте её на шаге «Размеры»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceiling height must be 1.8 to 8 m: correct it in the “Sizes” step"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La altura del techo debe ser de 1,8 a 8 m: corríjala en el paso «Medidas»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "层高须为 1.8 至 8 米：请在“尺寸”步骤中修改"
+          }
+        }
+      }
+    },
+    "Загружаем %@ из %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uploading %@ of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subiendo %@ de %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在上传 %@ / %@"
+          }
+        }
+      }
+    },
+    "Загрузка прервалась: %@. Скан сохранён — нажмите «Отправить», когда будет связь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload interrupted: %@. The scan is saved — tap “Send” when you are back online."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carga se interrumpió: %@. El escaneo está guardado: pulse «Enviar» cuando haya conexión."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传中断：%@。扫描已保存，联网后请点“发送”。"
+          }
+        }
+      }
+    },
+    "Закрыть съёмку? Снятые кадры удалятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the capture? The photos taken will be deleted."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar la captura? Las fotos tomadas se eliminarán."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭拍摄？已拍的照片将被删除。"
+          }
+        }
+      }
+    },
+    "Итого: %@ (рынок %@ – %@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total: %@ (market %@ – %@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total: %@ (mercado %@ – %@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合计：%@（市场价 %@ – %@）"
+          }
+        }
+      }
+    },
+    "Кадров: %lld · снимков крыши: %lld · смазанных отброшено: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frames: %lld · roof photos: %lld · blurry discarded: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotogramas: %lld · fotos del tejado: %lld · borrosas descartadas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帧数：%lld · 屋顶照片：%lld · 已舍弃模糊：%lld"
+          }
+        }
+      }
+    },
+    "Камера AR остановилась: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AR camera stopped: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cámara AR se detuvo: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AR 相机已停止：%@"
+          }
+        }
+      }
+    },
+    "Камера недоступна: %@. Нажмите «Начать заново».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera unavailable: %@. Tap “Start over”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cámara no disponible: %@. Pulse «Empezar de nuevo»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机不可用：%@。请点“重新开始”。"
+          }
+        }
+      }
+    },
+    "Квартира %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apartment %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vivienda %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公寓 %lld"
+          }
+        }
+      }
+    },
+    "Мало места в памяти iPhone: для упаковки скана нужно около %@, свободно %@. Освободите место и нажмите «Отправить».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Low iPhone storage: packing the scan needs about %@, %@ is free. Free up space and tap “Send”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poco espacio en el iPhone: para empaquetar el escaneo se necesitan unos %@ y hay %@ libres. Libere espacio y pulse «Enviar»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 存储空间不足：打包扫描约需 %@，可用 %@。请腾出空间后点“发送”。"
+          }
+        }
+      }
+    },
+    "На землях промышленности жилой дом строить нельзя без перевода земли в другую категорию.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A house cannot be built on industrial land unless the land is moved to another category."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En suelo industrial no se puede construir una vivienda sin cambiar la categoría del terreno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工业用地未变更土地类别前不能建住宅。"
+          }
+        }
+      }
+    },
+    "Не удалось открыть фото. Проверьте интернет (снимок может быть в iCloud) или выберите другое.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t open the photo. Check your connection (it may be in iCloud) or choose another one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo abrir la foto. Compruebe la conexión (puede estar en iCloud) o elija otra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开照片。请检查网络（照片可能在 iCloud 中）或选择其他照片。"
+          }
+        }
+      }
+    },
+    "Не удалось сделать DXF: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t create the DXF: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo crear el DXF: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法生成 DXF：%@"
+          }
+        }
+      }
+    },
+    "Не удалось сохранить скан: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the scan: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el escaneo: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存扫描：%@"
+          }
+        }
+      }
+    },
+    "Не хватает кредитов на обработку. Скан сохранён — пополните баланс и нажмите «Отправить».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough credits for processing. The scan is saved — top up and tap “Send”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay créditos suficientes para el procesamiento. El escaneo está guardado: recargue y pulse «Enviar»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分不足，无法处理。扫描已保存，请充值后点“发送”。"
+          }
+        }
+      }
+    },
+    "ОБМЕРЫ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MEASUREMENTS"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MEDICIONES"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测量数据"
+          }
+        }
+      }
+    },
+    "Один разбор — %lld кр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One analysis — %lld cr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un análisis: %lld cr."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次分析 %lld 积分"
+          }
+        }
+      }
+    },
+    "Окон: %lld, дверей: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows: %lld, doors: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventanas: %lld, puertas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "窗：%lld，门：%lld"
+          }
+        }
+      }
+    },
+    "Плита %@ × %@ × %@ м. Оранжевая кромка и сетка — визуальный макет, не схема армирования.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slab %@ × %@ × %@ m. The orange edge and mesh are a visual mock-up, not a reinforcement plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Losa %@ × %@ × %@ m. El borde naranja y la malla son una maqueta visual, no un plano de armado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "板 %@ × %@ × %@ 米。橙色边缘和网格仅为可视化模型，不是配筋图。"
+          }
+        }
+      }
+    },
+    "Помещение %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premises %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间 %lld"
+          }
+        }
+      }
+    },
+    "Размеры: %@ × %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimensions: %@ × %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medidas: %@ × %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尺寸：%@ × %@"
+          }
+        }
+      }
+    },
+    "С таким видом использования жилой дом может быть не разрешён.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A house may not be permitted under this type of use."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con este tipo de uso puede que no se permita una vivienda."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按此用途可能不允许建住宅。"
+          }
+        }
+      }
+    },
+    "СМЕТА · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ESTIMATE · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PRESUPUESTO · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算 · %@"
+          }
+        }
+      }
+    },
+    "Сверяем колонны и проёмы — сохранить можно через несколько секунд.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking columns and openings — you can save in a few seconds."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobamos columnas y huecos: podrá guardar en unos segundos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在核对柱子和门窗洞口，几秒后即可保存。"
+          }
+        }
+      }
+    },
+    "Скан и обмеры — приложение %@. Перед закупкой перепроверьте ключевые размеры рулеткой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan and measurements by the %@ app. Double-check key dimensions with a tape measure before buying."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo y mediciones: app %@. Antes de comprar, verifique las medidas clave con cinta métrica."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描和测量由 %@ 应用完成。采购前请用卷尺核对关键尺寸。"
+          }
+        }
+      }
+    },
+    "Скан не удался: %@. Попробуйте ещё раз при лучшем освещении.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The scan failed: %@. Try again in better light."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo falló: %@. Inténtelo de nuevo con mejor luz."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描失败：%@。请在光线更好时重试。"
+          }
+        }
+      }
+    },
+    "Сканировать комнату %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan room %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanear la habitación %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描房间 %lld"
+          }
+        }
+      }
+    },
+    "Снято: стены %lld %%, крыша %lld %%": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captured: walls %lld%%, roof %lld%%"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturado: paredes %lld %%, tejado %lld %%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拍摄：墙体 %lld%%，屋顶 %lld%%"
+          }
+        }
+      }
+    },
+    "Сохранено в «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存到“%@”"
+          }
+        }
+      }
+    },
+    "Точек: %lld. Обходите углы пола по порядку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Points: %lld. Go around the floor corners in order"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puntos: %lld. Recorra las esquinas del suelo en orden"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点数：%lld。请按顺序标记地面各角"
+          }
+        }
+      }
+    },
+    "Уведомления выключены — включите их в Настройках iPhone, и напоминание придёт.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are off — turn them on in iPhone Settings to get the reminder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notificaciones están desactivadas: actívelas en Ajustes del iPhone para recibir el recordatorio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知已关闭，请在 iPhone 设置中开启以接收提醒。"
+          }
+        }
+      }
+    },
+    "Удалить и закрыть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete and close"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar y cerrar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除并关闭"
+          }
+        }
+      }
+    },
+    "Уклон крыши": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roof pitch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inclinación del tejado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屋顶坡度"
+          }
+        }
+      }
+    },
+    "Фасады": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Facades"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fachadas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外立面"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
