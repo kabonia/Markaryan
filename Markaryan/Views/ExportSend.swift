@@ -71,7 +71,7 @@ struct ExportSendSheet: View {
     private var docEstimate: DocEstimateResult? {
         guard let object = store.activeProjectID else { return nil }
         for link in ObjectLinks.shared.items(in: object, kind: .docEstimate).sorted(by: { $0.addedAt > $1.addedAt }) {
-            if let result = DocEstimateCenter.shared.result(link.itemID) { return result }
+            if let result = DocEstimateCenter.shared.chosenResult(link.itemID) { return result }
         }
         return nil
     }

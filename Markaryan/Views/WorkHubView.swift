@@ -698,7 +698,7 @@ private struct ContractRiskLoader: View {
 
     private func load() {
         guard result == nil, !missing else { return }
-        guard let loaded = DocEstimateCenter.shared.result(id) else {
+        guard let loaded = DocEstimateCenter.shared.chosenResult(id) else {
             missing = true
             return
         }

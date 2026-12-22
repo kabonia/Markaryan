@@ -727,6 +727,13 @@ final class DocEstimateCenter: ObservableObject {
         persist()
     }
 
+    /// Итог сметы после выбора «что надо, что не надо»: списки смет показывают ту же сумму, что и экран сметы.
+    func setTotal(_ id: String, _ total: Double) {
+        guard let index = saved.firstIndex(where: { $0.id == id }), abs(saved[index].total - total) > 0.5 else { return }
+        saved[index].total = total
+        persist()
+    }
+
     private func persist() {
         if let data = try? JSONEncoder().encode(running) { UserDefaults.standard.set(data, forKey: Self.runningKey) }
         if let data = try? JSONEncoder().encode(saved) { try? data.write(to: Self.folder.appendingPathComponent("index.json"), options: .atomic) }
@@ -834,10 +841,23 @@ enum DocEstimateExport {
         if t.machines > 0.5 { lines.append(("Машины и механизмы", t.machines)) }
         if t.delivery > 0.5 { lines.append((r.deliveryLabel, t.delivery)) }
         if t.contingency > 0.5 { lines.append(("Непредвиденные расходы (\(CalculationEngine.format(r.options?.contingencyPct ?? 5)) %)", t.contingency)) }
-        if tax.addsOnTop { lines.append(("НДС \(CalculationEngine.format(r.taxRate(tax))) %", t.vat)) }
+        // Цена без НДС и с НДС — рядом: заказчик на общей системе сравнивает по цене без НДС.
+        if tax.addsOnTop {
+            lines.append(("Итого без НДС", t.subtotal))
+            lines.append(("НДС \(CalculationEngine.format(r.taxRate(tax))) %", t.vat))
+        }
         lines.append(("ВСЕГО ПО СМЕТЕ", t.total))
-        if tax == .vatIncluded { lines.append(("в т.ч. НДС \(CalculationEngine.format(r.taxRate(tax))) %", r.includedVAT(tax))) }
+        if tax == .vatIncluded {
+            lines.append(("в т.ч. НДС \(CalculationEngine.format(r.taxRate(tax))) %", r.includedVAT(tax)))
+            lines.append(("Итого без НДС", t.total - r.includedVAT(tax)))
+        }
         return lines
+    }
+
+    /// Книга Excel (.xlsx) с формулами: «Сводка», «Смета», «Опции», «Примечания»; цены без НДС и с НДС.
+    /// Опции и «не вошло» — по выбору человека (`ScopedEstimate`).
+    static func xlsx(_ scoped: ScopedEstimate) -> URL? {
+        XLSXWriter.write(EstimateWorkbook.sheets(scoped.workbookInput(brand: Brand.name)), name: "Смета-\(safe(scoped.result.title))")
     }
 
     /// Объём работ текстом, без цен: разделы → работы → объём. Мастер называет свою цену, не подстраиваясь под рынок.
