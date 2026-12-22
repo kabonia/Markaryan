@@ -97,6 +97,18 @@ extension AppStore {
             .map { SmetaEntry.Link(id: $0.itemID, object: $0.object, addedAt: $0.addedAt) }
         return SmetaEntry.pick(DocEstimateCenter.shared.saved, links: links, object: inObject ? activeProjectID : nil, hasRooms: !floorPlans.isEmpty)
     }
+
+    /// «Ремонт обойдётся от … до …»: у сохранённой сметы — её цены, у комнат — быстрый расчёт; считать нечего — nil. Читает файл
+    /// и считает комнаты — звать в `.task`, а не при перерисовке.
+    func smetaRange() -> MoneyRange? {
+        switch smetaEntry {
+        case .saved(let id, let total):
+            guard let sums = DocEstimateCenter.shared.chosen(id)?.result.totals else { return MoneyRange(exact: total) }
+            return MoneyRange(low: sums.low.total, typical: sums.typical.total, high: sums.high.total)
+        case .rooms: return objectQuote()?.total
+        case .ask: return nil
+        }
+    }
 }
 
 /// Посчитанная и сохранённая смета дома или навеса — для `navigationDestination(item:)`.

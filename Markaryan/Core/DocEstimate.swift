@@ -566,6 +566,17 @@ final class DocEstimateCenter: ObservableObject {
         return try? JSONDecoder().decode(DocEstimateResult.self, from: data)
     }
 
+    /// Сохранённая смета, как её видит человек: со своими строками и ценами, без убранного, в выбранном налоге. Читает файл —
+    /// при каждой перерисовке не звать.
+    func chosen(_ id: String) -> ScopedEstimate? { result(id).map { $0.chosen(Self.workspace(id)) } }
+
+    /// Правки сметы: с диска, а «считаем / не считаем» — из открытого экрана, если он ещё не записан.
+    private static func workspace(_ id: String) -> SmetaWorkspace {
+        var workspace = SmetaWorkspaceStore.load(id: id, folder: SmetaWorkspaceModel.folder)
+        workspace.scope = SmetaWorkspaceModel.currentScope(id: id)
+        return workspace
+    }
+
     /// Удалить смету: готовый (оплаченный) результат уходит в «Оплаченные», из списков — сразу.
     func delete(_ id: String) {
         let title = saved.first { $0.id == id }?.title ?? running.first { $0.id == id }?.title ?? "Смета"
@@ -590,9 +601,7 @@ final class DocEstimateCenter: ObservableObject {
         guard let data = try? JSONEncoder().encode(result),
               (try? data.write(to: Self.folder.appendingPathComponent("\(id).json"), options: .atomic)) != nil else { return nil }
         // Сумма — с тем, что человек уже добавил и убрал в этой смете.
-        var workspace = SmetaWorkspaceStore.load(id: id, folder: SmetaWorkspaceModel.folder)
-        workspace.scope = SmetaWorkspaceModel.currentScope(id: id)
-        let total = result.chosen(workspace).result.totals.typical.total
+        let total = result.chosen(Self.workspace(id)).result.totals.typical.total
         saved = Saved.adding(Saved(id: id, title: result.title, city: result.city, total: total, date: Date(), answers: answers), to: saved)
         persist()
         if let object {

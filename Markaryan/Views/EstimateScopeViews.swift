@@ -258,8 +258,5 @@ struct ScopeStateTag: View {
 extension DocEstimateCenter {
     /// Сохранённая смета с выбором человека («что надо, что не надо», налоги): отправка из объекта, сравнение и риск по договору
     /// показывают те же позиции и ту же сумму, что и экран сметы.
-    func chosenResult(_ id: String) -> DocEstimateResult? {
-        guard let source = result(id) else { return nil }
-        return source.scoped(SmetaWorkspaceModel.currentScope(id: id)).result
-    }
+    func chosenResult(_ id: String) -> DocEstimateResult? { chosen(id)?.result }
 }
