@@ -321044,6 +321044,2007 @@
           }
         }
       }
+    },
+    "до начала работ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "before work starts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "antes de empezar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开工前"
+          }
+        }
+      }
+    },
+    "Половина работ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Half of the work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitad de los trabajos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成一半"
+          }
+        }
+      }
+    },
+    "когда половина работ принята по акту": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "when half of the work is accepted in writing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cuando la mitad de los trabajos esté recibida por acta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一半工程签字验收后"
+          }
+        }
+      }
+    },
+    "После приёмки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After acceptance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras la recepción"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验收后"
+          }
+        }
+      }
+    },
+    "после итогового акта": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "after the final acceptance certificate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tras el acta final"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签署最终验收单后"
+          }
+        }
+      }
+    },
+    "когда эти работы приняты по акту": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "when this work is accepted in writing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cuando estos trabajos estén recibidos por acta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该部分工程签字验收后"
+          }
+        }
+      }
+    },
+    "Работы сделаны": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trabajos hechos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程完成"
+          }
+        }
+      }
+    },
+    "Выберите мастера или впишите его имя": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a contractor or type their name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elija al profesional o escriba su nombre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择师傅或填写姓名"
+          }
+        }
+      }
+    },
+    "Отметьте хотя бы одну работу или впишите свою": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick at least one job or add your own"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marque al menos un trabajo o añada el suyo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少勾选一项工程，或自行填写"
+          }
+        }
+      }
+    },
+    "Укажите сумму договора": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the contract price"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indique el precio del contrato"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填写合同金额"
+          }
+        }
+      }
+    },
+    "Выберите, как платить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose how to pay"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elija cómo pagar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择付款方式"
+          }
+        }
+      }
+    },
+    "Платежи больше суммы договора на %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payments exceed the contract price by %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los pagos superan el precio del contrato en %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款总额超出合同金额 %@"
+          }
+        }
+      }
+    },
+    "Осталось распределить %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ left to allocate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quedan %@ por repartir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有 %@ 未分配"
+          }
+        }
+      }
+    },
+    "Укажите сумму платежа «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the amount for “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indique el importe de «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填写“%@”的金额"
+          }
+        }
+      }
+    },
+    "Укажите начало и окончание работ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the start and end dates"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indique el inicio y el fin de los trabajos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填写开工和完工日期"
+          }
+        }
+      }
+    },
+    "Окончание раньше начала — проверьте даты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The end is before the start — check the dates"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El fin es anterior al inicio: revise las fechas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完工日期早于开工日期，请检查"
+          }
+        }
+      }
+    },
+    "%lld день": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld día"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 天"
+          }
+        }
+      }
+    },
+    "%lld дня": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld days"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld días"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 天"
+          }
+        }
+      }
+    },
+    "%lld дней": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld days"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld días"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 天"
+          }
+        }
+      }
+    },
+    "%lld месяц": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld month"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld mes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个月"
+          }
+        }
+      }
+    },
+    "%lld месяца": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld months"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld meses"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个月"
+          }
+        }
+      }
+    },
+    "%lld месяцев": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld months"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld meses"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个月"
+          }
+        }
+      }
+    },
+    "Это образец. Перед подписанием покажите юристу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a sample. Show it to a lawyer before signing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es un modelo. Muéstrelo a un abogado antes de firmar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本文为范本，签字前请咨询律师"
+          }
+        }
+      }
+    },
+    "Договор № %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contract No. %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contrato n.º %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合同 %lld 号"
+          }
+        }
+      }
+    },
+    "черновик": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "draft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "borrador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿"
+          }
+        }
+      }
+    },
+    "отправлен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "enviado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发送"
+          }
+        }
+      }
+    },
+    "Частное лицо": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Individual"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Particular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个人"
+          }
+        }
+      }
+    },
+    "Самозанятый": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Self-employed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autónomo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自由职业者"
+          }
+        }
+      }
+    },
+    "ИП": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sole trader"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empresario individual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个体工商户"
+          }
+        }
+      }
+    },
+    "Фирма": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Company"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empresa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司"
+          }
+        }
+      }
+    },
+    "%@, самозанятый": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, self-employed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, autónomo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（自由职业者）"
+          }
+        }
+      }
+    },
+    "ИП %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, sole trader"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, empresario individual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（个体工商户）"
+          }
+        }
+      }
+    },
+    "Предмет договора": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scope of work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objeto del contrato"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程内容"
+          }
+        }
+      }
+    },
+    "Цена и оплата": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price and payment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio y pagos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价款与支付"
+          }
+        }
+      }
+    },
+    "Сроки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dates"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plazos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工期"
+          }
+        }
+      }
+    },
+    "Материалы и порядок на объекте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials and site rules"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materiales y orden en la obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料与现场"
+          }
+        }
+      }
+    },
+    "Ответственность": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liability"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responsabilidad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "违约责任"
+          }
+        }
+      }
+    },
+    "Расторжение договора": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ending the contract"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fin anticipado del contrato"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解除合同"
+          }
+        }
+      }
+    },
+    "Прочие условия": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other terms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otras condiciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他约定"
+          }
+        }
+      }
+    },
+    "Договор подряда № %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovation agreement No. %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contrato de reforma n.º %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修合同 %lld 号"
+          }
+        }
+      }
+    },
+    "на ремонтные и строительные работы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for renovation and building work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de obras de reforma y construcción"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修与施工"
+          }
+        }
+      }
+    },
+    "%@ (далее — Заказчик) и %@ (далее — Подрядчик) договорились о следующем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (the Client) and %@ (the Contractor) agree as follows."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (el Cliente) y %@ (el Contratista) acuerdan lo siguiente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（以下称“客户”）与%@（以下称“承包方”）达成如下约定。"
+          }
+        }
+      }
+    },
+    "Подпись": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signature"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firma"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签字"
+          }
+        }
+      }
+    },
+    "Подрядчик по заданию Заказчика выполняет работы из таблицы ниже и сдаёт их результат, а Заказчик принимает его и оплачивает. Адрес: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor carries out the work listed in the table below as instructed by the Client and hands over the result; the Client accepts it and pays for it. Address: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista realiza por encargo del Cliente los trabajos de la tabla siguiente y entrega el resultado; el Cliente lo recibe y lo paga. Dirección: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包方按客户要求完成下表所列工程并交付成果，客户负责验收并付款。地址：%@。"
+          }
+        }
+      }
+    },
+    "Подрядчик работает сам или с помощниками и отвечает за них как за себя.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor works alone or with helpers and answers for them as for themselves."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista trabaja solo o con ayudantes y responde por ellos como por sí mismo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包方可自行施工或带帮工施工，并对帮工的行为负责。"
+          }
+        }
+      }
+    },
+    "Дополнительные работы и их цену согласовывают письменно заранее. Работы без согласия Заказчика не оплачиваются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra work and its price are agreed in writing in advance. Work done without the Client’s consent is not paid for."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los trabajos adicionales y su precio se acuerdan antes por escrito. Lo hecho sin el consentimiento del Cliente no se paga."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "增项及其价格须事先书面约定。未经客户同意的工程不予付款。"
+          }
+        }
+      }
+    },
+    "Качество работ соответствует договору и строительным нормам, для отделки — СП 71.13330.2017.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The quality of the work meets this agreement and the applicable building standards."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La calidad de los trabajos cumple este contrato y las normas de construcción aplicables."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程质量应符合本合同及适用的施工规范。"
+          }
+        }
+      }
+    },
+    "Сколько": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantity"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数量"
+          }
+        }
+      }
+    },
+    "Цена договора — %@. Цена твёрдая: изменить её можно только письменным соглашением.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The contract price is %@. The price is fixed: it can only be changed by written agreement."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio del contrato es de %@. Es un precio cerrado: solo puede cambiarse por acuerdo escrito."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合同总价为 %@。该价格为固定价，仅可通过书面协议变更。"
+          }
+        }
+      }
+    },
+    "В цену входит работа. Материалы Заказчик покупает сам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price covers labour. The Client buys the materials."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio incluye la mano de obra. El Cliente compra los materiales."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格仅含人工。材料由客户自行购买。"
+          }
+        }
+      }
+    },
+    "В цену входят работа и материалы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price covers labour and materials."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio incluye mano de obra y materiales."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格包含人工和材料。"
+          }
+        }
+      }
+    },
+    "В цену входит работа. Материалы Заказчик оплачивает отдельно, по чекам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price covers labour. The Client pays for materials separately, against receipts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio incluye la mano de obra. El Cliente paga los materiales aparte, según los recibos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格仅含人工。材料费由客户凭收据另行支付。"
+          }
+        }
+      }
+    },
+    "Доля": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parte"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比例"
+          }
+        }
+      }
+    },
+    "Порядок оплаты — в таблице.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payments are made as shown in the table."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los pagos se hacen según la tabla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款安排见下表。"
+          }
+        }
+      }
+    },
+    "О каждом платеже Подрядчик даёт чек или расписку. Налоги со своего дохода он платит сам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor gives a receipt for every payment and pays their own taxes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista entrega un recibo por cada pago y paga sus propios impuestos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包方每收到一笔款项均须出具收据，并自行缴纳税款。"
+          }
+        }
+      }
+    },
+    "Начало работ — %@. Окончание — %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work starts on %@ and ends on %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los trabajos empiezan el %@ y terminan el %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开工日期：%@。完工日期：%@。"
+          }
+        }
+      }
+    },
+    "Если Заказчик задержал платёж, материалы или доступ на объект, срок сдвигается на столько же дней.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the Client delays a payment, materials or access to the site, the end date moves by the same number of days."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si el Cliente retrasa un pago, los materiales o el acceso a la obra, el plazo se alarga los mismos días."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如客户延误付款、材料或进场，工期相应顺延相同天数。"
+          }
+        }
+      }
+    },
+    "О любой другой задержке Подрядчик предупреждает сразу. Новый срок действует, если Заказчик согласился письменно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor gives notice of any other delay at once. A new end date applies only if the Client agrees in writing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista avisa de inmediato de cualquier otro retraso. El nuevo plazo vale si el Cliente lo acepta por escrito."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他任何延误，承包方须立即告知。新工期经客户书面同意后生效。"
+          }
+        }
+      }
+    },
+    "Материалы покупает Заказчик. Подрядчик заранее, за %@, говорит, что и сколько нужно, проверяет материал до начала работы, расходует его экономно и возвращает остатки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Client buys the materials. The Contractor says what is needed and how much at least %@ in advance, checks the materials before starting, uses them sparingly and returns what is left."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Cliente compra los materiales. El Contratista indica qué hace falta y cuánto con al menos %@ de antelación, los revisa antes de empezar, los usa con cuidado y devuelve lo que sobre."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料由客户购买。承包方须至少提前 %@说明所需材料和数量，施工前检查材料，节约使用并退还余料。"
+          }
+        }
+      }
+    },
+    "Материалы покупает Подрядчик. Он отвечает за их качество и по просьбе Заказчика показывает чеки и сертификаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor buys the materials, answers for their quality and shows receipts and certificates at the Client’s request."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista compra los materiales, responde de su calidad y muestra los recibos y certificados si el Cliente lo pide."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料由承包方购买。承包方对材料质量负责，并应客户要求出示收据和合格证。"
+          }
+        }
+      }
+    },
+    "Материалы покупает Подрядчик по списку, который согласовал с Заказчиком, и отдаёт чеки. Заказчик оплачивает их в течение %@. Остатки принадлежат Заказчику.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor buys the materials from a list agreed with the Client and hands over the receipts. The Client pays them within %@. Leftover materials belong to the Client."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista compra los materiales según la lista acordada con el Cliente y entrega los recibos. El Cliente los paga en %@. Lo que sobra es del Cliente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包方按与客户商定的清单购买材料并交付收据。客户在 %@内付款。余料归客户所有。"
+          }
+        }
+      }
+    },
+    "Подрядчик каждый день убирает за собой и сам вывозит строительный мусор. Вывоз входит в цену.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor tidies up every day and removes construction waste. Removal is included in the price."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista recoge cada día y retira los escombros. La retirada está incluida en el precio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包方每日清理现场并自行清运建筑垃圾，清运费已含在价格中。"
+          }
+        }
+      }
+    },
+    "Подрядчик каждый день убирает за собой и складывает строительный мусор в мешки. Вывозит его Заказчик.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor tidies up every day and bags construction waste. The Client has it removed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista recoge cada día y mete los escombros en sacos. El Cliente se encarga de retirarlos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包方每日清理现场并将建筑垃圾装袋，由客户负责清运。"
+          }
+        }
+      }
+    },
+    "Подрядчик соблюдает правила дома и часы тишины и возмещает ущерб, который он или его помощники причинили Заказчику и соседям.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor follows the house rules and quiet hours and pays for damage they or their helpers cause to the Client or neighbours."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista respeta las normas del edificio y las horas de silencio, y paga los daños que él o sus ayudantes causen al Cliente o a los vecinos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包方遵守楼内规定和安静时段，并赔偿其本人或帮工给客户及邻居造成的损失。"
+          }
+        }
+      }
+    },
+    "Заказчик может в любое время проверить ход и качество работ, не мешая Подрядчику.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Client may check the progress and quality of the work at any time without getting in the Contractor’s way."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Cliente puede comprobar en cualquier momento la marcha y la calidad de los trabajos sin estorbar al Contratista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户可随时检查工程进度和质量，但不得妨碍承包方施工。"
+          }
+        }
+      }
+    },
+    "Работы принимают по актам: по этапам и в конце. Акт подписывают на бумаге или на экране телефона в приложении «%@» — стороны признают такую подпись.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work is accepted in writing: stage by stage and at the end. The certificate is signed on paper or on the phone screen in the “%@” app — both parties accept such a signature."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los trabajos se reciben por acta: por etapas y al final. El acta se firma en papel o en la pantalla del teléfono en la aplicación «%@»; las partes aceptan esa firma."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程按阶段及竣工时签署验收单。验收单可在纸上或在“%@”应用的手机屏幕上签署，双方均认可该签名。"
+          }
+        }
+      }
+    },
+    "До того как закрыть трубы, проводку, утепление и гидроизоляцию, Подрядчик заранее, за %@, зовёт Заказчика их осмотреть и сфотографировать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before covering pipes, wiring, insulation and waterproofing, the Contractor invites the Client at least %@ in advance to inspect and photograph them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de tapar tuberías, cables, aislamiento e impermeabilización, el Contratista avisa al Cliente con al menos %@ de antelación para que los vea y los fotografíe."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在封闭管道、线路、保温层和防水层之前，承包方须至少提前 %@通知客户查看并拍照。"
+          }
+        }
+      }
+    },
+    "Заказчик осматривает работы в течение %@ после сообщения о готовности. Замечания записывают в акт.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Client inspects the work within %@ of being told it is ready. Defects are written into the certificate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Cliente revisa los trabajos en %@ desde el aviso de que están listos. Los defectos se anotan en el acta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户在接到完工通知后 %@内检查工程。发现的问题写入验收单。"
+          }
+        }
+      }
+    },
+    "Подрядчик исправляет замечания бесплатно в течение %@. Не исправил — Заказчик вправе уменьшить цену или поручить исправление другим и взыскать расходы с Подрядчика.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Contractor fixes defects free of charge within %@. If not, the Client may reduce the price or have someone else fix them at the Contractor’s expense."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Contratista corrige los defectos gratis en %@. Si no lo hace, el Cliente puede rebajar el precio o encargar el arreglo a otros a costa del Contratista."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包方须在 %@内免费整改。逾期未整改的，客户有权减少价款，或委托他人整改并由承包方承担费用。"
+          }
+        }
+      }
+    },
+    "Гарантия на работы — %@ со дня подписания итогового акта. Недостатки, которые нашли за это время, Подрядчик исправляет бесплатно в течение %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The work is guaranteed for %@ from the day the final certificate is signed. The Contractor fixes defects found in that time free of charge within %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los trabajos tienen garantía de %@ desde la firma del acta final. El Contratista corrige gratis en %@ los defectos que aparezcan en ese tiempo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程保修期为 %@，自签署最终验收单之日起计算。期间发现的缺陷，承包方须在 %@内免费修复。"
+          }
+        }
+      }
+    },
+    "Гарантия не действует, если причина — обычный износ, неправильное использование или чужой ремонт.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The guarantee does not cover normal wear, misuse or repairs by others."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La garantía no cubre el desgaste normal, el mal uso ni los arreglos hechos por otros."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正常磨损、使用不当或他人维修造成的问题不在保修范围内。"
+          }
+        }
+      }
+    },
+    "За каждый день просрочки Подрядчик платит Заказчику неустойку: %@ цены договора, то есть %@ в день, но не больше %@ цены — %@. Заказчик вправе вычесть её из платежа.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For each day of delay the Contractor pays the Client a penalty of %@ of the contract price, that is %@ a day, up to %@ of the price — %@. The Client may deduct it from a payment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por cada día de retraso el Contratista paga al Cliente una penalización del %@ del precio, es decir, %@ al día, hasta un máximo del %@ del precio: %@. El Cliente puede descontarla de un pago."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承包方每逾期一天，向客户支付合同价款 %@ 的违约金，即每天 %@，最高不超过合同价款的 %@，即 %@。客户有权从应付款中扣除。"
+          }
+        }
+      }
+    },
+    "За просрочку и другие нарушения стороны отвечают по закону.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The parties are liable for delays and other breaches as the law provides."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las partes responden de los retrasos y otros incumplimientos según la ley."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逾期及其他违约行为，双方依法承担责任。"
+          }
+        }
+      }
+    },
+    "Договор не уменьшает прав Заказчика, которые ему даёт закон, в том числе закон о защите прав потребителей.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agreement does not reduce the rights the law gives the Client."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este contrato no reduce los derechos que la ley da al Cliente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本合同不减损客户依法享有的权利。"
+          }
+        }
+      }
+    },
+    "Заказчик вправе отказаться от договора в любое время до сдачи работ. Тогда он оплачивает то, что сделано, и материалы, купленные с его согласия.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Client may end the contract at any time before the work is handed over. They then pay for what has been done and for materials bought with their consent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Cliente puede poner fin al contrato en cualquier momento antes de la entrega. En ese caso paga lo hecho y los materiales comprados con su consentimiento."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "客户可在交付前随时解除合同，届时须支付已完成的工程以及经其同意购买的材料费用。"
+          }
+        }
+      }
+    },
+    "Если Подрядчик не начал работу вовремя или явно не успевает к сроку, Заказчик вправе отказаться от договора и потребовать возместить убытки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the Contractor does not start on time or clearly will not finish on time, the Client may end the contract and claim damages."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si el Contratista no empieza a tiempo o está claro que no llegará al plazo, el Cliente puede poner fin al contrato y reclamar los daños."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如承包方未按时开工或明显无法按期完工，客户有权解除合同并要求赔偿损失。"
+          }
+        }
+      }
+    },
+    "Если Заказчик не платит или не даёт работать, Подрядчик вправе остановить работы, а через %@ после письменного напоминания — отказаться от договора.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the Client does not pay or prevents the work, the Contractor may stop work and, %@ after a written reminder, end the contract."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si el Cliente no paga o impide trabajar, el Contratista puede parar los trabajos y, %@ después de un aviso por escrito, poner fin al contrato."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如客户不付款或妨碍施工，承包方有权停工，并在发出书面提醒 %@后解除合同。"
+          }
+        }
+      }
+    },
+    "При расторжении стороны составляют акт о сделанном и рассчитываются в течение %@. Подрядчик возвращает неотработанный аванс, ключи и материалы Заказчика.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the contract ends early, the parties record what has been done and settle up within %@. The Contractor returns the unused part of the deposit, the keys and the Client’s materials."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al terminar antes de tiempo, las partes hacen un acta de lo hecho y saldan cuentas en %@. El Contratista devuelve el anticipo no trabajado, las llaves y los materiales del Cliente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解除合同时，双方就已完成的工程签署确认单，并在 %@内结清款项。承包方退还未施工部分的预付款、钥匙和客户的材料。"
+          }
+        }
+      }
+    },
+    "Сообщения с телефонов, указанных в договоре, — СМС и в мессенджерах — стороны считают письменными.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages from the phone numbers in this agreement — SMS and messengers — count as written notice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes desde los teléfonos de este contrato, por SMS o mensajería, valen como comunicación escrita."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过合同所列电话号码发送的短信和即时消息，双方视为书面形式。"
+          }
+        }
+      }
+    },
+    "Спор сначала решают между собой, срок ответа на письменную претензию — 10 дней. Не договорились — спор решает суд.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The parties first try to settle a dispute themselves; a written claim is answered within 10 days. If they cannot agree, a court decides."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las partes intentan primero resolver el conflicto entre ellas; una reclamación escrita se contesta en 10 días. Si no hay acuerdo, decide un tribunal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "争议先由双方协商解决，书面索赔须在 10 天内答复。协商不成的，由法院裁决。"
+          }
+        }
+      }
+    },
+    "Данные друг друга стороны используют только для этого договора.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The parties use each other’s personal details only for this agreement."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las partes usan los datos de la otra solo para este contrato."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双方仅为履行本合同使用对方的个人信息。"
+          }
+        }
+      }
+    },
+    "Договор действует со дня подписания до полного исполнения. Составлен в двух экземплярах, по одному каждой стороне.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This agreement is in force from the day it is signed until everything in it is done. It is made in two copies, one for each party."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El contrato vale desde la firma hasta su total cumplimiento. Se hace en dos ejemplares, uno para cada parte."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本合同自签署之日起生效，至全部履行完毕为止。一式两份，双方各执一份。"
+          }
+        }
+      }
+    },
+    "Во всём остальном стороны руководствуются главой 37 Гражданского кодекса РФ о подряде.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything else is governed by the applicable law."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En todo lo demás se aplica la ley vigente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他未尽事宜适用现行法律。"
+          }
+        }
+      }
+    },
+    "Телефон: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teléfono: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电话：%@"
+          }
+        }
+      }
+    },
+    "ИНН: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tax ID: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NIF: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税号：%@"
+          }
+        }
+      }
+    },
+    "Паспорт: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passport: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documento de identidad: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "身份证件：%@"
+          }
+        }
+      }
+    },
+    "Адрес регистрации: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registered address: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domicilio: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登记地址：%@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

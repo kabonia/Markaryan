@@ -417,21 +417,21 @@ extension WorkContract {
     mutating func apply(_ plan: Plan, existing: [Payment] = []) {
         self.plan = plan
         guard plan != .own else { return }
-        var next = plan == .existing ? existing : Self.planned(plan, works: works)
+        var next = plan == .existing ? existing : Self.planned(plan, works: works, materials: materials)
         if plan != .existing { for index in next.indices where index < payments.count { next[index].id = payments[index].id } }
         payments = next
         redate()
     }
 
     /// Простые варианты платежей: 30 / 40 / 30, по этапам, после работы.
-    static func planned(_ plan: Plan, works: [Work]) -> [Payment] {
+    static func planned(_ plan: Plan, works: [Work], materials: Materials = .owner) -> [Payment] {
         switch plan {
         case .thirds:
             return [Payment(title: "Аванс", condition: "до начала работ", percent: 30),
                     Payment(title: "Половина работ", condition: "когда половина работ принята по акту", percent: 40),
                     Payment(title: "После приёмки", condition: "после итогового акта", percent: 30)]
         case .stages:
-            let groups = stageGroups(works)
+            let groups = stageGroups(works, materials: materials)
             let shares = Self.shares(of: 60, weights: groups.map(\.weight))
             return [Payment(title: "Аванс", condition: "до начала работ", percent: 20)]
                 + zip(groups, shares).map { Payment(title: $0.title, condition: "когда эти работы приняты по акту", percent: $1) }
@@ -444,27 +444,28 @@ extension WorkContract {
     }
 
     /// Этапы работ для платежей: не больше трёх, соседние мелкие — вместе. Этап не назван — каждая работа сама по себе.
-    private static func stageGroups(_ works: [Work]) -> [(title: String, weight: Double)] {
+    private static func stageGroups(_ works: [Work], materials: Materials) -> [(title: String, weight: Double)] {
         var order: [String] = [], weights: [String: Double] = [:]
         for work in works {
             let name = (work.stage.isEmpty ? work.title : work.stage).tr
             if weights[name] == nil { order.append(name) }
-            weights[name, default: 0] += work.price ?? (work.labor + work.material)
+            weights[name, default: 0] += work.price ?? (work.labor + (materials == .included ? work.material : 0))
         }
         guard !order.isEmpty else { return [("Работы сделаны".tr, 1)] }
         let total = weights.values.reduce(0, +)
         // Нет цен — этапы считаем равными.
         func weight(_ name: String) -> Double { total > 0 ? weights[name] ?? 0 : 1 }
-        let sum = total > 0 ? total : Double(order.count), limit = min(3, order.count)
+        let limit = min(3, order.count), target = (total > 0 ? total : Double(order.count)) / Double(limit)
         var groups: [(names: [String], weight: Double)] = []
         for (index, name) in order.enumerated() {
-            let left = order.count - index
-            if var last = groups.last, last.weight < sum / Double(limit) * 0.9 || groups.count == limit, left + groups.count > limit {
+            let left = order.count - index, part = weight(name)
+            // К соседу — если так его доля ближе к равной; на последнюю группу приходится всё, что осталось.
+            if var last = groups.last, left + groups.count > limit, groups.count == limit || abs(last.weight + part - target) <= abs(last.weight - target) {
                 last.names.append(name)
-                last.weight += weight(name)
+                last.weight += part
                 groups[groups.count - 1] = last
             } else {
-                groups.append(([name], weight(name)))
+                groups.append(([name], part))
             }
         }
         return groups.map { group in
