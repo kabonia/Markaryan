@@ -1,0 +1,36 @@
+import Foundation
+
+// MARK: - Начало объекта: пуст ли он и как его назвать
+// Первый объект приложение заводит само. «Новый объект» раньше добавлял рядом второй, а пустой «Мой объект» оставался
+// в списке навсегда. Чистый Foundation, проверяется тестами (Tests/HomePath).
+
+extension ProjectWorkspace {
+    /// Имени человек ещё не дал: «Мой объект» и «Новый объект» придумало приложение.
+    var isUnnamed: Bool { ["", "Мой объект", "Новый объект"].contains(passport.name.trimmingCharacters(in: .whitespacesAndNewlines)) }
+
+    /// В объекте пусто: ни комнат, ни денег, ни дел, ни фото. На «Доме» тогда «С чего начнём?», а не карточка объекта.
+    var isBlank: Bool {
+        guard floorPlans.isEmpty, tasks.isEmpty, diary.isEmpty, projectPhotos.isEmpty, checklistDone.isEmpty else { return false }
+        guard !budgetItems.contains(where: { $0.planned > 0 || $0.actual > 0 }), (budgetLimit ?? 0) <= 0 else { return false }
+        guard !milestones.contains(where: \.completed), (paymentStages ?? []).isEmpty, (team ?? []).isEmpty else { return false }
+        return (works?.isEmpty ?? true) && (money?.isEmpty ?? true)
+    }
+
+    /// «Новый объект» продолжает в этом же: он пуст, без имени и адреса, снаружи к нему ничего не привязано и с ним не
+    /// работают другие люди.
+    func canBecomeNew(outside: MaketPath.Outside, shared: Bool) -> Bool {
+        isBlank && isUnnamed && !shared && outside.isEmpty
+            && passport.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+extension ProjectKind {
+    /// Пустой макет: «Здесь будет ваша квартира» — у дома и офиса своими словами. Русские ключи.
+    var futureTitle: String {
+        switch self {
+        case .apartment: "Здесь будет ваша квартира"
+        case .house: "Здесь будет ваш дом"
+        case .premises: "Здесь будет ваше помещение"
+        }
+    }
+}
