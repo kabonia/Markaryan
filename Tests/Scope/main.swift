@@ -259,6 +259,11 @@ r = parse("раздел 1 в опции")
 check(numbersOf(keys(r, .optional)) == ["1.1", "1.2", "1.3"], "раздел по номеру")
 r = parse("Т1 не надо")
 check(numbersOf(keys(r, .excluded)) == ["Т1"], "строка техники по номеру")
+// Английский пример из подсказки карточки («Remove windows, AC optional, with VAT») — понятен разбору.
+r = ScopeCommand.parse("Remove windows, AC optional, with VAT", targets: [
+    ScopeCommandTarget(key: "w", section: "Проёмы", name: "Монтаж окон ПВХ", number: "1.1", added: false),
+    ScopeCommandTarget(key: "c", section: "Вентиляция", name: "Монтаж кондиционеров", number: "2.1", added: false)])
+check(keys(r, .excluded) == ["w"] && keys(r, .optional) == ["c"] && r.taxMode == "vat_on_top" && r.unmatched.isEmpty, "английский пример подсказки")
 r = parse("бассейн не надо")
 check(r.changes.isEmpty && r.unmatched == ["бассейн"] && r.isEmpty, "чего нет в смете — в «не нашлось»")
 r = parse("окна не надо, бассейн тоже")

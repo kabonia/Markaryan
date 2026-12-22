@@ -15,7 +15,7 @@ enum ScopeState: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .included: return "В смете"
         case .optional: return "Опция"
-        case .excluded: return "Не надо"
+        case .excluded: return "Не входит"
         }
     }
 

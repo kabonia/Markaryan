@@ -442,14 +442,14 @@ struct DocEstimateNewView: View {
             if ext == "xlsx" || ext == "xlsm" {
                 if let data = try? Data(contentsOf: url), data.count < 25_000_000 {
                     docs.append(DocAttachment(name: name, kind: DocKind.guess(name) == .other ? .smeta : DocKind.guess(name), xlsx: data))
-                } else { error = "Не удалось открыть «\(name)» (файл больше 25 МБ?)." }
+                } else { error = String(format: "Не удалось открыть «%@» (файл больше 25 МБ?).".tr, name) }
             } else if ext == "xls" {
-                error = "«\(name)» — старый формат .xls. Сохраните его в Excel как .xlsx и загрузите снова."
+                error = String(format: "«%@» — старый формат .xls. Сохраните его в Excel как .xlsx и загрузите снова.".tr, name)
             } else if type?.conforms(to: .pdf) == true {
                 let budget = DocAttachment.maxPages - pages
                 let parsed = await Task.detached(priority: .userInitiated) { DocAttachment.fromPDF(url, pageBudget: budget) }.value
                 if let doc = parsed { docs.append(doc) }
-                else { error = "Не удалось открыть «\(name)» или лимит \(DocAttachment.maxPages) листов исчерпан." }
+                else { error = String(format: "Не удалось открыть «%@» или исчерпан лимит листов: %lld.".tr, name, DocAttachment.maxPages) }
             } else if type?.conforms(to: .image) == true, pages < DocAttachment.maxPages {
                 let kind = DocKind.guess(name)
                 let parsed = await Task.detached(priority: .userInitiated) { () -> DocAttachment? in
@@ -457,12 +457,12 @@ struct DocEstimateNewView: View {
                     return DocAttachment.fromImage(image, name: name, kind: kind)
                 }.value
                 if let doc = parsed { docs.append(doc) }
-                else { error = "Не удалось открыть «\(name)»." }
+                else { error = String(format: "Не удалось открыть «%@».".tr, name) }
             } else if ext == "rtf", let rich = try? NSAttributedString(url: url, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil) {
                 let content = rich.string
                 if !content.isEmpty { docs.append(DocAttachment(name: name, kind: DocKind.guess(name), text: String(content.prefix(120_000)))) }
             } else if !["txt", "csv", "md", "json", "xml", "tsv", ""].contains(ext) && type?.conforms(to: .text) != true {
-                error = "«\(name)» — формат не поддерживается. Подойдут PDF, Excel (.xlsx), фото и текст."
+                error = String(format: "«%@» — формат не поддерживается. Подойдут PDF, Excel (.xlsx), фото и текст.".tr, name)
             } else if let data = try? Data(contentsOf: url) {
                 let content = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1251) ?? ""
                 if !content.isEmpty { docs.append(DocAttachment(name: name, kind: DocKind.guess(name), text: String(content.prefix(120_000)))) }
@@ -475,7 +475,7 @@ struct DocEstimateNewView: View {
         busy = true; defer { busy = false; photos = [] }
         for (index, item) in items.enumerated() where pages < DocAttachment.maxPages {
             guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-            let name = "Фото листа \(docs.count + 1)"
+            let name = String(format: "Фото листа %lld".tr, docs.count + 1)
             let kind: DocKind = index == 0 ? .ar : (docs.last?.kind ?? .ar)
             // Уменьшение фото — вне главного потока.
             let parsed = await Task.detached(priority: .userInitiated) { () -> DocAttachment? in
@@ -735,8 +735,8 @@ struct DocEstimateResultView: View {
                 .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
             if let withVAT = scoped.withVAT {
                 HStack(spacing: 10) {
-                    priceTile("Без НДС", scoped.withoutVAT)
-                    priceTile("С НДС", withVAT)
+                    priceTile("Цена без НДС", scoped.withoutVAT)
+                    priceTile("Цена с НДС", withVAT)
                 }
             }
             if result.tax.hasVAT {
@@ -918,7 +918,7 @@ struct DocEstimateResultView: View {
     private func outNote(_ state: ScopeState?) -> String? {
         switch state {
         case .optional: return "опция — в итог не входит".tr
-        case .excluded: return "не надо — в итог не входит".tr
+        case .excluded: return "убрано — в итог не входит".tr
         default: return nil
         }
     }
@@ -1042,21 +1042,22 @@ struct DocEstimateResultView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let object = result.object, let summary = object.summary, !summary.isEmpty { InfoNote(text: summary) }
             if let sources = result.sources, !sources.isEmpty {
-                card("Документы", icon: "doc.on.doc.fill", palette: .blue, sources.map { "\($0.name) — \($0.kind.uppercased()), \($0.pages) л." })
+                card("Документы", icon: "doc.on.doc.fill", palette: .blue, sources.map { String(format: "%@ — %@, листов: %lld".tr, $0.name, $0.kind.uppercased(), $0.pages) })
             }
             if let d = result.discrepancies, !d.isEmpty { card("Расхождения двух чтений и решения", icon: "arrow.triangle.branch", palette: .orange, d) }
-            if let a = result.assumptions, !a.isEmpty { card("Допущения", icon: "lightbulb.fill", palette: .amber, a) }
+            // Опции и «не входит» — в карточке выбора выше: здесь только допущения расчёта (в КП и PDF они идут вместе).
+            if let a = source.assumptions, !a.isEmpty { card("Допущения", icon: "lightbulb.fill", palette: .amber, a) }
             card("Как считалось", icon: "function", palette: .green, [
                 (result.sources ?? []).isEmpty && result.object?.type == "Жилой дом"
                     ? "Объёмы посчитаны по размерам дома: периметр, стены за вычетом окон и дверей, кровля по скатам с уклоном, фундамент по сечению."
                     : "Объёмы сняты с документов ИИ‑сметчиком; спорные листы перечитал второй, независимый агент на другой модели ИИ, ведомость свёл главный сметчик.",
                 "Материалы — по нормам расхода (ГЭСН и практика) с отходами; одинаковые материалы сложены в закупку.",
-                "Цены — рыночные предложения магазинов, маркетплейсов и подрядчиков в г. \(result.city); работа считается отдельно от материалов.",
+                String(format: "Цены — рыночные предложения магазинов, маркетплейсов и подрядчиков, город: %@; работа считается отдельно от материалов.".tr, result.city.tr),
                 result.options?.deliveryAsPercent == false
                     ? "Техника — по реальной аренде: смены и минимальный заказ, подача и перебазировка; мелкий инструмент — в работе бригады. Доставка — рейсами по закупке. Цены техники и рейсов — медиана нескольких предложений (Авито, частники, компании)."
-                    : "Доставка \(CalculationEngine.format(result.options?.deliveryPct ?? 4)) % от материалов.",
-                "Непредвиденные \(CalculationEngine.format(result.options?.contingencyPct ?? 5)) %. Налоги: \(result.tax.title)"
-                    + (result.tax == .vatOnTop && result.options?.taxMode != nil ? " (материалы по рознице — без повторного НДС)." : "."),
+                    : String(format: "Доставка: %@ %% от материалов.".tr, CalculationEngine.format(result.options?.deliveryPct ?? 4)),
+                String(format: "Непредвиденные: %@ %%. Налоги: %@".tr, CalculationEngine.format(result.options?.contingencyPct ?? 5), result.tax.title.tr)
+                    + (result.tax == .vatOnTop && result.options?.taxMode != nil ? " (материалы по рознице — без повторного НДС).".tr : "."),
             ])
         }
     }
@@ -1067,7 +1068,7 @@ struct DocEstimateResultView: View {
                 GradientIconTile(icon, palette: palette, size: 36)
                 Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
             }
-            ForEach(lines, id: \.self) { Text("• " + $0).font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+            ForEach(lines, id: \.self) { Text("• " + $0.tr).font(.caption).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
     }

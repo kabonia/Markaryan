@@ -13,6 +13,12 @@ struct EstimateScopeCard: View {
     /// Что нашлось по команде: показываем и ждём «Применить».
     @State private var found: ScopeCommandResult? = nil
 
+    /// Длинный список («не входит» — вся электрика) показан целиком: без этого — первые несколько строк.
+    @State private var allShown: Set<ScopeState> = []
+    private static let shortList = 4
+    /// Команды словами разбираются по‑русски и по‑английски; на других языках — только выбор кнопкой «⋯».
+    private static var understandsWords: Bool { AppLanguage.isRussian || AppLanguage.code.hasPrefix("en") }
+
     init(scoped: ScopedEstimate, scope: Binding<EstimateScope>) {
         self.scoped = scoped
         _scope = scope
@@ -23,20 +29,22 @@ struct EstimateScopeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
+                if Self.understandsWords {
                 Button { Haptics.tap(); Task { if voice.listening { voice.stop() } else { found = nil; await voice.start() } } } label: {
-                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Color.white)
+                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 54, height: 54)
                         .background(voice.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
                         .symbolEffect(.pulse, isActive: voice.listening)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.92))
                 .accessibilityLabel(voice.listening ? "Остановить" : "Сказать, что надо и что не надо")
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(voice.listening ? "Слушаю…" : "Что надо, что не надо").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text(counters).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(scoped.isChanged ? counters : "Уберите лишнее или вынесите в опции — цена пересчитается сразу, бесплатно.".tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if !voice.listening {
+            if !voice.listening, Self.understandsWords {
                 TextField("Окна не надо, кондиционеры в опции, с НДС", text: $typed, axis: .vertical).lineLimit(1...4).submitLabel(.done)
                     .onSubmit { find(typed) }
                     .padding(12).fieldSurface(14)
@@ -55,10 +63,12 @@ struct EstimateScopeCard: View {
             if scoped.isChanged {
                 Button { Haptics.selection(); withAnimation(.snappy) { scope = EstimateScope(); found = nil } } label: {
                     Label("Вернуть всё, как посчитано", systemImage: "arrow.uturn.backward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            Text("Скажите, напишите или нажмите «⋯» у позиции и у раздела. Опция в итог не входит: в КП, PDF и Excel она идёт отдельно, со своей ценой. Пересчёт — сразу, без оплаты.")
+            // Подсказка — о том, что сейчас на экране: сначала — где выбирать, про опции — когда они появились.
+            Text(scoped.options.isEmpty ? "Нажмите «⋯» у раздела или позиции ниже и выберите: в смете, опция или не входит." : "Опция в итог не входит: в КП, PDF и Excel она идёт отдельно, со своей ценой.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
@@ -73,7 +83,7 @@ struct EstimateScopeCard: View {
         }
         var parts = [String(format: "В смете %lld из %lld".tr, scoped.outcome.includedCount, total)]
         if scoped.outcome.optionalCount > 0 { parts.append(String(format: "опций: %lld".tr, scoped.outcome.optionalCount)) }
-        if scoped.outcome.excludedCount > 0 { parts.append(String(format: "не надо: %lld".tr, scoped.outcome.excludedCount)) }
+        if scoped.outcome.excludedCount > 0 { parts.append(String(format: "не входит: %lld".tr, scoped.outcome.excludedCount)) }
         return parts.joined(separator: " · ")
     }
 
@@ -105,7 +115,7 @@ struct EstimateScopeCard: View {
             if result.isEmpty {
                 Text("Назовите позицию или раздел и что с ними сделать: «окна не надо», «электрику в опции», «раздел 3 убери», «только отделку», «с НДС».")
                     .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                Button { withAnimation(.snappy) { found = nil } } label: { Text("Понятно").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent) }
+                Button { withAnimation(.snappy) { found = nil } } label: { Text("Понятно").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
             } else {
                 HStack(spacing: 14) {
@@ -113,12 +123,12 @@ struct EstimateScopeCard: View {
                         Haptics.success()
                         withAnimation(.snappy) { scope = result.applied(to: scope); found = nil; typed = ""; voice.text = "" }
                     } label: {
-                        Text("Применить").font(.footnote.weight(.bold)).foregroundStyle(Color.white)
-                            .padding(.horizontal, 16).padding(.vertical, 9)
+                        Text("Применить").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 18).frame(minHeight: 44)
                             .background(Theme.accentGradient, in: Capsule())
                     }
                     .buttonStyle(.pressScale)
-                    Button { withAnimation(.snappy) { found = nil } } label: { Text("Отмена").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted) }
+                    Button { withAnimation(.snappy) { found = nil } } label: { Text("Отмена").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).frame(minHeight: 44).contentShape(Rectangle()) }
                         .buttonStyle(.plain)
                 }
             }
@@ -162,14 +172,17 @@ struct EstimateScopeCard: View {
                 Text(scoped.tax.title.tr).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.trailing)
                 Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Theme.faint)
             }
-            .contentShape(Rectangle())
+            .frame(minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(String(format: "Налоги: %@".tr, scoped.tax.title.tr))
     }
 
     /// Опции или «не входит»: название, сколько добавит к итогу, и куда перенести.
     private func list(_ title: String, _ works: [ScopedWork], note: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let state = works.first?.state ?? .excluded
+        // Список на одну строку длиннее короткого — сразу целиком: кнопка заняла бы то же место.
+        let short = works.count > Self.shortList + 1 && !allShown.contains(state)
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title.tr).font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
@@ -177,7 +190,7 @@ struct EstimateScopeCard: View {
                     Text("+ " + CalculationEngine.money(scoped.outcome.optionsAdd.total)).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
             }
-            ForEach(works) { item in
+            ForEach(short ? Array(works.prefix(Self.shortList)) : works) { item in
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: item.state.symbol).font(.footnote).foregroundStyle(color(item.state)).padding(.top, 2)
                     VStack(alignment: .leading, spacing: 1) {
@@ -187,6 +200,13 @@ struct EstimateScopeCard: View {
                     Spacer(minLength: 6)
                     ScopeStateMenu(state: item.state, onPick: { state in scope.set(state, [item.key]) })
                 }
+            }
+            if short {
+                Button { Haptics.selection(); withAnimation(.snappy) { _ = allShown.insert(state) } } label: {
+                    Text(String(format: "Показать все: %lld".tr, works.count)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -211,7 +231,7 @@ struct ScopeStateMenu: View {
             Image(systemName: "ellipsis.circle").font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .accessibilityLabel("Что с этим делать: в смете, опция или не надо")
+        .accessibilityLabel("Что с этим делать: в смете, опция или не входит")
     }
 }
 
@@ -229,7 +249,7 @@ struct ScopeStateTag: View {
     }
 
     private var label: String {
-        let title = state == .optional ? "опция".tr : "не надо".tr
+        let title = state == .optional ? "опция".tr : "не входит".tr
         guard let add, add > 0.5 else { return title }
         return title + " · " + String(format: (state == .optional ? "добавит %@" : "вернёт %@").tr, CalculationEngine.money(add))
     }
