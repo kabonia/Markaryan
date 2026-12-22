@@ -741,11 +741,11 @@ private struct StudioSearchField: View {
         }
         .padding(.leading, 12).padding(.trailing, 2)
         .frame(height: 46)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .fieldSurface()
     }
 }
 
-/// Чип каталога как на макете: выбранный — зелёный с белым текстом, остальные — белые с тонкой рамкой.
+/// Чип каталога как на макете: выбранный — жёлтый с чёрным текстом, остальные — белые с тонкой рамкой.
 private struct StudioCatalogChip: View {
     let title: String
     var icon: String? = nil
@@ -1524,7 +1524,7 @@ private struct StudioNewRoomCard: View {
             .maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
             .multilineTextAlignment(.center)
             .frame(height: 44)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .fieldSurface(12)
             .accessibilityLabel(Text(LocalizedStringKey(title)))
     }
 

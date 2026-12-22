@@ -3464,7 +3464,7 @@ struct ScanReviewView: View {
             }
             .padding(.vertical, 4)
         }
-        .opacity(model.stage == .cleaning ? 0.4 : 1)
+        .opacity(model.stage == .cleaning ? 0.65 : 1)
     }
 
     private func fix(_ title: String) -> some View {

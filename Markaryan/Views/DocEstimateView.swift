@@ -972,7 +972,7 @@ struct DocEstimateResultView: View {
                             }
                         }
                         .contentShape(Rectangle())
-                        .opacity(outNote(sectionState) == nil ? 1 : 0.55)
+                        .opacity(outNote(sectionState) == nil ? 1 : 0.7)
                     }
                     .buttonStyle(.plain)
                     ScopeStateMenu(state: sectionState, title: "Весь раздел", onPick: { state in setScope(state, original.items) })
@@ -1150,7 +1150,7 @@ struct DocWorkRow: View {
                         .strikethrough(state == .excluded)
                 }
                 .contentShape(Rectangle())
-                .opacity(state == .included ? 1 : 0.6)
+                .opacity(state == .included ? 1 : 0.7)
             }
             .buttonStyle(.plain)
             if let onState { ScopeStateMenu(state: state, onPick: onState) }

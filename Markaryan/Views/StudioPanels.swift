@@ -115,7 +115,7 @@ struct StudioPanelHeader: View {
     }
 }
 
-/// Чип выбора внутри панелей (как на макете): белый с тонкой рамкой, выбранный — заливка `tint` с белым текстом.
+/// Чип выбора внутри панелей (как на макете): белый с тонкой рамкой, выбранный — жёлтый с чёрным текстом.
 struct StudioChip: View {
     let title: String
     var icon: String? = nil
@@ -133,7 +133,7 @@ struct StudioChip: View {
             .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 13).frame(height: 34)
             .background(selected ? AnyShapeStyle(tint) : AnyShapeStyle(Theme.panel), in: MaketPlate())
-            .overlay(MaketPlate().strokeBorder(selected ? Color.clear : Theme.ink.opacity(0.12), lineWidth: 1))
+            .overlay(MaketPlate().strokeBorder(selected ? Color.clear : Theme.stroke, lineWidth: 1))
             .tapArea(5, .vertical)
         }
         .buttonStyle(.pressScale)
@@ -458,7 +458,7 @@ struct StudioCatalogPanel: View {
             }
         }
         .padding(.horizontal, 12).frame(height: 42)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .fieldSurface()
     }
 
     @ViewBuilder private var content: some View {
