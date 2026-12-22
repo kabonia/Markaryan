@@ -1,0 +1,495 @@
+import Foundation
+
+// Страница комнаты: выбранный вариант дизайна, следующий шаг, стены и макет, сводка квартиры. Запуск: sh Tests/run.sh
+
+var passed = 0
+func check(_ condition: @autoclosure () -> Bool, _ name: String) { if !condition() { fatalError("FAIL: \(name)") }; passed += 1 }
+func same<T: Equatable>(_ a: T, _ b: T, _ name: String) { if a != b { fatalError("FAIL: \(name): \(a) ≠ \(b)") }; passed += 1 }
+func near(_ a: Double, _ b: Double, _ name: String, _ tolerance: Double = 1e-6) { if abs(a - b) > tolerance { fatalError("FAIL: \(name): \(a) ≠ \(b)") }; passed += 1 }
+
+func day(_ n: Double) -> Date { Date(timeIntervalSinceReferenceDate: 800_000_000 + n * 86_400) }
+func p(_ x: Double, _ y: Double) -> PlanPoint { PlanPoint(x: x, y: y) }
+func segment(_ kind: PlanSegment.Kind, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, height: Double = 2.7) -> PlanSegment {
+    PlanSegment(kind: kind, start: p(x1, y1), end: p(x2, y2), height: height)
+}
+func room(_ name: String, _ outline: [(Double, Double)], openings: [PlanSegment] = [], objects: [PlanObject] = [], source: FloorPlan.Source = .contour) -> FloorPlan {
+    let points = outline.map { p($0.0, $0.1) }
+    let walls = points.indices.map { PlanSegment(kind: .wall, start: points[$0], end: points[($0 + 1) % points.count], height: 2.7) }
+    var plan = FloorPlan(name: name, source: source, segments: walls + openings, objects: objects, floorPolygon: points, ceilingHeight: 2.7, modelFilename: nil)
+    plan.createdAt = day(0)
+    return plan
+}
+func item(_ name: String, _ kind: String, _ width: Double, _ depth: Double, x: Double = 2, y: Double = 1.5) -> DesignFurniture {
+    DesignFurniture(name: name, kind: kind, x: x, y: y, width: width, depth: depth, rotation: 0)
+}
+func design(_ title: String, _ style: String, made: Double, _ furniture: [DesignFurniture] = []) -> DesignProposal {
+    var d = DesignProposal()
+    d.title = title
+    d.style = style
+    d.createdAt = day(made)
+    d.furniture = furniture
+    d.layoutVersion = 2
+    return d
+}
+
+// MARK: Выбранный вариант дизайна
+
+let sofa = item("Диван", "sofa", 2.2, 0.9), desk = item("Рабочий стол", "desk", 1.4, 0.7), bed = item("Кровать", "bed", 1.6, 2)
+let warm = design("Тёплая гостиная", "Тёплый минимализм", made: 1, [sofa])
+let light = design("Светлая гостиная", "Скандинавский", made: 2, [sofa, desk])
+let loft = design("Лофт у окна", "Лофт", made: 3, [bed])
+
+var living = room("Гостиная", [(0, 0), (4.4, 0), (4.4, 4.2), (0, 4.2)])
+check(living.chosenProposal == nil && living.designVariants.isEmpty, "Без дизайна выбирать нечего")
+living.proposals = [warm, light, loft]
+same(living.chosenProposal?.id, loft.id, "Пока не выбирали — последний, как всегда было")
+
+check(living.chooseProposal(warm.id), "Выбрали первый вариант")
+same(living.chosenProposal?.id, warm.id, "Выбран первый")
+same(living.proposals.last?.id, warm.id, "Выбранный лежит последним — его берёт всё приложение и прежние версии")
+check(living.editedAt == nil, "Выбор — не правка комнаты: картинки не устарели")
+check(!living.chooseProposal(warm.id), "Выбран уже — сохранять нечего")
+check(!living.chooseProposal(UUID()), "Нет такого варианта — ничего не меняем")
+same(living.proposals.count, 3, "Варианты на месте")
+
+same(living.choosing(light.id).chosenProposal?.id, light.id, "Посмотреть другой вариант")
+same(living.chosenProposal?.id, warm.id, "…не меняя выбора")
+same(living.choosing(nil).chosenProposal?.id, warm.id, "Без варианта — как есть")
+
+let saved = try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(living))
+same(saved.chosenProposal?.id, warm.id, "Выбор переживает сохранение")
+same(saved.proposals.map(\.id), living.proposals.map(\.id), "Порядок сохраняется")
+same(living.moved(turn: 0.7, shift: p(3, 1)).chosenProposal?.id, warm.id, "Комната встала в план квартиры — выбор тот же")
+
+// Прежняя версия приложения (и соавтор на ней) выбора не знает и берёт последний вариант — видит то же самое.
+struct OldPlan: Decodable { struct Concept: Decodable { let id: UUID }; let proposals: [Concept] }
+same(try JSONDecoder().decode(OldPlan.self, from: JSONEncoder().encode(living)).proposals.last?.id, warm.id, "Прежняя версия видит выбранный вариант")
+
+var trimmed = living
+same(trimmed.removeProposal(warm.id)?.id, warm.id, "Удалили выбранный")
+same(trimmed.chosenProposal?.id, loft.id, "…снова выбран тот, что был до него")
+check(trimmed.removeProposal(warm.id) == nil, "Второй раз удалять нечего")
+same(trimmed.removeProposal(light.id)?.id, light.id, "Удалили лишний")
+same(trimmed.chosenProposal?.id, loft.id, "…выбор не изменился")
+_ = trimmed.removeProposal(loft.id)
+check(trimmed.chosenProposal == nil, "Удалили все")
+
+// Новый дизайн — сразу выбран.
+var fresh = living
+fresh.proposals.append(design("Новый", "Эко", made: 4))
+same(fresh.chosenProposal?.title, "Новый", "Новый вариант выбран сразу")
+
+// Комната, сохранённая прежней версией: ни отметки сметы, ни номеров ракурсов.
+let oldRoom = #"""
+{"id":"11111111-2222-3333-4444-555555555555","name":"Кухня","createdAt":700000000,"source":"lidar","ceilingHeight":2.65,
+ "segments":[{"id":"21111111-2222-3333-4444-555555555555","kind":"wall","start":{"x":0,"y":0},"end":{"x":3,"y":0},"height":2.65},
+             {"kind":"window","start":{"x":1,"y":0},"end":{"x":2.2,"y":0},"height":1.4}],
+ "objects":[],"floorPolygon":[{"x":0,"y":0},{"x":3,"y":0},{"x":3,"y":2.5},{"x":0,"y":2.5}],
+ "proposals":[{"id":"A1111111-2222-3333-4444-555555555555","createdAt":700000100,"title":"Белая кухня","style":"Современный","layoutVersion":2,
+               "furniture":[{"name":"Кухонный гарнитур","kind":"kitchen","x":1.5,"y":0.35,"width":2.4,"depth":0.6}],
+               "presentation":{"createdAt":700000200,"folder":"A1","pdf":"a.pdf","pictures":[{"title":"Вид от входа · фотореализм (gpt-image-2)","file":"picture-1.jpg"},
+                               {"title":"Общий вид · точный 3D‑кадр","file":"picture-2.jpg"}],"engine":"x"}},
+              {"id":"B1111111-2222-3333-4444-555555555555","createdAt":700000300,"title":"Кухня в дереве","style":"Современный","layoutVersion":2,"furniture":[]}]}
+"""#
+var old = try JSONDecoder().decode(FloorPlan.self, from: Data(oldRoom.utf8))
+same(old.chosenProposal?.title, "Кухня в дереве", "Старые данные: выбран последний вариант")
+same(old.estimateState, .missing, "Старые данные: сметы комнаты ещё нет")
+same(old.designVariants.map(\.number), [2, 1], "Старые данные: варианты с номерами, новые первыми")
+same(old.designVariants.map(\.caption), ["Кухня в дереве", "Белая кухня"], "Стиль одинаковый — различаем по названию")
+_ = old.chooseProposal(old.proposals[0].id)
+same(old.chosenProposal?.title, "Белая кухня", "Старые данные: можно выбрать первый")
+let oldRenders = RoomRenders(plan: old)
+check(oldRenders.ready == 1 && oldRenders.exact == 1 && oldRenders.missing.isEmpty && oldRenders.isComplete, "Старые картинки: рендер и вид из 3D, дорисовывать не просим")
+same(old.chosenProposal?.presentation?.pictures.map(\.caption), ["Вид от входа", "Общий вид"], "Под картинкой — ракурс, без имени программы")
+
+// MARK: Варианты списком
+
+let list = living.designVariants
+same(list.map(\.number), [3, 2, 1], "Новые варианты первыми")
+same(list.map(\.proposal.id), [loft.id, light.id, warm.id], "Порядок — по дате, а не по выбору")
+same(list.filter(\.chosen).map(\.number), [1], "Выбран ровно один")
+same(living.chosenVariant?.number, 1, "Выбранный — с номером")
+same(list.map(\.caption), ["Лофт", "Скандинавский", "Тёплый минимализм"], "Стили разные — подпись стилем")
+same(living.choosing(loft.id).designVariants.map(\.number), [3, 2, 1], "Выбрали другой — номера и порядок те же")
+
+check(living.lookStamp != living.choosing(loft.id).lookStamp, "Другой вариант — другой отпечаток картинки")
+var nudged = living
+nudged.proposals[2].editedAt = day(9)
+check(living.lookStamp != nudged.lookStamp, "Подвинули мебель — другой отпечаток")
+same(living.lookStamp, saved.lookStamp, "Ничего не меняли — отпечаток тот же")
+
+// MARK: Сравнить
+
+var first = design("А", "Скандинавский", made: 1, [sofa, item("Стул", "chair", 0.45, 0.45), item("Кресло", "chair", 0.9, 0.9), desk, item("Споты", "hiddenlight", 0.1, 0.1)])
+var second = design("Б", "Лофт", made: 2, [item("Угловой диван", "sofa", 2.6, 1.6), item("Стул", "chair", 0.45, 0.45), bed])
+first.floor.material = "Ламинат"; second.floor.material = "Ламинат"
+first.walls.material = "Краска"; second.walls.material = "Кирпич"
+first.budgetMin = 300_000; first.budgetMax = 400_000
+let versus = DesignComparison.make(first, second)
+same(versus.rows.map(\.id), ["style", "floor", "walls", "furniture", "price"], "Строки сравнения; потолок пуст у обоих — строки нет")
+same(versus.rows.first { $0.id == "floor" }?.same, true, "Пол одинаковый")
+same(versus.rows.first { $0.id == "walls" }?.right, .text("Кирпич"), "Стены разные")
+same(versus.rows.first { $0.id == "furniture" }.map { [$0.left, $0.right] }, [.count(4), .count(3)], "Предметы без скрытой подсветки")
+same(versus.rows.first { $0.id == "price" }.map { [$0.left, $0.right] }, [.money(low: 300_000, high: 400_000), DesignComparison.Value.none], "Цена есть только слева")
+same(versus.onlyLeft.map(\.name), ["Рабочий стол", "Кресло"], "Только слева: диван есть у обоих, лишнее — стол и кресло, крупное первым")
+same(versus.onlyRight.map(\.name), ["Кровать"], "Только справа: кровать")
+check(!versus.isSame && DesignComparison.make(first, first).isSame, "Копия варианта — различий нет")
+let priced = DesignComparison.make(first, second) { _ in (low: 10, high: 20) }
+same(priced.rows.last?.right, .money(low: 10, high: 20), "Цена — из сметы комнаты, если она есть")
+let chairs = DesignComparison.make(design("А", "", made: 1, [item("Стул", "chair", 0.5, 0.5), item("Стул", "chair", 0.5, 0.5), item("Стул", "chair", 0.5, 0.5)]), design("Б", "", made: 1, [item("Стул", "chair", 0.5, 0.5)]))
+same(chairs.onlyLeft, [DesignComparison.Extra(name: "Стул", count: 2)], "Одинаковые предметы — одной строкой со счётом")
+
+// MARK: Картинки варианта
+
+func shot(_ n: Int?, exact: Bool? = nil, title: String = "Вид") -> SavedPresentation.Picture { .init(title: title, file: "\(n ?? 9).jpg", shot: n, exact: exact) }
+func rendered(_ pictures: [SavedPresentation.Picture], shots: Int?, made: Double = 5) -> FloorPlan {
+    var plan = living
+    plan.proposals[2].presentation = SavedPresentation(createdAt: day(made), folder: "f", pdf: "a.pdf", pictures: pictures, engine: nil, shots: shots)
+    return plan
+}
+same(RoomRenders(plan: living), RoomRenders(), "Картинок нет")
+let half = RoomRenders(plan: rendered([shot(0), shot(2)], shots: 4))
+check(half.ready == 2 && half.planned == 4 && half.missing == [1, 3] && half.isPartial && !half.isComplete, "Готово 2 из 4: дорисовать второй и четвёртый")
+let distorted = RoomRenders(plan: rendered([shot(0), shot(1, exact: true), shot(2), shot(3)], shots: 4))
+check(distorted.ready == 3 && distorted.exact == 1 && distorted.missing == [1] && distorted.isPartial, "Неточный кадр — вид из 3D, его можно дорисовать")
+let none = RoomRenders(plan: rendered([shot(0, exact: true), shot(1, exact: true)], shots: 2))
+check(none.ready == 0 && none.exact == 2 && none.hasPictures && !none.isPartial && !none.isComplete, "Не вышло ни одного рендера")
+check(RoomRenders(plan: rendered([shot(0), shot(1)], shots: 2)).isComplete, "Все картинки готовы")
+var movedSofa = rendered([shot(0), shot(1)], shots: 2)
+movedSofa.proposals[2].editedAt = day(6)
+check(RoomRenders(plan: movedSofa).outdated && !RoomRenders(plan: movedSofa).isComplete, "Мебель подвинули после картинок — устарели")
+movedSofa.proposals[2].editedAt = day(4)
+check(!RoomRenders(plan: movedSofa).outdated, "Правка до картинок не мешает")
+let reloaded = try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(rendered([shot(0), shot(1, exact: true)], shots: 4)))
+same(RoomRenders(plan: reloaded).missing, [1, 2, 3], "Номера ракурсов переживают сохранение")
+same(RoomRenders(plan: living, proposal: loft), RoomRenders(), "Картинки другого варианта — по нему")
+for (title, exact) in [("Entrance view · photoreal (gpt-image-2, proportions roughly match the scan)", false), ("Entrance view · exact 3D view", true),
+                       ("Vista · fotorrealista (x)", false), ("Vista · vista 3D exacta", true), ("入口视角 · 照片级真实感（x）", false), ("入口视角 · 精确 3D 画面", true),
+                       ("Вид от входа · точный 3D‑кадр", true), ("Вид от входа", false)] {
+    same(shot(nil, title: title).isExact, exact, "Прежняя подпись: \(title)")
+}
+same(shot(nil, title: "Entrance view · photoreal (gpt-image-2)").caption, "Entrance view", "Имя программы отрезано на любом языке")
+same(shot(0, title: "Вид от входа").caption, "Вид от входа", "Новая подпись — как есть")
+
+// MARK: Цвет словами
+
+same(RoomColor.title("#FFFFFF"), "белый", "Белый")
+same(RoomColor.title("#1F1F1F"), "чёрный", "Чёрный — с «ё»")
+same(RoomColor.title("9aa59a"), "серо‑зелёный", "Код без решётки и строчными")
+check(RoomColor.title("серый") == nil && RoomColor.title("") == nil && RoomColor.title("#12") == nil, "Не код — названия нет")
+var paint = DesignFinish()
+paint.color = "#4E6A82"
+check(paint.colorTitle == "синий" && paint.colorWord == nil, "Код цвета — словом")
+paint.color = "тёплый белый"
+check(paint.colorTitle == nil && paint.colorWord == "тёплый белый", "Цвет словом — как прислали")
+
+// MARK: Комната в смете объекта
+
+var counted = living
+counted.markEstimated(at: day(5))
+same(counted.estimateState, .ready, "Комната в смете")
+same(try JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(counted)).estimateState, .ready, "Отметка сметы переживает сохранение")
+same(counted.choosing(loft.id).estimateState, .outdated, "Выбрали другой вариант — смета устарела")
+same(counted.choosing(loft.id).choosing(warm.id).estimateState, .ready, "Вернули прежний — снова верна")
+var widened = counted
+widened.editedAt = day(6)
+same(widened.estimateState, .outdated, "Поправили размеры — смета устарела")
+var refurnished = counted
+refurnished.proposals[2].editedAt = day(6)
+same(refurnished.estimateState, .outdated, "Поменяли мебель — смета устарела")
+var bare = room("Кладовая", [(0, 0), (2, 0), (2, 2), (0, 2)])
+bare.markEstimated(at: day(1))
+same(bare.estimateState, .ready, "Смета без дизайна — тоже смета")
+bare.proposals = [warm]
+same(bare.estimateState, .outdated, "Появился дизайн — пересчитать")
+let broken = String(decoding: try JSONEncoder().encode(counted), as: UTF8.self).replacingOccurrences(of: #""estimateMark":{"#, with: #""estimateMark":{"bad":1,"at":"вчера","#)
+check((try? JSONDecoder().decode(FloorPlan.self, from: Data(broken.utf8)))?.proposals.count == 3, "Испорченная отметка не теряет комнату")
+
+// MARK: Следующий шаг комнаты
+
+var f = RoomFacts()
+same(RoomStep.next(f), .design, "Только что измерили — дизайн")
+f.designing = true
+same(RoomStep.next(f), .waitDesign, "Дизайн делается — ждём, платить не просим")
+f.designing = false; f.variants = 1; f.hasFurniture = true
+same(RoomStep.next(f), .estimate, "Дизайн есть — смета")
+f.estimate = .outdated
+same(RoomStep.next(f), .recount, "Поменяли вариант — пересчитать")
+f.estimate = .ready
+same(RoomStep.next(f), .addWork, "Смета есть — работы")
+f.tasks = 3
+same(RoomStep.next(f), .photo(before: true), "Работы записаны — сначала снимок «до ремонта»")
+f.photos = 2
+same(RoomStep.next(f), .startWork, "Снимок есть — начинаем работы")
+f.tasksStarted = 1
+same(RoomStep.next(f), .photo(before: false), "Работы идут — снимаем ход")
+f.remarks = 2; f.remarksOpen = 2; f.remarksToSend = 1
+same(RoomStep.next(f), .sendRemarks(1), "Записали замечание — отправить мастеру")
+f.remarksToSend = 0; f.remarksToCheck = 1
+same(RoomStep.next(f), .checkRemarks(1), "Мастер исправил — проверить")
+f.remarksToCheck = 0; f.tasksStarted = 3; f.tasksDone = 3
+same(RoomStep.next(f), .openRemarks(2), "Работы готовы, замечания у мастера")
+f.remarksOpen = 0
+same(RoomStep.next(f), .accept, "Всё сделано — принимать")
+f.act = .draft
+same(RoomStep.next(f), .signAct, "Акт составлен — подписать")
+f.act = .signed
+same(RoomStep.next(f), .accepted, "Подписан обоими — принята")
+f.tasks = 4
+same(RoomStep.next(f), .photo(before: false), "После приёмки добавили работу — снова идут работы")
+var masters = RoomFacts()
+masters.tasks = 2; masters.tasksStarted = 1; masters.photos = 1
+same(RoomStep.next(masters), .photo(before: false), "Работы без дизайна: дизайн не навязываем")
+var onlyRemarks = RoomFacts()
+onlyRemarks.remarks = 1
+same(RoomStep.next(onlyRemarks), .accept, "Замечания приняты, задач нет — подписываем приёмку")
+
+let allSteps: [RoomStep] = [.waitDesign, .design, .estimate, .recount, .addWork, .startWork, .photo(before: true), .photo(before: false), .checkRemarks(1), .sendRemarks(1), .openRemarks(1),
+                            .accept, .signAct, .accepted]
+same(Set(allSteps.map(\.button)).count, allSteps.count, "У каждого шага своя надпись")
+same(Set(allSteps.map(\.short)).count, allSteps.count, "…и своя короткая строка")
+check(allSteps.filter(\.isPaid) == [.design], "Кредитов стоит только дизайн")
+check(allSteps.allSatisfy { $0.tab != .dims }, "Каждый шаг живёт на своей вкладке, а не на «Размерах»")
+same(RoomStep.Tab.allCases.map(\.title), ["Размеры", "Дизайн", "Смета", "Работы", "Фото"], "Вкладки — как в показе")
+
+// MARK: Жёлтая кнопка вкладки
+
+var b = RoomFacts()
+same(RoomButton.on(.dims, b), RoomButton(action: .makeDesign, title: "Дальше: сделать дизайн", price: .design), "«Размеры»: дальше — дизайн, с ценой")
+same(RoomButton.on(.design, b), RoomButton(action: .makeDesign, title: "Сделать дизайн", price: .design), "«Дизайн» без вариантов")
+same(RoomButton.on(.estimate, b).action, .addToEstimate, "«Смета»: в общую смету")
+same(RoomButton.on(.works, b).action, .addWork, "«Работы» пустые — добавить работу")
+same(RoomButton.on(.photos, b).action, .photo, "«Фото» — снять")
+b.designing = true
+check(RoomButton.on(.dims, b).action == .wait && RoomButton.on(.design, b).action == .wait, "Пока дизайн делается, платной кнопки нет нигде")
+check(RoomStep.Tab.allCases.allSatisfy { RoomButton.on($0, b).price == nil }, "…ни на одной вкладке")
+b.designing = false; b.variants = 1; b.hasFurniture = true; b.shots = 3
+same(RoomButton.on(.design, b), RoomButton(action: .makeRenders([]), title: "Сделать рендеры: %lld", price: .renders(3), count: 3), "Дизайн есть — рендеры, цена за все ракурсы")
+b.rendering = true
+same(RoomButton.on(.design, b).action, .wait, "Рендеры рисуются — ждём")
+b.rendering = false; b.renders = half
+same(RoomButton.on(.design, b), RoomButton(action: .makeRenders([1, 3]), title: "Дорисовать недостающие: %lld", price: .renders(2), count: 2), "Вышла часть — платим только за недостающие")
+b.renders = none
+same(RoomButton.on(.design, b).title, "Сделать ещё раз: %lld", "Ни одного рендера — ещё раз")
+b.renders = RoomRenders(plan: rendered([shot(0), shot(1)], shots: 2))
+same(RoomButton.on(.design, b), RoomButton(action: .makeDesign, title: "Сделать новый вариант", price: .design), "Всё готово — новый вариант")
+b.renders.outdated = true
+same(RoomButton.on(.design, b).title, "Обновить рендеры: %lld", "Мебель поменяли — обновить")
+b.canRender = false
+same(RoomButton.on(.design, b).action, .makeDesign, "Рендеры недоступны — не предлагаем")
+b.canRender = true; b.hasFurniture = false
+same(RoomButton.on(.design, b).action, .makeDesign, "Без мебели рисовать нечего")
+b.estimate = .ready
+same(RoomButton.on(.estimate, b).action, .materials, "Комната в смете — сколько купить")
+b.estimate = .outdated
+same(RoomButton.on(.estimate, b).title, "Пересчитать общую смету", "Смета устарела")
+b.tasks = 1
+same(RoomButton.on(.works, b).action, .startCheck, "Работы есть — проверка")
+b.remarks = 1; b.remarksOpen = 1; b.remarksToCheck = 1
+same(RoomButton.on(.works, b), RoomButton(action: .checkRemarks, title: "Проверить исправленное: %lld", count: 1), "Сначала то, что исправил мастер")
+b.remarksToCheck = 0; b.remarksOpen = 0; b.act = .draft
+same(RoomButton.on(.works, b).action, .signAct, "Акт ждёт подписи")
+b.act = .signed; b.tasksDone = 1; b.tasksStarted = 1
+same(RoomButton.on(.works, b).action, .openAct, "Комната принята")
+for step in RoomStep.Tab.allCases { check(!RoomButton.on(step, b).title.isEmpty, "Надпись есть всегда") }
+
+// MARK: Задачи комнаты
+
+let kitchenID = UUID(), bathID = UUID(), bed1 = UUID(), bed2 = UUID(), hallID = UUID()
+let rooms = RoomTasks.Rooms([(kitchenID, "Кухня"), (bathID, "Ванная"), (bed1, "Спальня"), (bed2, "Спальня 2"), (hallID, "Зал")])
+func about(_ text: String, link: UUID? = nil) -> [UUID] { [kitchenID, bathID, bed1, bed2, hallID].filter { RoomTasks.belongs(text: text, link: link, to: $0, in: rooms) } }
+same(about("Плитка в ванной"), [bathID], "Комната названа словами")
+same(about("Устранить: скол (Кухня)"), [kitchenID], "…и в скобках")
+same(about("Покрасить спальню 2"), [], "Две спальни: «спальню» не называет ни одну")
+same(about("Обои, спальня 2"), [bed2], "Полное название — про вторую спальню, а не про обе")
+same(about("Обои, спальня: углы"), [bed1], "…а просто «спальня» — про первую")
+same(about("Залить пол"), [], "«Залить» — не зал")
+same(about("Люстра в зале"), [hallID], "Короткое название — с одной буквой окончания")
+same(about("Плитка в ванной", link: kitchenID), [kitchenID], "Привязана к кухне — слова не важны")
+same(about("Проводка", link: bed2), [bed2], "Привязка работает и без названия")
+same(about("Плитка в ванной", link: UUID()), [bathID], "Комнату удалили — снова по словам")
+same(about("Проводка"), [], "Задача объекта — ни в одной комнате")
+check(!RoomTasks.belongs(text: "Кухня", link: nil, to: UUID(), in: rooms), "Чужая комната — нет")
+same(RoomTasks.firstWord("WC"), "", "Коротких названий по словам не ищем")
+
+// MARK: Стены: буквы, длины, окна и двери
+
+var window = segment(.window, 1.4, 0, 2.6, 0, height: 1.5)
+window.elevation = 0.9
+let door = segment(.door, 0, 3, 0, 2.2, height: 2.05)
+let measured = room("Гостиная", [(0, 0), (4.4, 0), (4.4, 4.2), (0, 4.2)], openings: [window, door])
+let walls = RoomWalls.list(measured)
+same(walls.map(\.index), [0, 1, 2, 3], "Стены — стороны контура по порядку")
+near(walls[0].length, 4.4, "Длина стены А"); near(walls[1].length, 4.2, "Длина стены Б")
+same(walls.map(\.mark), [.window, .blank, .blank, .door], "На А — окно, на Г — дверь")
+same(walls.map { RoomWalls.letter($0.index, russian: true) }, ["А", "Б", "В", "Г"], "Буквы")
+same([0, 9, 15, 16].map { RoomWalls.letter($0, russian: true) }, ["А", "К", "Р", "17"], "Буквы без «Ё» и «Й», дальше — номера")
+same([0, 15, 16].map { RoomWalls.letter($0, russian: false) }, ["A", "P", "17"], "Латинские буквы")
+let pane = walls[0].openings[0]
+check(pane.id == window.id && pane.kind == .window, "Окно — то самое")
+near(pane.from, 1.4, "Окно от угла"); near(pane.to, 2.6, "Окно до"); near(pane.bottom, 0.9, "Подоконник"); near(pane.top, 2.4, "Верх окна")
+let leaf = walls[3].openings[0]
+near(leaf.from, 1.2, "Дверь — от начала стены Г (низ слева)"); near(leaf.width, 0.8, "Ширина двери"); near(leaf.bottom, 0, "Дверь от пола"); near(leaf.top, 2.05, "Верх двери")
+check(walls[0].outward == p(0, -1) && walls[1].outward == p(1, 0) && walls[2].outward == p(0, 1) && walls[3].outward == p(-1, 0), "Наружу — от комнаты")
+near(walls[1].point(1).y, 1, "Точка на стене")
+same(walls.filter { $0.isBack(turn: 0) }.map(\.index), [0, 3], "Дальние стены макета — верхняя и левая")
+same(walls.filter { $0.isBack(turn: .pi) }.map(\.index), [1, 2], "Повернули на пол‑оборота — дальние другие")
+same(RoomWalls.labelled(walls, turn: 0).map(\.index), [0, 3], "Длины пишем у дальних, длинная первой")
+same(RoomWalls.labelled(walls, turn: 0, limit: 1).map(\.index), [0], "Не больше предела")
+
+// Контур в обратную сторону: стены те же, наружу — всё равно от комнаты.
+let backwards = RoomWalls.list(room("К", [(0, 4.2), (4.4, 4.2), (4.4, 0), (0, 0)], openings: [window, door]))
+same(backwards.map(\.mark), [.blank, .blank, .window, .door], "Обход в другую сторону — проёмы на своих стенах")
+same(backwards[2].outward, p(0, -1), "…и наружу верно")
+near(backwards[2].openings[0].from, 4.4 - 2.6, "Отсчёт — от начала этой стены")
+
+// Окно у самого угла: раньше попадало на обе стены.
+let cornerWindow = segment(.window, 0.05, 0, 0.35, 0, height: 1.2)
+same(RoomWalls.list(room("Угол", [(0, 0), (3, 0), (3, 3), (0, 3)], openings: [cornerWindow])).map(\.openings.count), [1, 0, 0, 0], "Окно у угла — на одной стене")
+// Проём чуть в стороне от линии (скан) и дверь выше потолка.
+let off = segment(.door, 1, 0.12, 1.8, 0.12, height: 5)
+let high = RoomWalls.list(room("Скан", [(0, 0), (3, 0), (3, 3), (0, 3)], openings: [off]))[0].openings
+check(high.count == 1 && high[0].top <= 2.7, "Проём рядом с линией — на стене и не выше потолка")
+// Г‑образная и перегородка внутри: её дверь — не на стенах контура.
+let partition = PlanSegment(kind: .wall, start: p(2, 0), end: p(2, 3), height: 2.7)
+var split = room("Студия", [(0, 0), (5, 0), (5, 3), (0, 3)], openings: [segment(.door, 2, 1, 2, 1.8, height: 2)])
+split.segments.append(partition)
+check(RoomWalls.list(split).allSatisfy { $0.openings.isEmpty }, "Дверь в перегородке — не на наружных стенах")
+let ell = RoomWalls.list(room("Г", [(0, 0), (5, 0), (5, 2), (3, 2), (3, 4), (0, 4)]))
+check(ell.count == 6 && ell[2].outward == p(0, 1) && ell[3].outward == p(1, 0), "Г‑образная: шесть стен, у выреза наружу — в вырез")
+check(RoomWalls.list(FloorPlan(name: "", source: .contour, segments: [], objects: [], floorPolygon: [], ceilingHeight: 2.7, modelFilename: nil)).count == 4, "Без контура — по габаритам, не падает")
+let sliver = RoomWalls.list(room("Скос", [(0, 0), (4, 0), (4, 3), (0.1, 3), (0, 2.9)]))
+same(sliver.filter(\.isShort).count, 1, "Скос в пару сантиметров — осколок")
+check(!RoomWalls.labelled(sliver, turn: 0, limit: 9).contains { $0.isShort }, "…его длину не пишем")
+same(RoomWall.Mark.windowAndDoor.title, "с окном и дверью", "Подпись стены с окном и дверью")
+
+// MARK: Мебель на макете
+
+let withDesign = living.choosing(light.id)
+same(withDesign.maketItems.map(\.name), ["Диван", "Рабочий стол"], "Мебель выбранного варианта")
+near(withDesign.maketItems[0].top, 0.85, "Высота дивана")
+same(living.choosing(loft.id).maketItems.map(\.model), ["bed"], "Другой вариант — другая мебель на макете")
+var decorated = living
+decorated.proposals = [design("Свет", "", made: 1, [item("Люстра", "light", 0.6, 0.6), item("Зеркало", "mirror", 0.6, 0.03), item("Ковёр", "decor", 2, 1.4)])]
+check(decorated.maketItems.count == 1 && decorated.maketItems[0].isFlat, "Свет и зеркала не рисуем, ковёр лежит")
+let twice = PlanObject(name: "Диван", center: p(1, 1), width: 2, depth: 0.9, rotation: 0, height: 0.8)
+var twin = twice
+twin.id = UUID(); twin.center = p(1.1, 1.05)
+let scanned = room("Скан", [(0, 0), (4, 0), (4, 3), (0, 3)], objects: [twice, twin, PlanObject(name: "Шкаф", center: p(3.5, 2), width: 1, depth: 0.6, rotation: .pi / 2)], source: .lidar)
+same(scanned.maketItems.map(\.model), ["sofa", "storage"], "Без дизайна — предметы скана, увиденный дважды — один")
+near(scanned.maketItems[1].corners.map(\.x).max()! - scanned.maketItems[1].corners.map(\.x).min()!, 0.6, "Повёрнутый шкаф стоит боком")
+
+// MARK: Подпись на плане квартиры
+
+let small = room("Санузел", [(0, 0), (1.6, 0), (1.6, 2), (0, 2)])
+near(small.roomForLabel(at: p(0.8, 1), height: 0.3), 1.6, "Место под подпись — ширина комнаты")
+near(small.roomForLabel(at: p(0.5, 1), height: 0.3), 1.0, "Не по центру — по ближней стене с двух сторон")
+near(small.roomForLabel(at: p(5, 1), height: 0.3), 0, "Точка снаружи — места нет")
+near(small.roomForLabel(at: p(0.8, 0.1), height: 0.4), 0, "Строка вылезает за стену — места нет")
+let bend = room("Г", [(0, 0), (5, 0), (5, 2), (3, 2), (3, 4), (0, 4)])
+near(bend.roomForLabel(at: p(1.5, 3), height: 0.4), 3, "В узкой части Г‑образной — её ширина")
+near(bend.roomForLabel(at: p(2.5, 1), height: 0.4), 5, "В широкой — вся ширина")
+near(bend.roomForLabel(at: p(2.5, 2), height: 0.4), 1, "На переломе — по самому узкому месту строки")
+
+// MARK: Квартира целиком
+
+func flat(_ plans: [FloorPlan]) -> Apartment { Apartment(id: UUID(), name: "Квартира", rooms: plans) }
+let home = UUID()
+func inFlat(_ plan: FloorPlan, _ x: Double, made: Double, level: Int? = nil) -> FloorPlan {
+    var copy = plan
+    copy.id = UUID(); copy.apartmentID = home; copy.createdAt = day(made); copy.level = level
+    copy.placement = PlanPlacement(x: x, y: 0, rotation: 0)
+    return copy
+}
+let kitchen = inFlat(room("Кухня", [(0, 0), (3, 0), (3, 3), (0, 3)], openings: [segment(.window, 1, 0, 2, 0, height: 1.4), segment(.door, 3, 1, 3, 1.8, height: 2)]), 0, made: 0)
+let parlour = inFlat(room("Гостиная", [(0, 0), (4, 0), (4, 3), (0, 3)], openings: [segment(.door, 0, 1, 0, 1.8, height: 2), segment(.window, 1, 0, 2, 0, height: 1.4), segment(.window, 2.5, 0, 3.5, 0, height: 1.4)]), 3.12, made: 1)
+let attic = inFlat(room("Спальня", [(0, 0), (4, 0), (4, 3), (0, 3)]), 0, made: 2, level: 1)
+var facts: [UUID: RoomFacts] = [:]
+func summary(_ plans: [FloorPlan]) -> ApartmentSummary { ApartmentSummary(flat(plans)) { facts[$0.id] ?? RoomFacts() } }
+let whole = summary([kitchen, parlour, attic])
+same(whole.floors.map(\.number), [1, 2], "Два этажа")
+same(whole.floors.map { $0.rooms.map(\.name) }, [["Кухня", "Гостиная"], ["Спальня"]], "Комнаты по этажам")
+same(whole.rooms.map(\.number), [1, 2, 1], "Номера — как на плане этажа")
+near(whole.area, 9 + 12 + 12, "Площадь всех этажей")
+check(whole.windows == 3 && whole.doors == 1, "Окна — все, дверь между комнатами — одна: \(whole.windows), \(whole.doors)")
+if case .room(let next) = whole.next { check(next.name == "Кухня" && next.step == .design, "Дальше — первая комната без дизайна") } else { fatalError("FAIL: дальше — комната") }
+var ready = RoomFacts()
+ready.variants = 1
+facts = [kitchen.id: ready, parlour.id: ready, attic.id: ready]
+var designed = [kitchen, parlour, attic]
+for i in designed.indices { designed[i].proposals = [warm] }
+same(summary(designed).next, .estimate, "Дизайн у всех — смета сразу на квартиру")
+same(summary(designed).designed, 3, "С дизайном — все")
+var toCheck = ready
+toCheck.remarks = 1; toCheck.remarksOpen = 1; toCheck.remarksToCheck = 1
+facts[attic.id] = toCheck
+if case .room(let next) = summary(designed).next { same(next.step, .checkRemarks(1), "Мастер ждёт проверки — это срочнее") } else { fatalError("FAIL: срочное") }
+var done = ready
+done.act = .signed
+facts = [kitchen.id: done, parlour.id: done, attic.id: done]
+same(summary(designed).next, .done, "Все комнаты приняты")
+same(summary(designed).accepted, 3, "Принято — три")
+same(summary([]).next, .empty, "Пустая квартира")
+let layout = flat([kitchen, parlour]).layout
+check(layout.rooms[0].fits(width: 60, height: 14, scale: 40) && !layout.rooms[0].fits(width: 140, height: 14, scale: 40), "Имя пишем, только если влезло целиком")
+check(!layout.rooms[0].fits(width: 60, height: 14, scale: 0), "Нулевой масштаб — не пишем")
+
+// MARK: Трубы и провода в стене
+
+same(WallAdvice.make(heights: nil, ceiling: 2.7), .counting, "Ещё считаем — ни галочки, ни совета")
+same(WallAdvice.make(heights: [], ceiling: 2.7), .nothing, "По схеме ничего нет")
+if case .below(let mark) = WallAdvice.make(heights: [0.3, 1.2], ceiling: 2.7) { near(mark, 1.35, "Ниже 1,35 м") } else { fatalError("FAIL: ниже") }
+if case .above(let mark) = WallAdvice.make(heights: [2.5, 2.55], ceiling: 2.7) { near(mark, 2.35, "Кабель под потолком — выше 2,35 м") } else { fatalError("FAIL: выше") }
+same(WallAdvice.make(heights: [0.3, 2.5], ceiling: 2.7), .everywhere, "По всей высоте")
+let advices: [WallAdvice] = [.counting, .nothing, .below(1), .above(2), .everywhere]
+check(advices.allSatisfy { !$0.title.lowercased().contains("можно") }, "Нигде не пишем, что сверлить можно")
+check(advices.filter { $0.mark != nil }.allSatisfy { $0.title.contains("%@") } && advices.filter { $0.mark == nil }.allSatisfy { !$0.title.contains("%@") }, "Отметка — там, где она есть")
+func node(_ x: Double, _ y: Double, _ z: Double) -> WallScheme.Node { .init(at: p(x, y), height: z) }
+let pieces = WallScheme.pieces([node(1, 0.02, 0.3), node(1, 0.02, 1.1), node(2, 0.02, 1.1), node(2, 1, 1.1), node(3, 0, 0.5), node(3.5, 0, 0.5)], from: p(0, 0), to: p(4, 0))
+same(pieces.map(\.count), [3, 2], "Трасса ушла от стены и вернулась — два куска")
+near(WallScheme.length(pieces[0]), 1.8, "Длина куска", 1e-3)
+same(WallScheme.pieces([node(1, 0.5, 1), node(2, 0.5, 1)], from: p(0, 0), to: p(4, 0)).count, 0, "Дальше 15 см — не в стене")
+same(WallScheme.pieces([node(1, 0, 1)], from: p(0, 0), to: p(4, 0)).count, 0, "Одна точка — не кусок")
+same(WallScheme.pieces([node(1, 0, 1), node(1, 0, 2)], from: p(0, 0), to: p(0, 0)).count, 0, "Стена нулевой длины не роняет")
+
+var tiled = living.choosing(warm.id)
+check(WallTiling.of(tiled, works: nil) == nil, "Плитку не выбирали — сетки нет")
+tiled.proposals[2].walls.pattern = "tile-metro"
+same(WallTiling.of(tiled, works: nil), WallTiling(width: 0.2, height: 0.1, upTo: 2.7), "Кабанчик из дизайна")
+tiled.proposals[2].walls.pattern = "wallpaper-stripe"
+check(WallTiling.of(tiled, works: nil) == nil, "Обои — не плитка")
+var works = RoomWorks()
+works.wallTiles = true; works.wallTileHeight = 1.5
+same(WallTiling.of(tiled, works: works), WallTiling(width: 0.6, height: 0.3, upTo: 1.5), "Плитка из расчёта материалов — своего размера и до своей высоты")
+
+// MARK: Что за комната
+
+same(RoomKind.guess(room("Моя кухня", [(0, 0), (3, 0), (3, 3), (0, 3)])), RoomKind.Guess(kind: .kitchen, reason: .name), "По названию — не «по скану»")
+same(RoomKind.guess(scanned)?.reason, .objects(["Диван"]), "По предметам, которые увидела камера")
+check(RoomKind.guess(room("Комната 1", [(0, 0), (3, 0), (3, 3), (0, 3)])) == nil, "Не знаем — не гадаем")
+
+// MARK: Вкладка «Дизайн»: какая комната показана
+
+let earlier = inFlat(room("Кухня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 1), later = inFlat(room("Спальня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 2)
+same(DesignTab.room(saved: earlier.id, plans: [earlier, later])?.id, earlier.id, "Та, что смотрели в прошлый раз")
+same(DesignTab.room(saved: UUID(), plans: [earlier, later])?.id, later.id, "Её нет — где работали последней")
+var worked = earlier
+worked.proposals = [design("Поздний", "", made: 9)]
+same(DesignTab.room(saved: nil, plans: [worked, later])?.id, earlier.id, "Новый дизайн — тоже работа")
+check(DesignTab.room(saved: nil, plans: []) == nil, "Комнат нет")
+
+// MARK: Старые задачи объекта и отметка правки (модели — из ProjectModels.swift, см. Tests/run.sh)
+
+let oldTask = #"{"id":"31111111-2222-3333-4444-555555555555","title":"Плитка в ванной","assignee":"Олег","status":"inProgress","notes":"","createdAt":700000000}"#
+var task = try JSONDecoder().decode(ProjectTask.self, from: Data(oldTask.utf8))
+check(task.roomID == nil && task.status == .inProgress && task.assignee == "Олег", "Старая задача читается, комнаты у неё нет")
+task.roomID = kitchenID
+same(try JSONDecoder().decode(ProjectTask.self, from: JSONEncoder().encode(task)), task, "Привязка к комнате сохраняется")
+let strange = oldTask.replacingOccurrences(of: #""notes":"""#, with: #""notes":"","roomID":"кухня""#)
+let odd = try JSONDecoder().decode(ProjectTask.self, from: Data(strange.utf8))
+check(odd.roomID == nil && odd.title == "Плитка в ванной", "Непонятная комната не теряет задачу")
+check(!PlanChange.differs(living, living), "Комнату не трогали — соавторам отправлять нечего")
+check(PlanChange.differs(living, living.choosing(loft.id)), "Выбор варианта уходит соавторам")
+check(PlanChange.differs(living, counted), "Отметка сметы уходит соавторам")
+
+print("Room tests passed: \(passed)")

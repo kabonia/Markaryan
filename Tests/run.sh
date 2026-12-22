@@ -22,6 +22,12 @@ swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" 
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-plan-tests"
 "$OUT/markaryan-plan-tests"
+# Страница комнаты: выбранный вариант дизайна (и у старых данных), следующий шаг и кнопки вкладок, стены и мебель макета,
+# сводка квартиры, трубы и провода в стене. Задача объекта и отметка правки комнаты — из ProjectModels.swift без экранной части.
+{ echo 'import Foundation'; awk '/^enum ProjectTaskStatus/,/^}/; /^struct ProjectTask:/,/^}/; /^enum LossyDecoding/,/^}/; /^extension ProjectTask /,/^}/; /^enum PlanChange/,/^}/' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanTaskModels.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/ApartmentSummary.swift" "$CORE/WallScheme.swift" "$CORE/FurnitureShop.swift" "$OUT/MarkaryanTaskModels.swift" Tests/Room/main.swift -o "$OUT/markaryan-room-tests"
+"$OUT/markaryan-room-tests"
 # «План пальцем»: линия пальца → ровная комната, магниты, стены по размерам, пристройка, двери между комнатами, раздел линией.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/PlanSketch.swift" Tests/PlanSketch/main.swift -o "$OUT/markaryan-plan-sketch-tests"
