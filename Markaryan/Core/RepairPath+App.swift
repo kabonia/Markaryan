@@ -32,16 +32,18 @@ extension MaketPath {
 }
 
 extension MaketPath.Outside {
-    /// Сметы по документам, картинки и макет дома, привязанные к этому объекту. Раньше считалось чужое: рендер одного
-    /// объекта закрывал «Дизайн» у всех, а расчёт плитки — «Смету».
+    /// Сметы по документам, картинки, макет дома и 3D‑модели предметов, привязанные к этому объекту. Раньше считалось чужое:
+    /// рендер одного объекта закрывал «Дизайн» у всех, а расчёт плитки — «Смету».
     @MainActor static func of(_ object: UUID, store: AppStore) -> MaketPath.Outside {
         let links = ObjectLinks.shared
         var out = MaketPath.Outside()
         out.estimates = links.items(in: object, kind: .docEstimate).count
         out.pictures = links.items(in: object, kind: .picture).count
         out.houses = links.items(in: object, kind: .houseScan).count
-        // Сметы, сделанные до привязки к объектам: объект один — значит, они его.
-        if out.estimates == 0, store.objects.count == 1, store.objects.first?.id == object {
+        out.models = links.items(in: object, kind: .photoScan).count
+        // Сметы, которые никуда не положили: объект один — значит, они его; работают без объекта — они здесь и лежат.
+        let only = store.objects.count == 1 && store.objects.first?.id == object
+        if out.estimates == 0, only || object == AppStore.looseWorkID {
             out.estimates = DocEstimateCenter.shared.saved.filter { links.object(of: .docEstimate, id: $0.id) == nil }.count
         }
         return out
@@ -60,8 +62,13 @@ extension MaketPath.Outside {
 
     static let shared = PurchaseFacts()
     @Published private(set) var byObject: [UUID: Progress] = [:]
+    /// Номер последнего чтения. «Дом» ещё читает списки, а человек уже отметил покупку: раннее чтение, если оно закончилось
+    /// позже, не вернёт прежние числа.
+    private var lastRead = 0
 
     func refresh(_ store: AppStore) async {
+        lastRead += 1
+        let read = lastRead
         let ids = Set(store.objects.map(\.id) + [store.activeProjectID ?? AppStore.looseWorkID])
         let found = await Task.detached(priority: .utility) { () -> [UUID: Progress] in
             let io = ShoppingListStore()
@@ -73,7 +80,10 @@ extension MaketPath.Outside {
             }
             return out
         }.value
-        if found != byObject { byObject = found }
+        guard read == lastRead, found != byObject else { return }
+        byObject = found
+        // Этап, «Дальше» и слова в шапке экраны берут у хранилища объектов — пусть пересчитают.
+        store.objectWillChange.send()
     }
 }
 
@@ -85,6 +95,7 @@ extension NextStep.Facts {
         facts.plans = store.floorPlans
         facts.tasks = store.projectTasks
         facts.works = store.objectWorks
+        facts.cityChosen = store.projectCityOrNil != nil
         facts.purchaseReminder = PurchaseFacts.shared.byObject[store.activeProjectID ?? AppStore.looseWorkID]?.reminder
         let stages = store.paymentStages
         let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
@@ -142,6 +153,7 @@ extension AppStore {
 
     /// Убрать в архив — и открытый тоже. Вернуть — `MaketObjectArchive.shared.restore`.
     func archiveObject(_ id: UUID) {
+        guard id != Self.looseWorkID else { return }
         leaveObject(id)
         MaketObjectArchive.shared.archive(id)
     }
@@ -149,27 +161,35 @@ extension AppStore {
     /// В приложении один объект — пустой и без имени: в шапке вместо имени слова вкладки («С чего начнём?»).
     var isFreshStart: Bool { objects.count <= 1 && (activeWorkspace?.isUnnamed ?? true) && isActiveObjectBlank }
 
-    /// Открытый объект пуст — на «Доме» показываем «С чего начнём?».
+    /// Открытый объект пуст — на «Доме» показываем «С чего начнём?». Список закупки — уже не пусто.
     var isActiveObjectBlank: Bool {
         guard let active = activeWorkspace else { return true }
-        return active.isBlank && MaketPath.Outside.of(active.id, store: self).isEmpty
+        return active.isBlank && PurchaseFacts.shared.byObject[active.id] == nil && MaketPath.Outside.of(active.id, store: self).isEmpty
     }
 
-    /// «Новый объект»: открытый ещё пуст и без имени — называем его и продолжаем в нём, а не заводим второй.
+    /// «Новый объект»: пустой безымянный, который приложение завело само, получает это имя, а второй не заводится. Сначала
+    /// смотрим открытый, потом остальные — человек мог работать в другом объекте или без объекта. Дальше он такой же, как
+    /// только что созданный: тип — по выбору или по названию, вехи и статьи бюджета — по типу.
     @discardableResult
     func startObject(name: String, address: String = "", kind: ProjectKind? = nil, floor: Int? = nil) -> UUID {
-        guard inObject, let active = activeWorkspace,
-              active.canBecomeNew(outside: MaketPath.Outside.of(active.id, store: self), shared: ObjectSync.code(active.id) != nil) else {
+        let order = objects.filter { $0.id == activeProjectID } + objects.filter { $0.id != activeProjectID }
+        guard let spare = order.first(where: { isSpare($0) }) else {
             return createProject(name: name, address: address, kind: kind, floor: floor)
         }
-        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        var next = passport
-        if !clean.isEmpty { next.name = clean }
-        next.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let floor { next.floor = floor }
-        passport = next
-        // Тип выбрал человек — статьи бюджета и вехи под него; не выбрал — определится по названию и адресу.
-        if let kind { setObjectKind(kind, source: .user, floor: floor) }
-        return active.id
+        selectProject(spare.id)
+        let fresh = Self.newWorkspace(name: name, address: address, kind: kind, floor: floor)
+        passport = fresh.passport
+        milestones = fresh.milestones
+        budgetItems = fresh.budgetItems
+        kindNotice = nil
+        return spare.id
+    }
+
+    /// Объект ничей: в нём пусто и снаружи — в закупке, приёмке, среди смет и картинок — тоже ничего его нет.
+    private func isSpare(_ object: ProjectWorkspace) -> Bool {
+        guard object.canBecomeNew(outside: MaketPath.Outside.of(object.id, store: self), shared: ObjectSync.code(object.id) != nil),
+              ObjectLinks.shared.count(in: object.id) == 0, !MaketObjectArchive.shared.contains(object.id) else { return false }
+        let bought = ShoppingListStore().load(object.id.uuidString).map { !$0.items.isEmpty } ?? false
+        return !bought && UserDefaults.standard.object(forKey: "acceptance." + object.id.uuidString) == nil
     }
 }

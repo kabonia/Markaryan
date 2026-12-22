@@ -82,6 +82,10 @@ outside.add(MaketPath.Outside(estimates: 1, pictures: 1, houses: 1))
 check(outside.current == .zakupka && !outside.isEmpty, "снаружи, картинка и смета → закупка")
 same(outside.detail(.obmer), "Дом снят снаружи", "обмер дома")
 same(outside.detail(.smeta), "Смета посчитана", "смета по документам")
+// 3D‑модель предмета этапа не закрывает, но объект уже не пуст: она лежит в его «Фото и файлах».
+var onlyModel = path()
+onlyModel.add(MaketPath.Outside(models: 1))
+check(onlyModel.current == .obmer && !MaketPath.Outside(models: 1).isEmpty && MaketPath.Outside().isEmpty, "модель предмета — не обмер")
 
 // Закупка: статьи бюджета — не покупки.
 var buying = path([room("Кухня", design: true)], budget: budget)
@@ -136,6 +140,11 @@ check(lateReady.isLate(now: now) && lateReady.finishLine(now: now)?.hasPrefix("�
 var almost = ObjectWorks()
 almost.schedule = [job("А", -300, -1, .done), job("Б", 0, 0)]
 same(path(works: almost).readiness.percent, 99, "почти всё — ещё не 100 %")
+// Испорченная доля и вывернутые даты не ломают счёт.
+var odd = ObjectWorks()
+odd.schedule = [job("А", 0, 3, .inProgress, progress: .nan), job("Б", 0, 3, .inProgress, progress: 7), job("В", 4, 1, .waiting)]
+let oddPath = path(works: odd)
+check(oddPath.worksShare > 0 && oddPath.worksShare <= 1 && oddPath.readiness.ruler <= 1, "доля — от 0 до 1: \(oddPath.worksShare)")
 
 // Графика нет, есть задачи — штуками.
 let someTasks = [ProjectTask(title: "Залить стяжку", status: .done), ProjectTask(title: "Купить плитку", dueDate: day(6)), ProjectTask(title: "Обои")]
@@ -192,6 +201,9 @@ same(next(facts).detail, "осталось позиций: 11", "сколько 
 facts.path = third
 same(next(facts).open, .estimate, "смета → «Смета» объекта: чем её считать, она спросит сама")
 same(next(facts).stage, .smeta, "у дела этапа — ссылка «Уже сделано или не нужно»")
+same(next(facts).detail, "работы и материалы по ценам вашего города", "город выбран")
+facts.cityChosen = false
+same(next(facts).detail, "работы и материалы по комнатам", "города нет — его цен не обещаем")
 
 var houseOnly = MaketPath()
 houseOnly.exterior = true
@@ -338,6 +350,12 @@ check(RoomNames.tasks(of: small.id, plans: [small], tasks: [ProjectTask(title: "
 let green = room("Зелёная комната")
 same(RoomNames.tasks(of: green.id, plans: [green], tasks: [ProjectTask(title: "Краска в зеленую комнату")]).count, 1, "«ё» и «е» — одно")
 
+// Похожие слова — не комната: «Гарантия» — не гараж, «Подвести» — не подвал, «балка» — не балкон.
+let rare = [room("Гараж"), room("Подвал"), room("Балкон"), room("Санузел")]
+func named(_ place: Int, _ title: String) -> Bool { !RoomNames.tasks(of: rare[place].id, plans: rare, tasks: [ProjectTask(title: title)]).isEmpty }
+check(!named(0, "Гарантия на окна") && !named(1, "Подвести воду к мойке") && !named(2, "Усилить балку"), "похожее слово — не комната")
+check(named(0, "Ворота в гараже") && named(1, "Свет в подвале") && named(2, "Утеплить балкон") && named(3, "Плитка в санузле"), "падежи комнат")
+
 // Плитки «Дома»: где идёт работа — первой, принятая — последней.
 same(RoomWorkState.ordered(house, states: [one.id: .inProgress, hall.id: .accepted]).map(\.id).first, one.id, "первой — где работают")
 same(RoomWorkState.ordered(house, states: [one.id: .inProgress, hall.id: .accepted]).map(\.id).last, hall.id, "принятая — в конце")
@@ -363,6 +381,22 @@ check(!blank.canBecomeNew(outside: .init(estimates: 1), shared: false), "к не
 check(!blank.canBecomeNew(outside: .init(), shared: true), "с ним работают другие — не трогаем")
 blank.passport.address = "Лесная, 5"
 check(!blank.canBecomeNew(outside: .init(), shared: false), "адрес вписан — это уже чей‑то объект")
+blank = ProjectWorkspace()
+blank.passport.notes = "Ключи у соседа"
+check(blank.isBlank && !blank.canBecomeNew(outside: .init(), shared: false), "в паспорте есть заметка — «Новый объект» её не заберёт")
+blank = ProjectWorkspace()
+blank.passport.area = "62"
+check(!blank.canBecomeNew(outside: .init(), shared: false), "и вписанную площадь тоже")
+for kind in ProjectKind.allCases {
+    let typed = ProjectWorkspace(milestones: ProjectMilestone.defaults(for: kind), budgetItems: ProjectBudgetItem.defaults(for: kind))
+    check(typed.canBecomeNew(outside: .init(), shared: false), "вехи и статьи, которые завело приложение, не мешают: \(kind)")
+}
+blank = ProjectWorkspace()
+blank.passport.stage = "Отделка"
+check(!blank.canBecomeNew(outside: .init(), shared: false), "этап в паспорте выбран — остаётся как есть")
+blank = ProjectWorkspace()
+blank.budgetItems.append(ProjectBudgetItem(id: "budget-" + UUID().uuidString, title: "Бассейн"))
+check(blank.isBlank && !blank.canBecomeNew(outside: .init(), shared: false), "своя статья бюджета без суммы не пропадёт")
 blank = ProjectWorkspace()
 blank.passport.name = "Дача"
 check(!blank.isUnnamed && !blank.canBecomeNew(outside: .init(), shared: false), "назван — остаётся как есть")

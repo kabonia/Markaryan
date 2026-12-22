@@ -64,13 +64,15 @@ struct MaketPath: Equatable {
     /// Отметка человека на этапе: «Уже сделано» или «Этап не нужен» (ремонт без дизайна, материалы покупает мастер).
     enum Mark: String, Codable, CaseIterable { case done, notNeeded }
 
-    /// Что объекту принадлежит вне комнат: сметы по документам, картинки, макет дома снаружи.
+    /// Что объекту принадлежит вне комнат: сметы по документам, картинки, макет дома снаружи и 3D‑модели предметов (этапа
+    /// они не закрывают, но объект уже не пуст: они лежат в его «Фото и файлах»).
     struct Outside: Equatable {
         var estimates = 0
         var pictures = 0
         var houses = 0
+        var models = 0
 
-        var isEmpty: Bool { estimates == 0 && pictures == 0 && houses == 0 }
+        var isEmpty: Bool { estimates == 0 && pictures == 0 && houses == 0 && models == 0 }
     }
 
     var rooms = 0

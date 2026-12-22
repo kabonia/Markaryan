@@ -16,11 +16,14 @@ extension ProjectWorkspace {
         return (works?.isEmpty ?? true) && (money?.isEmpty ?? true)
     }
 
-    /// «Новый объект» продолжает в этом же: он пуст, без имени и адреса, снаружи к нему ничего не привязано и с ним не
-    /// работают другие люди.
+    /// «Новый объект» продолжает в этом же: он пуст, в паспорт и в бюджет человек ничего не вписал, снаружи к нему ничего не
+    /// привязано и с ним не работают другие люди.
     func canBecomeNew(outside: MaketPath.Outside, shared: Bool) -> Bool {
-        isBlank && isUnnamed && !shared && outside.isEmpty
-            && passport.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let written = [passport.address, passport.area, passport.notes]
+        // Статьи, которые завело приложение, — «budget-0», «budget-1»…; свою статью без суммы новый объект не заберёт.
+        let ownLines = budgetItems.contains { !$0.id.hasPrefix("budget-") || Int($0.id.dropFirst("budget-".count)) == nil }
+        return isBlank && isUnnamed && !shared && outside.isEmpty && !ownLines && passport.stage == ObjectPassport().stage
+            && written.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 }
 

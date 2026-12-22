@@ -118,8 +118,16 @@ struct RoomTaskText {
         guard count > 4 else {
             return words.contains { $0 == base || ($0.count == count + 1 && $0.hasPrefix(base)) }
         }
-        let stem = String(base.prefix(max(4, count - 2)))
+        let stem = Self.stem(base)
         return words.contains { $0.hasPrefix(stem) }
+    }
+
+    /// Что в названии не меняется. У «кухни» и «гостиной» уходит окончание, а «гараж», «подвал» и «балкон» остаются целиком:
+    /// по четырём буквам «Гарантия на окна» становилась делом гаража, «Подвести воду» — подвала. У «санузла» беглая «е».
+    static func stem(_ base: String) -> String {
+        guard base.count > 4, let last = base.last else { return base }
+        if "аеиоуыэюяйь".contains(last) { return String(base.prefix(max(4, base.count - 2))) }
+        return base.hasSuffix("ел") ? String(base.dropLast(2)) : base
     }
 }
 

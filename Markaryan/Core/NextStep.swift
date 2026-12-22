@@ -63,6 +63,8 @@ extension NextStep {
         var payments: [Payment] = []
         /// Когда человек просил напомнить о закупке.
         var purchaseReminder: Date?
+        /// Город для цен выбран: пока нет — «цены вашего города» не обещаем.
+        var cityChosen = true
     }
 
     /// Что показать на карточке и сколько ещё срочного осталось: «ещё 3» ведёт в «Работы».
@@ -250,7 +252,8 @@ extension NextStep {
             let title = facts.plans.count == 1 || name.isEmpty ? "Сделать дизайн".tr : String(format: "Сделать дизайн: %@".tr, name.tr)
             return step(title, "стиль, мебель и материалы по вашему плану".tr, "Сделать", .room(room.id, .design))
         case .smeta:
-            return step("Посчитать смету".tr, "работы и материалы по ценам вашего города".tr, "Посчитать", .estimate)
+            let detail = facts.cityChosen ? "работы и материалы по ценам вашего города" : "работы и материалы по комнатам"
+            return step("Посчитать смету".tr, detail.tr, "Посчитать", .estimate)
         case .zakupka:
             guard path.purchaseTotal > 0 else {
                 return step("Составить закупку".tr, "что купить — соберём из сметы".tr, "Составить", .shopping)

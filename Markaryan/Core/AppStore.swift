@@ -442,17 +442,23 @@ extension SmetaProBackup {
         persistActiveWorkspace()
         // Правки прежнего объекта за последние полсекунды — отметить до переключения (совместный доступ).
         flushStamps()
-        var passport = ObjectPassport()
-        passport.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Новый объект" : name.trimmingCharacters(in: .whitespacesAndNewlines)
-        passport.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        passport.floor = floor
-        let workspace = Self.typedWorkspace(passport, kind: kind)
+        let workspace = Self.newWorkspace(name: name, address: address, kind: kind, floor: floor)
         projectWorkspaces.append(workspace)
         activeProjectID = workspace.id
         UserDefaults.standard.set(workspace.id.uuidString, forKey: "activeProjectID")
         restoreWorkspace(workspace)
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         return workspace.id
+    }
+
+    /// Новое рабочее место: имя, адрес, тип — и вехи со статьями бюджета по типу (его же берёт `startObject`).
+    static func newWorkspace(name: String, address: String, kind: ProjectKind?, floor: Int?) -> ProjectWorkspace {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var passport = ObjectPassport()
+        passport.name = clean.isEmpty ? "Новый объект" : clean
+        passport.address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        passport.floor = floor
+        return typedWorkspace(passport, kind: kind)
     }
 
     // MARK: Совместный доступ: снимок и замена объекта целиком
