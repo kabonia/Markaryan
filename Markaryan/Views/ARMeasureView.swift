@@ -633,7 +633,7 @@ struct ARMeasureView: View {
 
     private var measureControls: some View {
         HStack(spacing: 8) {
-            if model.points.isEmpty, model.mode == .distance, Self.levelReady {
+            if model.points.isEmpty, model.mode == .distance {
                 // Отменять нечего — на этом месте дорога к «Уровню».
                 CameraStripButton(symbol: "level.fill", title: "Уровень") { AppNavigator.shared.open(.bubbleLevel) }
             } else {
@@ -651,9 +651,6 @@ struct ARMeasureView: View {
             }
         }
     }
-
-    /// Экран «Уровень» уже есть; пока его нет, навигатор ведёт обратно в рулетку.
-    private static var levelReady: Bool { AppNavigator.shared.named(.bubbleLevel) == .bubbleLevel }
 
     private var pointTitle: String { model.mode == .area ? (model.surface == .wall && model.points.count == 2 ? "Отметить верх" : "Отметить угол") : "Отметить точку" }
 

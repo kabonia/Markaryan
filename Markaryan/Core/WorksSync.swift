@@ -11,6 +11,8 @@ enum WorksKey {
     /// Одна отметка на всю книгу — так писали прошлые версии (и пишем мы, чтобы они нас понимали).
     static let book = "worksBook"
     static let remark = "remark:", report = "report:", act = "act:", work = "job:", check = "inspect:", scan = "after:", stage = "stage:"
+    static let link = "crew:", handover = "handed:"
+    static let contract = "contract:"
 }
 
 /// Слияние «Работ» с этого iPhone (`local`) и с сервера (`remote`).
@@ -36,11 +38,14 @@ struct WorksMerge {
         var out = ObjectWorks()
         out.schedule = list(WorksKey.work, local.schedule, remote.schedule, key: { $0.id.uuidString }) { $0.adopt(from: $1) }
         out.remarks = list(WorksKey.remark, local.remarks, remote.remarks, key: { $0.id.uuidString }) { $0.adopt(from: $1) }
-        out.reports = list(WorksKey.report, local.reports, remote.reports, key: { $0.id.uuidString }) { _, _ in }
+        out.reports = reports(local.reports, remote.reports)
         out.acts = acts(local.acts, remote.acts)
         out.checks = list(WorksKey.check, local.checks, remote.checks, key: { $0.id.uuidString }) { _, _ in }
         out.scans = list(WorksKey.scan, local.scans, remote.scans, key: { $0.id.uuidString }) { _, _ in }
         out.stages = list(WorksKey.stage, local.stages, remote.stages, key: { $0.id }) { _, _ in }
+        out.links = links(local.links, remote.links)
+        out.handovers = list(WorksKey.handover, local.handovers, remote.handovers, key: { $0.id.uuidString }) { _, _ in }
+        out.contracts = contracts(local.contracts, remote.contracts)
         out.lastNumber = max(local.lastNumber, remote.lastNumber)
         let renumbered = out.renumber()
         out.tidy()
@@ -107,6 +112,41 @@ struct WorksMerge {
         }
     }
 
+    /// Отчёт мастера по ссылке дополняет один телефон, а «Принять» могли нажать на другом: верна та сторона, где ответов
+    /// мастера больше, — иначе «Принято» стёрло бы то, чего второй человек ещё не видел.
+    private func reports(_ local: [DailyReport], _ remote: [DailyReport]) -> [DailyReport] {
+        let mine = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let theirs = Dictionary(remote.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return list(WorksKey.report, local, remote, key: { $0.id.uuidString }) { $0.adopt(from: $1) }.map { picked in
+            guard let l = mine[picked.id], let r = theirs[picked.id], l.crew != nil, r.crew != nil, l.crewLast != r.crewLast else { return picked }
+            return l.crewLast > r.crewLast ? l : r
+        }
+    }
+
+    /// Ссылки: записанный ответ второй раз не записывается, закрытая ссылка снова не открывается — чья бы правка ни была новее.
+    private func links(_ local: [CrewLink], _ remote: [CrewLink]) -> [CrewLink] {
+        let mine = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let theirs = Dictionary(remote.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return list(WorksKey.link, local, remote, key: { $0.id.uuidString }) { _, _ in }.map { picked in
+            guard let l = mine[picked.id], let r = theirs[picked.id] else { return picked }
+            var link = picked
+            link.seen = max(l.seen, r.seen)
+            link.closedAt = [l.closedAt, r.closedAt].compactMap { $0 }.min()
+            return link
+        }
+    }
+
+    /// Договоры: пока один правил черновик, второй отметил «подписан» — верно более позднее состояние вместе с текстом,
+    /// под которым подписались. Состояние одно — решает время правки, как у всех записей.
+    private func contracts(_ local: [WorkContract], _ remote: [WorkContract]) -> [WorkContract] {
+        let mine = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let theirs = Dictionary(remote.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return list(WorksKey.contract, local, remote, key: { $0.id.uuidString }) { _, _ in }.map { picked in
+            guard let l = mine[picked.id], let r = theirs[picked.id], l.state != r.state, l.isSigned || r.isSigned else { return picked }
+            return l.stateAt > r.stateAt ? l : r
+        }
+    }
+
     /// Книга одного участника без записей, которые другой уже удалил.
     private func kept(_ works: ObjectWorks) -> ObjectWorks {
         var out = works
@@ -117,6 +157,9 @@ struct WorksMerge {
         out.checks.removeAll { !alive(WorksKey.check + $0.id.uuidString) }
         out.scans.removeAll { !alive(WorksKey.scan + $0.id.uuidString) }
         out.stages.removeAll { !alive(WorksKey.stage + $0.id) }
+        out.links.removeAll { !alive(WorksKey.link + $0.id.uuidString) }
+        out.handovers.removeAll { !alive(WorksKey.handover + $0.id.uuidString) }
+        out.contracts.removeAll { !alive(WorksKey.contract + $0.id.uuidString) }
         out.tidy()
         return out
     }
@@ -156,6 +199,15 @@ private extension Remark {
         if log.isEmpty { log = other.log }
         if returnedAt == nil, status == other.status { returnedAt = other.returnedAt; returnNote = other.returnNote }
         if editedAt == nil { editedAt = other.editedAt }
+    }
+}
+
+private extension DailyReport {
+    /// Прошлая версия не знает, что отчёт пришёл по ссылке, и стирает это при сохранении.
+    mutating func adopt(from other: DailyReport) {
+        guard crew == nil else { return }
+        crew = other.crew
+        crewLast = other.crewLast
     }
 }
 
@@ -212,9 +264,23 @@ extension ObjectWorks {
             if let id = book.remarks[index].roomID { book.remarks[index].roomID = room(id) ?? id }
             book.remarks[index].beforePhoto = newPhoto(book.remarks[index].beforePhoto)
             book.remarks[index].afterPhoto = newPhoto(book.remarks[index].afterPhoto)
-            for step in book.remarks[index].log.indices { book.remarks[index].log[step].photo = newPhoto(book.remarks[index].log[step].photo) }
+            for step in book.remarks[index].log.indices {
+                book.remarks[index].log[step].photo = newPhoto(book.remarks[index].log[step].photo)
+                book.remarks[index].log[step].more = book.remarks[index].log[step].more.compactMap(photo)
+            }
         }
-        for index in book.reports.indices { book.reports[index].photos = book.reports[index].photos.compactMap(photo) }
+        for index in book.reports.indices {
+            book.reports[index].photos = book.reports[index].photos.compactMap(photo)
+            book.reports[index].crew = nil
+            book.reports[index].crewLast = 0
+        }
+        // Ссылка мастера остаётся у оригинала: копии — своя. У задач копии новые номера — сданное по ним не переносим.
+        book.links = []
+        book.handovers = handovers.filter { !$0.isTask }.map { handed in
+            var next = handed
+            next.photos = handed.photos.compactMap(photo)
+            return next
+        }
         for index in book.acts.indices {
             // Акт удалённой комнаты не должен стать актом «на весь объект».
             if let id = book.acts[index].roomID { book.acts[index].roomID = room(id) ?? id }
@@ -240,10 +306,13 @@ extension ObjectWorks {
             if let id = scan.roomID { next.roomID = room(id) ?? id }
             return next
         }
+        // У договоров копии — свои номера: личное к договору и подписанная бумага лежат в папке с этим номером, и удаление
+        // договора в копии не должно стереть их у оригинала (ContractFiles.carry).
+        for index in book.contracts.indices { book.contracts[index].id = UUID() }
         return book
     }
 
-    /// Шаблон: график остаётся (снова «ждёт»), замечания, отчёты, проверки, акты и отметки этапов — нет.
+    /// Шаблон: график остаётся (снова «ждёт»), замечания, отчёты, проверки, акты, договоры, ссылки мастерам и отметки этапов — нет.
     var template: ObjectWorks {
         var clean = ObjectWorks()
         clean.schedule = schedule.map { item in

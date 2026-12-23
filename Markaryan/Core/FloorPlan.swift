@@ -43,6 +43,8 @@ struct FloorPlan: Codable, Identifiable {
     var floorPolygon: [PlanPoint]
     var ceilingHeight: Double
     var modelFilename: String?
+    /// Варианты дизайна комнаты. Выбранный вариант — всегда ПОСЛЕДНИЙ в списке: читать — `chosenProposal`, менять —
+    /// `chooseProposal`, показывать списком — `designVariants` (порядок и номера там от выбора не зависят).
     var proposals: [DesignProposal] = []
     /// Apartment this room belongs to (several rooms scanned in one session). Nil for a separate room.
     var apartmentID: UUID? = nil
@@ -264,6 +266,74 @@ extension FloorPlan {
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
+    }
+}
+
+// MARK: - Выбранный вариант дизайна — один на всё приложение
+
+extension FloorPlan {
+    /// Выбранный вариант: его показывают прогулка, фото 360°, видеоролик, студия, макет, чертежи, сети и смета.
+    /// Хранится порядком: выбранный лежит последним, новый дизайн добавляется в конец — и сразу выбран. Отдельного поля
+    /// нет намеренно: прежние версии приложения и соавторы всегда брали последний вариант — выбор видят и они, а старые
+    /// данные открываются как есть.
+    var chosenProposal: DesignProposal? { proposals.last }
+
+    /// Выбрать вариант. false — такого варианта нет или он уже выбран (сохранять нечего). `editedAt` не трогаем:
+    /// комната не менялась, готовые картинки не устарели.
+    @discardableResult
+    mutating func chooseProposal(_ id: UUID) -> Bool {
+        guard let index = proposals.firstIndex(where: { $0.id == id }), index != proposals.count - 1 else { return false }
+        let picked = proposals.remove(at: index)
+        proposals.append(picked)
+        return true
+    }
+
+    /// Та же комната, как если бы выбрали этот вариант: посмотреть его в 3D или на прогулке, не меняя выбора.
+    func choosing(_ id: UUID?) -> FloorPlan {
+        var copy = self
+        if let id { copy.chooseProposal(id) }
+        return copy
+    }
+
+    /// Убрать вариант. Убрали выбранный — выбранным снова становится тот, что был выбран до него.
+    @discardableResult
+    mutating func removeProposal(_ id: UUID) -> DesignProposal? {
+        guard let index = proposals.firstIndex(where: { $0.id == id }) else { return nil }
+        return proposals.remove(at: index)
+    }
+
+    /// Обмер с двух телефонов. Способ прежняя версия приложения не знает и теряет — берём, где он есть. Сверки рулеткой
+    /// складываются по стенам: у каждой последняя, и только те, что подходят к этим размерам.
+    private func measured(with other: RoomMeasure?) -> RoomMeasure? {
+        guard var out = measure, let other else { return measure ?? other }
+        out.method = out.method ?? other.method
+        let outline = self.outline
+        var last: [Int: RoomMeasure.Check] = [:]
+        for check in out.checks + other.checks where outline.indices.contains(check.wall) && check.date > (last[check.wall]?.date ?? .distantPast) {
+            let length = outline[check.wall].distance(to: outline[(check.wall + 1) % outline.count])
+            if abs(length - check.length) < 0.015 { last[check.wall] = check }
+        }
+        out.checks = last.values.sorted { $0.wall < $1.wall }
+        return out
+    }
+
+    /// Комната, которую правили на двух телефонах: победила более поздняя правка (`self`), а варианты дизайна, которых она
+    /// не знала (`other`), не пропадают — за них платили. Выбранным остаётся вариант победителя. `mine` — комната этого
+    /// iPhone: рендеры лежат в нём, поэтому и запись о них своя. `alive` — вариант не удаляли.
+    func joining(_ other: FloorPlan, mine: FloorPlan, alive: (UUID) -> Bool) -> FloorPlan {
+        let known = Set(proposals.map(\.id))
+        var all = proposals.filter { alive($0.id) }
+        all.insert(contentsOf: other.proposals.filter { !known.contains($0.id) && alive($0.id) }, at: max(0, all.count - 1))
+        let records = Dictionary(mine.proposals.compactMap { item in item.presentation.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        var out = self
+        out.measure = measured(with: other.measure)
+        out.proposals = all.map { proposal in
+            guard let own = records[proposal.id], own != proposal.presentation else { return proposal }
+            var kept = proposal
+            kept.presentation = own
+            return kept
+        }
+        return out
     }
 }
 

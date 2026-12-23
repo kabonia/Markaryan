@@ -321,6 +321,17 @@ enum MaketMeasureMethod: String {
         }
     }
 
+    /// Метка на плане комнаты: как он получен. Русский ключ.
+    var badge: String {
+        switch self {
+        case .scan: "Скан камерой"
+        case .manual: "План по размерам"
+        case .photo: "План по фото"
+        case .sketch: "План по рисунку"
+        case .camera: "Пол обведён камерой"
+        }
+    }
+
     /// Точность словами: «точно» или «проверить рулеткой».
     var accuracy: String { precise ? "точно" : "проверить рулеткой" }
     var precise: Bool { self == .scan || self == .manual }
@@ -362,61 +373,4 @@ enum MaketMeasureLog {
     }
 
     static func method(_ plan: FloorPlan) -> MaketMeasureMethod { recorded(plan) ?? .manual }
-}
-
-/// Цены ИИ‑функций на экранах «Макета» — те же, что везде: названия и цены — AIWork.swift и AIPrices.swift. Новому экрану —
-/// сразу `BillingCenter.price` и `gate`: там есть «загружается», «из пакета» и «не хватает».
-@MainActor enum MaketPrice {
-    enum Kind: String {
-        case planPhoto, photoDesign, photoDesignStyle, renderHD, cineFrames4, ownMaterial, scan
-
-        /// За какую работу сервер берёт кредиты; скан бесплатный.
-        var work: AIWork? {
-            switch self {
-            case .planPhoto: return .planPhoto
-            case .photoDesign, .photoDesignStyle: return .photoDesign
-            case .renderHD: return .render
-            case .cineFrames4: return .walkVideo
-            case .ownMaterial: return .ownMaterial
-            case .scan: return nil
-            }
-        }
-
-        /// Обычная цена — пока прайс не пришёл: эти экраны «загружается» не показывают.
-        var usual: Int {
-            switch self {
-            case .planPhoto: return 7
-            case .photoDesign, .photoDesignStyle, .renderHD, .cineFrames4: return 4
-            case .ownMaterial: return 1
-            case .scan: return 0
-            }
-        }
-    }
-
-    /// Кредиты за одну единицу; nil — бесплатно (скан, оплата выключена).
-    static func credits(_ kind: Kind) -> Int? {
-        guard let work = kind.work else { return nil }
-        guard let me = BillingCenter.shared.me else { return AIServerConfig.marketURL == nil ? nil : kind.usual }
-        guard me.enabled else { return nil }
-        return work == .walkVideo ? me.framesCredits(1)?.top : me.listCredits(work)
-    }
-
-    /// Видеоролик прогулки: платят за рендеры, один — на четыре кадра ролика (не меньше одного).
-    static func cine(frames: Int) -> Int? {
-        let shots = max(1, (frames + 3) / 4)
-        guard let one = credits(.cineFrames4) else { return nil }
-        return BillingCenter.shared.me?.framesCredits(shots)?.top ?? one * shots
-    }
-
-    /// Остаток кредитов (nil — оплата выключена или ещё не пришла).
-    static var balance: Int? {
-        guard let me = BillingCenter.shared.me, me.enabled else { return nil }
-        return me.credits
-    }
-
-    /// «7 кредитов» или «бесплатно» (переведено).
-    static func label(_ credits: Int?) -> String {
-        guard let credits, credits > 0 else { return "бесплатно".tr }
-        return CreditsText.count(credits)
-    }
 }

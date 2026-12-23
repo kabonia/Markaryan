@@ -1887,7 +1887,8 @@ final class RoomScanKeyframes: @unchecked Sendable {
     }
 
     static func flat(_ m: simd_float4x4) -> [Double] {
-        [m.columns.0, m.columns.1, m.columns.2, m.columns.3].flatMap { [Double($0.x), Double($0.y), Double($0.z), Double($0.w)] }
+        let columns: [SIMD4<Float>] = [m.columns.0, m.columns.1, m.columns.2, m.columns.3]
+        return columns.flatMap { (c: SIMD4<Float>) -> [Double] in [Double(c.x), Double(c.y), Double(c.z), Double(c.w)] }
     }
 
     /// Как повернуть кадр датчика, чтобы верх был вверху: по тому, куда в кадре смотрит «вверх» мира.
@@ -2650,7 +2651,8 @@ enum RoomPlanLines {
             let p1 = simd_normalize(simd_cross(axis, helper)) * w, p2 = simd_normalize(simd_cross(axis, p1)) * w
             let base = UInt32(positions.count)
             for end in [segment.a, segment.b] {
-                positions += [end - p1 - p2, end + p1 - p2, end + p1 + p2, end - p1 + p2]
+                let left: SIMD3<Float> = end - p1, right: SIMD3<Float> = end + p1
+                positions += [left - p2, right - p2, right + p2, left + p2]
             }
             // Четыре грани бруска, каждая с двух сторон.
             for k: UInt32 in 0..<4 {
