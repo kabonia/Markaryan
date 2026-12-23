@@ -100,6 +100,8 @@ enum AIServerConfig {
         // Это приложение показывает цену по размеру задачи заранее — сервер считает по ней при любом номере сборки
         // (старые сборки без заголовка платят прежнюю цену, которую и показывают).
         request.setValue("2", forHTTPHeaderField: "X-App-Pricing")
+        // Расстановка экранов новая: ответы сервера называют разделы по‑новому — «Кредиты», «Написать нам».
+        request.setValue("1", forHTTPHeaderField: "X-App-Places")
         if !appToken.isEmpty { request.setValue(appToken, forHTTPHeaderField: "X-App-Token") }
         // Подлинность приложения (App Attest): сессия от сервера после подтверждения Apple.
         if let session = AppIntegrity.session { request.setValue(session, forHTTPHeaderField: "X-App-Session") }
