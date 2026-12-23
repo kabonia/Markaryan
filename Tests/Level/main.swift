@@ -433,6 +433,10 @@ var quarter = Bench(calibrator: LevelCalibrator(surface: .flat))
 quarter.hold(V3(0, 0, 1), seconds: 1.5)
 quarter.turn(by: 90, seconds: 1) { _ in V3(0, 0, 1) }
 if case .turn(let degrees) = quarter.hold(V3(0, 0, 1), seconds: 2) { check(near(degrees, 90, 1), "четверть оборота видно: \(degrees)°") } else { check(false, "четверти оборота мало") }
+var clockwise = Bench(calibrator: LevelCalibrator(surface: .flat))
+clockwise.hold(V3(0, 0, 1), seconds: 1.5)
+clockwise.turn(by: -60, seconds: 1) { _ in V3(0, 0, 1) }
+check(near(clockwise.calibrator.turned, -60, 1), "по часовой — со знаком минус: рисунок стола стоит на месте")
 quarter.turn(by: 90, seconds: 1) { _ in V3(0, 0, 1) }
 if case .done(let made) = quarter.hold(V3(0, 0, 1), seconds: 2) { check((made.flatDegrees ?? 9) < 0.01, "ровный телефон — поправки нет") } else { check(false, "довернули — готово") }
 var rounded = Bench(calibrator: LevelCalibrator(surface: .flat))

@@ -370,13 +370,58 @@ enum LevelWords {
         }
     }
 
+    /// Насколько врёт ненастроенный телефон: 0,2–0,5° в мм на метр (или дюймах на фут).
+    static var plainError: String {
+        let from = LevelMath.millimeters(LevelAccuracy.plain.lowerBound), to = LevelMath.millimeters(LevelAccuracy.plain.upperBound)
+        guard Units.imperial else { return "3–9 мм на метр".tr }
+        return String(format: "%@″ на фут".tr, number(from * inches, digits: 2...2) + "–" + number(to * inches, digits: 2...2))
+    }
+
+    /// «Точность телефона ±0,5°» — или ±0,2° после настройки.
+    static func accuracy(isCalibrated: Bool) -> String {
+        String(format: (isCalibrated ? "Телефон настроен, точность ±%@" : "Точность телефона ±%@").tr,
+               degrees(isCalibrated ? LevelAccuracy.tuned : LevelAccuracy.plain.upperBound))
+    }
+
+    // Настройка в два положения: что сделать сейчас.
+
+    static func tuningTitle(_ tuning: LevelModel.Tuning) -> String {
+        let flat = tuning.surface == .flat
+        switch tuning.step {
+        case .place: return (flat ? "1. Положите телефон на стол" : "1. Поставьте телефон на длинное ребро").tr
+        case .turn: return (flat ? "2. Поверните на пол‑оборота" : "2. Поверните экраном от себя").tr
+        case .again: return "Не трогайте секунду".tr
+        case .done: return "Готово".tr
+        case .failed: return "Не получилось".tr
+        }
+    }
+
+    static func tuningDetail(_ tuning: LevelModel.Tuning) -> String {
+        let flat = tuning.surface == .flat
+        switch tuning.step {
+        case .place(let still):
+            if still > 0 { return "Не трогайте — замеряем".tr }
+            return (flat ? "Экраном вверх, и уберите руку. Стол может быть и не ровным." : "На стол, экраном к себе. Прислоните к коробке, чтобы стоял сам.").tr
+        case .turn(let turned):
+            return flat ? String(format: "На том же месте, верхом к себе. Повёрнуто на %lld° из 180°.".tr, min(Int(abs(turned)), 360))
+                : "На том же месте и на том же ребре. Ждите сигнала — смотреть на экран не нужно.".tr
+        case .again: return "Замеряем второй раз".tr
+        case .done(let made):
+            let size = flat ? made.flatDegrees : made.edge.map(abs)
+            return String(format: "Поправка %@ — уровень уже её учитывает.".tr, degrees(size ?? 0))
+        case .failed(.tooBig): return "Телефон сдвинулся или лёг в другое место. Начните сначала.".tr
+        case .failed(.otherEdge): return "Телефон встал на другое ребро. Поворачивайте его вокруг, как карусель, не переворачивая.".tr
+        }
+    }
+
     /// Главное слово: «Ровно» или «Уклон верный».
     static func level(_ slope: LevelSlope) -> String { (slope.isLevel ? "Ровно" : "Уклон верный").tr }
 
     static func mode(_ mode: LevelMode) -> String {
         switch mode {
         case .flat: return "Плашмя".tr
-        case .horizon: return "Горизонт".tr
+        // «Горизонт» в каталоге занят панорамой («Horizon»): в переводах режим зовётся «Horizontal».
+        case .horizon: return AppLanguage.isRussian ? "Горизонт" : "Горизонталь".tr
         case .plumb: return "Отвес".tr
         }
     }
@@ -423,4 +468,18 @@ enum LevelWords {
     }
 
     static func isRight(_ side: LevelSide) -> Bool { side == .right || side == .farRight || side == .nearRight }
+}
+
+/// Значок режима: глазок, лежащий и стоящий уровень.
+struct LevelModeIcon: View {
+    let mode: LevelMode
+    var size: CGFloat = 20
+
+    var body: some View {
+        Image(systemName: mode == .flat ? "circle.circle" : "level.fill")
+            .font(.system(size: size, weight: .bold))
+            .rotationEffect(.degrees(mode == .plumb ? 90 : 0))
+            .frame(height: size * 1.2)
+            .accessibilityHidden(true)
+    }
 }

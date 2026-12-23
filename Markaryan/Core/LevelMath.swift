@@ -505,7 +505,7 @@ struct LevelCalibrator: Sendable {
     enum Step: Equatable, Sendable {
         /// Ждём телефон на месте. `still` — сколько покоя набралось, 0…1; 0 — ещё не лежит, качается или слишком косо.
         case place(still: Double)
-        /// Первый замер есть. `degrees` — сколько уже повернули.
+        /// Первый замер есть. `degrees` — сколько уже повернули; > 0 — против часовой, если смотреть сверху.
         case turn(degrees: Double)
         /// Повернули, лежит — второй замер.
         case again(still: Double)
@@ -527,7 +527,8 @@ struct LevelCalibrator: Sendable {
     private(set) var step: Step = .place(still: 0)
     private var pose = LevelPose()
     private var first: (up: SIMD3<Double>, turn: LevelTurn)?
-    private var turned = 0.0
+    /// Сколько повернули после первого замера, градусы (знак — как у `Step.turn`).
+    private(set) var turned = 0.0
     private var sum = SIMD3<Double>.zero
     private var anchor: SIMD3<Double>?
     private var since = 0.0
@@ -558,7 +559,7 @@ struct LevelCalibrator: Sendable {
             return step
         }
         let half = Self.halfTurn.contains(abs(turned)) && isPlaced(up)
-        step = half ? .again(still: still) : .turn(degrees: abs(turned))
+        step = half ? .again(still: still) : .turn(degrees: turned)
         guard half, still >= 1, let first else { return step }
         let second = average()
         if surface == .edge, pose.turn != first.turn { return fail(.otherEdge) }

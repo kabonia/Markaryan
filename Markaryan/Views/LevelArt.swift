@@ -37,9 +37,11 @@ struct LevelPlan: Equatable {
         self.wide = wide
         cap = min(max((wide ? size.width : size.height) * 0.055, 18), 32)
         if wide {
-            let height = min(size.height * 0.40, 84), width = min(size.width * 0.36, 380)
+            // Задержали плашмя, а смотрят на боку, — глазок стоит посередине длинного тела.
+            let eye = max(min(size.height - Self.recess * 2 - 36, size.width * 0.30), 80)
+            let height = round ? eye : min(size.height * 0.40, 84), width = round ? eye : min(size.width * 0.36, 380)
             glass = CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
-            bubble = CGSize(width: min(height * 1.7, width * 0.42), height: height * 0.72)
+            bubble = round ? CGSize(width: eye * 0.27, height: eye * 0.27) : CGSize(width: min(height * 1.7, width * 0.42), height: height * 0.72)
             let side = max(glass.minX - Self.recess - cap - 26, 60), tall = max(size.height - 36, 40)
             number = CGRect(x: cap + 14, y: 18, width: side, height: tall)
             note = CGRect(x: size.width - cap - 14 - side, y: 18, width: side, height: tall)
@@ -456,6 +458,8 @@ enum LevelArt {
         var body = context
         body.addFilter(.shadow(color: .black.opacity(0.30), radius: 7, x: 0, y: 4))
         body.fill(Path(roundedRect: rect, cornerRadius: radius), with: down(rect, [(steel, 0), (graphite, 0.5), (ink, 1)]))
+        // Светлая кромка: вечером стол тоже тёмный.
+        context.stroke(Path(roundedRect: rect.insetBy(dx: 0.6, dy: 0.6), cornerRadius: radius), with: .color(.white.opacity(0.28)), lineWidth: 1.2)
         if standing {
             let glow = CGRect(x: rect.minX + 5, y: rect.maxY - 5, width: rect.width - 10, height: 5)
             context.fill(Path(roundedRect: glow, cornerRadius: 2.5), with: .color(yellow))

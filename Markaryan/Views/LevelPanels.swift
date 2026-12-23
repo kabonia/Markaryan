@@ -78,7 +78,7 @@ struct LevelAccuracyPanel: View {
         let ready = isSet(surface)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
-                LevelModeIcon(mode: surface == .flat ? .flat : .horizon, size: 21)
+                LevelModeIcon(mode: surface == .flat ? .flat : .horizon, size: 22)
                     .foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 44)
                     .background(Theme.panelRaised, in: MaketPlate(limit: 12))
@@ -124,7 +124,7 @@ struct LevelAccuracyPanel: View {
             Text("Настройка сброшена").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button { Haptics.tap(); model.undoReset() } label: {
-                Text("Вернуть").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accentDeep)
+                Text("Отменить").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accentDeep)
                     .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -137,17 +137,12 @@ struct LevelAccuracyPanel: View {
 // MARK: - Свой уклон
 
 struct LevelCustomPanel: View {
+    /// Хранит экран: телефон повернули — число не пропало.
+    @Binding var percent: Double
     /// Наклон прямо сейчас, % — чтобы повторить уклон уже лежащей трубы или пола.
     let current: Double
-    let done: (Double) -> Void
-    @State private var percent: Double
+    let done: () -> Void
     @State private var unit = LevelUnit.percent
-
-    init(start: Double, current: Double, done: @escaping (Double) -> Void) {
-        self.current = current
-        self.done = done
-        _percent = State(initialValue: start)
-    }
 
     private static let common = [1, 1.5, 2.5, 5, 8, 12]
 
@@ -177,7 +172,7 @@ struct LevelCustomPanel: View {
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
             }
-            Button { Haptics.tap(); done(percent) } label: { MaketButtonFace(title: "Готово") }
+            Button { Haptics.tap(); done() } label: { MaketButtonFace(title: "Готово") }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         }
     }
@@ -219,11 +214,11 @@ struct LevelCustomPanel: View {
 
 // MARK: - Настройка в два положения
 
-/// Телефон кладут, поворачивают на пол‑оборота и ждут толчка: нажимать ничего не нужно. На рисунке — стол сверху:
-/// отметки стоят на столе, как настоящие, а телефон на рисунке лежит так же, как в жизни.
+/// Телефон кладут, поворачивают на пол‑оборота и ждут толчка: нажимать ничего не нужно. На рисунке — стол сверху: он
+/// стоит на месте и посередине экрана, как настоящий, а слова поворачиваются к человеку.
 struct LevelTuningView: View {
     let tuning: LevelModel.Tuning
-    let wide: Bool
+    let size: CGSize
     let retry: () -> Void
     let close: () -> Void
 
@@ -232,82 +227,48 @@ struct LevelTuningView: View {
         return false
     }
 
-    private var failed: LevelCalibrator.Trouble? {
-        if case .failed(let trouble) = tuning.step { return trouble }
-        return nil
-    }
-
-    private var still: Double {
-        switch tuning.step {
-        case .place(let still), .again(let still): return still
-        case .turn, .done, .failed: return 0
-        }
+    private var isFailed: Bool {
+        if case .failed = tuning.step { return true }
+        return false
     }
 
     var body: some View {
-        let layout = wide ? AnyLayout(HStackLayout(spacing: 24)) : AnyLayout(VStackLayout(spacing: 18))
+        let wide = size.width > size.height
+        let side = wide ? min(size.height, size.width * 0.42, 420) : min(size.width, size.height * 0.42, 420)
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 18)) : AnyLayout(VStackLayout(spacing: 16))
         layout {
-            LevelTable(tuning: tuning, still: still)
-                .frame(maxWidth: 420, maxHeight: 420)
-                .overlay { if isDone { mark("checkmark") } else if failed != nil { mark("exclamationmark") } }
-            VStack(spacing: 14) {
-                words
-                buttons
-            }
-            .frame(maxWidth: 460)
+            words.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .center : .bottom)
+            LevelTable(tuning: tuning)
+                .frame(width: side, height: side)
+                .overlay { if isDone { mark("checkmark") } else if isFailed { mark("exclamationmark") } }
+            buttons.frame(maxWidth: 420, maxHeight: .infinity, alignment: wide ? .center : .bottom)
+                .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var words: some View {
         VStack(spacing: 8) {
-            Text(title).maketFont(24, .black, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.ink)
+            Text(LevelWords.tuningTitle(tuning)).maketFont(24, .black, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.ink)
+                .minimumScaleFactor(0.7)
                 .accessibilityAddTraits(.isHeader)
-            Text(detail).maketFont(17, .medium, relativeTo: .body, digits: true).foregroundStyle(Theme.muted)
+            Text(LevelWords.tuningDetail(tuning)).maketFont(17, .medium, relativeTo: .body, digits: true).foregroundStyle(Theme.muted)
+                .minimumScaleFactor(0.7)
         }
         .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
     }
 
-    private var title: String {
-        let flat = tuning.surface == .flat
-        switch tuning.step {
-        case .place: return (flat ? "1. Положите телефон на стол" : "1. Поставьте телефон на длинное ребро").tr
-        case .turn: return (flat ? "2. Поверните на пол‑оборота" : "2. Поверните экраном от себя").tr
-        case .again: return "Не трогайте секунду".tr
-        case .done: return "Готово".tr
-        case .failed: return "Не получилось".tr
-        }
-    }
-
-    private var detail: String {
-        let flat = tuning.surface == .flat
-        switch tuning.step {
-        case .place(let still):
-            if still > 0 { return "Не трогайте — замеряем".tr }
-            return (flat ? "Экраном вверх, и уберите руку. Стол может быть и не ровным." : "На стол, экраном к себе. Прислоните к коробке, чтобы стоял сам.").tr
-        case .turn(let degrees):
-            return flat ? String(format: "На том же месте, верхом к себе. Повёрнуто на %lld° из 180°.".tr, min(Int(abs(degrees)), 360))
-                : "На том же месте и на том же ребре. Ждите сигнала — смотреть на экран не нужно.".tr
-        case .again: return "Замеряем второй раз".tr
-        case .done(let made):
-            let size = flat ? made.flatDegrees : made.edge.map(abs)
-            return String(format: "Поправка %@ — уровень уже её учитывает.".tr, LevelWords.degrees(size ?? 0))
-        case .failed(.tooBig): return "Телефон сдвинулся или лёг в другое место. Начните сначала.".tr
-        case .failed(.otherEdge): return "Телефон встал на другое ребро. Поворачивайте его вокруг, как карусель, не переворачивая.".tr
-        }
-    }
-
-    @ViewBuilder private var buttons: some View {
-        if failed != nil {
-            Button { Haptics.tap(); retry() } label: { MaketButtonFace(title: "Начать сначала", icon: "arrow.counterclockwise") }
+    private var buttons: some View {
+        VStack(spacing: 10) {
+            if isFailed {
+                Button { Haptics.tap(); retry() } label: { MaketButtonFace(title: "Начать сначала", icon: "arrow.counterclockwise") }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
+            Button { Haptics.tap(); close() } label: { MaketButtonFace(title: isDone ? "Готово" : "Отмена", kind: isDone ? .primary : .second) }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         }
-        Button { Haptics.tap(); close() } label: { MaketButtonFace(title: isDone ? "Готово" : "Отмена", kind: isDone ? .primary : .second) }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
     private func mark(_ symbol: String) -> some View {
@@ -321,44 +282,39 @@ struct LevelTuningView: View {
     }
 }
 
-/// Стол сверху и телефон на нём.
+/// Стол сверху и телефон на нём; зелёное кольцо — сколько покоя набралось.
 private struct LevelTable: View {
     let tuning: LevelModel.Tuning
-    let still: Double
 
-    /// Сколько повернули, градусы: > 0 — против часовой, если смотреть сверху.
-    private var turned: Double {
+    private var still: Double {
         switch tuning.step {
-        case .turn(let degrees): return degrees
-        case .again, .done: return tuning.turned
-        case .place, .failed: return 0
+        case .place(let still), .again(let still): return still
+        case .turn, .done, .failed: return 0
         }
     }
+
+    private var isFlat: Bool { tuning.surface == .flat }
+    /// Плашмя экран едет вместе с телефоном — стол на нём поворачивается навстречу и потому стоит на месте. На ребре
+    /// смотрим сверху со стороны: стол стоит, поворачивается телефон.
+    private var ring: Double { isFlat ? tuning.turned - Double(tuning.facing.rawValue) : 0 }
+    private var phone: Double { isFlat ? -Double(tuning.facing.rawValue) : -tuning.turned }
 
     var body: some View {
         GeometryReader { box in
             let side = min(box.size.width, box.size.height)
             ZStack {
-                Canvas { context, _ in LevelArt.table(context, side: side, turned: turned) }
-                    .frame(width: side, height: side)
+                Canvas { context, _ in LevelArt.table(context, side: side, turned: tuning.turned) }
                     .rotationEffect(.degrees(ring))
-                Canvas { context, _ in LevelArt.phone(context, side: side, standing: tuning.surface == .edge) }
-                    .frame(width: side, height: side)
+                Canvas { context, _ in LevelArt.phone(context, side: side, standing: !isFlat) }
                     .rotationEffect(.degrees(phone))
                 Circle()
                     .trim(from: 0, to: still)
                     .stroke(Theme.success, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .frame(width: side, height: side)
+                    .padding(4)
             }
-            .frame(width: box.size.width, height: box.size.height)
+            .frame(width: side, height: side)
         }
-        .aspectRatio(1, contentMode: .fit)
         .accessibilityHidden(true)
     }
-
-    /// Плашмя экран едет вместе с телефоном, поэтому на нём поворачивается стол — а в жизни он стоит на месте.
-    /// На ребре смотрим со стороны: стол стоит, поворачивается полоска телефона.
-    private var ring: Double { tuning.surface == .flat ? turned - Double(tuning.facing.rawValue) : 0 }
-    private var phone: Double { tuning.surface == .flat ? -Double(tuning.facing.rawValue) : -turned }
 }

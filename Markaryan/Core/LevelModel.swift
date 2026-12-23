@@ -33,6 +33,16 @@ import UIKit
     struct Tuning: Equatable {
         let surface: LevelCalibrator.Surface
         var step: LevelCalibrator.Step = .place(still: 0)
+        /// Сколько повернули после первого замера, градусы: > 0 — против часовой, если смотреть сверху.
+        var turned = 0.0
+        /// Телефон на столе крутят, а человек стоит на месте: надписи поворачиваются к нему.
+        var facing = LevelTurn.upright
+    }
+
+    /// Куда повернуть экран, чтобы его читали прямо.
+    var turn: LevelTurn {
+        guard let tuning, tuning.surface == .flat else { return face.turn }
+        return tuning.facing
     }
 
     @Published private(set) var sensor = Sensor.waiting
@@ -151,8 +161,7 @@ import UIKit
     /// Встал ровно: один толчок и слово для VoiceOver.
     private func arrived() {
         Haptics.level()
-        guard UIAccessibility.isVoiceOverRunning else { return }
-        UIAccessibility.post(notification: .announcement, argument: LevelWords.level(slope))
+        say(LevelWords.level(slope))
     }
 
     // MARK: Кнопки
@@ -221,29 +230,41 @@ import UIKit
         guard var maker = calibrator, let old = tuning?.step else { return }
         let step = maker.add(sample, to: calibration)
         calibrator = maker
-        guard step != old else { return }
-        tuning?.step = step
+        guard step != old, var next = tuning else { return }
+        next.step = step
+        next.turned = maker.turned
+        if abs(LevelPose.wrapped(maker.turned - Double(next.facing.rawValue))) > 45 + LevelPose.margin {
+            next.facing = LevelTurn(nearest: maker.turned)
+        }
+        tuning = next
         switch step {
         case .turn:
             // Первый замер снят — толчок и сигнал: можно поворачивать.
-            if case .place = old { confirm() }
+            if case .place = old { confirm(next) }
         case .done(let made):
             calibrator = nil
             save(made)
             dropped = nil
-            confirm()
+            confirm(next)
         case .failed:
             calibrator = nil
             Haptics.warning()
             sound.signal()
+            say(LevelWords.tuningTitle(next) + ". " + LevelWords.tuningDetail(next))
         case .place, .again:
             break
         }
     }
 
-    private func confirm() {
+    private func confirm(_ now: Tuning) {
         Haptics.success()
         sound.signal()
+        say(LevelWords.tuningTitle(now) + ". " + LevelWords.tuningDetail(now))
+    }
+
+    private func say(_ words: String) {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        UIAccessibility.post(notification: .announcement, argument: words)
     }
 
     func reset(_ surface: LevelCalibrator.Surface) {
@@ -345,6 +366,12 @@ struct LevelDemo {
 }
 
 extension LevelTurn {
+    /// Ближайшая четверть оборота.
+    init(nearest degrees: Double) {
+        let quarter = (Int((degrees / 90).rounded()) % 4 + 4) % 4
+        self = LevelTurn(rawValue: quarter * 90) ?? .upright
+    }
+
     /// Как сам экран повёрнут относительно телефона (iPad).
     init(_ orientation: UIInterfaceOrientation) {
         switch orientation {
