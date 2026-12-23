@@ -72,7 +72,9 @@ struct AcceptanceActView: View {
         guard !loaded else { return }
         loaded = true
         fresh()
-        guard signsAtOnce, let act, !act.signedByBoth else { return }
+        // Открыли по номеру, а одна подпись уже стоит — сразу ко второй; «Не принято» только показываем.
+        let waitsSecond = actID != nil && act?.isSigned == true && act?.refused == false
+        guard signsAtOnce || waitsSecond, let act, !act.signedByBoth else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
             sign()
@@ -432,9 +434,15 @@ struct SignatureSheet: View {
         ContactActions.share([url])
     }
 
-    /// Замечания — какими были в день подписи (`lines(of:)`). Без подписей файл так и называется: черновик.
-    static func make(act: RoomAcceptanceAct, store: AppStore) -> URL? {
-        let lines = store.objectWorks.lines(of: act)
+    /// Замечания — какими были в день подписи (`lines(of:)`). Без подписей файл так и называется: черновик. `object` — чей акт,
+    /// если открыт не этот объект («Выгрузить всё»): имя, адрес, замечания и фото берём у него. Файл у актов разных объектов
+    /// одной комнаты называется одинаково — забирать сразу.
+    static func make(act: RoomAcceptanceAct, store: AppStore, object: ProjectWorkspace? = nil) -> URL? {
+        let works = object.map { $0.works ?? ObjectWorks() } ?? store.objectWorks
+        let photos = object?.projectPhotos ?? store.projectPhotos
+        let place = object.flatMap { store.objectName($0.id) } ?? store.projectDisplayName
+        let address = (object?.passport ?? store.passport).address
+        let lines = works.lines(of: act)
         let name = act.isSigned ? "Акт приёмки".tr : "Черновик акта".tr
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
         let margin: CGFloat = 40
@@ -458,7 +466,7 @@ struct SignatureSheet: View {
                 var y = margin
                 draw("Акт приёмки работ".tr, &y, size: 20, weight: .heavy, height: 28)
                 let when = act.signedAt.map { $0.formatted(date: .long, time: .omitted) } ?? "не подписан".tr
-                let head = [act.room, store.projectDisplayName, store.passport.address, when].filter { !$0.isEmpty }
+                let head = [act.room, place, address, when].filter { !$0.isEmpty }
                 draw(head.joined(separator: " · "), &y, size: 11, color: muted)
                 if act.refused { draw("Работа не принята".tr, &y, weight: .bold) }
                 y += 8
@@ -474,7 +482,7 @@ struct SignatureSheet: View {
                     if !caption.isEmpty { draw(caption, &y, size: 11, color: muted) }
                     var x = margin
                     for id in [line.before, line.after].compactMap({ $0 }) {
-                        if let photo = store.projectPhotos.first(where: { $0.id == id }), let file = store.projectPhotoURL(photo),
+                        if let photo = photos.first(where: { $0.id == id }), let file = store.projectPhotoURL(photo),
                            let image = UIImage(contentsOfFile: file.path) {
                             let frame = CGRect(x: x, y: y, width: 150, height: 112)
                             context.cgContext.saveGState()
