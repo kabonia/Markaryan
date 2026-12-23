@@ -198,12 +198,15 @@ struct HouseOutsideView: View {
         .onChange(of: pricesKey, initial: true) { _, key in prices.load(key) }
         // Рендер, запущенный с прошлого открытия экрана, закончился — готовое сразу у макета, «Перерисовать» только неточное.
         .onChange(of: taskRunning(housePhotosTaskID)) { _, running in if !running { restoreHouseDraft(force: true) } }
+        .onChange(of: taskRunning(pictureTaskID)) { _, running in if !running, picture == nil { restorePicture() } }
+        .onChange(of: houseKey) { _, _ in houseNote = nil; restorePicture(); restoreHouseDraft() }
         .onChange(of: live360RunningElsewhere) { _, running in if !running { Task { await reloadLive360() } } }
     }
 
     private func appeared() {
         loadLive360()
         restoreHouseDraft()
+        restorePicture()
         // Ночью дом не разглядеть — открываем на 13:00 того же дня.
         if TwinSun.position(date: Date(), latitude: latitude, longitude: longitude).elevation < 5 { hour = 13 }
         updateSun()
@@ -566,12 +569,37 @@ struct HouseOutsideView: View {
             // Свой ключ на каждое нажатие: повтор после обрыва присоединяется к рисующемуся кадру и не оплачивается второй раз.
             let done = try await LockedShots.render(sketch, recipe: recipe, facts: scene.houseFacts, requestKey: "house:\(key):view-\(UUID().uuidString.prefix(8))",
                                                     library: .renders, useAnchor: true, job: job, store: store, run: run)
-            picture = HousePicture(image: done.image, before: done.fallback ? nil : sketch.beauty, note: done.fallback ? done.fallbackMessage(" ") : nil)
+            let before = done.fallback ? nil : sketch.beauty
+            Self.keepPicture(done.image, before: before, exact: done.fallback, key: key)
+            // Пока рисовали, отделку могли сменить: картинка ложится к своей, на экране — та, что выбрана.
+            if key == houseKey { picture = HousePicture(image: done.image, before: before, note: done.fallback ? done.fallbackMessage(" ") : nil) }
             LiveProgress.shared.finish(liveID, stage: "Рендер дома готов".tr, action: "Открыть".tr)
         } catch {
             houseNote = error.localizedDescription
             HelperCenter.shared.offerTopUp(error)
             LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
+        }
+    }
+
+    /// Последний рендер дома с этой отделкой — на диске: экран закрыли, а «Открыть» из уведомления всё равно покажет картинку.
+    private static func keepPicture(_ image: UIImage, before: UIImage?, exact: Bool, key: String) {
+        Task.detached(priority: .utility) {
+            let place = "view-" + key
+            HouseDraftStore.remove(place)
+            if let before { HouseDraftStore.save(place, frame: 1, image: before, has: [false, true], exact: [exact, false]) }
+            HouseDraftStore.save(place, frame: 0, image: image, has: [true, before != nil], exact: [exact, false])
+        }
+    }
+
+    private func restorePicture() {
+        let key = houseKey
+        Task {
+            let saved = await Task.detached(priority: .userInitiated) { HouseDraftStore.load("view-" + key) }.value
+            guard key == houseKey else { return }
+            guard let saved, let image = saved.images.first ?? nil else { picture = nil; return }
+            let exact = saved.exact.first ?? false
+            picture = HousePicture(image: image, before: exact || saved.images.count < 2 ? nil : saved.images[1],
+                                   note: exact ? GeometryLockedRender.fallbackNote : nil)
         }
     }
 

@@ -182,7 +182,11 @@ import SwiftUI
             do {
                 let (data, response) = try await BackgroundAI.shared.send(uploader.waiting(id), title: "Макет дома")
                 switch HouseScanBook.answer(data, status: response.statusCode) {
-                case .scan(let scan): failures = 0; take(scan)
+                case .scan(let scan):
+                    failures = 0
+                    take(scan)
+                    // Сервер ответил раньше времени — переспросим, но не без передышки.
+                    if scan.isWorking { try? await Task.sleep(for: .seconds(3)) }
                 case .gone: Self.waiting.remove(id); LiveProgress.shared.finish(Self.task(id), stage: "Скана больше нет".tr, failed: true)
                 case .noWaiting: canWait = false
                 case .trouble: failures += 1
