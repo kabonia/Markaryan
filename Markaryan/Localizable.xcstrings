@@ -33757,19 +33757,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Walkthrough video"
+            "value": "Video"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vídeo del recorrido"
+            "value": "Vídeo"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "漫游视频"
+            "value": "视频"
           }
         }
       }

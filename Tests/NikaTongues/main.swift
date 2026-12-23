@@ -129,7 +129,7 @@ for (text, language, id) in [("Abre los gastos", "es", "spending"), ("Muestra la
                              ("发票在哪里", "zh-Hans", "receipt"), ("打开设置", "zh-Hans", "settings"), ("去首页", "zh-Hans", "tab.home"), ("看一下进度表", "zh-Hans", "schedule"),
                              // Имя Ники пишут и по‑китайски, и латиницей: «Nika 的声音» — место, а не обращение к ней.
                              ("打开妮卡的声音", "zh-Hans", "nikaSettings"), ("Nika 的声音", "zh-Hans", "nikaSettings"), ("打开 Nika 的声音", "zh-Hans", "nikaSettings"), ("妮卡，打开Nika的声音", "zh-Hans", "nikaSettings"),
-                             ("Abre el vídeo del paseo", "es", "walk"), ("打开漫游视频", "zh-Hans", "walk")] {
+                             ("Abre el vídeo del recorrido", "es", "walk"), ("Abre el vídeo del paseo", "es", "walk"), ("打开漫游视频", "zh-Hans", "walk")] {
     check(known.contains(id) && commands(text, language) == [AppGuide.command(id)], "[\(language)] «\(text)» → \(commands(text, language)), not \(id)")
 }
 // В интерфейсе на другом языке названия мест с экрана не приходят — остаются самые простые слова.
