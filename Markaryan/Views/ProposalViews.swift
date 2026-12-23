@@ -500,7 +500,12 @@ struct ProposalItemsEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !edits.items.isEmpty {
-                Button("Сбросить") { edits.items = [:]; fieldsID = UUID() }
+                Button("Сбросить") {
+                    let old = edits.items
+                    edits.items = [:]
+                    fieldsID = UUID()
+                    UndoCenter.shared.deleted("Правки предложения сброшены".tr) { edits.items = old; fieldsID = UUID() }
+                }
             }
         }
     }

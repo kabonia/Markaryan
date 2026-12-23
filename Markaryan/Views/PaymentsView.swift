@@ -45,7 +45,7 @@ struct PaymentsView: View {
         MaketEmptyState(clip: "pay", title: "Платежей пока нет",
                         text: "Разбейте договор на этапы: сколько, когда и кому платить. Напомним накануне и в день оплаты.",
                         button: "Составить график", icon: "calendar.badge.plus") { sheet = .plan }
-        if let contract = store.objectWorks.contracts.last(where: { !$0.payments.isEmpty && $0.posted.isEmpty }) {
+        if let contract = store.objectWorks.contracts.last(where: { !$0.payments.isEmpty }) {
             let doc = store.contractDocs.first { $0.id == contract.id }
             MaketActionGroup {
                 MaketActionRow(symbol: "doc.text", title: "Взять из договора", detail: doc.map { $0.title + " · " + $0.note }, chevron: false, clip: "docs") { take(contract.id) }

@@ -95,6 +95,8 @@ struct ShoppingListView: View {
     @State private var scanning = false
     @State private var scannedAtOnce = false
     @State private var confirmClear = false
+    /// «Убрать купленное», а часть ещё не записана в «Потрачено»: сначала спросить.
+    @State private var confirmUnrecorded = false
     /// «Не куплено» у товара, который уже в «Потрачено»: спросить, убрать ли и сумму.
     @State private var returning: ShoppingItem?
     /// Пока ответ iPhone не пришёл, считаем, что можно: иначе на миг мелькает «Разрешите уведомления».
@@ -126,6 +128,12 @@ struct ShoppingListView: View {
                 Button("Очистить", role: .destructive) { clearAll() }
             } message: {
                 Text("Записанное в «Потрачено» останется.")
+            }
+            .confirmationDialog("Купленное ещё не записано в «Потрачено»", isPresented: $confirmUnrecorded, titleVisibility: .visible, presenting: store.purchaseDraft(list)) { draft in
+                Button(String(format: "Записать · %@".tr, CalculationEngine.money(draft.total))) { sheet = .record(draft) }
+                Button("Убрать без записи", role: .destructive) { removeBought(asks: false) }
+            } message: { _ in
+                Text("Уберёте сейчас — эта сумма не попадёт в «Потрачено».")
             }
             .confirmationDialog("Этот товар уже в «Потрачено». Убрать и его сумму?", isPresented: Binding(get: { returning != nil }, set: { if !$0 { returning = nil } }),
                                 titleVisibility: .visible, presenting: returning) { item in
@@ -482,7 +490,7 @@ struct ShoppingListView: View {
         VStack(alignment: .leading, spacing: 6) {
             if !list.sources.isEmpty { Text(verbatim: String(format: "Из сметы: %@".tr, list.sources.map(\.title).joined(separator: ", "))) }
             if list.reservePercent > 0 {
-                Text(verbatim: String(format: "Общий запас +%@ %% — у товаров, где он ещё не учтён.".tr, ShoppingText.number(list.reservePercent, digits: 0)))
+                Text(verbatim: String(format: "Общий запас +%@ %% — у плитки, смесей, кабеля и другого на подрезку. Вещи — ровно сколько нужно.".tr, ShoppingText.number(list.reservePercent, digits: 0)))
             } else if list.items.contains(where: { $0.reserveIncluded == true }) {
                 Text("Запас уже учтён в расчёте, количество округлено до упаковок.")
             }
@@ -542,7 +550,8 @@ struct ShoppingListView: View {
         .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
-    private func removeBought() {
+    private func removeBought(asks: Bool = true) {
+        if asks, demo == nil, store.purchaseDraft(list) != nil { confirmUnrecorded = true; return }
         let old = list
         withAnimation(.snappy) { list.removeBought() }
         offerBack("Купленное убрано из списка", old)
@@ -909,6 +918,9 @@ extension ShoppingListView {
         case "shop.clearDone":
             let count = list.items.filter(\.isBought).count
             guard count > 0 else { return AssistantScreenText.done("Купленного в списке нет".tr) }
+            if let draft = store.purchaseDraft(list) {
+                return AssistantScreenText.failed("Купленное ещё не записано в «Потрачено»".tr, detail: CalculationEngine.money(draft.total) + " — " + "сначала запишите покупку".tr)
+            }
             list.removeBought()
             return AssistantScreenText.done(String(format: "Убрано купленное: %lld".tr, count), detail: "Записанное в «Потрачено» осталось".tr)
         default:

@@ -182,6 +182,7 @@ do {
     // График — только по договору: материалы сверх договора не делают нас «быстрее графика».
     gauge = MoneyGauge(spent: 500_000, limit: 1_500_000, planned: 0, schedule: 180_000, contract: 600_000, paid: 180_000)
     same(gauge.verdict, .fits, "материалы не входят в договор")
+    check(!gauge.scheduleCoversAll && gauge.scheduleShare == nil, "договор на часть ремонта — отметки на полосе всех трат нет")
     gauge.paid = 300_000
     same(gauge.verdict, .ahead, "мастеру заплатили раньше графика")
     gauge = MoneyGauge(spent: 500_000, limit: 1_500_000, planned: 0, schedule: 300_000, contract: 1_500_000, paid: 0)

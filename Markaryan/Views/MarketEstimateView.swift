@@ -103,17 +103,20 @@ struct MarketEstimateRequestItem {
 
     private static func rounded(_ value: Double) -> Double { (value * 10).rounded() / 10 }
 
-    /// A material of the concept: the surface it is for gives the area; otherwise the amount the designer wrote («12 м²», «3 шт»).
+    /// A material of the concept: pieces and metres as the designer wrote («3 шт», «18 м»); the rest by the area of its surface.
     private static func conceptMaterial(_ material: DesignMaterial, floor: Double, walls: Double, ceiling: Double) -> MarketEstimateRequestItem {
         let place = material.where.lowercased()
         let area: Double? = place.contains("пол") && !place.contains("потол") ? floor : place.contains("стен") ? walls : place.contains("потол") ? ceiling : nil
-        if let area, area > 0 { return .init(name: material.name, kind: "material", amount: material.amount, unit: "м²", quantity: rounded(area * 1.1)) }
-        let text = material.amount.trimmingCharacters(in: .whitespaces)
+        let text = material.amount.trimmingCharacters(in: CharacterSet(charactersIn: " \u{00a0}≈~"))
         let digits = text.prefix { $0.isNumber || $0 == "," || $0 == "." || $0 == " " }
-        if let value = CalculationEngine.parse(String(digits).replacingOccurrences(of: " ", with: "")), value > 0 {
-            let unit = text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces)
-            return .init(name: material.name, kind: "material", amount: material.amount, unit: unit, quantity: value)
+        let unit = text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces)
+        let value = CalculationEngine.parse(String(digits).replacingOccurrences(of: " ", with: "")) ?? 0
+        // «Светильники, потолок, 6 шт», «клей, пол и стены, ≈ 6 меш.» — вещи и мешки: раньше их считали метрами потолка и пола.
+        let inPieces = value > 0 && !unit.isEmpty && !["м²", "м2", "кв"].contains { unit.lowercased().hasPrefix($0) }
+        if let area, area > 0, !inPieces {
+            return .init(name: material.name, kind: "material", amount: material.amount, unit: "м²", quantity: rounded(area * 1.1))
         }
+        if value > 0 { return .init(name: material.name, kind: "material", amount: material.amount, unit: unit, quantity: value) }
         return .init(name: material.name, kind: "material", amount: material.amount)
     }
 

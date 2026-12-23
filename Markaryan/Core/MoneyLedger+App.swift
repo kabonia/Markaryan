@@ -603,7 +603,7 @@ extension MoneyGauge {
         case .unknown: return nil
         case .over(let sum): return String(format: "Перерасход %@".tr, CalculationEngine.money(sum))
         case .estimateOver(let sum): return String(format: "Смета больше бюджета на %@".tr, CalculationEngine.money(sum))
-        case .ahead: return "Тратите быстрее графика".tr
+        case .ahead: return (scheduleCoversAll ? "В бюджет укладываетесь, но тратите быстрее графика" : "В бюджет укладываетесь, но по договору заплатили раньше графика").tr
         case .fits: return "Укладываетесь".tr
         }
     }
@@ -614,9 +614,12 @@ extension MoneyGauge {
         return String(format: (capIsLimit ? "из %@ по бюджету" : "из %@ по смете").tr, CalculationEngine.money(cap))
     }
 
-    /// Отдельной строкой под полосой, где стоит отметка.
+    /// Отдельной строкой под полосой. Договор только на часть ремонта — рядом с графиком заплаченное по нему, а не все траты.
     var scheduleText: String? {
         guard let schedule, schedule > 0 else { return nil }
+        guard scheduleCoversAll else {
+            return String(format: "По договору к сегодня — %@, заплачено %@".tr, CalculationEngine.money(schedule), CalculationEngine.money(paid))
+        }
         return String(format: "К сегодняшнему дню по графику — %@".tr, CalculationEngine.money(schedule))
     }
 }

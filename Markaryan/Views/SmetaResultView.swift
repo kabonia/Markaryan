@@ -381,8 +381,11 @@ struct DocEstimateResultView: View {
 
     /// Материалы сметы строками закупки: количество и цена — уже со своими ценами и без убранного.
     private var goodsLines: [ShoppingSourceLine] {
+        // Нормы сметы уже с запасом на отходы («Как считали»): общий запас списка к ним не прибавляется.
         result.materials.compactMap { item in
-            ShoppingImport.estimateLine(title: item.name, section: "", quantity: item.quantity, unit: item.unit, materialPrice: item.price?.typical ?? 0)
+            var line = ShoppingImport.estimateLine(title: item.name, section: "", quantity: item.quantity, unit: item.unit, materialPrice: item.price?.typical ?? 0)
+            line?.reserveIncluded = true
+            return line
         }
     }
 

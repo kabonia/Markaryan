@@ -120,7 +120,7 @@ import UIKit
         let place = resolve(wanted)
         endEditing()
         if place == .nika { AssistantBus.shared.listen(); return }
-        if step(place, from: page) || shown(place) { return }
+        if step(place, from: page) || shown(place) || creditsOver(place) { return }
         let rail = rail(self.page)
         if place.shape == .page, !covered {
             // Сверху экран, открытый по‑старому, а просят страницу под ним: цепочка не изменится, касание вышло бы пустым.
@@ -143,7 +143,7 @@ import UIKit
         endEditing()
         return run { [self] in
             if place == .nika { AssistantBus.shared.listen(); return }
-            if shown(place) { return }
+            if shown(place) || creditsOver(place) { return }
             guard await clear(for: place, jump: true) else { return }
             switch place.shape {
             case .page, .tab: await land(place, on: place.home)
@@ -176,6 +176,18 @@ import UIKit
         case .ruler, .area, .outlineFloor: return store?.showAR == true
         default: return false
         }
+    }
+
+    /// «Пополнить» посреди дела — снят чек, выбран стиль, открыт лист: «Кредиты» встают поверх, а не вместо. Закрыли — дело на
+    /// месте, жмём ту же кнопку. Раньше занятый экран просьбу откладывал (кнопка молчала), а лист закрывался с введённым.
+    private func creditsOver(_ place: AppPlace) -> Bool {
+        guard place == .credits, busy || covered, let store, var top = host else { return false }
+        while let shown = top.presentedViewController, !shown.isBeingDismissed { top = shown }
+        if top is CreditsSheet { return true }
+        let sheet = CreditsSheet(rootView: AnyView(CreditsWindow(missing: 0).tint(Theme.accent).environmentObject(store)))
+        sheet.sheetPresentationController?.prefersGrabberVisible = true
+        top.present(sheet, animated: true)
+        return true
     }
 
     /// Вкладка с самого начала и поверх — место. Уже перед глазами — не мигаем.
@@ -423,6 +435,9 @@ import UIKit
         for _ in 0..<40 where !ready() { try? await Task.sleep(for: .milliseconds(25)) }
     }
 }
+
+/// «Кредиты» поверх занятого экрана: по типу видно, что они уже открыты.
+private final class CreditsSheet: UIHostingController<AnyView> {}
 
 private extension AppPlace {
     /// Экраны новых функций приезжают отдельно: пока экрана нет, место открывает ближайший готовый. Приехал — строку убрать.

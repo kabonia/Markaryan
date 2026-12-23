@@ -443796,6 +443796,259 @@
         }
       }
     },
+    "В бюджет укладываетесь, но тратите быстрее графика": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Within budget, but spending faster than scheduled"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dentro del presupuesto, pero gastas más rápido de lo previsto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未超预算，但花费快于付款计划"
+          }
+        }
+      }
+    },
+    "В бюджет укладываетесь, но по договору заплатили раньше графика": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Within budget, but contract payments are ahead of schedule"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dentro del presupuesto, pero los pagos del contrato van adelantados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未超预算，但合同付款早于计划"
+          }
+        }
+      }
+    },
+    "По договору к сегодня — %@, заплачено %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contract: %@ due by today, %@ paid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contrato: %@ previsto hasta hoy, %@ pagado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合同：截至今天应付 %@，已付 %@"
+          }
+        }
+      }
+    },
+    "Общий запас +%@ %% — у плитки, смесей, кабеля и другого на подрезку. Вещи — ровно сколько нужно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overall reserve +%@ %% applies to tile, mixes, cable and other materials with waste. Single items are counted exactly."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reserva general +%@ %% se aplica a azulejos, mezclas, cable y otros materiales con merma. Los artículos sueltos van exactos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总余量 +%@ %% 用于瓷砖、砂浆、电缆等有损耗的材料。单件物品按实际数量购买。"
+          }
+        }
+      }
+    },
+    "Купленное ещё не записано в «Потрачено»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bought items aren’t recorded in Spent yet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo comprado aún no está en «Gastado»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已购商品尚未记入“已花费”"
+          }
+        }
+      }
+    },
+    "Записать · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anotar · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记录 · %@"
+          }
+        }
+      }
+    },
+    "Убрать без записи": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove without recording"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar sin anotar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不记录直接移除"
+          }
+        }
+      }
+    },
+    "Уберёте сейчас — эта сумма не попадёт в «Потрачено».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you remove them now, this amount won’t appear in Spent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si los quitas ahora, este importe no aparecerá en «Gastado»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在移除，这笔金额将不会记入“已花费”。"
+          }
+        }
+      }
+    },
+    "сначала запишите покупку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "record the purchase first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "primero anota la compra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先记录这次采购"
+          }
+        }
+      }
+    },
+    "Пусто — по расчёту: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave empty to use the calculated amount: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vacío: según el cálculo, %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留空则按计算结果：%@。"
+          }
+        }
+      }
+    },
+    "короткое сообщение о приложении": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a short message about the app"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "un mensaje corto sobre la app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一条介绍应用的短消息"
+          }
+        }
+      }
+    },
     "Наклоните телефон — смотрите вокруг": {
       "extractionState": "manual",
       "localizations": {
