@@ -832,7 +832,8 @@ private struct StudioOpeningsCard: View {
     private func typeLine(_ pick: StudioOpeningPick) -> String? {
         guard let segment = plan(pick.room)?.segments.first(where: { $0.id == pick.id }) else { return nil }
         let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city)
-        return PlanEditorView.typeLine(segment, factor: factor)
+        // Цена — той же строкой, что в «Окнах и дверях» и в смете.
+        return PlanEditorView.typeLine(segment, factor: factor, lines: store.openingLines(segment).lines)
     }
 
     private static func icon(_ kind: PlanSegment.Kind) -> String {

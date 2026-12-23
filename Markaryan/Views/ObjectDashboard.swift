@@ -33,31 +33,6 @@ enum SpokenNumber {
 // MARK: - Сводка объекта: деньги, этапы, задачи — на один взгляд
 
 
-/// Заголовок карточки сводки: название и ссылка «Все ›».
-struct DashHeader<Destination: View>: View {
-    let title: String
-    var link: String? = nil
-    @ViewBuilder var destination: Destination
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title.tr).font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if let link {
-                NavigationLink { destination } label: {
-                    HStack(spacing: 3) {
-                        Text(link.tr)
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold))
-                    }
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
 /// Что Ника знает и умеет на экранах «Работ» и «Денег».
 enum ObjectDashboard {
     static let assistantTools: [AssistantTool] = [

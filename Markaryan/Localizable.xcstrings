@@ -443266,6 +443266,75 @@
           }
         }
       }
+    },
+    "Рендер — %@. Делаем?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render — %@. Shall I go ahead?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render — %@. ¿Lo hago?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染 — %@。要执行吗？"
+          }
+        }
+      }
+    },
+    "Рендер — из пакета. Делаем?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render — from your pack. Shall I go ahead?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render — del paquete. ¿Lo hago?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染 — 从套餐扣除。要执行吗？"
+          }
+        }
+      }
+    },
+    "подряд, без звука": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "one after another, no sound"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "seguidos, sin sonido"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连续播放，无声音"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

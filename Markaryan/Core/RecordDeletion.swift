@@ -65,16 +65,6 @@ extension AppStore {
 
     // MARK: «Деньги» открытого объекта
 
-    /// Чек уходит из списка; потраченное в бюджете и фото чека остаются.
-    func deleteReceipt(_ id: UUID) {
-        guard let object = activeProjectID, let index = objectMoney.receipts.firstIndex(where: { $0.id == id }) else { return }
-        let item = objectMoney.receipts[index]
-        updateBooks(of: object) { _, money in money.receipts.removeAll { $0.id == id } }
-        UndoCenter.shared.deleted(.receipt) { [self] in
-            updateBooks(of: object) { _, money in money.receipts.putBack(item, at: index) }
-        }
-    }
-
     // MARK: Приёмка
 
     /// Проверка приёмки. Замечание по ней, которое ещё никому не отправляли, уходит и возвращается вместе с ней; снимок остаётся

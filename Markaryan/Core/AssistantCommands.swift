@@ -3822,7 +3822,7 @@ enum AssistantTitles {
                 "fit": ("Вписываю план в экран", "Fitting the plan to the screen"), "mode-2d": ("Показываю план", "Showing the plan"),
                 "mode-3d": ("Показываю в 3D", "Showing in 3D"), "mode-outside": ("Показываю дом снаружи", "Showing the house outside"),
                 "ai-design": ("Открываю ИИ‑дизайн", "Opening AI design"), "draft": ("Делаю бесплатный черновик", "Making a free draft"),
-                "hd": ("Рендер HD этого вида", "HD render of this view"), "360": ("Открываю прогулку", "Opening the walkthrough"),
+                "hd": ("Рендер этого вида", "render of this view"), "360": ("Открываю прогулку", "Opening the walkthrough"),
                 "cine": ("Снимаю кино‑тур", "Making a cinematic tour"), "camera-eye": ("Камера на уровне глаз", "Camera at eye level"),
                 "camera-top": ("Камера сверху", "Camera from above"), "object-size": ("Открываю размеры предмета", "Opening the item's size"),
                 "object-look": ("Открываю вид и материал", "Opening look & material"), "undo": ("Отменяю последнее", "Undoing the last step"),

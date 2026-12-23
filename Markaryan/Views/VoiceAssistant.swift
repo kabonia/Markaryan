@@ -1813,11 +1813,11 @@ import os
         !risks.isEmpty && risks.allSatisfy { $0 == .render } ? "Хорошо, без рендера.".tr : nil
     }
 
-    /// «Убрать “ковёр” и стену 3?», «Записать трату 4 500 ₽ — “Плитка”?», «Рендер HD — 4 кредита. Делаем?» — что именно
+    /// «Убрать “ковёр” и стену 3?», «Записать трату 4 500 ₽ — “Плитка”?», «Рендер — 4 кредита. Делаем?» — что именно
     /// будет сделано. renderCredits — цена рендера в вопросе (0 — из пакета, nil — бесплатно).
     static func question(for risks: [AssistantRisk], store: AppStore?, renderCredits: Int? = nil) -> String {
         if !risks.isEmpty, risks.allSatisfy({ $0 == .render }), let credits = renderCredits {
-            return credits > 0 ? String(format: "Рендер HD — %@. Делаем?".tr, CreditsText.count(credits)) : "Рендер HD — из пакета. Делаем?".tr
+            return credits > 0 ? String(format: "Рендер — %@. Делаем?".tr, CreditsText.count(credits)) : "Рендер — из пакета. Делаем?".tr
         }
         var phrases: [String] = []
         for risk in risks {

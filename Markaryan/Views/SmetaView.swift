@@ -217,7 +217,7 @@ struct SmetaView: View {
             PlaceRow(.price, "plus", "Посчитать ещё", "квартира, дом, навес или по документам")
             if hasRooms {
                 MaketActionRow(symbol: "slider.horizontal.3", title: "Что вошло", detail: "электрика, черновые работы, свои работы", separator: true, clip: "smeta") { step = .included }
-                MaketActionRow(symbol: "square.split.3x1", title: "Сравнить варианты", detail: "простой, обычный и дорогой ремонт", separator: true, clip: "variants") { step = .variants }
+                MaketActionRow(symbol: "rectangle.split.3x1", title: "Сравнить варианты", detail: "простой, обычный и дорогой ремонт", separator: true, clip: "variants") { step = .variants }
                 MaketActionRow(symbol: "checklist", title: "Забытые работы", detail: "гидроизоляция, откосы, вывоз мусора", separator: true) { step = .forgotten }
                 openingsRow
             }

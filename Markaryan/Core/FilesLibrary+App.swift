@@ -58,11 +58,6 @@ import UIKit
         }
     }
 
-    /// Новое название вещи: записалось — список перечитается сразу.
-    func rename(_ entry: FileEntry, to name: String) {
-        if FilesLibrary.rename(entry, to: name) { refresh(after: 0) }
-    }
-
     /// Перечитать. Изменения идут пачками (рендер ложится сразу в три места) — ждём, пока улягутся.
     func refresh(after delay: Double = 0.4) {
         guard let store else { return }

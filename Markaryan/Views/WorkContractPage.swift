@@ -701,7 +701,7 @@ struct ContractSigningSheet: View {
                 }
                 if cameraOff {
                     ContractNotice(symbol: "camera", text: "Камера выключена для приложения. Включите её в Настройках или возьмите фото.".tr, kind: .danger, button: "Открыть настройки") {
-                        MaketCamera.openSettings()
+                        MaketCamera.openSettings(from: .contract(editor.contract.id))
                     }
                 }
                 if let problem { ContractNotice(symbol: "exclamationmark.triangle", text: problem, kind: .danger) }

@@ -78,7 +78,7 @@ struct OpeningsListView: View {
     }
 
     private var regionLabel: String {
-        RegionPriceFactor.label(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        store.priceCity.note
     }
 
     private var address: String { store.passport.address.trimmingCharacters(in: .whitespacesAndNewlines) }
