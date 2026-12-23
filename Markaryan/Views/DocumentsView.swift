@@ -68,7 +68,7 @@ struct DocumentsView: View {
     private func price(_ target: ObjectDoc.Open) -> String? {
         switch target {
         case .newEstimate: return "smeta"
-        case .quoteCheck: return "vision"
+        case .quoteCheck: return "quoteCheck"
         default: return nil
         }
     }

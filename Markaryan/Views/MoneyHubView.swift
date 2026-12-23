@@ -96,7 +96,7 @@ struct MoneyHubView: View {
             .maketHero()
             limitLink
             MaketActionGroup {
-                PlaceRow(.quoteCheck, "checkmark.shield", "Проверить смету мастера", "где завышено и что забыли", clip: "quotecheck", price: "vision")
+                PlaceRow(.quoteCheck, "checkmark.shield", "Проверить смету мастера", "где завышено и что забыли", clip: "quotecheck", price: "quoteCheck")
                 PlaceRow(.calculators, "function", "Калькуляторы", "плитка, краска, бетон", clip: "calc")
                 PlaceRow(.countPhoto, "camera.viewfinder", "Посчитать штуки", "по фото: трубы, доски, арматура", clip: "count", price: "vision")
                 PlaceRow(.spending, "chart.bar", "Ремонт уже идёт?", "Впишите траты — увидите, на что ушло", clip: "passport", last: true)
@@ -197,7 +197,7 @@ struct MoneyHubView: View {
             SectionHeader("Посчитать и проверить")
             MaketActionGroup {
                 PlaceRow(.price, "house", "Сколько стоит ремонт", "квартира, дом, навес, по документам", clip: "apartment")
-                PlaceRow(.quoteCheck, "checkmark.shield", "Проверить смету мастера", "где завышено и что забыли", clip: "quotecheck", price: "vision")
+                PlaceRow(.quoteCheck, "checkmark.shield", "Проверить смету мастера", "где завышено и что забыли", clip: "quotecheck", price: "quoteCheck")
                 PlaceRow(.comparePrices, "person.2", "Сравнить цены мастеров", "разошлём и сведём в таблицу", clip: "crew")
                 PlaceRow(.compareShops, "bag", "Сравнить магазины", "где список выйдет дешевле", clip: "bag")
                 PlaceRow(.calculators, "function", "Калькуляторы", "плитка, краска, бетон", clip: "calc")

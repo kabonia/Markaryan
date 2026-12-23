@@ -33,6 +33,7 @@ private struct CountScreen: View {
     /// Открыть счёт из списка.
     let show: (UUID) -> Void
     @ObservedObject private var billing = BillingCenter.shared
+    @Environment(\.openPlace) private var open
 
     @State private var camera = false
     @State private var source: PhotoSource?
@@ -66,7 +67,7 @@ private struct CountScreen: View {
         .photoSource($source, limit: 12) { picked in Task { await admit(picked.map(\.image)) } }
         .sheet(item: $share) { ActivityShareSheet(items: $0.urls) }
         .confirmationDialog("Посчитать этот снимок заново?", isPresented: Binding(get: { again != nil }, set: { if !$0 { again = nil } }), titleVisibility: .visible) {
-            Button(billing.gate(.photoCount).button("Посчитать заново")) { if let again { paid { session.retry(again, store: store) } } }
+            Button(billing.gate(.photoCount).button("Посчитать заново")) { recount(again) }
             Button("Отмена", role: .cancel) {}
         } message: { Text("Прежние метки вернёт «Отменить».") }
         .showsResult(session.recordID.map { ResultAddress(.saved, id: FileEntry.id(.savedResult, SavedResultKind.count.key($0))) })
@@ -83,9 +84,20 @@ private struct CountScreen: View {
         reload()
     }
 
-    /// Платный запуск: дороже цены с кнопки не спишется.
-    private func paid(_ run: @escaping () -> Void) {
-        let launch = AILaunch(.photoCount, price: billing.price(.photoCount))
+    /// На кнопке «Пополнить» — значит, пополнить: без кредитов сервер всё равно не посчитает.
+    private func recount(_ part: UUID?) {
+        switch billing.gate(.photoCount).action {
+        case .topUp: open(.credits)
+        case .retry: Task { await billing.refreshBalance() }
+        case .run, .wait: if let part { paid { session.retry(part, store: store) } }
+        }
+    }
+
+    /// Платный запуск: дороже цены с кнопки не спишется. `several` — снимков несколько: пакета может хватить не на все, остальные — по
+    /// цене снимка, она на кнопке уже сложена.
+    private func paid(several: Bool = false, _ run: @escaping () -> Void) {
+        let one = several ? billing.credits(for: "vision").map { AIPrice.credits($0) } : nil
+        let launch = AILaunch(.photoCount, price: one ?? billing.price(.photoCount))
         Task { await launch.run { run() } }
     }
 
@@ -105,7 +117,7 @@ private struct CountScreen: View {
     private func countPending() {
         let images = pending
         withAnimation(.snappy) { pending = []; report = nil }
-        for image in images { paid { session.add(image, store: store) } }
+        for image in images { paid(several: images.count > 1) { session.add(image, store: store) } }
     }
 
     // MARK: Начало
@@ -306,7 +318,8 @@ private struct CountScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(String(format: "Не посчитано снимков: %lld".tr, session.waiting.count)).font(.cardTitle).foregroundStyle(Theme.ink)
             AIGateBox(.photoCount, items: session.waiting.count, verb: "Посчитать оставшиеся", secondary: true) { _ in
-                for part in session.waiting { paid { session.retry(part.id, store: store) } }
+                let parts = session.waiting
+                for part in parts { paid(several: parts.count > 1) { session.retry(part.id, store: store) } }
             }
         }
         .padding(16).softCard()

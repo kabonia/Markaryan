@@ -46,6 +46,15 @@ struct HubPriceCaption: View {
     }
 
     var body: some View {
+        if kind == AIWork.quoteCheck.rawValue {
+            // Чтение сметы и сверка цен — две работы: одна цена «от N», как на самом экране.
+            if billing.me != nil { Text(verbatim: billing.price(.quoteCheck).text).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink) }
+        } else {
+            single
+        }
+    }
+
+    @ViewBuilder private var single: some View {
         if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
             HStack(spacing: 4) {
                 Text("Из пакета").foregroundStyle(Theme.muted)
