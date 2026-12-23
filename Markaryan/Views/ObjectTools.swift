@@ -165,6 +165,10 @@ struct EstimateToObjectButtons: View {
 struct ContractorLinkButton: View {
     let title: String
     let text: () -> String
+    var images: () -> [UIImage] = { [] }
+    /// Для кого ссылка: по этому слову «Кто видит объект» говорит, что в ней видно.
+    var to = OpenLink.estimate
+    var caption = "Откроется в браузере без приложения: работы и объёмы без цен. Действует 30 дней."
     @State private var busy = false
     @State private var link: SharedFile?
     @State private var error: String?
@@ -178,7 +182,7 @@ struct ContractorLinkButton: View {
             if let error {
                 Text(error).font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Откроется в браузере без приложения: работы и объёмы без цен. Действует 30 дней.").captionStyle().fixedSize(horizontal: false, vertical: true)
+                Text(caption.tr).captionStyle().fixedSize(horizontal: false, vertical: true)
             }
         }
         .sheet(item: $link) { item in ActivityShareSheet(items: [item.url]) }
@@ -188,7 +192,7 @@ struct ContractorLinkButton: View {
         busy = true; error = nil
         defer { busy = false }
         do {
-            link = SharedFile(url: try await ObjectPageLink.create(title: title, text: text(), images: [], to: OpenLink.estimate))
+            link = SharedFile(url: try await ObjectPageLink.create(title: title, text: text(), images: images(), to: to))
             Haptics.success()
         } catch { self.error = error.localizedDescription }
     }
