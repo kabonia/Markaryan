@@ -449,14 +449,27 @@ final class DocEstimateCenter: ObservableObject {
 
     func resumeAll() {
         for job in running where job.error == nil {
-            // Приложение перезапускали, а смета считается на сервере: снова на плашке задач и в «Что сейчас происходит».
-            TaskCenter.shared.resume("smeta-\(job.id)", kind: "smeta", title: job.title == "Смета" ? "Смета".tr : job.title,
-                                     symbol: "doc.text.magnifyingglass", stage: Self.stageText(job.stage, server: job.stageTitle),
-                                     steps: Self.liveSteps, startedAt: job.startedAt, progress: job.progress, step: Self.liveStep(job.stage))
-            TaskCenter.shared.setRemaining("smeta-\(job.id)", LiveProgress.remainingText(LiveProgress.remaining(startedAt: job.startedAt, progress: job.progress, fallback: 480)))
+            showTask(job)
             follow(job.id)
         }
         recoverStarts()
+    }
+
+    /// Приложение перезапускали, а смета считается на сервере: снова на плашке задач и в «Что сейчас происходит».
+    private func showTask(_ job: Running) {
+        TaskCenter.shared.resume("smeta-\(job.id)", kind: "smeta", title: job.title == "Смета" ? "Смета".tr : job.title,
+                                 symbol: "doc.text.magnifyingglass", stage: Self.stageText(job.stage, server: job.stageTitle),
+                                 steps: Self.liveSteps, startedAt: job.startedAt, progress: job.progress, step: Self.liveStep(job.stage))
+        TaskCenter.shared.setRemaining("smeta-\(job.id)", LiveProgress.remainingText(LiveProgress.remaining(startedAt: job.startedAt, progress: job.progress, fallback: 480)))
+    }
+
+    /// Приложение закрывали, а ответ сервера о смете привезла iOS. Ещё считает — следим дальше, иначе о готовой никто не
+    /// скажет; готова — сразу на своё место: уведомление и плашка ведут прямо к ней.
+    func landed(_ data: Data) {
+        guard let status = try? JSONDecoder().decode(DocJobStatus.self, from: data), let job = running.first(where: { $0.id == status.id }) else { return }
+        if status.status == "running" { resumeAll(); return }
+        showTask(job)
+        apply(status)
     }
 
     /// Ответ на «Запустить» потерялся: спрашиваем сервер по номеру. Смета считается или готова — следим за ней;
@@ -509,6 +522,34 @@ final class DocEstimateCenter: ObservableObject {
     func result(_ id: String) -> DocEstimateResult? {
         guard let data = try? Data(contentsOf: Self.folder.appendingPathComponent("\(id).json")) else { return nil }
         return try? JSONDecoder().decode(DocEstimateResult.self, from: data)
+    }
+
+    /// Удалить смету из списка с «Отменить»: результат, её настройки (закупка, договор, поставки), место в списке и в объекте
+    /// вернутся как были. Время вышло — оплаченный результат уходит в «Оплаченные».
+    func deleteWithUndo(_ id: String) {
+        let done = saved.firstIndex { $0.id == id }.map { (index: $0, item: saved[$0]) }
+        let job = running.firstIndex { $0.id == id }.map { (index: $0, item: running[$0]) }
+        guard done != nil || job != nil else { return }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let settings = SmetaWorkspaceStore.url(id: id, folder: SmetaWorkspaceStore.folder(documents: documents))
+        let target = DeletionTarget(kind: .docEstimate, key: id, title: done?.item.title ?? job?.item.title ?? "Смета")
+        let files = UndoTrash.put(target, extra: [settings])
+        saved.removeAll { $0.id == id }
+        running.removeAll { $0.id == id }
+        persist()
+        // Плашка «Смета готова · Открыть смету» и строка в файлах объекта вели бы в пустоту, а её ошибка больше никому не нужна.
+        TaskCenter.shared.dismiss("smeta-\(id)")
+        HelperCenter.shared.worked("smeta-\(id)")
+        let link = ObjectLinks.shared.take(.docEstimate, id: id)
+        UndoCenter.shared.deleted(.estimate, note: done != nil && target.paid ? DeletedRecord.keptPaid : nil, files: [files]) { [self] in
+            ObjectLinks.shared.putBack(link)
+            if let done { saved.putBack(done.item, at: done.index) }
+            if let job {
+                running.putBack(job.item, at: job.index)
+                if job.item.error == nil { follow(id) }
+            }
+            persist()
+        }
     }
 
     /// Удалить смету: готовый (оплаченный) результат уходит в «Оплаченные», из списков — сразу.
@@ -680,8 +721,7 @@ final class DocEstimateCenter: ObservableObject {
             LiveProgress.shared.finish("smeta-\(status.id)", stage: "Смета готова".tr, action: "Открыть смету".tr)
         } else if status.status == "failed" {
             running[index].error = AIErrorText.localized(status.error ?? "Не удалось посчитать смету. Попробуйте ещё раз.", status: 500)
-            HelperCenter.shared.failed(DocEstimateError.server(running[index].error ?? ""), action: "Смета по документам")
-            LiveProgress.shared.finish("smeta-\(status.id)", stage: running[index].error ?? "", failed: true)
+            tellFailed(status.id, running[index].error ?? "")
         } else {
             running[index].stage = status.stage ?? running[index].stage
             running[index].stageTitle = status.stageTitle ?? running[index].stageTitle
@@ -720,11 +760,18 @@ final class DocEstimateCenter: ObservableObject {
         }
     }
 
-    private func fail(_ id: String, _ message: String) {
+    /// Не вышло: причина — в сообщении поверх экрана и на плашке. Номер задачи — чтобы новый запуск или удаление его убрали.
+    private func tellFailed(_ id: String, _ message: String) {
+        HelperCenter.shared.failed(DocEstimateError.server(message), action: "Смета по документам", task: "smeta-\(id)")
         LiveProgress.shared.finish("smeta-\(id)", stage: message, failed: true)
+    }
+
+    private func fail(_ id: String, _ message: String) {
+        // Смету уже убрали из списка — и говорить о ней нечего.
         guard let index = running.firstIndex(where: { $0.id == id }) else { return }
         running[index].error = message
         persist()
+        tellFailed(id, message)
     }
 
     /// Итог сметы после выбора «что надо, что не надо»: списки смет показывают ту же сумму, что и экран сметы.

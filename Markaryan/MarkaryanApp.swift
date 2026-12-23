@@ -41,20 +41,11 @@ import Combine
         segments.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 14, weight: .semibold),
                                          .foregroundColor: UIColor(Theme.ink)], for: .normal)
     }
-    /// Карточка процесса: «Что сейчас происходит» этого процесса (по номеру из ссылки). Кнопка в конце (&open=1) — сразу
-    /// к результату. Старая ссылка без номера или процесс, о котором ничего не известно, — экран, где его результат.
+    /// Карточка процесса в Dynamic Island: идёт — «Что сейчас происходит», готово — сразу результат (TaskCenter.openProcess).
     @MainActor private func openProcess(_ url: URL) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let id = query.first { $0.name == "id" }?.value ?? ""
-        let nav = AppNavigator.shared, tasks = TaskCenter.shared
-        let here = tasks.items.contains { $0.id == id }
-        if here, query.contains(where: { $0.name == "open" && $0.value == "1" }) {
-            Task { if await nav.closeWindows() { tasks.open(id) } }
-        } else if here || LiveProgress.shared.snapshot(id) != nil {
-            nav.go(.process(id))
-        } else {
-            nav.go(url.lastPathComponent == "smeta" ? .estimate : .tab(.design))
-        }
+        TaskCenter.shared.openProcess(kind: url.lastPathComponent, id: query.first { $0.name == "id" }?.value,
+                                      open: query.contains { $0.name == "open" && $0.value == "1" })
     }
 
     var body: some Scene {
@@ -478,6 +469,11 @@ private struct TaskPresentations: ViewModifier {
             .sheet(isPresented: Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })) {
                 ProcessDetailView(startID: tasks.detailID)
             }
+            // Готовое прошлого запуска: удалённое — с плашки, остальное ждёт.
+            .task {
+                try? await Task.sleep(for: .seconds(1.5))
+                tasks.refreshReady()
+            }
             .fullScreenCover(item: $tasks.presented) { screen in
                 switch screen {
                 case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
@@ -508,55 +504,7 @@ private struct AssistantPresentations: ViewModifier {
     }
 }
 
-// MARK: - «Отменить»: последнее действие можно вернуть
-
-/// Тост «Отменить» у нижнего края: одно последнее действие (удаление, быстрая отметка, копия объекта). 5 секунд,
-/// с VoiceOver — 10: тост объявляется голосом, и до кнопки нужно дойти. Новое действие заменяет прежний тост.
-@MainActor final class UndoCenter: ObservableObject {
-    static let shared = UndoCenter()
-
-    struct Item: Identifiable, Equatable {
-        let id = UUID()
-        let message: String
-        static func == (lhs: Item, rhs: Item) -> Bool { lhs.id == rhs.id }
-    }
-
-    @Published private(set) var current: Item?
-    private var undoAction: (() -> Void)?
-    private var timer: Task<Void, Never>?
-
-    /// Показать тост; `undo` выполнится, если человек нажмёт «Отменить» до того, как тост уйдёт.
-    func offer(_ message: String, undo: @escaping () -> Void) {
-        timer?.cancel()
-        let item = Item(message: message)
-        undoAction = undo
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = item }
-        UIAccessibility.post(notification: .announcement, argument: message.tr + ". " + "Можно отменить".tr)
-        let seconds: Double = UIAccessibility.isVoiceOverRunning ? 10 : 5
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            self?.dismiss(item.id)
-        }
-    }
-
-    /// «Отменить»: вернуть последнее действие и убрать тост.
-    func undoCurrent() {
-        guard current != nil, let action = undoAction else { return }
-        timer?.cancel()
-        undoAction = nil
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = nil }
-        Haptics.tap()
-        action()
-    }
-
-    /// Убрать тост (время вышло или смахнули вниз); действие остаётся в силе.
-    func dismiss(_ id: UUID? = nil) {
-        guard let shown = current, id == nil || shown.id == id else { return }
-        undoAction = nil
-        withAnimation(.easeOut(duration: 0.25)) { current = nil }
-    }
-}
+// MARK: - «Отменить»: последнее действие можно вернуть (правила и сам центр — Core/UndoCenter.swift)
 
 /// Тост «Отменить» над плавающей панелью вкладок (на широком экране — над системной полосой).
 private struct UndoToast: View {

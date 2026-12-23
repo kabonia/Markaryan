@@ -356,7 +356,7 @@ struct RemarkDetailView: View {
                 MaketTopBar(title: String(format: "Замечание %lld".tr, remark.number),
                             subtitle: [remark.title, room].compactMap { $0 }.joined(separator: " · "), trailingCaption: "Ещё", back: { dismiss() }) {
                     Button(role: .destructive) {
-                        store.updateWorks { $0.remarks.removeAll { $0.id == remarkID } }
+                        store.deleteRemark(remarkID)
                         dismiss()
                     } label: { Label("Удалить замечание", systemImage: "trash") }
                 }
@@ -583,7 +583,7 @@ struct DailyReportView: View {
                             subtitle: report.author, trailingSymbol: "ellipsis", trailingCaption: "Ещё", back: { dismiss() }) {
                     Button { ContactActions.share([text(report)]) } label: { Label("Поделиться", systemImage: "square.and.arrow.up") }
                     Button(role: .destructive) {
-                        store.updateWorks { $0.reports.removeAll { $0.id == reportID } }
+                        store.deleteReport(reportID)
                         dismiss()
                     } label: { Label("Удалить отчёт", systemImage: "trash") }
                 }
@@ -917,8 +917,7 @@ struct AcceptanceActView: View {
                             trailingSymbol: "ellipsis", trailingCaption: "Ещё", back: { dismiss() }) {
                     Button { sharePDF(act, remarks: remarks) } label: { Label("Отправить PDF", systemImage: "doc") }
                     Button(role: .destructive) {
-                        store.updateWorks { $0.acts.removeAll { $0.id == actID } }
-                        dismiss()
+                        store.deleteAct(actID) { dismiss() }
                     } label: { Label("Удалить акт", systemImage: "trash") }
                 }
                 StepsBar(steps: ["Проверьте состав", "Подписи", "Отправка"], current: Self.step(act), hint: Self.stepHint(act))

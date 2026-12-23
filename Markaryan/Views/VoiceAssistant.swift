@@ -3433,10 +3433,18 @@ extension VoiceAssistantModel {
     }
 
     func deleteConversation(_ id: UUID) {
+        let index = conversations.firstIndex { $0.id == id } ?? 0
+        let gone = conversations.first { $0.id == id }
         if currentConversation == id { startFreshConversation() }
         conversations.removeAll { $0.id == id }
         if !conversationsLoaded { conversationsDeleted.insert(id) }
         AssistantConversation.save(conversations)
+        guard let gone else { return }
+        UndoCenter.shared.deleted(.conversation) { [self] in
+            conversationsDeleted.remove(id)
+            conversations.putBack(gone, at: index)
+            AssistantConversation.save(conversations)
+        }
     }
 
     func removeAllConversations() {
