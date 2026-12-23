@@ -40,6 +40,8 @@ print(phones[-1]['udid']+' '+phones[-1]['name'] if phones else '')")
 [ -n "$device" ] || stop "в Xcode нет симулятора iPhone. Xcode → Settings → Components → iOS."
 udid=${device%% *}
 echo "Симулятор: ${device#* } · ветка $(git branch --show-current) · коммит $(git rev-parse --short HEAD)"
+# Версия нужна тому, кто чинит: старый компилятор не осиливает длинные строки, которые новый принимает.
+echo "$(xcodebuild -version | tr '\n' ' ')· $(xcrun swift --version 2>/dev/null | grep -oE 'Swift version [0-9.]+' | head -1)"
 
 echo "$(date +%H:%M) сборка для симулятора…"
 # Собирать дальше после первой ошибки: одним запуском видны все, а не по одной за раз.
