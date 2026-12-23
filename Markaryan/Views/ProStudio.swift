@@ -176,6 +176,8 @@ struct ProStudioView: View {
     // «ИИ‑дизайн»: ИИ‑дизайнер для комнаты в фокусе (как в карточке плана), концепция — сразу в студии
     @State private var designTarget: StudioDesignTarget?
     @State private var designBusy = false
+    /// Комнаты этого проекта, дизайн которых сейчас делают (со страницы комнаты или отсюда).
+    @State private var roomJobs: Set<UUID> = []
     /// Дизайн только что применён: плашка «Дизайн готов · Сделать рендер» (уходит сама через 8 с или по касанию сцены).
     @State private var designDone = false
     /// Файл выгрузки собирается: плашка «Готовим чертежи…» (русский ключ); пока она есть, второй файл не начинается.
@@ -1101,12 +1103,12 @@ extension ProStudioView {
         let lock = prefs.lockWalls && studio.mode == .plan && !studio.rooms.isEmpty
         let hidden = studio.furnitureHiddenByPrefs && studio.mode != .outside && !studio.rooms.isEmpty
         let ready = renderPending != nil
-        let designed = designDone && !designBusy
-        let working = designBusy || exporting != nil || recognizing || studio.houseBuilding
+        let designed = designDone && !designing
+        let working = designing || exporting != nil || recognizing || studio.houseBuilding
         // Лист на весь экран встаёт сразу под «×» — плашки его не закрывают.
         if lock || hidden || ready || designed || working, !toastAtBottom {
             VStack(alignment: .leading, spacing: 6) {
-                if designBusy {
+                if designing {
                     StudioStatusChip(icon: "wand.and.stars", text: "ИИ‑дизайнер работает · около минуты", busy: true) {}
                 }
                 if recognizing {
@@ -1301,9 +1303,17 @@ extension ProStudioView {
         StudioCard(icon: "exclamationmark.triangle.fill", title: "Не получилось", text: problem.text, danger: true,
                    close: { withAnimation(.snappy) { studio.problem = nil } }) {
             if let retry = problem.retry {
-                StudioCardButton(title: problem.retryTitle, icon: "arrow.clockwise", primary: true) {
-                    studio.problem = nil
-                    retry()
+                VStack(spacing: 8) {
+                    StudioCardButton(title: problem.retryTitle, icon: "arrow.clockwise", primary: true) {
+                        studio.problem = nil
+                        retry()
+                    }
+                    if let other = problem.other {
+                        StudioCardButton(title: other.title) {
+                            studio.problem = nil
+                            other.run()
+                        }
+                    }
                 }
             }
         }
@@ -1312,10 +1322,10 @@ extension ProStudioView {
 
     /// Дизайн без ИИ: честно говорим и предлагаем повторить.
     private func plainDesignCard(_ retry: StudioDesignRetry) -> some View {
-        StudioCard(icon: "wand.and.stars", title: "ИИ не ответил", text: "Это простой вариант, собранный на iPhone. Он бесплатный.",
+        StudioCard(icon: "wand.and.stars", title: "Простой вариант готов", text: "Его собрал сам iPhone, без ИИ. Кредиты не списаны.",
                    close: { withAnimation(.snappy) { plainDesign = nil } }) {
             VStack(spacing: 8) {
-                StudioCardButton(title: priced("Попробовать ИИ ещё раз"), primary: true) {
+                StudioCardButton(title: designPriceTitle, icon: "wand.and.stars", primary: true) {
                     plainDesign = nil
                     retry.run()
                 }
@@ -1327,7 +1337,7 @@ extension ProStudioView {
 
     /// Пустая комната: два понятных начала вместо голого пола.
     private var showsEmptyCard: Bool {
-        guard studio.mode != .outside, !sheetExpanded, !renderCardOpen, render == nil, !designBusy, !recognizing, studio.coachStep == nil,
+        guard studio.mode != .outside, !sheetExpanded, !renderCardOpen, render == nil, !designing, !recognizing, studio.coachStep == nil,
               studio.problem == nil, plainDesign == nil, found == nil, !studio.furnitureHiddenByPrefs, studio.selection == nil,
               !(studio.wholeHouse && studio.mode == .inside), studio.mode != .plan || studio.planTool == .select, studio.tool == .select,
               let room = focusRoom, !emptyClosed.contains(room.id) else { return false }
@@ -1478,11 +1488,14 @@ extension ProStudioView {
         afterPanel { moreOpen = true }
     }
 
+    /// ИИ делает дизайн: отсюда — любой комнаты, со страницы комнаты — той, что сейчас открыта.
+    private var designing: Bool { designBusy || focusRoom.map { roomJobs.contains($0.id) } == true }
+
     /// «Дизайн»: ИИ‑дизайнер комнаты в фокусе; пока он работает — крутилка и «Готовит…».
     private var designCell: some View {
-        StudioRailButton(symbol: "wand.and.stars", caption: designBusy ? "Готовит…" : "Дизайн",
-                         label: designBusy ? "ИИ‑дизайнер работает…" : "ИИ‑дизайн комнаты",
-                         tint: Theme.accent, enabled: !designBusy, busy: designBusy) { openDesign() }
+        StudioRailButton(symbol: "wand.and.stars", caption: designing ? "Готовит…" : "Дизайн",
+                         label: designing ? "ИИ‑дизайнер работает…" : "ИИ‑дизайн комнаты",
+                         tint: Theme.accent, enabled: !designing, busy: designing) { openDesign() }
     }
 
     // MARK: Снизу: пустая комната, «Отменить / Вернуть», лист предмета, карточка вкладок
@@ -1781,6 +1794,8 @@ extension ProStudioView {
                 guard value == nil, studio.mode == .inside else { return }
                 stageTapped()
             }
+            // Дизайн этой комнаты запустили на её странице, а ждать пришли сюда: готовый сразу встаёт в 3D.
+            .onReceive(RoomDesignJobs.shared.$jobs) { jobs in roomJobsChanged(jobs) }
             // Удалили или заменили предмет — «Удалено: … · Отменить».
             .onChange(of: studio.revision) { _, _ in noteItemsChange() }
             .onChange(of: prefs.hideFurniture) { old, hidden in
@@ -1884,7 +1899,7 @@ extension ProStudioView {
         if studio.setting.kind.inBuilding {
             railItem("Вид из окна", "Бесплатно · встать у окна и посмотреть наружу", icon: "window.casement") { openWindowView() }
         }
-        railItem("Фото 360°", "Осмотреться вокруг · цена до запуска", icon: "rotate.3d") { openWalk() }
+        railItem("Фото 360°", "Осмотреться вокруг · цена до запуска", icon: "rotate.3d") { openPhoto360() }
         railItem("Видеоролик прогулки", "ИИ снимет видео по комнатам · 2–5 мин · цена до запуска", icon: "film") { openCine() }
     }
 
@@ -2165,7 +2180,7 @@ extension ProStudioView {
 
     /// Лист ИИ‑дизайнера (назначение, стиль, пожелания) для комнаты в фокусе; без комнат — лист «Снимок этого вида».
     private func openDesign() {
-        guard !designBusy else { return }
+        guard !designing else { return }
         guard let room = focusRoom else { openRenderCard(); return }
         if sheetDetent != .collapsed { collapseSheet() }
         let plan = room.plan
@@ -2176,78 +2191,137 @@ extension ProStudioView {
         let plan = target.plan
         let suggested = RoomKind.fromScan(plan) ?? plan.proposals.last.flatMap { RoomKind.keyword($0.roomPurpose) }
         return NavigationStack {
-            DesignRequestSheet(suggested: suggested, reason: RoomKind.scanReason(plan), plan: plan) { style, purpose, wishes in
-                generateDesign(plan, style: style, purpose: purpose, wishes: wishes)
-            }
+            DesignRequestSheet(suggested: suggested, reason: RoomKind.scanReason(plan), plan: plan,
+                               onSimple: { generateDesign(plan, style: $0, purpose: $1, wishes: $2, simple: true) },
+                               onSubmit: { generateDesign(plan, style: $0, purpose: $1, wishes: $2) })
         }
         .presentationDetents([.large])
     }
 
     /// Новая концепция ИИ‑дизайнера (как в карточке плана) — сразу в студии: один шаг «Отменить», сохраняется с планом.
-    /// `price` — цена, которую человек видел на кнопке; `key` — ключ прошлого запуска (сервер назвал цену выше — ничего не списано).
-    private func generateDesign(_ plan: FloorPlan, style: String, purpose: String, wishes: String, price: AIPrice? = nil, key: String? = nil) {
+    /// `launch` — прошлый запуск: повтор после обрыва связи тем же ключом второй раз не оплачивается. `simple` — простой вариант
+    /// собирает сам iPhone, бесплатно: его выбирают на карточке ошибки, вместо дизайна ИИ сам он не встаёт.
+    private func generateDesign(_ plan: FloorPlan, style: String, purpose: String, wishes: String, launch again: AILaunch? = nil, simple: Bool = false) {
         guard !designBusy else { return }
+        // ИИ не подключён или нет связи: платить не за что — iPhone собирает простой вариант и говорит об этом.
+        let simple = simple || RoomDesignJobs.onlySimple(store)
+        // Эту комнату уже делают с её страницы: второго запроса и второй оплаты нет.
+        guard RoomDesignJobs.shared.claim(.init(style: style, purpose: purpose, wishes: wishes), planID: plan.id) else {
+            studio.toast = "Дизайн этой комнаты уже делается".tr
+            return
+        }
         // Пока ИИ работает — плашка «ИИ‑дизайнер работает · около минуты» и «Готовит…» на рельсе.
         designBusy = true
         designDone = false
         plainDesign = nil
         studio.problem = nil
-        let launch = paidLaunch(.roomDesign, price: price ?? billing.price(.roomDesign), room: plan, key: key)
-        let again: (AIPayNeeded?) -> Void = { need in
-            guard let now = studio.rooms.first(where: { $0.id == plan.id })?.plan else { return }
-            generateDesign(now, style: style, purpose: purpose, wishes: wishes, price: need.map { .credits($0.price) }, key: need == nil ? nil : launch.key)
+        let launch = again ?? paidLaunch(.roomDesign, price: billing.price(.roomDesign), room: plan)
+        let repeated: (AILaunch?, Bool) -> Void = { launch, simple in
+            guard let now = studio.rooms.first(where: { $0.id == plan.id })?.plan else {
+                studio.toast = "Комнаты на этом этаже нет — откройте её этаж и повторите".tr
+                return
+            }
+            generateDesign(now, style: style, purpose: purpose, wishes: wishes, launch: launch, simple: simple)
         }
-        let image = Self.designPlanImage(plan)
+        let image = simple ? nil : Self.designPlanImage(plan)
         // Экран не гаснет, пока ИИ работает.
         UIApplication.shared.isIdleTimerDisabled = true
         Task {
+            var failure: Error?
             defer {
                 designBusy = false
                 UIApplication.shared.isIdleTimerDisabled = false
+                RoomDesignJobs.shared.release(plan.id, failure: studio.closed && persist ? failure : nil)
             }
             do {
-                let result = try await launch.run {
-                    try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes)
-                }
-                // Студию закрыли, пока ИИ работал: дизайн — к нынешнему плану комнаты, а не к копии закрытой студии
-                // (она затёрла бы более новые правки или попала в другой открытый объект).
-                if studio.closed, persist {
-                    store.addDesign(result, planID: plan.id, project: openedProject)
-                    let words = result.designModel == nil ? "ИИ не ответил — в «%@» сохранён простой вариант, бесплатно" : "Дизайн для «%@» готов"
-                    UndoCenter.shared.saved(String(format: words.tr, plan.name.tr))
-                    return
-                }
-                // За минуту могли уйти на другой этаж. Этаж сам не переключаем (под пальцем мог идти жест или быть
-                // открыт лист): дизайн оплачен — он сохраняется в комнате и будет выбран на её этаже.
-                // Комнату удалили — сказать, а не молчать.
-                guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else {
-                    let name = studio.plans.first(where: { $0.id == plan.id })?.name ?? plan.name
-                    if let floor = studio.storeDesign(result, room: plan.id) {
-                        Haptics.success()
-                        studio.toast = String(format: "Дизайн для «%@» готов — откройте этаж %lld".tr, name.tr, floor)
-                    } else {
-                        Haptics.warning()
-                        studio.toast = "Комнату удалили — дизайн не применён".tr
-                    }
-                    return
-                }
-                // За минуту комнату могли править — концепция ложится на её текущий план.
-                var updated = studio.rooms[index].plan
-                updated.proposals.append(result)
-                withAnimation(modeAnimation) {
-                    if studio.mode == .outside { studio.mode = .inside }
-                    studio.applyDesign(room: index, plan: updated, proposal: result.id)
-                }
-                Haptics.success()
-                // Что изменилось и как вернуть; следующий шаг — плашка «Дизайн готов · Сделать рендер».
-                if result.designModel == nil {
-                    withAnimation(.snappy) { plainDesign = StudioDesignRetry(run: { again(nil) }) }
+                let result: DesignProposal
+                if simple {
+                    result = try simpleDesign(plan, style: style, purpose: purpose, wishes: wishes)
                 } else {
-                    studio.toast = "Мебель и отделка обновлены. Не понравилось — «Отменить»".tr
-                    showDesignDone()
+                    result = try await launch.run {
+                        try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes, allowOffline: false)
+                    }
                 }
+                placeDesign(result, in: plan) { repeated(nil, false) }
             } catch {
-                explain(error, action: "Дизайн от ИИ", price: designCredits) { again(error as? AIPayNeeded) }
+                if !(error is CancellationError || error is AIConsentDeclined) { failure = error }
+                designFailed(error, launch: launch, again: repeated)
+            }
+        }
+    }
+
+    private func simpleDesign(_ plan: FloorPlan, style: String, purpose: String, wishes: String) throws -> DesignProposal {
+        guard let result = OfflineDesigner.propose(plan: plan, style: style, purpose: purpose, wishes: wishes) else {
+            throw ClaudeError.api("Не удалось расставить предметы в этом помещении. Проверьте скан.")
+        }
+        store.track("design_offline")
+        store.registerMeaningfulAction()
+        return result
+    }
+
+    /// Готовый дизайн — в комнату: на экран, на другой этаж или, если студию закрыли, в сохранённый план.
+    private func placeDesign(_ result: DesignProposal, in plan: FloorPlan, askAI: @escaping () -> Void) {
+        // Студию закрыли, пока ИИ работал: дизайн — к нынешнему плану комнаты, а не к копии закрытой студии
+        // (она затёрла бы более новые правки или попала в другой открытый объект).
+        if studio.closed, persist {
+            let kept = store.addDesign(result, planID: plan.id, project: openedProject)
+            if kept { UndoCenter.shared.saved(String(format: "Дизайн для «%@» готов".tr, plan.name.tr)) }
+            return
+        }
+        // За минуту могли уйти на другой этаж. Этаж сам не переключаем (под пальцем мог идти жест или быть
+        // открыт лист): дизайн оплачен — он сохраняется в комнате и будет выбран на её этаже.
+        // Комнату удалили — сказать, а не молчать.
+        guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else {
+            let name = studio.plans.first(where: { $0.id == plan.id })?.name ?? plan.name
+            if let floor = studio.storeDesign(result, room: plan.id) {
+                Haptics.success()
+                studio.toast = String(format: "Дизайн для «%@» готов — откройте этаж %lld".tr, name.tr, floor)
+            } else {
+                Haptics.warning()
+                studio.toast = "Комнату удалили — дизайн не применён".tr
+            }
+            return
+        }
+        // За минуту комнату могли править — концепция ложится на её текущий план.
+        var updated = studio.rooms[index].plan
+        updated.proposals.append(result)
+        withAnimation(modeAnimation) {
+            if studio.mode == .outside { studio.mode = .inside }
+            studio.applyDesign(room: index, plan: updated, proposal: result.id)
+        }
+        Haptics.success()
+        // Что изменилось и как вернуть; следующий шаг — плашка «Дизайн готов · Сделать рендер».
+        if result.designModel == nil {
+            withAnimation(.snappy) { plainDesign = StudioDesignRetry(run: askAI) }
+        } else {
+            studio.toast = "Мебель и отделка обновлены. Не понравилось — «Отменить»".tr
+            showDesignDone()
+        }
+    }
+
+    /// Дизайн не получился: причина и возврат кредитов — на карточке; рядом «Повторить» и «Простой вариант · бесплатно».
+    private func designFailed(_ error: Error, launch: AILaunch, again: @escaping (AILaunch?, Bool) -> Void) {
+        guard !(error is CancellationError) else { return }
+        let next = launch.next(after: error)
+        explain(error, action: "Дизайн от ИИ", price: designCredits,
+                other: StudioProblemWay(title: "Простой вариант · бесплатно") { again(nil, true) }) { again(next, false) }
+    }
+
+    /// Работы со страниц комнат: какая закончилась без ошибки — её вариант уже сохранён в комнате, берём его в студию.
+    private func roomJobsChanged(_ jobs: [UUID: RoomDesignJobs.Job]) {
+        guard persist, !isDemo else { return }
+        let running = Set(jobs.filter { $0.value.isRunning }.keys).intersection(studio.plans.map(\.id))
+        let done = roomJobs.subtracting(jobs.keys)
+        if roomJobs != running { roomJobs = running }
+        guard !done.isEmpty, !designBusy, !studio.closed else { return }
+        Task { @MainActor in
+            // Вариант кладут в комнату сразу после того, как работа ушла из списка.
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            for id in done {
+                guard let saved = store.floorPlans.first(where: { $0.id == id }), let added = saved.proposals.last,
+                      let known = studio.plans.first(where: { $0.id == id }),
+                      !known.proposals.contains(where: { $0.id == added.id }) else { continue }
+                placeDesign(added, in: saved) { openDesign() }
             }
         }
     }
@@ -2343,9 +2417,8 @@ extension ProStudioView {
             HelperCenter.shared.worked("Рендер")
             presentRender(result.image)
         } catch {
-            // Цена вышла выше, чем на кнопке: ничего не списано, повтор — по названной.
-            let need = error as? AIPayNeeded
-            let next = need.map { AILaunch(.render, price: .credits($0.price), place: launch.place, key: launch.key) } ?? launch
+            // Кадр тот же и ключ его же: дорисованный за время обрыва сервер отдаёт без второй оплаты.
+            let next = launch.next(after: error)
             renderFailed(error, price: renderCredits) { drawAgain(run, launch: next) }
         }
     }
@@ -2392,7 +2465,7 @@ extension ProStudioView {
 
     /// Ошибка ИИ: карточка с «Повторить» в самой студии, а помощник о ней знает (отчёт уходит). Согласие и пополнение
     /// объясняет он — со своей кнопкой, без второй карточки.
-    private func explain(_ error: Error, action: String, price: Int? = nil, retry: @escaping () -> Void) {
+    private func explain(_ error: Error, action: String, price: Int? = nil, other: StudioProblemWay? = nil, retry: @escaping () -> Void) {
         if error is AIConsentDeclined || (error as? ClaudeError)?.needsTopUp == true {
             HelperCenter.shared.failed(error, action: action)
             return
@@ -2403,7 +2476,7 @@ extension ProStudioView {
             return
         }
         HelperCenter.shared.noted(error, action: action)
-        studio.fail(error.localizedDescription, price: (error as? AIPayNeeded)?.price ?? price, retry: retry)
+        studio.fail(error.localizedDescription, price: (error as? AIPayNeeded)?.price ?? price, other: other, retry: retry)
     }
 
     private func finishRenderTask() {
@@ -3014,7 +3087,7 @@ extension ProStudioView {
         case .measure:
             voiceMeasure()
         case .render:
-            guard !studio.rooms.isEmpty || studio.twin != nil else { reply("Нечего рендерить".tr, ok: false); return }
+            guard !studio.rooms.isEmpty || (studio.twin != nil && !houseWaiting) else { reply("Нечего рендерить".tr, ok: false); return }
             if renderBusy { reply("Рисуем фотореалистичный рендер этого вида…".tr); return }
             // Голосом цену на кнопке не видели: бесплатно — сразу, иначе вопрос с ценой (кадр — в выбранной пропорции).
             // Цена ещё грузится — не спрашиваем «цена…», а просим повторить, когда баланс придёт.
@@ -3022,6 +3095,11 @@ extension ProStudioView {
             if hdPrice.isLoading {
                 Task { await BillingCenter.shared.refresh() }
                 reply("Баланс загружается…".tr, ok: false)
+                return
+            }
+            if StudioRenderPricing.shortfall(hdPrice, balance: StudioRenderPricing.balance) != nil {
+                billingOpen = true
+                reply("Не хватает кредитов".tr, ok: false)
                 return
             }
             // «Да» с этой же ценой уже сказали в панели помощника (не раньше 10 с) — без второго вопроса на экране.
@@ -3377,9 +3455,19 @@ extension ProStudioView {
 
     /// Номер стены: названный, иначе выбранный на 2D‑плане (в той же комнате); nil — не понятно какая.
     private func voiceWallNumber(_ number: Int?, room index: Int) -> Int? {
+        if let number, number >= AssistantRules.wallLetterBase {
+            // «Стена Б»: сторона контура; из нескольких кусков — пусть покажут на плане.
+            let found = WallNames.numbers(ofSide: number - AssistantRules.wallLetterBase, in: studio.rooms[index].plan)
+            return found.count == 1 ? found[0] : nil
+        }
         if let number, number > 0 { return number }
         if let pick = studio.voiceWall, pick.room == index { return pick.number }
         return nil
+    }
+
+    /// «Стена Б» — как на плане, на странице комнаты и в чертежах.
+    private func wallName(_ number: Int, room index: Int) -> String {
+        WallNames(studio.rooms[index].plan).name(number)
     }
 
     /// Комната для правки стены: названная; без названия — комната стены, выбранной на 2D‑плане, иначе текущая.
@@ -3391,8 +3479,7 @@ extension ProStudioView {
     }
 
     private func askWall(_ index: Int, question: String) {
-        let count = PlanWalls.numbered(studio.rooms[index].plan).count
-        reply(question, detail: String(format: "Скажите номер стены от 1 до %lld или выберите её на 2D‑плане".tr, count), ok: false)
+        reply(question, detail: String(format: "Скажите её букву, например «%@», или коснитесь её на 2D‑плане".tr, MaketWalls.title(1)), ok: false)
         if studio.mode != .plan { withAnimation(modeAnimation) { studio.mode = .plan } }
         studio.planTool = .walls
     }
@@ -3400,7 +3487,7 @@ extension ProStudioView {
     private func voiceRemoveWall(room: String?, number: Int?) {
         guard let index = voiceWallRoom(room, number: number) else { return }
         guard let wall = voiceWallNumber(number, room: index) else { askWall(index, question: "Какую стену убрать?".tr); return }
-        let removed = voicePlanEdit(index, title: String(format: "Стена %lld убрана.".tr, wall), detail: "Двери и окна этой стены ушли вместе с ней".tr) {
+        let removed = voicePlanEdit(index, title: String(format: "%@ убрана".tr, wallName(wall, room: index)), detail: "Двери и окна этой стены ушли вместе с ней".tr) {
             try PlanEditor.removeWall($0, number: wall)
         }
         if removed, studio.voiceWall?.room == index { studio.voiceWall = nil }
@@ -3410,7 +3497,7 @@ extension ProStudioView {
         guard let index = voiceWallRoom(room, number: number) else { return }
         guard let wall = voiceWallNumber(number, room: index) else { askWall(index, question: "Какую стену поменять?".tr); return }
         let length = meters > 50 ? meters / 100 : meters
-        voicePlanEdit(index, title: String(format: "Стена %lld — %@ м".tr, wall, PlanEditor.meters(length)),
+        voicePlanEdit(index, title: wallName(wall, room: index) + " — " + PlanEditor.meters(length) + " " + "м".tr,
                       detail: "Мебель и проёмы сдвинулись вместе со стеной".tr) { try PlanEditor.setWallLength($0, wall: wall, to: length) }
     }
 
@@ -3427,11 +3514,12 @@ extension ProStudioView {
         guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
         guard let index = wall == nil ? voiceWallRoom(room, number: nil) : voiceRoom(room) else { return }
         let number = voiceWallNumber(wall, room: index)
+        if wall != nil, number == nil { askWall(index, question: "На какой стене?".tr); return }
         switch AssistantPlanVoice.newOpening(kind: kind, in: studio.rooms[index].plan, wall: number, width: width) {
         case .failure(let problem):
             reply(problem.localizedDescription, ok: false)
         case .success(let opening):
-            voicePlanEdit(index, title: String(format: "%@ — на стене %lld.".tr, opening.name.tr, opening.side.number),
+            voicePlanEdit(index, title: opening.name.tr + " · " + wallName(opening.side.number, room: index),
                           detail: String(format: "Ширина %@ · высота %@ м".tr, PlanEditor.meters(opening.spec.width), PlanEditor.meters(opening.spec.height))) {
                 try AssistantPlanVoice.adding(opening, to: $0)
             }
@@ -3441,7 +3529,9 @@ extension ProStudioView {
     private func voiceRemoveOpening(kind: String?, room: String?, wall: Int?) {
         guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
         guard let index = wall == nil ? voiceWallRoom(room, number: nil) : voiceRoom(room) else { return }
-        var candidates = AssistantPlanVoice.openings(kind: kind, in: studio.rooms[index].plan, wall: wall)
+        let named = wall == nil ? nil : voiceWallNumber(wall, room: index)
+        if wall != nil, named == nil { askWall(index, question: "На какой стене?".tr); return }
+        var candidates = AssistantPlanVoice.openings(kind: kind, in: studio.rooms[index].plan, wall: named)
         // Несколько — берём те, что на стене, выбранной на 2D‑плане.
         if wall == nil, candidates.count > 1, let pick = studio.voiceWall, pick.room == index {
             let onPicked = candidates.filter { $0.side.number == pick.number }
@@ -3449,13 +3539,14 @@ extension ProStudioView {
         }
         guard !candidates.isEmpty else { reply("Такого проёма здесь нет".tr, detail: roomLabel(index), ok: false); return }
         guard candidates.count == 1 else {
-            let numbers = Array(Set(candidates.map { $0.side.number })).sorted().map { String($0) }.joined(separator: ", ")
-            reply("Какой именно?".tr, detail: String(format: "Есть на стенах %@ — скажите номер стены".tr, numbers), ok: false)
+            let numbers = Array(Set(candidates.map { $0.side.number })).sorted()
+            let places = numbers.map { wallName($0, room: index) }.joined(separator: ", ")
+            reply("Какой именно?".tr, detail: String(format: "Есть в нескольких местах: %@. Скажите, на какой стене".tr, places), ok: false)
             return
         }
         let target = candidates[0]
         voicePlanEdit(index, title: AssistantPlanVoice.removedTitle(target.opening.segment.kind).tr,
-                      detail: String(format: "Стена %lld".tr, target.side.number)) { AssistantPlanVoice.removing(target, from: $0) }
+                      detail: wallName(target.side.number, room: index)) { AssistantPlanVoice.removing(target, from: $0) }
     }
 
     private func voiceListItems(room: String?) {
@@ -3477,7 +3568,7 @@ extension ProStudioView {
         for feature in plan.features {
             var text = feature.displayTitle
             if feature.count > 1 { text += " ×\(feature.count)" }
-            if let wall = feature.wall { text += " — " + String(format: "стена %lld".tr, wall) }
+            if let wall = feature.wall { text += " — " + wallName(wall, room: index) }
             parts.append(text)
         }
         if !plan.columns.isEmpty { parts.append(String(format: "Колонн: %lld".tr, plan.columns.count)) }
@@ -3531,7 +3622,7 @@ extension ProStudioView {
         case "draft": inThreeD { makeDraft() }
         // HD бесплатно — сразу; платно — карточка с ценой на кнопке (без согласия кредиты не тратятся).
         case "hd": inThreeD { if StudioRenderPricing.hd() == .free { startHD() } else { openRenderCard() } }
-        case "360": openWalk()
+        case "360": openPhoto360()
         case "cine": openCine()
         // Строки «Выгрузки» и «Прогулки» из «Поиска» и голоса: то же, что пункты меню рельса.
         case "walk": openWalk()
@@ -3579,6 +3670,13 @@ extension ProStudioView {
     private func openCine() {
         guard !studio.rooms.isEmpty else { return }
         WalkthroughView.startCine = true
+        openWalk()
+    }
+
+    /// «Фото 360°»: прогулка сразу показывает «Виды прогулки» — что даёт каждый, сколько стоит и сколько ждать.
+    private func openPhoto360() {
+        guard !studio.rooms.isEmpty else { return }
+        StudioWalkWish.ways = true
         openWalk()
     }
 
@@ -4016,9 +4114,7 @@ extension ProStudioView {
             } catch {
                 // «Отмена» обрывает запрос (URLError.cancelled) — это не ошибка для человека.
                 guard !Task.isCancelled else { return }
-                // Тот же запуск: ответ, дошедший до сервера, второй раз не оплачивается.
-                let need = error as? AIPayNeeded
-                let next = need.map { AILaunch(.ownMaterial, price: .credits($0.price), place: launch.place, key: launch.key) } ?? launch
+                let next = launch.next(after: error)
                 explain(error, action: use == nil ? "Мебель по фото" : "Свой материал", price: MaketPrice.credits(.ownMaterial)) {
                     recognize(image, use: use, again: next)
                 }
@@ -4169,6 +4265,17 @@ extension ProStudioView {
         renderer.pointOfView = shooter
         renderer.autoenablesDefaultLighting = defaultLighting
         return renderer.snapshot(atTime: 0, with: frameSize(ratio: ratio, long: long), antialiasingMode: .multisampling4X)
+    }
+}
+
+/// Чего ждут от прогулки, открытой из студии: одноразовая просьба, прогулка забирает её сама.
+@MainActor enum StudioWalkWish {
+    /// Сразу показать «Виды прогулки»: 3D, фото 360°, ролик — с ценой и временем.
+    static var ways = false
+
+    static func takeWays() -> Bool {
+        defer { ways = false }
+        return ways
     }
 }
 

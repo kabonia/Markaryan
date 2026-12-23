@@ -262,9 +262,9 @@ final class ProStudioController: NSObject, ObservableObject {
     var housePending = StudioHousePreset.outside
     /// Ошибка: сама не исчезает — крестик и, где уместно, «Повторить».
     @Published var problem: StudioProblem?
-    func fail(_ text: String, price: Int? = nil, retry: (() -> Void)? = nil) {
+    func fail(_ text: String, price: Int? = nil, other: StudioProblemWay? = nil, retry: (() -> Void)? = nil) {
         toast = nil
-        problem = StudioProblem(text: text, price: price, retry: retry)
+        problem = StudioProblem(text: text, price: price, retry: retry, other: other)
         Haptics.warning()
     }
     /// Снимки экрана и голос: открыть лист студии по имени — «render», «settings», «sheet-furniture», «sheet-full».
@@ -3550,7 +3550,7 @@ extension ProStudioController {
         }
         lines.append("Стены «\(plan.name.tr)» по часовой от входа: " + AssistantPlanVoice.wallLines(plan).joined(separator: "; ")
                      + ". Потолок \(m(plan.ceilingHeight)) м.")
-        if let pick = voiceWall, pick.room == current { lines.append("На 2D‑плане выбрана стена \(pick.number).") }
+        if let pick = voiceWall, pick.room == current { lines.append("На 2D‑плане выбрана стена \(pick.number) («\(WallNames(plan).name(pick.number))»).") }
         lines += AssistantPlanVoice.columnsAndFeatures(plan)
         if let proposal = room.proposal {
             var finishes: [String] = []

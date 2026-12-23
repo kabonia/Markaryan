@@ -354,6 +354,21 @@ enum DesignText {
     /// Ошибку прочитали или запускают снова.
     func clear(_ planID: UUID) { if !isRunning(planID) { jobs[planID] = nil } }
 
+    /// 3D‑студия делает дизайн сама — он сразу встаёт в сцену, — но комната об этом знает: на её странице идёт та же работа, и
+    /// второго платного запроса по ней нет. false — эту комнату уже делают.
+    func claim(_ request: Request, planID: UUID) -> Bool {
+        guard !isRunning(planID) else { return false }
+        jobs[planID] = Job(request: request, startedAt: Date())
+        return true
+    }
+
+    /// Студия закончила. `failure` — не вышло, а студию уже закрыли: причина и «Сделать ещё раз» ждут на странице комнаты.
+    func release(_ planID: UUID, failure: Error? = nil) {
+        guard let failure else { jobs[planID] = nil; return }
+        jobs[planID]?.needsCredits = (failure as? ClaudeError)?.needsTopUp == true
+        jobs[planID]?.failure = failure.localizedDescription
+    }
+
     /// ИИ сейчас не ответит: нет связи или он не подключён. Тогда до нажатия на кнопке — не цена, а «Простой вариант ·
     /// бесплатно», и запускает она `startSimple`.
     static func onlySimple(_ store: AppStore) -> Bool { store.claudeClient == nil || !MaketNetwork.shared.online }
