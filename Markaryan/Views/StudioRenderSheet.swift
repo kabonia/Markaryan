@@ -168,8 +168,8 @@ struct StudioRenderCard: View {
             header
             VStack(spacing: 8) {
                 optionRow(.hd, title: "Рендер", detail: fastHD ? "картинка, похожая на фото · 15–30 с" : "картинка, похожая на фото · около минуты",
-                          picture: DemoRenders.image("demo-apt-0"), price: hdPrice.isLoading ? "цена…".tr : hdPrice.text, paid: hdPrice.credits != nil)
-                optionRow(.draft, title: "Картинка 3D", detail: "то, что на экране · сразу", picture: sample, price: StudioPrice.free.text, paid: false)
+                          picture: DemoRenders.image("demo-apt-0"), price: hdPrice.isLoading ? "цена…".tr : hdPrice.text)
+                optionRow(.draft, title: "Картинка 3D", detail: "то, что на экране · сразу", picture: sample, price: StudioPrice.free.text)
             }
             aspectRow
             // Переключатель — только когда сервер предлагает оба движка: иначе он ничего бы не менял.
@@ -230,19 +230,16 @@ struct StudioRenderCard: View {
     @AppStorage(RenderSpeed.maxQualityKey) private var maxQuality = false
     @EnvironmentObject private var store: AppStore
 
-    /// «Форма кадра»: три чипа и строка, для чего выбранная форма.
     private var aspectRow: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
-                Text("Форма кадра").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.85)
-                Spacer(minLength: 4)
-                aspectChips
-            }
+        HStack(spacing: 8) {
+            Text("Форма кадра").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            aspectChips
         }
     }
 
-    private func optionRow(_ value: Option, title: String, detail: String, picture: UIImage?, price: String, paid: Bool) -> some View {
+    private func optionRow(_ value: Option, title: String, detail: String, picture: UIImage?, price: String) -> some View {
         let on = option == value
         return Button {
             guard option != value else { return }
