@@ -238,6 +238,11 @@ struct MaketNumberSheet: View {
     @State private var failed = false
 
     var body: some View {
+        MaketFitSheet(guess: 500) { face }
+            .onAppear { text = MaketMeasureText.meters(initial) }
+    }
+
+    private var face: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -253,7 +258,7 @@ struct MaketNumberSheet: View {
                     .font(.footnote).foregroundStyle(Theme.danger)
             }
             MaketKeypad(text: $text)
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 MaketButton(title: "Сохранить", icon: "checkmark", fill: true) {
                     guard let value = CalculationEngine.parse(text), value > 0, apply(value) else { failed = true; Haptics.warning(); return }
                     Haptics.success()
@@ -263,9 +268,6 @@ struct MaketNumberSheet: View {
             }
         }
         .padding(20)
-        .background { MeshBackground() }
-        .presentationDetents([.height(500)])
-        .onAppear { text = MaketMeasureText.meters(initial) }
     }
 }
 
@@ -348,11 +350,13 @@ struct MeasureHubView: View {
         .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(spacing: 10) {
-                MaketButton(title: "Измерить", icon: "viewfinder", fill: true) { start() }
-                    .maketShine()
-                // Пока нечего отправлять — кнопки нет (раньше была серой без объяснения).
-                if !plans.isEmpty {
-                    MaketButton(title: "Отправить план", icon: "square.and.arrow.up", primary: false) { export = true }
+                MaketButtonRow {
+                    MaketButton(title: "Измерить", icon: "viewfinder", fill: true) { start() }
+                        .maketShine()
+                    // Пока нечего отправлять — кнопки нет (раньше была серой без объяснения).
+                    if !plans.isEmpty {
+                        MaketButton(title: "Отправить план", icon: "square.and.arrow.up", primary: false) { export = true }
+                    }
                 }
                 NikaOrbButton()
             }
@@ -625,7 +629,7 @@ struct MaketManualRoomView: View {
                     .buttonStyle(PressScaleStyle(scale: 0.97))
                 }
             }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 MaketButton(title: "Дальше: размеры", icon: "arrow.right", fill: true) { current = 0; step = .sizes }
                 MaketButton(title: "Отменить", primary: false) { cancel() }
             }
@@ -649,7 +653,7 @@ struct MaketManualRoomView: View {
                 Text("м").font(.headline).foregroundStyle(Theme.muted)
             }
             MaketKeypad(text: binding).id(current)
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 MaketButton(title: nextTitle, icon: "arrow.right", fill: true) { next() }
                 MaketButton(title: "Отменить", primary: false) { cancel() }
             }
@@ -695,7 +699,7 @@ struct MaketManualRoomView: View {
                 chip("+ Дверь") { addOpening(.door, wall: max(0, sides.count - 1), sides: sides) }
                 chip("+ Проём") { addOpening(.opening, wall: min(1, max(0, sides.count - 1)), sides: sides) }
             }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 MaketButton(title: "Создать комнату", icon: "checkmark", fill: true) { create() }
                     .disabled(plan == nil)
                 MaketButton(title: "Назад", primary: false) { back() }
@@ -958,8 +962,10 @@ struct MeasureResultView: View {
         .scrollIndicators(.hidden)
         .overlay(alignment: .bottom) {
             HStack(spacing: 10) {
-                MaketButton(title: "Сохранить", icon: "checkmark", fill: true) { Haptics.success(); dismiss() }
-                MaketButton(title: "Переснять", primary: false) { remeasure = true }
+                MaketButtonRow {
+                    MaketButton(title: "Сохранить", icon: "checkmark", fill: true) { Haptics.success(); dismiss() }
+                    MaketButton(title: "Переснять", primary: false) { remeasure = true }
+                }
                 NikaOrbButton()
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
@@ -1034,12 +1040,26 @@ struct MaketPlanPhotoSheet: View {
     @State private var before: Set<UUID> = []
 
     var body: some View {
+        MaketFitSheet(guess: 470) { face }
+            .fullScreenCover(isPresented: $reading, onDismiss: markNew) {
+                NavigationStack {
+                    PlanFromImageView()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { reading = false } }
+                        }
+                }
+                .environmentObject(store)
+            }
+            .sheet(isPresented: $topUp) { NavigationStack { BillingView() } }
+    }
+
+    private var face: some View {
         let price = MaketPrice.credits(.planPhoto)
         let balance = MaketPrice.balance
         let object = store.activeProjectID ?? AppStore.looseWorkID
         let saved = PlanImageDraft.exists(object) || drafts.reading.contains(object)
         let short = price.flatMap { need in balance.map { $0 < need } } ?? false
-        VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("ИИ прочтёт план").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                 Text("фото бумажного плана или скриншот").font(.subheadline).foregroundStyle(Theme.muted)
@@ -1065,8 +1085,7 @@ struct MaketPlanPhotoSheet: View {
                 bullet("info.circle", "Потом проверьте одну стену рулеткой", Theme.ink)
                 bullet("arrow.counterclockwise", "Не получится — кредиты вернутся сами", Theme.muted)
             }
-            Spacer(minLength: 0)
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 if saved {
                     // План уже прочитан и оплачен — открываем его, без новой оплаты.
                     MaketButton(title: "Открыть прочитанный план", icon: "doc.viewfinder", fill: true) {
@@ -1085,18 +1104,6 @@ struct MaketPlanPhotoSheet: View {
             }
         }
         .padding(20)
-        .background { MeshBackground() }
-        .presentationDetents([.height(470), .large])
-        .fullScreenCover(isPresented: $reading, onDismiss: markNew) {
-            NavigationStack {
-                PlanFromImageView()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { reading = false } }
-                    }
-            }
-            .environmentObject(store)
-        }
-        .sheet(isPresented: $topUp) { NavigationStack { BillingView() } }
     }
 
     private func bullet(_ symbol: String, _ text: String, _ color: Color) -> some View {
