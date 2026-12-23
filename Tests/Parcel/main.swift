@@ -344,6 +344,24 @@ check(drawn.contains { if case .polygon(_, .building(.house, bad: true, selected
 for item in drawn {
     if case .text(let t, let p, let a, _) = item { check(p.x > 0 && p.x < 360 && p.y > 0 && p.y < 420 && abs(a) <= 90, "надпись на листе: \(t) \(p)") }
 }
+// Дом, гараж рядом, баня и колодец: ни одно расстояние не лежит на чужой постройке.
+var busy = ParcelPlan(corners: [SIMD2(-15, 20), SIMD2(15, 21), SIMD2(16, -20), SIMD2(-14, -20)].map { ParcelPoint(GeoMath.rotate($0, degrees: 9)) })
+for kind in [SiteBuilding.Kind.house, .bathhouse, .garage, .well] {
+    if let next = ParcelShape.place(kind == .house ? ParcelBuilding(kind: .house, width: 12, length: 10) : ParcelBuilding(kind), in: busy) { busy.buildings.append(next) }
+}
+let busyFrame = ParcelFrame(busy.polygon, width: 330, height: 400, margin: 46)
+for all in [false, true] {
+    let items = ParcelDrawing.items(busy, busyFrame, words, .init(selected: busy.buildings[0].id, line: 15, allGaps: all))
+    for item in items {
+        guard case .text(let label, let at, _, .gap) = item else { continue }
+        for other in busy.buildings.dropFirst() {
+            let points = other.footprint.map(busyFrame.screen)
+            let xs = points.map(\.x), ys = points.map(\.y)
+            let covers = at.x > xs.min()! && at.x < xs.max()! && at.y > ys.min()! && at.y < ys.max()!
+            check(!covers, "«\(label)» не на постройке \(other.kind.title)")
+        }
+    }
+}
 let ruler = ParcelDrawing.ruler(frame, width: 360)
 check(ruler.points <= 120 && [1, 2, 5, 10, 20, 50].contains(ruler.metres), "линейка: \(ruler)")
 
@@ -372,6 +390,8 @@ if let folder = ProcessInfo.processInfo.environment["PARCEL_SVG"] {
         try! (out + "</svg>").write(toFile: folder + "/" + name + ".svg", atomically: true, encoding: .utf8)
     }
     svg(shown, "bad", selected: shown.buildings[0].id)
+    svg(busy, "busy", selected: busy.buildings[0].id)
+    svg(busy, "busy-all", selected: nil, all: true)
     var skewPlan = ParcelPlan(corners: skew.map(ParcelPoint.init))
     skewPlan.setSide(0, .street)
     skewPlan.buildings = [ParcelShape.place(ParcelBuilding(.house), in: skewPlan)!]
