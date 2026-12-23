@@ -25,9 +25,10 @@ enum StudioMoney {
 
     /// Сумма без знака валюты — крупной цифрой, валюта отдельной подписью: «184 200», «1,25 млн».
     static func shortNumber(_ value: Double) -> String {
-        let text = short(value)
-        let tail = " " + CalculationEngine.currencySymbol
-        return text.hasSuffix(tail) ? String(text.dropLast(tail.count)) : text
+        let text = short(value), sign = CalculationEngine.currencySymbol
+        guard text.hasSuffix(sign) else { return text }
+        // Пробел перед знаком неразрывный — убираем любой.
+        return String(text.dropLast(sign.count)).trimmingCharacters(in: .whitespaces)
     }
 
     /// Подпись валюты под крупной суммой: «рублей» у рубля, иначе сам знак («$», «€»).
