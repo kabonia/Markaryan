@@ -1,0 +1,26 @@
+# Экраны для tools/frame-check.sh, по одному в строке; «маршрут@40» — подождать 40 секунд.
+nav-selftest@120
+splash@1
+maket-home
+maket-design
+maket-money
+maket-works
+search
+objects-sheet
+add-room
+price-question
+repair-path
+passport
+maket-a2-home
+maket-a2-design
+maket-a2-money
+maket-a2-works
+maket-a2-search
+maket-a2-objects
+maket-a2-add-room
+maket-a2-room
+maket-a2-flat
+maket-a2-path
+maket-a2-price
+maket-a2-passport
+billing
