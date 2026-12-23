@@ -713,7 +713,12 @@ check(bedSockets.count == 2 && bedSockets.allSatisfy { abs($0.position.x) < 1e-6
 check(bedSockets.map(\.position.y).sorted().enumerated().allSatisfy { index, y in abs(y - [0.75, 2.75][index]) < 0.06 }, "…at the sides of the bed head: \(bedSockets.map(\.position.y))")
 check(bedroomPower.sockets.filter { $0.height < 1.5 }.count >= 4, "At least one socket per 4 m of the perimeter: \(bedroomPower.sockets.count)")
 check(bedroomPower.sockets.allSatisfy { s in !(abs(s.position.y - 3) < 1e-6 && s.position.x > 0.9 && s.position.x < 1.9) && !(abs(s.position.y) < 1e-6 && s.position.x > 1.4 && s.position.x < 2.8) }, "No socket in the door or under the window")
-check(bedroomPower.lights.count == 6 && bedroomPower.lights.allSatisfy { bedroom.contains($0.position) }, "Six ceiling lights inside the room")
+// Lights by purpose and area, the same rule as the electrics scheme and the estimate: up to 16 m² of a living room — one.
+check(bedroomPower.lights.count == 1 && bedroomPower.lights.allSatisfy { bedroom.contains($0.position) }, "One ceiling light inside a small bedroom: \(bedroomPower.lights.count)")
+for (width, depth, kind, count) in [(5.0, 4.0, RoomKind.living, 2), (7.0, 5.5, .living, 4), (8.0, 7.0, .living, 6), (2.0, 2.0, .bathroom, 1), (4.0, 2.5, .bathroom, 2), (8.0, 1.5, .hall, 2)] {
+    let lights = ElectricPlanner.spotLights(rectangle("Комната", width, depth, doors: [], windows: []), room: kind)
+    check(lights.count == count && lights.allSatisfy { $0.x >= 0.4 && $0.x <= width - 0.4 && $0.y >= 0.4 && $0.y <= depth - 0.4 }, "Lights of \(kind) \(width) × \(depth) m: \(lights.count), \(count) expected, 40 cm off the walls")
+}
 check(bedroomPower.circuits.map(\.title) == ["Освещение", "Розетки"] && bedroomPower.circuits[1].breaker.contains("УЗО"), "Lighting and socket circuits, sockets through an RCD")
 check(bedroomPower.sockets.allSatisfy { s in bedroomWalls.contains { PlanMath.distance(s.position, toSegment: $0.start, $0.end) < 1e-6 } }, "Sockets sit on the walls")
 
