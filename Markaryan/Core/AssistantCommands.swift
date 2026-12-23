@@ -1159,7 +1159,10 @@ private enum AssistantRules {
         let first = w.t.first ?? ""
         // «Сколько мы потратили за август», «сколько я заплатил за плитку» — траты; «сколько осталось заплатить плиточнику» — платежи.
         if first == "сколько" || w.starts("how much") {
-            if w.has(["потрат", "потрач", "заплатил", "оплатил", "истрат"]) || w.word(["spent", "spend", "paid"]) { return "spending" }
+            if w.has(["потрат", "потрач", "заплатил", "оплатил", "истрат"]) || w.word(["spent", "spend", "paid"]) {
+                // «За 3 дня», «в 2024 году» — число за срок назовёт помощник, экран показывает всё сразу.
+                return w.t.contains { Double($0) != nil } ? nil : "spending"
+            }
             if w.word(["заплатить", "оплатить", "платить", "доплатить", "должен", "должна", "должны", "owe", "pay"]) { return "payments" }
         }
         if ["где", "where", "какой", "which"].contains(first), w.has(["дешевл", "выгодн", "cheaper", "cheapest"]) { return "compareShops" }
@@ -1458,7 +1461,14 @@ private enum AssistantRules {
         let hit = AppGuide.lookup(w.t, studio: studio)
         if let hit, hit.match == .name, let place = place(hit.id, w, ctx) { return place }
         if !studio, let own = own(w, ctx, active: false) { return own }
-        return hit.flatMap { place($0.id, w, ctx) }
+        if let hit { return place(hit.id, w, ctx) }
+        // «График работ на кухне», «чертежи спальни»: раздел назван целиком, а своя комната — уточнение.
+        guard !studio, let name = room(w, ctx, exclude: []), ctx.roomNames.contains(name) else { return nil }
+        let keys = AssistantNames.keys(name)
+        var rest = w.t.filter { !keys.contains(AssistantNames.key($0)) }
+        while let last = rest.last, AppGuide.isService(last) { rest.removeLast() }
+        guard !rest.isEmpty, let named = AppGuide.lookup(rest), named.match != .tail else { return nil }
+        return place(named.id, AssistantWords(rest), ctx)
     }
 
     /// Место карты командой — с поправкой на то, как его назвали.
@@ -1512,9 +1522,9 @@ private enum AssistantRules {
             hit = AssistantNames.pick(words.filter { part($0) == nil }, ctx)
         }
         guard let hit else { return nil }
-        // «В квартире» — обрывок, а не просьба открыть другой объект.
+        // «В квартире» — обрывок, а не просьба открыть другой объект; «…и в кабинете» в студии — продолжение прошлого шага.
         let around: Set<String> = ["в", "во", "на", "с", "со", "у", "из", "к", "по", "для", "о", "об", "от", "in", "at", "on", "from", "for"]
-        guard hit.room || !around.contains(first) || w.has(openVerbs) || w.t.contains(where: picks.contains) else { return nil }
+        guard hit.room && !active || !around.contains(first) || w.has(openVerbs) || w.t.contains(where: picks.contains) else { return nil }
         // Студия — если просят её или 3D. «Студия на Ленина» — имя объекта, а не просьба открыть 3D‑студию.
         let spokenMode = mode(AssistantWords(w.t.filter { !$0.hasPrefix("студи") }))
         let studioSaid = words.count < said.count && !AssistantNames.keys(hit.name).contains { $0.hasPrefix("студи") || $0 == "studio" }
@@ -3111,7 +3121,7 @@ enum AssistantNames {
         return (own.isEmpty ? words : own).map(key)
     }
 
-    private static func key(_ word: String) -> String {
+    static func key(_ word: String) -> String {
         if let number = AssistantText.isDigits(word) ? Double(word) : AssistantText.small[word], number.rounded() == number, number < 1e6 { return String(Int(number)) }
         let stem = AssistantText.stem(word)
         return ordinals[stem].map(String.init) ?? (stem == "санузл" ? "санузел" : stem)

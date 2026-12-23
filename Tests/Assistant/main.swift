@@ -87,7 +87,7 @@ one("сколько стоит этот дизайн", .openFeature("market"), c
 one("материалы комнаты", .openFeature("roomMaterials"), closed)
 one("посчитай арматуру по фото", .openFeature("count"), closed)
 one("открой закупку", .openFeature("purchase"), closed)
-one("сфотографируй чек", .openFeature("receipt"), closed)
+one("сфотографируй чек", .openFeature("scanReceipt"), closed)
 one("приемка ремонта", .openFeature("acceptance"), closed)
 one("найди дефекты", .openFeature("acceptance"), closed)
 one("приёмка по лидару", .openFeature("lidarAcceptance"), closed)
@@ -155,7 +155,7 @@ one("измерь стену", .scan(.ar), closed)
 one("3D по фото предмета", .scan(.photo), closed)
 one("объем кучи песка", .scan(.photo), closed)
 one("скан предметов и участка", .scan(.photo), closed)
-check(plan("рулетка").steps.first?.title == "Открываю «Рулетку»" && plan("скан предмета").steps.first?.title == "Открываю «3D‑копию предмета»", "names are the same as on the tiles")
+check(plan("рулетка").steps.first?.title == "Открываю «Рулетку»" && plan("скан предмета").steps.first?.title == "Открываю «Предмет в 3D»", "names are the same as on the tiles")
 one("отсканируй кучу песка", .scan(.photo), closed)
 one("отсканируй участок", .scan(.photo), closed)
 one("отсканируй двор", .scan(.photo), closed)
@@ -1062,13 +1062,17 @@ let flatStudio = AssistantContext(studioOpen: true, studioMode: .plan, currentRo
 func opens(_ id: String, _ phrases: [String], _ ctx: AssistantContext = flat) { for s in phrases { expect(s, [AppGuide.command(id)], ctx) } }
 func tab(_ tab: AssistantTab, _ phrases: [String], _ ctx: AssistantContext = flat) { for s in phrases { expect(s, [.openTab(tab)], ctx) } }
 
-tab(.home, ["открой дом", "вкладка дом", "покажи дом", "на дом", "домой", "открой объект", "покажи мой объект", "вернись назад", "мои комнаты"])
+tab(.home, ["открой дом", "вкладка дом", "покажи дом", "на дом", "домой", "открой объект", "покажи мой объект", "вернись назад"])
+opens("allRooms", ["мои комнаты", "список комнат", "все комнаты", "открой комнаты", "сканы и планы", "мои сканы"])
 tab(.design, ["открой дизайн", "вкладка дизайн", "перейди в дизайн"])
 tab(.money, ["деньги", "открой вкладку деньги"])
 tab(.works, ["работы", "перейди в работы"])
 tab(.search, ["поиск", "открой поиск", "найди в приложении договор"])
 tab(.profile, ["профиль", "мой профиль", "личный кабинет"])
-tab(.objects, ["мои объекты", "открой объекты", "список объектов", "новый объект", "создай объект", "другой объект", "переключи объект", "архив объектов", "открой другой объект"])
+tab(.objects, ["мои объекты", "открой объекты", "список объектов", "другой объект", "переключи объект", "открой другой объект", "переименуй объект", "удали объект", "сделай копию объекта"])
+opens("newObject", ["новый объект", "создай объект", "новая квартира", "новый дом", "добавь объект"])
+opens("archive", ["архив", "архив объектов"])
+opens("joinByCode", ["открыть по коду", "ввести код", "меня пригласили"])
 opens("studio", ["открой студию", "3D‑студия", "открой редактор"])
 opens("addRoom", ["добавь комнату", "новая комната", "создай ещё одну комнату"])
 opens("planPhoto", ["план по фото", "загрузи план", "план БТИ", "сфотографируй план"])
@@ -1082,12 +1086,13 @@ opens("area", ["измерь площадь", "площадь"])
 opens("barcode", ["штрихкод", "сканер штрихкода"])
 opens("purchase", ["найди товар по штрихкоду"])
 opens("house", ["дом снаружи"])
-opens("objectMap", ["макет", "макет объекта", "открой макет квартиры"])
+opens("apartment", ["макет", "макет объекта", "открой макет квартиры", "вся квартира", "весь дом", "квартира целиком", "план квартиры"])
 opens("project", ["путь ремонта", "этапы", "что делать дальше"])
 opens("files", ["фото и файлы", "покажи фото объекта"])
-opens("documents", ["документы", "открой договор", "покажи документы по квартире"])
-opens("send", ["отправить файлы", "отправь мастеру чертежи"])
-opens("pictures", ["готовые картинки", "рендеры", "покажи рендеры"])
+opens("documents", ["документы", "покажи документы по квартире"])
+opens("contracts", ["открой договор", "договоры", "составь договор", "создай договор с плиточником", "покажи договор с бригадой"])
+opens("send", ["отправить файлы", "отправь мастеру чертежи", "отправь план мастеру", "скинь смету", "поделись файлами"])
+opens("pictures", ["мои рендеры", "готовые картинки", "рендеры", "покажи рендеры", "покажи последний рендер"])
 opens("facade", ["фасад дома"])
 opens("materials", ["материалы", "покажи мои материалы"])
 opens("furniture", ["мебель", "открой каталог мебели"])
@@ -1110,12 +1115,15 @@ opens("priceList", ["прайс работ", "расценки"])
 opens("priceSources", ["откуда цены"])
 opens("proposal", ["предложение заказчику", "КП"])
 opens("schedule", ["график", "открой график работ", "открой график на эту неделю", "покажи календарь"])
-opens("remarks", ["замечания", "добавь замечание", "покажи замечания по кухне", "что исправить"])
+opens("remarks", ["замечания", "что исправить", "покажи замечания на этой неделе"])
+opens("newRemark", ["добавь замечание", "новое замечание", "сними замечание", "сфотографируй дефект"])
 // Приёмка одна: проверить, сверить со строительными нормами и подписать акт.
 opens("acceptance", ["приёмка", "прими ремонт", "проверь ремонт", "подпиши акт", "акт приёмки", "чек-лист", "чек-лист приёмки ванной", "строительные нормы"])
 opens("lidarAcceptance", ["сравни с планом", "сверить с проектом"])
 opens("reports", ["отчёты", "отчёт за день", "открой отчёт мастера"])
-opens("team", ["команда", "дать доступ", "пригласи мастера"])
+opens("team", ["команда", "моя бригада"])
+opens("invite", ["дать доступ", "пригласи мастера", "пригласи жену в объект", "пригласи мастера в объект", "ссылка мастеру"])
+opens("whoSees", ["кто видит объект", "закрой доступ", "закрой доступ сантехнику", "убери доступ бригаде"])
 opens("tasks", ["задачи", "мои дела", "список задач", "задачи на сегодня"])
 opens("findMaster", ["найди мастера", "мои мастера", "найди мастера по плитке"])
 opens("diary", ["дневник", "журнал решений"])
@@ -1184,9 +1192,94 @@ expect("комнаты", [studio(.open("sheet-rooms"))], flatStudio)
 for phrase in ["верни", "верни как было", "верни где я был", "развернись", "поверни на 90", "удали это", "дублируй"] { isAsk(phrase, flat) }
 // «Ника» — зовут, а не просят открыть; комната одна — открываем её.
 for phrase in ["Ника", "открой Нику"] { isAsk(phrase, flat) }
-expect("открой комнату", [.openTab(.home)], flat)
+expect("открой комнату", [.openFeature("allRooms")], flat)
+expect("открой комнату", [.openFeature("addRoom")], closed)
 expect("открой комнату", [.openRoom("Кухня", part: nil)], AssistantContext(roomNames: ["Кухня"], projectNames: ["Кухня"]))
 calc("сколько гипсокартона чтобы закрыть стену 20 квадратов", "drywall", ["area": 20])
+
+// Свои названия. Объекты с похожими именами: открыть не тот — и траты с задачами запишутся в чужой.
+let homes = AssistantContext(roomNames: ["Кухня", "Спальня", "Спальня родителей", "Кабинет"],
+                             projectNames: ["Кухня", "Спальня", "Спальня родителей", "Кабинет", "Квартира на Ленина", "Квартира на Лесной", "Дом у озера", "Магазин на Садовой", "Дача"])
+expect("открой квартиру на лесной", [.openRoom("Квартира на Лесной", part: nil)], homes)
+expect("открой квартиру на Ленина", [.openRoom("Квартира на Ленина", part: nil)], homes)
+expect("квартира на лесной", [.openRoom("Квартира на Лесной", part: nil)], homes)
+expect("открой квартиру", [.openRoom("Квартира", part: nil)], homes)
+expect("открой дом у озера", [.openRoom("Дом у озера", part: nil)], homes)
+expect("открой магазин на садовой", [.openRoom("Магазин на Садовой", part: nil)], homes)
+expect("переключись на дачу", [.openRoom("Дача", part: nil)], homes)
+expect("покажи смету дачи", [.openRoom("Дача", part: .estimate)], homes)
+expect("покажи дачу в 3D", [.openStudio(project: "Дача", mode: .inside)], homes)
+expect("открой спальню родителей", [.openRoom("Спальня родителей", part: nil)], homes)
+expect("открой спальню", [.openRoom("Спальня", part: nil)], homes)
+expect("смета спальни родителей", [.openRoom("Спальня родителей", part: .estimate)], homes)
+check(plan("покажи смету дачи", homes).steps.first?.title == "Открываю «Дачу»: смета", "an object and its section: \(plan("покажи смету дачи", homes).steps.map(\.title))")
+// Имени нет среди своих — чужой объект вместо него не открываем.
+for phrase in ["открой квартиру на Садовой", "открой квартиру на Мира"] {
+    check(!plan(phrase, homes).steps.contains { if case .openRoom(let name, _) = $0.command { return name.contains("Лен") || name.contains("Лес") } else { return false } }, "«\(phrase)» is not another flat")
+}
+let oneHome = AssistantContext(roomNames: ["Кухня"], projectNames: ["Кухня", "Квартира на Лесной"])
+check(plan("открой квартиру на Ленина", oneHome).steps.map(\.command) != [.openRoom("Квартира на Лесной", part: nil)], "the only flat is not the named one")
+// Обрывок разговора — не просьба сменить объект.
+for phrase in ["в квартире холодно", "на даче холодно", "это квартира на Лесной, там сыро"] { isAsk(phrase, homes) }
+for phrase in ["сними квартиру", "посчитай ремонт дачи", "новая квартира", "на даче"] {
+    check(!plan(phrase, homes).steps.contains { if case .openRoom = $0.command { return true } else { return false } }, "«\(phrase)» opens no project: \(plan(phrase, homes).steps.map(\.command))")
+}
+// Общее слово имени — и у открытого объекта, и у других: комнаты важнее, объект по догадке не меняем.
+func named(_ name: String, open: Int? = 0) -> AppGuide.Named { AppGuide.named(name, rooms: ["Кухня", "Спальня"], objects: ["Квартира на Ленина", "Квартира на Лесной", "Дача"], open: open) }
+check(named("Квартира") == .here && named("Квартира", open: 2) == .several && named("Квартира на Лесной") == .object(1) && named("на лесной") == .object(1), "a common word stays here or asks which")
+check(named("кухню") == .room(0) && named("Дача", open: 2) == .here && named("дачу") == .object(2) && named("гараж") == .none && named("") == .none, "rooms and objects by name")
+check(AppGuide.place(.estimate) == "estimate" && AppGuide.place(.photos) == "files" && AppGuide.place(.dims) == "apartment" && AppGuide.tab(AppGuide.place(.works)) == .works, "a section of the project")
+
+// Обращение по имени — в начале и в конце; имя в самой просьбе остаётся.
+for phrase in ["Ника, открой смету", "ника открой смету", "открой смету, Ника", "Эй, Ника, открой смету", "Макс, открой смету"] { expect(phrase, [.openFeature("estimate")], flat) }
+var renamed = flat; renamed.assistantName = "Анна Петровна"
+expect("Анна Петровна, открой смету", [.openFeature("estimate")], renamed)
+one("Ника, запиши: звонила Ника", .note("Звонила Ника"), closed)
+one("напомни позвонить Нике", .task("Позвонить Нике"), closed)
+
+// «Закрой» внутри задачи и записи — их слова, а не просьба закрыть экран.
+one("добавь задачу закрой кран", .task("Закрой кран"), closed)
+one("напомни закрой воду", .task("Закрой воду"), closed)
+one("запиши: закрой счёт", .note("Закрой счёт"), closed)
+isAsk("смету закрой", flat)
+
+// Страница комнаты — раньше общего списка, раздел без комнаты — раньше комнаты.
+expect("покажи замечания по кухне", [.openRoom("Кухня", part: .works)], flat)
+expect("открой смету на кухню", [.openRoom("Кухня", part: .estimate)], flat)
+expect("задачи по кухне", [.openRoom("Кухня", part: .works)], flat)
+expect("дизайн кухни по фото", [.openFeature("design")], flat)
+opens("schedule", ["график работ на кухне"])
+// Что искать в магазине — не теряем.
+one("найди магазин с плиткой", .stores(query: "магазин плиткой"), flat)
+check(plan("где магазин с обоями рядом", flat).steps.first?.command != .stores(query: nil), "what to look for in the store")
+opens("compareShops", ["где дешевле", "сравни магазины", "где купить дешевле"])
+
+// Готовое — показать, новое — только по слову «сделай»: рендер платный.
+opens("pictures", ["покажи рендер", "открой рендеры"])
+expect("покажи рендер кухни", [.openRoom("Кухня", part: .design)], flat)
+opens("files", ["сделай фото", "сфотографируй"])
+expect("сфотографируй кухню", [.openRoom("Кухня", part: .photos)], flat)
+opens("newRemark", ["сфотографируй скол", "сними трещину"])
+// Вопросы, на которые отвечает экран.
+opens("spending", ["сколько мы потратили", "сколько мы уже потратили", "сколько потрачено"])
+opens("payments", ["сколько осталось заплатить", "кому платить", "сколько осталось заплатить плиточнику"])
+opens("schedule", ["когда закончим", "когда закончите ремонт"])
+tab(.works, ["что сегодня на объекте", "что просрочено", "кто сегодня работает"])
+isAsk("какая сегодня погода", flat)
+opens("findMaster", ["найди электрика", "нужен сантехник", "посоветуй плиточника"])
+opens("estimate", ["покажи последнюю смету"])
+opens("level", ["ровность стен", "проверь ровность пола"])
+opens("houseEstimate", ["сколько стоит построить дом 120 метров", "смета дома"])
+opens("scanReceipt", ["сними чек", "добавь чек", "отсканируй чек"])
+opens("receipt", ["открой чеки", "мои чеки"])
+opens("bubbleLevel", ["уровень", "строительный уровень"])
+opens("checklists", ["что проверять по ходу ремонта"])
+opens("help", ["помощь и видеоуроки"])
+// В открытой студии одно слово её не закрывает; за прямой просьбой — уходим.
+for phrase in ["варианты дизайна", "нарисуй комнату", "площадь"] {
+    check(!plan(phrase, flatStudio).steps.contains { if case .openFeature = $0.command { return true } else { return false } }, "«\(phrase)» does not leave the studio: \(plan(phrase, flatStudio).steps.map(\.command))")
+}
+expect("3D тур", [studio(.walk)], flatStudio)
 
 // Не место: вопрос, задача, тип объекта, трата.
 isAsk("какая плитка лучше для ванной")
@@ -1199,7 +1292,8 @@ one("бюджет на кухню 500 тысяч", .budget(500_000), closed)
 one("потратил 5000 на материалы", .spend(5000, item: nil), closed)
 
 opens("credits", ["credits", "top up my balance", "buy credits"], english)
-tab(.objects, ["my projects", "my sites", "new site", "switch project"], english)
+tab(.objects, ["my projects", "my sites", "switch project"], english)
+opens("newObject", ["new site", "new project"], english)
 tab(.home, ["home", "my project", "open home"], english)
 tab(.works, ["open works", "jobs"], english)
 opens("addRoom", ["add a room", "new room"], english)
