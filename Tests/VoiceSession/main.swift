@@ -154,6 +154,17 @@ var failures = 0, passed = 0
     sound.end(.video)
     settle()
     check(journal.take(), ["off"], "the video is closed: the sound is free")
+    // Звонок уступил ролику: прочитали вслух поверх него — звонок возвращается, только когда ролик закрыли.
+    try! sound.begin(.call)
+    try! sound.begin(.video)
+    _ = journal.take()
+    try! sound.begin(.speech)
+    sound.end(.speech)
+    settle()
+    check(journal.take(), ["playback/spokenAudio", "on", "playback/moviePlayback", "on"], "reading over a video does not bring the call back")
+    sound.end(.video)
+    settle()
+    check(journal.take(), ["off", "call: take back"], "closing the video does")
     // Ролику звук не дали — он его и не ждёт.
     session.busy = true
     check((try? sound.begin(.video)) == nil, "busy: the video is told so")
