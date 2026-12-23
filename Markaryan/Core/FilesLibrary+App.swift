@@ -169,6 +169,11 @@ import UIKit
         }
     }
 
+    func rename(_ entry: FileEntry, to name: String) {
+        guard FilesLibrary.rename(entry, to: name) else { return }
+        refresh(after: 0)
+    }
+
     /// «Проверка сметы · ООО Ремонт»: в «Оплаченных» полок нет — вид пишем словом.
     static func archiveTitle(_ entry: FileEntry) -> String {
         if entry.data == .presentation { return "Презентация".tr + " · " + entry.title }
