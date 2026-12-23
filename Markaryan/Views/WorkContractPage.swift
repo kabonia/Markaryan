@@ -201,7 +201,7 @@ struct ContractPage: View {
     }
 
     private func post() {
-        editor.flush()
+        editor.keep()
         guard let undo = store.postPayments(of: contract.id) else { return }
         editor.follow()
         success = true
@@ -229,8 +229,7 @@ struct ContractPage: View {
     private func file(_ kind: Busy) async -> URL? {
         busy = kind
         problem = nil
-        if contract.state == .draft { editor.commit { $0.freshenDate() } }
-        editor.flush()
+        editor.commit { $0.freshenDate() }
         defer { busy = nil }
         if contract.isSigned, kind == .sending, let signed = signedURL, let named = ContractShare.named(signed, contract.documentTitle) { return named }
         guard let url = await editor.file() else {
@@ -274,7 +273,7 @@ struct ContractPage: View {
     // MARK: Копия и удаление
 
     private func copy() {
-        editor.flush()
+        editor.keep()
         guard let id = store.copyContract(contract.id) else { return }
         Haptics.success()
         copied = Copied(id: id)
@@ -792,7 +791,7 @@ struct ContractSigningSheet: View {
 
     private func keep(_ data: Data, pages: Int) {
         let copy = WorkContract.SignedCopy(pages: pages)
-        editor.flush()
+        editor.keep()
         guard store.contractFiles.keepSigned(data, copy: copy, for: editor.contract.id) else {
             Haptics.warning()
             problem = "Копия не записалась: на iPhone почти нет места. Освободите немного и повторите.".tr

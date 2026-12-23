@@ -276,6 +276,9 @@ struct ContractMasterRow: View {
         timer?.cancel()
         // Объект могли сменить, пока экран открыт: в чужой не пишем.
         guard isTouched, !isGone, store.activeProjectID == object else { return }
+        store.rememberContractOwner(contract)
+        // Вписали только себя и ушли — имя запомним, а черновик без мастера и работ не заводим.
+        guard isKept || contract.worksTouched || !papers.isEmpty || contract.master.name.contains(where: \.isLetter) else { return }
         if contract != saved || !isKept {
             store.keepContract(contract)
             isKept = true
@@ -284,7 +287,6 @@ struct ContractMasterRow: View {
             quietly { contract = saved }
         }
         if papers != savedPapers, store.contractFiles.save(papers, for: contract.id) { savedPapers = papers }
-        store.rememberContractOwner(contract)
     }
 
     /// Второй участник поправил или удалил этот договор: берём его правку, если своей незаписанной нет.
@@ -308,6 +310,9 @@ struct ContractMasterRow: View {
         isTouched = true
         flush()
     }
+
+    /// Договор понадобился целиком (отправить, скопировать, поставить платежи) — он должен быть в объекте.
+    func keep() { commit { _ in } }
 
     func remove() -> (() -> Void)? {
         timer?.cancel()
