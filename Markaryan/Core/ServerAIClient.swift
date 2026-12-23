@@ -402,6 +402,10 @@ struct ServerAIClient: AIEngine {
         // Просьба к помощнику внутри запуска (перевод пожеланий к картинке) — не сама работа: своя цена и своя строка в истории.
         let launch = sent["tier"] as? String == "helper" ? nil : AILaunch.current
         let body = launch?.signed(sent) ?? sent
+        let frameKey = path == "v1/ai/image-edit" ? body["requestKey"] as? String : nil
+        // Кадр дорисовался, пока приложение было свёрнуто: ответ уже на диске и оплачен.
+        if let frameKey, let ready = FrameCourier.shared.take(frameKey),
+           let json = (try? JSONSerialization.jsonObject(with: ready)) as? [String: Any], json["image"] is String { return json }
         let data: Data
         let status: Int
         if let title = Self.backgroundTitle(path, shops: body["shops"] != nil) {
@@ -434,6 +438,7 @@ struct ServerAIClient: AIEngine {
             throw Self.failure(data, status: status)
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ClaudeError.badResponse }
+        if let frameKey { FrameCourier.shared.done(frameKey) }
         return json
     }
 
@@ -626,6 +631,19 @@ struct ServerAIClient: AIEngine {
     /// `seed` уходит моделям, которые его понимают, — кадры одного дома выходят в одной манере.
     func editRecipe(_ image: UIImage, recipe: RenderRecipe, facts: String, references: [(role: RenderRole, image: UIImage)],
                     products: [MaterialReference], engine: String, prefer: String? = nil, seed: Int?, requestKey: String?) async throws -> RenderedImage {
+        let body = try await recipeBody(image, recipe: recipe, facts: facts, references: references, products: products, engine: engine,
+                                        prefer: prefer, seed: seed, requestKey: requestKey)
+        let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout, pinnedEngine: engine != "auto")
+        guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
+        let id = json["engine"] as? String ?? engine
+        let receipt = RenderedImage.receipt(json)
+        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
+                             chargedCredits: receipt.charged, balance: receipt.balance)
+    }
+
+    /// Тело запроса кадра. Отдельно от отправки: виды прогулки снимаются заранее и ждут на диске (`FrameCourier`).
+    func recipeBody(_ image: UIImage, recipe: RenderRecipe, facts: String, references: [(role: RenderRole, image: UIImage)],
+                    products: [MaterialReference], engine: String, prefer: String? = nil, seed: Int?, requestKey: String?) async throws -> [String: Any] {
         let low = recipe.resolution.uppercased() == "1K"
         // Сжатие картинок — не на главном потоке (2048 px эскиз и до 8 образцов). Перерисовка того же кадра
         // (попытки 2–3) берёт уже сжатые эскиз и образцы (`RecipeImageCache`), а не сжимает их заново.
@@ -674,12 +692,7 @@ struct ServerAIClient: AIEngine {
         if let requestKey { body["requestKey"] = requestKey }
         // «auto»: движок, который сервер поставит первым (быстрый; медленный — по «Максимуму качества»), остальные — запасные.
         if engine == "auto", let prefer { body["prefer"] = prefer }
-        let json = try await post("v1/ai/image-edit", body, timeout: RenderPolicy.requestTimeout, pinnedEngine: engine != "auto")
-        guard let base64 = json["image"] as? String, let data = Data(base64Encoded: base64), let result = UIImage(data: data) else { throw ClaudeError.badResponse }
-        let id = json["engine"] as? String ?? engine
-        let receipt = RenderedImage.receipt(json)
-        return RenderedImage(image: result, engine: id, title: json["title"] as? String ?? id,
-                             chargedCredits: receipt.charged, balance: receipt.balance)
+        return body
     }
 
     typealias RecipeImages = (sketch: Data, roles: [(role: RenderRole, data: Data)], products: [(id: UUID, data: Data)])

@@ -35,10 +35,8 @@ struct MaketMaterialEntry: View {
                                 ForEach(Array(MaketWalls.sides(plan).enumerated()), id: \.offset) { index, side in
                                     Button { choice = MaketWallChoice(planID: plan.id, wall: index) } label: {
                                         Text(MaketWalls.title(index) + " · " + Units.length(side.length))
-                                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                            .padding(.horizontal, 12).padding(.vertical, 8)
-                                            .glassPanel(in: MaketPlate(), chip: true)
-                                            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                                            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                                            .padding(.horizontal, 15).frame(minHeight: 48).maketChoice(false)
                                     }
                                     .buttonStyle(PressScaleStyle(scale: 0.96))
                                 }
@@ -47,9 +45,9 @@ struct MaketMaterialEntry: View {
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 30)
         }
-        .background { MeshBackground() }
+        .screenBackground()
         .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)
         .hidesFloatingTabBar(!embedded)
         .navigationTitle("Примерить отделку")

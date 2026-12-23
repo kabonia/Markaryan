@@ -174,12 +174,12 @@ enum ScreenshotRoute {
             let _ = (WalkthroughView.startCine = true)
             WalkHouseView.any(DemoContent.villa())
         } else if route == "walkways" {
-            // Справка «Как гулять?» — три способа с ценой и временем.
-            // Цены — в том же виде, что на экране прогулки: «ИИ · 8 точек · ≈ 30 кредитов, не больше 36».
-            let estimate = { (approx: Int, top: Int) in String(format: "≈ %@, не больше %lld".tr, CreditsText.count(approx), top) }
-            WalkWaysSheet(rooms: String(format: "ИИ · %lld точек".tr, 8) + " · " + estimate(30, 36),
-                          street: String(format: "ИИ · %lld точек".tr, 9) + " · " + estimate(34, 41),
-                          video: String(format: "ИИ · %lld кадров".tr, 30) + " · " + estimate(28, 34), roomMinutes: 13)
+            // «Виды прогулки» — цены в том же виде, что на экране: «≈ 30 кредитов, не больше 36».
+            WalkWaysSheet(rooms: WalkPrice(count: 8, top: 36, approx: 30, minutes: 6), street: WalkPrice(count: 9, top: 41, approx: 34, minutes: 7),
+                          film: WalkPrice(count: 30, top: 34, approx: 28, minutes: 5), evening: .constant(false), onModel: {}, onOpen360: {}, onRooms360: {},
+                          onStreet360: {}, onVideo: {})
+        } else if route == "walkpay" {
+            WalkPaySheet(kind: .film, price: WalkPrice(count: 30, top: 34, approx: 28, minutes: 5)) {}
         } else if route == "walk" || route.hasPrefix("walk-") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута; дом —
@@ -189,7 +189,7 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("onboarding") {
             OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
-            RenderWalkView(frames: demo.frames, map: demo.map, title: "Демо")
+            PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route.hasPrefix("liveactivity") {
             // «liveactivity», «liveactivity:1» … «liveactivity:9» — страницы снимка Live Activity.
             LiveActivityPreviewRoute(page: Int(route.split(separator: ":").last ?? "") ?? 0)
@@ -357,7 +357,7 @@ enum ScreenshotRoute {
         } else if route == "renderresult" { NavigationStack { RenderResultView(image: UIImage(named: "DemoPinesHero") ?? UIImage(), title: "Дом в соснах") }
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route == "myfiles" { NavigationStack { MyFilesView() }
-        } else if route == "walkhero" { ScrollView { WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.").padding(20) }.screenBackground()
+        } else if route == "walkhero" { ScrollView { WalkthroughHeroCard().padding(20) }.screenBackground()
         } else if route == "siri" {
             SmetaSiriGuideView()
         } else if route == "siriSnippets" {

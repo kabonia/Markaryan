@@ -67,7 +67,7 @@ struct PlaceScreen: View {
         switch place {
         case .designPhoto: return AnyView(PhotoDesignView())
         case .tryFinish: return AnyView(TryFinishPage())
-        case .facade: return AnyView(AIVisionStudioView(initialStyle: .object))
+        case .facade: return AnyView(FacadeView())
         case .pictures: return AnyView(MaketObjectRendersView())
         case .materials: return AnyView(UserMaterialsView())
         case .furniture: return AnyView(FurniturePage())

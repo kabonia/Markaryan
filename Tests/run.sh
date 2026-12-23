@@ -38,6 +38,15 @@ swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" 
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" Tests/SurfaceGolden/main.swift -o "$OUT/markaryan-surface-golden-tests"
 "$OUT/markaryan-surface-golden-tests"
 
+# Очередь кадров прогулки и фото 360°: что уходит без приложения, оплаченное не теряется, темп сервера, честные слова.
+swiftc -swift-version 5 -O "$CORE/FrameQueue.swift" Tests/FrameQueue/main.swift -o "$OUT/markaryan-frame-queue-tests"
+"$OUT/markaryan-frame-queue-tests"
+
+# «Дизайн по фото»: чего не хватает до запуска, новый снимок — новый вопрос, чем станет главная кнопка.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/DesignStyles.swift" "$CORE/PhotoDesignFlow.swift" Tests/PhotoDesign/main.swift -o "$OUT/markaryan-photo-design-tests"
+"$OUT/markaryan-photo-design-tests"
+
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-plan-tests"
 "$OUT/markaryan-plan-tests"

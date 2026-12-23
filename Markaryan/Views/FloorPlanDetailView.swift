@@ -141,21 +141,12 @@ struct FloorPlanDetailView: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .sheet(item: $openedPhoto) { item in
-            NavigationStack {
-                RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Интерьер")
-                    .toolbar {
-                        if proposal != nil {
-                            ToolbarItem(placement: .primaryAction) {
-                                Button { openedPhoto = nil; openStudio(.render) } label: { Label("Править", systemImage: "hand.draw") }
-                            }
-                        }
-                    }
-            }
+        .fullScreenCover(item: $openedPhoto) { item in
+            RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Рендер", editing: proposal.map { .init(planID: planID, proposalID: $0.id) })
         }
         .sheet(item: $comparison) { item in NavigationStack { EngineComparisonView(comparison: item) } }
         .sheet(isPresented: $showOpenings) { if let plan { OpeningsListView(plans: [plan]) } }
-        .navigationDestination(isPresented: $showFinish) { FinishTryOnView(title: plan?.name ?? "Примерка отделки") }
+        .navigationDestination(isPresented: $showFinish) { FinishTryOnView(planID: planID) }
         .fullScreenCover(isPresented: $show3D) {
             if let plan {
                 NavigationStack {
@@ -547,7 +538,7 @@ struct FloorPlanDetailView: View {
         if let proposal {
             estimateLink(plan, proposal: proposal)
             Button { Haptics.tap(); showWalk = true } label: {
-                WalkthroughHeroCard(subtitle: "Видеоролик прогулки: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная прогулка по 3D‑модели днём и вечером.")
+                WalkthroughHeroCard()
             }
             .buttonStyle(PremiumCardPressStyle())
             Button { Haptics.tap(); showFinish = true } label: { FinishTryOnPromo() }

@@ -218,7 +218,11 @@ enum UserDataPaths {
                 .appendingPathComponent(MyFileKey.name(key))]
         case .studioRender: return [b.appendingPathComponent("StudioRenders/\(key)", isDirectory: !key.contains("/"))]
         case .presentation: return [b.appendingPathComponent("MarkaryanPresentations/\(key)", isDirectory: true)]
-        case .roomLook: return [b.appendingPathComponent("RoomLooks/\(key).jpg"), b.appendingPathComponent("RoomLooks/\(key).base.jpg")]
+        case .roomLook:
+            // Вместе с ней — пробы стилей этой комнаты: «<комната>-style-<стиль>.jpg».
+            let folder = b.appendingPathComponent("RoomLooks", isDirectory: true)
+            let styles = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasPrefix(key + "-style-") }.sorted()
+            return [folder.appendingPathComponent("\(key).jpg"), folder.appendingPathComponent("\(key).base.jpg")] + styles.map { folder.appendingPathComponent($0) }
         case .roomScan: return [b.appendingPathComponent("MarkaryanRoomScans/\(key)")]
         case .projectPhoto: return [b.appendingPathComponent("MarkaryanProjectPhotos/\(key)")]
         case .objectPicture: return [b.appendingPathComponent("ObjectPictures/\(key).jpg")]

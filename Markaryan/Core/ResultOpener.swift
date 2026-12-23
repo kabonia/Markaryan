@@ -359,7 +359,7 @@ struct ResultScreen: View {
     @ViewBuilder private func content(_ loaded: Loaded) -> some View {
         switch loaded {
         case .file(let item): MyFileViewer(item: item)
-        case .picture(let image, let title): MaketImageViewer(image: image, title: title)
+        case .picture(let image, let title): RenderResultView(image: image, title: title)
         case .document(let url, let title): document(url, title)
         case .film(let video, let track, let frames, let title):
             if let video {

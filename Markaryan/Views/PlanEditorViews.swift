@@ -32,7 +32,8 @@ struct FurnitureEditorView: View {
     @State private var dragging: (index: Int, offset: PlanPoint)?
     @State private var showCatalog = false
     @State private var loaded = false
-    @State private var confirmDiscard = false
+    /// Расстановка сохраняется сама, как в большой студии: чуть погодя после правки и при выходе.
+    @State private var saving: Task<Void, Never>?
     @State private var sizing: Int?
     /// «Подобрать товар» для предмета с этим номером.
     @State private var shopping: Int?
@@ -99,7 +100,7 @@ struct FurnitureEditorView: View {
     var body: some View {
         Group {
             if let plan, let proposal { editor(plan, proposal) }
-            else { MaketEmptyState(symbol: "trash", title: "Концепция удалена", page: true) }
+            else { MaketEmptyState(symbol: "trash", title: "Вариант дизайна удалён", page: true) }
         }
         .background(Theme.background)
         .navigationTitle("Студия комнаты").helperScreen("Студия комнаты")
@@ -111,29 +112,21 @@ struct FurnitureEditorView: View {
         .toolbar(expanded ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(expanded)
         .toolbar {
-            // Название комнаты и подпись «Студия комнаты» в две строки: рядом с «Отмена», «?» и «Сохранить» одна длинная строка обрезалась до «Студия…».
+            // Название комнаты и подпись «Студия комнаты» в две строки: рядом с «?» и «Готово» одна длинная строка обрезалась до «Студия…».
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
                     Text(plan.map { $0.name.isEmpty ? "Комната".tr : $0.name } ?? "Комната".tr)
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.75)
-                    // Между «Отмена» и «? Сохранить» по‑русски подпись не влезала («Студия ком…») — чуть мельче, но целиком.
                     Text("Студия комнаты").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             }
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Отмена") { if changed { confirmDiscard = true } else { dismiss() } }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Сохранить") { save() }.disabled(!changed)
-            }
+            ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() } }
         }
-        .holdsScreen(changed)
-        .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button("Не сохранять", role: .destructive) { dismiss() }
-        }
+        .onChange(of: furniture) { _, _ in saveSoon() }
+        .onDisappear { saving?.cancel(); persist() }
         .sheet(isPresented: Binding(get: { sizing != nil }, set: { if !$0 { sizing = nil } })) {
             if let index = sizing, furniture.indices.contains(index) {
                 NavigationStack { sizeSheet(index) }.presentationDetents([.medium])
@@ -745,7 +738,7 @@ struct FurnitureEditorView: View {
                     let rect = Self.fitted(image.size, in: geo.size)
                     Image(uiImage: image).resizable().scaledToFit().frame(width: geo.size.width, height: geo.size.height)
                     if let mark = renderMark {
-                        Circle().strokeBorder(Theme.goldLight, lineWidth: 3).frame(width: rect.width * 0.18, height: rect.width * 0.18)
+                        Circle().strokeBorder(Theme.fill, lineWidth: 4).frame(width: rect.width * 0.18, height: rect.width * 0.18)
                             .position(x: rect.minX + mark.x * rect.width, y: rect.minY + mark.y * rect.height)
                     }
                     Color.clear.contentShape(Rectangle())
@@ -803,6 +796,7 @@ struct FurnitureEditorView: View {
         return VStack(alignment: .leading, spacing: 10) {
             StepsBar(steps: ["Сделайте рендер", "Коснитесь места на фото", "Опишите замену"], current: step, hint: hints[step])
             if renders.count > 1 { renderGallery }
+            if !renders.isEmpty { SavedLine(text: "Сохранено у комнаты и в «Фото и файлы»") }
         }
         .padding(.horizontal, 16)
     }
@@ -966,111 +960,24 @@ struct FurnitureEditorView: View {
     /// Сдвинул кадр или оставил след круга — до 3 попыток с точной поправкой; иначе лучший вариант с пометкой.
     private func applyRenderEdit() {
         guard renders.indices.contains(renderIndex), let mark = renderMark else { return }
-        let current = renders[renderIndex]
-        let fov = renderFOV[ObjectIdentifier(current)] ?? Self.estimatedFOV(current)
-        let marked = Self.marked(current, at: mark)
-        let text = editText
-        let reference = editReference
-        let plan = store.floorPlans.first { $0.id == planID }
-        let concept = plan?.proposals.first { $0.id == proposalID }
+        let current = renders[renderIndex], text = editText, reference = editReference
+        let fov = renderFOV[ObjectIdentifier(current)]
         renderEdit = false
         renderBusy = true
         Task {
             defer { renderBusy = false }
-            // Согласие — до перевода запроса: окно называет то, что уйдёт нейросети, — фото рендера.
-            guard await AIConsent.require(.photo) else { return }
-            var instruction = await store.englishPrompt(text)
-            var references: [MaterialReference] = []
-            if let reference {
-                references = [reference.reference(placement: MaterialChoice(ru: "в отмеченное место", en: "inside the red circle"))]
-                if instruction.isEmpty { instruction = "put the product from reference image 2 here" }
-            }
-            let lead = "Image 1 is a finished photorealistic photo of this room; the red circle marks the only area to change."
-            let facts = plan.map { lead + " " + Room3DBuilder.facts(plan: $0, proposal: concept) } ?? lead
-            let liveID = "render-\(proposalID.uuidString)"
-            LiveProgress.shared.start(liveID, kind: "render", title: "Правка рендера".tr, symbol: "wand.and.stars", stage: "Меняем отмеченное место…".tr,
-                                      place: plan?.name, expected: 45)
-            let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
-            let edits = references
-            let job = RenderJobState.shared("plan-" + proposalID.uuidString)
-            var recipe = RenderRecipe(feature: .roomEdit, view: .interior, fov: fov, aspect: LockedShots.aspect(of: current))
-            recipe.outside = .sketch
-            recipe.allowDecor = false
-            recipe.edit = instruction
-            // Попыток не больше, чем в цене на кнопке: кадр и запас перерисовок задачи на один кадр.
-            // Свой запуск: рендер комнаты того же дизайна, начатый рядом, не тратит и не пополняет запас этой правки.
-            let editRun = job.begin(frames: 1)
-            let maxAttempts = 1 + GeometryLockedRender.retryBudget(frames: 1)
-            var best: (image: UIImage, score: Double)?
-            var accepted: UIImage?
             do {
-                // Закреплённый движок дома отверг запрос или временно недоступен — та же попытка движками сервера по порядку.
-                var useAuto = false
-                var engineRetried = false
-                var attempt = 1
-                attempts: while attempt <= maxAttempts {
-                    try Task.checkCancellation()
-                    recipe.attempt = attempt
-                    let asked = recipe
-                    let key = requestKey + ":a\(attempt)"
-                    let engine = useAuto ? nil : job.engine
-                    let seed = (job.seed + attempt - 1) % 2_147_483_648
-                    let rendered: RenderedImage
-                    do {
-                        rendered = try await RenderRetry.run {
-                            try await store.recipeRender(marked, recipe: asked, facts: facts, products: edits, engine: engine,
-                                                         seed: seed, requestKey: key)
-                        }
-                    } catch {
-                        if error is CancellationError { throw error }
-                        if let rejected = error as? RenderEngineRejected, engine != nil, !engineRetried {
-                            // Движка нет на сервере — закрепление дома снимается; временный сбой — только эта правка идёт с подстраховкой.
-                            if !rejected.transient { job.unpin() }
-                            useAuto = true
-                            engineRetried = true
-                            continue attempts
-                        }
-                        // Уже есть вариант — показываем его; нет ни одного — это ошибка правки.
-                        if best == nil { throw error }
-                        break attempts
-                    }
-                    PerfTrack.answer(requestKey: key, engine: rendered.title, credits: rendered.chargedCredits)
-                    // Совмещение и вклейка по пикселям — не на главном потоке (большой рендер иначе подвешивает экран).
-                    let result = rendered.image
-                    let check = await Task.detached(priority: .userInitiated) {
-                        Self.editComposite(original: current, result: result, mark: mark)
-                    }.value
-                    let score = check.recall - 5 * check.red
-                    if score > (best?.score ?? -.infinity) { best = (check.image, score) }
-                    if check.recall >= 0.85 && check.red <= 0.02 {
-                        accepted = check.image
-                        break attempts
-                    }
-                    var fixes: [String] = []
-                    if check.recall < 0.85 { fixes.append("Keep everything outside the red circle exactly as in image 1; no shift, no zoom.") }
-                    if check.red > 0.02 { fixes.append("Remove the red circle completely.") }
-                    recipe.fix = fixes.joined(separator: " ")
-                    guard attempt < maxAttempts, editRun.useRetry() else { break attempts }
-                    attempt += 1
-                }
-                guard let picture = accepted ?? best?.image else { throw ClaudeError.badResponse }
-                // Правка не легла точно — в журнале скорости итог «лучший вариант».
-                if accepted == nil { PerfTrack.answer(requestKey: requestKey, engine: nil, credits: nil, attempts: 0, outcome: .best) }
+                guard let result = try await RoomPictureEdit.apply(to: current, at: mark, text: text, reference: reference, planID: planID,
+                                                                   proposalID: proposalID, fov: fov, store: store) else { return }
                 renderUndo.append(current)
-                renders[renderIndex] = picture
-                renderFOV[ObjectIdentifier(picture)] = fov
-                StudioRenders.save(picture, proposal: proposalID, fov: fov)
-                let title = "Визуализация".tr
-                Task.detached(priority: .utility) { _ = MyFiles.add(picture, to: .renders, title: title) }
+                renders[renderIndex] = result.image
+                renderFOV[ObjectIdentifier(result.image)] = result.fov
                 editText = ""
                 editReference = nil
                 renderMark = nil
-                if accepted == nil { notice = "Правка легла неточно — показан лучший вариант. Не нравится — «Отменить правку»." }
-                LiveProgress.shared.finish(liveID, stage: "Рендер изменён".tr, action: "Смотреть".tr)
+                if !result.exact { notice = RoomPictureEdit.inexact }
             } catch {
                 notice = error.localizedDescription
-                HelperCenter.shared.offerTopUp(error)
-                LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
             }
         }
     }
@@ -1178,7 +1085,7 @@ struct FurnitureEditorView: View {
         return Button { change { if furniture.indices.contains(selected) { furniture[selected].material = material?.id } } } label: {
             HStack(spacing: 5) {
                 if let material { Circle().fill(Color(hex: material.hex) ?? .gray).frame(width: 12, height: 12).overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 1)) }
-                Text((material?.name ?? "Как в концепции").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text((material?.name ?? "Как в дизайне").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: MaketPlate())
@@ -1354,7 +1261,7 @@ struct FurnitureEditorView: View {
         .accessibilityHint(Text(product == nil ? "Подобрать товар".tr : "Товар выбран — изменить".tr))
     }
 
-    /// Лист «Подобрать товар»: правка из листа — один шаг «Отменить»; в концепцию — кнопкой «Сохранить» вверху.
+    /// Лист «Подобрать товар»: правка из листа — один шаг «Отменить»; в вариант дизайна попадает сама.
     private func shopSheet(_ index: Int, plan: FloorPlan) -> some View {
         let fallback: DesignFurniture = furniture[index]
         let item = Binding<DesignFurniture>(get: { furniture.indices.contains(index) ? furniture[index] : fallback },
@@ -1362,7 +1269,7 @@ struct FurnitureEditorView: View {
         return FurnitureShopSheet(item: item, roomName: plan.name, roomKind: proposal?.roomKind,
                                   context: FurnitureFitContext(plan: plan, furniture: furniture, index: index)) { updated in
             if let product = updated.product, product != fallback.product {
-                notice = String(format: "Товар выбран: %@".tr, product.title) + ". " + "Сохраните, чтобы товар остался в концепции".tr
+                notice = String(format: "Товар выбран: %@".tr, product.title)
             } else if updated.product == nil, fallback.product != nil {
                 notice = "Выбор товара убран".tr
             }
@@ -1377,7 +1284,7 @@ struct FurnitureEditorView: View {
                     Image(systemName: "paintpalette").font(.caption).frame(width: 30, height: 30).background(Theme.panelRaised, in: Circle())
                         .overlay(Circle().strokeBorder(furniture[selected].color == nil ? Theme.gold : Theme.stroke, lineWidth: 2)).tapArea(7)
                 }
-                .buttonStyle(.plain).accessibilityLabel("Цвет по концепции")
+                .buttonStyle(.plain).accessibilityLabel("Цвет как в дизайне")
                 ForEach(Self.colors, id: \.0) { hex, name in
                     Button { change { furniture[selected].color = hex } } label: {
                         Circle().fill(Color(hex: hex) ?? .gray).frame(width: 30, height: 30)
@@ -1537,7 +1444,23 @@ struct FurnitureEditorView: View {
     }
 
     private func save() {
-        guard var plan, let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) else { return }
+        persist()
+        Haptics.success()
+        dismiss()
+    }
+
+    private func saveSoon() {
+        guard changed else { return }
+        saving?.cancel()
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            persist()
+        }
+    }
+
+    private func persist() {
+        guard changed, var plan, let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) else { return }
         // Метка «изменено» — только когда мебель правда поменялась: иначе готовая презентация считалась устаревшей
         // и главная кнопка проекта предлагала платно «Обновить рендер и PDF» после простого «Сохранить».
         if plan.proposals[index].furniture != furniture { plan.proposals[index].editedAt = Date() }
@@ -1545,8 +1468,6 @@ struct FurnitureEditorView: View {
         if plan.proposals[index].layoutVersion == nil { plan.proposals[index].layoutVersion = 2 }
         store.savePlan(plan)
         store.track("furniture_edited")
-        Haptics.success()
-        dismiss()
     }
 }
 
@@ -2427,9 +2348,9 @@ extension FurnitureEditorView {
 
     /// Что видит помощник: комната, предметы с размерами, выбранный, стены и замечания расстановки.
     @MainActor var assistantDetails: String {
-        guard let plan else { return "Студия комнаты: концепция удалена." }
+        guard let plan else { return "Студия комнаты: вариант дизайна удалён." }
         func m(_ value: Double) -> String { PlanEditor.meters(value) }
-        var lines = ["Студия комнаты «\(plan.name.tr)», концепция «\(proposal?.title.tr ?? "")». Правки остаются после кнопки «Сохранить»."]
+        var lines = ["Студия комнаты «\(plan.name.tr)», вариант «\(proposal?.title.tr ?? "")». Правки сохраняются сами."]
         if let selected, furniture.indices.contains(selected) {
             let item = furniture[selected]
             lines.append("Выбран: \(item.name.tr) \(m(item.width))×\(m(item.depth)) м.")
