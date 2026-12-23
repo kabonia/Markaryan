@@ -36,7 +36,7 @@ struct PaidArchiveViewer: View {
                 dismiss()
                 giveBack?()
             }
-        } else if let saved = SavedResults.archived(item) {
+        } else if let saved = SavedResult.archived(item) {
             ArchivedResult(result: saved, images: images)
         } else if let estimate = smeta {
             DocEstimateResultView(result: estimate)
