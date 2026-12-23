@@ -558,11 +558,9 @@ struct HelperNoticeBanner: View {
         // Окна — снаружи плашки: она исчезает при нажатии, а окно должно остаться.
         ZStack { if let notice = helper.notices.current { card(notice) } }
             .sheet(item: $helper.noticeSheet) { sheet in
-                NavigationStack {
-                    switch sheet {
-                    case .billing: BillingView()
-                    case .support: SupportView(presetTopic: "broken", presetFeature: nil)
-                    }
+                switch sheet {
+                case .billing: PlaceWindow(.credits)
+                case .support: NavigationStack { SupportView(presetTopic: "broken", presetFeature: nil) }
                 }
             }
     }

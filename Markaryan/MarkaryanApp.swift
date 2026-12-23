@@ -476,7 +476,6 @@ private struct TaskPresentations: ViewModifier {
             }
             .fullScreenCover(item: $tasks.presented) { screen in
                 switch screen {
-                case .result(let address): ResultScreen(address: address)
                 case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
                 case .house(let twin, let look):
                     NavigationStack {

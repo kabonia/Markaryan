@@ -57,11 +57,8 @@ final class TaskCenter: ObservableObject {
     enum Screen: Identifiable {
         case walk(map: WalkMap, bodies: [WallBody]?, title: String)
         case house(twin: HouseTwin, look: TwinLook)
-        /// Результат по адресу: смета, картинка, презентация, платёж (`ResultScreen`).
-        case result(ResultAddress)
         var id: String {
             switch self {
-            case .result(let address): return address.url.absoluteString
             case .walk(let map, _, let title): return "walk-\(title)-\(map.rooms.count)"
             case .house(let twin, _): return "house-\(twin.size)-\(twin.eave)"
             }
@@ -405,7 +402,7 @@ final class TaskCenter: ObservableObject {
         let opener = openers[id]
         if item?.finished == false {
             // Без своего экрана — туда, где это делают: в комнату, к сметам.
-            if let opener { opener() } else if let place = address.flatMap(ResultOpener.origin), ResultOpener.open(place) {} else { openKind?(kind) }
+            if let opener { reopen(id, opener) } else if let place = address.flatMap(ResultOpener.origin), ResultOpener.open(place) {} else { openKind?(kind) }
             return
         }
         // Прогулку и дом открывает их экран: он помнит, с чего запускали. Остальное — сразу результат.
@@ -413,14 +410,24 @@ final class TaskCenter: ObservableObject {
         // Самого результата уже нет или его не вышло — туда, где его делали: в комнату, к сметам.
         let targets = (failed ? [] : [address]) + [address.flatMap(ResultOpener.origin)]
         if let opener, own || failed {
-            opener()
+            reopen(id, opener)
         } else if targets.compactMap({ $0 }).contains(where: ResultOpener.open) {
         } else if let opener {
-            opener()
+            reopen(id, opener)
         } else {
             openKind?(kind)
         }
         dismiss(id)
+    }
+
+    /// Экран, откуда запускали, открывается от корня приложения: что лежит поверх вкладок, сначала закрываем. Поверх — занятый
+    /// экран (идёт скан, подписывают акт): его не трогаем, просьба ждёт.
+    private func reopen(_ id: String, _ opener: @escaping @MainActor () -> Void) {
+        Task {
+            while AppNavigator.shared.busy { try? await Task.sleep(for: .milliseconds(300)) }
+            _ = await AppNavigator.shared.closeWindows()
+            opener()
+        }
     }
 
     /// Показать результат по адресу: касание уведомления, ссылка.
@@ -441,18 +448,17 @@ final class TaskCenter: ObservableObject {
     }
 
     /// Карточка процесса в Dynamic Island и на экране блокировки (smetapro://process/<вид>?id=<номер>): готовое — сразу
-    /// результат, идущее — вкладка функции и «Что сейчас происходит»; `open` — кнопка в конце. Старая ссылка без номера — вкладка.
+    /// результат, идущее — «Что сейчас происходит»; `open` — кнопка в конце. Старая ссылка без номера или процесс, о котором
+    /// ничего не известно, — раздел.
     func openProcess(kind: String, id: String?, open: Bool) {
         guard let id, !id.isEmpty else { openKind?(kind); return }
-        if open || (item(id) ?? LiveProgress.shared.snapshot(id))?.finished == true {
+        let known = item(id) ?? LiveProgress.shared.snapshot(id)
+        if open || known?.finished == true {
             self.open(id, section: kind)
-            return
-        }
-        openKind?(kind)
-        // Чуть позже: вкладка успевает смениться, а лист профиля (если был открыт) — закрыться.
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            showDetail(id)
+        } else if known != nil {
+            AppNavigator.shared.go(.process(id))
+        } else {
+            openKind?(kind)
         }
     }
 

@@ -3,10 +3,10 @@ import UIKit
 
 // MARK: - Открыть результат: плашка готового, касание уведомления, карточка на экране блокировки
 //
-// Адрес (Core/ResultAddress.swift) → сам результат: эта смета, эта картинка, этот платёж. Если экран приложения свободен —
-// обычным переходом или окном приложения; если поверх уже что‑то открыто (студия, прогулка) — окном над ним: закрыли —
-// вернулись туда, где были. Показать нечего — false, и TaskCenter честно ведёт в раздел. Новый вид результата: место в
-// ResultAddress.Place, строка в `exists` и в `ResultScreen`.
+// Адрес (Core/ResultAddress.swift) → сам результат: эта смета, эта комната, этот платёж. Есть своё место (AppPlace) — открывает
+// навигатор: сам закроет лишнее и дождётся занятого экрана. Своего места нет (картинка, PDF, ролик, прогулка) — окном поверх
+// того, что открыто: закрыли — вернулись туда, где были. Показать нечего — false, и TaskCenter честно ведёт в раздел. Новый
+// вид результата: место в ResultAddress.Place, строка в `exists` и в `place` (или в `ResultScreen`).
 
 @MainActor enum ResultOpener {
     private static var store: AppStore { .main() }
@@ -48,66 +48,79 @@ import UIKit
         var address = wanted
         // График переписали после того, как поставили напоминание: этого платежа нет — открываем все.
         if address.place == .payment, !hasStage(address) { address.id = nil }
-        switch address.place {
-        case .process: return address.id.map { TaskCenter.shared.showDetail($0) } ?? false
-        case .section:
-            TaskCenter.shared.openKind?(address.id ?? "")
-            return true
-        case .answer: return openAnswer(address.id ?? "")
-        case .design where isRootFree:
-            guard let plan = address.id.flatMap(UUID.init(uuidString:)), let object = owner(ofPlan: plan) else { return false }
-            store.selectProject(object)
-            store.planToOpen = plan
-            return true
-        case .shopping where isRootFree:
-            select(address.object)
-            MoneyHubSection.shopping.open(in: store)
-            return true
-        case .payment where isRootFree && address.id == nil:
-            select(address.object)
-            MoneyHubSection.payments.open(in: store)
-            return true
-        default: return present(address)
-        }
-    }
-
-    /// Ответ, который ждёт своего экрана: открыть функцию, для которой его просили.
-    private static func openAnswer(_ id: String) -> Bool {
-        let features: [String: String] = ["quote": "quoteCheck", "receipt": "receipt", "room_size": "photoRoom", "count_result": "count",
-                                          "defects": "acceptance"]
-        guard let ticket = PaidAnswers.shared.ticket(id) else { return false }
-        select(ticket.owner.object)
-        if let feature = ticket.tool.flatMap({ features[$0] }) {
-            HelperCenter.shared.openFeature(feature)
-        } else if let plan = ticket.owner.plan, let object = owner(ofPlan: plan) {
-            store.selectProject(object)
-            store.planToOpen = plan
-        } else {
+        if let place = place(address) {
+            go(place, object: home(address))
+        } else if address.place == .answer {
             return false
+        } else {
+            present(address)
         }
         return true
     }
 
-    /// Поверх вкладок ничего не открыто.
-    private static var isRootFree: Bool { AssistantOverlay.shared.appTopController()?.presentingViewController == nil }
+    /// Место приложения, где лежит результат. nil — своего пока нет: окном поверх того, что открыто. Появится страница файла,
+    /// задачи или списка домов — строка здесь, а из `ResultScreen` её убрать.
+    private static func place(_ address: ResultAddress) -> AppPlace? {
+        let key = address.id ?? "", id = UUID(uuidString: key)
+        switch address.place {
+        case .estimate: return .savedEstimate(key)
+        case .design: return id.map { .room($0, .design) }
+        case .planImage: return .planPhoto
+        case .payment: return id.map { .payment($0) } ?? .payments
+        case .shopping: return .shopping
+        case .work: return id.map { .work($0) }
+        case .remark: return id.map { .remark($0) }
+        case .report: return id.map { .report($0) }
+        case .act: return id.map { .act($0) }
+        case .photos: return .files
+        case .priceRequest: return .priceRequest(key)
+        case .ticket: return .ticket(key)
+        case .houseScans: return address.id.map { .house($0) }
+        case .process: return .process(key)
+        case .section: return key == "smeta" ? .estimate : .tab(.design)
+        case .answer: return answerPlace(key)
+        case .task, .file, .render, .roomLook, .presentation, .film, .walk, .house: return nil
+        }
+    }
+
+    /// Ответ, который ждёт своего экрана: функция, для которой его просили, или комната.
+    private static func answerPlace(_ id: String) -> AppPlace? {
+        guard let ticket = PaidAnswers.shared.ticket(id) else { return nil }
+        switch ticket.tool {
+        case "quote": return .quoteCheck
+        case "receipt": return .scanReceipt
+        case "room_size": return .roomByPhotos
+        case "count_result": return .countPhoto
+        case "defects": return .acceptance
+        default: return ticket.owner.plan.map { .room($0, .estimate) }
+        }
+    }
+
+    /// Открыть место в его объекте. Другой объект: на занятом экране (идёт скан, подписывают акт) его не меняем — просьба ждёт, а
+    /// студию или прогулку прежнего сначала закрываем.
+    private static func go(_ place: AppPlace, object: UUID?) {
+        let nav = AppNavigator.shared
+        guard let object, object != store.activeProjectID, workspace(object) != nil else { nav.go(place); return }
+        Task {
+            while nav.busy { try? await Task.sleep(for: .milliseconds(300)) }
+            _ = await nav.closeWindows()
+            store.selectProject(object)
+            // Навигатор узнаёт о смене объекта с ближайшей перерисовкой и начинает вкладки сначала.
+            try? await Task.sleep(for: .milliseconds(60))
+            nav.go(place)
+        }
+    }
 
     private static func hasStage(_ address: ResultAddress) -> Bool {
         workspace(address.object)?.paymentStages?.contains { $0.id.uuidString == address.id } ?? false
     }
 
-    private static func select(_ object: UUID?) {
-        if let object, workspace(object) != nil { store.selectProject(object) }
-    }
-
-    private static func present(_ address: ResultAddress) -> Bool {
-        let before = store.activeProjectID
-        select(home(address))
-        if isRootFree {
-            TaskCenter.shared.presented = .result(address)
-            return true
-        }
-        let opened = store.activeProjectID
+    /// Окном поверх всего. Картинки и прогулки объект не меняют, задачу читает открытый — на время окна открываем её объект.
+    private static func present(_ address: ResultAddress) {
         TopScreen.present {
+            let before = store.activeProjectID
+            if let object = home(address), workspace(object) != nil { store.selectProject(object) }
+            let opened = store.activeProjectID
             let screen = ResultScreen(address: address).environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             let host = ResultHost(rootView: screen)
@@ -117,18 +130,26 @@ import UIKit
             host.closed = { if let before, before != opened, store.activeProjectID == opened { store.selectProject(before) } }
             return host
         }
-        return true
     }
 
-    /// Самой вещи уже нет — раздел, где она была: «Работы» или место, где делают такое (`TaskCenter.openKind`).
+    /// Самой вещи уже нет — список, где она была.
     static func openSection(of address: ResultAddress) {
+        let place: AppPlace
         switch address.place {
-        case .work, .remark, .report, .act, .task, .photos:
-            select(address.object)
-            store.tab = 3
-        case .estimate, .payment, .shopping: TaskCenter.shared.openKind?("smeta")
-        default: TaskCenter.shared.openKind?("render")
+        case .estimate: place = .estimate
+        case .payment: place = .payments
+        case .shopping: place = .shopping
+        case .task: place = .tasks
+        case .work: place = .schedule
+        case .remark: place = .remarks
+        case .report: place = .reports
+        case .act: place = .acceptance
+        case .photos: place = .files
+        case .priceRequest: place = .comparePrices
+        case .ticket: place = .support
+        default: place = .tab(.design)
         }
+        go(place, object: address.object)
     }
 
     /// Не получилось — открывать нечего: вести туда, где это запускали и можно повторить (комната, «Сметы»).
@@ -275,7 +296,7 @@ private final class ResultHost<Content: View>: UIHostingController<Content> {
 
 // MARK: - Экран результата поверх приложения
 
-/// Тот же экран, что в своём разделе, и кнопка «Закрыть», если своей у него нет.
+/// Результат, у которого нет своего места: картинка, PDF, ролик, прогулка — и кнопка «Закрыть», если своей у экрана нет.
 struct ResultScreen: View {
     let address: ResultAddress
     @Environment(\.dismiss) private var dismiss
@@ -318,9 +339,8 @@ struct ResultScreen: View {
             guard video != nil || !frames.isEmpty else { return .gone }
             let title = PhotoTourStore.saved().first { $0.key == key }?.title
             return .film(video, CineWalkStore.track(key), frames, title ?? (address.place == .house ? "Дом" : "Прогулка").tr)
-        case .estimate, .design, .planImage, .payment, .task, .shopping, .houseScans, .ticket, .work, .remark, .report, .act, .priceRequest,
-             .photos: return .page
-        case .answer, .process, .section: return .gone
+        case .task, .houseScans: return .page
+        default: return .gone
         }
     }
 
@@ -342,29 +362,7 @@ struct ResultScreen: View {
     }
 
     @ViewBuilder private var page: some View {
-        switch address.place {
-        case .estimate: closable { DocEstimateResultLoader(id: key) }
-        case .design: closable { FloorPlanDetailView(planID: id) }
-        case .planImage: closable { PlanFromImageView() }
-        case .payment: closable { if address.id == nil { PaymentsMaketView() } else { PaymentDetailView(stageID: id) } }
-        case .shopping: closable { PurchaseMaketView() }
-        case .houseScans: HouseScansView()
-        case .ticket: closable { SupportTicketView(ticketID: key) }
-        case .priceRequest: closable { TenderDetailView(tenderID: key) }
-        case .photos: closable { ObjectMediaView() }
-        case .work, .remark, .report, .act: closable { record }
-        case .task: ResultTaskEditor(id: id)
-        default: EmptyView()
-        }
-    }
-
-    @ViewBuilder private var record: some View {
-        switch address.place {
-        case .work: WorkItemDetailView(itemID: id)
-        case .remark: RemarkDetailView(remarkID: id)
-        case .report: DailyReportView(reportID: id)
-        default: AcceptanceActView(actID: id)
-        }
+        if address.place == .task { ResultTaskEditor(id: id) } else { HouseScansView() }
     }
 
     private func document(_ url: URL, _ title: String) -> some View {
