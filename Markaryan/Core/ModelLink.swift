@@ -193,6 +193,8 @@ struct ModelLinkCall: Equatable, Sendable {
         case 404, 410:
             startOver()
             throw ModelLinkFailure.closed
+        case 413:
+            return .apple(.heavy)
         default:
             return .apple(.server)
         }

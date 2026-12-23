@@ -91,6 +91,7 @@ do {
     check(reach(await run(server.flow())) == .apple(.server) && server.parts == ["model", "poster"], "прежний сервер: GLB не шлём, снимок шлём")
     let refused = Server([.ok(fresh, 200), .lost, .ok(Data(), 400)])
     check(reach(await run(refused.flow())) == .apple(.server), "GLB не приняли, снимок потерялся — ссылка остаётся")
+    check(reach(await run(Server([.ok(fresh, 200), ok, .ok(Data(), 413)]).flow())) == .apple(.heavy), "сервер не взял GLB из‑за размера")
     var light = all; light.glb = nil
     check(reach(await run(Server([.ok(fresh, 200), ok]).flow(), light)) == .apple(.missing), "GLB не собрался")
     var big = all; big.glb = .init(url: glb.url, bytes: ModelLink.limit + 1)
