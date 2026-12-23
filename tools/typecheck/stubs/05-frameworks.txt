@@ -186,4 +186,4 @@ let kCIInputBrightnessKey: String
 let kCIInputSaturationKey: String
 let kCIInputContrastKey: String
 let kCIInputSharpnessKey: String
-extension URLSessionConfiguration { var sessionSendsLaunchEvents: Bool { get set } }
+extension URLSessionConfiguration { var sessionSendsLaunchEvents: Bool { get set }; static func background(withIdentifier identifier: String) -> URLSessionConfiguration }

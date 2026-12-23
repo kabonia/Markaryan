@@ -2747,8 +2747,8 @@ struct WalkthroughView: View {
                             if model.goal == nil { model.restartGuide() } else { model.guideOn = true }
                         }
                     } label: {
-                        Label("Маршрут", systemImage: "signpost.right.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 13).frame(height: 44).background(Theme.accentGradient, in: MaketPlate())
+                        Label("Маршрут", systemImage: "signpost.right.fill").font(.subheadline.weight(.bold)).foregroundStyle(model.hudInk)
+                            .padding(.horizontal, 13).frame(minHeight: 44).glassSurface(in: MaketPlate(), tone: glassTone)
                     }
                     .buttonStyle(PremiumPressStyle())
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
