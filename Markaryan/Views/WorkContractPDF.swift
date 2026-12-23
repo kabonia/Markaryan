@@ -24,8 +24,10 @@ enum WorkContractPDF {
     /// Файл договора для отправки, печати и просмотра. nil — не записался: на iPhone нет места.
     static func file(_ document: ContractDocument, name: String) async -> URL? {
         await Task.detached(priority: .userInitiated) {
+            // Файл, который не открывается, человеку не отдаём: пустой лист ушёл бы мастеру вместо договора.
+            guard let data = Self.data(document) else { return nil }
             let url = ExportFiles.url(Self.clean(name) + ".pdf")
-            return (try? Self.data(document).write(to: url, options: .atomic)) == nil ? nil : url
+            return (try? data.write(to: url, options: .atomic)) == nil ? nil : url
         }.value
     }
 
@@ -36,19 +38,44 @@ enum WorkContractPDF {
         return String(safe.prefix(90))
     }
 
-    static func data(_ document: ContractDocument) -> Data {
-        let format = UIGraphicsPDFRendererFormat()
-        format.documentInfo = [kCGPDFContextTitle as String: document.title, kCGPDFContextCreator as String: Brand.name]
-        let renderer = UIGraphicsPDFRenderer(bounds: ContractSheet.page, format: format)
+    /// Готовый PDF; nil — не собрался.
+    static func data(_ document: ContractDocument) -> Data? {
         // Первый проход считает страницы, второй печатает «Стр. 2 из 4».
-        var pages = 0
-        _ = renderer.pdfData { context in
-            let sheet = ContractSheet(document, pages: 0, beginPage: context.beginPage)
-            sheet.draw()
-            pages = sheet.pageNumber
-        }
-        return renderer.pdfData { context in ContractSheet(document, pages: pages, beginPage: context.beginPage).draw() }
+        let pages = render(document, pages: 0).pages
+        let sheet = render(document, pages: pages).data
+        if opens(sheet) { return sheet }
+        let spare = plain(document, pages: pages)
+        return opens(spare) ? spare : nil
     }
+
+    /// Каждому проходу — свой UIGraphicsPDFRenderer, как у коммерческого предложения: пока оба прохода шли через один, лист
+    /// договора не открывался, и мастеру ушёл бы такой же файл.
+    private static func render(_ document: ContractDocument, pages: Int) -> (data: Data, pages: Int) {
+        let format = UIGraphicsPDFRendererFormat()
+        format.documentInfo = info(document)
+        var count = 0
+        let data = UIGraphicsPDFRenderer(bounds: ContractSheet.page, format: format).pdfData { context in
+            let sheet = ContractSheet(document, pages: pages) { context.beginPage() }
+            sheet.draw()
+            count = sheet.pageNumber
+        }
+        return (data, count)
+    }
+
+    /// Запасной способ: файл начинаем и закрываем сами.
+    private static func plain(_ document: ContractDocument, pages: Int) -> Data {
+        let data = NSMutableData()
+        UIGraphicsBeginPDFContextToData(data, ContractSheet.page, info(document))
+        ContractSheet(document, pages: pages) { UIGraphicsBeginPDFPage() }.draw()
+        UIGraphicsEndPDFContext()
+        return data as Data
+    }
+
+    private static func info(_ document: ContractDocument) -> [String: Any] {
+        [kCGPDFContextTitle as String: document.title, kCGPDFContextCreator as String: Brand.name]
+    }
+
+    private static func opens(_ data: Data) -> Bool { (PDFDocument(data: data)?.pageCount ?? 0) > 0 }
 }
 
 // Ниже до отметки «конец листа» — только рисование: его же собирает и показывает картинкой проверка на Linux.

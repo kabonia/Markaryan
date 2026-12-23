@@ -78,6 +78,9 @@ class UIBezierPath: NSObject { init(); init(rect: CGRect); init(roundedRect: CGR
 struct UIRectCorner: OptionSet, Sendable { let rawValue: UInt; init(rawValue: UInt); static let topLeft: UIRectCorner; static let topRight: UIRectCorner; static let bottomLeft: UIRectCorner; static let bottomRight: UIRectCorner; static let allCorners: UIRectCorner }
 @frozen struct UIEdgeInsets: Equatable, Sendable { var top: CGFloat; var left: CGFloat; var bottom: CGFloat; var right: CGFloat; init(); init(top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat); static let zero: UIEdgeInsets }
 func UIRectFill(_ r: CGRect)
+func UIGraphicsBeginPDFContextToData(_ data: NSMutableData, _ bounds: CGRect, _ info: [AnyHashable: Any]?)
+func UIGraphicsBeginPDFPage()
+func UIGraphicsEndPDFContext()
 func UIGraphicsPushContext(_ c: CGContext)
 func UIGraphicsPopContext()
 func UIGraphicsGetCurrentContext() -> CGContext?

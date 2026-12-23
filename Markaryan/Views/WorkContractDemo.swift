@@ -1,4 +1,5 @@
 #if DEBUG
+import PDFKit
 import SwiftUI
 
 // MARK: - Снимки «Договора с мастером» для проверки вида
@@ -12,6 +13,8 @@ struct ContractRoute: View {
     @State private var ready = false
     @State private var id: UUID?
     @State private var file: ContractFile?
+    /// Лист не открылся — на снимке видно, что именно не так с файлом.
+    @State private var trouble = ""
 
     var body: some View {
         NavigationStack {
@@ -33,12 +36,17 @@ struct ContractRoute: View {
 
     @ViewBuilder private var paper: some View {
         if let file {
-            ContractPDFPage(file: file)
+            ContractPDFPage(file: file).overlay(alignment: .bottom) { if !trouble.isEmpty { Text(verbatim: trouble).font(.footnote).padding(20) } }
         } else {
             ProgressView().task {
                 guard let id, let contract = store.objectWorks.contract(id) else { return }
                 let document = ContractDocument.make(contract, masterPhone: "+7 999 000-00-00", format: .app)
-                file = await WorkContractPDF.file(document, name: contract.documentTitle).map { ContractFile(title: contract.title, url: $0) }
+                let url = await WorkContractPDF.file(document, name: contract.documentTitle)
+                let data = url.flatMap { try? Data(contentsOf: $0) } ?? Data()
+                if PDFDocument(data: data) == nil {
+                    trouble = "файл: \(url?.lastPathComponent ?? "нет"), байт: \(data.count), конец: \(String(decoding: data.suffix(24), as: UTF8.self))"
+                }
+                file = url.map { ContractFile(title: contract.title, url: $0) } ?? ContractFile(title: contract.title, url: ExportFiles.root)
             }
         }
     }
