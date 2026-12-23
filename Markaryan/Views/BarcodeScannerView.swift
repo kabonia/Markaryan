@@ -91,7 +91,7 @@ struct BarcodeScannerView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14).frame(height: 44)
-                .glassSurface(in: MaketPlate())
+                .glassSurface(in: MaketRound())
             Spacer()
             if Torch.isAvailable && permission == .authorized {
                 CircleGlassButton(torch.isOn ? "flashlight.on.fill" : "flashlight.off.fill",

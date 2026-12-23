@@ -426,7 +426,7 @@ struct LiveShowcaseView: View {
     }
 
     private var closeButton: some View {
-        CircleGlassButton("xmark", label: "Закрыть", size: 40) { Haptics.tap(); dismiss() }
+        CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
     }
 
     /// Витрина шага: полоски «функция N из M», какой это шаг и «Списком».
@@ -454,8 +454,7 @@ struct LiveShowcaseView: View {
                 }
                 Spacer()
                 Button { Haptics.tap(); showList = true } label: {
-                    Label("Списком", systemImage: "list.bullet").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 12).padding(.vertical, 9).glassSurface(in: MaketPlate(), interactive: true)
+                    Label("Списком", systemImage: "list.bullet").font(.subheadline.weight(.bold)).maketHeaderPill()
                 }
                 .buttonStyle(.plain)
             }
@@ -1188,7 +1187,7 @@ struct ShowcaseHowto: View {
                 HStack {
                     Text(String(format: "Как это работает · %@".tr, item.name.tr)).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(1)
                     Spacer()
-                    CircleGlassButton("xmark", label: "Закрыть", size: 38, tone: .dark) { dismiss() }
+                    CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
                 }
                 .padding(.top, 8)
                 Spacer()
