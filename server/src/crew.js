@@ -4,7 +4,9 @@
 // Ссылка — на одного мастера одного объекта; ключ — 22 случайных знака (≈128 бит). Содержимое присылает приложение и
 // обновляет само: только работы, задачи и замечания этого мастера, размеры и материалы — без денег и чужих данных.
 // Ответы мастера — события по порядку номеров. Приложение просит «всё после номера N»; этим же подтверждает, что
-// записало всё до N. Повтор запроса (связь оборвалась) ничего не задваивает: у каждой отправки свой номер от телефона.
+// записало всё до N. Слова оно забирает и в фоне, а фото — когда его откроют: до какого номера забраны и они, говорит
+// отдельно (`got`), и до этого сервер их не удаляет. Повтор запроса (связь оборвалась) ничего не задваивает: у каждой
+// отправки свой номер от телефона.
 //
 // Хранится в DATA_DIR/crew/<ключ>/: link.json, in/ — фото мастера, out/ — картинки для него.
 // Сроки: фото мастера удаляются через PHOTO_DAYS после того, как приложение их забрало; закрытая ссылка — сразу и целиком;
@@ -86,7 +88,10 @@ function erase(id) {
 }
 
 const sizeOf = (link) => [...Object.values(link.photos), ...Object.values(link.pictures)].reduce((sum, file) => sum + (file.bytes || 0), 0);
-const note = (link) => ({ owner: link.owner, object: link.object, master: link.master, touchedAt: Date.parse(link.touchedAt), closed: Boolean(link.closedAt), bytes: sizeOf(link) });
+const note = (link) => ({
+  owner: link.owner, object: link.object, master: link.master, touchedAt: Date.parse(link.touchedAt), closed: Boolean(link.closedAt),
+  bytes: sizeOf(link), last: link.last, waiting: link.events.filter((e) => !e.got).length,
+});
 
 /** Указатель ссылок: чья и сколько занимает. С диска собирается один раз, дальше меняется вместе с записями. */
 let index = null;
@@ -315,8 +320,9 @@ export function all(installId, now = Date.now()) {
 }
 
 /**
- * Забрать новое по нескольким ссылкам сразу: { links: [{ id, after }] } → по каждой её состояние и события после `after`.
- * `after` — номер, до которого приложение всё уже записало: эти события считаются доставленными.
+ * Забрать новое по нескольким ссылкам сразу: { links: [{ id, after, got }] } → по каждой её состояние и события после
+ * `after` — номера, до которого приложение всё уже записало. `got` — до какого номера у него и фото (не сказано — значит,
+ * до того же): эти события считаются доставленными, фото остальных ждут.
  */
 export function sync(installId, body, now = Date.now()) {
   const owner = ownerOf(installId);
@@ -327,24 +333,31 @@ export function sync(installId, body, now = Date.now()) {
     if (asked.has(id)) continue;
     asked.add(id);
     const after = count(want?.after, 1_000_000_000);
+    const got = want?.got === undefined || want?.got === null ? after : Math.min(after, count(want.got));
     const link = own(owner, id, now);
     if (!link) {
-      // Закрыли, а мастер успел прислать: последнее отдаём, и только потом удаляем совсем.
+      // Закрыли, а мастер успел прислать: последнее отдаём, и только когда забрали и фото, удаляем совсем.
       const left = leftover(owner, id), last = left ? left.events.filter((e) => e.n > after) : [];
-      if (left && !last.length) erase(id);
+      if (left && !left.events.some((e) => e.n > got)) erase(id);
       out.push({ id, closed: true, ...(last.length ? { events: last.slice(0, 50).map((e) => eventForApp(left, e)), more: last.length > 50 } : {}) });
       continue;
     }
     let changed = touch(link, now);
     // Данные сервера вернули из старой копии: номера продолжаются с того, что приложение уже видело.
     if (after > link.last) { link.last = after; changed = true; }
-    for (const event of link.events) if (event.n <= after && !event.got) { event.got = iso(now); changed = true; }
-    if (after > link.acked) { link.acked = after; changed = true; }
+    for (const event of link.events) if (event.n <= got && !event.got) { event.got = iso(now); changed = true; }
+    if (got > link.acked) { link.acked = got; changed = true; }
     if (changed) save(link);
     const fresh = link.events.filter((e) => e.n > after);
     out.push({ ...summary(link), events: fresh.slice(0, 50).map((e) => eventForApp(link, e)), more: fresh.length > 50 });
   }
   return { links: out, others: ownIds(owner, now).filter((id) => !asked.has(id)).map((id) => load(id)).filter(Boolean).map(summary) };
+}
+
+/** Сколько ответов ждёт приложение, по ссылкам — для общего «что нового»: из указателя, без чтения с диска. */
+export function fresh(installId) {
+  const owner = ownerOf(installId);
+  return [...known()].filter(([, n]) => n.owner === owner && n.waiting).map(([id, n]) => ({ id, object: n.object, master: n.master, count: n.waiting, last: n.last }));
 }
 
 /** Фото мастера для приложения. */
