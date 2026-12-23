@@ -588,6 +588,7 @@
 		F668008E35A4D8A73F23F122 /* Markaryan/Views/MaketModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EF3E51617752E71DA571C97 /* Markaryan/Views/MaketModel.swift */; };
 		D49EF1FB89F9BCBAE862F9F5 /* Markaryan/Views/HomeParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0601075A4E0AAF98D825BE44 /* Markaryan/Views/HomeParts.swift */; };
 		C1D97671B555B6620D3D60B2 /* Markaryan/Views/AIWaitCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D97671B555B6620D3D60B2 /* Markaryan/Views/AIWaitCard.swift */; };
+		8340623BEA8091CF5914FC51 /* Markaryan/Views/NoticesShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DDCA6BA92BD2B083C5F19E4 /* Markaryan/Views/NoticesShots.swift */; };
 		026CBD1AD2DEEC27BC69AA66 /* Markaryan/Views/MovieViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9DFF2B4B4F819018289B60 /* Markaryan/Views/MovieViews.swift */; };
 		F425B20A85431ACC6A3634F8 /* Markaryan/Views/WalkLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CBF98D3341CC0B293156FBB /* Markaryan/Views/WalkLink.swift */; };
 		3B10C3DB92515EC30888EBF9 /* Markaryan/Views/WalkWays.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE5CD69F2FC206F7021719B0 /* Markaryan/Views/WalkWays.swift */; };
@@ -1185,6 +1186,7 @@
 		3EF3E51617752E71DA571C97 /* Markaryan/Views/MaketModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketModel.swift; sourceTree = "<group>"; };
 		0601075A4E0AAF98D825BE44 /* Markaryan/Views/HomeParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeParts.swift; sourceTree = "<group>"; };
 		C2D97671B555B6620D3D60B2 /* Markaryan/Views/AIWaitCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AIWaitCard.swift; sourceTree = "<group>"; };
+		2DDCA6BA92BD2B083C5F19E4 /* Markaryan/Views/NoticesShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NoticesShots.swift; sourceTree = "<group>"; };
 		6C9DFF2B4B4F819018289B60 /* Markaryan/Views/MovieViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MovieViews.swift; sourceTree = "<group>"; };
 		2CBF98D3341CC0B293156FBB /* Markaryan/Views/WalkLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WalkLink.swift; sourceTree = "<group>"; };
 		FE5CD69F2FC206F7021719B0 /* Markaryan/Views/WalkWays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WalkWays.swift; sourceTree = "<group>"; };
@@ -1869,6 +1871,7 @@
 				3EF3E51617752E71DA571C97 /* Markaryan/Views/MaketModel.swift */,
 				0601075A4E0AAF98D825BE44 /* Markaryan/Views/HomeParts.swift */,
 				C2D97671B555B6620D3D60B2 /* Markaryan/Views/AIWaitCard.swift */,
+				2DDCA6BA92BD2B083C5F19E4 /* Markaryan/Views/NoticesShots.swift */,
 				6C9DFF2B4B4F819018289B60 /* Markaryan/Views/MovieViews.swift */,
 				2CBF98D3341CC0B293156FBB /* Markaryan/Views/WalkLink.swift */,
 				FE5CD69F2FC206F7021719B0 /* Markaryan/Views/WalkWays.swift */,
@@ -2943,6 +2946,7 @@
 				F668008E35A4D8A73F23F122 /* Markaryan/Views/MaketModel.swift in Sources */,
 				D49EF1FB89F9BCBAE862F9F5 /* Markaryan/Views/HomeParts.swift in Sources */,
 				C1D97671B555B6620D3D60B2 /* Markaryan/Views/AIWaitCard.swift in Sources */,
+				8340623BEA8091CF5914FC51 /* Markaryan/Views/NoticesShots.swift in Sources */,
 				026CBD1AD2DEEC27BC69AA66 /* Markaryan/Views/MovieViews.swift in Sources */,
 				F425B20A85431ACC6A3634F8 /* Markaryan/Views/WalkLink.swift in Sources */,
 				3B10C3DB92515EC30888EBF9 /* Markaryan/Views/WalkWays.swift in Sources */,
