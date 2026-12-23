@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import Network
 import AVFoundation
 
 // MARK: - Экраны этапов «Макет»
@@ -55,21 +54,21 @@ struct StageScreenView: View {
                             if !network.online { MaketOfflineBanner() }
                             summary(path)
                         }
-                        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 100)
+                        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 20)
                     }
                     .scrollIndicators(.hidden)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        MaketButtonRow {
+                            MaketButton(title: actions.0.title, icon: actions.0.icon, fill: true) {
+                                if stage == .dizain { askAI = true } else { actions.0.run() }
+                            }
+                            MaketButton(title: actions.1.title, icon: actions.1.icon, primary: false, action: actions.1.run)
+                        }
+                        .padding(.horizontal, 16).padding(.bottom, 8)
+                    }
                 }
                 .frame(height: sheetHeight)
                 .maketSheet()
-                .overlay(alignment: .bottom) {
-                    HStack(spacing: 10) {
-                        MaketButton(title: actions.0.title, icon: actions.0.icon, fill: true) {
-                            if stage == .dizain { askAI = true } else { actions.0.run() }
-                        }
-                        MaketButton(title: actions.1.title, icon: actions.1.icon, primary: false, action: actions.1.run)
-                    }
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-                }
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -416,19 +415,8 @@ struct MaketStateView: View {
 
 // MARK: Нет сети
 
-@MainActor final class MaketNetwork: ObservableObject {
-    static let shared = MaketNetwork()
-    @Published private(set) var online = true
-    private let monitor = NWPathMonitor()
-
-    private init() {
-        monitor.pathUpdateHandler = { [weak self] path in
-            let up = path.status == .satisfied
-            Task { @MainActor in if self?.online != up { self?.online = up } }
-        }
-        monitor.start(queue: DispatchQueue(label: "maket.network"))
-    }
-}
+/// Прежнее имя: связь теперь одна на приложение — Core/AppNetwork.swift, там же «вернулась» (`whenBack`).
+typealias MaketNetwork = AppNetwork
 
 /// Полоска «Нет сети»: что работает без интернета.
 struct MaketOfflineBanner: View {
@@ -520,7 +508,7 @@ struct MaketAIPriceSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if !aiOff {
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         if short != nil {
                             MaketButton(title: "Пополнить", icon: "plus", fill: true) { topUp = true }
                         } else {
@@ -662,12 +650,7 @@ struct MaketCameraView: View {
                 ZStack {
                     Text("Скан комнаты").font(.headline).foregroundStyle(Theme.ink)
                     HStack {
-                        Button { close() } label: {
-                            Image(systemName: "xmark").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
-                                .frame(width: 48, height: 48).glassPanel(in: MaketPlate(), chip: true)
-                                .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
-                        }
-                        .accessibilityLabel(Text("Закрыть"))
+                        CircleGlassButton("xmark", label: "Закрыть") { close() }
                         Spacer()
                     }
                 }

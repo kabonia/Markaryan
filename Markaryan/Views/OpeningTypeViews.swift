@@ -169,7 +169,7 @@ struct OpeningTypeSheet: View {
     @ViewBuilder private func actions(_ segment: PlanSegment) -> some View {
         if kind == .window && otherWindows > 0 {
             Button { Haptics.tap(); confirmApply = true } label: {
-                SecondaryActionLabel(title: "Применить ко всем окнам комнаты", icon: "square.on.square")
+                SecondaryActionLabel(title: "Ко всем окнам комнаты", icon: "square.on.square")
             }
             .buttonStyle(PremiumPressStyle())
         }

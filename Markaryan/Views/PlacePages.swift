@@ -14,6 +14,39 @@ struct AllRoomsPage: View {
     var body: some View { MaketPlanLibraryView(workspaceID: store.activeProjectID ?? AppStore.looseWorkID) }
 }
 
+/// «Сколько купить» одной комнаты. Хозяин — комната.
+struct RoomBuyingPage: View {
+    let id: UUID
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var open
+
+    var body: some View {
+        if let plan = store.floorPlans.first(where: { $0.id == id }) {
+            RoomMaterialsView(plan: plan)
+        } else {
+            MaketEmptyState(clip: "blank", title: "Сначала нужна комната", button: "Добавить комнату", icon: "plus", page: true) { open(.addRoom) }
+        }
+    }
+}
+
+/// «Цена этого дизайна» одной комнаты; дизайна ещё нет — сначала он, а не пустая цена. Хозяин — комната.
+struct RoomPricePage: View {
+    let id: UUID
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var open
+
+    var body: some View {
+        if let plan = store.floorPlans.first(where: { $0.id == id }), let design = plan.proposals.last {
+            MarketEstimateView(plan: plan, proposal: design)
+        } else {
+            MaketEmptyState(clip: "dphoto", title: "Сначала сделайте дизайн этой комнаты", text: "Цена считается по его материалам и мебели.",
+                            button: "Сделать дизайн", icon: "wand.and.stars", page: true) { open(.room(id, .design)) }
+                .navigationTitle("Цена этого дизайна")
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
 /// «Дом снаружи» — готовый макет по номеру обмера. Хозяин — обмер.
 struct HousePage: View {
     let id: String
@@ -272,6 +305,8 @@ struct PanoramaPage: View {
 
 /// «Чертежи» открытого объекта: квартира одним комплектом или последняя комната. Хозяин — чертежи.
 struct DrawingsPage: View {
+    /// Комплект одной комнаты; nil — всего объекта.
+    var roomID: UUID?
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
     @State private var request: DrawingRequest?
@@ -297,8 +332,15 @@ struct DrawingsPage: View {
     }
 
     private func load() {
-        if request == nil || store.floorPlans.isEmpty { request = DrawingRequest.forObject(store) }
+        if request == nil || store.floorPlans.isEmpty { request = roomID == nil ? DrawingRequest.forObject(store) : ofRoom }
         ready = true
+    }
+
+    private var ofRoom: DrawingRequest? {
+        guard let plan = store.floorPlans.first(where: { $0.id == roomID }) else { return nil }
+        let name = [store.projectDisplayName, plan.name].filter { !$0.isEmpty }.joined(separator: ". ")
+        return DrawingRequest(source: .room(plan, plan.proposals.last), name: name, address: store.passport.address,
+                              engineering: DrawingExport.engineering(store))
     }
 }
 

@@ -118,7 +118,7 @@ struct EstimateToObjectButtons: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button { toBudget() } label: { SecondaryActionLabel(title: "В бюджет объекта", icon: "chart.pie") }.buttonStyle(PremiumPressStyle())
                 Button { toTasks() } label: { SecondaryActionLabel(title: "План работ", icon: "checklist") }.buttonStyle(PremiumPressStyle())
             }
@@ -186,6 +186,8 @@ struct ContractorLinkButton: View {
     var images: () -> [UIImage] = { [] }
     /// Исполнители объекта: если есть — спросим, кому ссылка.
     var recipients: [String] = []
+    /// Для кого ссылка, если не для одного мастера: по этому слову «Кто видит объект» говорит, что в ней видно.
+    private let to: String
     var caption = "Откроется в браузере без приложения: размеры, смета и картинки. Действует 30 дней."
     @State private var busy = false
     @State private var asking = false
@@ -197,6 +199,7 @@ struct ContractorLinkButton: View {
         self.title = title
         self.text = { _ in text() }
         self.images = images
+        self.to = OpenLink.estimate
     }
 
     init(title: String, recipients: [String], caption: String, text: @escaping (String?) -> String, images: @escaping () -> [UIImage]) {
@@ -205,6 +208,7 @@ struct ContractorLinkButton: View {
         self.images = images
         self.recipients = recipients
         self.caption = caption
+        self.to = OpenLink.contractor
     }
 
     var body: some View {
@@ -234,7 +238,7 @@ struct ContractorLinkButton: View {
         defer { busy = false }
         var request = AIServerConfig.request(base, "v1/share", method: "POST", timeout: 60)
         let pictures = images().prefix(4).compactMap { SupportCenter.jpeg($0)?.base64EncodedString() }
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["title": title, "text": text(recipient), "images": pictures])
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["title": title, "text": text(recipient), "images": pictures, "to": recipient ?? to])
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]

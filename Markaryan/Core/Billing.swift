@@ -3,80 +3,24 @@ import StoreKit
 
 // MARK: - Credits and plans: balance from the server, purchases through the App Store (USA and the rest of the world)
 // or on the website with СБП / card (Russia, where the App Store does not take payments).
-
-struct BillingMe: Decodable {
-    struct Plan: Decodable { var id: String; var until: String }
-    struct Autopay: Decodable { var on: Bool; var title: String? }
-    struct Item: Decodable, Identifiable {
-        var id: String; var title: String; var titleEn: String?; var plan: String?; var credits: Int; var rub: Double; var usd: Double
-        var apple: String?; var days: Int?
-        /// Пакет функций: сколько единиц каждой функции даёт (nil — обычные кредиты или подписка).
-        var grants: [String: Int]?
-        var includes: String?
-        /// Состав пакета для карточки: по‑русски — как прислал сервер; на других языках — перевод из каталога,
-        /// а если сервер сменил текст и перевода ещё нет — nil (тогда карточка берёт описание из App Store).
-        var includesShown: String? {
-            guard let includes, !includes.isEmpty else { return nil }
-            if AppLanguage.isRussian { return includes }
-            let translated = includes.tr
-            return translated != includes ? translated : nil
-        }
-    }
-    var enabled: Bool
-    var code: String
-    var credits: Int
-    var plan: Plan?
-    var autopay: Autopay?
-    var prices: [String: Int]
-    var helperFreePerDay: Int?
-    /// Бесплатно в день (помощник и другие недорогие функции).
-    var freePerDay: [String: Int]?
-    /// Сколько бесплатных уже ушло сегодня, по видам (nil — сервер старше: не присылает).
-    var freeUsed: [String: Int]?
-    var products: [Item]
-    var payUrl: String?
-    /// Остатки купленных пакетов: вид функции → единиц.
-    var packs: [String: Int]?
-    /// Пробный период подписки: сколько кредитов на пробу (полный пакет — после первой оплаты).
-    struct Trial: Decodable { var days: Int; var credits: Int }
-    var trial: Trial?
-    /// Цена по размеру задачи (сервер с 04.12): кадр — по движку и разрешению (4K у панорамы 360° дороже), концепция — по
-    /// модели, цены рынка — по позициям без готовой цены, фото‑3D — по числу фото. Итог сервер сверяет по факту с одной и той же
-    /// наценкой: вышло дешевле оценки — разница возвращается сама.
-    struct Pricing: Decodable {
-        struct GPU: Decodable { var rubPerMin: Double; var photo3dBaseMin: Double; var photo3dMinPerImage: Double; var walkRubPerFrame: Double; var walkRubPerTask: Double }
-        var version: Int
-        var defaultEngine: String?
-        var frames: [String: [String: Int]]
-        /// Точная (дробная) цена кадра: многокадровая задача считается целиком, без округления каждого кадра.
-        var framesExact: [String: [String: Double]]?
-        var defaultModel: String?
-        var json: [String: Int]?
-        var vision: Int?
-        var chat: Int?
-        var priceEstimate25: Int?
-        /// Цена поиска цен по числу позиций: место в списке — сколько позиций (0…40).
-        var priceEstimateBy: [Int]?
-        var gpu: GPU?
-        var netRubPerCredit: Double?
-        /// Перерисовки после проверки геометрии — за счёт сервера (с 09.12): цена задачи — только её кадры.
-        var redrawsFree: Bool?
-        /// Смета по документам — по числу позиций, а не по листам (сервер с 09.12): «от» — короткий перечень работ;
-        /// перед запуском сервер считает позиции и показывает цену (`smetaQuote`).
-        var smetaFrom: Int?
-        var smetaQuote: Bool?
-    }
-    var pricing: Pricing?
-}
+// Чистая логика — рядом, без экрана и с тестами: ответ сервера и прайс — BillingModel.swift, названия и цены функций —
+// AIWork.swift и AIPrices.swift, что продаётся и итог покупки — CreditOffers.swift, вопросы Нике — NikaPay.swift.
 
 @MainActor
 final class BillingCenter: ObservableObject {
     static let shared = BillingCenter()
     @Published private(set) var me: BillingMe?
+    /// Когда пришёл этот баланс: счёт бесплатных вопросов — на сегодня, вчерашний уже не годится.
+    private(set) var loadedAt = Date.distantPast
     @Published private(set) var storeProducts: [Product] = []
-    @Published private(set) var russia = false
+    /// Страна App Store этого человека («RUS», «USA», «KAZ»); nil — ещё не известна.
+    @Published private(set) var country: String?
+    /// Российский App Store: карты он не принимает, платят с баланса Apple ID (`PaymentNote.russia`).
+    var russia: Bool { country == "RUS" }
     @Published var busy = false
     @Published var message: String?
+    /// Чем кончилась последняя покупка или восстановление — для крупной карточки итога; `message` — то же одной строкой.
+    @Published var outcome: PurchaseOutcome?
     /// Пробный период ещё не брали (Apple даёт его один раз на Apple ID в группе подписок).
     @Published private(set) var trialEligible = false
     /// Блок «Подписки и кредиты»: загрузка, загружено или «не удалось» (с кнопкой «Повторить»), а не вечный спиннер.
@@ -96,6 +40,16 @@ final class BillingCenter: ObservableObject {
         me = current
     }
 
+    /// Счёт вопросов из ответа Ники: остаток бесплатных и баланс — сразу, без отдельного запроса.
+    func apply(_ question: NikaQuestions) {
+        guard var current = me else { return }
+        current.question = question
+        current.freeUsed = (current.freeUsed ?? [:]).merging(["helper": question.used]) { _, new in new }
+        if let balance = question.balance { current.credits = balance }
+        loadedAt = Date()
+        me = current
+    }
+
     /// At launch: listen for renewals and purchases made elsewhere, send what the App Store has, load the balance.
     func start() async {
         if updates == nil {
@@ -108,7 +62,7 @@ final class BillingCenter: ObservableObject {
                 }
             }
         }
-        russia = await Storefront.current?.countryCode == "RUS"
+        country = await Storefront.current?.countryCode
         await refresh()
         await resendUnfinished()
         var current: [String] = []
@@ -116,41 +70,94 @@ final class BillingCenter: ObservableObject {
         if !current.isEmpty { await send(current) }
     }
 
-    private var resending = false
-    /// Покупки, которые не дошли до сервера раньше (не было связи, сервер не ответил), — дослать: при запуске и при
-    /// каждом возвращении в приложение. Идёт покупка — её закрывает `buy`.
+    /// Досылаем оплаченное прямо сейчас — кнопка «Проверить» занята.
+    @Published private(set) var resending = false
+    /// Оплачено, но сервер ещё не учёл: номер покупки и чем она станет на экране, когда дойдёт.
+    private var awaited: (id: UInt64, title: String, credits: Int?)?
+    private var resendLoop: Task<Void, Never>?
+
+    /// Покупки, которые не дошли до сервера раньше (не было связи, сервер не ответил), — дослать: при запуске, при каждом
+    /// возвращении в приложение, когда вернулась связь и по кнопке «Проверить». Не вышло — повторяем сами, пока человек ждёт.
+    /// Идёт покупка — её закрывает `buy`.
     func resendUnfinished() async {
         guard !resending, !busy else { return }
+        if await resendOnce() { resendLoop?.cancel(); resendLoop = nil } else { keepResending() }
+    }
+
+    /// Дослать один раз; true — сервер ответил про каждую, ждать больше нечего.
+    private func resendOnce() async -> Bool {
         resending = true
         defer { resending = false }
+        var answered = true
         for await result in StoreKit.Transaction.unfinished {
-            if case .verified(let transaction) = result, await deliver(result) { await transaction.finish() }
+            guard case .verified(let transaction) = result else { continue }
+            let delivery = await sendOne(result.jwsRepresentation)
+            if delivery.closes { await transaction.finish() }
+            if delivery == .notDelivered { answered = false; continue }
+            // Ждали эту покупку на экране — «Готово» вместо «дойдёт, как только появится связь».
+            if let waited = awaited, waited.id == transaction.id {
+                awaited = nil
+                if outcome == .onItsWay { show(delivery, title: waited.title, credits: waited.credits) }
+            }
+        }
+        return answered
+    }
+
+    private func keepResending() {
+        guard resendLoop == nil else { return }
+        resendLoop = Task { [weak self] in
+            var attempts = 0
+            while let pause = StoreOffers.resendPause(after: attempts) {
+                try? await Task.sleep(for: .seconds(pause))
+                guard let self, !Task.isCancelled else { return }
+                attempts += 1
+                if self.busy || self.resending { continue }
+                if await self.resendOnce() { break }
+            }
+            if !Task.isCancelled { self?.resendLoop = nil }
         }
     }
 
     func refresh() async {
         // Предложения ещё не загружены — показываем загрузку, а через StoreOffers.timeout — «Не удалось» и «Повторить».
         if storeProducts.isEmpty { startOffersWatchdog() }
-        if let base = AIServerConfig.marketURL {
-            var meRequest = AIServerConfig.request(base, "v1/billing/me", timeout: StoreOffers.serverTimeout)
-            // Сборка TestFlight: подписанная Apple AppTransaction — по ней сервер дарит кредиты тестировщикам.
-            if let transaction = AppChannel.testflightTransaction { meRequest.setValue(transaction, forHTTPHeaderField: "X-App-Transaction") }
-            if let answer = try? await URLSession.shared.data(for: meRequest), (answer.1 as? HTTPURLResponse)?.statusCode == 200,
-               let decoded = try? JSONDecoder().decode(BillingMe.self, from: answer.0) {
-                me = decoded
-                serverFailed = false
-            } else {
-                serverFailed = true
-            }
-        } else {
-            serverFailed = true
-        }
+        await loadBalance(timeout: StoreOffers.serverTimeout)
         // Покупки — через App Store во всех странах, в том числе в России: экран предлагает только их.
         // Сервер не ответил или не прислал список — спрашиваем App Store по встроенному списку (StoreOffers.fallbackIDs).
         await loadOffers(ids: StoreOffers.productIDs(fromServer: me?.products.compactMap(\.apple)))
         if let subscription = storeProducts.first(where: { BillingView.hasFreeTrial($0) })?.subscription {
             trialEligible = await subscription.isEligibleForIntroOffer
         }
+    }
+
+    private var balanceLoad: Task<Void, Never>?
+
+    /// Только баланс и прайс, без App Store. Уже грузится — ждём тот же ответ; не дольше `seconds`, дальше он придёт сам.
+    func refreshBalance(waiting seconds: TimeInterval = StoreOffers.serverTimeout) async {
+        if balanceLoad == nil { balanceLoad = Task { await loadBalance(timeout: StoreOffers.serverTimeout) } }
+        let deadline = Date().addingTimeInterval(seconds)
+        while balanceLoad != nil, Date() < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    private func loadBalance(timeout: TimeInterval) async {
+        defer { balanceLoad = nil }
+        guard let base = AIServerConfig.marketURL else { serverFailed = true; return }
+        var meRequest = AIServerConfig.request(base, "v1/billing/me", timeout: timeout)
+        // Сборка TestFlight: подписанная Apple AppTransaction — по ней сервер дарит кредиты тестировщикам.
+        if let transaction = AppChannel.testflightTransaction { meRequest.setValue(transaction, forHTTPHeaderField: "X-App-Transaction") }
+        if let answer = try? await URLSession.shared.data(for: meRequest), (answer.1 as? HTTPURLResponse)?.statusCode == 200,
+           let decoded = try? JSONDecoder().decode(BillingMe.self, from: answer.0) {
+            show(decoded)
+            serverFailed = false
+        } else {
+            serverFailed = true
+        }
+    }
+
+    /// Новый ответ сервера о балансе.
+    private func show(_ value: BillingMe) {
+        loadedAt = Date()
+        me = value
     }
 
     /// «Повторить» в блоке предложений: заново сервер и App Store.
@@ -189,45 +196,78 @@ final class BillingCenter: ObservableObject {
         }
     }
 
+    /// Купить предложение с полки (`shelf`).
+    func buy(_ offer: CreditOffer) async {
+        guard let product = storeProducts.first(where: { $0.id == offer.id }) else { return }
+        await buy(product)
+    }
+
     func buy(_ product: Product) async {
-        busy = true; message = nil
+        guard !busy else { return } // второе касание во время покупки — не вторая покупка
+        busy = true; message = nil; outcome = nil
         defer { busy = false }
+        let offer = shelf.all.first { $0.id == product.id }
         do {
             var options: Set<Product.PurchaseOption> = []
             if let token = UUID(uuidString: AIServerConfig.installID) { options.insert(.appAccountToken(token)) }
             switch try await product.purchase(options: options) {
             case .success(let result):
-                guard case .verified(let transaction) = result else { message = "Покупка не прошла проверку Apple.".tr; return }
-                // Деньги списаны Apple — покупку закрываем только после того, как сервер начислил кредиты. Не дошла
-                // (нет связи) — покупка остаётся открытой и досылается сама при следующем запуске; кредиты не теряются.
-                let outcome = await sendOne(result.jwsRepresentation)
-                switch outcome {
-                case .credited:
-                    await transaction.finish()
-                    message = String(format: "Готово: %@.".tr, product.displayName)
-                    Haptics.success()
-                case .sandbox:
-                    await transaction.finish()
-                    message = "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на сегодня исчерпан.".tr
-                case .otherAccount:
-                    message = "Эта покупка привязана к другому аккаунту СтройПлан 3D. Напишите в поддержку — перенесём.".tr
-                case .notDelivered:
-                    message = "Оплата прошла, но сервер пока не ответил. Кредиты начислятся автоматически, как только появится связь — ничего повторять не нужно.".tr
+                guard case .verified(let transaction) = result else {
+                    message = "Покупка не прошла проверку Apple.".tr
+                    outcome = .notVerified
+                    return
                 }
-            case .pending: message = "Покупка ждёт подтверждения.".tr
+                // Деньги списаны Apple — покупку закрываем только после того, как сервер начислил кредиты. Не дошла
+                // (нет связи) — покупка остаётся открытой и досылается сама (`resendUnfinished`); кредиты не теряются.
+                let delivery = await sendOne(result.jwsRepresentation), title = offer?.title ?? product.displayName
+                if delivery.closes { await transaction.finish() }
+                show(delivery, title: title, credits: offer?.credits)
+                if delivery == .notDelivered {
+                    awaited = (transaction.id, title, offer?.credits)
+                    keepResending()
+                }
+            case .pending:
+                message = "Покупка ждёт подтверждения.".tr
+                outcome = .waiting
             case .userCancelled: break
             @unknown default: break
             }
+        } catch StoreKitError.userCancelled {
+            // Закрыли окно оплаты — не ошибка.
         } catch {
-            message = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Покупка в App Store")
+            outcome = .failed
+            message = PurchaseOutcome.failed.detail(russia: russia)
+            // В российском App Store отказ — почти всегда карта: говорим, как платить, а не «попробуйте ещё раз».
+            HelperCenter.shared.failed(russia ? ClaudeError.api(PaymentNote.russia) : error, action: "Покупка в App Store")
+        }
+    }
+
+    /// Итог покупки на экране — сразу после оплаты или позже, когда она дошла до сервера.
+    private func show(_ delivery: Delivery, title: String, credits: Int?) {
+        switch delivery {
+        case .credited:
+            message = String(format: "Готово: %@.".tr, title)
+            outcome = credits.map(PurchaseOutcome.credits) ?? .ready(title)
+            Haptics.success()
+        case .sandbox:
+            message = "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на сегодня исчерпан.".tr
+            outcome = .testLimit
+        case .otherAccount:
+            message = "Эта покупка привязана к другому аккаунту СтройПлан 3D. Напишите в поддержку — перенесём.".tr
+            outcome = .otherAccount
+        case .refused:
+            message = PurchaseOutcome.refused.title + ". " + PurchaseOutcome.refused.detail(russia: russia)
+            outcome = .refused
+        case .notDelivered:
+            message = "Оплата прошла, но сервер пока не ответил. Кредиты начислятся автоматически, как только появится связь — ничего повторять не нужно.".tr
+            outcome = .onItsWay
         }
     }
 
     func restore() async {
         guard !busy else { return } // второе нажатие во время восстановления — не второе окно входа в Apple ID
         busy = true; defer { busy = false }
-        message = nil
+        message = nil; outcome = nil
         // Ошибку синхронизации не глотаем: «нечего восстанавливать» и «App Store не ответил» — разные итоги.
         var sync = StoreSyncOutcome.ok
         do { try await StoreKit.AppStore.sync() }
@@ -243,8 +283,9 @@ final class BillingCenter: ObservableObject {
         }
         let outcomes = await sendAll(all)
         let result = StoreOffers.restoreResult(sync: sync, found: all.count + unfinished,
-                                               notDelivered: unfinishedFailed || outcomes.contains(.notDelivered),
+                                               notDelivered: unfinishedFailed || outcomes.contains(.notDelivered) || outcomes.contains(.refused),
                                                otherAccount: outcomes.contains(.otherAccount))
+        outcome = PurchaseOutcome(result)
         switch result {
         case .restored: message = "Покупки восстановлены.".tr; Haptics.success()
         case .nothingToRestore: message = "Подписок и покупок для восстановления нет. Купленные кредиты хранятся на сервере и уже на балансе.".tr
@@ -260,16 +301,20 @@ final class BillingCenter: ObservableObject {
         var req = request(base, "v1/billing/autopay")
         req.httpMethod = "POST"
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["on": on])
-        if let answer = try? await URLSession.shared.data(for: req) { me = (try? JSONDecoder().decode(BillingMe.self, from: answer.0)) ?? me }
+        if let answer = try? await URLSession.shared.data(for: req), let value = try? JSONDecoder().decode(BillingMe.self, from: answer.0) { show(value) }
     }
 
     /// Что сервер сделал с покупкой.
-    enum Delivery: Equatable { case credited, sandbox, otherAccount, notDelivered }
+    enum Delivery: Equatable {
+        /// `refused` — сервер ответил, но покупку не принял; `notDelivered` — не ответил: дослать позже.
+        case credited, sandbox, otherAccount, refused, notDelivered
+        /// Покупку можно закрывать: сервер её учёл или она тестовая.
+        var closes: Bool { self == .credited || self == .sandbox }
+    }
 
-    /// Отправить одну покупку; true — её можно закрывать (сервер её учёл или она тестовая).
+    /// Отправить одну покупку; true — её можно закрывать.
     private func deliver(_ result: VerificationResult<StoreKit.Transaction>) async -> Bool {
-        let outcome = await sendOne(result.jwsRepresentation)
-        return outcome == .credited || outcome == .sandbox
+        await sendOne(result.jwsRepresentation).closes
     }
 
     private func sendOne(_ transaction: String) async -> Delivery {
@@ -289,9 +334,8 @@ final class BillingCenter: ObservableObject {
               let json = try? JSONSerialization.jsonObject(with: answer.0) as? [String: Any] else {
             return transactions.map { _ in .notDelivered }
         }
-        if let me = json["me"], let meData = try? JSONSerialization.data(withJSONObject: me) {
-            self.me = (try? JSONDecoder().decode(BillingMe.self, from: meData)) ?? self.me
-        }
+        if let me = json["me"], let meData = try? JSONSerialization.data(withJSONObject: me),
+           let value = try? JSONDecoder().decode(BillingMe.self, from: meData) { show(value) }
         let results = json["results"] as? [[String: Any]] ?? []
         return transactions.indices.map { index in
             guard index < results.count else { return .notDelivered }
@@ -300,7 +344,7 @@ final class BillingCenter: ObservableObject {
             case "sandbox": return .sandbox
             case "error":
                 let text = results[index]["error"] as? String ?? ""
-                return text.contains("другого аккаунта") ? .otherAccount : .notDelivered
+                return text.contains("другого аккаунта") ? .otherAccount : .refused
             default: return .credited // ok, duplicate, expired, revoked и т. п. — сервер покупку учёл
             }
         }
@@ -331,7 +375,7 @@ final class BillingCenter: ObservableObject {
         if history.isEmpty { historyLoad = .loading }
         do {
             let page = try await fetchHistory(before: nil)
-            history = page.operations
+            history = CreditHistory.marked(page.operations, launches: AILaunchLog.entries())
             historyMonth = page.month
             historyNext = page.next
             if let balance = page.balance, me?.credits != balance { await refresh() }
@@ -347,7 +391,7 @@ final class BillingCenter: ObservableObject {
         historyLoadingMore = true
         defer { historyLoadingMore = false }
         guard let page = try? await fetchHistory(before: next) else { return }
-        history = CreditHistory.merge(history, page.operations)
+        history = CreditHistory.merge(history, CreditHistory.marked(page.operations, launches: AILaunchLog.entries()))
         historyNext = page.next
     }
 
@@ -381,22 +425,11 @@ struct BillingView: View {
     /// Выбранное предложение App Store: карточки выбирают, большая кнопка покупает.
     @State private var selectedProductID: String?
 
-    /// Платные функции: ключ прайса, название, пояснение, значок.
-    /// Под каким ключом сервер хранит остаток пакета: цены материалов продаются позициями.
-    static func packKey(_ kind: String) -> String { kind == "priceEstimate25" ? "priceEstimateItem" : kind }
-    static let functions: [(key: String, title: String, note: String, icon: String)] = [
-        ("houseScan", "Макет дома снаружи", "стены, окна, двери и крыша по фото", "house.lodge.fill"),
-        ("json", "Дизайн‑проект комнаты", "стиль, мебель, отделка по скану", "paintpalette.fill"),
-        ("json", "План квартиры по картинке", "комнаты, стены, двери и окна по фото плана", "doc.viewfinder"),
-        ("imageEdit", "Визуализация", "1 фотореалистичный кадр", "photo.fill"),
-        ("vision", "Счёт по фото", "сколько штук на фото, разбор фото", "camera.viewfinder"),
-        ("smeta", "Смета по документам", "до 2 листов чертежей", "doc.text.fill"),
-        ("smetaPage", "…каждый следующий лист", "сверх двух листов", "doc.on.doc.fill"),
-        ("priceEstimate25", "Цены по рынку", "лист до 25 позиций, со ссылками", "rublesign.circle.fill"),
-        ("chat", "Вопрос сильной модели", "сложный вопрос ИИ", "sparkles"),
-        ("material", "Свой материал", "распознать плитку, обои по фото", "square.grid.3x3.fill"),
-        ("helper", "Помощник", "сверх бесплатных в день", "bubble.left.fill"),
-    ]
+    /// Сколько кредитов не хватило там, откуда пришли: строка сверху и набор, которого хватит.
+    var missing: Int? = nil
+
+    /// Под каким ключом сервер хранит остаток пакета (названия и цены функций — AIWork и AIPrices).
+    static func packKey(_ kind: String) -> String { BillingMe.packKey(kind) }
 
     var body: some View {
         ScrollView {
@@ -450,8 +483,8 @@ struct BillingView: View {
                     .animation(.snappy, value: billing.me?.credits)
                 Text(CreditsText.word(billing.me?.credits ?? 0)).font(.headline).foregroundStyle(.white.opacity(0.85))
             }
-            Text("1 кредит ≈ \(billing.money(1, exact: true)) · на балансе \(billing.money(billing.me?.credits ?? 0))")
-                .font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+            // Не загрузился — так и пишем (ниже — «Повторить»), а не «≈ 0 ₽».
+            Text(balanceNote).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
             if let plan = billing.me?.plan {
                 HStack(spacing: 6) {
                     Image(systemName: "crown.fill").font(.caption.weight(.bold))
@@ -462,7 +495,7 @@ struct BillingView: View {
                 .background(.white.opacity(0.18), in: MaketPlate())
                 .padding(.top, 2)
             } else {
-                Text("Без подписки · \(billing.me?.helperFreePerDay ?? 20) вопросов помощнику в день бесплатно").font(.footnote).foregroundStyle(.white.opacity(0.8))
+                Text("Вопросы Нике".tr + ": " + NikaPayText.rule(billing.me?.questions)).font(.footnote).foregroundStyle(.white.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -477,16 +510,23 @@ struct BillingView: View {
         .shadow(color: Theme.cardShadow, radius: 5, y: 2)
     }
 
+    /// Под балансом: на что его хватит и сколько стоит кредит; не загрузился — почему числа нет.
+    private var balanceNote: String {
+        guard case .ready(let credits) = billing.balance else { return billing.balance.text }
+        if let missing, missing > 0 { return CreditsText.missing(missing) }
+        return CreditBuys.line(credits, me: billing.me) ?? CreditGift.meaning(rate: billing.rate)
+    }
+
     /// Что даёт оплата: три главные платные функции объёмными плитками — с ценой одной задачи под названием.
     private var perksStrip: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 4) {
                 Text("За что платят кредитами").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 MaketInfoButton("Что такое кредиты",
-                                text: "Кредиты — внутренняя валюта приложения. Ими платят только за работу ИИ: визуализации, сметы по документам, макет дома по фото. Калькуляторы, скан комнаты, планы и сметы по ценам города — бесплатно. Если ИИ не справился, кредиты возвращаются сами.")
+                                text: "Кредит — не заём: это монета, которой платят только за работу ИИ. Калькуляторы, скан комнаты, планы и сметы по ценам города — бесплатно. Если ИИ не справился, кредиты возвращаются сами.")
             }
             HStack(alignment: .top, spacing: 10) {
-                perk("photo.fill", .violet, "Визуализация", kind: "imageEdit")
+                perk("photo.fill", .violet, "Рендер", kind: "imageEdit")
                 perk("doc.text.fill", .blue, "Смета по документам", kind: "smeta")
                 perk("house.lodge.fill", .green, "Макет дома снаружи", kind: "houseScan")
             }
@@ -539,17 +579,16 @@ struct BillingView: View {
         .padding(18).panelCard(20)
     }
 
-    /// USA and the rest: App Store purchases (Apple Pay or the card of the Apple ID).
-    private var selectedProduct: Product? {
-        billing.storeProducts.first { $0.id == selectedProductID }
-            ?? billing.storeProducts.first { Self.hasFreeTrial($0) }
-            ?? billing.storeProducts.first
+    /// Заранее выбран самый маленький набор кредитов — или тот, которого хватит, если не хватило `missing`.
+    private var selectedOffer: CreditOffer? {
+        let shelf = billing.shelf
+        return shelf.all.first { $0.id == selectedProductID } ?? shelf.suggested(missing: missing)
     }
 
     private var ctaTitle: String {
-        guard let product = selectedProduct else { return "Купить" }
-        if billing.trialEligible, Self.hasFreeTrial(product) { return "Попробовать бесплатно" }
-        return String(format: "Купить за %@".tr, priceText(product))
+        guard let offer = selectedOffer else { return "Купить" }
+        if billing.trialEligible, let product = billing.product(offer), Self.hasFreeTrial(product) { return "Попробовать бесплатно" }
+        return offer.buy
     }
 
     /// Сервер не ответил: баланс и цены могут быть неточными; «Повторить» — заново сервер и App Store.
@@ -575,9 +614,9 @@ struct BillingView: View {
     private var storeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 4) {
-                Text("Подписки и кредиты").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                MaketInfoButton("Подписка, кредиты или пакет",
-                                text: "Подписка — каждый месяц на баланс приходят кредиты, отменить можно в настройках Apple ID. Кредиты — разовая покупка на любые платные функции. Пакет — готовые задачи одной функции (например, визуализации): тратится раньше кредитов.")
+                Text("Пополнить").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                MaketInfoButton("Кредиты или смета по проекту",
+                                text: "Кредиты — на любую работу ИИ: дизайн, рендер, план по фото. «Смета по проекту» — отдельно: одна большая смета по чертежам, кредиты на неё не тратятся. Срок не ограничен.")
             }
             if !billing.storeProducts.isEmpty {
                 Text("Выберите вариант — внизу кнопка покупки с ценой.")
@@ -604,12 +643,17 @@ struct BillingView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            ForEach(billing.storeProducts, id: \.id) { product in
-                planCard(product, selected: product.id == selectedProduct?.id)
+            ForEach(billing.shelf.all) { offer in
+                if let product = billing.product(offer) { planCard(product, offer: offer, selected: offer.id == selectedOffer?.id) }
             }
-            if let product = selectedProduct {
-                PrimaryButton(title: ctaTitle, icon: product.subscription != nil ? "crown.fill" : "sparkles") {
-                    Task { await billing.buy(product) }
+            if billing.russia {
+                // Российский App Store карты не принимает — говорим до кнопки, а не после отказа.
+                Label(PaymentNote.russia, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let offer = selectedOffer {
+                PrimaryButton(title: ctaTitle, icon: "creditcard.fill") {
+                    Task { await billing.buy(offer) }
                 }
                 .disabled(billing.busy)
                 .overlay { if billing.busy { ProgressView().tint(.white) } }
@@ -626,8 +670,7 @@ struct BillingView: View {
                 Text(message.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text("Подписка продлевается автоматически, пока её не отменят в настройках Apple ID не позднее чем за 24 часа до конца периода.")
-                .font(.footnote).foregroundStyle(Theme.muted)
+            if let offer = selectedOffer { Text(offer.terms).font(.footnote).foregroundStyle(Theme.muted) }
             if let note = trialNote {
                 Text(note).font(.footnote).foregroundStyle(Theme.muted)
             }
@@ -642,13 +685,15 @@ struct BillingView: View {
     }
 
     @ViewBuilder private var legalLinks: some View {
-        Link("Условия использования (EULA)", destination: BillingView.termsURL)
-        if let privacy = BillingView.privacyURL { Link("Политика конфиденциальности", destination: privacy) }
+        Link("Условия использования (EULA)", destination: BillingView.termsURL).maketWordLink()
+        if let privacy = BillingView.privacyURL { Link("Политика конфиденциальности", destination: privacy).maketWordLink() }
     }
 
     /// Карточка предложения: значок, название, состав, пробный период и цена; выбранная — изумрудная рамка.
-    private func planCard(_ product: Product, selected: Bool) -> some View {
+    private func planCard(_ product: Product, offer: CreditOffer, selected: Bool) -> some View {
         let item = billing.me?.products.first { $0.apple == product.id }
+        let credits = offer.credits ?? item?.credits ?? 0
+        let about = offer.detail ?? CreditBuys.line(credits, me: billing.me)
         return Button {
             Haptics.selection()
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selectedProductID = product.id }
@@ -657,12 +702,11 @@ struct BillingView: View {
                 GradientIconTile(product.subscription != nil ? "crown.fill" : (item?.grants != nil ? "shippingbox.fill" : "circle.hexagongrid.fill"),
                                  palette: product.subscription != nil ? .violet : (item?.grants != nil ? .orange : .amber), size: 44)
                 VStack(alignment: .leading, spacing: 4) {
-                    ProductBadge(item: item)
-                    Text(product.displayName).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                    Text(item?.includesShown ?? product.description).font(.footnote).foregroundStyle(Theme.muted).lineLimit(3)
-                        .multilineTextAlignment(.leading)
-                    Text(purposeLine(product, item: item)).font(.footnote.weight(.medium)).foregroundStyle(Theme.inkSecondary)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(offer.title).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
+                    if let about {
+                        Text(about).font(.footnote).foregroundStyle(Theme.muted)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
                     if let trial = trialLine(product) {
                         Text(trial).font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                     }
@@ -676,7 +720,7 @@ struct BillingView: View {
                             .scaleEffect(selected ? 1 : 0.3).opacity(selected ? 1 : 0)
                     }
                     .frame(width: 24, height: 24)
-                    Text(priceText(product)).font(.subheadline.weight(.bold)).monospacedDigit()
+                    Text(StorePrice.shown(product)).font(.subheadline.weight(.bold)).monospacedDigit()
                         .foregroundStyle(selected ? Theme.accent : Theme.ink)
                         .multilineTextAlignment(.trailing)
                 }
@@ -691,21 +735,6 @@ struct BillingView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// «Что это даёт» под составом предложения: чем подписка отличается от кредитов и пакета и на сколько визуализаций
-    /// примерно хватит кредитов (по цене одного кадра с сервера).
-    private func purposeLine(_ product: Product, item: BillingMe.Item?) -> String {
-        if item?.grants != nil {
-            return "Готовые задачи одной функции — тратятся раньше кредитов; если ИИ не справился, задача вернётся.".tr
-        }
-        let base: String = product.subscription != nil
-            ? "Кредиты приходят каждый месяц — на любые платные функции.".tr
-            : "Разовая покупка — кредиты на любые платные функции.".tr
-        if let credits = item?.credits, credits > 0, let frame = billing.credits(for: "imageEdit"), frame > 0 {
-            return base + " " + String(format: "Это ≈ %lld визуализаций.".tr, credits / frame)
-        }
-        return base
-    }
-
     // MARK: Подписка: период, пробный период, ссылки (требования App Store к экрану подписки)
 
     static let termsURL = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
@@ -715,27 +744,10 @@ struct BillingView: View {
         product.subscription?.introductoryOffer.map { $0.paymentMode == .freeTrial } ?? false
     }
 
-    /// «7 дней», «месяц», «год» — длина периода подписки или пробного периода.
-    static func period(_ period: Product.SubscriptionPeriod) -> String {
-        switch period.unit {
-        case .day: return period.value == 7 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value)
-        case .week: return period.value == 1 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value * 7)
-        case .month: return period.value == 1 ? "месяц".tr : String(format: "%lld мес.".tr, period.value)
-        case .year: return period.value == 1 ? "год".tr : String(format: "%lld г.".tr, period.value)
-        default: return ""
-        }
-    }
-
-    /// Цена подписки — с периодом: «$12.99 / месяц»; у покупок — просто цена.
-    private func priceText(_ product: Product) -> String {
-        guard let subscription = product.subscription else { return product.displayPrice }
-        return "\(product.displayPrice) / \(Self.period(subscription.subscriptionPeriod))"
-    }
-
     /// «7 дней бесплатно, затем $12.99 / месяц» — пока человек не брал пробный период.
     private func trialLine(_ product: Product) -> String? {
         guard billing.trialEligible, Self.hasFreeTrial(product), let offer = product.subscription?.introductoryOffer else { return nil }
-        return String(format: "%@ бесплатно, затем %@".tr, Self.period(offer.period), priceText(product))
+        return String(format: "%@ бесплатно, затем %@".tr, StorePrice.period(offer.period), StorePrice.shown(product))
     }
 
     /// Что входит в пробный период — честно и под списком подписок.
@@ -748,13 +760,13 @@ struct BillingView: View {
     @ViewBuilder private var packsCard: some View {
         if let packs = billing.me?.packs, !packs.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Ваши пакеты").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                ForEach(BillingView.functions.filter { (packs[BillingView.packKey($0.key)] ?? 0) > 0 && $0.title != "План квартиры по картинке" }, id: \.title) { item in
+                Text("Ваши пакеты").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                ForEach(PackUnit.list(packs)) { unit in
                     HStack(spacing: 10) {
-                        GradientIconTile(item.icon, palette: .orange, size: 30)
-                        Text(item.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
+                        GradientIconTile(unit.symbol, palette: .orange, size: 30)
+                        Text(unit.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
                         Spacer()
-                        PackTag(count: packs[BillingView.packKey(item.key)] ?? 0)
+                        PackTag(count: unit.left)
                     }
                 }
                 Text("Пока в пакете есть единицы, функции не тратят кредиты. Если ИИ не справился — единица возвращается.").font(.footnote).foregroundStyle(Theme.muted)
@@ -765,30 +777,33 @@ struct BillingView: View {
 
     private var pricesCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Сколько стоит").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-            ForEach(BillingView.functions, id: \.title) { item in
-                if let credits = billing.credits(for: item.key) {
-                    HStack(spacing: 12) {
-                        GradientIconTile(item.icon, palette: IconPalette.cycle(BillingView.functions.firstIndex { $0.title == item.title } ?? 0), size: 34)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text((item.key == "smeta" && billing.smetaByContent ? "по числу позиций, цена — до запуска" : item.note).tr).font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        Spacer(minLength: 6)
-                        CreditTag(credits: credits)
+            Text("Сколько стоит").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            ForEach(AIWork.priceList) { work in
+                HStack(spacing: 12) {
+                    GradientIconTile(work.symbol, palette: IconPalette.cycle(AIWork.priceList.firstIndex(of: work) ?? 0), size: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(work.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(priceNote(work)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
-                    if item.title != BillingView.functions.last?.title { Divider().padding(.leading, 44) }
+                    Spacer(minLength: 6)
+                    Text(billing.price(work).text).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.trailing)
                 }
+                .accessibilityElement(children: .combine)
+                if work != AIWork.priceList.last { Divider().padding(.leading, 44) }
             }
-            if billing.sizeBased {
-                Label("Цена — по размеру задачи: модель, разрешение кадра (4K у панорамы 360° дороже), число фото и позиций. Итог считается по факту с одной и той же наценкой — вышло дешевле, разница вернётся сама.", systemImage: "scalemass.fill")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            Label("Бесплатно: калькуляторы, AR‑рулетка, скан комнаты, расчёт материалов, сметы по ценам города, проекты", systemImage: "gift.fill")
+            Label("Точную цену покажем до запуска. Выйдет дешевле — разницу вернём.", systemImage: "checkmark.seal.fill")
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Label("Бесплатно: калькуляторы, рулетка, скан комнаты, расчёт материалов, сметы по ценам города", systemImage: "gift.fill")
                 .font(.footnote).foregroundStyle(Theme.success)
-            Text("Если ИИ не справился — кредиты возвращаются сами. Купленный пакет тратится раньше кредитов.").font(.footnote).foregroundStyle(Theme.muted)
+            Text("Если ИИ не справился — кредиты возвращаются сами.").font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(18).panelCard(20)
+    }
+
+    /// Под названием работы: что получит человек; у вопросов Нике — правило целиком.
+    private func priceNote(_ work: AIWork) -> String {
+        work == .question ? NikaPayText.rule(billing.me?.questions) : work.note.tr
     }
 }
 
@@ -796,14 +811,68 @@ struct BillingView: View {
 
 // MARK: - Понятные цены: значок кредита, сумма в деньгах, значок пакета
 
+extension StorePrice {
+    init(_ product: Product) {
+        self.init(id: product.id, name: product.displayName, note: product.description, price: product.price, shown: Self.shown(product),
+                  style: product.priceFormatStyle, subscription: product.subscription != nil)
+    }
+
+    /// Цена, как на кнопке: у подписки — сразу с периодом («$12.99 / месяц»), у покупок — просто цена.
+    static func shown(_ product: Product) -> String {
+        guard let subscription = product.subscription else { return product.displayPrice }
+        return "\(product.displayPrice) / \(period(subscription.subscriptionPeriod))"
+    }
+
+    /// «7 дней», «месяц», «год» — длина периода подписки или пробного периода.
+    static func period(_ period: Product.SubscriptionPeriod) -> String {
+        switch period.unit {
+        case .day: return period.value == 7 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value)
+        case .week: return period.value == 1 ? "7 дней".tr : String(format: "%lld дн.".tr, period.value * 7)
+        case .month: return period.value == 1 ? "месяц".tr : String(format: "%lld мес.".tr, period.value)
+        case .year: return period.value == 1 ? "год".tr : String(format: "%lld г.".tr, period.value)
+        default: return ""
+        }
+    }
+}
+
 extension BillingCenter {
+    // MARK: Что продаётся и цена работы — для всех экранов
+
+    /// Полки «Кредитов»: наборы от меньшего к большему, пакет сметы отдельно, подписка — если её продают.
+    var shelf: CreditShelf { CreditShelf(items: me?.products ?? [], store: storeProducts.map(StorePrice.init)) }
+    func product(_ offer: CreditOffer) -> Product? { storeProducts.first { $0.id == offer.id } }
+
+    /// Остаток словами: грузится, не загрузился, всё бесплатно или число.
+    var balance: CreditBalance { CreditBalance(me: me, failed: serverFailed) }
+
+    /// Цена работы до запуска — одна на плитке, кнопке, в блоке цены и в списке «Кредитов». `items` — позиций на поиск цен,
+    /// `frames` — картинок в задаче. Сборка без сервера оплаты — бесплатно.
+    func price(_ work: AIWork, items: Int? = nil, frames: Int? = nil) -> AIPrice {
+        guard let me else { return AIServerConfig.marketURL == nil ? .free : serverFailed ? .failed : .loading }
+        return me.price(work, items: items, frames: frames)
+    }
+
+    /// Блок «перед запуском ИИ»: цена, хватает ли, сколько останется и что на главной кнопке. `online` — есть ли сеть.
+    func gate(_ work: AIWork, items: Int? = nil, frames: Int? = nil, online: Bool = true) -> AIGate {
+        AIGate(price: price(work, items: items, frames: frames), balance: me?.enabled == true ? me?.credits : nil, online: online)
+    }
+
+    // MARK: Кредиты в деньгах
+
+    /// Цена кредита в валюте App Store этого человека; магазин не ответил — по прайсу сервера, где валюта та же. nil — неизвестна.
+    var rate: CreditRate? { shelf.rate ?? CreditRate.fallback(country: country, items: me?.products ?? []) }
+    /// «≈ 48 ₽» за столько кредитов; nil — цена магазина неизвестна, денег не пишем.
+    func moneyText(_ credits: Int) -> String? { rate?.about(credits) }
+
     /// Сколько стоит 1 кредит в самом маленьком наборе (100 кредитов) — для подписи «≈ 48 ₽».
     private var creditPrice: (rub: Double, usd: Double) {
         guard let p = me?.products.first(where: { $0.id == "credits_100" }), p.credits > 0 else { return (11.9, 0.15) }
         return (p.rub / Double(p.credits), p.usd / Double(p.credits))
     }
-    /// «≈ 107 ₽» / «≈ $1.35» за столько кредитов.
+    /// «≈ 107 ₽» / «≈ $1.35» за столько кредитов — для подписей, где строка нужна всегда: по цене магазина, а пока её нет —
+    /// по прайсу сервера.
     func money(_ credits: Int, exact: Bool = false) -> String {
+        if let rate { return exact ? rate.text(credits) : rate.about(credits) }
         if russia || AppLanguage.isRussian {
             let rub = Double(credits) * creditPrice.rub
             let text = exact ? String(format: "%.1f", rub).replacingOccurrences(of: ".", with: ",") : CalculationEngine.format(rub.rounded())
@@ -811,83 +880,15 @@ extension BillingCenter {
         }
         return (exact ? "" : "≈ ") + String(format: "$%.2f", Double(credits) * creditPrice.usd)
     }
-    /// Цена функции в кредитах (nil — бесплатно или оплата выключена). С ценой по размеру задачи — для обычной задачи:
-    /// кадр 2K движком сервера, концепция моделью сервера, разбор одного фото, 25 позиций без готовой цены.
-    func credits(for kind: String) -> Int? {
-        guard let me, me.enabled else { return nil }
-        if let p = me.pricing {
-            switch kind {
-            case "imageEdit", "image": if let id = p.defaultEngine, let c = p.frames[id]?["2K"] { return c }
-            case "json": if let m = p.defaultModel, let c = p.json?[m] { return c }
-            case "vision": if let c = p.vision { return c }
-            case "chat": if let c = p.chat { return c }
-            case "priceEstimate25": if let c = p.priceEstimate25 { return c }
-            case "smeta": if let c = p.smetaFrom { return c }
-            case "smetaPage": if p.smetaQuote == true { return nil }
-            default: break
-            }
-        }
-        guard let price = me.prices[kind], price > 0 else { return nil }
-        return price
-    }
-
-    /// Больше позиций за один запрос цен сервер не ищет.
-    nonisolated static let priceItemsLimit = 40
-    /// «До N» за поиск цен по `items` позициям — столько сервер спишет самое большее.
-    func priceEstimateCredits(items: Int) -> Int? {
-        guard let base = credits(for: "priceEstimate25") else { return nil }
-        let n = min(max(items, 1), Self.priceItemsLimit)
-        guard sizeBased else { return base * ((n + 24) / 25) }
-        if let by = me?.pricing?.priceEstimateBy, by.indices.contains(n) { return by[n] }
-        // Сервер ещё не прислал список: цена 25 позиций по числу поисков (пачками по 5 и треть — повторно), вверх.
-        func searches(_ k: Int) -> Int { (k + 4) / 5 + (k * 3 + 9) / 10 }
-        return (base * searches(n) + searches(25) - 1) / searches(25)
-    }
-
-    /// Цена считается по размеру задачи и сверяется по факту (сервер с 04.12).
-    var sizeBased: Bool { me?.pricing != nil }
-
-    /// Смета по документам — по числу позиций: перед запуском сервер считает позиции и показывает цену.
-    var smetaByContent: Bool { me?.pricing?.smetaQuote == true }
-
-    /// Кадр в этом разрешении (4K — панорама 360°) движком, который рисует на сервере первым.
-    /// Точная цена кадра (дробная) — для задач из многих кадров (6 граней точки 360°, кадры видеоролика).
-    func frameCreditsExact(resolution: String = "2K", engine: String? = nil) -> Double? {
-        guard let me, me.enabled, let p = me.pricing, let id = engine ?? p.defaultEngine else { return nil }
-        return p.framesExact?[id]?[resolution]
-    }
-
-    func frameCredits(resolution: String = "2K", engine: String? = nil) -> Int? {
-        guard let me, me.enabled else { return nil }
-        if let p = me.pricing, let id = engine ?? p.defaultEngine, let c = p.frames[id]?[resolution] { return c }
-        return credits(for: "imageEdit")
-    }
-
-    /// Оценка до запуска, итог — по факту (ИИ: модель думает столько, сколько нужно; цены рынка: готовые цены бесплатны).
-    func isEstimate(_ kind: String) -> Bool { sizeBased && ["json", "vision", "chat", "priceEstimate25", "smeta", "smetaPage"].contains(kind) }
-
-    /// Сколько бесплатно в день (nil — квоты нет).
-    func freePerDay(_ kind: String) -> Int? { me?.freePerDay?[kind] }
-}
-
-/// «1 кредит», «3 кредита», «5 кредитов» — русские формы по числу; на других языках — «%lld кредитов» из каталога.
-enum CreditsText {
-    static func count(_ n: Int) -> String {
-        if AppLanguage.isRussian { return "\(n) " + ShoppingText.plural(n, "кредит", "кредита", "кредитов") }
-        return n == 1 ? "1 " + "кредит".tr : String(format: "%lld кредитов".tr, n)
-    }
-
-    /// Цена многокадровой задачи: «≈ 30 кредитов, не больше 36» — обычно спишется около N, больше M не спишется никогда.
-    static func estimate(approx: Int?, max top: Int) -> String {
-        guard let approx, approx < top else { return count(top) }
-        return String(format: "≈ %@, не больше %lld".tr, count(approx), top)
-    }
-
-    /// Только слово под числом баланса: «кредит», «кредита», «кредитов».
-    static func word(_ n: Int) -> String {
-        if AppLanguage.isRussian { return ShoppingText.plural(n, "кредит", "кредита", "кредитов") }
-        return (n == 1 ? "кредит" : "кредитов").tr
-    }
+    /// Цены по прайсу — чистые расчёты в BillingModel.swift; здесь — по загруженному балансу (nil — ещё не пришёл).
+    func credits(for kind: String) -> Int? { me?.credits(for: kind) }
+    nonisolated static let priceItemsLimit = BillingMe.priceItemsLimit
+    func priceEstimateCredits(items: Int) -> Int? { me?.priceEstimateCredits(items: items) }
+    var sizeBased: Bool { me?.sizeBased == true }
+    var smetaByContent: Bool { me?.smetaByContent == true }
+    func frameCreditsExact(resolution: String = "2K", engine: String? = nil) -> Double? { me?.frameCreditsExact(resolution: resolution, engine: engine) }
+    func frameCredits(resolution: String = "2K", engine: String? = nil) -> Int? { me?.frameCredits(resolution: resolution, engine: engine) }
+    func isEstimate(_ kind: String) -> Bool { me?.isEstimate(kind) == true }
 }
 
 /// Цена словами: жёлтая метка «4 кредита» и сумма в деньгах рядом.
@@ -920,23 +921,7 @@ struct PackTag: View {
     }
 }
 
-/// Над названием товара: «ПАКЕТ», «ПОДПИСКА» или «◎ 100 кредитов».
-struct ProductBadge: View {
-    let item: BillingMe.Item?
-    var body: some View {
-        if let item {
-            if item.grants != nil {
-                Label("ПАКЕТ · не сгорает", systemImage: "shippingbox.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.orange)
-            } else if item.plan != nil {
-                Label(String(format: "ПОДПИСКА · %@ в месяц".tr, CreditsText.count(item.credits)), systemImage: "crown.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.gold)
-            } else {
-                HStack(spacing: 4) { CreditCoin(size: 12, shine: false); Text(CreditsText.count(item.credits)).font(.footnote.weight(.bold)).foregroundStyle(Theme.gold) }
-            }
-        }
-    }
-}
-
-/// Под платной кнопкой: «Стоит [4 кредита] ≈ 48 ₽» (или «из пакета»); при выключенной оплате ничего не показывает.
+/// Под платной кнопкой: «Стоит ◎ 4 ≈ 48 ₽» (или «из пакета»); при выключенной оплате ничего не показывает.
 struct PaidNote: View {
     @ObservedObject private var billing = BillingCenter.shared
     let kind: String
@@ -954,3 +939,61 @@ struct PaidNote: View {
     }
 }
 
+// MARK: - Цены на экранах «Макета»
+
+/// Цены ИИ‑функций на экранах «Макета» — те же, что везде: названия и цены — AIWork.swift и AIPrices.swift. Новому экрану —
+/// сразу `BillingCenter.price` и `gate`: там есть «загружается», «из пакета» и «не хватает».
+@MainActor enum MaketPrice {
+    enum Kind: String {
+        case planPhoto, photoDesign, photoDesignStyle, renderHD, cineFrames4, ownMaterial, scan
+
+        /// За какую работу сервер берёт кредиты; скан бесплатный.
+        var work: AIWork? {
+            switch self {
+            case .planPhoto: return .planPhoto
+            case .photoDesign, .photoDesignStyle: return .photoDesign
+            case .renderHD: return .render
+            case .cineFrames4: return .walkVideo
+            case .ownMaterial: return .ownMaterial
+            case .scan: return nil
+            }
+        }
+
+        /// Обычная цена — пока прайс не пришёл: эти экраны «загружается» не показывают.
+        var usual: Int {
+            switch self {
+            case .planPhoto: return 7
+            case .photoDesign, .photoDesignStyle, .renderHD, .cineFrames4: return 4
+            case .ownMaterial: return 1
+            case .scan: return 0
+            }
+        }
+    }
+
+    /// Кредиты за одну единицу; nil — бесплатно (скан, оплата выключена).
+    static func credits(_ kind: Kind) -> Int? {
+        guard let work = kind.work else { return nil }
+        guard let me = BillingCenter.shared.me else { return AIServerConfig.marketURL == nil ? nil : kind.usual }
+        guard me.enabled else { return nil }
+        return work == .walkVideo ? me.framesCredits(1)?.top : me.listCredits(work)
+    }
+
+    /// Видеоролик прогулки: платят за рендеры, один — на четыре кадра ролика (не меньше одного).
+    static func cine(frames: Int) -> Int? {
+        let shots = max(1, (frames + 3) / 4)
+        guard let one = credits(.cineFrames4) else { return nil }
+        return BillingCenter.shared.me?.framesCredits(shots)?.top ?? one * shots
+    }
+
+    /// Остаток кредитов (nil — оплата выключена или ещё не пришла).
+    static var balance: Int? {
+        guard let me = BillingCenter.shared.me, me.enabled else { return nil }
+        return me.credits
+    }
+
+    /// «7 кредитов» или «бесплатно» (переведено).
+    static func label(_ credits: Int?) -> String {
+        guard let credits, credits > 0 else { return "бесплатно".tr }
+        return CreditsText.count(credits)
+    }
+}

@@ -469,10 +469,13 @@ struct TenderDetailView: View {
     private func lineRow(_ t: Tender, line: TenderLine, position: Int) -> some View {
         let median = t.medianPrice(at: position)
         let low = t.bids.compactMap { t.price($0, at: position) }.min()
+        // По строкам: одной суммой это выражение компилятор Xcode разбирает секундами.
+        let amount = HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.tr
+        let market: String? = line.market.map { String(format: "рынок %@ за ед.".tr, CalculationEngine.money($0)) }
+        let detail: String = market.map { amount + " · " + $0 } ?? amount
         return VStack(alignment: .leading, spacing: 6) {
             Text(line.name.tr).font(.footnote.weight(.semibold))
-            Text(HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.tr + (line.market.map { " · " + String(format: "рынок %@ за ед.".tr, CalculationEngine.money($0)) } ?? ""))
-                .font(.footnote).foregroundStyle(Theme.muted)
+            Text(detail).font(.footnote).foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(t.bids) { b in
@@ -514,6 +517,11 @@ struct TenderDetailView: View {
                 }
                 .buttonStyle(PremiumPressStyle())
             } else {
+                // Его работы, сумма, срок и гарантия в договоре уже вписаны.
+                NavigationLink { WorkContractView(.tender(t.id), openPayments: { AppNavigator.shared.open(.payments) }) } label: {
+                    SecondaryActionLabel(title: "Составить договор", icon: "signature")
+                }
+                .buttonStyle(PremiumPressStyle())
                 NavigationLink { AcceptanceView() } label: { SecondaryActionLabel(title: "Приёмка работ", icon: "checkmark.seal") }
                     .buttonStyle(PremiumPressStyle())
             }
@@ -552,12 +560,13 @@ struct TenderDetailView: View {
                     .tint(Theme.accent)
                     Text(reviewConsent ? "Итог увидят другие заказчики на странице подрядчика." : "Без галочки итог пойдёт только в рейтинг, на странице подрядчика его не будет.")
                         .captionStyle()
+                    Text(String(format: "В норме: %lld из %lld".tr, okCount, sent.count)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Button {
                         let payload = sent.map(\.json)
                         let publish = reviewConsent
                         Task { reviewed = await center.review(t, checks: sent.count, ok: okCount, defects: defects, items: payload, publish: publish); if reviewed != nil { Haptics.success() } }
                     } label: {
-                        SecondaryActionLabel(title: String(format: "Отправить итог в рейтинг: %lld из %lld в норме".tr, okCount, sent.count), icon: "star.fill")
+                        SecondaryActionLabel(title: "Отправить итог в рейтинг", icon: "star.fill")
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
@@ -578,10 +587,7 @@ struct TenderDetailView: View {
         }
     }
 
-    private func acceptanceChecks(_ t: Tender) -> [AcceptanceCheck] {
-        let key = "acceptance.\(center.object(of: t)?.uuidString ?? (store.inObject ? store.activeProjectID?.uuidString ?? "loose" : "loose"))"
-        return UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([AcceptanceCheck].self, from: $0) } ?? []
-    }
+    private func acceptanceChecks(_ t: Tender) -> [AcceptanceCheck] { store.acceptanceChecks(of: center.object(of: t)) }
 
     /// Пункты для сервера: по ним он сам считает «в норме», и приёмка идёт в открытый каталог.
     private func acceptanceSent(_ t: Tender) -> [AcceptanceItem] { AcceptanceMeasure.sendable(acceptanceChecks(t).compactMap(\.item)) }

@@ -95,6 +95,8 @@ enum AIServerConfig {
         request.timeoutInterval = timeout
         request.setValue(installID, forHTTPHeaderField: "X-Install-ID")
         request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
+        // О каком объекте ссылка: по этому номеру она видна и закрывается в «Кто видит объект».
+        if path.hasPrefix("v1/share") || path == "v1/tenders", let object = ObjectSync.currentObject { request.setValue(object, forHTTPHeaderField: "X-Object-ID") }
         // Это приложение показывает цену по размеру задачи заранее — сервер считает по ней при любом номере сборки
         // (старые сборки без заголовка платят прежнюю цену, которую и показывают).
         request.setValue("2", forHTTPHeaderField: "X-App-Pricing")
@@ -204,6 +206,8 @@ struct AICapabilities: Decodable {
     var features: [String: Bool] = [:]
     /// Предел сервера «запросов в минуту с установки» (старый сервер не присылает — `RenderSpeed.serverPerMinute`).
     var rate = Rate()
+    /// Метки голоса помощника (female, male): под ними телефон хранит готовые фразы. Старый сервер не присылает.
+    var voice: [String: String] = [:]
 
     struct Rate: Decodable {
         var perMinute: Int?
@@ -211,7 +215,7 @@ struct AICapabilities: Decodable {
     }
 
     init() {}
-    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe, features, rate }
+    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe, features, rate, voice }
     /// Lenient: an older server without some fields still works.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -226,6 +230,7 @@ struct AICapabilities: Decodable {
         recipe = (try? c.decodeIfPresent(Int.self, forKey: .recipe)) ?? 0
         features = (try? c.decodeIfPresent([String: Bool].self, forKey: .features)) ?? [:]
         rate = (try? c.decodeIfPresent(Rate.self, forKey: .rate)) ?? Rate()
+        voice = (try? c.decodeIfPresent([String: String].self, forKey: .voice)) ?? [:]
     }
 }
 
@@ -269,8 +274,21 @@ struct ServerAIClient: AIEngine {
     let base: URL
     /// The model the user picked for the design (OpenRouter id): the server tries it first. Nil — the server's order.
     var designModel: String? = nil
+    /// Свой ключ платного разбора (`structured`) или дизайна: повтор с ним — и после закрытия приложения — сервер отдаёт без
+    /// второй оплаты. nil — новый на каждый вызов.
+    var requestKey: String? = nil
     /// "helper": the server answers with its cheap, fast model (the in-app helper).
     var tier: String? = nil
+    /// Вопросы помощнику (`tier`): что делать, когда бесплатные кончились, — спросить согласие на кредит или обойтись.
+    var pay: NikaPayMode = .ask
+    /// Служебная просьба помощнику, а не вопрос человека: "prompt" — перевод пожеланий к картинке, часть рендера. Новый сервер в
+    /// вопросы дня её не считает.
+    var purpose: String? = nil
+    /// Дизайн: ключ оплаченного запроса, за которым идёт второй заход (в первом не вышло ни одного предмета), — он за счёт
+    /// сервера или никакой. Свой ключ у второго захода — `requestKey`.
+    var redoOf: String? = nil
+    /// Ключ вопроса помощнику: поток оборвался — тихий повтор тем же ключом отдаёт тот же ответ, а не второй вопрос.
+    private let questionKey = UUID().uuidString
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
@@ -298,28 +316,47 @@ struct ServerAIClient: AIEngine {
         }
     }
 
+    /// «Сравнить магазины»: цены разных магазинов города на каждую позицию. Прежний сервер признака `shops` не знает и отвечает
+    /// обычным поиском цен — его источники тоже подходят (`ShopSearchAnswer`). `prefer` — сайты, где цены этого списка уже есть.
+    func shopPrices(city: String, items: [[String: Any]], prefer: [String], requestKey: String) async throws -> Data {
+        // `name` серверу не нужно: по нему приложение узнаёт этот поиск, когда ответ пришёл без экрана, — «Цены в магазинах: готово».
+        let body: [String: Any] = ["name": "shop_prices", "city": city, "items": items, "shops": true, "prefer": prefer, "requestKey": requestKey]
+        return try JSONSerialization.data(withJSONObject: try await post("v1/ai/price-estimate", body, timeout: 280))
+    }
+
     /// Market prices with sources for every material and work of a design project (the server searches the web).
     func priceEstimate(city: String, items: [MarketEstimateRequestItem], requestKey: String? = nil) async throws -> MarketEstimate {
-        var body: [String: Any] = ["city": city, "items": items.map(\.dictionary)]
-        if let requestKey { body["requestKey"] = requestKey }
+        // Ключ есть всегда: связь оборвалась или приложение закрылось — тот же запрос отдадут без второй оплаты (PaidAnswers).
+        let body: [String: Any] = ["city": city, "items": items.map(\.dictionary), "requestKey": requestKey ?? UUID().uuidString]
         let json = try await post("v1/ai/price-estimate", body, timeout: 280)
         return try JSONDecoder().decode(MarketEstimate.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
+    /// Чья это работа (комната, объект): ответ, который пришёл, когда приложение закрыто, ляжет туда (PaidDelivery).
+    var owner: PaidOwner? = nil
+    func owned(_ owner: PaidOwner) -> ServerAIClient {
+        var client = self
+        client.owner = owner
+        return client
+    }
+
+    /// Забрать ответ на запрос, который ушёл раньше (приложение закрывали): тело и ключ прежние — сервер отдаёт готовое.
+    func again(_ path: String, _ body: [String: Any]) async throws -> [String: Any] { try await post(path, body, timeout: 280) }
+
     /// Name of a long job for the «готово» notification; nil — a quick request that does not need the background session.
-    private static func backgroundTitle(_ path: String) -> String? {
+    private static func backgroundTitle(_ path: String, shops: Bool = false) -> String? {
         switch path {
         // Кадры рендера — обычной сессией: фоновая сессия iOS отправляет их по одному (4 кадра ≈ 4 минуты вместо одной).
         // Свернули приложение — кадр в пути iOS даёт доделать; готовый кадр сервер помнит по ключу задачи (повтор бесплатно).
         case "v1/ai/json": return "Дизайн‑проект"
-        case "v1/ai/price-estimate": return "Смета по рынку"
+        case "v1/ai/price-estimate": return shops ? "Цены в магазинах" : "Смета по рынку"
         default: return nil
         }
     }
 
     /// Запрос в пути, а приложение свернули: iOS даёт ещё немного времени дослать его и получить ответ.
     /// Номер фоновой задачи общий для обработчика истечения и `endBackground`: задача завершается ровно один раз.
-    @MainActor private final class BackgroundTicket {
+    @MainActor final class BackgroundTicket {
         var id = UIBackgroundTaskIdentifier.invalid
         func end() {
             guard id != .invalid else { return }
@@ -328,7 +365,7 @@ struct ServerAIClient: AIEngine {
         }
     }
 
-    @MainActor private static func beginBackground() -> BackgroundTicket {
+    @MainActor static func beginBackground() -> BackgroundTicket {
         let ticket = BackgroundTicket()
         ticket.id = UIApplication.shared.beginBackgroundTask(withName: "smetapro-ai") { ticket.end() }
         return ticket
@@ -356,13 +393,24 @@ struct ServerAIClient: AIEngine {
         status == 401 && ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["attest"] as? Bool == true
     }
 
-    private func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 200, renewed: Bool = false, pinnedEngine: Bool = false) async throws -> [String: Any] {
-        guard await AIConsent.require(forPath: path, body: body) else { throw AIConsentDeclined() }
+    /// Вопрос помощнику одного содержания — один ключ (переписка выросла или снимок другой — ключ другой).
+    private func questionKey(_ messages: [[String: Any]]) -> String { questionKey + "-" + AILaunch.mark(Self.content(messages)) }
+
+    private static func content(_ messages: [[String: Any]]) -> [String] {
+        messages.flatMap { m in ["role", "text", "image"].map { m[$0] as? String ?? "" } }
+    }
+
+    private func post(_ path: String, _ sent: [String: Any], timeout: TimeInterval = 200, renewed: Bool = false, pinnedEngine: Bool = false) async throws -> [String: Any] {
+        guard await AIConsent.require(forPath: path, body: sent) else { throw AIConsentDeclined() }
+        // Просьба к помощнику внутри запуска (перевод пожеланий к картинке) — не сама работа: своя цена и своя строка в истории.
+        let launch = sent["tier"] as? String == "helper" ? nil : AILaunch.current
+        let body = launch?.signed(sent) ?? sent
         let data: Data
         let status: Int
-        if let title = Self.backgroundTitle(path) {
+        if let title = Self.backgroundTitle(path, shops: body["shops"] != nil) {
             // Long jobs survive minimising the app; a notification tells when they are done.
-            let (received, response) = try await BackgroundAI.shared.send(try request(path, body: body, timeout: timeout), title: title)
+            let (received, response) = try await BackgroundAI.shared.send(try request(path, body: body, timeout: timeout), title: title,
+                                                                          owner: owner ?? launch?.place.map { PaidOwner(object: $0.objectID, plan: $0.planID) })
             data = received; status = response.statusCode
         } else {
             let background = await Self.beginBackground()
@@ -374,11 +422,13 @@ struct ServerAIClient: AIEngine {
             return try await post(path, body, timeout: timeout, renewed: true, pinnedEngine: pinnedEngine)
         }
         guard (200...299).contains(status) else {
+            if let need = AIPayNeeded(data, status: status) { throw need }
             // Закреплённый движок не подошёл (сервер его не знает, выключил или отверг запрос) — конвейер рендера
             // снимет закрепление и повторит ту же попытку движками сервера по порядку.
             if pinnedEngine, Self.engineRejected(data, status: status) {
                 throw RenderEngineRejected(message: AIErrorText.server(data, status: status), transient: status == 408 || status >= 500)
             }
+            if status == 404, body["shops"] != nil { throw ShopPricesNotFound(message: AIErrorText.server(data, status: status)) }
             // Сервер просит подождать (запросов в минуту больше предела, движки заняты): кадр повторится тем же ключом
             // после паузы (`RenderRetry`), а не станет точным 3D.
             if path == "v1/ai/image-edit", Self.isBusy(data, status: status) {
@@ -394,16 +444,22 @@ struct ServerAIClient: AIEngine {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens, "stream": true]
+                    let messages = Self.messages(turns)
+                    var body: [String: Any] = ["system": system, "messages": messages, "maxTokens": maxTokens, "stream": true]
                     if let tier { body["tier"] = tier }
                     // Вид содержимого — по телу: с фото в разговоре окно скажет «ваши фото», а не «текст вашего запроса».
                     guard await AIConsent.require(forPath: "v1/ai/chat", body: body) else { throw AIConsentDeclined() }
-                    let (bytes, response) = try await Self.session.bytes(for: try request("v1/ai/chat", body: body, accept: "text/event-stream"))
-                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    guard (200...299).contains(status) else {
-                        var data = Data()
-                        for try await byte in bytes { data.append(byte) }
-                        throw Self.failure(data, status: status)
+                    let bytes: URLSession.AsyncBytes
+                    if tier == "helper" {
+                        body["requestKey"] = questionKey(messages)
+                        let question = body
+                        bytes = try await NikaPayGate.question(pay, photo: turns.contains { $0.image != nil }) { maxCredits in
+                            var agreed = question
+                            agreed["maxCredits"] = maxCredits
+                            return try await openStream(agreed)
+                        }
+                    } else {
+                        bytes = try await openStream(body)
                     }
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data:") else { continue }
@@ -411,7 +467,10 @@ struct ServerAIClient: AIEngine {
                         guard let event = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { continue }
                         if let delta = event["delta"] as? String { continuation.yield(delta) }
                         if let error = event["error"] as? String { throw ClaudeError.api(AIErrorText.make(error, status: 503, refunded: event["refunded"] as? Bool == true)) }
-                        if event["done"] as? Bool == true { break }
+                        if event["done"] as? Bool == true {
+                            if tier == "helper" { await NikaPayGate.answered(Data(payload.utf8)) }
+                            break
+                        }
                     }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }
@@ -420,15 +479,46 @@ struct ServerAIClient: AIEngine {
         }
     }
 
+    /// Поток ответа; отказ сервера — ошибкой, до первого слова.
+    private func openStream(_ body: [String: Any]) async throws -> URLSession.AsyncBytes {
+        let (bytes, response) = try await Self.session.bytes(for: try request("v1/ai/chat", body: body, accept: "text/event-stream"))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            var data = Data()
+            for try await byte in bytes { data.append(byte) }
+            if let need = AIPayNeeded(data, status: status) { throw need }
+            throw Self.failure(data, status: status)
+        }
+        return bytes
+    }
+
     func complete(system: String, turns: [ClaudeTurn], maxTokens: Int) async throws -> String {
-        var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens]
+        let messages = Self.messages(turns)
+        var body: [String: Any] = ["system": system, "messages": messages, "maxTokens": maxTokens]
         if let tier { body["tier"] = tier }
-        body["requestKey"] = UUID().uuidString
+        if let purpose { body["purpose"] = purpose }
+        body["requestKey"] = tier == "helper" ? questionKey(messages) : UUID().uuidString
+        // Новый сервер служебную просьбу вопросом не считает — спрашивать о кредите не о чем.
+        let known = await BillingCenter.shared.me?.question != nil
+        let asks = tier == "helper" && !(purpose != nil && known)
+        func answer(_ body: [String: Any]) async throws -> [String: Any] {
+            do {
+                return try await post("v1/ai/chat", body)
+            } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+                return try await post("v1/ai/chat", body) // тот же ключ — сервер не спишет второй раз
+            }
+        }
         let json: [String: Any]
-        do {
-            json = try await post("v1/ai/chat", body)
-        } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
-            json = try await post("v1/ai/chat", body) // тот же ключ — сервер не спишет второй раз
+        if asks {
+            let question = body
+            json = try await NikaPayGate.question(pay, photo: turns.contains { $0.image != nil }) { maxCredits in
+                var agreed = question
+                agreed["maxCredits"] = maxCredits
+                return try await answer(agreed)
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: ["question": json["question"] ?? NSNull()]) { await NikaPayGate.answered(data) }
+        } else {
+            json = try await answer(body)
         }
         guard let text = json["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ClaudeError.emptyAnswer }
         return text
@@ -440,14 +530,22 @@ struct ServerAIClient: AIEngine {
 
     /// The server says which model answered (the picked one or its fallback); an older server says nothing.
     func structuredAnswer(system: String, turns: [ClaudeTurn], toolName: String, toolDescription: String, schema: [String: Any], maxTokens: Int) async throws -> (data: Data, model: String?) {
-        var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "name": toolName, "description": toolDescription, "schema": schema, "maxTokens": maxTokens]
+        let messages = Self.messages(turns)
+        var body: [String: Any] = ["system": system, "messages": messages, "name": toolName, "description": toolDescription, "schema": schema, "maxTokens": maxTokens]
         if let designModel { body["model"] = designModel }
-        // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания.
-        body["requestKey"] = UUID().uuidString
+        // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания. Внутри запуска
+        // (`AILaunch`) ключ — от него и от содержания: «Повторить» на экране — тоже повтор, а не новая покупка.
+        let content: [String] = [toolName, designModel ?? "", system] + Self.content(messages)
+        body["requestKey"] = AILaunch.current?.requestKey(content) ?? UUID().uuidString
+        if let redoOf {
+            body["parentKey"] = redoOf
+            body["maxCredits"] = 0
+        }
         func answer(_ json: [String: Any]) throws -> (data: Data, model: String?) {
             guard let result = json["json"] else { throw ClaudeError.badResponse }
             return (try JSONSerialization.data(withJSONObject: result), json["model"] as? String)
         }
+        if let requestKey { body["requestKey"] = requestKey }
         do {
             return try answer(try await post("v1/ai/json", body))
         } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
@@ -704,9 +802,11 @@ extension ServerAIClient {
 
     /// Голосовой режим начинается: открыть соединение с сервером заранее (TLS, HTTP/2), чтобы первая фраза не ждала
     /// рукопожатия. Лёгкий GET «что умеет сервер» (его же приложение спрашивает при запуске) — без данных разговора.
-    static func warmUp(_ base: URL) async {
+    /// Возвращает метки голоса помощника (пусто — старый сервер или нет связи).
+    static func warmUp(_ base: URL) async -> [String: String] {
         let request = AIServerConfig.request(base, "v1/ai/capabilities", timeout: 10, contentType: nil)
-        _ = try? await quickSession.data(for: request)
+        guard let (data, _) = try? await quickSession.data(for: request) else { return [:] }
+        return (try? JSONDecoder().decode(AICapabilities.self, from: data))?.voice ?? [:]
     }
 
     /// POST к серверу приложения с общими заголовками (`AIServerConfig.request`); 401 с `attest: true` — продлить
@@ -725,6 +825,28 @@ extension ServerAIClient {
                 continue
             }
             return (data, http)
+        }
+    }
+
+    /// То же, но ответ — по мере прихода (голос Ники): возвращается, как только пришли заголовки. Ошибка (не 2xx) читается
+    /// целиком — её текст в `failure`.
+    static func open(_ base: URL, _ path: String, body: Data, timeout: TimeInterval,
+                     accept: String) async throws -> (bytes: URLSession.AsyncBytes?, failure: Data, response: HTTPURLResponse) {
+        guard await AIConsent.require(forPath: path) else { throw AIConsentDeclined() }
+        var renewed = false
+        while true {
+            var request = AIServerConfig.request(base, path, method: "POST", timeout: timeout, contentType: "application/json", accept: accept)
+            request.httpBody = body
+            let (bytes, response) = try await quickSession.bytes(for: request)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            if (200...299).contains(http.statusCode) { return (bytes, Data(), http) }
+            var data = Data()
+            for try await byte in bytes { data.append(byte) }
+            if !renewed, needsAttest(data, status: http.statusCode), await AppIntegrity.renew() {
+                renewed = true
+                continue
+            }
+            return (nil, data, http)
         }
     }
 }
@@ -929,9 +1051,10 @@ enum RenderRetry {
 /// Копия номера установки в файле приложения (Application Support/install-id): переживает перенос приложения
 /// в другую команду разработчика, когда связка ключей становится пустой. Баланс хранится на сервере — копия его не удвоит.
 enum InstallIDBackup {
+    static let name = "install-id"
     private static var file: URL? {
         guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        return dir.appendingPathComponent("install-id")
+        return dir.appendingPathComponent(name)
     }
 
     static func read() -> String? {

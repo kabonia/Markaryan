@@ -149,7 +149,7 @@ struct PhotoScanHubView: View {
                                 .buttonStyle(PremiumCardPressStyle())
                                 .appearStagger(index: index)
                                 .contextMenu {
-                                    Button(role: .destructive) { PhotoScanStore.delete(item.id); withAnimation { items = PhotoScanStore.list() } } label: { Label("Удалить", systemImage: "trash") }
+                                    Button(role: .destructive) { UndoCenter.shared.deleteModel(item) { withAnimation { items = PhotoScanStore.list() } } } label: { Label("Удалить", systemImage: "trash") }
                                 }
                         }
                     }
@@ -224,7 +224,7 @@ struct PhotoScanHubView: View {
                     Text((draft.enough ? "Съёмка прервалась, кадры сохранились — модель соберётся по ним." 
                                        : "Кадров мало для модели (нужно от 20) — снимите заново, а эти удалите.").tr)
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         if draft.enough, PhotoScanStore.captureSupported {
                             MaketButton(title: "Собрать модель", icon: "cube", fill: true) { resuming = draft }
                         }
@@ -817,7 +817,7 @@ struct PhotoCaptureView: View {
     var body: some View {
         VStack(spacing: 16) {
             InfoNote(text: "Съёмка работает на iPhone Pro (12 Pro и новее).")
-            Button("Закрыть") { dismiss() }
+            Button("Закрыть") { dismiss() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
         }
         .padding(30)
     }
@@ -1387,7 +1387,7 @@ struct PhotoModelView: View {
 
     private var actions: some View {
         VStack(spacing: 10) {
-            Button { editing = true } label: { SecondaryActionLabel(title: "Править: стереть лишнее, замазать, срезать низ", icon: "eraser") }
+            Button { editing = true } label: { SecondaryActionLabel(title: "Поправить модель", icon: "eraser") }
                 .buttonStyle(PremiumPressStyle())
             if hasOriginal {
                 Button { Haptics.tap(); confirmRestore = true } label: {
@@ -1404,7 +1404,7 @@ struct PhotoModelView: View {
                 Menu {
                     ForEach(Self.styles, id: \.0) { style in Button(style.0.tr) { Task { await restyle(style.1) } } }
                 } label: {
-                    SecondaryActionLabel(title: styling ? "Рисуем…" : "Выбрать вид: как в игре, кино, ночь…", icon: "wand.and.stars")
+                    SecondaryActionLabel(title: styling ? "Рисуем…" : "Выбрать вид", icon: "wand.and.stars")
                 }
                 .disabled(styling)
                 LockedPriceNote(frames: 1)
@@ -1420,7 +1420,7 @@ struct PhotoModelView: View {
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(linking)
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "Примерить у себя", icon: "arkit") }
                 ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "Выгрузить 3D‑модель", icon: "arrow.down.doc") }
             }

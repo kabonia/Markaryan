@@ -64,7 +64,7 @@ struct SupportView: View {
                     sectionTitle("Частые вопросы")
                     Spacer()
                     NavigationLink { MaketCapabilitiesView() } label: {
-                        Text("Все функции").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Text("Все функции").font(.subheadline.weight(.semibold)).maketWordLink()
                     }
                 }
                 VStack(spacing: 0) {
@@ -145,7 +145,7 @@ struct SupportView: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
             topic("rublesign.circle", "Списались кредиты") { history = true }
             topic("viewfinder", "Не работает скан") { compose(topic: "broken", feature: "Скан комнаты") }
-            topic("creditcard", "Оплата и подписка") { compose(topic: "payment", feature: "Оплата и баланс") }
+            topic("creditcard", "Оплата и подписка") { compose(topic: "payment", feature: "Кредиты") }
             topic("person.2", "Доступ бригады") { ask = "Как дать доступ бригаде?".tr }
         }
     }
@@ -258,7 +258,7 @@ struct SupportAssistantChat: View {
                 Button { showTickets = true } label: { Label("Мои обращения", systemImage: "tray.full") }
             }
             if !helper.messages.isEmpty {
-                Button(role: .destructive) { helper.stopSpeaking(); helper.messages.removeAll() } label: {
+                Button(role: .destructive) { helper.clearMessages() } label: {
                     Label("Очистить переписку", systemImage: "trash")
                 }
                 .disabled(helper.isThinking)

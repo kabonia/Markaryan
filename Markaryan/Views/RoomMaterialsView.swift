@@ -36,7 +36,7 @@ struct RoomMaterialsView: View {
         if let saved = AppStore.legacyRoomWorks(plan.id) {
             _works = State(initialValue: saved)
         } else {
-            _works = State(initialValue: RoomWorks.suggested(for: kind))
+            _works = State(initialValue: RoomWorks.suggested(for: kind, design: plan.proposals.last))
         }
     }
 
@@ -104,7 +104,7 @@ struct RoomMaterialsView: View {
                         GlassChip(kind.purposeTitle, selected: room == kind) {
                             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                                 room = kind
-                                works = RoomWorks.suggested(for: kind)
+                                works = RoomWorks.suggested(for: kind, design: plan.proposals.last)
                             }
                         }
                         .appearStagger(index: index, step: 0.03)
@@ -452,7 +452,7 @@ struct RoomMaterialsView: View {
             Button {
                 addToBudget(total)
             } label: {
-                SecondaryActionLabel(title: addedToBudget ? "Добавлено в бюджет «Отделка»" : "В бюджет объекта", icon: addedToBudget ? "checkmark" : "plus.circle")
+                SecondaryActionLabel(title: addedToBudget ? "Добавлено в бюджет" : "В бюджет объекта", icon: addedToBudget ? "checkmark" : "plus.circle")
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(addedToBudget || total <= 0)
@@ -520,7 +520,7 @@ struct RoomMaterialsView: View {
                 // Рендер, начатый до того, как экран закрыли и открыли снова, ещё идёт: второй платный запуск не начинаем.
                 Label("Рендер этой комнаты ещё идёт — он появится в «Мои файлы».", systemImage: "hourglass").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
-                PrimaryButton(title: render == nil ? "Показать комнату с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await visualize() } }
+                PrimaryButton(title: render == nil ? "Показать с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await visualize() } }
                     .maketDisabled(store.photorealAvailable || store.usesAIServer
                                    ? nil : "Картинки ИИ сейчас не подключены — расчёт и список материалов работают и без них.", dims: false)
                 LockedPriceNote(frames: 1)

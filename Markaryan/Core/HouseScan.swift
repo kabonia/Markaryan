@@ -227,8 +227,12 @@ struct HouseScanManifest: Codable {
         }
         // Иначе 4:3, наибольшее разрешение до 1920 по ширине — больше не нужно, а файлы растут.
         let formats = ARWorldTrackingConfiguration.supportedVideoFormats
-        if let best = formats.filter({ abs($0.imageResolution.width / $0.imageResolution.height - 4.0 / 3.0) < 0.01 && $0.imageResolution.width <= 1920 })
-            .max(by: { $0.imageResolution.width < $1.imageResolution.width }) {
+        let fourToThree = formats.filter { format in
+            let size = format.imageResolution
+            let ratio: CGFloat = size.width / size.height
+            return abs(ratio - 4.0 / 3.0) < 0.01 && size.width <= 1920
+        }
+        if let best = fourToThree.max(by: { $0.imageResolution.width < $1.imageResolution.width }) {
             config.videoFormat = best
         }
         return config
@@ -545,9 +549,11 @@ struct HouseScanManifest: Codable {
         while y < height - step {
             var x = step
             while x < width - step {
-                let c = Float(pixels[y * row + x]) * 4
-                let l = c - Float(pixels[y * row + x - step]) - Float(pixels[y * row + x + step])
-                    - Float(pixels[(y - step) * row + x]) - Float(pixels[(y + step) * row + x])
+                let here = y * row + x
+                let c = Float(pixels[here]) * 4
+                let left = Float(pixels[here - step]), right = Float(pixels[here + step])
+                let above = Float(pixels[(y - step) * row + x]), below = Float(pixels[(y + step) * row + x])
+                let l: Float = c - left - right - above - below
                 sum += l; sumSq += l * l; count += 1
                 x += step
             }
@@ -929,6 +935,7 @@ struct HouseScanUploader {
             if status == 409, let message = json?["error"] as? String {
                 throw ResendParts(message: message, code: json?["code"] as? String)
             }
+            if let need = AIPayNeeded(data, status: status) { throw need }
             throw ClaudeError.from(data, status: status)
         }
         return try JSONDecoder().decode(Remote.self, from: data)
@@ -988,6 +995,8 @@ struct HouseScanUploader {
             create.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var payload: [String: Any] = ["bytes": size, "sha256": sha, "manifest": ["frames": frames, "lidar": lidar, "device": HouseScanRecorder.deviceModel, "kind": "house"]]
             if let key = state.clientKey { payload["clientKey"] = key }
+            // Цена с кнопки — потолком: дороже сервер не спишет, а спросит.
+            if let shown = AILaunch.current?.maxCredits { payload["maxCredits"] = shown }
             let body = try JSONSerialization.data(withJSONObject: payload)
             remote = try await call(create, body: body)
             state.serverID = remote.id

@@ -1,63 +1,8 @@
 import SwiftUI
 import UIKit
 import Vision
-import UserNotifications
 
 // MARK: - «Деньги» в стиле «Макет»: сводка, ближайший платёж, чеки, закупка по макету
-
-// MARK: Напоминания об оплате
-
-/// Локальные уведомления по этапам оплаты с датой: накануне в 10:00 и в день оплаты в 9:00.
-enum PaymentReminders {
-    static func ids(object: UUID, stage: UUID) -> [String] {
-        ["payment-\(object.uuidString)-\(stage.uuidString)-eve", "payment-\(object.uuidString)-\(stage.uuidString)-day"]
-    }
-
-    /// Перепланировать напоминания объекта: старые снимаются, ставятся для этапов с датой и «напомнить».
-    /// «Платежи» выключили в «Уведомлениях»: снять то, что уже поставлено.
-    static func cancelAll() {
-        let center = UNUserNotificationCenter.current()
-        center.getPendingNotificationRequests { pending in
-            center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("payment-") })
-        }
-    }
-
-    static func sync(object: UUID, name: String, stages: [PaymentStage], amounts: [Double]) {
-        let center = UNUserNotificationCenter.current()
-        let prefix = "payment-\(object.uuidString)-"
-        center.getPendingNotificationRequests { pending in
-            center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
-            let wanted = stages.enumerated().filter { $0.element.remind && $0.element.due != nil }
-            guard !wanted.isEmpty else { return }
-            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-                guard granted else { return }
-                let calendar = Calendar.current
-                for (index, stage) in wanted {
-                    guard let due = stage.due else { continue }
-                    // С удержанием к дате платят меньше: остаток — после исправления замечаний.
-                    let now = index < amounts.count ? amounts[index] - (amounts[index] * stage.hold / 100).rounded() : 0
-                    let amount = now > 0 ? " — " + CalculationEngine.money(now) : ""
-                    let who = stage.payee.isEmpty ? "" : " · " + stage.payee
-                    let ids = Self.ids(object: object, stage: stage.id)
-                    let moments: [(String, Date?)] = [
-                        (ids[0], calendar.date(bySettingHour: 10, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: -1, to: due) ?? due)),
-                        (ids[1], calendar.date(bySettingHour: 9, minute: 0, second: 0, of: due))
-                    ]
-                    for (id, moment) in moments {
-                        guard let moment, moment > Date() else { continue }
-                        let content = UNMutableNotificationContent()
-                        content.title = String(format: "Оплата: %@".tr, stage.title.tr)
-                        content.body = name + who + amount
-                        guard NotifyPrefs.configure(content, .payments, at: moment) else { continue }
-                        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: moment)
-                        center.add(UNNotificationRequest(identifier: id, content: content,
-                                                         trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
-                    }
-                }
-            }
-        }
-    }
-}
 
 // MARK: Чтение QR чека
 
@@ -408,7 +353,7 @@ struct ReceiptsMaketView: View {
                     .padding(12).softCard(radius: 20)
                     .contextMenu {
                         Button(role: .destructive) {
-                            store.updateMoney { $0.receipts.removeAll { $0.id == receipt.id } }
+                            store.deleteReceipt(receipt.id)
                         } label: { Label("Убрать чек из списка", systemImage: "trash") }
                     }
                 }

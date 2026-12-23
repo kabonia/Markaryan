@@ -92,15 +92,14 @@ test('перезапуск и поток: списания через серве
     assert.ok((await get(ID, 'me')).credits < once, 'новый ключ — платно');
   });
 
-  await t.test('озвучка: готовая фраза после перезапуска не возвращается', async () => {
+  await t.test('озвучка: ни вопросов дня, ни кредитов не тратит — и после перезапуска тоже', async () => {
     const say = (text) => fetch(`http://127.0.0.1:${PORT}/v1/ai/tts`, { method: 'POST', headers: { 'X-Install-ID': ID, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
     const state = async () => { const m = await get(ID, 'me'); return [m.credits, m.freeUsed]; };
     const before = await state();
     assert.equal((await say('Готово')).status, 200);
-    const after = await state();
-    assert.notDeepEqual(after, before);
+    assert.deepEqual(await state(), before);
     await wait(400); await kill(); await start();
-    assert.deepEqual(await state(), after);
+    assert.deepEqual(await state(), before);
   });
 
   await t.test('данные прежней версии: списание без отметки не возвращается', async () => {

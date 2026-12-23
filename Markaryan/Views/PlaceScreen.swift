@@ -25,6 +25,10 @@ struct PlaceScreen: View {
         // `.id` обязателен: «комната ⌄ другая комната» меняет место на той же странице, и @State прошлой комнаты остался бы.
         case .room(let id, let tab): return AnyView(RoomPage(planID: id, tab: tab ?? .dims) { page.place = .room(id, $0) }.id(id))
         case .wall(let id, let wall): return AnyView(WallUnderTileView(planID: id, wall: wall).id(wall))
+        case .materialsRoom(let id): return AnyView(RoomBuyingPage(id: id))
+        case .priceRoom(let id): return AnyView(RoomPricePage(id: id))
+        case .drawingsRoom(let id): return AnyView(DrawingsPage(roomID: id))
+        case .networksRoom(let id): return AnyView(EngineeringScreen(focus: EngineeringFocus(room: id.uuidString)))
         case .apartment(let id): return AnyView(ApartmentPage(id: id).id(id))
         case .objectMap: return AnyView(ApartmentPage(id: nil))
         case .house(let id): return AnyView(HousePage(id: id))
@@ -36,7 +40,9 @@ struct PlaceScreen: View {
         case .stage(let number): return AnyView(StageScreenView(stage: MaketStage(rawValue: number - 1) ?? .obmer))
         case .files: return AnyView(ObjectMediaView())
         case .file: return AnyView(MyFilesView())
-        case .documents, .contracts, .contract: return AnyView(MaketObjectDocsView())
+        case .documents: return AnyView(MaketObjectDocsView())
+        case .contracts: return AnyView(ContractsPlace(id: nil))
+        case .contract(let id): return AnyView(ContractsPlace(id: id).id(id))
         case .passport: return AnyView(PassportPage())
         case .diary: return AnyView(ConstructionDiaryView())
         case .parcel: return AnyView(ParcelView(embedded: true))
@@ -90,7 +96,10 @@ struct PlaceScreen: View {
         case .comparePrices: return AnyView(TendersListView())
         case .priceRequest(let id): return AnyView(TenderDetailView(tenderID: id))
         case .quoteCheck: return AnyView(QuoteCheckView())
-        case .shopping, .compareShops: return AnyView(ShoppingListView())
+        case .shopping: return AnyView(ShoppingListView())
+        case .compareShops:
+            let shops = ShopCompareView(openShopping: { AppNavigator.shared.go(.shopping) })
+            return AnyView(shops.showsResult(ResultAddress(.shops, object: AppStore.main().activeProjectID)))
         case .barcode: return AnyView(ShoppingListView(scansAtOnce: true))
         case .stores: return AnyView(NearbyStoresView())
         case .receipts: return AnyView(ReceiptsMaketView())
@@ -129,11 +138,14 @@ struct PlaceScreen: View {
         case .comparePlan: return AnyView(AsBuiltCheckHubView())
         // Ровность стен — пока внутри проверки по нормам: рейка и камера стоят там рядом.
         case .level: return AnyView(AcceptanceView())
+        case .bubbleLevel: return AnyView(LevelPage())
         case .checklists: return AnyView(ChecklistView())
         case .reports: return AnyView(DailyReportsView())
         case .report(let id): return AnyView(DailyReportView(reportID: id))
         case .team: return AnyView(WorksTeamMaketView())
-        case .invite, .crewLink, .whoSees: return AnyView(InvitePage())
+        case .invite: return AnyView(InvitePage())
+        case .crewLink(let id): return AnyView(CrewLinkPlace(member: id))
+        case .whoSees: return AnyView(WhoSeesView())
         case .tasks, .task: return AnyView(ProjectTasksView())
         case .findMaster: return AnyView(ContactsBookView())
         case .contact(let id): return AnyView(ContactCardView(contactID: id))
@@ -154,6 +166,10 @@ struct PlaceScreen: View {
         case .send, .cad: return AnyView(ExportSendSheet(planID: nil, embedded: true))
         case .sendRoom(let id): return AnyView(ExportSendSheet(planID: id, embedded: true))
         case .sendTo(let member): return AnyView(ExportSendSheet(planID: nil, member: member, embedded: true))
+        // Незнакомое имя файла («report» придёт с разделом «Чертежи») — обычное окно «Отправить».
+        case .sendFile(let name):
+            let one = ExportSendSheet.Format(rawValue: name).map { Set([$0]) }
+            return AnyView(ExportSendSheet(planID: nil, formats: one, embedded: true))
         case .profile: return AnyView(MaketProfileView())
         case .credits: return AnyView(MaketCreditsView())
         case .creditsHistory: return AnyView(CreditsHistoryView(filter: .all))
@@ -236,7 +252,7 @@ struct PlaceLink<Label: View>: View {
     @Environment(\.placePage) private var page
 
     var body: some View {
-        if page == nil, place.shape == .page {
+        if page == nil, AppNavigator.shared.named(place).shape == .page {
             NavigationLink { PlaceView(place) } label: { label() }
         } else {
             Button { Haptics.tap(); AppNavigator.shared.open(place, from: page) } label: { label() }
@@ -344,7 +360,7 @@ private struct WindowRoot: View {
 
     private var ownHeader: Bool {
         switch page.place {
-        case .objects, .addRoom, .send, .sendRoom, .sendTo, .cad: return true
+        case .objects, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad: return true
         default: return false
         }
     }
@@ -370,7 +386,8 @@ struct SheetStack<Content: View>: View {
     }
 }
 
-/// Шапка окна: крупное название и «Закрыть» справа. Системной полосы над ней нет.
+/// Шапка окна: название 27 одной строкой и «Закрыть» справа. Системной полосы над ней нет. Длинное название сжимается
+/// (`windowTitleStyle`).
 struct WindowHeader: View {
     /// Русский ключ.
     let title: String
@@ -378,10 +395,31 @@ struct WindowHeader: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(title.tr).screenTitleStyle().frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
+            Text(title.tr).windowTitleStyle().frame(maxWidth: .infinity, alignment: .leading)
             CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
         }
         .padding(.top, 18)
+    }
+}
+
+/// «Ссылка мастеру»: внутренние переходы — местами приложения. Без `member` экран сам спросит, кому отправить.
+struct CrewLinkPlace: View {
+    var member: UUID? = nil
+    @Environment(\.openPlace) private var open
+
+    var body: some View { CrewLinkView(member: member, open: { open(AppPlace($0)) }, addMember: { open(.team) }) }
+}
+
+/// «Договор с мастером»: внутренние переходы — местами приложения.
+private struct ContractsPlace: View {
+    let id: UUID?
+    @Environment(\.openPlace) private var open
+
+    var body: some View {
+        if let id {
+            WorkContractView(.contract(id), openPayments: { open(.payments) }, openEstimate: { open(.price) })
+        } else {
+            WorkContractsView(openPayments: { open(.payments) }, openObjects: { open(.objects) }, openEstimate: { open(.price) })
+        }
     }
 }

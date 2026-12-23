@@ -48,6 +48,8 @@ struct MoneyHubView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                // Файла сметы здесь нет, а у другого участника есть: его сумма и дата, а не другая цифра.
+                if let object = store.activeProjectID { HostEstimateCard(object: object) }
                 if blank {
                     TabWords(tab: .money)
                     start
@@ -64,6 +66,7 @@ struct MoneyHubView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .helperScreen("Деньги")
+        .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
         .task(id: store.activeProjectID) { list = store.activeProjectID.flatMap { ShoppingListStore().load($0.uuidString) } }
         // Голосом — те же действия, что в сводке объекта: оплата этапов договора и задачи по названию.
         .assistantScreen("object", title: store.projectDisplayName, tools: ObjectDashboard.assistantTools,
@@ -186,6 +189,7 @@ struct MoneyHubView: View {
                 PlaceRow(.price, "house", "Сколько стоит ремонт", "квартира, дом, навес, по документам", clip: "apartment")
                 PlaceRow(.quoteCheck, "checkmark.shield", "Проверить смету мастера", "где завышено и что забыли", clip: "quotecheck", price: "vision")
                 PlaceRow(.comparePrices, "person.2", "Сравнить цены мастеров", "разошлём и сведём в таблицу", clip: "crew")
+                PlaceRow(.compareShops, "bag", "Сравнить магазины", "где список выйдет дешевле", clip: "bag")
                 PlaceRow(.calculators, "function", "Калькуляторы", "плитка, краска, бетон", clip: "calc")
                 PlaceRow(.countPhoto, "camera.viewfinder", "Посчитать штуки", "по фото: трубы, доски, арматура", clip: "count", price: "vision", last: true)
             }
@@ -304,22 +308,14 @@ struct MoneySpendingSection: View {
         Self.builtInTitles.contains(item.title) ? item.title.tr : item.title
     }
 
-    /// Сумма — к факту статьи; 5 секунд «Отменить» вернут прежний факт.
+    /// Сумма — записью в траты статьи: с датой и «Отменить».
     private func addSpend() {
-        let store = self.store
         guard let item = spending else { return }
         spending = nil
         let typed = amountText.trimmingCharacters(in: .whitespacesAndNewlines)
         amountText = ""
-        guard let value = SpokenNumber.parse(typed), value.isFinite, value > 0, value < 1e12,
-              let index = store.budgetItems.firstIndex(where: { $0.id == item.id }) else { return }
-        let object = store.activeProjectID
-        let previous = store.budgetItems[index].actual
-        withAnimation(.snappy) { store.budgetItems[index].actual = previous + value }
+        guard let value = SpokenNumber.parse(typed), value > 0 else { return }
+        store.changeMoney(undo: "Трата записана") { $0.add(SpendRecord(itemID: item.id, amount: value)) }
         Haptics.success()
-        UndoCenter.shared.offer("Трата записана".tr) {
-            guard store.activeProjectID == object, let i = store.budgetItems.firstIndex(where: { $0.id == item.id }) else { return }
-            withAnimation(.snappy) { store.budgetItems[i].actual = previous }
-        }
     }
 }

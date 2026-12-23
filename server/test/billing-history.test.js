@@ -36,7 +36,8 @@ test('история: списание несёт что куплено и сс�
   assert.equal(balance, billing.account(me).credits);
   const p = byId(operations, pano.op);
   assert.equal(p.status, 'done');
-  assert.equal(p.title, 'Рендер 360°');
+  assert.equal(p.title, 'Фото 360°');
+  assert.equal(p.feature, 'photo360', 'что это за работа — для названия, как на кнопке');
   assert.equal(p.subject, 'live360');
   assert.equal(p.credits, billing.PRICES.imageEdit);
   assert.deepEqual(p.units, { resolution: '4K' });
@@ -113,6 +114,44 @@ test('история: помощник одной строкой за день, 
   assert.equal(helper[0].credits, 0);
   assert.equal(byId(operations, photo.op).status, 'done', 'задание видеокарты без возврата за 2 часа — выполнено');
   assert.equal(billing.operations(me).operations.find((r) => r.id === photo.op).status, 'running');
+});
+
+test('история: вопросы текстом и голосом — одна строка за день; фраза не к Нике не считается', () => {
+  fresh();
+  const me = ID(8);
+  billing.account(me, '', { attested: true });
+  for (const kind of ['helper', 'assistant', 'assistant']) billing.settle(me, kind, {}, 0, 0, billing.chargeCall(me, kind, {}));
+  const aside = billing.chargeCall(me, 'assistant', {});
+  billing.settle(me, 'assistant', {}, 0, 0, aside);
+  assert.equal(billing.unanswered(me, aside.op), true);
+  assert.equal(billing.unanswered(me, aside.op), false, 'второй раз не возвращается');
+  assert.equal(billing.question(me).used, 3);
+  const rows = billing.operations(me, { now: Date.now() + 61_000 }).operations.filter((r) => r.type === 'spend');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].count, 3);
+  assert.equal(rows[0].title, 'Вопросы Нике');
+  // Строка — о всех вопросах дня: ключ последнего из них к ней не относится.
+  billing.settle(me, 'helper', {}, 0, 0, billing.chargeCall(me, 'helper', {}, '', { ref: 'k-9' }));
+  const day = billing.operations(me, { now: Date.now() + 61_000 }).operations.find((r) => r.type === 'spend');
+  assert.deepEqual([day.count, day.ref, day.feature], [4, undefined, undefined]);
+});
+
+test('история: платная работа называется тем же словом, что на кнопке', () => {
+  fresh();
+  const me = ID(9);
+  billing.compensate(me, 100, 'support-9');
+  const row = (kind, options) => { const paid = billing.chargeCall(me, kind, {}, '', options); return byId(billing.operations(me).operations, paid.op); };
+  const plan = row('json', { feature: billing.TOOL_FEATURES.floor_plan, ref: 'k1' });
+  assert.deepEqual([plan.feature, plan.title], ['planPhoto', 'План по фото']);
+  assert.equal(row('json', { feature: billing.TOOL_FEATURES.design_proposal }).title, 'Дизайн комнаты');
+  assert.equal(row('vision', { feature: billing.TOOL_FEATURES.receipt }).title, 'Снять чек');
+  // Поиск цен внутри проверки сметы — та же работа; сам по себе — «Цены материалов».
+  assert.deepEqual(['quote:7f:1a', 'prices:7f:1a'].map((ref) => row('priceEstimate', { ref }).title), ['Проверить смету мастера', 'Цены материалов']);
+  assert.equal(row('imageEdit', { ref: 'photodesign:ab:0' }).title, 'Дизайн по фото');
+  assert.equal(row('imageEdit', { ref: 'render:x:1' }).title, 'Рендер');
+  // Неизвестное слово в журнал не попадает; старые записи без пометки — по виду.
+  const odd = row('vision', { feature: 'что-то своё' });
+  assert.deepEqual([odd.feature, odd.title], [undefined, 'Разбор фото']);
 });
 
 test('история: страницы по `before`, старые записи без номера, русские буквы на стыке кусков чтения', () => {

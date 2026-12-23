@@ -46,43 +46,49 @@ enum DrawingsPDF {
     // MARK: Entry point
 
     /// Чертежи вне главного потока: 8–10 листов A3 на комнату (раскладка плитки, развёртки, электрика) — на главном
-    /// потоке экран замирал на время сборки, а индикатор «Собираем» даже не успевал появиться.
-    static func renderAsync(plan: FloorPlan, proposal: DesignProposal?, projectName: String, engineering: DrawingEngineeringInput? = nil) async throws -> URL {
-        try await Task.detached(priority: .userInitiated) { try render(plan: plan, proposal: proposal, projectName: projectName, engineering: engineering) }.value
+    /// потоке экран замирал на время сборки, а индикатор «Собираем» даже не успевал появиться. Закрыли лист — сборка
+    /// останавливается. `audience` — чьи листы: электрику — только электрика (`SendRecipient.drawings`).
+    static func renderAsync(plan: FloorPlan, proposal: DesignProposal?, projectName: String, engineering: DrawingEngineeringInput? = nil,
+                            audience: DrawingAudience = .full) async throws -> URL {
+        try await SendRunner.background { try render(plan: plan, proposal: proposal, projectName: projectName, engineering: engineering, audience: audience) }
     }
 
-    static func renderAsync(apartment: ApartmentLayout, name: String, projectName: String, engineering: DrawingEngineeringInput? = nil) async throws -> URL {
-        try await Task.detached(priority: .userInitiated) { try render(apartment: apartment, name: name, projectName: projectName, engineering: engineering) }.value
+    static func renderAsync(apartment: ApartmentLayout, name: String, projectName: String, engineering: DrawingEngineeringInput? = nil,
+                            audience: DrawingAudience = .full) async throws -> URL {
+        try await SendRunner.background { try render(apartment: apartment, name: name, projectName: projectName, engineering: engineering, audience: audience) }
     }
 
     /// Объект в несколько этажей: у каждого этажа свои планы.
-    static func renderAsync(levels apartment: Apartment, house: Bool, projectName: String, engineering: DrawingEngineeringInput? = nil) async throws -> URL {
-        try await Task.detached(priority: .userInitiated) {
+    static func renderAsync(levels apartment: Apartment, house: Bool, projectName: String, engineering: DrawingEngineeringInput? = nil,
+                            audience: DrawingAudience = .full) async throws -> URL {
+        try await SendRunner.background {
             let settings = DrawingExportSettings.load()
             let info = DrawingExport.info(object: [projectName, apartment.name].filter { !$0.isEmpty }.joined(separator: ". "), address: "", settings: settings)
             let project = DrawingProject(apartment: apartment, house: house, info: info, engineering: engineering)
-            return try DrawingExport.write(project: project, std: settings.resolvedStandard()).pdf
-        }.value
+            return try DrawingExport.write(project: project, std: settings.resolvedStandard(), audience: audience).pdf
+        }
     }
 
     /// Комплект листов комнаты новым движком (`DrawingSet`): стандарт, стадия и штамп — из настроек выгрузки и профиля;
     /// инженерные сети — расчёт модели «Инженерных сетей» по комнатам объекта (`engineering`), иначе по самой комнате.
-    static func render(plan: FloorPlan, proposal original: DesignProposal?, projectName: String, engineering: DrawingEngineeringInput? = nil) throws -> URL {
+    static func render(plan: FloorPlan, proposal original: DesignProposal?, projectName: String, engineering: DrawingEngineeringInput? = nil,
+                       audience: DrawingAudience = .full) throws -> URL {
         let settings = DrawingExportSettings.load()
         let info = DrawingExport.info(object: [projectName, plan.name].filter { !$0.isEmpty }.joined(separator: ". "), address: "", settings: settings)
         let project = DrawingProject(room: plan, proposal: original, info: info, engineering: engineering)
-        return try DrawingExport.write(project: project, std: settings.resolvedStandard()).pdf
+        return try DrawingExport.write(project: project, std: settings.resolvedStandard(), audience: audience).pdf
     }
 
     // MARK: Apartment
 
     /// The apartment on one sheet: every room where the scan saw it, partitions and doors once, room numbers, names
     /// and areas, the overall dimensions and the room schedule (экспликация помещений).
-    static func render(apartment: ApartmentLayout, name: String, projectName: String, engineering: DrawingEngineeringInput? = nil) throws -> URL {
+    static func render(apartment: ApartmentLayout, name: String, projectName: String, engineering: DrawingEngineeringInput? = nil,
+                       audience: DrawingAudience = .full) throws -> URL {
         let settings = DrawingExportSettings.load()
         let info = DrawingExport.info(object: [projectName, name].filter { !$0.isEmpty }.joined(separator: ". "), address: "", settings: settings)
         let project = DrawingProject(layout: apartment, name: name, info: info, engineering: engineering)
-        return try DrawingExport.write(project: project, std: settings.resolvedStandard()).pdf
+        return try DrawingExport.write(project: project, std: settings.resolvedStandard(), audience: audience).pdf
     }
 
     // MARK: Text and lines
@@ -304,7 +310,7 @@ enum DrawingsPDF {
             // комплектацию и цвет образца марки на всё её «Кол.».
             func same(_ group: OpeningGroup) -> Bool {
                 guard group.prefix == prefix, group.type == type, group.width == width, group.height == height else { return false }
-                guard group.sample.window == segment.window, group.sample.door == segment.door else { return false }
+                guard group.sample.window?.typeOnly == segment.window?.typeOnly, group.sample.door?.typeOnly == segment.door?.typeOnly else { return false }
                 return group.sample.isFloorWindow == segment.isFloorWindow
             }
             if let index = groups.firstIndex(where: same) {

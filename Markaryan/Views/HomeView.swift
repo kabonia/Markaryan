@@ -527,7 +527,7 @@ struct HomeView: View {
                     HomeToolRow(icon: "checkmark.shield.fill", title: "Проверка сметы", text: "Фото сметы подрядчика → где завышено, переплата и что забыли.", accent: Theme.sky, badge: "Новое", palette: .violet)
                 }
                 NavigationLink { ReceiptScanView() } label: {
-                    HomeToolRow(icon: "receipt.fill", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "Новое", palette: .orange)
+                    HomeToolRow(icon: "doc.text.viewfinder", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "Новое", palette: .orange)
                 }
                 // Кино‑рендер отдельной строкой: в карусели его не находили. Открывает витрину — пример видео, кадры, шаги и цена.
                 Button { watch = ShowcaseStart(item: "walk") } label: {
@@ -1487,20 +1487,9 @@ struct ProjectBudgetTrackerView: View {
         Haptics.success()
     }
 
-    /// Удалить статьи и 5 секунд дать «Отменить»: статьи с суммами вернутся на свои места.
+    /// Удалить статьи вместе с их тратами; «Отменить» вернёт всё на свои места.
     private func delete(_ ids: [String]) {
-        let removed = store.budgetItems.enumerated().filter { ids.contains($0.element.id) }.map { (index: $0.offset, item: $0.element) }
-        guard !removed.isEmpty else { return }
-        let object = store.activeProjectID
-        withAnimation(.snappy) { store.budgetItems.removeAll { ids.contains($0.id) } }
-        UndoCenter.shared.offer("Статья удалена".tr) {
-            guard store.activeProjectID == object else { return }
-            withAnimation(.snappy) {
-                for entry in removed where !store.budgetItems.contains(where: { $0.id == entry.item.id }) {
-                    store.budgetItems.insert(entry.item, at: min(entry.index, store.budgetItems.count))
-                }
-            }
-        }
+        store.changeMoney(undo: "Статья удалена") { book in for id in ids { book.removeItem(id) } }
     }
 
     /// Целые рубли: разделители групп («12,500», «12.500» в английском и испанском) — не дробная часть; не больше 12 цифр.

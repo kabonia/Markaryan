@@ -59,10 +59,49 @@ enum FoldingRuler {
     }
 }
 
-/// Живая заставка — раз в день: при первом запуске дня метр складывается, дальше сразу стоит готовый дом.
-enum SplashDay {
-    static func isDue(last: Date?, now: Date, calendar: Calendar = .current) -> Bool {
-        guard let last else { return true }
-        return !calendar.isDate(last, inSameDayAs: now)
+/// Разметка картинки `LaunchMark` — первого кадра приложения: сложенный метр, название, линейка. Одна и та же картинка стоит в системном
+/// экране запуска (Info.plist, UILaunchScreen) и в `SplashView`, по центру всего экрана; поверх неё приложение рисует только
+/// то, что движется. Картинку по этим же числам рисует tools/media/launch-mark.js — меняете здесь, меняйте и там.
+enum LaunchMark {
+    static let width = 320.0
+    static let height = 500.0
+    /// Место готового дома: верх и ширина нижнего звена (от него — все размеры метра). Сложенный метр стоит по его центру.
+    static let houseTop = 12.0
+    static let base = 212.0
+    static let houseHeight = 317.0
+    /// Ниже этой линии от дома не остаётся ничего, даже тени: отсюда начинается название.
+    static let titleTop = 344.0
+    /// Полоса загрузки под делениями.
+    static let trackTop = 441.0
+    static let trackWidth = 210.0
+    static let trackHeight = 7.0
+    /// На iPad вся картинка крупнее.
+    static let pad = 300.0 / 212.0
+}
+
+/// Экран загрузки при каждом холодном запуске. Метр складывается в дом, а приложение тем временем загружается за ним.
+/// Готово раньше — ролик доигрывает; дольше — готовый дом стоит, и под названием видно, что загрузка идёт.
+enum SplashPlan {
+    /// Длина ролика, с.
+    static let length = 1.45
+    /// Полоса доходит до конца не быстрее этого, с: иначе последний кусок не движется, а прыгает.
+    static let lastPush = 0.2
+
+    /// Открывать ли приложение. Не загрузилось — никогда; касание и готовый дом («Уменьшение движения») ролика не ждут.
+    static func opens(ready: Bool, elapsed: Double, tapped: Bool, still: Bool) -> Bool {
+        ready && (tapped || still || elapsed >= length)
+    }
+
+    /// Доля полосы, пока приложение не готово. Сколько осталось, заранее не знаем, поэтому полоса не доходит до конца
+    /// сама: за время ролика — до 0,8, дальше всё медленнее. Полная она, только когда приложение загрузилось.
+    static func fill(at elapsed: Double) -> Double {
+        guard elapsed > 0 else { return 0 }
+        if elapsed < length { return 0.8 * elapsed / length }
+        return 0.8 + 0.16 * (1 - exp(-(elapsed - length) / 4))
+    }
+
+    /// За сколько секунд полоса дойдёт до конца, когда приложение готово: вместе с роликом.
+    static func finish(elapsed: Double, tapped: Bool, still: Bool) -> Double {
+        tapped || still ? lastPush : max(length - elapsed, lastPush)
     }
 }

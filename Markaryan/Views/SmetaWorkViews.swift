@@ -536,7 +536,7 @@ struct SupplyPanel: View {
                     Text("Список покупок заказчику").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 }
                 Text(text).font(.footnote).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
+                MaketButtonRow {
                     Button { UIPasteboard.general.string = text; Haptics.selection() } label: { SecondaryActionLabel(title: "Скопировать", icon: "doc.on.doc") }
                     ShareLink(item: text) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
                 }
@@ -752,11 +752,11 @@ struct ContractRiskView: View {
             ForEach(rows: $model.workspace.deliveries) { $delivery in
                 DeliveryEditor(delivery: $delivery, today: today, linkedParty: parties[delivery.id],
                                setLinkedParty: { model.workspace.overrides[delivery.id] = $0 }) {
-                    model.workspace.deliveries.removeAll { $0.id == delivery.id }
+                    UndoCenter.shared.remove(delivery.id, from: \.workspace.deliveries, of: model, .delivery)
                 }
                 Divider()
             }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button {
                     Haptics.selection()
                     model.workspace.deliveries.append(Delivery(id: UUID().uuidString, name: "Поставка".tr, party: .client, stage: .finish, leadDays: 10))

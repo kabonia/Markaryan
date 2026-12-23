@@ -275,6 +275,17 @@ enum MaketMeasureMethod: String {
         }
     }
 
+    /// Метка на плане комнаты: как он получен. Русский ключ.
+    var badge: String {
+        switch self {
+        case .scan: "Скан камерой"
+        case .manual: "План по размерам"
+        case .photo: "План по фото"
+        case .sketch: "План по рисунку"
+        case .camera: "Пол обведён камерой"
+        }
+    }
+
     /// Точность словами: «точно» или «проверить рулеткой».
     var accuracy: String { precise ? "точно" : "проверить рулеткой" }
     var precise: Bool { self == .scan || self == .manual }
@@ -304,66 +315,5 @@ enum MaketMeasureLog {
         let all = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
         if let raw = all[plan.id.uuidString], let method = MaketMeasureMethod(rawValue: raw) { return method }
         return plan.source == .lidar ? .scan : .manual
-    }
-}
-
-/// Цены ИИ‑функций на экранах «Макета» — из прайса сервера (`BillingCenter.credits(for:)`). Пока сервер цену не прислал,
-/// показываем цену макета (TODO: убрать, когда сервер отдаёт все виды: planPhoto, photoDesign, photoDesignStyle,
-/// renderHD, cineFrames4, ownMaterial). Оплата выключена — бесплатно (nil).
-@MainActor enum MaketPrice {
-    enum Kind: String {
-        case planPhoto, photoDesign, photoDesignStyle, renderHD, cineFrames4, ownMaterial, scan
-
-        /// Цена макета, пока нет серверной.
-        var fallback: Int {
-            switch self {
-            case .planPhoto: 7
-            case .photoDesign: 4
-            case .photoDesignStyle: 7
-            case .renderHD: 4
-            case .cineFrames4: 1
-            case .ownMaterial: 1
-            case .scan: 0
-            }
-        }
-
-        /// Какой вид прайса на самом деле списывает функция — на случай, если отдельной строки на сервере нет.
-        var serverAlias: String? {
-            switch self {
-            case .planPhoto: "json"
-            case .photoDesign, .photoDesignStyle, .renderHD: "imageEdit"
-            case .ownMaterial: "vision"
-            case .cineFrames4, .scan: nil
-            }
-        }
-    }
-
-    /// Кредиты за одну единицу; nil — бесплатно (скан, оплата выключена).
-    static func credits(_ kind: Kind) -> Int? {
-        if kind == .scan { return nil }
-        let billing = BillingCenter.shared
-        if let me = billing.me, !me.enabled { return nil }
-        if billing.me == nil && AIServerConfig.marketURL == nil { return nil }
-        if let exact = billing.credits(for: kind.rawValue) { return exact }
-        if let alias = kind.serverAlias, let price = billing.credits(for: alias) { return price }
-        return kind.fallback
-    }
-
-    /// Кино‑прогулка: 1 кредит за 4 кадра (по прайсу сервера за 4 кадра).
-    static func cine(frames: Int) -> Int? {
-        guard let per4 = credits(.cineFrames4) else { return nil }
-        return max(1, Int((Double(frames) / 4).rounded(.up)) * per4)
-    }
-
-    /// Остаток кредитов (nil — оплата выключена или ещё не пришла).
-    static var balance: Int? {
-        guard let me = BillingCenter.shared.me, me.enabled else { return nil }
-        return me.credits
-    }
-
-    /// «7 кредитов» или «бесплатно» (переведено).
-    static func label(_ credits: Int?) -> String {
-        guard let credits, credits > 0 else { return "бесплатно".tr }
-        return CreditsText.count(credits)
     }
 }

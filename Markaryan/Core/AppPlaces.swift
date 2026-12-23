@@ -39,6 +39,8 @@ enum AppPlace: Hashable, Sendable {
     case tab(AppTab)
 
     // Объект и комнаты. `wall` — «Стена А»: комната и номер стены; `house` — номер обмера дома; `file` — ключ вещи из файлов.
+    // Экраны одной комнаты: `materialsRoom` — «Сколько купить», `priceRoom` — «Цена этого дизайна», чертежи, электрика и трубы.
+    case materialsRoom(UUID), priceRoom(UUID), drawingsRoom(UUID), networksRoom(UUID)
     case room(UUID, RoomTab? = nil), wall(UUID, Int), apartment(UUID), house(String), allRooms, objectMap, repairPath, stage(Int)
     case files, file(String), documents, contracts, contract(UUID), passport, diary, parcel, example, allFunctions
     // Измерить и добавить комнату. `bubbleLevel` — «Уровень» (горизонт), `level` в «Работах» — «Ровность стен».
@@ -54,9 +56,9 @@ enum AppPlace: Hashable, Sendable {
     // Работы. `newRemark` — «Снять замечание»: комната, если её уже знаем; `contact` — карточка из книги мастеров.
     case schedule, work(UUID), remarks, remark(UUID), newRemark(UUID? = nil), acceptance, acceptRoom(UUID), act(UUID), comparePlan, level
     case reports, report(UUID), team, invite, crewLink(UUID), whoSees, tasks, task(UUID), findMaster, contact(UUID), checklists
-    // Окна и их шаги. `sendTo` — «Отправить» человеку из команды.
+    // Окна и их шаги. `sendTo` — «Отправить» человеку из команды, `sendFile` — один файл: «smeta», «act», «drawings», «report».
     case objects, object(UUID), library(UUID), archive, newObject, joinByCode
-    case addRoom, send, sendRoom(UUID), sendTo(UUID), cad
+    case addRoom, send, sendRoom(UUID), sendTo(UUID), sendFile(String), cad
     case profile, credits, creditsHistory, requisites, settings, city, notifications, nikaSettings, help, support, ticket(String)
     case myFiles, siri, privacy, aiConsent, about
     // Ника и ход задачи — поверх всего, прежними способами
@@ -77,7 +79,8 @@ extension AppPlace {
         case .scanRoom, .outlineFloor, .houseOutside, .ruler, .area, .process: return (.home, .cover)
         case .studio, .studioRoom, .walk, .walkRoom: return (.design, .cover)
         // Окна
-        case .objects, .library, .archive, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .cad: return (.home, .window)
+        case .objects, .library, .archive, .newObject, .joinByCode, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad:
+            return (.home, .window)
         case .profile, .credits, .creditsHistory, .requisites, .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket,
              .myFiles, .siri, .privacy, .aiConsent, .about: return (.home, .window)
         case .newRemark: return (.works, .window)
@@ -89,6 +92,7 @@ extension AppPlace {
              .calculation, .countPhoto, .priceSources, .priceList, .proposal: return (.money, .page)
         case .schedule, .work, .remarks, .remark, .acceptance, .acceptRoom, .act, .comparePlan, .level, .reports, .report, .team, .invite,
              .crewLink, .whoSees, .tasks, .task, .findMaster, .contact, .checklists: return (.works, .page)
+        case .materialsRoom, .priceRoom, .drawingsRoom, .networksRoom: return (.home, .page)
         case .room, .wall, .apartment, .house, .allRooms, .objectMap, .repairPath, .stage, .files, .file, .documents, .contracts,
              .contract, .passport, .diary, .parcel, .example, .allFunctions, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos,
              .readyRoom, .importRoom, .houseFromRooms, .bubbleLevel, .item3D, .cameraAccess, .object, .nika, .roomDesign, .designPrice, .roomMaterials, .wholeFlat, .feature: return (.home, .page)
@@ -115,8 +119,19 @@ extension AppPlace {
     }
     private var sends: Bool {
         switch self {
-        case .send, .sendRoom, .sendTo: return true
+        case .send, .sendRoom, .sendTo, .sendFile: return true
         default: return false
+        }
+    }
+
+    /// Что кладут под место, когда на него прыгают снаружи (ссылка, голос): «Назад» ведёт в комнату, о которой речь, а не
+    /// на голую вкладку. Касанию это не нужно — под ним экран, где человек.
+    var under: AppPlace? {
+        switch self {
+        case .materialsRoom(let id), .priceRoom(let id): return .room(id, .estimate)
+        case .networksRoom(let id), .wall(let id, _): return .room(id, .dims)
+        case .drawingsRoom(let id): return .room(id)
+        default: return nil
         }
     }
 
@@ -145,10 +160,10 @@ extension AppPlace {
 
     /// Прежний id — в место, место «последней комнаты» — в саму комнату; нет комнат — «Добавить комнату».
     func resolved(room: UUID?) -> AppPlace {
-        func inRoom(_ tab: RoomTab) -> AppPlace { room.map { .room($0, tab) } ?? .addRoom }
         switch self {
-        case .roomDesign: return inRoom(.design)
-        case .designPrice, .roomMaterials: return inRoom(.estimate)
+        case .roomDesign: return room.map { .room($0, .design) } ?? .addRoom
+        case .designPrice: return room.map { .priceRoom($0) } ?? .addRoom
+        case .roomMaterials: return room.map { .materialsRoom($0) } ?? .addRoom
         case .wholeFlat: return .objectMap
         case .feature(let id): return (Self.old[id] ?? .allFunctions).resolved(room: room)
         default: return self
@@ -250,5 +265,25 @@ extension AppPlace: Identifiable { var id: String { key } }
             if let place = next.place, gone(place) { page.next = nil; return }
             page = next
         }
+    }
+}
+
+// MARK: - Закрыть чужой лист
+
+/// Когда просить UIKit закрыть лист самого экрана (`AppNavigator.closeWindows`). Пока лист выезжает или уезжает, такая
+/// просьба теряется молча, поэтому ждём конца движения и, если лист остался, просим ещё раз — а не один раз наугад.
+struct SheetCloser {
+    /// Шагов ждём, пока лист уйдёт сам — по снятым флагам.
+    static let patience = 6
+    /// Шагов между просьбами.
+    static let pause = 10
+    /// Шагов всего (по 40 мс — около трёх секунд).
+    static let steps = 75
+    private var next = patience
+
+    mutating func asks(step: Int, arriving: Bool, leaving: Bool) -> Bool {
+        guard step >= next, !arriving, !leaving else { return false }
+        next = step + Self.pause
+        return true
     }
 }

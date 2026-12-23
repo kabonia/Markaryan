@@ -40,7 +40,7 @@ jobs:
       - name: Тесты чертежей
         run: |
           . Tests/DrawingSamples/files.sh
-          swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/main.swift -o /tmp/drawings-tests
+          swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/*.swift -o /tmp/drawings-tests
           /tmp/drawings-tests
       - name: Образцы PDF, DXF, IFC
         run: sh Tests/DrawingSamples/run.sh out

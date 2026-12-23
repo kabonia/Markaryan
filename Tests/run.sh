@@ -5,13 +5,34 @@ cd "$(dirname "$0")/.."
 OUT="${TMPDIR:-/tmp}"
 CORE=Markaryan/Core
 PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swift $CORE/DesignProposal.swift $CORE/RoomKind.swift $CORE/FloorPlan.swift $CORE/PlanFeatures.swift $CORE/LayoutCheck.swift $CORE/DesignBrief.swift $CORE/LayoutEngine.swift $CORE/OfflineDesigner.swift $CORE/PlanFlow.swift $CORE/PlanEditor.swift $CORE/FurnitureEditor.swift $CORE/WallBody.swift $CORE/ElectricPlan.swift $CORE/TileLayout.swift $CORE/PlanDXF.swift $CORE/Apartment.swift $CORE/AIModels.swift $CORE/RoomMaterials.swift"
+# Объект целиком (комнаты, работы, деньги, закупка): модели — из ProjectModels.swift и CommercialProposal.swift без экранной части.
+{ echo 'import Foundation'; sed -e '/^import SwiftUI$/d' -e '/^import Combine$/d' -e '/^import UIKit$/d' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanProjectModels.swift"
+{ echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanPaymentStage.swift"
+OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectMoney.swift $CORE/ShopPrices.swift $CORE/ShoppingList.swift $CORE/ObjectPurchase.swift $CORE/MoneyLedger.swift $CORE/BudgetSources.swift $CORE/PaymentMoments.swift $CORE/ObjectWorks.swift $CORE/WorkContract.swift $CORE/AcceptanceMeasure.swift $CORE/RoomAcceptance.swift $CORE/RemarkFlow.swift $CORE/WorksPlan.swift $CORE/ObjectStages.swift $CORE/WorksWaiting.swift $CORE/WorksSync.swift $CORE/CrewLink.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
+# Кредиты, «Оплаченные» и удаление: один набор на несколько блоков.
+CREDIT_FILES="$CORE/AIActionLog.swift $CORE/AIWork.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift"
 
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" Tests/main.swift -o "$OUT/markaryan-calc-tests"
 "$OUT/markaryan-calc-tests"
 
-# Заставка: складной метр складывается в замкнутый дом, звенья не растягиваются, живая заставка — раз в день.
+# Связки между разделами: код соберётся и без них, но заработает неверно (оплата дважды, «Отменить» без рендеров, две плашки).
+if command -v python3 >/dev/null 2>&1; then
+  python3 Tests/Wiring/check.py
+fi
+
+# Имена роликов, картинок и SF Symbols из кода существуют: опечатка не ломает сборку, а оставляет пустую плитку.
+python3 tools/media_check.py
+
+# Экран загрузки: складной метр складывается в замкнутый дом, звенья не растягиваются, приложение ждёт ролик и не дольше.
 swiftc -swift-version 5 -O "$CORE/FoldingRuler.swift" Tests/Splash/main.swift -o "$OUT/markaryan-splash-tests"
 "$OUT/markaryan-splash-tests"
+# Запуск и снимки: итог самопроверки есть в файле и при зависании, маршруты — с чистого листа, макет помещается в плитку.
+swiftc -swift-version 5 -O "$CORE/SelfTestLog.swift" "$CORE/MaketFit.swift" "$CORE/AppPlaces.swift" Tests/Launch/main.swift -o "$OUT/markaryan-launch-tests"
+"$OUT/markaryan-launch-tests"
+
+# Строительный уровень: режим сам и без дрожания, углы и нужный уклон, что поднять, сглаживание, настройка в два положения.
+swiftc -swift-version 5 -O "$CORE/LevelMath.swift" Tests/Level/main.swift -o "$OUT/markaryan-level-tests"
+"$OUT/markaryan-level-tests"
 
 # Поверхности любой формы: свод, полукруг, купол, конус, шатёр, волна, контур; арочный навес и листы по дуге.
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" Tests/SurfaceShapes/main.swift -o "$OUT/markaryan-surface-tests"
@@ -30,6 +51,20 @@ swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/PlanSketch.swift" Tests/PlanSketch/main.swift -o "$OUT/markaryan-plan-sketch-tests"
 "$OUT/markaryan-plan-sketch-tests"
+# Страница комнаты: выбранный вариант дизайна (и у старых данных), следующий шаг и кнопки вкладок, стены и мебель макета,
+# сводка квартиры, трубы и провода в стене. Задача объекта и отметка правки комнаты — из ProjectModels.swift без экранной части.
+{ echo 'import Foundation'; awk '/^enum ProjectTaskStatus/,/^}/; /^struct ProjectTask:/,/^}/; /^enum LossyDecoding/,/^}/; /^extension ProjectTask /,/^}/; /^enum PlanChange/,/^}/' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanTaskModels.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMaketFaces.swift" "$CORE/RoomRetake.swift" "$CORE/ApartmentSummary.swift" "$CORE/WallScheme.swift" "$CORE/FurnitureShop.swift" "$CORE/PaidArchive.swift" "$CORE/DesignArchive.swift" "$CORE/RoomTaste.swift" "$OUT/MarkaryanTaskModels.swift" Tests/Room/main.swift -o "$OUT/markaryan-room-tests"
+"$OUT/markaryan-room-tests"
+# Комната у двоих: слияние объекта с двух телефонов (ProjectModels.swift без импортов экрана, график платежей — из
+# CommercialProposal.swift): оплаченный вариант дизайна и рендеры не пропадают, удалённый вариант не возвращается.
+# Слияние работ и денег считают их разделы: их файлы берём, как только они есть.
+SYNC_FILES=""; for file in AcceptanceMeasure CrewLink WorkContract WorksSync WorksPlan WorksWaiting ObjectStages RoomAcceptance RemarkFlow ObjectPurchase MoneyLedger BudgetSources ShopPrices ShoppingList; do [ -f "$CORE/$file.swift" ] && SYNC_FILES="$SYNC_FILES $CORE/$file.swift"; done
+{ echo 'import Foundation'; echo 'extension String { var tr: String { self } }'; echo 'enum AppLanguage { static let isRussian = true }'; echo 'enum Units { static let imperial = false }'; sed '/^import /d' "$CORE/ProjectModels.swift"; awk '/^struct PaymentStage/,/^}/; /^extension PaymentStage/,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanWorkspaceModels.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMove.swift" "$CORE/FurnitureShop.swift" "$CORE/ProjectKind.swift" "$CORE/ObjectWorks.swift" "$CORE/ObjectMoney.swift" "$CORE/StudioPriceBook.swift" $SYNC_FILES "$OUT/MarkaryanWorkspaceModels.swift" Tests/Room/Sync/main.swift Tests/Room/Sync/Move.swift -o "$OUT/markaryan-room-sync-tests"
+"$OUT/markaryan-room-sync-tests"
 # Pro-экспорт (CAD): стены комнат → стены здания для plan.json — общие стены, наружные, частичные перекрытия.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/CADWalls.swift" Tests/CAD/main.swift -o "$OUT/markaryan-cad-tests"
@@ -67,7 +102,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-levels-tests"
 
 # Скан → точный план: прямые углы, стены точно в углах, колонны и пилоны (PlanCleanup, ColumnFinder).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanMirrors.swift" "$CORE/ScanOpenings.swift" "$CORE/ScanDoors.swift" "$CORE/ScanSurvey.swift" "$CORE/ScanDetailsClient.swift" "$CORE/ScanPairing.swift" "$CORE/AIConsent.swift" Tests/Scan/main.swift -o "$OUT/markaryan-scan-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/LidarMesher.swift" "$CORE/PlanCleanup.swift" "$CORE/ColumnFinder.swift" "$CORE/ScanFeatureFinder.swift" "$CORE/ScanMirrors.swift" "$CORE/ScanOpenings.swift" "$CORE/ScanDoors.swift" "$CORE/ScanSurvey.swift" "$CORE/ScanDetailsClient.swift" "$CORE/ScanPairing.swift" "$CORE/AIConsent.swift" "$CORE/PlanFeaturePlacing.swift" Tests/Scan/main.swift Tests/Scan/PlacingTests.swift -o "$OUT/markaryan-scan-tests"
 "$OUT/markaryan-scan-tests"
 # Детали помещения в расчёте: стены, потолок, плинтус, уголки, карниз, арки (PlanFeatures.extras, RoomMaterials, PlanWalls).
 # shellcheck disable=SC2086
@@ -79,28 +114,75 @@ swiftc -swift-version 5 -O "$CORE/AppPlaces.swift" Tests/AppPlaces/main.swift -o
 "$OUT/markaryan-places-tests"
 
 # Ссылки smetapro://… (Siri, виджеты) и ответы Siri: суммы «как говорят», бюджет, перерасход.
-swiftc -swift-version 5 -O "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o "$OUT/markaryan-deeplinks-tests"
+swiftc -swift-version 5 -O "$CORE/ResultAddress.swift" "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o "$OUT/markaryan-deeplinks-tests"
 "$OUT/markaryan-deeplinks-tests"
 
 # Ролик для клиента: сценарий, тайминги, субтитры и голос за кадром.
 swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$OUT/markaryan-reel-tests"
 "$OUT/markaryan-reel-tests"
 
+# Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
+NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
+
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
-swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
 "$OUT/markaryan-assistant-tests"
 
 # Помощник 2.0: каталог инструментов → команды, терпимый разбор ответа сервера, память о человеке, речь кусками.
-swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
 "$OUT/markaryan-assistantbrain-tests"
+
+# Карта приложения: что где лежит — для Ники, поддержки и голоса; сводка объекта и готовые вопросы; слова звонка; переводы имён.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" "$CORE/NikaCall.swift" "$CORE/NikaWish.swift" "$CORE/SupportGuide.swift" Tests/AppGuide/main.swift -o "$OUT/markaryan-appguide-tests"
+"$OUT/markaryan-appguide-tests"
+
+# Дела: фраза и ответ сервера → что именно записать в объект.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/NikaDeed/main.swift -o "$OUT/markaryan-nikadeed-tests"
+
+# Простые просьбы без сети на испанском и китайском: каждый показанный пример понимается на своём языке.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" Tests/NikaTongues/main.swift -o "$OUT/markaryan-nikatongues-tests"
+"$OUT/markaryan-nikatongues-tests"
+"$OUT/markaryan-nikadeed-tests"
+
+# …и как оно меняет задачи, замечания, закупку и оплаты и как это вернуть.
+swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES "$CORE/TaskMoments.swift" Tests/Works/Stubs.swift "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/NikaBook.swift" Tests/NikaBook/main.swift -o "$OUT/markaryan-nikabook-tests"
+"$OUT/markaryan-nikabook-tests"
+"$OUT/markaryan-nikabook-tests"
+
+# Просьбы к самой Нике: «сверни», «закройся», «не слушай», «назад» — на телефоне, без перехода на другой экран.
+swiftc -swift-version 5 -O "$CORE/NikaWish.swift" Tests/NikaWish/main.swift -o "$OUT/markaryan-nikawish-tests"
+
+# Какого размера Ника, слушает ли и что показывает: таблица переходов, 20 000 случайных разговоров, место плашки на семи экранах.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaWish.swift" "$CORE/NikaCall.swift" "$CORE/NikaStage.swift" "$CORE/NikaPlacement.swift" Tests/NikaStage/main.swift -o "$OUT/markaryan-nikastage-tests"
+"$OUT/markaryan-nikastage-tests"
+"$OUT/markaryan-nikawish-tests"
 
 # Приёмка по LiDAR: повторный скан готовой комнаты против проекта (AsBuiltCheck).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"
 "$OUT/markaryan-asbuilt-tests"
 
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
 "$OUT/markaryan-shopping-tests"
+# Деньги объекта: список трат внутри статей (правки, «Отменить», старые суммы и файлы), закупка без двойного счёта с чеком,
+# платежи с удержанием и актами, когда придёт напоминание, бюджет и смета, статьи по типу объекта, слияние двух участников.
+# ProjectBudgetItem и PaymentStage — настоящие: вынимаем их из файлов с экранной частью.
+{ echo 'import Foundation'
+  awk '/^struct ProjectBudgetItem/{f=1} /^struct ProjectPhoto/{f=0} f' "$CORE/ProjectModels.swift"
+  awk '/^struct PaymentStage/{f=1} /^\/\/\/ Шаблоны графика платежей/{f=0} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanMoneyModels.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$CORE/BudgetSources.swift" "$CORE/PaymentMoments.swift" "$OUT/MarkaryanMoneyModels.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
+"$OUT/markaryan-money-tests"
+
+# «Сравнить магазины»: магазин по адресу и имени, фасовки, чеки, один магазин и набор из нескольких, устаревшие цены, «Купить здесь».
+# Чеки и покупки объекта — теми же файлами, что в блоке «Деньги» (берём те, что есть), модели бюджета вынимаем так же.
+SHOP_MONEY=""; for f in ProjectKind ObjectMoney ObjectPurchase MoneyLedger BudgetSources PaymentMoments; do [ ! -f "$CORE/$f.swift" ] || SHOP_MONEY="$SHOP_MONEY $CORE/$f.swift"; done
+{ echo 'import Foundation'
+  awk '/^struct ProjectBudgetItem/{f=1} /^struct ProjectPhoto/{f=0} f' "$CORE/ProjectModels.swift"
+  awk '/^struct PaymentStage/{f=1} /^\/\/\/ Шаблоны графика платежей/{f=0} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanShopModels.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" $SHOP_MONEY "$OUT/MarkaryanShopModels.swift" "$CORE/ShopCompare.swift" "$CORE/ShopWords.swift" Tests/ShopCompare/main.swift -o "$OUT/markaryan-shop-compare-tests"
+"$OUT/markaryan-shop-compare-tests"
 
 # Студия 2D: привязки, размеры, проёмы и колонны на плане.
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/StudioPlan/main.swift -o "$OUT/markaryan-studioplan-tests"
@@ -109,6 +191,16 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/Studio
 # Студия: живая смета по ценам, отделка и мебель; настоящая мебель — магазины, ссылки, «встанет ли» (FurnitureShop).
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/FurnitureShop.swift" Tests/Studio/main.swift -o "$OUT/markaryan-studio-tests"
 "$OUT/markaryan-studio-tests"
+# «Сколько стоит ремонт»: сумма «от … до …» по комнатам или площади сходится со сметой студии, что не вошло, город для цен, деньги словами,
+# сохранённые сметы без документов, куда ведёт «Смета», размеры комнаты для калькуляторов.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/OwnEstimate.swift" "$CORE/CalculatorRoom.swift" Tests/RepairQuote/main.swift -o "$OUT/markaryan-repair-quote-tests"
+"$OUT/markaryan-repair-quote-tests"
+# Тот же расчёт, сохранённый сметой: суммы, «от и до», «что надо, что не надо». Модели — без экранной части, как в ScopeDoc.
+{ echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; awk '/^extension StudioEstimate \{/{f=1} f' "$CORE/CommercialProposal.swift"; awk '/^extension RepairQuote \{/{f=1} f' "$CORE/RepairQuote+App.swift"; } > "$OUT/MarkaryanQuoteDoc.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" "$CORE/EstimateScope+Doc.swift" "$CORE/EstimateOwn.swift" "$CORE/OwnEstimate.swift" "$CORE/EstimateForms.swift" "$CORE/EstimateNotes.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseForm.swift" "$OUT/MarkaryanQuoteDoc.swift" Tests/ScopeDoc/Stubs.swift Tests/RepairQuote/Doc/main.swift -o "$OUT/markaryan-repair-quote-doc-tests"
+"$OUT/markaryan-repair-quote-doc-tests"
 
 # Пример «Дом в соснах»: 19 комнат на 2 этажах, дом не поворачивается, расстановка без замечаний, двери парами, тур из холла.
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/LivedIn.swift" Tests/DemoVilla/main.swift -o "$OUT/markaryan-demovilla-tests"
@@ -124,21 +216,47 @@ swiftc -swift-version 5 -O "$CORE/WowMath.swift" Tests/Wow/main.swift -o "$OUT/m
 swiftc -swift-version 5 -O "$CORE/BudgetActivityAttributes.swift" Tests/BudgetActivity/main.swift -o "$OUT/markaryan-budget-activity-tests"
 "$OUT/markaryan-budget-activity-tests"
 # История кредитов и архив «Оплаченные»: ответ сервера, статусы, фильтры, дни, итоги, «Открыть» → файл или архив.
-swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/AIWork.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/Credits/Stubs.swift Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
 "$OUT/markaryan-credits-history-tests"
+# Кредиты: ответ нынешнего и прежнего сервера, цены функций словами, наборы и пакет сметы, «перед запуском ИИ», подарок,
+# согласие на платные вопросы Нике, запуск (потолок цены, ключ повтора, комната) и переводы всех этих слов.
+swiftc -swift-version 5 -O "$CORE/AIWork.swift" "$CORE/AIPrices.swift" "$CORE/AILaunch.swift" "$CORE/BillingModel.swift" "$CORE/CreditOffers.swift" "$CORE/StoreOffers.swift" "$CORE/NikaPay.swift" Tests/Credits/Stubs.swift Tests/Credits/main.swift -o "$OUT/markaryan-credits-tests"
+"$OUT/markaryan-credits-tests"
+# Первый запуск: кому показать знакомство, что советовать на этом iPhone, код приглашения, экскурсия, уведомления и тихие часы,
+# частые вопросы «Помощи», имена в архиве «Выгрузить всё».
+swiftc -swift-version 5 -O "$CORE/FirstRun.swift" "$CORE/AIWork.swift" "$CORE/AppTour.swift" "$CORE/NotifyPrefs.swift" "$CORE/AccountArchive.swift" "$CORE/DataFacts.swift" "$CORE/HelpContent.swift" "$CORE/UserName.swift" Tests/Credits/Stubs.swift Tests/FirstRun/main.swift -o "$OUT/markaryan-first-run-tests"
+"$OUT/markaryan-first-run-tests"
 # «Подписки и кредиты»: загрузка → загружено или «не удалось» с «Повторить», встроенный список ID, итог «Восстановить покупки».
 swiftc -swift-version 5 -O "$CORE/StoreOffers.swift" Tests/StoreOffers/main.swift -o "$OUT/markaryan-store-offers-tests"
 "$OUT/markaryan-store-offers-tests"
 # «Что делал ИИ»: журнал действий помощника на устройстве — порядок, 90 дней / 500 строк, отмена, файл, удаление.
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swift -o "$OUT/markaryan-ai-action-log-tests"
 "$OUT/markaryan-ai-action-log-tests"
-# Один голос — живой, голоса iPhone нет: кэш только голосом помощника; сервер не успел — остаток текстом, следующая
-# реплика снова живым голосом, две осечки подряд — пауза; без связи и при отказе — готовые фразы тем же голосом, новые
-# текстом; ролики — живым голосом; частые фразы — заранее. AVFoundation, Combine и CryptoKit — заглушки: из копии файла
-# убираем их import.
+# Голос Ники: реплика одним запросом и одним куском, только голос помощника, прежние готовые фразы не звучат после смены
+# метки, обрыв связи — тот же звук продолжается. Плеер, AVFoundation, Combine и CryptoKit — заглушки: из копии файла убираем
+# их import.
 sed -e '/^import AVFoundation$/d' -e '/^import CryptoKit$/d' -e '/^import Combine$/d' "$CORE/HumanVoice.swift" > "$OUT/HumanVoice.swift"
-swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
 "$OUT/markaryan-voice-tests"
+# Звук голоса: mp3 из сети любыми кусками → кадры, одна громкость, когда начинать и ждать.
+swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" Tests/SpeechAudio/main.swift -o "$OUT/markaryan-speech-audio-tests"
+"$OUT/markaryan-speech-audio-tests"
+# Плеер голоса на поддельном движке с ручными часами: заминки сети, наушники посреди фразы, перебивание, паузы — ничего не
+# теряется и не повторяется.
+mkdir -p "$OUT/speech-player"
+sed -e '/^import AVFoundation$/d' "$CORE/SpeechPlayer.swift" > "$OUT/speech-player/SpeechPlayer.swift"
+swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" "$OUT/speech-player/SpeechPlayer.swift" Tests/SpeechPlayer/Fake.swift Tests/SpeechPlayer/main.swift -o "$OUT/markaryan-speech-player-tests"
+"$OUT/markaryan-speech-player-tests"
+# Тот же плеер с настоящей AVFoundation (движок считает звук в память) — только на Mac.
+if [ "$(uname)" = Darwin ]; then
+  swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" "$CORE/SpeechPlayer.swift" Tests/SpeechEngine/main.swift -o "$OUT/markaryan-speech-engine-tests"
+  "$OUT/markaryan-speech-engine-tests"
+fi
+# Кто держит звук телефона: режим звонка один, чужой экран его не глушит, диктовка берёт на время, закрытие не держит экран.
+mkdir -p "$OUT/voice-session"
+sed -e '/^import AVFoundation$/d' "$CORE/VoiceSession.swift" > "$OUT/voice-session/VoiceSession.swift"
+swiftc -swift-version 5 -O "$OUT/voice-session/VoiceSession.swift" Tests/VoiceSession/Fake.swift Tests/VoiceSession/main.swift -o "$OUT/markaryan-voice-session-tests"
+"$OUT/markaryan-voice-session-tests"
 # Согласие на обработку нейросетью: какие запросы его требуют, одно окно на все ждущие, «Не сейчас», отзыв, версия.
 swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"
 "$OUT/markaryan-ai-consent-tests"
@@ -165,12 +283,65 @@ swiftc -swift-version 5 -O \
 echo "== Cine (keyframes along the real tour) =="
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" "$CORE/CinePath.swift" Tests/Cine/main.swift -o "$OUT/markaryan-cine-tests"
 "$OUT/markaryan-cine-tests"
+# Связь вернулась: одно событие на обрыв, мигание в лифте не в счёт (AppNetwork).
+swiftc -swift-version 5 -O "$CORE/AppNetwork.swift" Tests/AppNetwork/main.swift -o "$OUT/markaryan-app-network-tests"
+"$OUT/markaryan-app-network-tests"
 # Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
-swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $CREDIT_FILES Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
 "$OUT/markaryan-data-deletion-tests"
+# Корзина отмены: удалённое уходит сразу и возвращается по «Отменить»; вышло время — оплаченное в «Оплаченных» (UndoTrash).
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $CREDIT_FILES "$CORE/UndoTrash.swift" Tests/UndoTrash/main.swift -o "$OUT/markaryan-undo-trash-tests"
+"$OUT/markaryan-undo-trash-tests"
+# Сообщения об ошибках (вид, кнопки, слова, стопка — сами не исчезают) и плашка «Удалено · Отменить» (AppNotice, AppToast).
+swiftc -swift-version 5 -O "$CORE/AppNotice.swift" "$CORE/AppToast.swift" Tests/Notices/main.swift -o "$OUT/markaryan-notices-tests"
+"$OUT/markaryan-notices-tests"
+
+# Адрес результата: из номера задачи и уведомления, ссылка туда и обратно, полка готового переживает перезапуск.
+swiftc -swift-version 5 -O "$CORE/ResultAddress.swift" Tests/ResultAddress/main.swift -o "$OUT/markaryan-result-address-tests"
+"$OUT/markaryan-result-address-tests"
+
+# Оплаченный ответ ИИ не теряется: приложение закрыли, связь оборвалась, повтор — без второй оплаты; слова ожидания ИИ.
+swiftc -swift-version 5 -O "$CORE/AIWait.swift" "$CORE/PaidAnswers.swift" "$CORE/FrameKeys.swift" Tests/PaidAnswers/main.swift -o "$OUT/markaryan-paid-answers-tests"
+"$OUT/markaryan-paid-answers-tests"
+swiftc -swift-version 5 -O "$CORE/AIWait.swift" Tests/AIWait/main.swift -o "$OUT/markaryan-ai-wait-tests"
+"$OUT/markaryan-ai-wait-tests"
+
+# Место шара Ники и плашек: шар не стоит на закреплённых кнопках, «Удалено · Отменить» — над шаром.
+swiftc -swift-version 5 -O "$CORE/OrbPlacement.swift" Tests/OrbPlacement/main.swift -o "$OUT/markaryan-orb-placement-tests"
+"$OUT/markaryan-orb-placement-tests"
+# Кнопки в ряд по длине подписи, название в шапке, высота листа по содержимому (ButtonRow).
+swiftc -swift-version 5 -O "$CORE/ButtonRow.swift" Tests/ButtonRow/main.swift -o "$OUT/markaryan-button-row-tests"
+"$OUT/markaryan-button-row-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"
+# Готовое ИИ на диске: проверка сметы мастера (по 40 строк, самые дорогие первыми; против своей сметы), счёт по фото, размеры, цены материалов
+# комнаты; старые записи, черновики, повтор с тем же ключом, архив. Строки рынка (название, вилка цен, ссылки) описаны рядом
+# с экраном сметы — берём только их, без самого экрана.
+sed -n '/^struct MarketEstimateSource/,/^\/\/\/ What goes to the price search/p' Markaryan/Views/MarketEstimateView.swift > "$OUT/MarketEstimateRows.swift"
+SAVED_FILES="$CORE/Calculator.swift $CREDIT_FILES $CORE/SavedResults.swift $CORE/FoundPrices.swift $CORE/QuoteCheck.swift $CORE/QuoteCompare.swift $CORE/PhotoCount.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $SAVED_FILES "$OUT/MarketEstimateRows.swift" Tests/SavedResults/main.swift -o "$OUT/markaryan-saved-results-tests"
+"$OUT/markaryan-saved-results-tests"
+# «Фото и файлы» и «Мои файлы» одним списком: кто чей, одна картинка — один раз, полки, поиск, удаление с копиями.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $SAVED_FILES "$CORE/FilesLibrary.swift" "$OUT/MarketEstimateRows.swift" Tests/FilesLibrary/main.swift -o "$OUT/markaryan-files-library-tests"
+"$OUT/markaryan-files-library-tests"
+# То же от нажатия до записи на диске: счёт по фото, проверка сметы, цены и размеры против сервера, который считает списания и
+# обрывает связь, — второй раз за то же не платят, удалённое не возвращается. Экран — заглушки: из копий файлов убираем import.
+for name in "PhotoCount+App" "SavedResults+App"; do
+  sed -e 's/^import SwiftUI$/import Foundation/' -e '/^import UIKit$/d' -e '/^import PDFKit$/d' "$CORE/$name.swift" > "$OUT/Paid$name.swift"
+done
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $SAVED_FILES "$CORE/FilesLibrary.swift" "$OUT/MarketEstimateRows.swift" "$OUT/PaidPhotoCount+App.swift" "$OUT/PaidSavedResults+App.swift" Tests/PaidWork/Stubs.swift Tests/PaidWork/main.swift -o "$OUT/markaryan-paid-work-tests"
+"$OUT/markaryan-paid-work-tests"
+# Комната по фото: окна и двери от ИИ — на своих стенах, стены считаются без них, стиль из «Дизайна по фото» — вариантом комнаты.
+# Calculator.swift есть в обоих списках: из второго берём всё после него.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES ${SAVED_FILES#* } "$CORE/DesignStyles.swift" "$CORE/MaketMeasureCore.swift" "$CORE/PhotoRoom.swift" "$OUT/MarketEstimateRows.swift" Tests/PhotoRoom/main.swift -o "$OUT/markaryan-photo-room-tests"
+"$OUT/markaryan-photo-room-tests"
 # Управление видом студии: орбита, щипок к точке, «резинка», пол и стены, инерция, кадр, 2D‑холст (CameraRigMath).
 swiftc -swift-version 5 -O "$CORE/CameraRigMath.swift" Tests/CameraRig/main.swift -o "$OUT/markaryan-camerarig-tests"
 "$OUT/markaryan-camerarig-tests"
@@ -185,14 +356,47 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/Walkthrough.swift" "$CORE/ProjectK
 # Мастера и магазины: телефоны и ссылки, специальности по работам, книга контактов, запрос мастеру без цены рынка, ИНН, итог разговора (Craftsmen).
 swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" Tests/Contacts/main.swift -o "$OUT/markaryan-contacts-tests"
 "$OUT/markaryan-contacts-tests"
+# Объект целиком: задачи со своим часом, журнал, команда и «Работы» двух участников, копия, шаблон и файл объекта; когда
+# напомнить о задаче, запрос цен до отправки.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES "$CORE/TaskMoments.swift" "$CORE/TenderDraft.swift" Tests/Works/Stubs.swift Tests/WorksObject/main.swift -o "$OUT/markaryan-works-object-tests"
+"$OUT/markaryan-works-object-tests"
+"$OUT/markaryan-works-object-tests"
 # Приёмка в мм: допуски СП, «в норме» как на сервере, пункты для рейтинга подрядчика, мм и дюймы.
 swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main.swift -o "$OUT/markaryan-acceptance-tests"
 "$OUT/markaryan-acceptance-tests"
-# Комплект объекта и ссылка подрядчику: без бюджета, смет и итогов; исполнителю — только его задачи.
-swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
+# «Работы и приёмка»: старые сохранения, проверка → замечание → акт → подписи, путь замечания, этапы объекта, «Ждёт вас»,
+# график, скан после ремонта и слияние двух участников (Fixtures/works-284.json записан кодом прошлой версии).
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
+"$OUT/markaryan-works-tests"
+# «Ссылка мастеру»: ответы из браузера — записями объекта ровно один раз, что видит мастер, два телефона. Тело ссылки
+# пишет приложение, принимает и отвечает на него настоящий код сервера (server/src/crew.js).
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/CrewLink/main.swift -o "$OUT/markaryan-crew-tests"
+if command -v node >/dev/null 2>&1; then
+  # NODE_ENV=test — сервер при загрузке не ходит в сеть; DATA_DIR — его файлы не попадают в репозиторий.
+  "$OUT/markaryan-crew-tests" body "$OUT/markaryan-crew-body.json"
+  NODE_ENV=test DATA_DIR="$OUT/markaryan-crew-server-data" node Tests/CrewLink/server-cases.mjs "$OUT/markaryan-crew-body.json" "$OUT/markaryan-crew-cases.json"
+  "$OUT/markaryan-crew-tests" "$OUT/markaryan-crew-cases.json"
+else
+  echo "CrewLink: договор с сервером не проверен — нужен node"
+  "$OUT/markaryan-crew-tests"
+fi
+# «Договор с мастером»: сумма словами, заполнение из сметы и графика, платежи и сроки, черновик → отправлен → подписан, связь с
+# «Платежами», слияние двух телефонов, паспорта только на iPhone, текст документа на четырёх языках по каталогу приложения.
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/AmountWords.swift" "$CORE/WorkContractText.swift" "$CORE/WorkContractFiles.swift" Tests/WorkContract/Stubs.swift Tests/WorkContract/main.swift -o "$OUT/markaryan-contract-tests"
+"$OUT/markaryan-contract-tests"
+# Комплект объекта и ссылка подрядчику: без бюджета, смет и итогов; мастеру — только своё; что обещано до создания кода.
+swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" "$CORE/ObjectAccess.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
 "$OUT/markaryan-contractor-kit-tests"
-# Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
-swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/EstimateScope.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
+# Оплаченные файлы IFC и STEP: «готовится → готов», файл остаётся в телефоне после правки плана (CADJobBook).
+swiftc -swift-version 5 -O "$CORE/CADJobBook.swift" Tests/CADJobs/main.swift -o "$OUT/markaryan-cad-jobs-tests"
+"$OUT/markaryan-cad-jobs-tests"
+# «Кто видит объект»: люди и ссылки из ответов нового и прежнего сервера, отказы, очередь «Закроем, когда появится связь»,
+# вход по коду без порчи чужого объекта.
+swiftc -swift-version 5 -O "$CORE/ObjectPeople.swift" "$CORE/SharedObject.swift" Tests/ObjectPeople/Stubs.swift Tests/ObjectPeople/main.swift -o "$OUT/markaryan-object-people-tests"
+"$OUT/markaryan-object-people-tests"
+# Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек и черновика.
+swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/EstimateScope.swift" "$CORE/SmetaWorkspace.swift" "$CORE/DocDraft.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
 "$OUT/markaryan-smeta-tests"
 # Состав сметы: «в смете / опция / не надо», пересчёт итогов на устройстве, команда словами, книга Excel (.xlsx).
 swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" Tests/Scope/main.swift -o "$OUT/markaryan-scope-tests"
@@ -203,23 +407,53 @@ if command -v node >/dev/null 2>&1; then
   # NODE_ENV=test — сервер при загрузке не ходит в сеть за ценами моделей; DATA_DIR — его файлы не попадают в репозиторий.
   NODE_ENV=test DATA_DIR="$OUT/markaryan-scope-server-data" node Tests/ScopeDoc/server-cases.mjs server/src/smeta.js "$OUT/markaryan-scope-server-cases.json"
   { echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; } > "$OUT/MarkaryanDocModels.swift"
-  swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/EstimateScope+Doc.swift" "$OUT/MarkaryanDocModels.swift" Tests/ScopeDoc/Stubs.swift Tests/ScopeDoc/main.swift -o "$OUT/markaryan-scopedoc-tests"
+  swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" "$CORE/EstimateScope+Doc.swift" "$CORE/EstimateOwn.swift" "$OUT/MarkaryanDocModels.swift" Tests/ScopeDoc/Stubs.swift Tests/ScopeDoc/main.swift -o "$OUT/markaryan-scopedoc-tests"
   "$OUT/markaryan-scopedoc-tests" "$OUT/markaryan-scope-server-cases.json"
 else
   echo "ScopeDoc tests skipped: нужен node (эталон считает код сервера)"
 fi
+# Предложение заказчику: черновик переживает закрытый лист и пересчитанную смету, выданное меняют и выдают заново. Модели — без PDF и экранов.
+{ echo 'import Foundation'; awk '/^struct DocPrice/{f=1} /^struct DocJobStatus/{f=0} f' "$CORE/DocEstimate.swift"; awk '/^struct ProposalProfile:/{f=1} /^final class ProposalProfileStore/{f=0} /^struct ProposalDetails:/{f=1} /^final class ProposalHistoryStore/{f=0} /^struct PaymentStage:/{f=1} /^enum PaymentPlan/{f=0} /^struct ProposalSchedule:/{f=1} /^enum RussianAmount/{f=0} /^struct ProposalEdits:/{f=1} /^enum ProposalCSV/{f=0} /^private extension String/{f=1} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanProposal.swift"
+swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/DocReading.swift" "$CORE/EstimateScope.swift" "$CORE/ScopeCommand.swift" "$CORE/XLSXWriter.swift" "$CORE/EstimateWorkbook.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/SmetaWorkspace.swift" "$CORE/EstimateScope+Doc.swift" "$CORE/EstimateOwn.swift" "$CORE/ProposalDraft.swift" "$OUT/MarkaryanProposal.swift" Tests/ScopeDoc/Stubs.swift Tests/Proposal/main.swift -o "$OUT/markaryan-proposal-tests"
+"$OUT/markaryan-proposal-tests"
 # Инженерные сети: трассы кабеля от щита по зонам, вода и канализация от стояка с уклонами, проверки по нормам РФ (MEP).
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" Tests/MEP/main.swift -o "$OUT/markaryan-mep-tests"
 "$OUT/markaryan-mep-tests"
 # Инженерные сети объекта: трассы по нормам между комнатами, щит и группы, зоны ванной, газ, вода от коллектора, отопление,
-# вентиляция, проверка по нормам и спецификация (Engineering*).
+# вентиляция, проверка по нормам и спецификация (Engineering*); что уточнить, советы к замечаниям и «где сверлить» (GuideTests);
+# «В смету» — та же сумма, что под схемой (EstimateTests).
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift -o "$OUT/markaryan-engineering-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift Tests/Engineering/GuideTests.swift Tests/Engineering/EstimateTests.swift -o "$OUT/markaryan-engineering-tests"
 "$OUT/markaryan-engineering-tests"
+# Сумма под схемой сетей = «Электрика» и «Сантехника» в «Сколько стоит ремонт».
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/ScreenText.swift" "$CORE/EngineeringGuide.swift" "$CORE/EngineeringReview.swift" "$CORE/EngineeringMoney.swift" "$CORE/StudioPriceBook.swift" "$CORE/MoneyText.swift" "$CORE/RepairQuote.swift" "$CORE/WallGuide.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/RepairPrice/main.swift -o "$OUT/markaryan-engineering-price-tests"
+"$OUT/markaryan-engineering-price-tests"
 
-# Чертежи как у архитектора: форматы, штампы, шрифт, оси, цепочки, отметки, масштабы, PDF и DXF (Tests/Drawings).
+# «Дом» объекта: шесть этапов и готовность по‑честному, одно «Дальше», что с комнатой, макет с этажами, старые
+# сохранения.
+HOME_FILES="$CORE/MoneyText.swift $CORE/RepairPath.swift $CORE/FurnitureShop.swift $CORE/RoomDesigns.swift $CORE/RoomSteps.swift $CORE/RoomWorkState.swift $CORE/NextStep.swift $CORE/NextStep+Works.swift $CORE/ObjectStart.swift $CORE/MaketLayout.swift $CORE/AppPlaces.swift $CORE/AppCatalog.swift Tests/HomePath/Stubs.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES Tests/HomePath/main.swift -o "$OUT/markaryan-home-path-tests"
+"$OUT/markaryan-home-path-tests"
+# Поиск обычными словами и список всех функций: «сколько стоит ремонт», «чертёж», «приемка» без «ё», опечатки, языки, ролики.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AppSearch.swift" Tests/Search/main.swift -o "$OUT/markaryan-search-tests"
+"$OUT/markaryan-search-tests"
+# Записи объекта: поиск по своему («Олегу», «чек Леруа») и перенос сделанного «Без объекта» в объект с «Отменить».
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AmountWords.swift" "$CORE/WorkContractText.swift" "$CORE/AppSearch.swift" "$CORE/LooseMove.swift" "$CORE/RecordSearch.swift" Tests/HomeRecords/main.swift -o "$OUT/markaryan-home-records-tests"
+"$OUT/markaryan-home-records-tests"
+
+# Чертежи как у архитектора: форматы, штампы, шрифт, оси, цепочки, отметки, масштабы, PDF и DXF (Tests/Drawings);
+# список листов с обычными названиями, выбор комнаты, имена файлов и настройки оформления (ListTests).
 . Tests/DrawingSamples/files.sh
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/main.swift -o "$OUT/markaryan-drawings-tests"
+swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/main.swift Tests/Drawings/ListTests.swift -o "$OUT/markaryan-drawings-tests"
 "$OUT/markaryan-drawings-tests"
+# «Отправить» и «Документы»: кому → что уйдёт, мастерам без цен и бюджета, причина у серой плитки, остановка сборки,
+# отчёт сообщением, что открывается на просмотр (SendKit, ObjectDocs).
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $DRAWING_FILES "$CORE/EngineeringReview.swift" "$CORE/ContractorKit.swift" "$CORE/Craftsmen.swift" "$CORE/SendRecipient.swift" "$CORE/SendKit.swift" "$CORE/SendRunner.swift" "$CORE/ObjectReport.swift" "$CORE/ObjectDocs.swift" Tests/SendKit/main.swift -o "$OUT/markaryan-send-kit-tests"
+"$OUT/markaryan-send-kit-tests"

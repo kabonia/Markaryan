@@ -133,7 +133,7 @@ struct ObjectContextChip: View {
         .accessibilityLabel(store.inObject ? "Объект: \(store.projectDisplayName)" : "Работа без объекта")
         .alert("Новый объект", isPresented: $newObject) {
             TextField("Например, дача", text: $newName)
-            Button("Создать") { store.createProject(name: newName, address: ""); newName = "" }
+            Button("Создать") { store.startObject(name: newName); newName = "" }
             Button("Отмена", role: .cancel) { newName = "" }
         } message: { Text("Всё, что вы сделаете дальше, сохранится в этот объект.") }
     }

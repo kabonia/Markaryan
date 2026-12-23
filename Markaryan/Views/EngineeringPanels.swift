@@ -254,7 +254,7 @@ struct EngineeringCard: View {
                 Spacer(minLength: 4)
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 36, height: 36).quietPlate()
+                        .frame(width: 36, height: 36).quietPlate(in: Circle())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.92))
                 .accessibilityLabel(Text("Закрыть"))
@@ -276,7 +276,7 @@ struct EngineeringCard: View {
                 }
             }
             .frame(maxHeight: 230)
-            HStack(spacing: 8) {
+            MaketButtonRow {
                 if let wall = model.wall, !demo {
                     let count = store.projectPhotos.filter { $0.roomID == wall.planID && $0.wall == wall.wall }.count
                     MaketButton(title: count > 0 ? "Стена и фото" : "Стена: снять до штукатурки", icon: "camera", primary: false) { onWall(wall) }
@@ -746,8 +746,8 @@ struct EngineeringSpecPane: View {
     /// Ориентир по ценам сметы: работы по точкам и материалы из прайса работ (коэффициент региона объекта).
     private var money: some View {
         let region = store.userRegion
-        let labor = store.objectPriceSettings.laborFactor(regionName: region?.region, city: region?.city ?? store.projectCity)
-        let materials = RegionPriceFactor.materials(regionName: region?.region, city: region?.city ?? store.projectCity)
+        let labor = store.objectPriceSettings.laborFactor(regionName: region?.region, city: region?.city)
+        let materials = RegionPriceFactor.materials(regionName: region?.region, city: region?.city)
         let devices = plan.devices
         let small: Set<EngDevice.Kind> = [.rj45, .tvOutlet, .intercom]
         let water: Set<EngDevice.Kind> = [.coldOutlet, .hotOutlet, .drainOutlet]

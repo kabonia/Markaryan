@@ -52,6 +52,7 @@ extension AppStore {
         }
         aiCapabilities = caps
         AIFeatures.shared.update(caps.features)
+        SpeechCache.update(caps.voice, language: AssistantRequest.deviceLanguage)
     }
     func testClaude() async -> String {
         guard let claude = claudeClient else { return "ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist и пересоберите приложение." }
@@ -110,12 +111,16 @@ extension AppStore {
     /// Image models understand English best: the AI translates the brief when it is available.
     func englishPrompt(_ text: String) async -> String {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, let claude = helperEngine else { return clean }
+        guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, var claude = helperEngine else { return clean }
+        // Перевод — часть рендера, а не вопрос Нике. Прежний сервер считает его вопросом: бесплатные кончились — рендер идёт с русским
+        // текстом, кредит молча не тратим.
+        if var server = claude as? ServerAIClient { server.pay = .freeOnly; server.purpose = "prompt"; claude = server }
+        let translator = claude
         // Перевод — подготовка к рендеру, а не рендер: медленный сервер не держит человека минутами до начала кадра.
         // Не успел за 30 секунд — идёт русский текст (модели картинок его понимают, хоть и хуже).
         let translated = await withTaskGroup(of: String?.self) { group -> String? in
             group.addTask {
-                try? await claude.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
+                try? await translator.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
             }
             group.addTask {
                 try? await Task.sleep(nanoseconds: Self.translateLimit)
@@ -319,27 +324,48 @@ extension AppStore {
         }
         do { return try await aiDesign(for: plan, planImage: planImage, purpose: purpose, request: request) }
         catch {
-            if !allowOffline || error is CancellationError { throw error }
+            // Цена вышла выше той, что на кнопке, — решает человек, а не встроенный дизайнер.
+            if !allowOffline || error is CancellationError || error is AIPayNeeded { throw error }
             return try offline()
         }
     }
 
     private func aiDesign(for plan: FloorPlan, planImage: UIImage?, purpose: String, request: String) async throws -> DesignProposal {
         guard let claude = designEngine else { throw ClaudeError.noKey }
-        func ask(_ text: String) async throws -> DesignProposal {
-            let answer = try await claude.structuredAnswer(system: ClaudePrompts.designPrompt(city: userRegion?.city), turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
-            var proposal = try DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose)
+        // Ключ оплаченного запроса: по нему сервер делает бесплатный второй заход и возвращает кредиты.
+        let paid = AILaunch.current?.requestKey(["design_proposal", request]) ?? UUID().uuidString
+        /// nil — ответ пришёл, а дизайна в нём нет: ни один предмет не встал в комнату.
+        func ask(_ text: String, again: Bool = false) async throws -> DesignProposal? {
+            var engine = claude
+            if var server = claude as? ServerAIClient {
+                server.requestKey = again ? paid + "-2" : paid
+                server.redoOf = again ? paid : nil
+                // Чья это комната: приложение закроют раньше ответа — вариант всё равно ляжет к ней (PaidDelivery).
+                server.owner = PaidOwner(object: activeProjectID, plan: plan.id, note: purpose)
+                engine = server
+            }
+            let answer = try await engine.structuredAnswer(system: ClaudePrompts.designPrompt(city: userRegion?.city), turns: [ClaudeTurn(role: .user, text: text, image: planImage)], toolName: "design_proposal", toolDescription: "Концепция дизайна: мебель и оборудование с привязками к стенам, отделка, свет и бюджет", schema: ClaudePrompts.designSchema, maxTokens: 16000)
+            guard var proposal = try? DesignComposer.proposal(from: answer.data, plan: plan, purpose: purpose), !proposal.furniture.isEmpty else { return nil }
             // Which model made it: the one that answered, or the picked one when the engine does not say.
             proposal.designModel = answer.model
             return proposal
         }
         var proposal = try await ask(request)
-        if proposal.furniture.isEmpty {
-            // An empty layout gives an empty plan and an empty 3D model: ask once more, explicitly.
+        if proposal == nil {
+            // An empty layout gives an empty plan and an empty 3D model: ask once more, explicitly. За дизайн платят один раз:
+            // второй заход — за счёт сервера, а прежний сервер списал бы ещё раз — его не просим.
             let retry = request + "\n\nВАЖНО: в прошлом ответе не было предметов или ни один не поместился. Обязательно заполни items реальными предметами с размерами в метрах, которые помещаются в эту комнату."
-            if let second = try? await ask(retry), !second.furniture.isEmpty { proposal = second }
+            let me = BillingCenter.shared.me
+            if !(claude is ServerAIClient) || me?.question != nil || me?.enabled == false { proposal = try? await ask(retry, again: true) }
         }
-        guard !proposal.furniture.isEmpty else { throw ClaudeError.api("ИИ не прислал расстановку. Нажмите «Создать» ещё раз.") }
+        guard let proposal else {
+            var back = 0
+            if claude is ServerAIClient, BillingCenter.shared.me?.enabled == true, let refund = await RenderRefund.reject(requestKey: PaidAnswers.shared.sentKey(paid), design: true) {
+                back = refund.refunded
+                if let balance = refund.balance { BillingCenter.shared.setBalance(balance) }
+            }
+            throw ClaudeError.api(back > 0 ? "ИИ не смог расставить мебель, кредиты вернулись. Попробуйте ещё раз." : "ИИ не смог расставить мебель. Попробуйте ещё раз.")
+        }
         track("design_ai")
         registerMeaningfulAction()
         return proposal

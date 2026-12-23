@@ -68,9 +68,11 @@ import UIKit
 
     private let rails = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, PlaceRail()) })
     private var job: Task<Void, Never>?
+    /// Сколько просьб ещё не исполнено.
+    private var opening = 0
     private var holds: Set<UUID> = []
-    /// Просьба, пришедшая, пока экран был занят; `jump` — снаружи (ссылка, голос), а не касанием.
-    private var waiting: (place: AppPlace, jump: Bool)?
+    /// Просьба, пришедшая, пока экран был занят: исполним, как только он освободится. Ждёт одна — последняя.
+    private var waiting: (() -> Void)?
     private var store: AppStore? { HelperCenter.shared.store }
 
     /// Страница на экране.
@@ -184,8 +186,12 @@ import UIKit
         select(tab)
         await settle { rail.hostWindow != nil && rail.depth == 1 }
         guard place.shape == .page else { return }
-        rail.root.open(place)
-        await settle { rail.depth > 1 && !rail.moving }
+        // По одному шагу: сначала комната, о которой речь, потом сам экран — «Назад» приведёт в неё.
+        for step in [place.under, place].compactMap({ $0 }) {
+            rail.root.top.open(step)
+            let count = rail.root.count
+            await settle { rail.depth >= count && !rail.moving }
+        }
         // VoiceOver: экран сменился не касанием — читать с его начала.
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
@@ -248,15 +254,18 @@ import UIKit
         }
     }
 
-    /// «Смотреть пример» после пояснения (LauncherNoteSheet).
-    func watchDemo(_ kind: LauncherNote) {
+    /// «Смотреть пример» после пояснения (LauncherNoteSheet) и «Дом в соснах» по ссылке, из Siri или с виджета.
+    func watchDemo(_ kind: LauncherNote, mode: AssistantStudioMode? = .inside) {
         note = nil
         run { [self] in
-            guard await closeWindows() else { return }
+            guard await closeWindows() else {
+                if busy { waiting = { [self] in watchDemo(kind, mode: mode) } }
+                return
+            }
             if kind == .demoWalk {
                 walk = HomeLiveWalk(apartment: DemoContent.villa(), plan: nil, isDemo: true)
             } else {
-                AssistantBus.shared.openStudio(demo: true, mode: .inside)
+                AssistantBus.shared.openStudio(demo: true, mode: mode)
             }
             await settle { covered }
         }
@@ -307,20 +316,35 @@ import UIKit
         HelperCenter.shared.isOpen = false
         AssistantBus.shared.studioRequest = nil
         TaskCenter.shared.presented = nil; TaskCenter.shared.detailID = nil
-        for step in 0..<40 {
+        var closer = SheetCloser()
+        for step in 0..<SheetCloser.steps {
             guard let shown = host.presentedViewController else { return true }
             // Лист самого экрана (их больше двухсот): его флаг знает только экран — закрываем через UIKit.
-            if step == 6, !shown.isBeingDismissed { host.dismiss(animated: true) }
+            if closer.asks(step: step, arriving: shown.isBeingPresented, leaving: shown.isBeingDismissed) { dismissSheets(over: host) }
             try? await Task.sleep(for: .milliseconds(40))
         }
         return false
+    }
+
+    /// О листе, который смахнули, UIKit сообщает его экрану, а о закрытом из кода — нет. Сообщаем сами: иначе флаг экрана
+    /// остался бы поднятым, и лист открылся бы снова.
+    private func dismissSheets(over host: UIViewController) {
+        var closed: [UIPresentationController] = []
+        var top = host.presentedViewController
+        while let shown = top {
+            if let sheet = shown.presentationController { closed.append(sheet) }
+            top = shown.presentedViewController
+        }
+        host.dismiss(animated: true) {
+            for sheet in closed.reversed() { sheet.delegate?.presentationControllerDidDismiss?(sheet) }
+        }
     }
 
     /// Освободить место для просьбы. Экран занят — она подождёт. Не закрылось чужое окно (выбор файла, «Поделиться») —
     /// страницу и вкладку всё равно открываем под ним: ждать нечего, `hold` о таком окне не скажет.
     private func clear(for place: AppPlace, jump: Bool) async -> Bool {
         if await closeWindows() { return true }
-        if busy { waiting = (place, jump); return false }
+        if busy { waiting = { [self] in if jump { go(place) } else { open(place) } }; return false }
         return place.shape == .page || place.shape == .tab
     }
 
@@ -329,7 +353,7 @@ import UIKit
         if on { holds.insert(id) } else { holds.remove(id) }
         guard holds.isEmpty, let asked = waiting else { return }
         waiting = nil
-        if asked.jump { go(asked.place) } else { open(asked.place) }
+        asked()
     }
 
     /// Сменили объект: спрятанные вкладки — с начала; на видимой закрываем только страницы вещей, которых в нём нет.
@@ -341,7 +365,8 @@ import UIKit
     private func exists(_ place: AppPlace) -> Bool {
         guard let store else { return true }
         switch place {
-        case .room(let id, _), .wall(let id, _), .acceptRoom(let id): return store.floorPlans.contains { $0.id == id }
+        case .room(let id, _), .wall(let id, _), .acceptRoom(let id), .materialsRoom(let id), .priceRoom(let id),
+             .drawingsRoom(let id), .networksRoom(let id): return store.floorPlans.contains { $0.id == id }
         case .apartment(let id): return store.apartments.contains { $0.id == id }
         case .payment(let id): return store.paymentStages.contains { $0.id == id }
         case .remark(let id): return store.objectWorks.remarks.contains { $0.id == id }
@@ -350,6 +375,7 @@ import UIKit
         case .work(let id): return store.objectWorks.schedule.contains { $0.id == id }
         case .task(let id): return store.projectTasks.contains { $0.id == id }
         case .crewLink(let id): return store.projectTeam.contains { $0.id == id }
+        case .contract(let id): return store.objectWorks.contract(id) != nil
         default: return true
         }
     }
@@ -364,6 +390,15 @@ import UIKit
         }
     }
 
+    /// То же, но не дольше `seconds` и без ожидания занятого экрана: заставка запуска уходит, когда место из ссылки или
+    /// уведомления под ней уже открыто, а знакомство её не держит.
+    func settled(within seconds: Double) async {
+        let limit = ContinuousClock.now + .seconds(seconds)
+        while opening > 0, ContinuousClock.now < limit {
+            guard (try? await Task.sleep(for: .milliseconds(30))) != nil else { return }
+        }
+    }
+
     // MARK: Мелочи
 
     /// Клавиатура не переезжает на новый экран.
@@ -374,7 +409,12 @@ import UIKit
     /// По одному: «открой смету, потом профиль» не обгоняют друг друга.
     @discardableResult private func run(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
         let before = job
-        let task = Task { await before?.value; await work() }
+        opening += 1
+        let task = Task { [self] in
+            await before?.value
+            await work()
+            opening -= 1
+        }
         job = task
         return task
     }
@@ -386,10 +426,5 @@ import UIKit
 
 private extension AppPlace {
     /// Экраны новых функций приезжают отдельно: пока экрана нет, место открывает ближайший готовый. Приехал — строку убрать.
-    var ready: AppPlace {
-        switch self {
-        case .bubbleLevel: return .ruler
-        default: return self
-        }
-    }
+    var ready: AppPlace { self }
 }

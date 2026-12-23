@@ -79,7 +79,7 @@ struct DocEstimateHubView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .contextMenu { Button(role: .destructive) { center.delete(item.id) } label: { Label("Удалить", systemImage: "trash") } }
+                            .contextMenu { Button(role: .destructive) { center.deleteWithUndo(item.id) } label: { Label("Удалить", systemImage: "trash") } }
                             if index < center.saved.count - 1 { Divider().padding(.leading, 74) }
                         }
                     }
@@ -129,7 +129,7 @@ struct DocEstimateProgressCard: View {
                     NavigationLink { DocEstimateNewView(initialTitle: job.title == "Смета" ? "" : job.title) } label: {
                         Label("Повторить", systemImage: "arrow.clockwise")
                     }
-                    Button("Убрать") { center.delete(job.id) }
+                    Button("Убрать") { center.deleteWithUndo(job.id) }
                 }
                 .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             } else {
@@ -238,7 +238,7 @@ struct DocEstimateNewView: View {
                     // Что это за документ, как его читать, что в нём пропустить и где ловушки — без сети.
                     DocReadingCard(doc: $doc).padding(.top, -8)
                 }
-                HStack(spacing: 10) {
+                MaketButtonRow {
                     Button { importing = true } label: { SecondaryActionLabel(title: "PDF / Excel", icon: "doc.badge.plus") }
                     PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { SecondaryActionLabel(title: "Фото листов", icon: "photo.on.rectangle") }
                 }

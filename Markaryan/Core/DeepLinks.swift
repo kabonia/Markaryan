@@ -13,6 +13,7 @@ import SwiftUI
 // smetapro://shopping             — закупка: все материалы одним списком
 // smetapro://feature/<id>         — любая функция витрины по ShowcaseItem.id
 // smetapro://home, smetapro://design — вкладки
+// smetapro://result/<место>?id=…  — готовый результат, платёж или задача (уведомления): адреса — ResultAddress.swift.
 // smetapro://process/<вид>        — карточка процесса (Live Activity): её разбирает MarkaryanApp, здесь — nil.
 //
 // Разбор ссылок и ответы Siri — чистый Foundation: проверяются тестами на Linux (Tests/DeepLinks).
@@ -30,9 +31,12 @@ enum DeepLink: Hashable, Sendable {
     case feature(String)
     case home
     case design
+    case result(ResultAddress)
     /// Кнопки на значке приложения: снять чек и записать замечание с фото.
     case receipt
     case remark
+    /// «На что ушло» объекта — касание бюджета на экране блокировки.
+    case spending(UUID?)
 
     static let scheme = "smetapro"
 
@@ -75,10 +79,15 @@ enum DeepLink: Hashable, Sendable {
             self = .home
         case "design":
             self = .design
+        case ResultAddress.host:
+            guard let address = ResultAddress(url: url) else { return nil }
+            self = .result(address)
         case "receipt":
             self = .receipt
         case "remark":
             self = .remark
+        case "spending":
+            self = .spending((query["id"] ?? rest.first).flatMap(UUID.init(uuidString:)))
         default:
             return nil
         }
@@ -104,8 +113,12 @@ enum DeepLink: Hashable, Sendable {
             c.path = "/" + id
         case .home: c.host = "home"
         case .design: c.host = "design"
+        case .result(let address): return address.url
         case .receipt: c.host = "receipt"
         case .remark: c.host = "remark"
+        case .spending(let id):
+            c.host = "spending"
+            if let id { c.queryItems = [URLQueryItem(name: "id", value: id.uuidString)] }
         }
         return c.url ?? URL(fileURLWithPath: "/")
     }
@@ -122,8 +135,10 @@ enum DeepLink: Hashable, Sendable {
         case .feature(let id): return "feature_" + id
         case .home: return "home"
         case .design: return "design"
+        case .result(let address): return "result_" + address.place.rawValue
         case .receipt: return "receipt"
         case .remark: return "remark"
+        case .spending: return "spending"
         }
     }
 
@@ -421,6 +436,29 @@ enum SiriText {
     }
 }
 
+// MARK: - В какой объект писать из Siri
+
+/// Выбор без вопросов, где он ясен, и никогда — в архив: запись там на экранах не видна.
+enum SiriTarget: Equatable {
+    struct Choice: Equatable { var id: UUID; var name: String; var archived = false }
+
+    case object(UUID)
+    /// Живых объектов нет — «Без объекта».
+    case loose
+    /// Живых несколько, ни один не открыт — спросить.
+    case ask
+    /// Названный — в архиве.
+    case archived(String)
+
+    /// - Parameter open: открытый объект; nil — работают «Без объекта».
+    static func pick(_ named: UUID?, open: UUID?, from choices: [Choice]) -> SiriTarget {
+        if let named, let one = choices.first(where: { $0.id == named }) { return one.archived ? .archived(one.name) : .object(one.id) }
+        if let open { return .object(open) }
+        let live = choices.filter { !$0.archived }
+        return live.count == 1 ? .object(live[0].id) : live.isEmpty ? .loose : .ask
+    }
+}
+
 #if canImport(UIKit)
 // MARK: - Центр ссылок: Siri, виджеты и onOpenURL кладут ссылку, RootView открывает экран
 
@@ -445,7 +483,14 @@ enum SiriText {
         store.track("deeplink_" + link.name)
         let nav = AppNavigator.shared
         switch link {
-        case .voice: AssistantBus.shared.listen()
+        case .voice:
+            // Приложение могло только что запуститься: Ника слушает, когда заставка ушла, а не под ней; окну и микрофону нужен
+            // ещё миг.
+            Task { @MainActor in
+                await AppLaunch.shown()
+                try? await Task.sleep(for: .milliseconds(350))
+                AssistantBus.shared.listen()
+            }
         case .scan(.room): nav.go(.scanRoom)
         case .scan(.house): nav.go(.houseOutside)
         case .scan(.ar): nav.go(.ruler)
@@ -457,11 +502,15 @@ enum SiriText {
             guard let id, store.projectWorkspaces.contains(where: { $0.id == id }) else { nav.go(.objects); return }
             if id != store.activeProjectID { store.selectProject(id) }
             nav.go(.tab(.home))
-        case .demo: AssistantBus.shared.openStudio(demo: true)
+        case .spending(let id):
+            if let id, id != store.activeProjectID, store.projectWorkspaces.contains(where: { $0.id == id }) { store.selectProject(id) }
+            nav.go(.spending)
+        case .demo: nav.watchDemo(.demoStudio, mode: nil)
         case .shopping: nav.go(.shopping)
         case .feature(let id): nav.go(.feature(id))
         case .receipt: nav.go(.scanReceipt)
         case .remark: nav.go(.newRemark())
+        case .result(let address): TaskCenter.shared.show(address)
         }
     }
 }
