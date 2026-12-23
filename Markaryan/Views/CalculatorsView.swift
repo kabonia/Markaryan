@@ -1024,13 +1024,17 @@ struct HouseEstimateView: View {
     private var totalLow: Double {
         lines.reduce(0) { sum, line in
             let own = ownPrice(line)
-            return sum + quantity(line) * ((own?.material ?? line.materialLow ?? line.materialRate) * reserveMultiplier(line) + (own?.labor ?? line.laborLow ?? line.laborRate))
+            let goods: Double = own?.material ?? line.materialLow ?? line.materialRate
+            let work: Double = own?.labor ?? line.laborLow ?? line.laborRate
+            return sum + quantity(line) * (goods * reserveMultiplier(line) + work)
         }
     }
     private var totalHigh: Double {
         lines.reduce(0) { sum, line in
             let own = ownPrice(line)
-            return sum + quantity(line) * ((own?.material ?? line.materialHigh ?? line.materialRate) * reserveMultiplier(line) + (own?.labor ?? line.laborHigh ?? line.laborRate))
+            let goods: Double = own?.material ?? line.materialHigh ?? line.materialRate
+            let work: Double = own?.labor ?? line.laborHigh ?? line.laborRate
+            return sum + quantity(line) * (goods * reserveMultiplier(line) + work)
         }
     }
     /// Сколько денег в материалах — запас (для строки «Запас» в таблице).
