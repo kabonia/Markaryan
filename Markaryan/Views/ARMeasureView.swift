@@ -665,7 +665,11 @@ struct ARMeasureView: View {
                 CameraStripButton(symbol: "arrow.counterclockwise", title: "Ещё замер") { model.reset() }
             } else {
                 // Рядом ещё две кнопки: на узком экране слово важнее значка.
-                PrimaryButton(title: pointTitle, icon: model.mode == .area && model.surface == .floor ? nil : "plus") { mark() }.disabled(!model.ready)
+                Button { mark() } label: {
+                    MaketButtonFace(title: pointTitle, icon: model.mode == .area && model.surface == .floor ? nil : "plus")
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .disabled(!model.ready)
                 if model.mode == .area, model.surface == .floor {
                     CameraStripButton(symbol: "checkmark", title: "Готово", enabled: model.measured) { finish() }
                 }
