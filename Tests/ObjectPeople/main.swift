@@ -178,4 +178,56 @@ let lost = LostAccess(reason: .removed, at: now, code: "ABCDEFGH")
 check(lost.title == "Хозяин закрыл доступ" && lost.text(object: "Квартира").contains("осталось на этом iPhone"), "убранному сказано, что с его копией")
 check(LostAccess(reason: .gone, at: now, code: "A", owner: true).title == "Код больше не работает" && LostAccess(reason: .gone, at: now, code: "A").title == "Общий доступ закончился", "хозяину и участнику — разное")
 check(ObjectPeople.invitation(object: "Квартира", code: "ABCDEFGH", app: "СтройПлан 3D").contains("введите код ABCDEFGH"), "приглашение с кодом")
+
+// MARK: Что увидит другой участник, а что останется на этом iPhone
+
+/// Случаи перечисления — прямо из исходника: новое поле объекта без строки в таблице SharedObject тест не пройдёт.
+func cases(_ path: String, _ heads: String...) -> Set<String> {
+    let places = [URL(fileURLWithPath: path), URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../" + path).standardized]
+    guard var text = places.lazy.compactMap({ try? String(contentsOf: $0, encoding: .utf8) }).first else { return [] }
+    for head in heads {
+        guard let found = text.range(of: head) else { return [] }
+        text = String(text[found.upperBound...])
+    }
+    var names = Set<String>()
+    for line in text.components(separatedBy: "\n").dropFirst().map({ $0.trimmingCharacters(in: .whitespaces) }) {
+        if line == "}" || line.hasPrefix("var ") || line.hasPrefix("func ") { break }
+        guard line.hasPrefix("case ") else { continue }
+        names.formUnion(line.dropFirst(5).components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+    }
+    return names
+}
+let fields = cases("Markaryan/Core/ProjectModels.swift", "struct ProjectWorkspace", "enum CodingKeys")
+let kinds = cases("Markaryan/Core/DataDeletion.swift", "enum UserDataKind")
+check(fields.isSuperset(of: ["passport", "floorPlans", "works", "projectPhotos", "money"]) && kinds.contains("docEstimate"), "поля объекта и виды файлов прочитаны из исходников")
+check(SharedObject.unlisted(fields).isEmpty, "у поля объекта \(SharedObject.unlisted(fields).sorted()) нет строки в SharedObject.parts: впишите, увидят ли его другие участники, — и что с ним делает ProjectWorkspace.merged")
+check(SharedObject.unlisted(["shiny", "id", "works"]) == ["shiny"], "новое поле без строки тест замечает")
+let files = Set(SharedObject.parts.flatMap(\.files))
+check(kinds.subtracting(files).isEmpty, "вид файлов \(kinds.subtracting(files).sorted()) не упомянут в SharedObject.parts: впишите, что он остаётся на iPhone")
+/// Поля, которые приносят соседние ветки: пока их нет, обещаний о них тоже нет.
+let coming: Set = ["shopping", "works.contracts"]
+check(Set(SharedObject.parts.flatMap(\.fields)).subtracting(fields).subtracting(coming).subtracting(SharedObject.added).isEmpty, "в таблице нет полей с опечаткой")
+let sees = SharedObject.sees(fields), stays = SharedObject.stays(fields)
+check(Set(sees).isDisjoint(with: stays) && sees.contains("Бюджет, траты и чеки") && sees.contains("Сумма последней сметы"), "деньги другие увидят — и это сказано")
+check(stays.contains("Фото объекта") && stays.contains("Рендеры, прогулки и панорамы") && stays.contains("Сметы по документам и расчёты") && !sees.contains("Фото объекта"), "фото, рендеры и сметы остаются — и это сказано")
+check(SharedObject.kept == ["projectPhotos"], "отправка вырезает ровно то, что обещано оставить")
+let old = fields.subtracting(coming), next = old.union(coming)
+check(!SharedObject.sees(old).contains("Закупка") && SharedObject.stays(old).contains("Закупка") && SharedObject.sees(next).contains("Закупка") && !SharedObject.stays(next).contains("Закупка"), "закупка стала полем объекта — строка сама перешла в «увидит»")
+check(!(SharedObject.sees(old) + SharedObject.stays(old)).contains("Договоры с мастерами") && SharedObject.sees(next).contains("Договоры с мастерами"), "договоров ещё нет — о них ни слова")
+
+func note(_ total: Double, _ at: Date, _ mark: String, by: String = "", owner: Bool = false) -> EstimateNote { EstimateNote(total: total, at: at, title: "Квартира", by: by, owner: owner, mark: mark) }
+let boss = note(1_200_000, before, "A", by: "Олег", owner: true), wife = note(900_000, later, "B", by: "Анна")
+check(SharedObject.estimate(mine: boss, known: nil, mark: "A") == boss, "своя смета — в объект")
+check(SharedObject.estimate(mine: nil, known: boss, mark: "B") == boss, "чужая запись не теряется, когда объект отправляет тот, у кого сметы нет")
+check(SharedObject.estimate(mine: boss, known: wife, mark: "A") == wife && SharedObject.estimate(mine: note(1, later.addingTimeInterval(1), "A"), known: wife, mark: "A")?.mark == "A", "из двух смет — последняя")
+check(SharedObject.estimate(mine: nil, known: boss, mark: "A")?.total == 0 && SharedObject.estimate(mine: nil, known: wife, mark: "A") == wife, "смету удалили — своя запись гаснет, чужая остаётся")
+check(SharedObject.estimate(mine: boss, known: note(0, later, "B"), mark: "A") == boss, "погашенная чужая запись своей не мешает")
+check(boss.heading == "Смета у хозяина объекта" && wife.heading == "Смета у участника: Анна" && note(1, now, "C").heading == "Смета у другого участника", "чья смета")
+let sent: [String: Any] = ["id": "X", EstimateNote.field: boss.json ?? 0]
+check(EstimateNote.read(sent) == boss && EstimateNote.read(["id": "X"]) == nil && EstimateNote.read([EstimateNote.field: "сломано"]) == nil && EstimateNote.read(nil) == nil, "запись проходит туда и обратно, испорченная не роняет обмен")
+var pocket = AccessBook(); pocket.estimates["X"] = boss
+check((try? JSONDecoder().decode(AccessBook.self, from: JSONEncoder().encode(pocket)))?.estimates["X"] == boss, "запись переживает перезапуск")
+check(SharedObject.missingPhoto(shared: true) == "Фото на iPhone того, кто снял" && SharedObject.missingPhoto(shared: true, author: " Анна ") == "Фото на iPhone: Анна" && SharedObject.missingPhoto(shared: false, author: "Анна") == "Этого фото нет на iPhone", "вместо серого значка — чьё фото")
+check(SharedObject.photoRequest(about: "замечание №3 «Скол»", object: "Квартира") == "Пришлите, пожалуйста, фото: замечание №3 «Скол». Объект «Квартира».", "просьба прислать фото")
+check(SharedObject.estimateRequest(boss, sum: "1 200 000 ₽", object: "Дом").contains("Квартира, 1 200 000 ₽"), "просьба прислать смету")
 print("ObjectPeople tests passed: \(passed)")

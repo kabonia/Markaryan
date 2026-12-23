@@ -6,7 +6,7 @@ import UIKit
 //
 // Хозяин создаёт код, второй человек открывает объект по нему. Правки сливаются по одной записи (ProjectWorkspace.merged,
 // WorksSync.swift) и уходят сами: при входе в приложение, при открытии объекта и через несколько секунд после своей правки.
-// Что именно увидит человек — ObjectAccess.swift, кто видит объект и как закрыть доступ — ObjectPeople.swift (правила),
+// Что именно увидит человек — SharedObject.swift, кто видит объект и как закрыть доступ — ObjectPeople.swift (правила),
 // `ObjectAccessCenter` ниже (сеть и память) и экран Views/WhoSeesView.swift.
 
 /// Отказ сервера: причина — приложению, текст — человеку.
@@ -94,11 +94,16 @@ enum MemberName {
         return json
     }
 
-    /// Объект без фото (они остаются в телефоне) — в JSON для сервера. Из команды — только те, кого отметили
-    /// «Видно участникам объекта», и без личных заметок; в задачах — без контактов исполнителей, которых не показали.
+    /// Поля объекта, какие есть на самом деле («works.contracts» — внутри «Работ»): из них строится обещание «Увидит…».
+    static let fields: Set<String> = {
+        func names(_ value: Any) -> [String] { Mirror(reflecting: value).children.compactMap(\.label) }
+        return Set(names(ProjectWorkspace()) + names(ObjectWorks()).map { "works." + $0 })
+    }()
+
+    /// Объект в JSON для сервера: без того, что по таблице SharedObject остаётся в телефоне. Из команды — только те, кого
+    /// отметили «Видно участникам объекта», и без личных заметок; в задачах — без контактов исполнителей, которых не показали.
     private static func payload(_ w: ProjectWorkspace) throws -> Any {
         var copy = w
-        copy.projectPhotos = []
         if let team = copy.team {
             // Отметка правки личного участника не уходит, вместо неё — «надгробие»: у соавтора участник, которого
             // сделали личным, пропадает, а не возвращается общим при следующем слиянии (у себя он остаётся — merged).
@@ -133,7 +138,10 @@ enum MemberName {
             if privateNames.contains(name) && !sharedNames.contains(name) { t.assignee = "" }
             return t
         }
-        return try JSONSerialization.jsonObject(with: JSONEncoder().encode(copy))
+        guard var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(copy)) as? [String: Any] else { throw ClaudeError.badResponse }
+        for field in SharedObject.kept { json[field] = json[field] is [Any] ? [Any]() : nil }
+        if let note = ObjectAccessCenter.shared.estimateToSend(w.id) { json[EstimateNote.field] = note.json }
+        return json
     }
     private static func decode(_ any: Any?) -> ProjectWorkspace? {
         guard let any, let data = try? JSONSerialization.data(withJSONObject: any) else { return nil }
@@ -189,6 +197,7 @@ enum MemberName {
         } else {
             store.replaceWorkspace(remote)
         }
+        ObjectAccessCenter.shared.heard(EstimateNote.read(json["workspace"]), object: remote.id)
         remember(remote.id, code: clean, version: json["version"] as? Int ?? 1, sent: sent)
         ObjectAccessCenter.shared.entered(remote.id, code: clean, owner: owner, answer: json)
         store.selectProject(remote.id)
@@ -278,6 +287,7 @@ enum MemberName {
                 // Пока шёл запрос, здесь могли что-то поправить — сливаем с тем, что есть сейчас, а не с отправленным.
                 let current = store.workspaceSnapshot(id) ?? local
                 store.replaceWorkspace(merge(local: current, remote: remote))
+                ObjectAccessCenter.shared.heard(EstimateNote.read(json["workspace"]), object: id)
                 remember(id, code: now, version: json["version"] as? Int ?? 0)
                 continue
             }
@@ -588,6 +598,49 @@ private struct AccessFarewell: Codable {
         list.unsignedUntil = unsigned
     }
 
+    // MARK: Смета у другого участника
+
+    /// Метка этого iPhone в записи о смете: случайная, с номером установки не связана.
+    private static var mark: String {
+        let key = "object.estimateMark"
+        if let saved = UserDefaults.standard.string(forKey: key) { return saved }
+        let fresh = UUID().uuidString
+        UserDefaults.standard.set(fresh, forKey: key)
+        return fresh
+    }
+
+    /// Последняя смета объекта, файл которой лежит здесь.
+    private func ownEstimate(_ object: UUID) -> EstimateNote? {
+        let saved = DocEstimateCenter.shared.saved
+        let links = ObjectLinks.shared.items(in: object, kind: .docEstimate).sorted { $0.addedAt > $1.addedAt }
+        guard let last = links.lazy.compactMap({ link in saved.first { $0.id == link.itemID && $0.total > 0 } }).first else { return nil }
+        return EstimateNote(total: last.total, at: last.date, title: last.title, by: MemberName.answer ?? "", owner: owns(object) == true, mark: Self.mark)
+    }
+
+    /// Запись о смете, которая уйдёт с объектом.
+    fileprivate func estimateToSend(_ object: UUID) -> EstimateNote? {
+        let note = SharedObject.estimate(mine: ownEstimate(object), known: book.estimates[object.uuidString], mark: Self.mark)
+        update { $0.estimates[object.uuidString] = note }
+        return note
+    }
+
+    /// Запись пришла с объектом. Её нет — объект последним правило приложение прежней версии: помним прежнюю.
+    fileprivate func heard(_ note: EstimateNote?, object: UUID) {
+        guard let note else { return }
+        update { $0.estimates[object.uuidString] = note }
+    }
+
+    /// Смета есть, но не здесь: сумма и дата вместо пустого места или другой цифры. Своя смета есть — nil.
+    func hostEstimate(_ object: UUID) -> EstimateNote? {
+        guard let note = book.estimates[object.uuidString], note.total > 0, note.mark != Self.mark, ownEstimate(object) == nil else { return nil }
+        return note
+    }
+
+    /// Объект общий или был общим: снимка здесь может не быть, потому что он на другом iPhone.
+    func wasShared(_ object: UUID) -> Bool {
+        code(object) != nil || book.lost[object.uuidString] != nil || book.parted[object.uuidString] != nil
+    }
+
     // MARK: Имя и код
 
     /// Подписаться для других участников этого объекта; в остальных общих объектах имя сменится со следующей правкой.
@@ -794,6 +847,7 @@ private struct AccessFarewell: Codable {
             $0.lists[object.uuidString] = nil
             $0.lost[object.uuidString] = nil
             $0.parted[object.uuidString] = nil
+            $0.estimates[object.uuidString] = nil
         }
     }
 

@@ -29,6 +29,8 @@ struct WhoSeesView: View {
     @State private var question = Question.everyone
     @State private var asks = false
     @State private var inviting = false
+    /// Окно «Что видно по коду».
+    @State private var listing = false
     @State private var naming = false
     @State private var name = ""
     /// Что сделано только что: «Доступ закрыт: Анна».
@@ -59,6 +61,7 @@ struct WhoSeesView: View {
             .onChange(of: network.online) { _, online in if online { reload() } }
             .onChange(of: phase) { _, now in if now == .active { reload() } }
             .sheet(isPresented: $inviting) { ObjectInviteSheet(object: id) }
+            .sheet(isPresented: $listing) { SharedObjectSheet(mine: isOwner) }
             .alert("Как вас подписать?", isPresented: $naming) { nameFields } message: {
                 Text("Так вас видят остальные участники объекта. Можно оставить пустым.")
             }
@@ -253,6 +256,7 @@ struct WhoSeesView: View {
             }
             .padding(.horizontal, 14)
             .softCard()
+            MaketLink("Что именно видно") { listing = true }.padding(.horizontal, 4)
         }
     }
 
@@ -827,19 +831,11 @@ struct ObjectInviteSheet: View {
     // MARK: До кода
 
     @ViewBuilder private var before: some View {
-        let family = ObjectAccess.family
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Что увидит человек").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-            Text(family.line.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary)
-            ForEach(family.hides, id: \.self) { line in
-                Label { Text(line.tr) } icon: { Image(systemName: "eye.slash") }.font(.subheadline).foregroundStyle(Theme.muted)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
+        Text("По коду человек видит и меняет всё, деньги тоже. Зовите только близких.")
+            .font(.subheadline).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 4)
+            .fixedSize(horizontal: false, vertical: true)
         if asksName { MemberNameField(name: $name).padding(14).softCard() }
+        SharedObjectLists()
         Text("Мастеру и подрядчику код не нужен: дайте им ссылку, она только показывает.")
             .font(.subheadline).foregroundStyle(Theme.muted).padding(.horizontal, 4)
             .fixedSize(horizontal: false, vertical: true)
@@ -912,7 +908,8 @@ struct MemberNameField: View {
 // MARK: - Снимки экрана
 
 /// «who-sees» — хозяин, люди и ссылки; «-empty», «-nobody», «-member», «-waiting», «-offline», «-old», «-lost», «-failed»,
-/// «-invite» и «-code» — остальные состояния. Данные вымышленные, сервер не спрашиваем.
+/// «-invite» и «-code» — остальные состояния; «-list» — «Что видно по коду», «-parts» — чужая смета и подпись вместо фото.
+/// Данные вымышленные, сервер не спрашиваем.
 struct WhoSeesRoute: View {
     let route: String
     @EnvironmentObject private var store: AppStore
@@ -923,12 +920,32 @@ struct WhoSeesRoute: View {
     var body: some View {
         Group {
             if let object {
-                if state == "invite" || state == "code" { ObjectInviteSheet(object: object) } else { WhoSeesView(object: object) }
+                switch state {
+                case "invite", "code": ObjectInviteSheet(object: object)
+                case "list": SharedObjectSheet()
+                case "parts": parts(object)
+                default: WhoSeesView(object: object)
+                }
             } else {
                 Theme.background.ignoresSafeArea()
             }
         }
         .onAppear { seed() }
+    }
+
+    private func parts(_ object: UUID) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HostEstimateCard(object: object)
+                MissingPhotoView(about: "замечание №3 «Скол плитки»").frame(height: 220).clipShape(MaketPlate())
+                HStack(spacing: 14) {
+                    MissingPhotoView().frame(width: 150, height: 110).clipShape(MaketPlate())
+                    MissingPhotoView().frame(width: 64, height: 80).clipShape(MaketPlate())
+                }
+            }
+            .padding(16)
+        }
+        .screenBackground()
     }
 
     private func seed() {
@@ -967,6 +984,8 @@ struct WhoSeesRoute: View {
             list.people = [ObjectPerson(id: "boss", name: "Олег", owner: true, joinedAt: ago(24 * 21), seenAt: ago(6)),
                            ObjectPerson(id: "me", name: "Анна", me: true, joinedAt: ago(24 * 10), seenAt: Date()), guest]
             list.links = [OpenLink(key: "k4", type: "summary", to: OpenLink.contractor, mine: false, by: "Олег", canClose: false, until: ago(-24 * 28), opens: 0)]
+        case "parts":
+            book.estimates[id.uuidString] = EstimateNote(total: 1_214_000, at: ago(24 * 9), title: "Ремонт квартиры", by: "Олег", owner: true, mark: "example")
         case "waiting":
             book.closings = [AccessClosing(kind: .person, object: id, code: list.code, target: "anna", title: "Анна", waited: true),
                              AccessClosing(kind: .link, object: id, target: "k1", title: master.name)]

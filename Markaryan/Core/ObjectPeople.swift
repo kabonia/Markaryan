@@ -286,6 +286,8 @@ struct AccessBook: Codable, Equatable {
     var lost: [String: LostAccess] = [:]
     /// Объекты, которые были общими, а теперь сами по себе: когда сделан последний снимок, который дошёл до сервера.
     var parted: [String: Date] = [:]
+    /// Последняя смета объекта: сумма и дата — у кого бы ни лежал её файл (SharedObject.swift).
+    var estimates: [String: EstimateNote] = [:]
 
     init() {}
 
@@ -297,6 +299,7 @@ struct AccessBook: Codable, Equatable {
         closed = (try? box.decode([ClosedAccess].self, forKey: .closed)) ?? []
         lost = (try? box.decode([String: LostAccess].self, forKey: .lost)) ?? [:]
         parted = (try? box.decode([String: Date].self, forKey: .parted)) ?? [:]
+        estimates = (try? box.decode([String: EstimateNote].self, forKey: .estimates)) ?? [:]
     }
 
     /// Поставить в очередь. То же самое второй раз не ставится; «всем» забирает с собой людей и ссылки этого объекта.

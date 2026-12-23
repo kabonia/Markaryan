@@ -193,7 +193,7 @@ swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" "$CORE/ObjectAccess.swift
 "$OUT/markaryan-contractor-kit-tests"
 # «Кто видит объект»: люди и ссылки из ответов нового и прежнего сервера, отказы, очередь «Закроем, когда появится связь»,
 # вход по коду без порчи чужого объекта.
-swiftc -swift-version 5 -O "$CORE/ObjectPeople.swift" Tests/ObjectPeople/Stubs.swift Tests/ObjectPeople/main.swift -o "$OUT/markaryan-object-people-tests"
+swiftc -swift-version 5 -O "$CORE/ObjectPeople.swift" "$CORE/SharedObject.swift" Tests/ObjectPeople/Stubs.swift Tests/ObjectPeople/main.swift -o "$OUT/markaryan-object-people-tests"
 "$OUT/markaryan-object-people-tests"
 # Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
 swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/EstimateScope.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
