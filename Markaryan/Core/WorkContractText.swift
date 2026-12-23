@@ -265,7 +265,8 @@ extension ContractDocument {
     // MARK: Разделы
 
     private static func subject(_ contract: WorkContract, _ format: ContractFormat, say: (String) -> Block) -> [Block] {
-        let address = contract.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Точку после адреса ставит сам пункт.
+        let address = contract.address.trimmingCharacters(in: CharacterSet(charactersIn: " .,;\n\t"))
         return [say(String(format: "Подрядчик по заданию Заказчика выполняет работы из таблицы ниже и сдаёт их результат, а Заказчик принимает его и оплачивает. Адрес: %@.".tr,
                            address.isEmpty ? blank : address)),
                 .table(worksTable(contract, format)),
@@ -278,7 +279,7 @@ extension ContractDocument {
         let works = contract.works, prices = contract.workPrices
         // Пустых колонок не печатаем: у работ «своими словами» часто нет ни места, ни объёма.
         let hasPlaces = works.contains { !$0.place.isEmpty }, hasVolume = works.contains { $0.quantity != nil }
-        var columns = [Column(title: "№", size: .number), Column(title: "Наименование".tr, size: .wide)]
+        var columns = [Column(title: "№".tr, size: .number), Column(title: "Наименование".tr, size: .wide)]
         if hasPlaces { columns.append(Column(title: "Где".tr, size: .medium)) }
         if hasVolume { columns.append(Column(title: "Сколько".tr, size: .narrow, isRight: true)) }
         if prices != nil { columns.append(Column(title: "Цена".tr, size: .narrow, isRight: true)) }
@@ -317,7 +318,7 @@ extension ContractDocument {
             let when = [item.0.condition.tr, item.0.due.map(format.short) ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
             return ["\(index + 1)", item.0.title.tr, when.isEmpty ? "—" : when, format.number((item.0.percent * 10).rounded() / 10) + "\u{00A0}%", format.money(item.1)]
         }
-        let table = Table(kind: .payments, columns: [Column(title: "№", size: .number), Column(title: "Платёж".tr, size: .medium), Column(title: "Когда".tr, size: .wide),
+        let table = Table(kind: .payments, columns: [Column(title: "№".tr, size: .number), Column(title: "Платёж".tr, size: .medium), Column(title: "Когда".tr, size: .wide),
                                                      Column(title: "Доля".tr, size: .number, isRight: true), Column(title: "Сумма".tr, size: .narrow, isRight: true)],
                           rows: rows, total: nil)
         return [say(price), say(scope), say("Порядок оплаты — в таблице.".tr), .table(table),
@@ -405,6 +406,6 @@ extension ContractDocument {
             if !paper.isEmpty { lines.append(String(format: "Паспорт: %@".tr, paper)) }
             if !clean(passport.address).isEmpty { lines.append(String(format: "Адрес регистрации: %@".tr, clean(passport.address))) }
         }
-        return Party(role: role.tr, name: party.legalName ?? blank, lines: lines)
+        return Party(role: role.tr, name: party.legalName ?? blank, lines: lines.map(ContractFormat.typeset))
     }
 }

@@ -241,8 +241,11 @@ final class ContractSheet {
 
     private func draw(_ table: ContractDocument.Table) {
         let widths = self.widths(table)
+        func rowHeight(_ cells: [String], bold: Bool = false) -> CGFloat {
+            zip(zip(cells, table.columns), widths).map { height($0.0, cellLook($0.1, bold: bold), $1 - cellPad * 2) }.max() ?? 0
+        }
         func row(_ cells: [String], tint: UIColor?, bold: Bool = false) {
-            let tall = zip(zip(cells, table.columns), widths).map { height($0.0, cellLook($0.1, bold: bold), $1 - cellPad * 2) }.max() ?? 0
+            let tall = rowHeight(cells, bold: bold)
             ensure(tall + 9)
             if let tint { fill(tint, left, y, width, tall + 9) }
             var x = left
@@ -263,8 +266,9 @@ final class ContractSheet {
             }
             y += tall + 9
         }
-        // Шапка таблицы — вместе хотя бы с одной строкой.
-        ensure(56)
+        // Короткую таблицу (платежи) не рвём между страницами; у длинной шапка — вместе хотя бы с одной строкой.
+        let whole = 30 + table.rows.reduce(0) { $0 + rowHeight($1) + 9 } + (table.total == nil ? 0 : 24)
+        ensure(whole < 240 ? whole : 56)
         y += 3
         head()
         tableHead = head

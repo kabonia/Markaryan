@@ -30,7 +30,8 @@ extension String {
     var tr: String {
         guard !AppLanguage.isRussian else { return self }
         if let value = Catalog.table[self]?[AppLanguage.code] { return value }
-        Catalog.missing.insert(self)
+        // Уже переведённое (составное название платежа) второй раз не ищем.
+        if range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil { Catalog.missing.insert(self) }
         return self
     }
     var trNumbers: String { tr }

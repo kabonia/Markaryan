@@ -553,7 +553,8 @@ check(abs(whole.amounts.reduce(0, +) - 100.5) < 1e-9, "с копейками —
 var abroad = deal
 abroad.owner = .init(name: "Elena Ivanova")
 abroad.master = .init(kind: .selfEmployed, name: "Oleg Petrov", taxID: "770000000000")
-abroad.address = "Lesnaya 5"
+// Точка в конце адреса не удваивается.
+abroad.address = "5 Lesnaya St."
 abroad.city = "Москва"
 abroad.extra = ""
 // Работы — из прайса приложения (их названия переведены), места человек уже видит на своём языке.
