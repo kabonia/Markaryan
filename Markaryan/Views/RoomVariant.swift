@@ -651,7 +651,7 @@ struct RoomComparePage: View {
             .softCard()
         }
         if !same.isEmpty {
-            Text(verbatim: "Одинаково: ".tr + same.map { $0.title.tr.lowercased() }.joined(separator: ", ")).captionStyle()
+            Text(verbatim: String(format: "Одинаково: %@".tr, same.map { $0.title.tr.lowercased() }.joined(separator: ", "))).captionStyle()
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
