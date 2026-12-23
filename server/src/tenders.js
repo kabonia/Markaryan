@@ -10,6 +10,7 @@ import { config } from './config.js';
 import { ApiError } from './util.js';
 import { normalizePlace } from './market.js';
 import * as phoneVerify from './phone-verify.js';
+import { objectId, openedNow, ownerTag, seenScript, validId } from './link-kit.js';
 
 const dir = () => path.join(config.dataDir, 'tenders');
 const contractorsFile = () => path.join(config.dataDir, 'contractors.json');
@@ -29,6 +30,31 @@ function writeTender(t) {
   fs.writeFileSync(`${f}.tmp`, JSON.stringify(t));
   fs.renameSync(`${f}.tmp`, f);
 }
+/** Запрос цен для страницы мастера: ссылку закрыли — страница и новые предложения закрыты, полученные остаются у заказчика. */
+function openTender(id) {
+  const t = readTender(id);
+  if (t.stoppedAt) throw new ApiError(410, 'Заказчик закрыл эту ссылку.', { code: 'closed' });
+  return t;
+}
+/** Ссылки этого вида для «Кто видит объект» (links.js). Срока у запроса цен нет: он открыт, пока его не закроют. */
+export const links = {
+  ids() { try { return fs.readdirSync(dir()).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter(validId); } catch { return []; } },
+  raw(id) {
+    try { const t = readTender(id); return { ...t, owner: ownerTag(t.owner) }; } catch { return null; }
+  },
+  alive(id) { const t = links.raw(id); return t && !t.stoppedAt ? t : null; },
+  closed: (id) => Boolean(links.raw(id)?.stoppedAt),
+  until: () => null,
+  opened(id, agent) {
+    const t = readTender(id);
+    const next = t.stoppedAt ? null : openedNow(t, agent);
+    if (next) writeTender(next);
+  },
+  close(id) {
+    const t = readTender(id);
+    if (!t.stoppedAt) writeTender({ ...t, stoppedAt: new Date().toISOString() });
+  },
+};
 function contractors() { try { return JSON.parse(fs.readFileSync(contractorsFile(), 'utf8')); } catch { return {}; } }
 function saveContractors(all) {
   fs.mkdirSync(config.dataDir, { recursive: true });
@@ -68,7 +94,8 @@ export function rating(cid) { return ratingOf(contractors()[cid]); }
 
 // ---------- приложение заказчика ----------
 
-export function create(installId, body) {
+/** `object` — номер объекта, для которого собирают цены. */
+export function create(installId, body, { object } = {}) {
   // Сначала отбор, потом номер строки: цены подрядчика хранятся по порядку строк тендера, номер i совпадает с позицией.
   const received = (Array.isArray(body?.lines) ? body.lines : []).map((l) => ({
     name: clean(l?.name, 160), unit: clean(l?.unit, 16), quantity: Math.max(0, Number(l?.quantity) || 0),
@@ -81,7 +108,7 @@ export function create(installId, body) {
   const tender = {
     id: crypto.randomBytes(9).toString('base64url'), owner: installId, createdAt: new Date().toISOString(),
     title: clean(body?.title, 120) || 'Работы на объекте', city: clean(body?.city, 60), about: clean(body?.about, 1500),
-    lines, bids: [], winner: null, closed: false,
+    lines, bids: [], winner: null, closed: false, object: objectId(object), opens: 0,
   };
   writeTender(tender);
   return { id: tender.id, url: `${base()}/t/${tender.id}`, lines: lines.length, received: received.length };
@@ -91,6 +118,8 @@ function ownerView(t) {
   const all = contractors();
   return {
     id: t.id, url: `${base()}/t/${t.id}`, title: t.title, city: t.city, createdAt: t.createdAt, closed: t.closed, winner: t.winner,
+    // Ссылку закрыли раньше срока: новых предложений не будет, полученные — здесь.
+    stoppedAt: t.stoppedAt || null,
     // Когда выбран подрядчик и с какого дня можно отправить приёмку — по часам сервера, одинаково на любом телефоне.
     chosenAt: t.winner ? (t.chosenAt || t.createdAt) : null,
     reviewFrom: t.winner ? new Date(Date.parse(t.chosenAt || t.createdAt) + reviewDays() * 86_400_000).toISOString() : null,
@@ -211,7 +240,7 @@ export function review(installId, id, body, now = Date.now()) {
 // ---------- страница подрядчика (браузер, без приложения) ----------
 
 export async function bid(id, form, ip) {
-  const t = readTender(id);
+  const t = openTender(id);
   if (t.closed) throw new ApiError(409, 'Тендер закрыт — заказчик уже выбрал подрядчика.');
   const now = Date.now();
   const recent = (recentBids.get(ip) || []).filter((x) => now - x < 3_600_000);
@@ -337,7 +366,7 @@ input[type=checkbox]{width:auto;margin:0 8px 0 0;vertical-align:middle}.check{di
 .trades{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.chip{border:1px solid #d8d1c2;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:#16241F}</style>`;
 
 export function page(id) {
-  const t = readTender(id);
+  const t = openTender(id);
   const rows = t.lines.map((l) => `<div class="row"><div class="name">${esc(l.name)}<div class="qty">${esc(String(l.quantity).replace('.', ','))} ${esc(l.unit)}</div></div>
 <input class="price" name="p${l.i}" inputmode="decimal" placeholder="₽ за ${esc(l.unit || 'ед.')}" data-q="${l.quantity}"></div>`).join('');
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
@@ -355,7 +384,7 @@ ${t.about ? `<div class="card">${esc(t.about).replace(/\n/g, '<br>')}</div>` : '
 <p class="muted">Необязательно. В каталог «Проверено замерами» попадают имя, компания, телефон, специальности и рейтинг по замерам приёмки — чтобы заказчики вашего города могли вам позвонить. На этот номер придёт код — запись появится только после его ввода. Показываем после приёмок у двух разных заказчиков. Убрать себя — на вашей странице рейтинга, тоже по коду.</p>
 <button ${t.closed ? 'disabled' : ''}>Отправить предложение</button></div></form>
 <p class="muted">Подготовлено в приложении СтройПлан 3D.</p></main>
-<script>const f=document.querySelector('form');function sum(){let s=0;document.querySelectorAll('.price').forEach(i=>{const v=parseFloat((i.value||'').replace(/\\s/g,'').replace(',','.'));if(v>0)s+=v*parseFloat(i.dataset.q)});document.getElementById('total').textContent=Math.round(s).toLocaleString('ru-RU')+' ₽'}f.addEventListener('input',sum)</script>
+<script>const f=document.querySelector('form');function sum(){let s=0;document.querySelectorAll('.price').forEach(i=>{const v=parseFloat((i.value||'').replace(/\\s/g,'').replace(',','.'));if(v>0)s+=v*parseFloat(i.dataset.q)});document.getElementById('total').textContent=Math.round(s).toLocaleString('ru-RU')+' ₽'}f.addEventListener('input',sum)</script>${seenScript(`/t/${t.id}`)}
 </body></html>`;
 }
 

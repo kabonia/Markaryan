@@ -91,6 +91,8 @@ enum ScreenshotRoute {
             SmetaMaketView()
         } else if route == "maket-team" {
             WorksTeamMaketView()
+        } else if route.hasPrefix("who-sees") {
+            WhoSeesRoute(route: route)
         } else if route == "helper" {
             SupportAssistantView()
         } else if route == "tour" {

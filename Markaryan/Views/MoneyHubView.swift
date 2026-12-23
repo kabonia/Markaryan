@@ -48,6 +48,8 @@ struct MoneyHubView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                // Файла сметы здесь нет, а у другого участника есть: его сумма и дата, а не другая цифра.
+                if let object = store.activeProjectID { HostEstimateCard(object: object) }
                 if blank {
                     TabWords(tab: .money)
                     start
