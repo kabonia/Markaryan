@@ -471,10 +471,7 @@ struct CineWalkScreen: View {
                 Label("Видеоролик прогулки", systemImage: "film.stack").font(.headline).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
                 Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
-                }
-                .accessibilityLabel("Закрыть")
+                CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
             }
             .padding(.horizontal, 16).padding(.top, 8)
             .padding(.leading, map == nil ? 0 : 120)

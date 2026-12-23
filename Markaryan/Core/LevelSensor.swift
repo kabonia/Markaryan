@@ -46,7 +46,6 @@ import UIKit
     private var bell: AVAudioPlayer?
     private var next = 0.0
     private var isSteady = false
-    private var ownsSession = false
 
     /// Каждое показание датчика. Сам решает, пора ли щёлкнуть.
     func play(deviation: Double, isLevel: Bool, at time: TimeInterval) {
@@ -83,19 +82,13 @@ import UIKit
     func stop() {
         pause()
         steady?.stop()
-        guard ownsSession else { return }
-        ownsSession = false
-        guard !HumanVoice.shared.conversationAudio, !HumanVoice.shared.isSpeaking else { return }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        VoiceSession.shared.end(.level)
     }
 
     /// Пока говорит или слушает Ника, звуком распоряжается она: щелчки идут через её сессию.
     private func open() {
-        guard !ownsSession, !HumanVoice.shared.conversationAudio, !HumanVoice.shared.isSpeaking else { return }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-        try? session.setActive(true)
-        ownsSession = true
+        guard VoiceSession.shared.current == nil else { return }
+        try? VoiceSession.shared.begin(.level)
     }
 
     private func hum(_ on: Bool) {

@@ -1463,7 +1463,7 @@ private struct StudioNewRoomCard: View {
                 Spacer()
                 Button { done(false) } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 30, height: 30).quietPlate()
+                        .frame(width: 30, height: 30).quietPlate(in: Circle())
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

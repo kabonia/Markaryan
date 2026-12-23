@@ -99,13 +99,13 @@ private struct DesignRooms: View {
                 .buttonStyle(PressScaleStyle(scale: 0.99))
             VStack(spacing: 10) {
                 if done {
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         MaketButton(title: "Открыть в 3D", icon: "cube", primary: true, fill: true) { open(studio(plan)) }
                         MaketButton(title: "Прогулка", icon: "figure.walk", primary: false, fill: true) { open(walk(plan)) }
                     }
                 } else {
                     PrimaryButton(title: "Сделать дизайн", icon: "wand.and.stars") { open(.room(plan.id, .design)) }
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         MaketButton(title: "Открыть в 3D", icon: "cube", primary: false, fill: true) { open(studio(plan)) }
                         MaketButton(title: "Прогулка", icon: "figure.walk", primary: false, fill: true) { open(walk(plan)) }
                     }

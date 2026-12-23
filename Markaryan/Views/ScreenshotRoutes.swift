@@ -14,6 +14,34 @@ enum ScreenshotRoute {
     /// Снимок просили в «Эспрессо». Обычный маршрут снимается в «Шёлке» — тема не зависит от прошлого запуска.
     static var evening: Bool { (UserDefaults.standard.string(forKey: "screenshotRoute") ?? "").hasPrefix(eveningPrefix) }
 
+    /// До чтения данных (MarkaryanApp.init): каждый маршрут начинается с чистого листа, поэтому «maket-home» — всегда пустой
+    /// объект, а «maket-a2-…» — всегда свежий пример. Только в симуляторе: там лежат одни примеры.
+    static func prepare() {
+        #if targetEnvironment(simulator)
+        guard current != nil else { return }
+        RouteSandbox.clean(AccountData.folders)
+        if let domain = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: domain) }
+        // Тема — с первого кадра, а не со второго.
+        UserDefaults.standard.set((evening ? AppearanceMode.evening : AppearanceMode.day).rawValue, forKey: AppearanceCenter.modeKey)
+        #endif
+    }
+
+    /// Файл итога в «Документах» приложения: его забирает Mac после запуска.
+    static func report(_ name: String) -> URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent(name)
+    }
+
+    /// Маршрут показывает приложение целиком — со своими вкладками и стеками, как у человека. Такому нельзя стоять внутри
+    /// ещё одного NavigationStack: страницы уходили в наружный стек и накрывали вкладки, а `AppNavigator` сбрасывал
+    /// внутренний — и на экране оставалась пустая белая страница со стрелкой.
+    static func isWholeApp(_ route: String) -> Bool {
+        if ["root", "tour", "nav-selftest"].contains(route) || frame[route] != nil { return true }
+        let sample = "maket-a2-"
+        guard route.hasPrefix(sample) else { return false }
+        let name = String(route.dropFirst(sample.count))
+        return MaketA2Route.places[name] != nil || ["room", "flat"].contains(name)
+    }
+
     static func sampleHouse(lShape: Bool = false) -> HouseResult { DemoContent.house(lShape: lShape) }
     /// Квартира для прогулки «в квартире» (12 этаж, Сочи, двор): первый этаж примера без лестницы на второй этаж —
     /// в квартире ей некуда вести, а без проёма в перекрытии она упиралась бы в потолок.
@@ -131,8 +159,6 @@ enum ScreenshotRoute {
             DocEstimateHubView()
         } else if route == "docsnew" {
             DocEstimateNewView()
-        } else if route == "splash" {
-            SplashView(revealed: true, still: true)
         } else if route == "kp" || route == "kpco" {
             ProposalPreviewRoute(company: route == "kpco")
         } else if route == "housescans" {
@@ -989,9 +1015,9 @@ struct LiveActivityPreviewRoute: View {
 }
 
 #if DEBUG
-/// Пример для снимков зоны A2: квартира из «Дома в соснах», задача «в работе» у Олега, приёмка через 3 дня, имя.
-private struct MaketA2Route: View {
-    static let places: [String: AppPlace] = [
+/// Пример для снимков зоны A2: дом с планом первого этажа из «Дома в соснах», задача «в работе» у Олега, приёмка через 3 дня, имя.
+struct MaketA2Route: View {
+    fileprivate static let places: [String: AppPlace] = [
         "home": .tab(.home), "design": .tab(.design), "money": .tab(.money), "works": .tab(.works), "search": .tab(.search),
         "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
     ]
@@ -1015,20 +1041,23 @@ private struct MaketA2Route: View {
                 }
             }
         }
-        .onAppear(perform: seed)
+        .onAppear {
+            guard !seeded else { return }
+            Self.seed(store)
+            seeded = true
+        }
     }
 
     /// Пример кладётся как объект целиком (`replaceWorkspace`) — как при загрузке объекта, без системного вопроса
     /// про уведомления, который всплывал бы поверх снимков (его задаёт только правка срока человеком).
-    private func seed() {
-        guard !seeded else { return }
+    @MainActor fileprivate static func seed(_ store: AppStore) {
         if store.floorPlans.isEmpty {
-            let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Квартира на Лесной", address: ""))
-                                    : store.createProject(name: "Квартира на Лесной", address: "")
+            let id = store.inObject ? (store.activeProjectID ?? store.createProject(name: "Дом на Лесной", address: ""))
+                                    : store.createProject(name: "Дом на Лесной", address: "")
             if var workspace = store.workspaceSnapshot(id) {
                 let calendar = Calendar.current
                 let now = Date()
-                workspace.passport.name = "Квартира на Лесной"
+                workspace.passport.name = "Дом на Лесной"
                 workspace.floorPlans = ScreenshotRoute.sampleApartment().rooms
                 workspace.team = [ObjectTeamMember(name: "Олег", role: "master", phone: "+79990000000")]
                 workspace.tasks = [
@@ -1041,7 +1070,22 @@ private struct MaketA2Route: View {
             }
             UserDefaults.standard.set("Елена", forKey: MaketUserName.key)
         }
-        seeded = true
+    }
+}
+
+/// Снимок одного маршрута: приложение целиком — как есть, отдельный экран — в своём стеке.
+struct ScreenshotStage: View {
+    let route: String
+
+    var body: some View {
+        Group {
+            if ScreenshotRoute.isWholeApp(route) {
+                ScreenshotRoute.screen(route)
+            } else {
+                NavigationStack { ScreenshotRoute.screen(route) }
+            }
+        }
+        .onAppear { AppearanceCenter.shared.mode = ScreenshotRoute.evening ? .evening : .day }
     }
 }
 
@@ -1069,42 +1113,64 @@ struct NavSelfTestPage: View {
     }
 }
 
-/// `-screenshotRoute nav-selftest`: приложение само проходит переходы каркаса и пишет итог поверх экрана (зелёный — всё
-/// прошло). Снимок: `bash tools/mac-shots.sh nav-selftest@40`; те же строки — в журнале симулятора, «NAV-SELFTEST».
+/// `-screenshotRoute nav-selftest`: приложение само проходит переходы каркаса. Каждый шаг сразу дописан в файл
+/// Documents/nav-selftest.txt (последняя строка — «ГОТОВО · не прошло N»), он же — в журнале симулятора, «NAV-SELFTEST».
+/// Итог виден и на снимке — своим окном поверх любого листа: зелёный — всё прошло.
 struct NavSelfTestRoute: View {
     @EnvironmentObject private var store: AppStore
-    @State private var lines: [String] = []
-    @State private var failed = 0
-    @State private var finished = false
+    @State private var ready = false
+    @State private var log = SelfTestLog(file: nil, limit: NavSelfTestRoute.limit)
     /// Лист самого экрана: его флаг навигатор не знает — закрыть должен через UIKit.
     @State private var ownSheet = false
+    /// Предел на всю проверку, с. Обычно она занимает 20–30.
+    static let limit: TimeInterval = 90
     private var nav: AppNavigator { .shared }
 
     var body: some View {
-        RootView()
-            .sheet(isPresented: $ownSheet) { Text(verbatim: "Лист экрана") }
-            .overlay(alignment: .top) { report }
-            .task { await run() }
-    }
-
-    private var report: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: (finished ? "ГОТОВО · " : "ИДЁТ · ") + "проверок \(lines.count), не прошло \(failed)").bold()
-            ForEach(lines, id: \.self) { Text(verbatim: $0) }
+        // ZStack, а не Group: у Group смена ветки сняла бы `.task` на полпути, и проверка оборвалась бы.
+        ZStack {
+            if ready {
+                RootView().sheet(isPresented: $ownSheet) { Text(verbatim: "Лист экрана") }
+            } else {
+                Color.clear.screenBackground()
+            }
         }
-        .font(.system(size: 11)).foregroundStyle(Color.white).padding(8)
-        .background(failed == 0 ? Color.green : Color.red)
-        .allowsHitTesting(false)
+        .task {
+            guard !ready else { return }
+            log = SelfTestLog(file: ScreenshotRoute.report("nav-selftest.txt"), limit: Self.limit)
+            SelfTestWindow.shared.show(log)
+            log.watch { print("NAV-SELFTEST", "предел времени") }
+            // Проверяем на объекте с комнатами: страница комнаты должна быть настоящей.
+            MaketA2Route.seed(store)
+            ready = true
+            await run()
+        }
     }
 
     private func check(_ what: String, _ ok: () -> Bool) async {
+        guard !log.state.finished else { return }
+        log.begin(what)
         for _ in 0..<60 where !ok() { try? await Task.sleep(for: .milliseconds(50)) }
-        let passed = ok()
-        if !passed { failed += 1 }
-        lines.append((passed ? "+ " : "НЕТ ") + what + (passed ? "" : " · вкладка \(store.tab), глубина \(nav.rail(nav.page).depth)"))
-        print("NAV-SELFTEST", lines.last ?? "")
+        log.end(ok(), note: place)
+        print("NAV-SELFTEST", log.state.lines.last ?? "")
         // Переход доиграет: человек касается следующей кнопки не раньше.
-        try? await Task.sleep(for: .milliseconds(500))
+        for _ in 0..<40 where nav.rail(nav.page).moving { try? await Task.sleep(for: .milliseconds(50)) }
+        try? await Task.sleep(for: .milliseconds(150))
+    }
+
+    /// Где стоим — для строки о непрошедшем шаге.
+    private var place: String {
+        let rail = nav.rail(nav.page)
+        let window = nav.window.map { ", окно \($0)" } ?? ""
+        return "вкладка \(store.tab), в стеке \(rail.depth), страниц \(rail.root.count)" + window
+    }
+
+    /// Переход целиком — тоже шаг: зависнет он — в файле будет видно, какой.
+    private func go(_ place: AppPlace, _ what: String, _ ok: () -> Bool) async {
+        guard !log.state.finished else { return }
+        log.begin(what)
+        await nav.go(place).value
+        await check(what, ok)
     }
 
     private func run() async {
@@ -1133,33 +1199,76 @@ struct NavSelfTestRoute: View {
         await check("просят страницу под старым экраном — она на виду") { home.depth == 2 && home.root.count == 2 }
         nav.tap(.home)
         await check("снова начало") { home.depth == 1 }
-        await nav.go(.payments).value
-        await check("ссылка: Деньги → Платежи") { store.tab == 1 && money.depth == 2 }
-        await nav.go(.shopping).value
-        await check("ссылка из глубины — с начала вкладки") { money.depth == 2 && money.root.top.place == .shopping }
+        await go(.payments, "ссылка: Деньги → Платежи") { store.tab == 1 && money.depth == 2 }
+        await go(.shopping, "ссылка из глубины — с начала вкладки") { money.depth == 2 && money.root.top.place == .shopping }
         nav.tap(.search)
         await check("поиск — своя страница, без шапки «Ещё»") { store.tab == 6 && search.hostWindow != nil && search.depth == 1 }
         store.tab = AppTab.objectsLegacy
         await check("старые «Объекты» — Дом и окно") { store.tab == 0 && nav.window == .objects }
-        await nav.go(.payments).value
-        await check("из окна: закрылось, место открылось") { nav.window == nil && store.tab == 1 && money.depth == 2 }
+        await go(.payments, "из окна: закрылось, место открылось") { nav.window == nil && store.tab == 1 && money.depth == 2 }
         ownSheet = true
+        await check("лист экрана открылся") { sheet != nil }
+        await go(.tab(.home), "лист экрана закрыт, флаг вернулся") { !ownSheet && store.tab == 0 }
         try? await Task.sleep(for: .seconds(1))
-        await nav.go(.tab(.home)).value
-        await check("лист экрана закрыт, флаг вернулся") { !ownSheet && store.tab == 0 }
-        try? await Task.sleep(for: .seconds(1))
-        await check("и не открылся снова") { !ownSheet && home.hostWindow?.rootViewController?.presentedViewController == nil }
+        await check("и не открылся снова") { !ownSheet && sheet == nil }
         store.tab = AppTab.profile.rawValue
         await check("профиль — окно") { nav.window == .profile || store.tab == 4 }
-        await nav.go(.tab(.home)).value
-        nav.open(.room(store.floorPlans.first?.id ?? UUID()))
+        await go(.tab(.home), "профиль закрыт") { nav.window == nil && sheet == nil }
+        let room = store.floorPlans.first?.id ?? UUID()
+        nav.open(.room(room))
         await check("комната прячет панель") { !FloatingTabBarState.shared.isVisible }
         nav.tap(.home)
         await check("панель вернулась") { FloatingTabBarState.shared.isVisible && home.depth == 1 }
-        await nav.go(.materialsRoom(store.floorPlans.first?.id ?? UUID())).value
-        await check("ссылка на экран комнаты: под ним сама комната") { home.depth == 3 && home.root.count == 3 }
-        finished = true
-        print("NAV-SELFTEST", failed == 0 ? "OK" : "FAILED \(failed)")
+        await go(.materialsRoom(room), "ссылка на экран комнаты: под ним сама комната") { home.depth == 3 && home.root.count == 3 }
+        log.finish()
+        print("NAV-SELFTEST", log.state.title)
+    }
+
+    /// Что лежит поверх вкладок.
+    private var sheet: UIViewController? { nav.rail(nav.page).hostWindow?.rootViewController?.presentedViewController }
+}
+
+/// Итог самопроверки — своим окном над всем: листы, окно Ники и сообщения его не закрывают. Касаний не берёт. Строки
+/// перечитываются по часам, а не по событиям: предел времени выходит не на главном потоке.
+@MainActor private final class SelfTestWindow {
+    static let shared = SelfTestWindow()
+    private var window: UIWindow?
+
+    func show(_ log: SelfTestLog) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 100)
+        window.backgroundColor = .clear
+        window.isUserInteractionEnabled = false
+        let host = UIHostingController(rootView: SelfTestReport(log: log))
+        host.view.backgroundColor = .clear
+        window.rootViewController = host
+        window.isHidden = false
+        self.window = window
+    }
+}
+
+private struct SelfTestReport: View {
+    let log: SelfTestLog
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+            plate(log.state)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.horizontal, 8)
+    }
+
+    private func plate(_ state: SelfTestLog.State) -> some View {
+        let lines = state.shown(last: 5)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: state.title).font(.system(size: 14, weight: .bold))
+            ForEach(lines.indices, id: \.self) { Text(verbatim: lines[$0]) }
+        }
+        .font(.system(size: 11)).foregroundStyle(Color.white).padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(state.failed == 0 ? Color.green : Color.red)
     }
 }
 #endif

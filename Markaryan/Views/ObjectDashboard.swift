@@ -387,7 +387,7 @@ struct ObjectMoneyCard: View {
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
             }
             HStack(spacing: 8) {
-                NavigationLink { ReceiptScanView() } label: { chip("Чек → в траты", icon: "receipt") }
+                NavigationLink { ReceiptScanView() } label: { chip("Чек → в траты", icon: "doc.text.viewfinder") }
                 NavigationLink { QuoteCheckView() } label: { chip("Проверить смету подрядчика", icon: "checkmark.shield") }
             }
             .buttonStyle(.pressScale)
@@ -886,7 +886,7 @@ struct ObjectShareCard: View {
                 }
                 .padding(14)
                 .background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                HStack(spacing: 10) {
+                MaketButtonRow {
                     Button { Task { await run { try await ObjectSync.sync(id, store: store); return "Синхронизировано".tr } } } label: { SecondaryActionLabel(title: busy ? "Синхронизируем…" : "Синхронизировать", icon: "arrow.triangle.2.circlepath") }
                     Button(role: .destructive) { confirmLeave = true } label: { SecondaryActionLabel(title: "Выключить", icon: "person.crop.circle.badge.xmark") }
                 }
@@ -1264,7 +1264,7 @@ struct ObjectBackupCard: View {
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button { Task { await export() } } label: {
                     SecondaryActionLabel(title: busy ? "Готовим…" : "Сохранить копию", icon: "square.and.arrow.down")
                 }
