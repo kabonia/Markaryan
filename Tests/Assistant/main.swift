@@ -1164,8 +1164,8 @@ opens("privacy", ["данные и аккаунт", "удалить аккаун
 opens("allFunctions", ["все функции", "что умеет приложение"])
 one("позови человека", .support(operator: true), closed)
 expect("открой чеки и график", [.openFeature("receipt"), .openFeature("schedule")])
-check(plan("открой график").steps.first?.title == "Открываю «Работы» — там «График»", "a place without its own door names the tab")
-check(plan("готовая комната").steps.first?.title.hasSuffix("«Готовая комната»") == true && plan("примерить отделку").steps.first?.title == "Открываю «Примерить отделку»", "place titles")
+check(plan("открой график").steps.first?.title == "Открываю «График»", "every place opens by its own name")
+check(plan("готовая комната").steps.first?.title == "Открываю «Готовую комнату»" && plan("примерить отделку").steps.first?.title == "Открываю «Примерить отделку»", "place titles")
 
 // Комната — одна страница: на вкладке, о которой спросили; «в 3D» и мебель — студия.
 expect("гостиная", [.openRoom("Гостиная", part: nil)], flat)
