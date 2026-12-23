@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
+import { freePort } from './with-server.js';
 
 const { config } = await import('../src/config.js');
 config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dev-gift-'));
@@ -148,12 +149,14 @@ test('новая метка раздачи DEV_GIFT_REF — ещё раз; су�
   billing.flush();
   const saved = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'billing.json'), 'utf8'));
   assert.deepEqual(saved.accounts[ID(7)].devGifts, ['testers-1000-2026-12', 'dev-300-2', 'dev-500-3']);
-  assert.equal(saved.devGift['testers-1000-2026-12'].ids['at:705000000000001'], ID(8));
+  // Кому из тестировщиков уже подарили — отпечатком, а не номером Apple.
+  assert.deepEqual(Object.values(saved.devGift['testers-1000-2026-12'].ids), [ID(8)]);
+  assert.equal(JSON.stringify(saved).includes('705000000000001'), false);
 });
 
 test('сервер: /v1/billing/me — X-App-Channel с сессией App Attest подарка не даёт; список — даёт', async (t) => {
   fresh();
-  const PORT = 18_792;
+  const PORT = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dev-gift-http-'));
   const SECRET = 'dev-gift-test-secret';
   const listed = '0123456789abcdef0004';
@@ -161,7 +164,7 @@ test('сервер: /v1/billing/me — X-App-Channel с сессией App Attes
     env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ATTEST_MODE: 'off', ATTEST_SECRET: SECRET, DEV_GIFT: 'on', DEV_INSTALL_IDS: listed, GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '', APP_TOKEN: '' },
     stdio: 'pipe',
   });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   // Сессия как у attest.js: installId.exp.keyHash.HMAC.
   const session = (installId) => {

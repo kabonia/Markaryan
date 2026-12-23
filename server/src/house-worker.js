@@ -15,6 +15,7 @@ const TIMEOUT_MS = () => Number(process.env.HOUSE_WORKER_TIMEOUT_MIN || 40) * 60
 let hooks = null; // { load(id), save(meta), dir(id) } — из house-scans.js, чтобы не было циклического импорта
 const queue = [];
 let running = null;
+let child = null;
 
 export function init(api) {
   hooks = api;
@@ -33,6 +34,12 @@ export function enqueue(id) {
 export function dequeue(id) {
   const index = queue.indexOf(id);
   if (index >= 0) queue.splice(index, 1);
+}
+
+/** Скан удаляют вместе со всеми данными человека: ждёт — убрать из очереди, обрабатывается — остановить. */
+export function cancel(id) {
+  dequeue(id);
+  if (running === id) child?.kill('SIGKILL');
 }
 
 export const position = (id) => (running === id ? 0 : queue.indexOf(id) + 1);
@@ -65,7 +72,7 @@ function next() {
   const started = Date.now();
   update(id, { status: 'processing', progress: 0.01, message: 'Начинаем обработку', startedAt: new Date().toISOString() });
   const [bin, args] = command(path.join(dir, 'scan.zip'), out);
-  const child = spawn(bin, args, {
+  child = spawn(bin, args, {
     cwd: WORKER_DIR(),
     env: { ...process.env, OMP_NUM_THREADS: '2', PYTHONUNBUFFERED: '1' },
     stdio: ['ignore', 'ignore', 'pipe'],
@@ -90,7 +97,10 @@ function next() {
     const seconds = Math.round((Date.now() - started) / 1000);
     let result = null;
     try { result = JSON.parse(fs.readFileSync(path.join(out, 'house.json'), 'utf8')); } catch { /* нет результата */ }
-    if (code === 0 && result) {
+    if (!hooks.load(id)) {
+      // Скан удалили, пока он обрабатывался: с ним — и то, что обработчик успел записать.
+      fs.rmSync(dir, { recursive: true, force: true });
+    } else if (code === 0 && result) {
       update(id, { status: 'ready', progress: 1, message: 'Макет готов', result, readyAt: new Date().toISOString(), seconds });
       record({ kind: 'houseScan', usd: Number(result?.roof?.byPhoto?.cost || 0), calls: result?.roof?.byPhoto ? 1 : 0, credits: 0, ok: true, seconds });
       console.log(`[house] скан ${id} готов за ${seconds} с: ${result.footprint?.gableWidth?.value}×${result.footprint?.length?.value} м`);
@@ -100,7 +110,7 @@ function next() {
       const failedMeta = hooks.load(id);
       // И оплаченный пакетом обмер: единица пакета возвращается (расход на крышу по фото ≈ 2 ₽ — наш).
       if (failedMeta?.installId && !failedMeta.refunded) { billing.refund(failedMeta.installId, 'houseScan', failedMeta.credits || 0, { ref: id }); update(id, { credits: 0, refunded: failedMeta.credits || true }); }
-      update(id, { status: 'failed', progress: null, message: `Не удалось собрать макет: ${reason}. Попробуйте снять дом ещё раз — медленнее и со всех сторон.`, seconds });
+      update(id, { status: 'failed', progress: null, finishedAt: new Date().toISOString(), message: `Не удалось собрать макет: ${reason}. Попробуйте снять дом ещё раз — медленнее и со всех сторон.`, seconds });
       console.warn(`[house] скан ${id}: код ${code}, ${reason}\n${tail.split('\n').slice(-8).join('\n')}`);
     }
     running = null;

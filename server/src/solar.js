@@ -5,9 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { ApiError, request } from './util.js';
+import { writeWhole } from './files.js';
+import { limiter } from './guard.js';
 
 const cache = new Map();
-const recent = new Map();
+const recent = limiter({ max: 40, ms: 3_600_000 });
+const KEEP = 5_000; // столько точек помним
 const file = () => path.join(config.dataDir, 'solar-cache.json');
 let loaded = false;
 
@@ -19,7 +22,7 @@ function load() {
 function persist() {
   try {
     fs.mkdirSync(config.dataDir, { recursive: true });
-    fs.writeFileSync(file(), JSON.stringify(Object.fromEntries([...cache.entries()].slice(-5000))));
+    writeWhole(file(), Object.fromEntries(cache));
   } catch { /* не критично */ }
 }
 
@@ -37,16 +40,14 @@ async function pvgis(lat, lon, tilt, azimuth) {
   if (!fixed || !Number.isFinite(fixed.E_y)) throw new ApiError(502, 'Нет солнечных данных для этой точки.');
   const value = { kwhPerKWp: Math.round(fixed.E_y), monthly, source: json?.inputs?.meteo_data?.radiation_db || 'PVGIS' };
   cache.set(key, value);
+  while (cache.size > KEEP) cache.delete(cache.keys().next().value);
   persist();
   return value;
 }
 
 export async function solar(body, ip) {
   load();
-  const now = Date.now();
-  const list = (recent.get(ip) || []).filter((t) => now - t < 3_600_000);
-  if (list.length >= 40) throw new ApiError(429, 'Слишком много расчётов — попробуйте через час.');
-  list.push(now); recent.set(ip, list);
+  if (!recent.take(ip)) throw new ApiError(429, 'Слишком много расчётов — попробуйте через час.');
   const lat = Number(body?.lat), lon = Number(body?.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 70 || Math.abs(lon) > 180) throw new ApiError(400, 'Нет координат дома.');
   const rLat = Math.round(lat * 100) / 100, rLon = Math.round(lon * 100) / 100;

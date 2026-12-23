@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tenders-test-'));
 process.env.DATA_DIR = dataDir;
@@ -65,10 +66,10 @@ test('телефон: 8…, +7…, 9… без кода — один подря�
   assert.equal(tenders.contractorId('8-918-123-45-67'), id);
   const created = tenders.create(OWNER, { title: 'Покраска', lines: [{ name: 'Покраска стен', unit: 'м²', quantity: 30 }] });
   await assert.rejects(() => tenders.bid(created.id, form({ name: 'Иван', phone: '12345', p0: '300' }), '10.0.0.2'), /телефон/i);
-  await tenders.bid(created.id, form({ name: 'Иван', phone: '918 123-45-67', p0: '300' }), '10.0.0.2');
-  await tenders.bid(created.id, form({ name: 'Иван', phone: '+7 918 123-45-67', p0: '280' }), '10.0.0.2');
+  const { key } = await tenders.bid(created.id, form({ name: 'Иван', phone: '918 123-45-67', p0: '300' }), '10.0.0.2');
+  await tenders.bid(created.id, form({ name: 'Иван', phone: '+7 918 123-45-67', p0: '280', key }), '10.0.0.2');
   const bids = tenders.get(OWNER, created.id).bids;
-  assert.equal(bids.length, 1, 'тот же номер обновляет предложение, а не добавляет второе');
+  assert.equal(bids.length, 1, 'тот же мастер обновляет предложение, а не добавляет второе');
   assert.equal(bids[0].phone, '+79181234567');
   assert.equal(bids[0].prices[0], 280);
   // Иностранный номер с «+» принимается как есть.
@@ -148,7 +149,8 @@ test('каталог «Проверено замерами»: галочка + �
 test('приёмка — не раньше TENDER_REVIEW_DAYS после выбора; без поставщика SMS запись в каталог не публикуется', async () => {
   const created = tenders.create(OWNER, { title: 'Плитка', city: 'Тула', lines: [{ name: 'Плитка', unit: 'м²', quantity: 5 }] });
   const res = await tenders.bid(created.id, form({ name: 'Анна', phone: '+7 901 000-00-01', p0: '900', listed: '1' }), '10.0.1.1');
-  assert.match(res.verify.error, /недоступно/);
+  assert.equal(res.verify.asked, true, 'кода отправить нечем — заявка ждёт звонка менеджера');
+  assert.deepEqual(tenders.directory({ city: 'Тула' }).contractors, []);
   tenders.choose(OWNER, created.id, tenders.get(OWNER, created.id).bids[0].id);
   assert.throws(() => tenders.review(OWNER, created.id, { checks: 5, ok: 5 }), /через 7 дн/);
   assert.doesNotThrow(() => tenders.review(OWNER, created.id, { checks: 5, ok: 5 }, Date.now() + 8 * 86_400_000));
@@ -177,7 +179,7 @@ test('приёмка — не раньше TENDER_REVIEW_DAYS после выб�
 });
 
 test('сервер: каталог по ключу установки, публикация вакансий только владельцу, шаблоны магазинов', async (t) => {
-  const PORT = 18_871;
+  const PORT = await freePort();
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'tenders-srv-'));
   const prices = fs.mkdtempSync(path.join(os.tmpdir(), 'tenders-prices-'));
   fs.writeFileSync(path.join(prices, 'stores.json'), JSON.stringify({ stores: [
@@ -189,7 +191,7 @@ test('сервер: каталог по ключу установки, публ�
   ] }));
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: data, MARKET_DIR: prices,
     APP_TOKEN: 'app-token-1234567890', HH_ADMIN_KEY: 'admin-key-123', VACANCY_PUBLISH: '', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '' }, stdio: 'pipe' });
-  t.after(() => { child.kill(); fs.rmSync(data, { recursive: true, force: true }); fs.rmSync(prices, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(data, { recursive: true, force: true }); fs.rmSync(prices, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${PORT}`;
   const H = { 'X-Install-ID': 'install-0123456789abcd', 'X-App-Token': 'app-token-1234567890', 'Content-Type': 'application/json' };

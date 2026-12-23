@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { freePort, install, startServer } from './with-server.js';
 
 const { config } = await import('../src/config.js');
 config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'smeta-quote-'));
@@ -410,10 +411,10 @@ test('packs: покрывают позиции, а не листы; позици
 });
 
 test('server: quote → quoted → start over HTTP; old apps still start at once', async (t) => {
-  const port = 18_799;
+  const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smeta-http-'));
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, BILLING_ENABLED: '', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '' }, stdio: 'pipe' });
-  t.after(() => child.kill());
+  t.after(() => child.kill('SIGKILL'));
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${port}/v1/ai/smeta`;
   const headers = { 'X-Install-ID': '0123456789abcdef0456', 'Content-Type': 'application/json' };
@@ -432,6 +433,25 @@ test('server: quote → quoted → start over HTTP; old apps still start at once
   const old = await (await fetch(base, { method: 'POST', headers, body: JSON.stringify({ city: 'Сочи', text }) })).json();
   assert.ok(['running', 'failed'].includes(old.status));
   assert.equal(old.quote, undefined);
+});
+
+test('смета «Из пакета»: пакет успели потратить — цена спрашивается, а не списывается молча', async (t) => {
+  // На экране было «Из пакета», то есть 0 кредитов; единицу пакета за это время забрала другая смета.
+  const mine = install(615), text = 'Демонтаж перегородок 12 м²\nШтукатурка стен 140 м²\nПокраска потолка 60 м²\nУкладка ламината 45 м²';
+  const account = { code: 'SP-615', credits: 500, createdAt: new Date().toISOString(), welcomePending: false, netRub: 5000, costRub: 0, freeRub: 0 };
+  const server = await startServer(t, { env: { BILLING_ENABLED: '1', ATTEST_MODE: 'off' }, files: { 'billing.json': { accounts: { [mine]: account }, refs: {}, welcome: {} } } });
+  const { id } = (await server.api(mine, 'POST', '/v1/ai/smeta', { city: 'Сочи', text, quote: true })).body;
+  const { quote } = (await server.api(mine, 'GET', `/v1/ai/smeta/${id}/wait`)).body;
+  const start = (body) => server.api(mine, 'POST', `/v1/ai/smeta/${id}/start`, body);
+  const refused = await start({ maxCredits: 0 });
+  assert.equal(refused.status, 402);
+  assert.equal(refused.body.code, 'ask_pay');
+  assert.equal((await server.api(mine, 'GET', '/v1/billing/me')).body.credits, 500);
+  // Два нажатия подряд: согласие есть, но списание — одно.
+  const both = await Promise.all([start({ maxCredits: quote.credits }), start({ maxCredits: quote.credits })]);
+  assert.deepEqual(both.map((r) => r.status), [200, 200]);
+  const charges = fs.readFileSync(path.join(server.dir, 'billing-ledger.log'), 'utf8').split('\n').filter((line) => line.includes('"charge"'));
+  assert.equal(charges.length, 1);
 });
 
 test('price auditor: doubtful lines beyond the cap are still searched — by the cheap search, as before', async () => {

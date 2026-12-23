@@ -13,10 +13,8 @@ const billing = await import('../src/billing.js');
 const payments = await import('../src/payments.js');
 const ID = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-test('наценка: функции от +150 %, смета от +100 %, пакеты дешевле кредитов и не ниже +95 % (сайт и App Store 15 %)', () => {
-  // Средняя себестоимость, ₽: data/costs.log за 7 дней (кадр, разбор фото, цены рынка), остальное — внутренний отчёт по экономике.
-  // 1 кредит ≈ 10 ₽ чистыми.
-  // Кадр — Nano Banana Pro 2K ≈ $0,14 = 12,7 ₽ (OpenRouter, 02.12); дизайн — с запасом на самую дорогую модель (27 ₽).
+test('цены функций и пакетов: правило пересчёта соблюдается на сайте и в App Store, пакеты дешевле кредитов', () => {
+  // Средний расход по видам функций, ₽.
   const cost = { chat: 6, vision: 9.58, json: 27, imageEdit: 12.7, image: 12.7, houseScan: 26 };
   for (const [kind, rub] of Object.entries(cost)) {
     const markup = (billing.PRICES[kind] * 10) / rub - 1;
@@ -27,7 +25,7 @@ test('наценка: функции от +150 %, смета от +100 %, пак
     assert.ok(markup >= 1.0 && markup <= 1.3, `${kind}: ${Math.round(markup * 100)} %`);
   }
   assert.ok((billing.price('priceEstimate', { items: 25 }) * 10) / 27 - 1 >= 1.5, 'цены по рынку: лист 25 строк ≈ 27 ₽');
-  // Видеокарта (1,5 ₽/мин): фото‑3D 10–13 мин ≈ 17 ₽; кино‑прогулка на 8 кадров ≈ 5,5 ₽.
+  // Видеокарта.
   for (const [kind, rub, units] of [['photo3d', 17, {}], ['walk', 5.5, { frames: 8 }], ['walk', 3.5, { frames: 4 }]]) {
     const markup = (billing.price(kind, units) * 10) / rub - 1;
     assert.ok(markup >= 1.5, `${kind}: ${Math.round(markup * 100)} %`);
@@ -35,8 +33,8 @@ test('наценка: функции от +150 %, смета от +100 %, пак
   const unit = { ...cost, smeta: 90, smetaPage: 40, material: 2.5, helper: 0.05, priceEstimateItem: 27 / 25 };
   const credits = { ...billing.PRICES, priceEstimateItem: billing.PRICES.priceEstimate25 / 25 };
   assert.ok(billing.PACKS.length <= 2, 'на продаже не больше двух пакетов');
-  // Пакет считается по средней себестоимости (дизайн по data/costs.log ≈ 11,9 ₽): не ниже +95 %; даже если весь пакет
-  // уйдёт на самую дорогую модель дизайна — не ниже +80 % (состав пакета закреплён описанием в App Store).
+  // Пакет — по среднему расходу; и если весь пакет уйдёт на самую дорогую модель дизайна, правило держится (состав пакета
+  // закреплён описанием в App Store).
   const average = { ...unit, json: 11.9 };
   for (const pack of billing.PACKS) {
     const margins = (costs) => {
@@ -245,7 +243,7 @@ test('пакеты функций: сначала пакет, потом кре�
   assert.equal(billing.account(id).packs.smeta, 0);
 });
 
-test('никогда в минус: любой товар даже при комиссии Apple 30 % приносит за кредит не меньше потолка вызова', () => {
+test('бюджет вызова: у любого товара кредит — не меньше опоры, от которой считается потолок вызова', () => {
   for (const p of billing.PRODUCTS.filter((x) => x.credits > 0 || x.grants)) {
     // Единица пакета расходует не больше своего потолка (PACK_UNIT_CREDITS — кадры по цене 01.12).
     const credits = p.grants ? Object.entries(p.grants).reduce((t, [kind, n]) => t + n * (kind === 'priceEstimateItem' ? billing.PRICES.priceEstimate25 / 25 : (billing.PACK_UNIT_CREDITS[kind] ?? billing.PRICES[kind]) || 0), 0)
@@ -385,5 +383,35 @@ test('кадр из пакета — потолок по цене пакета, 
     assert.ok(paid.budgetUsd >= (billing.PRICES.imageEdit * billing.CREDIT_FLOOR_RUB) / billing.RUB_PER_USD_COST);
   } finally {
     if (saved === undefined) delete process.env.BILLING_ENABLED; else process.env.BILLING_ENABLED = saved;
+  }
+});
+
+test('срочная запись: фоновая, начатая раньше со старым состоянием, поверх неё не ложится', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'save-order-')), before = config.dataDir, write = fs.promises.writeFile;
+  const id = '00000000-0000-4000-8000-0000000009a1', file = path.join(dir, 'billing.json');
+  const started = [];
+  const opened = async (n) => { for (let i = 0; i < 500 && started.length < n; i += 1) await new Promise((r) => setTimeout(r, 10)); return started[n - 1]; };
+  // Диск «думает»: каждая фоновая запись ждёт, пока её отпустят.
+  fs.promises.writeFile = (...args) => new Promise((resolve) => { started.push(resolve); }).then(() => write(...args));
+  try {
+    config.dataDir = dir;
+    billing.reset();
+    billing.account(id).credits = 7;
+    billing.chargeCall(id, 'helper');
+    const first = await opened(1);
+    assert.ok(first, 'фоновая запись началась');
+    billing.forgetInstall(id);
+    billing.erasureDone(id);
+    assert.ok(!fs.readFileSync(file, 'utf8').includes(id), 'срочная запись — сразу на диске');
+    first();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!fs.readFileSync(file, 'utf8').includes(id), 'опоздавшая запись файла не тронула');
+  } finally {
+    fs.promises.writeFile = write;
+    for (const go of started) go();
+    await new Promise((r) => setTimeout(r, 50));
+    billing.reset();
+    config.dataDir = before;
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

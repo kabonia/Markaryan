@@ -9,7 +9,9 @@ import * as billing from './billing.js';
 
 const file = () => path.join(config.dataDir, 'costs.log');
 /** Чей расход — хеш установки (не сам ID): по нему и номеру операции журнал сводится с billing-ledger без личных данных. */
-export const owner = (installId) => (installId ? crypto.createHash('sha256').update(`costs:${installId}`).digest('hex').slice(0, 16) : undefined);
+export const ownerHash = (installId) => crypto.createHash('sha256').update(`costs:${installId}`).digest('hex').slice(0, 16);
+/** Установка удалила свои данные, пока шёл вызов, — расход остаётся ничьим. */
+export const owner = (installId) => (installId && !billing.isErased(installId) ? ownerHash(installId) : undefined);
 
 export function record(entry) {
   try {
@@ -19,7 +21,7 @@ export function record(entry) {
 }
 
 /**
- * Расход вне metered (видеокарта, смета по этапам) — в счёт аккаунта: платная часть — против выручки аккаунта (защита
+ * Расход вне metered (видеокарта, смета по этапам) — в счёт аккаунта: платная часть — отдельно (защита
  * от перерасхода), `free` — за счёт сервера (сбой, после которого всё вернулось; перерасход сверх бюджета).
  */
 export function bill(installId, usd, { free = false } = {}) {
@@ -56,7 +58,7 @@ export async function metered(kind, credits, fn, { budgetUsd = Infinity, install
     // Для цены по размеру задачи — что это была за задача (модель, разрешение, оценка): по журналу уточняются оценки.
     const about = units?.v2 ? { est: units.estUsd, quote: units.credits, ...(units.model ? { model: units.model } : {}), ...(units.resolution ? { res: units.resolution } : {}),
       ...(units.images ? { images: units.images } : {}), ...(units.chars ? { chars: units.chars } : {}), ...(units.missing !== undefined ? { missing: units.missing } : {}) } : {};
-    // op — номер операции в billing-ledger, ref — ключ задачи приложения, who — хеш установки: маржа по операциям.
+    // op — номер операции в billing-ledger, ref — ключ задачи приложения, who — хеш установки.
     // paidBy — чем оплачен вызов: credits, pack, free (квота дня, бесплатная функция), redraw (перерисовка за счёт сервера).
     const by = typeof paidBy === 'function' ? paidBy() : paidBy;
     const link = { ...(by ? { paidBy: by } : {}), ...(op ? { op } : {}), ...(typeof ref === 'string' && ref.length <= 300 ? { ref } : {}), ...(installId ? { who: owner(installId) } : {}) };

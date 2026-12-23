@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
-const FAKE = 18_801, PORT = 18_802;
+const FAKE = await freePort(), PORT = await freePort();
 const headers = { 'X-Install-ID': 'abcdef0123456789abcd', 'Content-Type': 'application/json' };
 const seen = [];
 
@@ -48,7 +49,7 @@ test('providers through the server', async (t) => {
       YANDEX_API_KEY: 'k', YANDEX_FOLDER_ID: 'b1folder', YANDEX_BASE: `http://127.0.0.1:${FAKE}/ya` },
     stdio: 'pipe',
   });
-  t.after(() => { child.kill(); fake.close(); });
+  t.after(() => { child.kill('SIGKILL'); fake.close(); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${PORT}`;
   const post = (path, body) => fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });

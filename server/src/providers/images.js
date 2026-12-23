@@ -370,7 +370,7 @@ export async function renderWithFallback(engines, params, { deadlineMs = config.
           running.delete(engine.id);
           for (const other of running.values()) {
             console.warn(`[images] ${other.engine.id} cancelled: ${engine.id} was faster`);
-            // Прерванный кадр подстраховки провайдер, скорее всего, уже посчитал: это наш расход, не человека.
+            // Прерванный кадр подстраховки провайдер, скорее всего, уже посчитал: это расход сервера, не человека.
             addWaste(other.cost);
           }
           stop(() => resolve({ image, engine }));

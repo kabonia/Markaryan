@@ -9,7 +9,9 @@
 // - ignore  — фраза не к помощнику (люди говорят между собой, телевизор): ответ `addressed: false`, молчим;
 // - results — второй круг: приложение выполнило действия и присылает `results` (и `spoken` — что уже сказано вслух),
 //             помощник говорит итог; для «узнать» (что стоит в комнате) первая фраза может быть пустой;
-// - app     — сводка проектов человека (`app`): объект, бюджет и траты, задачи, планы — для ответов на вопросы.
+// - app     — сводка проектов человека (`app`): объект, бюджет и траты, задачи, планы — для ответов на вопросы;
+// - places  — приложение с новой расстановкой (вкладки «Дом», «Дизайн», «Деньги», «Работы», объекты — в шапке): помощник
+//             называет разделы по ней; кто не обновился, слышит прежние имена.
 // Правила, род, язык и общие инструменты (global.*, studio.*) идут в начале системной подсказки одинаковым куском —
 // его кэширует модель (Claude: cache_control), имя, обращение и инструменты экрана — после.
 import * as ai from './ai.js';
@@ -17,12 +19,18 @@ import { ApiError } from './util.js';
 
 export const LIMITS = {
   text: 1_000, historyItems: 12, historyChars: 6_000, memoryItems: 40, memoryChars: 3_000, details: 4_000,
-  tools: 90, toolsChars: 14_000, say: 700, actions: 8, remember: 6, forget: 40, fact: 200,
+  tools: 90, toolsChars: 14_000, description: 400, spec: 240, list: 1_600, say: 700, actions: 8, remember: 6, forget: 40, fact: 200,
   app: 3_000, results: 8, resultChars: 600, spoken: 700,
 };
 export const EMOTIONS = ['neutral', 'good', 'sorry', 'excited'];
 // brief — голосовой режим старых сборок (звонок): принимается, но ответы больше не режет — обычная короткая речь.
-export const CAPABILITIES = ['ignore', 'results', 'app', 'brief'];
+export const CAPABILITIES = ['ignore', 'results', 'app', 'brief', 'places'];
+/** Где что лежит — для сборок до новой расстановки и после неё (`places`). */
+const OLD_PLACES = 'Внизу — вкладки «Дом», «Работы», «Деньги», «Объекты» (список объектов, новый объект, архив) и поиск; 3D‑студия — кнопка «3D» на главной (на iPad — вкладка «Студия» в боковой панели); профиль и настройки — аватар слева вверху; ты — шар над экраном.';
+const PLACES = 'Внизу — вкладки «Дом» (объект, комнаты, что дальше, фото, документы), «Дизайн» (комната в 3D, прогулка, рендеры, материалы, чертежи), '
+  + '«Деньги» (смета, закупка, чеки, платежи, калькуляторы), «Работы» (график, замечания, приёмка, отчёты, команда, задачи) и отдельно «Поиск» (инструменты и все функции); '
+  + 'название объекта вверху — «Мои объекты» (другой объект, новый, открыть по коду, архив); плитка с буквой слева вверху — «Профиль» и настройки, справа — кредиты; ты — шар над вкладками. '
+  + 'Если сводка из приложения начинается со списка разделов — верь ему.';
 const LANGUAGES = ['ru', 'en', 'es', 'zh'];
 const LANGUAGE_NAMES = { en: 'English', es: 'Spanish (Español)', zh: 'Simplified Chinese (简体中文)' };
 /** Письмо по языку: кавычки, написание, дробная точка. Испанский пишет « » и дробь с запятой — как приложение. */
@@ -74,28 +82,47 @@ export function argType(spec) {
   return 'any';
 }
 
+/** Перечень («id функции: scan — Скан комнаты; ar — …») — много коротких пунктов. Чего в нём нет, того помощник не откроет. */
+const isList = (text) => { const items = text.split(/[,;|]/).length; return items >= 5 && text.length / items <= 40; };
+/** Перечень до `max` знаков — целыми пунктами. */
+const shortList = (text, max) => (text.length <= max ? text : text.slice(0, max).replace(/[,;|][^,;|]*$/, ''));
+
 /** Инструменты: имя, описание, аргументы; всё вместе — не больше 90 штук и ~14 000 знаков (иначе описания короче). */
 export function cleanTools(list) {
   const seen = new Set();
   const tools = [];
+  const lists = new Set(); // перечни: при нехватке места их режем последними
+  const text = (value, max) => {
+    const full = str(value, 4_000);
+    if (!isList(full)) return full.slice(0, max);
+    const list = shortList(full, LIMITS.list);
+    lists.add(list);
+    return list;
+  };
   for (const tool of Array.isArray(list) ? list : []) {
     const name = typeof tool?.name === 'string' ? tool.name.trim() : '';
     if (!TOOL_NAME.test(name) || seen.has(name)) continue;
     seen.add(name);
     const args = {};
     if (tool.args && typeof tool.args === 'object' && !Array.isArray(tool.args)) {
-      for (const [arg, spec] of Object.entries(tool.args).slice(0, 12)) if (ARG_NAME.test(arg)) args[arg] = str(spec, 240) || 'string';
+      for (const [arg, spec] of Object.entries(tool.args).slice(0, 12)) if (ARG_NAME.test(arg)) args[arg] = text(spec, LIMITS.spec) || 'string';
     }
-    tools.push({ name, description: str(tool.description, 400), args });
+    tools.push({ name, description: text(tool.description, LIMITS.description), args });
     if (tools.length >= LIMITS.tools) break;
   }
   const size = () => tools.reduce((t, x) => t + x.name.length + x.description.length + Object.entries(x.args).reduce((a, [k, v]) => a + k.length + v.length + 4, 0) + 8, 0);
-  // Не помещается — сначала короче описания, потом аргументы, потом последние инструменты уходят.
-  for (const [desc, spec] of [[200, 120], [120, 70], [70, 40]]) {
+  // Не помещается — сначала короче пояснения, потом перечни (целыми пунктами), потом последние инструменты уходят.
+  for (const [desc, spec, items] of [[200, 120], [120, 70], [70, 40], [70, 40, 700], [70, 40, 300]]) {
     if (size() <= LIMITS.toolsChars) break;
+    const cut = (value, max) => {
+      if (!lists.has(value)) return value.slice(0, max);
+      const list = shortList(value, items ?? Infinity);
+      lists.add(list);
+      return list;
+    };
     for (const t of tools) {
-      t.description = t.description.slice(0, desc);
-      for (const k of Object.keys(t.args)) t.args[k] = t.args[k].slice(0, spec);
+      t.description = cut(t.description, desc);
+      for (const k of Object.keys(t.args)) t.args[k] = cut(t.args[k], spec);
     }
   }
   while (tools.length && size() > LIMITS.toolsChars) tools.pop();
@@ -146,7 +173,24 @@ export function normalize(body = {}) {
     results,
     spoken: results.length ? str(body.spoken, LIMITS.spoken) : '',
     units: body.units === 'imperial' ? 'imperial' : 'metric',
+    now: str(body.now, 40),
   };
+}
+
+/** Где говорят на этом языке, если телефон не прислал свои часы. */
+const HOME_ZONE = { ru: ['Europe/Moscow', 'по Москве'], en: ['America/New_York', 'по Нью‑Йорку'], es: ['Europe/Madrid', 'по Мадриду'], zh: ['Asia/Shanghai', 'по Пекину'] };
+/**
+ * Какой сегодня день: «завтра», «в пятницу», «через неделю» без этого не посчитать. Часы — телефона (`now`: местное время, ISO)
+ * или, у сборок, которые их не присылают, — самые вероятные. Строка «Сегодня…» уже есть в сводке — вторая не нужна.
+ */
+function today(input, at) {
+  if (/^(сегодня|today|hoy|今天)/i.test(input.app || '')) return '';
+  const local = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(input.now || '');
+  const [zone, where] = local ? ['UTC'] : HOME_ZONE[input.language] ?? HOME_ZONE.ru;
+  const moment = local ? new Date(`${local[1]}T${local[2]}:00Z`) : at;
+  if (Number.isNaN(moment.getTime())) return '';
+  const text = new Intl.DateTimeFormat('ru-RU', { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(moment);
+  return local ? `Сейчас: ${text}.` : `Сейчас: ${text} ${where} (у человека время может быть другим).`;
 }
 
 // ---------- подсказка ----------
@@ -207,7 +251,8 @@ LANGUAGE: the user speaks ${LANGUAGE_NAMES[language] || language}. Write "say" a
 - Просьба неоднозначна или не хватает главного (какая комната? какой предмет? на сколько?) — ничего не делай наугад: задай ОДИН короткий уточняющий вопрос и поставь expectReply = true. Мелочи, которые можно разумно предположить, — не спрашивай, делай и скажи, что выбрал${g('а', '')}.
 - Объясняй простыми словами, что нужно от человека: «Скажите, в какой комнате», «Наведите камеру на угол и медленно ведите вдоль стены».
 - Вопрос, а не команда (как класть плитку, сколько сохнет стяжка, что лучше) — ответь сам${g('а', '')}: коротко и по делу, как опытный мастер. Просит открыть функцию — сразу открой.
-- Подходящего инструмента нет — честно скажи, что сам${g('а', '')} этого сделать не можешь, и подскажи, где это в приложении. Внизу — вкладки «Дом», «Работы», «Деньги», «Объекты» (список объектов, новый объект, архив) и поиск; 3D‑студия — кнопка «3D» на главной (на iPad — вкладка «Студия» в боковой панели); профиль и настройки — аватар слева вверху; ты — шар над экраном.
+${stable.some((t) => t.name === 'global.cancel') ? `- Просят тебя сам${g('у', 'ого')} — свернуться, закрыться, замолчать, уйти, не мешать («свернись», «закройся», «помолчи», «исчезни», «дай посмотреть») — только global.cancel и say из одного слова «Хорошо.». Вкладки, функции и студию на такую просьбу не открывай. «Закрой смету», «выйди из студии» — это про экран, а не про тебя.
+` : ''}- Подходящего инструмента нет — честно скажи, что сам${g('а', '')} этого сделать не можешь, и подскажи, где это в приложении. ${caps.has('places') ? PLACES : OLD_PLACES}
 - Удаление, стены, бюджет и траты приложение само переспросит у человека («Убрать ковёр?», «Записать трату?»), платное — с ценой («Рендер HD — 4 кредита. Делаем?»), и сделает только после «да». Поэтому, если человек ясно попросил, сразу верни действие и не переспрашивай сам${g('а', '')}; цену сам${g('а', '')} не называй; say пиши как обычно — приложение произнесёт его после «да». Удалять что‑то сам${g('а', '')} не предлагай. Последнее действие человек может отменить словом «отмени».
 - Трата и бюджет — только деньги, которые человек назвал: «потратил 4500 на плитку», «заплатил двадцать тысяч за окна», «бюджет два миллиона». Количество — не сумма: «купил 20 мешков цемента» — спроси, сколько заплатил (expectReply = true), действие не вызывай.
 - Ждёшь ответа (задал${g('а', '')} вопрос, предложил${g('а', '')} выбор) — expectReply = true, иначе false.
@@ -266,7 +311,7 @@ UNITS: the user measures in feet and inches. In "say", give lengths in feet and 
 - «Настройки», «вид и привязки» в студии — studio.open с what = settings, а не профиль. «Открой смету» в студии — studio.open с what = estimate.
 - «Каталог», «покажи мебель» — studio.open с what = sheet-furniture; «найди диван» — studio.searchCatalog. Вкладки листа: sheet-rooms, sheet-walls, sheet-finish; свернуть лист — sheet-close.
 - Снимок: черновик бесплатный — studio.open с what = draft. Рендер HD (studio.render) платный: приложение само спросит цену и сделает после «да», ты цену не называй и не обещай. Видеоролик прогулки (studio.cineTour) тоже платный: приложение откроет его и само спросит цену, поэтому say — «Открываю видеоролик прогулки», а не «снимаю». Формат кадра («16 на 9», «вертикально») — сначала studio.aspect, потом снимок.
-- «360», «панорама» — studio.open с what = 360 (откроется прогулка, фото 360° — там); «камеру на уровень глаз» — camera-eye; «вписать план» — fit; «поделиться» — share, чертежи PDF — share-plan.
+- «360», «панорама» — studio.open с what = 360 (откроется прогулка, фото 360° — там); «камеру на уровень глаз» — camera-eye; «вписать план» — fit; «поделиться» — share; чертежи — drawings, картинка плана — share-plan.
 - Привязки, закрепить стены, скрыть мебель, размеры внутри и снаружи — studio.viewPref; «единицы в метрах» — studio.units.
 - «Подними полку на метр двадцать» — studio.elevateItem с итоговой высотой низа над полом в метрах; «на пол» — 0. «Отрази диван» — studio.mirrorItem.
 - Комнаты: studio.addRoom, studio.renameRoom, studio.deleteRoom. Удаляй комнату, только если человек прямо попросил; ${g('сама', 'сам')} не предлагай.` : '';
@@ -284,12 +329,12 @@ export function systemPrompt(input) {
   return `${stablePrompt(input)}${SEPARATOR}${personalPrompt(input)}`;
 }
 
-/** Сообщение человека: память, экран, сводка, недавний разговор и то, что он сказал сейчас (или итог действий). */
-export function userMessage(input) {
+/** Сообщение человека: какой сегодня день, память, экран, сводка, недавний разговор и то, что он сказал сейчас (или итог действий). */
+export function userMessage(input, now = new Date()) {
   const { memory, screen, history, text, persona, app, results, spoken, language } = input;
   // Кавычки как в языке ответа: английский и китайский не должны подхватывать « ».
   const q = (value) => (language === 'en' || language === 'zh' ? `“${value}”` : `«${value}»`);
-  const parts = [];
+  const parts = [today(input, now)].filter(Boolean);
   parts.push(`Что ты знаешь о человеке:\n${memory.length ? memory.map((fact) => `- ${fact}`).join('\n') : '(пока ничего)'}`);
   const where = [screen.title && q(screen.title), screen.id && `(id ${screen.id})`].filter(Boolean).join(' ');
   parts.push(`Экран: ${where || 'неизвестно'}${screen.details ? `\n<screen>\n${screen.details}\n</screen>` : ''}`);
@@ -412,6 +457,11 @@ const SENSITIVE = /парол|password|пин[- ]?код|(?<!\p{L})(?:pin|инн
 
 const DONE = { ru: 'Готово.', en: 'Done.', es: 'Listo.', zh: '好了。' };
 
+const echoOf = (caps) => (caps.size ? { capabilities: CAPABILITIES.filter((c) => caps.has(c)) } : {});
+/** Фраза не к помощнику: он молчит, приложение слушает дальше. */
+export const silence = (input) => ({ say: '', actions: [], remember: [], forget: [], expectReply: false, emotion: 'neutral', addressed: false,
+  ...echoOf(new Set(input.capabilities || [])) });
+
 /** Ответ ИИ → ответ приложению: только присланные инструменты, только описанные аргументы, понятные типы. */
 export function normalizeReply(raw, input) {
   const caps = new Set(input.capabilities || []);
@@ -436,10 +486,8 @@ export function normalizeReply(raw, input) {
   // Фраза не к помощнику (и действий нет) — молчим: приложение слушает дальше.
   // Новое приложение узнаёт по `capabilities` в ответе, что сервер их понял: второй круг шлёт только тогда
   // (старый сервер принял бы итоги действий за новую просьбу и повторил бы действие).
-  const echo = caps.size ? { capabilities: CAPABILITIES.filter((c) => caps.has(c)) } : {};
-  if (caps.has('ignore') && raw?.addressed === false && !actions.length) {
-    return { say: '', actions: [], remember: [], forget: [], expectReply: false, emotion: 'neutral', addressed: false, ...echo };
-  }
+  const echo = echoOf(caps);
+  if (caps.has('ignore') && raw?.addressed === false && !actions.length) return silence(input);
   const facts = (list, max) => [...new Set((Array.isArray(list) ? list : []).map((fact) => str(fact, LIMITS.fact)).filter(Boolean))].slice(0, max);
   const known = new Set(input.memory.map((fact) => fact.toLowerCase()));
   const remember = facts(raw?.remember, LIMITS.remember).filter((fact) => !SENSITIVE.test(fact) && !known.has(fact.toLowerCase()));

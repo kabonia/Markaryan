@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { freePort } from './with-server.js';
 
-const FAKE = 18_901, PORT = 18_902;
+const FAKE = await freePort(), PORT = await freePort();
 const log = [];
 let posted = null;
 function fake() {
@@ -46,7 +47,7 @@ test('hh.ru integration', async (t) => {
     HH_API: `http://127.0.0.1:${FAKE}`, HH_AUTHORIZE_URL: `http://127.0.0.1:${FAKE}/oauth/authorize`,
     HH_CLIENT_ID: 'cid', HH_CLIENT_SECRET: 'secret', HH_REDIRECT_URI: 'https://example.ru/v1/auth/hh/callback', HH_ADMIN_KEY: 'admin-key-123',
     PUBLIC_URL: 'https://example.ru', HH_USER_AGENT: 'ArtStroy/1.0 (test@example.ru)' }, stdio: 'pipe' });
-  t.after(() => { child.kill(); server.close(); fs.rmSync('./data-hh', { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); server.close(); fs.rmSync('./data-hh', { recursive: true, force: true }); });
   await new Promise((r) => child.stdout.once('data', r));
   const base = `http://127.0.0.1:${PORT}`;
   const H = { 'X-Install-ID': 'install-0123456789abcd', 'Content-Type': 'application/json' };

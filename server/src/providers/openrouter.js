@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
-import { ApiError, request, readJSON, readSSE, parseLooseJSON, addCost, outOfFunds, budgetLeft } from '../util.js';
+import { writeWhole } from '../files.js';
+import { ApiError, request, readJSON, readSSE, parseLooseJSON, addCost, addWaste, outOfFunds, budgetLeft } from '../util.js';
 
 const url = () => `${config.openrouter.base}/chat/completions`;
 const isOpenRouter = () => {
@@ -127,7 +128,7 @@ export async function refreshPrices() {
   }
   modelPrices = prices;
   fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.writeFileSync(pricesFile(), JSON.stringify({ at: new Date().toISOString(), prices }));
+  writeWhole(pricesFile(), { at: new Date().toISOString(), prices });
   return list.length;
 }
 if (process.env.NODE_ENV !== 'test') {
@@ -299,45 +300,108 @@ export function speechVoice(model, voice, language = 'ru') {
   return null;
 }
 
-/** Интонация: у Eleven v3 — тег в начале текста (он не произносится), у Gemini — инструкция. */
-const V3_TAGS = { good: '[happy]', excited: '[excited]', sorry: '[sighs]' };
-const INSTRUCTIONS = {
-  neutral: 'Speak naturally and warmly, like a friendly person in a live conversation.',
-  good: 'Speak warmly and cheerfully, like a friendly person in a live conversation.',
-  excited: 'Speak with lively, joyful energy, like a friendly person sharing good news.',
-  sorry: 'Speak softly and apologetically, like a caring person.',
+/**
+ * Ровный голос ElevenLabs. Модель каждый раз «играет» заново: без настроек одна и та же фраза отличалась почти на два
+ * полутона. Устойчивость (voice_settings.stability, 0…1; у Eleven v3 действуют 0, 0,5 и 1) — 1: манера одна в каждой
+ * фразе. Остальное (похожесть, усиление голоса) — как у самого голоса. OpenRouter пропускает к ElevenLabs только stability,
+ * similarity_boost, style, use_speaker_boost и language_code; seed и previous_text молча выбрасывает.
+ * TTS_STABILITY=off — настройки не слать совсем (null), голос звучит как есть.
+ */
+const stability = () => {
+  if (/^off$/i.test((process.env.TTS_STABILITY ?? '').trim())) return null;
+  const value = Number.parseFloat(process.env.TTS_STABILITY ?? '');
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
 };
+/** Как звучит голос этой модели — часть id голоса (tts.js): сменили — у голоса новая метка, прежний кэш не звучит. */
+export const speechStyle = (model) => (family(model) === 'elevenlabs' && stability() !== null ? `s${stability()}` : '');
+/** С скольких байт ответ — уже звук, а не один заголовок (тег ID3 — меньше сотни байт, кадр mp3 128 кбит/с — 417). */
+const SOUND_BYTES = 200;
+/** Инструкция Gemini — одна на все фразы. */
+const INSTRUCTION = 'Speak naturally and warmly, like a friendly person in a live conversation, always in the same steady manner.';
+/** Модель отвергла настройки голоса — до этого времени просим без них (голос тот же, но такая фраза в кэш не идёт). */
+const plainUntil = new Map();
 
 /**
- * Одна попытка озвучки моделью `model`. Возвращает {audio: Buffer, type}. Ключ не подошёл — `stopProvider`, кончились
- * деньги или лимит ключа — `outOfFunds`: другие модели OpenRouter пробовать бессмысленно. Прочий 403 — отказ этой модели
- * или голоса (голос сняли, модель требует согласия) — следующая модель пробуется.
+ * Одна попытка озвучки моделью `model`. Звук отдаётся по мере прихода — `onAudio(chunk, type, exact)` (вернул false — звук
+ * больше не нужен); возвращает весь: {audio: Buffer, type, exact}; exact = false — без настроек голоса. Сроки: `firstMs` — до первого звука, `idleMs` — пауза
+ * между кусками, `timeoutMs` — всё вместе; `signal` — внешняя отмена. Ошибка: ключ не подошёл — `stopProvider`, кончились
+ * деньги или лимит ключа — `outOfFunds`, запрос отвергнут — `rejected` (повторять то же бессмысленно).
  */
-export async function speech({ model, text, voice = 'female', emotion = 'neutral', speed = 1, language = 'ru', timeoutMs = 9_000, signal } = {}) {
+export async function speech({ model, text, voice = 'female', speed = 1, language = 'ru', timeoutMs = 30_000, firstMs = 4_000, idleMs = 5_000, signal, onAudio,
+  plain = (plainUntil.get(model) ?? 0) > Date.now() } = {}) {
   const id = speechVoice(model, voice, language);
   if (!id) throw new ApiError(502, `OpenRouter: для модели озвучки ${model} не задан голос.`);
   const fam = family(model);
   const gemini = fam === 'google';
-  let input = text;
-  if (fam === 'elevenlabs' && /eleven-v3/.test(model) && V3_TAGS[emotion] && process.env.TTS_AUDIO_TAGS !== '0') input = `${V3_TAGS[emotion]} ${text}`;
-  const payload = { model, input, voice: id, response_format: gemini ? 'wav' : 'mp3' };
+  const steady = fam === 'elevenlabs' && stability() !== null, tuned = steady && !plain;
+  const payload = { model, input: text, voice: id, response_format: gemini ? 'wav' : 'mp3' };
   // Скорость: у ElevenLabs 0,7–1,2; у Gemini её нет — не передаём.
   const rate = Math.round(Math.min(fam === 'elevenlabs' ? 1.2 : 2, Math.max(fam === 'elevenlabs' ? 0.7 : 0.5, Number(speed) || 1)) * 100) / 100;
   if (!gemini && rate !== 1) payload.speed = rate;
-  if (gemini) payload.instructions = INSTRUCTIONS[emotion] || INSTRUCTIONS.neutral;
+  if (gemini) payload.instructions = INSTRUCTION;
   const provider = {};
-  if (fam === 'elevenlabs' && /^[a-z]{2}$/.test(language)) provider.options = { elevenlabs: { language_code: language } };
+  if (fam === 'elevenlabs') {
+    provider.options = { elevenlabs: {
+      ...(/^[a-z]{2}$/.test(language) ? { language_code: language } : {}),
+      ...(tuned ? { voice_settings: { stability: stability() } } : {}),
+    } };
+  }
   if (config.openrouter.dataCollection === 'deny') provider.data_collection = 'deny';
   if (Object.keys(provider).length) payload.provider = provider;
-  const response = await request(`${config.openrouter.base}/audio/speech`, { method: 'POST', headers: headers(), body: JSON.stringify(payload), signal }, timeoutMs);
-  const type = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-  if (!response.ok || type.startsWith('application/json') || type.startsWith('text/')) {
-    const error = failure(response.ok ? 502 : response.status, await readJSON(response));
-    if (response.status === 401) error.stopProvider = true;
-    throw error;
-  }
-  const audio = Buffer.from(await response.arrayBuffer());
-  if (audio.length < 200) throw new ApiError(502, 'OpenRouter: пустой ответ озвучки.', { retryable: true });
-  addCost({ cost: [...text].length * (SPEECH_CHAR_USD[fam] ?? 8e-5) }, { estimated: true });
-  return { audio, type: type.startsWith('audio/') ? type : (gemini ? 'audio/wav' : 'audio/mpeg') };
+
+  // Сторож: сначала — срок первого звука, потом — пауза между кусками.
+  const stop = new AbortController();
+  let guard = setTimeout(() => stop.abort(), firstMs);
+  const outer = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
+  try {
+    const response = await request(`${config.openrouter.base}/audio/speech`, { method: 'POST', headers: headers(), body: JSON.stringify(payload), signal: outer }, timeoutMs);
+    const type = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!response.ok || type.startsWith('application/json') || type.startsWith('text/')) {
+      const error = failure(response.ok ? 502 : response.status, await readJSON(response));
+      if (response.status === 401) error.stopProvider = true;
+      if ([400, 422].includes(response.status) && tuned) {
+        // Может быть, не приняли настройки голоса: этим же голосом без них — лучше чуть неровно, чем молча. Помогло —
+        // 10 минут просим без них, потом снова с ними.
+        clearTimeout(guard);
+        const result = await speech({ model, text, voice, speed, language, timeoutMs, firstMs, idleMs, signal, onAudio, plain: true });
+        console.warn(`[tts] ${model}: настройки голоса отвергнуты, говорю без них — ${error.message}`);
+        plainUntil.set(model, Date.now() + 10 * 60_000);
+        return result;
+      }
+      if ([400, 403, 404, 422].includes(response.status) && !error.outOfFunds) error.rejected = true;
+      throw error;
+    }
+    const kind = type.startsWith('audio/') ? type : (gemini ? 'audio/wav' : 'audio/mpeg');
+    const exact = tuned || !steady;
+    const chunks = [];
+    const usd = [...text].length * (SPEECH_CHAR_USD[fam] ?? 8e-5);
+    let size = 0, sounding = false;
+    try {
+      for await (const part of response.body) {
+        const chunk = Buffer.from(part);
+        if (!chunk.length) continue;
+        chunks.push(chunk);
+        size += chunk.length;
+        // Первые байты — ещё не звук: заголовок mp3 приходит отдельным куском. До настоящего звука действует срок первого
+        // звука, и близнец не прерывается; пустышка после заголовка — осечка, а не «начал и оборвался».
+        if (!sounding && size < SOUND_BYTES) continue;
+        clearTimeout(guard);
+        guard = setTimeout(() => stop.abort(), idleMs);
+        const wanted = onAudio?.(sounding ? chunk : Buffer.concat(chunks, size), kind, exact) !== false;
+        // Модель взялась за текст — он оплачен целиком, даже если звук потом оборвётся или говорит уже близнец.
+        if (!sounding) { if (wanted) addCost({ cost: usd }, { estimated: true }); else addWaste(usd); }
+        sounding = true;
+        if (!wanted) { stop.abort(); break; }
+      }
+    } catch (error) {
+      if (!sounding && size) addWaste(usd);
+      throw new ApiError(502, `OpenRouter: звук оборвался (${error?.cause?.code || error?.name || 'сеть'}).`, { retryable: true });
+    }
+    if (!sounding) {
+      if (size) addWaste(usd);
+      throw new ApiError(502, 'OpenRouter: пустой ответ озвучки.', { retryable: true });
+    }
+    if (tuned) plainUntil.delete(model);
+    return { audio: Buffer.concat(chunks, size), type: kind, exact };
+  } finally { clearTimeout(guard); }
 }

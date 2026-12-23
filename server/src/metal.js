@@ -31,6 +31,8 @@ export function cleanParams(body = {}) {
     title: String(body.title ?? '').trim().slice(0, 120),
     // Налоги — как в смете по документам и смете дома: taxMode (НДС, УСН, самозанятый), старые приложения шлют vat.
     options: { ...taxOptions(body.options || {}), contingencyPct: clamp(body.options?.contingencyPct, 0, 30, 5), deliveryPct: 0, deliveryMode: 'lines' },
+    // Область — для города без собранных цен, как в смете дома: Химки — цены Московской области, а не «остальной России».
+    region: String(body.region ?? '').trim().slice(0, 80),
   };
 }
 
@@ -166,7 +168,7 @@ export function estimate(body, { lat, lon } = {}) {
       : `${FILL[p.filling]}, ворота ${p.gates}, калитки ${p.wickets}`;
   const area = p.type === 'fence' ? r2(p.length * p.height) : r2(p.length * p.width);
   const result = build({
-    works, logistics, order: ORDER, city: p.city, lat, lon, options: p.options, title,
+    works, logistics, order: ORDER, city: p.city, region: p.region, lat, lon, options: p.options, title,
     object: { name: title, type: 'Металлоконструкции', area, floors: 1, summary: `${title}: ${what}. Металл — ${r2(steel * 1000)} кг.` },
     assumptions: [
       `Металл посчитан по длинам каждого профиля и весу метра (ГОСТ 30245): ${r2(steel * 1000)} кг. Сечения — типовые для такого пролёта; окончательно их подтверждает расчёт КМ.`,

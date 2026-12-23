@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
+import { freePort } from './with-server.js';
 
 test('aggregate drops outliers and returns quartiles', async () => {
   const { aggregate } = await import('../src/market.js');
@@ -27,9 +28,9 @@ test('price book by city / nearby, partners', async (t) => {
   const prices = path.join(dir, 'prices'), data = path.join(dir, 'data');
   fs.mkdirSync(prices);
   fs.writeFileSync(path.join(prices, 'sochi.json'), JSON.stringify({ city: 'Сочи', region: 'Краснодарский край', lat: 43.585, lon: 39.723, updatedAt: '2026-11-19T00:00:00Z', lines: [{ code: 'concrete', materialRate: 7850 }] }));
-  const PORT = 18_766;
+  const PORT = await freePort();
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: data, MARKET_DIR: prices, PARTNERS_ADMIN_KEY: 'secret-key', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '' }, stdio: 'pipe' });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${PORT}`;
 
@@ -135,9 +136,9 @@ test('build-price-book: median, outliers, duplicates, old offers', () => {
 
 test('error reports are accepted and logged without Telegram', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reports-'));
-  const PORT = 18_767;
+  const PORT = await freePort();
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, TELEGRAM_BOT_TOKEN: '', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '' }, stdio: 'pipe' });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${PORT}`;
   const ok = await fetch(`${base}/v1/report`, { method: 'POST', body: JSON.stringify({ screen: 'Дизайн по фото', error: 'timeout', appVersion: '1.3 (5)' }) });

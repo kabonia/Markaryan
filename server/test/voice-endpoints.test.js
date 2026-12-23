@@ -6,8 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
-const FAKE = 18_961, PORT = 18_962;
+const FAKE = await freePort(), PORT = await freePort();
 const headers = { 'X-Install-ID': 'a1b2c3d4e5f60718293a', 'Content-Type': 'application/json' };
 const seen = [];
 const MP3 = Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0x64]), Buffer.alloc(900, 5)]);
@@ -58,7 +59,7 @@ test('голосовой помощник, озвучка и детали ска
       YANDEX_API_KEY: 'ya', YANDEX_FOLDER_ID: 'b1folder', YANDEX_TTS_BASE: `http://127.0.0.1:${FAKE}/ya`, LIMIT_TTS: '2', BILLING_ENABLED: '' },
     stdio: 'pipe',
   });
-  t.after(() => { child.kill(); server.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); server.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${PORT}`;
   const post = (p, body, extra = {}) => fetch(`${base}${p}`, { method: 'POST', headers: { ...headers, ...extra }, body: JSON.stringify(body) });
@@ -101,7 +102,7 @@ test('голосовой помощник, озвучка и детали ска
   const voiceTag = r.headers.get('x-tts-voice');
   assert.match(voiceTag, /^[0-9a-f]{12}$/);
   assert.equal(r.headers.get('x-tts-fallback'), '0');
-  assert.deepEqual(Buffer.from(await r.arrayBuffer()), MP3);
+  assert.deepEqual(Buffer.from(await r.arrayBuffer()), Buffer.concat([MP3, Buffer.from('TAG'), Buffer.alloc(124), Buffer.from([12])]), 'звук и метка конца фразы');
   for (let i = 0; i < 3; i += 1) {
     r = await post('/v1/ai/tts', { text: 'Готово! Убрала ковёр.', voice: 'female', emotion: 'good', speed: 1, language: 'ru' });
     assert.equal(r.headers.get('x-tts-cache'), 'hit');
@@ -109,21 +110,14 @@ test('голосовой помощник, озвучка и детали ска
     assert.equal(r.headers.get('x-tts-voice'), voiceTag);
     assert.equal(r.headers.get('x-tts-fallback'), '0');
   }
-  // OpenRouter не смог — SpeechKit.
+  // Голос помощника не ответил — понятная ошибка и лимит назад: другим голосом не говорим и старым сборкам (без lock).
   r = await post('/v1/ai/tts', { text: 'СБОЙ, но я скажу', voice: 'male' });
+  assert.equal(r.status, 502);
+  assert.match(r.headers.get('content-type'), /application\/json/);
+  assert.ok(!seen.some((s) => s.url.startsWith('/ya/')), 'SpeechKit не зовём');
+  r = await post('/v1/ai/tts', { text: 'Вторая новая фраза', voice: 'male' });
   assert.equal(r.status, 200);
-  assert.equal(r.headers.get('x-tts-provider'), 'yandex');
-  assert.equal(r.headers.get('x-tts-fallback'), '1', 'запасной голос — приложение его не кэширует');
-  const fallbackTag = r.headers.get('x-tts-voice');
-  assert.notEqual(fallbackTag, voiceTag);
-  assert.deepEqual(Buffer.from(await r.arrayBuffer()), MP3);
-  assert.equal(seen.filter((s) => s.url === '/ya/tts/v3/utteranceSynthesis').at(-1).headers.authorization, 'Api-Key ya');
-  // Разговор идёт этим голосом (prefer — его метка): повтор звучит им же — из кэша, без лимита (он уже исчерпан).
-  r = await post('/v1/ai/tts', { text: 'СБОЙ, но я скажу', voice: 'male', prefer: fallbackTag });
-  assert.equal(r.status, 200);
-  assert.equal(r.headers.get('x-tts-cache'), 'hit');
-  assert.equal(r.headers.get('x-tts-voice'), fallbackTag);
-  assert.equal(r.headers.get('x-tts-fallback'), '1');
+  assert.notEqual(r.headers.get('x-tts-voice'), voiceTag, 'мужской голос — своя метка');
   // Дневной лимит новых фраз (2) исчерпан — JSON‑ошибка 429.
   r = await post('/v1/ai/tts', { text: 'Третья новая фраза' });
   assert.equal(r.status, 429);
