@@ -427,6 +427,8 @@ enum HowToClip {
 }
 
 struct HowItWorksCard: View {
+    /// «Попробовать» под роликом. В знакомстве её нет: приложение ещё не открыто, дальше ведёт своя кнопка.
+    var tries = true
     @State private var step = 0
     /// Просьба перейти к сюжету: новый номер — новая просьба, даже если сюжет тот же.
     @State private var jump = HowToJump()
@@ -455,7 +457,7 @@ struct HowItWorksCard: View {
                     }
                 }
             bars
-            tryButton.padding(.horizontal, 14).padding(.bottom, 14)
+            if tries { tryButton.padding(.horizontal, 14).padding(.bottom, 14) }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .softCard()
