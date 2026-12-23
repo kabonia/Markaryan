@@ -153,75 +153,85 @@ private struct StorageTrouble: ViewModifier {
     }
 }
 
-/// Запуск по порядку: первый кадр (`SplashView`, такой же, как системный экран) → данные → приложение. Всё тяжёлое — после
-/// первого кадра. Цены обновляются в фоне — медленная сеть запуск не держит.
-struct LaunchGateView: View {
-    @ObservedObject var start: AppStart
+/// Приложение после загрузки: вкладки, а новичку — знакомство. Отдельно от запуска: следит за данными.
+private struct MainAppView: View {
+    @EnvironmentObject private var store: AppStore
     @AppStorage(FirstRun.doneKey) private var onboardingCompleted = false
     /// Какое знакомство прошли; у обновившихся прежнее засчитывается, заново не показываем.
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
     @AppStorage(FirstRun.movedHintKey) private var movedHintSeen = false
-    /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
-    static let onboardingCurrent = 3
-    /// Живая заставка в этот запуск — раз в день; в остальные разы сразу готовая картинка и приложение без ожидания.
-    @State private var playsSplash = !ScreenshotMode.active && SplashView.isDue
-    /// Первый кадр уже на экране.
-    @State private var frameShown = false
-    @State private var opensApp = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let gate = UUID()
 
     /// В объектах уже что‑то есть: приложением пользовались, а отметки нет (данные приехали из копии iCloud).
-    private func used(_ store: AppStore) -> Bool {
+    private var used: Bool {
         !store.calculations.isEmpty || store.projectWorkspaces.contains { !$0.floorPlans.isEmpty || !$0.tasks.isEmpty || !$0.projectPhotos.isEmpty }
     }
-    private func onboarding(_ store: AppStore) -> Bool { FirstRun.shows(done: onboardingCompleted, used: used(store)) }
+    private var onboarding: Bool { FirstRun.shows(done: onboardingCompleted, used: used) }
+
     private func finishOnboarding() {
         onboardingCompleted = true
-        onboardingVersion = Self.onboardingCurrent
+        onboardingVersion = LaunchGateView.onboardingCurrent
     }
     /// Новичок прошёл знакомство: «Ваши объекты теперь здесь» — не ему, у него ничего не переезжало.
     private func greeted() {
         movedHintSeen = true
         finishOnboarding()
     }
+
     /// Знакомство — только новичкам. Экскурсию «Что где» следом не предлагаем: человек выбрал, с чего начать; она — в «Помощи».
-    private func mainApp(_ store: AppStore) -> some View {
-        let onboarding = onboarding(store)
-        return RootView()
-            .fullScreenCover(isPresented: Binding(get: { self.onboarding(store) },
+    var body: some View {
+        RootView()
+            .fullScreenCover(isPresented: Binding(get: { onboarding },
                                                   set: { if !$0 { greeted() } })) {
                 MaketOnboardingView { greeted() }.environmentObject(store)
             }
             // Идёт знакомство — ссылка или Siri откроются после него.
             .onChange(of: onboarding, initial: true) { _, on in AppNavigator.shared.hold(Self.gate, on) }
-            .onAppear { if onboardingVersion < Self.onboardingCurrent, !onboarding { finishOnboarding() } }
+            .onAppear { if onboardingVersion < LaunchGateView.onboardingCurrent, !onboarding { finishOnboarding() } }
     }
-    private var entry: AnyTransition {
-        reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 1.015))
-    }
-    private static let gate = UUID()
+}
+
+/// Запуск по порядку: первый кадр (`SplashView`, такой же, как системный экран) → ролик пошёл → под ним читаются данные и
+/// собирается приложение → ролик доиграл и всё готово — приложение на экране. Всё тяжёлое — после первого кадра. Цены
+/// обновляются в фоне — медленная сеть запуск не держит. Ссылка, уведомление, Siri и кнопка на значке идут так же: место
+/// открывается под заставкой.
+struct LaunchGateView: View {
+    @ObservedObject var start: AppStart
+    /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
+    static let onboardingCurrent = 3
+    /// Приложение в этом процессе уже открывали: новое окно iPad и возврат к закрытому заставки не показывают.
+    private static var launched = false
+    @StateObject private var splash = SplashRun()
+    @State private var curtain: SplashCurtain?
+    /// Приложение собрано (возможно, ещё под заставкой).
+    @State private var mounted = LaunchGateView.launched
+    /// Заставка снята.
+    @State private var opensApp = LaunchGateView.launched
+
     @ViewBuilder private func content(_ store: AppStore) -> some View {
         #if DEBUG
         if let route = ScreenshotRoute.current {
             ScreenshotStage(route: route).onAppear { QAPerf.firstFrame("route") }
         } else {
-            mainApp(store)
+            MainAppView()
         }
         #else
-        mainApp(store)
+        MainAppView()
         #endif
     }
 
     var body: some View {
         ZStack {
-            if opensApp, let store = start.store {
+            if mounted, let store = start.store {
                 content(store)
                     .environmentObject(store)
                     .modifier(StorageTrouble(store: store))
-                    .transition(entry)
-            } else {
-                SplashView(plays: playsSplash, started: frameShown)
+            }
+            // Накладка стоит своим окном — здесь заставка больше не нужна.
+            if !opensApp, curtain == nil {
+                SplashView(run: splash)
                     .transition(.opacity)
+                    .zIndex(1)
             }
         }
         .background(KeyboardDismissInstaller().frame(width: 0, height: 0))
@@ -239,20 +249,27 @@ struct LaunchGateView: View {
         // Сначала — кадр на экран, потом всё остальное: чтение данных и сборка первого экрана занимают главный поток.
         await ScreenFrame.shown()
         QAPerf.mark("splash_shown")
-        let began = ContinuousClock.now
-        if playsSplash {
-            SplashView.markPlayed()
-            frameShown = true
-            // Ролик ушёл системе анимации — дальше он идёт сам, даже пока читаются данные.
-            await ScreenFrame.shown()
-        }
+        // Снимок самой заставки: стоит на своём кадре, приложение под ней не открываем.
+        if splash.frozen != nil { return }
+        let cover = SplashCurtain(splash)
+        splash.start()
+        // Ролик ушёл системе анимации — дальше он идёт сам, даже пока читаются данные.
+        await ScreenFrame.shown()
+        curtain = cover
         let store = start.open()
         KeyboardHelper.install()
         BudgetActivityCenter.shared.attach(store)
         Task { await store.refreshPriceBook(silent: true) }
-        if playsSplash { try? await Task.sleep(until: began + SplashView.playTime, clock: .continuous) }
+        mounted = true
+        // Первый экран собран и показан (под заставкой) — приложение готово.
+        await ScreenFrame.shown()
+        QAPerf.mark("app_ready")
+        await splash.loaded()
         QAPerf.mark("app_opens")
-        withAnimation(.easeInOut(duration: playsSplash ? 0.45 : 0.3)) { opensApp = true }
+        Self.launched = true
+        let fade = 0.35
+        withAnimation(.easeInOut(duration: fade)) { opensApp = true }
+        cover?.lift(fade)
         store.track("app_open")
     }
 }

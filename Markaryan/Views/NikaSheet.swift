@@ -267,9 +267,9 @@ private struct NikaRoundButton: View {
             Image(systemName: icon)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.ink)
-                .frame(width: 40, height: 40)
-                .background(NikaInk.panel2, in: MaketPlate())
-                .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 1))
+                .frame(width: MaketRound.side, height: MaketRound.side)
+                .background(NikaInk.panel2, in: MaketRound())
+                .overlay(MaketRound().strokeBorder(Theme.hairline, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
