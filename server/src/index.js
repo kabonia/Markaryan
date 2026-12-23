@@ -25,6 +25,7 @@ import * as reports from './reports.js';
 import * as support from './support.js';
 import * as consent from './consent.js';
 import * as shares from './shares.js';
+import * as crew from './crew.js';
 import * as objectSync from './object-sync.js';
 import * as solar from './solar.js';
 import * as tenders from './tenders.js';
@@ -708,6 +709,8 @@ async function handle(req, res) {
     const page = shares.page(sharePath[1]);
     return page ? html(res, page) : closedLink(req, res, 's', sharePath[1]);
   }
+  // «Ссылка мастеру»: его работы и замечания, фото, «Готово» — в браузере телефона, без приложения.
+  if (await crew.route(req, res, url, { ip: clientIP(req), readBody, readRaw })) return;
   // Тендер по точной смете: страница для подрядчика и его предложение (браузер, без приложения), рейтинг по замерам.
   const tenderPath = /^\/t\/([A-Za-z0-9_-]{12})$/.exec(url.pathname);
   if (tenderPath && (req.method === 'GET' || req.method === 'POST')) {
@@ -759,7 +762,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/create') return send(res, 200, await payments.createYookassa(await readBody(req, 64 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/yookassa/webhook') return send(res, 200, await payments.yookassaWebhook(await readBody(req, 256 * 1024)));
   if (req.method === 'POST' && url.pathname === '/v1/pay/apple/notify') return send(res, 200, payments.appleNotification(await readBody(req, 512 * 1024)));
-  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media') && url.pathname !== '/v1/consent') return send(res, 404, { error: 'Не найдено' });
+  if (!url.pathname.startsWith('/v1/ai/') && !url.pathname.startsWith('/v1/billing/') && !url.pathname.startsWith('/v1/support/') && url.pathname !== '/v1/share' && !url.pathname.startsWith('/v1/share/') && url.pathname !== '/v1/crew' && !url.pathname.startsWith('/v1/crew/') && !url.pathname.startsWith('/v1/objects') && !url.pathname.startsWith('/v1/tenders') && !url.pathname.startsWith('/v1/contractors') && !url.pathname.startsWith('/v1/photo3d') && !url.pathname.startsWith('/v1/media') && url.pathname !== '/v1/consent') return send(res, 404, { error: 'Не найдено' });
   if (config.appToken && !validToken(req.headers['x-app-token'])) return send(res, 401, { error: 'Нет доступа.' });
   const installId = installIdOf(req);
   if (!INSTALL_ID.test(installId)) return send(res, 400, { error: 'Обновите приложение.' });
@@ -844,6 +847,8 @@ async function handle(req, res) {
   if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024), installId));
   if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000), about));
   if (url.pathname.startsWith('/v1/share/')) return send(res, 404, { error: 'Не найдено' });
+  // Ссылка мастеру: создать, обновить, забрать ответы и фото, закрыть.
+  if (url.pathname === '/v1/crew' || url.pathname.startsWith('/v1/crew/')) return crew.api(req, res, url, { installId, ip, send, readBody, readRaw });
   // Совместный доступ к объекту по коду.
   if (req.method === 'POST' && url.pathname === '/v1/objects') return send(res, 200, objectSync.share(installId, await readBody(req, 6_000_000)));
   const objectPath = /^\/v1\/objects\/([A-Z0-9]{8})$/.exec(url.pathname);
@@ -1575,4 +1580,5 @@ every(6 * 3600_000, 'house-scans', () => houseScans.cleanup());
 every(6 * 3600_000, 'model-shares', () => modelShares.enforceCap());
 every(6 * 3600_000, 'walk-shares', () => walkShares.enforceCap());
 every(24 * 3600_000, 'shares', () => shares.cleanup());
+every(3 * 3600_000, 'crew', () => crew.sweep());
 every(24 * 3600_000, 'objects', () => objectSync.cleanup());

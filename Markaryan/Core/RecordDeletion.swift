@@ -51,14 +51,15 @@ extension AppStore {
         UndoCenter.shared.deleted("Задача удалена".tr) { [self] in updateTasks(of: object) { $0.putBack(task, at: index) } }
     }
 
-    /// Как вернуть комнату, которую сейчас удалят (`deletePlan`): на прежнее место, с вариантами и расчётом материалов; у
-    /// соавтора она тоже вернётся — возврат новее удаления. nil — в открытом объекте её уже нет.
+    /// Как вернуть комнату, которую сейчас удалят (`deletePlan`): на прежнее место, с вариантами, расчётом материалов и сканами
+    /// после ремонта; у соавтора она тоже вернётся — возврат новее удаления. nil — в открытом объекте её уже нет.
     func roomUndo(_ id: UUID) -> (() -> Void)? {
         guard let object = activeProjectID, let index = floorPlans.firstIndex(where: { $0.id == id }) else { return nil }
-        let plan = floorPlans[index], works = roomWorks(for: id)
+        let plan = floorPlans[index], works = roomWorks(for: id), scans = objectWorks.scans.filter { $0.roomID == id }
         return { [self] in
             updatePlans(of: object) { $0.putBack(plan, at: index) }
             if let works { setRoomWorks(works, for: id) }
+            if !scans.isEmpty { editWorks(of: object) { $0.scans += scans } }
         }
     }
 

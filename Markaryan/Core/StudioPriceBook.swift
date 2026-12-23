@@ -201,6 +201,8 @@ struct StudioEstimate: Equatable {
         var materialsFactor: Double = 1
         /// Ваши цены по кодам работ (`WorkPriceOverrides.all` и цены объекта).
         var overrides: [String: WorkPriceOverride] = [:]
+        /// Сети по схеме объекта (кнопка «В смету» на схеме): её точки и приборы вместо расчёта по мебели; nil — не брали.
+        var networks: NetworksTakeoff? = nil
         /// Окна и двери с выбранным типом (каталог проёмов, дверь между комнатами — один раз).
         var openings = true
         /// Демонтаж и черновые работы по RoomWorks комнаты (нет сохранённых — типовые по виду комнаты).
@@ -216,13 +218,14 @@ struct StudioEstimate: Equatable {
         /// Свои работы объекта: по комнатам и на весь объект.
         var ownWorks: [ObjectOwnWork] = []
 
-        init(tier: WorkTier? = nil, laborFactor: Double = 1, materialsFactor: Double = 1, overrides: [String: WorkPriceOverride] = [:],
+        init(tier: WorkTier? = nil, laborFactor: Double = 1, materialsFactor: Double = 1, overrides: [String: WorkPriceOverride] = [:], networks: NetworksTakeoff? = nil,
              openings: Bool = true, rough: Bool = false, roomWorks: ((FloorPlan) -> RoomWorks?)? = nil,
              electrics: ((FloorPlan, DesignProposal?) -> [WorkQuantity])? = nil, plumbing: Bool = false, logistics: LogisticsSettings? = nil) {
             self.tier = tier
             self.laborFactor = laborFactor.isFinite && laborFactor > 0 ? laborFactor : 1
             self.materialsFactor = materialsFactor.isFinite && materialsFactor > 0 ? materialsFactor : 1
             self.overrides = overrides
+            self.networks = networks
             self.openings = openings
             self.rough = rough
             self.roomWorks = roomWorks
@@ -238,7 +241,8 @@ struct StudioEstimate: Equatable {
             var merged = overrides
             for item in settings.overrides ?? [] { merged[item.code] = item }
             self.init(tier: settings.tier, laborFactor: settings.laborFactor(regionName: regionName, city: city),
-                      materialsFactor: RegionPriceFactor.materials(regionName: regionName, city: city), overrides: merged, openings: true,
+                      materialsFactor: RegionPriceFactor.materials(regionName: regionName, city: city), overrides: merged,
+                      networks: settings.networks?.using(itemized: settings.electricItemized == true), openings: true,
                       rough: settings.includeRough ?? false, roomWorks: roomWorks,
                       electrics: settings.includeElectrics == true ? electrics : nil, plumbing: settings.includePlumbing ?? false,
                       logistics: settings.includeLogistics == true ? settings.logisticsSettings(floor: floor) : nil)
@@ -278,7 +282,7 @@ struct StudioEstimate: Equatable {
                 }
             }
             if let electrics = o.electrics {
-                let quantities = electrics(plan, proposal)
+                let quantities = o.networks?.electrics(plan, design: proposal, works: o.roomWorks?(plan)) ?? electrics(plan, proposal)
                 if !quantities.isEmpty { electricRooms += 1 }
                 for (index, q) in quantities.enumerated() {
                     if let line = pricer.line(q, id: "\(id)-e\(index)-\(q.code)", roomID: id, room: name) { lines.append(line) }
@@ -319,7 +323,10 @@ struct StudioEstimate: Equatable {
                                   source: chosen != nil ? .user : nil))
             }
             if o.plumbing {
-                let quantities = PlumbingPlanner.workQuantities(for: proposal.furniture, pointsOverride: works?.plumbingPoints)
+                // Точки, вписанные руками, — и без черновых работ в смете.
+                let own = o.roomWorks?(plan)
+                let quantities = o.networks?.plumbing(plan, design: proposal, works: own)
+                    ?? PlumbingPlanner.workQuantities(for: proposal.furniture, pointsOverride: own?.plumbingPoints)
                 if !quantities.isEmpty { wetRooms += 1 }
                 for (index, q) in quantities.enumerated() {
                     if let line = pricer.line(q, id: "\(id)-p\(index)-\(q.code)", roomID: id, room: name) { lines.append(line) }
@@ -1326,6 +1333,82 @@ enum WorksPriceCSV {
     }
 }
 
+// MARK: - Сети по схеме (кнопка «В смету» на схеме «Электрика и трубы»)
+
+/// Точки и приборы комнат из схемы объекта. Пока они в ценах объекта, группы «Электрика» и «Сантехника» сметы — та же сумма,
+/// что подписана под схемой. Комнату обставили заново или вписали точки руками — её смета снова считает сама.
+struct NetworksTakeoff: Codable, Hashable {
+    struct Room: Codable, Hashable {
+        var id: UUID
+        /// Обстановка, по которой построена схема (`mark`).
+        var mark: String
+        /// Электрика: точки под ключ и то же по видам работ — смета берёт то, что выбрано в ценах объекта.
+        var electrics: [WorkQuantity]
+        var itemized: [WorkQuantity]
+        var plumbing: [WorkQuantity]
+    }
+
+    var rooms: [Room] = []
+
+    /// Предметы, от которых зависят точки и приборы. Цветок, картина или стул схему не меняют — и смету не сбивают.
+    private static let wired: Set<String> = ["bed", "desk", "tv", "sofa", "floorlamp", "pendant", "sconce", "mirror", "ac", "boiler", "sink", "bathtub"]
+    /// У этих важно и название: «унитаз на инсталляции», «кухонный остров», «посудомоечная», «электрический полотенцесушитель».
+    private static let named: Set<String> = ["toilet", "shower", "kitchen", "appliance", "washer", "towel"]
+
+    static func mark(_ furniture: [DesignFurniture]) -> String {
+        furniture.compactMap { item in
+            let model = item.model
+            return named.contains(model) ? model + ":" + item.name.lowercased() : wired.contains(model) ? model : nil
+        }.sorted().joined(separator: ";")
+    }
+
+    /// Только выбранный расчёт электрики — точками или по видам работ: перенос розетки меняет метры кабеля, но не число точек.
+    func using(itemized: Bool) -> NetworksTakeoff {
+        var copy = self
+        for index in copy.rooms.indices {
+            if itemized { copy.rooms[index].electrics = copy.rooms[index].itemized }
+            copy.rooms[index].itemized = []
+        }
+        return copy
+    }
+
+    /// Все работы схемы: комнаты и то, что одно на объект, — щит и коллектор, как в смете.
+    var work: [WorkQuantity] {
+        var out = rooms.flatMap { $0.electrics + $0.plumbing }
+        if rooms.contains(where: { !$0.electrics.isEmpty }) { out.append(WorkQuantity(code: "el.panel", quantity: 1)) }
+        if rooms.contains(where: { !$0.plumbing.isEmpty }) { out.append(WorkQuantity(code: "pl.collector", quantity: 1)) }
+        return out
+    }
+
+    /// Комната схемы, если её с тех пор не обставили заново. Комнату без своего дизайна смета считает по типовому —
+    /// в схеме она такая же пустая, как была.
+    private func room(_ plan: FloorPlan, design: DesignProposal?) -> Room? {
+        guard let room = rooms.first(where: { $0.id == plan.id }) else { return nil }
+        return room.mark == Self.mark(plan.proposals.isEmpty ? [] : design?.furniture ?? []) ? room : nil
+    }
+
+    /// Работы комнаты по схеме; nil — смета считает как раньше.
+    func electrics(_ plan: FloorPlan, design: DesignProposal?, works: RoomWorks?) -> [WorkQuantity]? {
+        works?.electricPointsOverride == nil ? room(plan, design: design)?.electrics : nil
+    }
+
+    func plumbing(_ plan: FloorPlan, design: DesignProposal?, works: RoomWorks?) -> [WorkQuantity]? {
+        guard works?.plumbingPoints == nil, let room = room(plan, design: design) else { return nil }
+        // Санузел без дизайна: приборов в схеме ещё нет, а в смете ремонта они нужны — типовые.
+        return room.plumbing.isEmpty && plan.proposals.isEmpty ? nil : room.plumbing
+    }
+
+    /// Копия объекта: у комнат новые номера.
+    func renamed(_ ids: [String: String]) -> NetworksTakeoff {
+        NetworksTakeoff(rooms: rooms.compactMap { room in
+            guard let next = ids[room.id.uuidString].flatMap(UUID.init(uuidString:)) else { return nil }
+            var copy = room
+            copy.id = next
+            return copy
+        })
+    }
+}
+
 // MARK: - Настройки цен объекта (ProjectWorkspace.priceSettings)
 
 /// Как вывозить мусор.
@@ -1363,6 +1446,8 @@ struct ObjectPriceSettings: Codable, Hashable {
     var electricItemized: Bool? = nil
     /// «Сантехника по точкам».
     var includePlumbing: Bool? = nil
+    /// Точки и приборы из схемы объекта («В смету» на схеме); nil — смета считает их сама, «примерно».
+    var networks: NetworksTakeoff? = nil
     /// «Подъём материалов и вывоз мусора».
     var includeLogistics: Bool? = nil
     /// Есть лифт для материалов; nil — есть, если этаж выше второго.
@@ -1384,6 +1469,7 @@ struct ObjectPriceSettings: Codable, Hashable {
     init() {}
 
     private enum CodingKeys: String, CodingKey {
+        case networks
         case tier, factorOverride, includeRough, includeElectrics, electricItemized, includePlumbing, includeLogistics, freightLift, floor
         case debrisTransport, crewSize, startDate, workSaturdays, dismissedHints, overrides
         case ownWorks
@@ -1397,6 +1483,7 @@ struct ObjectPriceSettings: Codable, Hashable {
         includeElectrics = (try? c.decodeIfPresent(Bool.self, forKey: .includeElectrics)) ?? nil
         electricItemized = (try? c.decodeIfPresent(Bool.self, forKey: .electricItemized)) ?? nil
         includePlumbing = (try? c.decodeIfPresent(Bool.self, forKey: .includePlumbing)) ?? nil
+        networks = (try? c.decodeIfPresent(NetworksTakeoff.self, forKey: .networks)) ?? nil
         includeLogistics = (try? c.decodeIfPresent(Bool.self, forKey: .includeLogistics)) ?? nil
         freightLift = (try? c.decodeIfPresent(Bool.self, forKey: .freightLift)) ?? nil
         floor = (try? c.decodeIfPresent(Int.self, forKey: .floor)) ?? nil

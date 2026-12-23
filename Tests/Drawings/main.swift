@@ -376,4 +376,6 @@ for (key, row) in DrawingWords.table { check(!row.0.isEmpty || key == "эт.", "
 let sample = Array(String(repeating: "0 0 m 10 10 l S\n", count: 500).utf8)
 check(DrawingDeflate.zlib(sample).count < sample.count / 5, "deflate compresses")
 
+listTests()
+
 print("Drawings tests passed: \(passed)")

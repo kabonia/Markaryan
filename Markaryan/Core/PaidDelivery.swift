@@ -39,7 +39,7 @@ struct PaidAnswer {
     typealias Rule = @MainActor (PaidTicket, PaidAnswer) -> Outcome
 
     /// Инструмент запроса («design_proposal») или его адрес — правило.
-    static var rules: [String: Rule] = ["design_proposal": design, "floor_plan": planImage]
+    static var rules: [String: Rule] = ["design_proposal": design, "floor_plan": planImage, "shop_prices": shopPrices]
 
     private static var vault: PaidAnswers { .shared }
 
@@ -128,6 +128,7 @@ struct PaidAnswer {
     /// Куда ответ ляжет, если его ждёт живой экран: для уведомления, когда приложение свёрнуто.
     static func home(_ ticket: PaidTicket) -> ResultAddress? {
         if let plan = ticket.owner.plan { return ResultAddress(.design, id: plan.uuidString) }
+        if ticket.tool == "shop_prices" { return ResultAddress(.shops, object: ticket.owner.object) }
         return ticket.tool == "floor_plan" ? ResultAddress(.planImage, object: ticket.owner.object) : nil
     }
 
@@ -177,6 +178,11 @@ struct PaidAnswer {
               !PlanFromImage.plans(reading, apartment: "").isEmpty else { return .nowhere }
         PlanImageDraft.save(answer: answer.data, image: image, object: object)
         return .stored(ResultAddress(.planImage, object: object))
+    }
+
+    /// «Сравнить магазины»: цены — в закупку своего объекта. Записали их ещё до закрытия приложения — просто открываем сравнение.
+    private static func shopPrices(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {
+        .stored(ResultAddress(.shops, object: ShopSearch.shared.receive(answer.data, key: ticket.id) ?? ticket.owner.object))
     }
 
     // MARK: При запуске
