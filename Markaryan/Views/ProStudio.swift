@@ -995,8 +995,10 @@ extension ProStudioView {
 
     /// Где может стоять меню предмета: не под верхними кнопками, рельсом, панелью слева и листом.
     private var objectMenuLimits: EdgeInsets {
-        let chips = [placeHeight, statusHeight].filter { $0 > 0 }.reduce(0) { $0 + $1 + 8 }
-        return EdgeInsets(top: topReserve + chips, leading: leftPanelOpen ? leftPanelWidth + 16 : 8,
+        var top: CGFloat = topReserve
+        if placeHeight > 0 { top += placeHeight + 8 }
+        if statusHeight > 0 { top += statusHeight + 8 }
+        return EdgeInsets(top: top, leading: leftPanelOpen ? leftPanelWidth + 16 : 8,
                           bottom: bottomBlock + 8, trailing: railVisible ? StudioChromeMetrics.railReserve : 8)
     }
 
