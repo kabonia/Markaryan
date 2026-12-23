@@ -80,7 +80,7 @@ struct HelpGuideView: View {
     private func page(_ item: ShowcaseItem) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketClipPicture(clip: "shelf-" + guide.clip)
+                MaketClipPicture(clip: "shelf-\(guide.clip)")
                     .frame(height: 170).frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 Text(guide.title.tr).screenTitleStyle().fixedSize(horizontal: false, vertical: true)

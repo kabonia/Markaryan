@@ -164,7 +164,7 @@ struct MaketOnboardingView: View {
     private func tile(_ item: FirstRun.Way) -> some View {
         let on = item == way
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return MaketTile(clip: "shelf-" + Self.clip(item), title: item.title, note: item.note(phone), credits: item.work == nil ? 0 : nil, tag: price(item)) {
+        return MaketTile(clip: "shelf-\(Self.clip(item))", title: item.title, note: item.note(phone), credits: item.work == nil ? 0 : nil, tag: price(item)) {
             Haptics.selection()
             withAnimation(.snappy(duration: 0.2)) { picked = item }
         }
