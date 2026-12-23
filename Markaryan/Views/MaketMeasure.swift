@@ -344,18 +344,18 @@ struct MeasureHubView: View {
                     .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 10) {
                 MaketButtonRow {
                     MaketButton(title: "Измерить", icon: "viewfinder", fill: true) { start() }
                         .maketShine()
                     // Пока нечего отправлять — кнопки нет (раньше была серой без объяснения).
                     if !plans.isEmpty {
-                        MaketButton(title: "Отправить план", icon: "square.and.arrow.up", primary: false) { export = true }
+                        MaketButton(title: "Отправить", icon: "square.and.arrow.up", primary: false) { export = true }
                     }
                 }
                 NikaOrbButton()
@@ -957,10 +957,10 @@ struct MeasureResultView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 10) {
                 MaketButtonRow {
                     MaketButton(title: "Сохранить", icon: "checkmark", fill: true) { Haptics.success(); dismiss() }

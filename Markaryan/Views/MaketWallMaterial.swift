@@ -253,11 +253,11 @@ struct WallMaterialView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 10) {
                 MaketButtonRow {
                     MaketButton(title: "Примерить", icon: "checkmark", fill: true) {

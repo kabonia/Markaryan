@@ -651,11 +651,11 @@ enum MaketTileMath {
                     Label("Добавлено в закупку", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 10) {
                 MaketButtonRow {
                     MaketButton(title: "В закупку", icon: "cart.badge.plus", fill: true) { addToShopping(result) }

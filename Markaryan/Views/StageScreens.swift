@@ -55,21 +55,21 @@ struct StageScreenView: View {
                             if !network.online { MaketOfflineBanner() }
                             summary(path)
                         }
-                        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 100)
+                        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 20)
                     }
                     .scrollIndicators(.hidden)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        MaketButtonRow {
+                            MaketButton(title: actions.0.title, icon: actions.0.icon, fill: true) {
+                                if stage == .dizain { askAI = true } else { actions.0.run() }
+                            }
+                            MaketButton(title: actions.1.title, icon: actions.1.icon, primary: false, action: actions.1.run)
+                        }
+                        .padding(.horizontal, 16).padding(.bottom, 8)
+                    }
                 }
                 .frame(height: sheetHeight)
                 .maketSheet()
-                .overlay(alignment: .bottom) {
-                    MaketButtonRow {
-                        MaketButton(title: actions.0.title, icon: actions.0.icon, fill: true) {
-                            if stage == .dizain { askAI = true } else { actions.0.run() }
-                        }
-                        MaketButton(title: actions.1.title, icon: actions.1.icon, primary: false, action: actions.1.run)
-                    }
-                    .padding(.horizontal, 16).padding(.bottom, 8)
-                }
             }
         }
         .toolbar(.hidden, for: .navigationBar)
