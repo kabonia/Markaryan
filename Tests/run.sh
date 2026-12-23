@@ -78,17 +78,28 @@ swiftc -swift-version 5 -O "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o
 swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$OUT/markaryan-reel-tests"
 "$OUT/markaryan-reel-tests"
 
+# Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
+NIKA="$CORE/NikaWhen.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift"
+
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
-swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
 "$OUT/markaryan-assistant-tests"
 
 # Помощник 2.0: каталог инструментов → команды, терпимый разбор ответа сервера, память о человеке, речь кусками.
-swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
 "$OUT/markaryan-assistantbrain-tests"
 
 # Карта приложения: что где лежит — для Ники, поддержки и голоса; сводка объекта и готовые вопросы; слова звонка; переводы имён.
-swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" "$CORE/NikaCall.swift" "$CORE/NikaWish.swift" "$CORE/SupportGuide.swift" Tests/AppGuide/main.swift -o "$OUT/markaryan-appguide-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" "$CORE/NikaCall.swift" "$CORE/NikaWish.swift" "$CORE/SupportGuide.swift" Tests/AppGuide/main.swift -o "$OUT/markaryan-appguide-tests"
 "$OUT/markaryan-appguide-tests"
+
+# Дела: фраза и ответ сервера → что именно записать в объект.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/NikaDeed/main.swift -o "$OUT/markaryan-nikadeed-tests"
+
+# …и как оно меняет задачи, замечания, закупку и оплаты и как это вернуть. ProjectTask — из самого приложения: в его файле экраны.
+{ echo "import Foundation"; sed -n -e '/^enum ProjectTaskStatus/,/^}/p' -e '/^struct ProjectTask:/,/^}/p' "$CORE/ProjectModels.swift"; } > "$OUT/ProjectTask.swift"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" "$CORE/ObjectWorks.swift" "$OUT/ProjectTask.swift" "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/NikaBook.swift" Tests/NikaBook/main.swift -o "$OUT/markaryan-nikabook-tests"
+"$OUT/markaryan-nikabook-tests"
 
 # Просьбы к самой Нике: «сверни», «закройся», «не слушай», «назад» — на телефоне, без перехода на другой экран.
 swiftc -swift-version 5 -O "$CORE/NikaWish.swift" Tests/NikaWish/main.swift -o "$OUT/markaryan-nikawish-tests"
@@ -137,7 +148,7 @@ swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swif
 # текстом; ролики — живым голосом; частые фразы — заранее. AVFoundation, Combine и CryptoKit — заглушки: из копии файла
 # убираем их import.
 sed -e '/^import AVFoundation$/d' -e '/^import CryptoKit$/d' -e '/^import Combine$/d' "$CORE/HumanVoice.swift" > "$OUT/HumanVoice.swift"
-swiftc -swift-version 5 -O "$CORE/AppGuide.swift" "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
 "$OUT/markaryan-voice-tests"
 # Согласие на обработку нейросетью: какие запросы его требуют, одно окно на все ждущие, «Не сейчас», отзыв, версия.
 swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"

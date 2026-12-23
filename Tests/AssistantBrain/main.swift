@@ -95,6 +95,13 @@ let allGlobal: Set<String> = ["openTab", "openFeature", "openRoom", "openStudio"
 
 let globalTools = AssistantToolCatalog.global(context: context)
 let studioTools = AssistantToolCatalog.studio
+// Дела — только если приложение их умеет: иначе сервер вернул бы действие, которое некому сделать.
+var doing = context
+doing.deeds = true
+let deedTools = AssistantToolCatalog.global(context: doing).filter { tool in !globalTools.contains { $0.name == tool.name } }.map(\.name)
+check(Set(deedTools) == ["global.move", "global.mark", "global.remark", "global.buy"], "deeds: \(deedTools)")
+check(globalTools.first { $0.name == "global.task" }?.args.keys.sorted() == ["text"] && AssistantToolCatalog.global(context: doing).first { $0.name == "global.task" }?.args.keys.sorted() == ["text", "when", "who"],
+      "a due date and a person only when the app can keep them")
 let allTools = globalTools + studioTools
 check(Set(allTools.map(\.name)).count == allTools.count, "tool names are unique")
 check(globalTools.allSatisfy { $0.name.hasPrefix("global.") } && studioTools.allSatisfy { $0.name.hasPrefix("studio.") }, "tool name scopes")
@@ -156,7 +163,7 @@ check(coveredGlobal == allGlobal, "every global command has a tool: missing \(al
 let placeTools = globalTools.filter { $0.args["place"] != nil }
 check(placeTools.map(\.name) == ["global.openHome", "global.openDesign", "global.openMoney", "global.openWorks", "global.openMore"], "a tool per section")
 let listedPlaces = placeTools.flatMap { tool -> [String] in
-    let tail = tool.args["place"]!.components(separatedBy: "или: ").dropFirst().joined()
+    let tail = tool.args["place"]!.components(separatedBy: "ещё: ").dropFirst().joined()
     return (tool.description.components(separatedBy: ": ").dropFirst().joined(separator: ": ") + ";" + tail).components(separatedBy: ";")
         .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
 }
@@ -170,7 +177,7 @@ for tool in allTools {
 }
 let customFeatures = AssistantToolCatalog.global(context: AssistantContext(features: ["walk": "Paseo en vídeo", "tab.design": "Diseño"]))
 let customPlaces = customFeatures.filter { $0.args["place"] != nil }
-check(customPlaces.count == 1 && customPlaces[0].description == "Открыть в разделе «Diseño»: Paseo en vídeo", "names come from the app's language: \(customPlaces)")
+check(customPlaces.count == 1 && customPlaces[0].description == "Открыть в «Diseño»: Paseo en vídeo", "names come from the app's language: \(customPlaces)")
 check(AssistantActionMapper.command(AssistantAction("global.openDesign", args: ["place": .string("Paseo en vídeo")]), context: AssistantContext(features: ["walk": "Paseo en vídeo"]))
       == .openFeature("walk"), "a place by its name in the app's language")
 
