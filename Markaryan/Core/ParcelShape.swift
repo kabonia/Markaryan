@@ -39,7 +39,7 @@ extension ParcelSides {
         let count = min(max(count, Self.limit.lowerBound), Self.limit.upperBound)
         while sides.count < count { sides.append(0) }
         if sides.count > count { sides.removeLast(sides.count - count) }
-        diagonals.removeAll { $0.from >= count || $0.to >= count || !isDiagonal($0.from, $0.to) }
+        diagonals = diagonals.filter { $0.from < count && $0.to < count && isDiagonal($0.from, $0.to) }
         corners = corners.filter { $0.key < count }
     }
 
