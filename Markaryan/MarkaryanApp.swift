@@ -49,8 +49,20 @@ import Combine
     /// Карточка процесса в Dynamic Island: идёт — «Что сейчас происходит», готово — сразу результат (TaskCenter.openProcess).
     @MainActor private func openProcess(_ url: URL) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        TaskCenter.shared.openProcess(kind: url.lastPathComponent, id: query.first { $0.name == "id" }?.value,
-                                      open: query.contains { $0.name == "open" && $0.value == "1" })
+        let id = query.first { $0.name == "id" }?.value
+        let open = query.contains { $0.name == "open" && $0.value == "1" }
+        Task {
+            // Приложение только запускается — карточка дождётся главного экрана, как и остальные ссылки.
+            await AppLaunch.whenBuilt()
+            TaskCenter.shared.openProcess(kind: url.lastPathComponent, id: id, open: open)
+        }
+    }
+    /// Резервная копия объекта из «Файлов», AirDrop или почты: восстановить, когда главный экран собран.
+    @MainActor private func restore(_ file: URL) {
+        Task {
+            await AppLaunch.whenBuilt()
+            await start.open().restoreBackupFile(file)
+        }
     }
 
     var body: some Scene {
@@ -64,7 +76,7 @@ import Combine
                 .onOpenURL { url in
                     // Файл резервной копии объекта (.smetapro) из «Файлов», AirDrop или почты — восстановить объект.
                     if url.isFileURL {
-                        if url.pathExtension.lowercased() == SmetaProBackup.fileExtension { Task { await start.open().restoreBackupFile(url) } }
+                        if url.pathExtension.lowercased() == SmetaProBackup.fileExtension { restore(url) }
                         return
                     }
                     // Siri, виджеты, «Команды»: smetapro://voice, scan, estimate, demo, project?id=…, shopping, feature/<id>.
@@ -440,6 +452,7 @@ struct RootView: View {
             // Сообщения и «Удалено · Отменить» — своим окном: видны и над студией, и над любым листом.
             NoticeWindow.shared.install()
             TaskCenter.shared.openKind = { kind in nav.go(kind == "smeta" ? .estimate : .tab(.design)) }
+            AppLaunch.built = true
         }
         .overlay { HelperTourOverlay().animation(.easeInOut(duration: 0.2), value: helper.tourStep) }
         .modifier(AssistantPresentations())
