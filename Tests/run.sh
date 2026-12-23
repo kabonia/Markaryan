@@ -82,6 +82,10 @@ swiftc -swift-version 5 -O "$CORE/Parcel.swift" Tests/Parcel/main.swift -o "$OUT
 "$OUT/markaryan-parcel-tests"
 
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" Tests/House/main.swift -o "$OUT/markaryan-house-tests"
+
+# Сканы дома: макет на диске без связи, список сервера поверх своего, ожидание, отделка одна на дом.
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseScanBook.swift" "$CORE/HouseFinish.swift" Tests/HouseScans/main.swift -o "$OUT/markaryan-house-scans-tests"
+"$OUT/markaryan-house-scans-tests"
 "$OUT/markaryan-house-tests"
 
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/MeshMeasure.swift" Tests/Mesh/main.swift -o "$OUT/markaryan-mesh-tests"

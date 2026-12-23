@@ -274,7 +274,7 @@ struct MaketPlanLibraryView: View {
                     .softCard()
                     addRow
                 }
-                if here, !selecting { houses }
+                if !selecting { HousesOfObject(object: workspaceID) }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -372,18 +372,6 @@ struct MaketPlanLibraryView: View {
                     .frame(width: 48, height: 48).glassPanel(in: MaketPlate(), chip: true)
             }
             .accessibilityLabel(Text(String(format: "Порядок: %@".tr, sort.title.tr)))
-        }
-    }
-
-    /// Снятые дома и сборка дома из комнат.
-    private var houses: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HouseScansInline()
-            if plans.count > 1 || store.objectKind == .house {
-                MaketActionGroup {
-                    PlaceRow(.houseFromRooms, "square.stack.3d.up", "Дом из комнат", "комнаты — этажами, под одной крышей", clip: "house", last: true)
-                }
-            }
         }
     }
 

@@ -47,36 +47,6 @@ struct RoomPricePage: View {
     }
 }
 
-/// «Дом снаружи» — готовый макет по номеру обмера. Хозяин — обмер.
-struct HousePage: View {
-    let id: String
-    @State private var scan: HouseScanUploader.Remote?
-    @State private var failed = false
-    @Environment(\.openPlace) private var open
-
-    var body: some View {
-        Group {
-            if let scan {
-                HouseResultView(scan: scan)
-            } else if failed {
-                MaketEmptyState(clip: "house", title: "Макет дома не загрузился", text: "Проверьте интернет и попробуйте ещё раз.",
-                                button: "Повторить", icon: "arrow.clockwise", page: true) { Task { await load() } }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).screenBackground()
-            }
-        }
-        .hidesFloatingTabBar()
-        .task { await load() }
-    }
-
-    private func load() async {
-        failed = false
-        let all = try? await HouseScanUploader()?.list()
-        scan = all?.first { $0.id == id && $0.result != nil }
-        failed = scan == nil
-    }
-}
-
 /// «Путь ремонта» — шесть этапов. Хозяин — работы («Уже сделано», «Не нужно», «Мы уже здесь» придут с его экраном).
 struct RepairPathView: View {
     @EnvironmentObject private var store: AppStore

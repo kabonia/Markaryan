@@ -99,6 +99,7 @@ import Combine
                 DocEstimateCenter.shared.resumeAll()
                 // Оплаченные файлы для программ, которых не дождались на экране, — в телефон.
                 Task { await CADJobCollector.refresh() }
+                HouseScanCenter.shared.resume()
                 // Сцена могла смениться (iPad, раскладной экран) — окно сообщений переезжает к ней.
                 NoticeWindow.shared.install()
             }
@@ -492,8 +493,7 @@ private struct TaskPresentations: ViewModifier {
                 case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
                 case .house(let twin, let look):
                     NavigationStack {
-                        HouseTwinView(twin: twin, look: look, initialTab: .model) {}
-                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
+                        HouseOutsideView(twin: twin, look: look)
                     }
                 }
             }

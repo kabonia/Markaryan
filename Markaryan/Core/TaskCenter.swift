@@ -318,6 +318,13 @@ final class TaskCenter: ObservableObject {
         if shelf.setAddress(items[index].id, address) { shelf.save(Self.shelfURL) }
     }
 
+    /// Результат задачи виден на странице самой вещи (дом с рендером): «Открыть» ведёт туда — и после перезапуска приложения. Звать
+    /// сразу после `LiveProgress.start`.
+    func lead(_ id: String, to address: ResultAddress) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].address = address
+    }
+
     /// Готовое удалили — плашка о нём не нужна. Прогулку и дом после перезапуска открыть нечем — честно ведём в раздел.
     func refreshReady() {
         for item in items where item.finished && !item.failed && openers[item.id] == nil {

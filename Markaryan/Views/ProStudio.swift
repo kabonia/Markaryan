@@ -234,10 +234,9 @@ struct ProStudioView: View {
         let rooms = StudioRoom.rooms(plans, focus: focus.map { (room: $0.0, proposal: $0.1) })
         // Квартира и помещение: чужой образец дома снаружи не ставим (нет «Снаружи»); свой обмер дома — показываем.
         let sample = house == nil && setting.kind.inBuilding && !rooms.isEmpty ? nil : (house ?? DemoContent.house())
-        let twin = sample.flatMap { result in
-            HouseTwin.from(result).map(TwinEdits.applied).map { twin in
-                TwinSceneController(twin: twin, look: HouseTwinEntry.look(result), stateKey: house == nil ? "studio-sample" : "")
-            }
+        // Свой дом — с отделкой и предметами, выбранными на странице «Дом снаружи»: дом в приложении один.
+        let twin = house.flatMap(TwinSceneController.own) ?? (house == nil ? sample : nil).flatMap { result in
+            HouseTwin.from(result).map { TwinSceneController(twin: $0, look: HouseTwinEntry.look(result), stateKey: "studio-sample") }
         }
         let controller = ProStudioController(rooms: rooms, title: title, twin: twin, twinIsSample: house == nil, startOutside: startOutside && twin != nil,
                                              plans: plans, setting: setting)
