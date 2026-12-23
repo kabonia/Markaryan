@@ -325,6 +325,8 @@ import UIKit
     private func hear() {
         state = .listening
         pausedByVoice = false
+        // Заговорит — заметим, даже если прежняя реплика кончилась только что.
+        wasSpeaking = false
         loudSince = nil
         bus.assistantListening = true
         startWatchdog()
@@ -421,7 +423,6 @@ import UIKit
             // Человек, а не шум и не эхо: замолчать и слушать дальше тем же распознаванием.
             calm()
             voice.stop()
-            wasSpeaking = false
             hear()
             spoke = false
         default:
