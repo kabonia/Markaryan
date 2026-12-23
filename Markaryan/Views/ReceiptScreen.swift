@@ -244,7 +244,7 @@ struct ReceiptScreen: View {
         VStack(alignment: .leading, spacing: 14) {
             MaketEmptyState(clip: "receipt", title: "Снимите чек целиком", text: "Чтобы были видны сумма и QR‑код. С кодом — бесплатно и сразу.")
             SourcePicker(camera: "Снять чек") { picked in if let image = picked.first?.image { take(image) } }
-            Button { sum = ""; withAnimation(.snappy) { step = .result } } label: {
+            Button { wipe(); withAnimation(.snappy) { step = .result } } label: {
                 Text("Вписать сумму самому").font(.body.weight(.bold)).maketWordLink().frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -269,17 +269,8 @@ struct ReceiptScreen: View {
 
     private func take(_ image: UIImage) {
         job.clear()
+        wipe()
         photo = image
-        fiscal = nil
-        sum = ""
-        shop = ""
-        items = []
-        day = nil
-        suggested = nil
-        article = nil
-        isOther = false
-        isSame = false
-        saved = nil
         withAnimation(.snappy) { step = .looking }
         Task {
             let qr = await FiscalQRReader.read(image)
@@ -292,6 +283,21 @@ struct ReceiptScreen: View {
             }
             withAnimation(.snappy) { step = qr == nil ? .unread : .result }
         }
+    }
+
+    /// Новый чек — с чистого листа: магазин, покупки и статья прошлого к нему не относятся.
+    private func wipe() {
+        photo = nil
+        fiscal = nil
+        sum = ""
+        shop = ""
+        items = []
+        day = nil
+        suggested = nil
+        article = nil
+        isOther = false
+        isSame = false
+        saved = nil
     }
 
     // MARK: QR не нашли
@@ -377,6 +383,13 @@ struct ReceiptScreen: View {
 
     /// Этот самый чек уже в «Потрачено».
     private var isDuplicate: Bool { fiscal.flatMap { store.objectMoney.duplicate(of: $0) }.map { store.ledger.recorded($0).amount != 0 } ?? false }
+
+    /// Покупка, к которой этот чек уже приложен: сняли его раньше, чем нажали «Оплатил».
+    private var known: SpendPurchase? {
+        guard let receipt = fiscal.flatMap({ store.objectMoney.duplicate(of: $0) }) else { return nil }
+        let id = store.objectMoney.spends.first { $0.receiptID == receipt.id }?.purchaseID
+        return id.flatMap { store.ledger.purchase($0) }
+    }
 
     /// Похожая покупка, записанная без чека: приложить, а не прибавить ещё раз.
     private var twin: SpendPurchase? {
@@ -468,6 +481,14 @@ struct ReceiptScreen: View {
     @ViewBuilder private var note: some View {
         if isDuplicate {
             warning("Этот чек уже записан в объекте", "Второй раз его сумму не прибавим.")
+            if let purchase, let list, let known {
+                MaketButton(title: "Да, та же покупка", icon: "checkmark", primary: false, fill: true) {
+                    store.claimReceipt(known, for: purchase, list: list)
+                    Haptics.success()
+                    Task { await PurchaseFacts.shared.refresh(store) }
+                    if let onDone { onDone() } else { dismiss() }
+                }
+            }
         } else if let similar {
             warning("Похоже, такой чек уже есть", String(format: "%@ — %@. Если это другая покупка, записывайте.".tr, (similar.date ?? similar.createdAt).moneyDay, CalculationEngine.money(similar.total)))
         } else if let payment {
@@ -526,8 +547,7 @@ struct ReceiptScreen: View {
     }
 
     private func more() {
-        saved = nil
-        photo = nil
+        wipe()
         step = .start
         if PhotoSource.hasCamera { source = .camera }
     }
