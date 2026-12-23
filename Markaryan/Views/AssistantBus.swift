@@ -133,12 +133,22 @@ extension AssistantBus {
 
     /// Калькулятор с подставленными величинами — листом поверх текущего экрана (помощник продолжает работать в нём).
     func presentCalculator(_ kind: CalculationKind, values: [String: String]) {
+        let note = Self.taken(kind, values)
         present(detents: [.large()]) { close in
             NavigationStack {
-                CalculatorView(kind: kind, initialValues: values)
+                CalculatorView(kind: kind, initialValues: values, measurementNote: note)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { close() } } }
             }
         }
+    }
+
+    /// «Взяли из ваших слов: длина 5 м, ширина 4 м» — видно, что подставлено, а что пример.
+    private static func taken(_ kind: CalculationKind, _ values: [String: String]) -> String {
+        let named = kind.fields.compactMap { field in
+            values[field.id].map { VoiceAssistantModel.lowerFirst(field.title.tr) + " " + $0 + " " + field.unit.tr }
+        }
+        guard !named.isEmpty else { return "Это пример — впишите свои размеры.".tr }
+        return String(format: "Взяли из ваших слов: %@.".tr, named.joined(separator: ", "))
     }
 
     /// Убрать листы, которые показал помощник (связь, магазины, калькулятор). true — что‑то закрыли.

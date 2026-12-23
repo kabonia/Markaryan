@@ -415,7 +415,7 @@ private struct WorkTodaySection: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 Button { Haptics.tap(); showNewTask = true } label: {
-                    Text("Подробнее").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Text("Подробнее").font(.subheadline.weight(.semibold)).maketWordLink()
                 }
                 .buttonStyle(.plain)
             }

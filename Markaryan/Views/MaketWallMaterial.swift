@@ -253,17 +253,19 @@ struct WallMaterialView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 10) {
-                MaketButton(title: "Примерить", icon: "checkmark", fill: true) {
-                    applying = selected ?? items.first
+                MaketButtonRow {
+                    MaketButton(title: "Примерить", icon: "checkmark", fill: true) {
+                        applying = selected ?? items.first
+                    }
+                    .disabled(items.isEmpty && selected == nil)
+                    MaketButton(title: "Свой", icon: "camera", primary: false) { own = true }
                 }
-                .disabled(items.isEmpty && selected == nil)
-                MaketButton(title: "Свой", icon: "camera", primary: false) { own = true }
                 NikaOrbButton()
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
@@ -498,11 +500,10 @@ struct WallMaterialApplySheet: View {
                 }
             }
             .padding(20)
-            .padding(.bottom, 80)
         }
         .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 10) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MaketButtonRow {
                 MaketButton(title: "В смету и закупку", icon: "cart.badge.plus", fill: true) {
                     WallMaterialApply.run(material, area: area, price: price, plan: plan, wall: wall, store: store)
                     done = true

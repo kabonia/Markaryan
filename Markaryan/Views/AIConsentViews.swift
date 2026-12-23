@@ -262,7 +262,7 @@ struct AIConsentDetails: View {
             row("Без согласия", "Рыночные цены для обычной сметы ИИ ищет и без согласия: он получает только названия и количество работ и материалов и город — без фото и документов.")
             row("Как отозвать", "Профиль → Голосовой помощник → Конфиденциальность → «Отозвать согласие».")
             if let url = BillingView.privacyURL {
-                Link("Политика конфиденциальности", destination: url).font(.subheadline.weight(.semibold))
+                Link("Политика конфиденциальности", destination: url).font(.subheadline.weight(.semibold)).maketWordLink()
             }
         }
     }

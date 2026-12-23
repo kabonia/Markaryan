@@ -521,6 +521,7 @@ import os
         send(.asked)
         turn += 1
         readsScreen = false
+        caution = nil
         transcript = text
         lastActivity = Date()
         retry = { [weak self] in self?.begin(text, typed: typed) }
@@ -1039,6 +1040,8 @@ import os
             let done = await runAll(works, turn: mine)
             var words = "Готово.".tr
             if let failure = done.failure { words = Self.failed(failure) } else if let last = done.said { words = last }
+            if let warning = caution { words += " " + warning }
+            caution = nil
             // Закрыли посередине: начатое доделано, итог остаётся в разговоре.
             if noted { appendAssistant(words) } else { remember(user: said, assistant: words) }
             guard turn == mine else { return }
@@ -1071,6 +1074,11 @@ import os
             await say(failed)
         } else if words.isEmpty {
             await say(done.said ?? "Готово.".tr)
+        }
+        if let warning = caution {
+            caution = nil
+            appendAssistant(warning)
+            await say(warning)
         }
         replied(mine, spoken: true)
     }
@@ -1253,6 +1261,7 @@ import os
         switch result {
         case .shown:
             readsScreen = true
+            caution = Self.warns(place, said: journalSaid)
             return .made(Made(outcome: AssistantOutcome(title: done, detail: nil, ok: true, undoable: false), did: .shown))
         case .busy: return .failed("Сначала закончите здесь".tr, card: .busy)
         case .needsCamera: return .failed("Нужен доступ к камере".tr)
@@ -1261,6 +1270,15 @@ import os
     }
     /// Договорила «Открыла…» — VoiceOver читает новый экран с заголовка.
     private var readsScreen = false
+    /// Спросили, где нельзя сверлить: после ответа — обязательно про детектор, чьими бы словами ни был ответ.
+    private var caution: String?
+
+    private static func warns(_ place: AppPlace, said: String) -> String? {
+        guard place.key == AppPlace.networks.key else { return nil }
+        let words = said.lowercased()
+        let drills = ["сверл", "штроб", "drill", "taladr", "钻"].contains { words.contains($0) }
+        return drills ? "Это расчёт, а не снимок стены. Перед сверлением проверьте детектором.".tr : nil
+    }
 
     private func execute(_ command: AssistantCommand) async -> ActionResult {
         let done = AppGuide.opened(command, male: male) { $0.tr }
