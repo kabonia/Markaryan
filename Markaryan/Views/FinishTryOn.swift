@@ -320,7 +320,7 @@ struct FinishTryOnView: View {
             }
             if wall == nil && !tileFloorChosen {
                 NavigationLink { PhotoRoomView(initialPhotos: [before]) } label: {
-                    SecondaryActionLabel(title: "Размеры и материалы по этому фото", icon: "ruler")
+                    SecondaryActionLabel(title: "Размеры по этому фото", icon: "ruler")
                 }
                 .buttonStyle(PremiumPressStyle())
             }

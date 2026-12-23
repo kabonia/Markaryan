@@ -289,8 +289,7 @@ struct RemarkEditor: View {
     private var member: ObjectTeamMember? { assignee.flatMap { id in store.projectTeam.first { $0.id == id } } }
 
     private var saveTitle: String {
-        guard let member else { return "Сохранить".tr }
-        return String(format: "Сохранить и отправить: %@".tr, member.name)
+        member == nil ? "Сохранить" : "Сохранить и отправить"
     }
 
     private func label(_ text: String) -> some View {

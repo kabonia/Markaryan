@@ -124,7 +124,7 @@ struct DesignRequestSheet: View {
     private var submitTitle: String {
         if purpose.isEmpty { return "Выберите назначение" }
         guard let style else { return "Выберите стиль" }
-        return String(format: "Сгенерировать дизайн «%@»".tr, style.title.tr)
+        return "Сделать дизайн"
     }
 
     /// Превью стиля — второстепенное действие: одна картинка, чтобы примерить стиль до дизайна.
@@ -141,7 +141,7 @@ struct DesignRequestSheet: View {
                     .frame(maxWidth: .infinity).frame(minHeight: 54).padding(.horizontal, 16)
                     .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 } else {
-                    SecondaryActionLabel(title: redraw ? "Перерисовать" : "Показать мою комнату в этом стиле",
+                    SecondaryActionLabel(title: redraw ? "Перерисовать" : "Моя комната в этом стиле",
                                          icon: redraw ? "arrow.clockwise" : "eye.fill")
                 }
             }

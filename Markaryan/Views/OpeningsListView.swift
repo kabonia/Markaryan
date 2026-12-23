@@ -643,7 +643,7 @@ private struct OpeningsMeasureCard: View {
             Text("Окна и двери заказывают после замера: мастер проверит проёмы, откосы и подоконники. Отправьте ему ведомость — цену по смете в сообщение не ставим.")
                 .font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             CallMasterButton(scope: scope, title: "Отправить ведомость замерщику")
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 ShareLink(item: text) { SecondaryActionLabel(title: "Поделиться", icon: "square.and.arrow.up") }
                     .buttonStyle(PremiumPressStyle())
                 Button {

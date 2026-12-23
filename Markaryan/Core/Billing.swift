@@ -685,8 +685,8 @@ struct BillingView: View {
     }
 
     @ViewBuilder private var legalLinks: some View {
-        Link("Условия использования (EULA)", destination: BillingView.termsURL)
-        if let privacy = BillingView.privacyURL { Link("Политика конфиденциальности", destination: privacy) }
+        Link("Условия использования (EULA)", destination: BillingView.termsURL).maketWordLink()
+        if let privacy = BillingView.privacyURL { Link("Политика конфиденциальности", destination: privacy).maketWordLink() }
     }
 
     /// Карточка предложения: значок, название, состав, пробный период и цена; выбранная — изумрудная рамка.

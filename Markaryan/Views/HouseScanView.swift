@@ -457,7 +457,7 @@ private struct HouseScanWalkView: View {
             ScanHUDTopBar(title: "Обход дома",
                           subtitle: String(format: "%lld кадров · %@".tr, recorder.frameCount, HouseScanUploader.mb(recorder.bytesWritten)),
                           recording: recorder.recording, progress: recorder.coverage.total, onClose: { close() }) {
-                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showIntro = true }
+                CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showIntro = true }
             }
             HStack(spacing: 8) {
                 HouseScanDistanceChip(meters: recorder.distance)
