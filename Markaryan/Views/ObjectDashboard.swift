@@ -1026,6 +1026,9 @@ struct ObjectTeamCard: View {
 
     private func memberRow(_ member: ObjectTeamMember) -> some View {
         let role = ContactRole(rawValue: member.role)
+        var spoken = [member.name, subtitle(member, role: role)]
+        if member.shared { spoken.append("видно участникам объекта".tr) }
+        let label = spoken.joined(separator: ", ")
         return HStack(spacing: 10) {
             Button { editing = TeamDraft(member: member, isNew: false) } label: {
                 HStack(spacing: 12) {
@@ -1047,7 +1050,7 @@ struct ObjectTeamCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text(member.name + ", " + subtitle(member, role: role) + (member.shared ? ", " + "видно участникам объекта".tr : "")))
+            .accessibilityLabel(Text(label))
             .accessibilityHint(Text("Изменить"))
             if member.phone != nil || member.telegram != nil {
                 ContactActionsMenu(name: member.name, phone: member.phone, telegram: member.telegram,
