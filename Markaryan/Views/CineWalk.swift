@@ -245,25 +245,10 @@ struct CineWalkScreen: View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 controls
-                if let busy {
-                    VStack(spacing: 14) {
-                        ProgressView().tint(Theme.fill).controlSize(.large)
-                        Text(busy).font(.headline).foregroundStyle(Theme.onScene).multilineTextAlignment(.center).monospacedDigit()
-                        if let task = redrawTask {
-                            Button { Haptics.tap(); task.cancel() } label: {
-                                Text("Остановить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
-                                    .padding(.horizontal, 22).frame(minHeight: 44)
-                                    .background(Theme.onScene.opacity(0.16), in: MaketPlate())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.top, 6)
-                        }
-                    }
-                    .padding(.horizontal, 30)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.scene.opacity(0.8))
-                }
+                if let busy { waiting(busy) }
             }
         }
+        .showsResult(key.map { ResultAddress(.film, id: $0) })
         .statusBarHidden()
         .onAppear { refreshRedraw() }
         .onDisappear { redrawTask?.cancel() }
@@ -282,6 +267,17 @@ struct CineWalkScreen: View {
             Text(legacy ? "ИИ нарисует кадры заново по вашей 3D‑модели, и ролик соберётся снова — стены встанут ровно.".tr
                  : "В этих кадрах ИИ сдвинул стены или мебель, поэтому там показана 3D‑модель. Нарисуем их заново, остальные не изменятся.".tr)
         }
+    }
+
+    /// ИИ дорисовывает кадры или iPhone собирает файл: та же карточка, что у остальных ожиданий.
+    private func waiting(_ stage: String) -> some View {
+        let redrawing = redrawTask != nil
+        let line = redrawing ? "Не сворачивайте приложение: без него ИИ остановится и продолжит, когда вернётесь."
+            : "Собирает сам iPhone — бесплатно. Не сворачивайте приложение."
+        let stop: () -> Void = { redrawTask?.cancel() }
+        return WaitCard(title: stage, clip: "reel", expected: redrawing ? 100 : 60, lines: [.init("iphone", line)],
+                        onCancel: redrawing ? stop : nil)
+            .overScene()
     }
 
     // MARK: Перерисовка кадров точного 3D (и старых прогулок — по точной 3D‑модели)
