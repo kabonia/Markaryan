@@ -161,6 +161,7 @@ enum AIWait: String, CaseIterable, Sendable {
         let kinds: [(prefix: String, work: AIWait)] = [
             ("smeta-", .smeta), ("roomdesign-", .roomDesign), ("render-materials-", .roomLook), ("render-", .render), ("design-pres-", .presentation), ("walk-", .walkVideo),
             ("live360-", .photo360), ("street360-", .photo360), ("house360-", .house360), ("housephotos-", .housePhotos),
+            ("housepicture-", .housePhotos), ("housescan-", .houseOutside),
         ]
         guard let found = kinds.first(where: { id.hasPrefix($0.prefix) }) else { return nil }
         self = found.work

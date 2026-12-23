@@ -31,7 +31,7 @@ check(AIWait(path: "v1/ai/json", tool: "design_proposal") == .roomDesign && AIWa
 check(AIWait(path: "v1/ai/price-estimate", tool: nil) == .materialPrices, "by path")
 check(AIWait(path: "v1/ai/json", tool: "новое") == nil && AIWait(path: "v1/ai/json", tool: nil) == nil, "unknown tool")
 check(AIWait(task: "render-materials-1") == .roomLook && AIWait(task: "render-1") == .render && AIWait(task: "render-studio-1") == .render, "render tasks")
-check(AIWait(task: "roomdesign-1") == .roomDesign && AIWait(task: "smeta-1") == .smeta && AIWait(task: "street360-x") == .photo360 && AIWait(task: "housephotos-x") == .housePhotos, "other tasks")
+check(AIWait(task: "roomdesign-1") == .roomDesign && AIWait(task: "smeta-1") == .smeta && AIWait(task: "street360-x") == .photo360 && AIWait(task: "housephotos-x") == .housePhotos && AIWait(task: "housepicture-x") == .housePhotos && AIWait(task: "housescan-x") == .houseOutside, "other tasks")
 check(AIWait(task: "demo") == nil, "unknown task")
 
 print("AIWait: \(passed) checks passed" + (failures > 0 ? ", \(failures) failed" : ""))

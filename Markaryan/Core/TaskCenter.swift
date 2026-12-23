@@ -363,7 +363,7 @@ final class TaskCenter: ObservableObject {
 
     /// Прогулка, дом и студия сами показывают готовое на том же экране, с которого запускали.
     private static func showsOwnResult(_ id: String) -> Bool {
-        ["walk-", "live360-", "street360-", "house360-", "housephotos-", "render-studio"].contains { id.hasPrefix($0) }
+        ["walk-", "live360-", "street360-", "house360-", "housephotos-", "housepicture-", "render-studio"].contains { id.hasPrefix($0) }
     }
 
     /// Остановят и запустят снова — второй раз не спишем: прогулка, 360° и дом сами помнят готовое, а картинку, которую сервер

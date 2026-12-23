@@ -120,6 +120,7 @@ struct ResultAddress: Codable, Hashable, Sendable {
         if let key = rest("live360-") ?? rest("street360-") { return ResultAddress(.walk, id: key) }
         if let key = rest("house360-") { return ResultAddress(.house, id: key, part: "360") }
         if let key = rest("housephotos-") { return ResultAddress(.house, id: key, part: "photos") }
+        if let key = rest("housescan-") { return ResultAddress(.houseScans, id: key) }
         return nil
     }
 
