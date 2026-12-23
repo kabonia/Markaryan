@@ -120,6 +120,7 @@ struct DocEstimateNewView: View {
         .screenBackground()
         .navigationTitle("По документам").navigationBarTitleDisplayMode(.inline).featureIntro(.docEstimate)
         .helperScreen("Новая смета по документам", details: "Документов: \(docs.count), листов: \(pages)")
+        .showsResult(launched.map { ResultAddress(.estimate, id: $0) })
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: docs.count)
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.fileTypes, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await add(urls) } }

@@ -384600,13 +384600,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contractors charge more or less"
+            "value": "Tradespeople charge more or less"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los maestros cobran más o menos"
+            "value": "Los profesionales cobran más o menos"
           }
         },
         "zh-Hans": {
@@ -384623,13 +384623,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All labor prices will become yours, with this adjustment. For example, your contractors charge 15% more than usual."
+            "value": "All labor prices will become yours, with this adjustment. For example, your tradespeople charge 15% more than usual."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todos los precios de mano de obra pasarán a ser suyos, con este ajuste. Por ejemplo, sus maestros cobran un 15 % más de lo habitual."
+            "value": "Todos los precios de mano de obra pasarán a ser suyos, con este ajuste. Por ejemplo, sus profesionales cobran un 15 % más de lo habitual."
           }
         },
         "zh-Hans": {

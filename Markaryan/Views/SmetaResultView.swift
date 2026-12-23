@@ -114,6 +114,7 @@ struct DocEstimateResultView: View {
         .screenBackground()
         .navigationTitle("Смета").navigationBarTitleDisplayMode(.inline)
         .helperScreen("Смета: \(result.title)", details: helperDetails)
+        .showsResult(saveID.map { ResultAddress(.estimate, id: $0) })
         .navigationDestination(item: $page) { pageView($0) }
         .sheet(item: $sheet) { sheetView($0) }
         .onChange(of: workspace.workspace) { _, _ in rescope() }

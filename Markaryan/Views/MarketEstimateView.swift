@@ -352,8 +352,9 @@ struct WhoToCallCard: View {
         return "design-prices-" + design.uuidString + "-" + AILaunch.mark(parts)
     }
 
-    func search(_ design: UUID, plan: FloorPlan, object: UUID?, city: String, asks: [MarketEstimateRequestItem], price: AIPrice) {
-        guard searching[design] == nil else { return }
+    func search(_ design: UUID, plan: FloorPlan, store: AppStore, asks: [MarketEstimateRequestItem], price: AIPrice) {
+        let city = store.priceCity.city
+        guard searching[design] == nil, !city.isEmpty else { return }
         guard let base = AIServerConfig.marketURL else {
             failures[design] = SavedFailure("Поиск цен работает через сервер приложения — он не подключён в этой сборке.")
             return
@@ -361,12 +362,17 @@ struct WhoToCallCard: View {
         failures[design] = nil
         searching[design] = Date()
         let key = key(design, city: city, asks: asks)
-        let launch = AILaunch(.materialPrices, price: price, place: AIPlace(title: plan.name, planID: plan.id, objectID: object), key: key)
+        let launch = AILaunch(.materialPrices, price: price, place: AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID), key: key)
         Task {
             do {
                 let result = try await launch.run { try await ServerAIClient(base: base).priceEstimate(city: city, items: asks, requestKey: key) }
                 found[design] = result
                 MarketEstimateCache.save(result, for: design)
+                if store.planInAnyObject(plan.id) == nil {
+                    // Комнату удалили, пока искали: оплаченное — в «Оплаченные», как всё остальное этой комнаты.
+                    DataDeletion.remove(.marketEstimate, key: design.uuidString, title: "Цена этого дизайна".tr + " · " + plan.name.tr)
+                    found[design] = nil
+                }
                 Haptics.success()
             } catch {
                 failures[design] = SavedFailure(error)
@@ -484,7 +490,7 @@ struct MarketEstimateView: View {
 
     private func search() {
         guard store.priceCity.isChosen else { return }
-        prices.search(proposal.id, plan: plan, object: store.activeProjectID, city: store.priceCity.city, asks: asks, price: price)
+        prices.search(proposal.id, plan: plan, store: store, asks: asks, price: price)
     }
 
     private func totalCard(_ estimate: MarketEstimate) -> some View {
