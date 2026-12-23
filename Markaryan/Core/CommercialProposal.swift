@@ -329,8 +329,10 @@ final class ProposalHistoryStore: ObservableObject {
 
     /// Такой номер уже выдан: новое предложение под ним заменило бы прежнее.
     func isIssued(_ number: String) -> Bool {
+        if records.contains(where: { $0.number == number }) { return true }
         let year = ProposalNumbering.year(Date())
-        return records.contains { $0.number == number } || (ProposalNumbering.sequence(of: number, year: year) ?? .max) <= ProposalNumbering.last(year: year)
+        guard let sequence = ProposalNumbering.sequence(of: number, year: year) else { return false }
+        return sequence <= ProposalNumbering.last(year: year)
     }
 
     /// Предложение выдано: номер занят, PDF, таблица и то, чем его можно изменить, — в «Выданных».

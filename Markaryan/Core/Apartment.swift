@@ -658,9 +658,14 @@ enum OpeningTwins {
             skip.insert(said(match.second) > said(match.first) ? match.first : match.second)
             if let wall = match.thickness { thickness[match.first] = wall; thickness[match.second] = wall }
         }
-        return plans.enumerated().flatMap { p, plan in
-            plan.segments.indices.filter { plan.segments[$0].kind != .wall }.map { Place(plan: p, segment: $0) }
-        }.filter { !skip.contains($0) }.map { ($0, thickness[$0] ?? 0) }
+        var out: [(place: Place, thickness: Double)] = []
+        for (p, plan) in plans.enumerated() {
+            for (s, segment) in plan.segments.enumerated() where segment.kind != .wall {
+                let place = Place(plan: p, segment: s)
+                if !skip.contains(place) { out.append((place, thickness[place] ?? 0)) }
+            }
+        }
+        return out
     }
 
     /// Пары id отрезков: одна и та же дверь, увиденная из двух комнат. Первый — из комнаты, что раньше в списке.

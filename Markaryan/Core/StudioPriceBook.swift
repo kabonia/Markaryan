@@ -1462,9 +1462,10 @@ struct ObjectOwnWork: Codable, Identifiable, Hashable {
     var skipsPutty: Bool? = nil
 
     var isValid: Bool {
-        let price = (labor ?? 0) + (material ?? 0)
-        return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && quantity.isFinite && quantity > 0
-            && price.isFinite && (labor ?? 0) >= 0 && (material ?? 0) >= 0 && (price > 0 || code != nil)
+        let work = labor ?? 0, stuff = material ?? 0
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, quantity.isFinite, quantity > 0 else { return false }
+        guard work.isFinite, stuff.isFinite, work >= 0, stuff >= 0 else { return false }
+        return work > 0 || stuff > 0 || code != nil
     }
 
     /// Работа из «Прайса работ»: цена следует за прайсом.
@@ -1543,7 +1544,9 @@ struct OwnFinish: Equatable {
         ]
         let name = name.lowercased(), short = min(widthCM, heightCM), long = max(widthCM, heightCM)
         let named = words.first { $0.1.contains { name.contains($0) } }?.0
-        self.init(kind: named ?? (long >= 200 && short >= 45 ? .wallpaper : long > 70 && long > short * 4 ? .panel : .tile), price: price)
+        let bySize: Kind
+        if long >= 200, short >= 45 { bySize = .wallpaper } else if long > 70, long > short * 4 { bySize = .panel } else { bySize = .tile }
+        self.init(kind: named ?? bySize, price: price)
     }
 }
 
@@ -1641,10 +1644,15 @@ enum PlumbingPlanner {
         func hasSink(_ item: DesignFurniture) -> Bool { ["мойк", "sink"].contains { item.name.lowercased().contains($0) } }
         guard !furniture.contains(where: { $0.model == "sink" && $0.name.lowercased().contains("мойк") }) else { return nil }
         let dry = ["кухонный остров", "остров", "island", "kitchen island", "верхн", "навесн", "пенал", "колонн", "шкаф", "плит", "варочн", "духов", "stove", "oven", "cooktop"]
-        return furniture.indices.filter { index in
-            let item = furniture[index], name = item.name.lowercased()
-            return item.model == "kitchen" && (hasSink(item) || !dry.contains { name.hasPrefix($0) })
-        }.max { (hasSink(furniture[$0]) ? 100 : 0) + furniture[$0].width < (hasSink(furniture[$1]) ? 100 : 0) + furniture[$1].width }
+        var best: (index: Int, weight: Double)?
+        for (index, item) in furniture.enumerated() where item.model == "kitchen" {
+            let named = hasSink(item), name = item.name.lowercased()
+            if !named, dry.contains(where: { name.hasPrefix($0) }) { continue }
+            let weight = named ? item.width + 100 : item.width
+            if let best, best.weight >= weight { continue }
+            best = (index, weight)
+        }
+        return best?.index
     }
 
     static func points(for furniture: [DesignFurniture]) -> Int { fixtures(for: furniture).reduce(0) { $0 + $1.points } }

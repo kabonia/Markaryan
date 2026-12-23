@@ -34,13 +34,13 @@ extension ProposalDraft {
         if details.number.trimmed == next { self.details.number = "" }
         markup = edits.markup
         taxMode = edits.taxMode
-        lines = Self.rows(of: result).compactMap { key, row in
-            edits.items[key].map { edit in
-                var line = row
-                line.edit = edit
-                return line
-            }
-        } + waiting
+        for (key, row) in Self.rows(of: result) {
+            guard let edit = edits.items[key] else { continue }
+            var line = row
+            line.edit = edit
+            lines.append(line)
+        }
+        lines += waiting
     }
 
     // Чего в файле нет — по умолчанию: старые черновики открываются и после новых полей.
@@ -194,7 +194,9 @@ extension ProposalRecord {
         let bytes = ProposalDraftStore.data(draft)
         var record = ProposalRecord(number: number, date: date, estimateTitle: form.result.title, customer: form.details.customer,
                                     total: form.current.totals.typical.total)
-        record.source = ProposalDraftStore.isIssued(form.key) ? records.first { ProposalDraftStore.issued($0.id) == form.key || ProposalDraftStore.issued($0.id, copy: true) == form.key }?.source : form.key
+        // Изменили выданное — смета та же, что была у него.
+        let origin = records.first { form.key.hasSuffix($0.id.uuidString) }
+        record.source = ProposalDraftStore.isIssued(form.key) ? origin?.source : form.key
         if let same = records.first(where: { $0.number == number }), let bytes, same.draftURL.flatMap({ try? Data(contentsOf: $0) }) == bytes {
             record.id = same.id
             (record.pdfFile, record.tableFile, record.draftFile) = (same.pdfFile, same.tableFile, same.draftFile)
@@ -208,7 +210,8 @@ extension ProposalRecord {
 
     /// Чем изменить: правки и смета, по которой выдали. Старая запись — nil, у неё только PDF.
     var draft: ProposalDraft? {
-        draftURL.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(ProposalDraft.self, from: $0) }.flatMap { $0.base == nil ? nil : $0 }
+        guard let url = draftURL, let data = try? Data(contentsOf: url), let draft = try? JSONDecoder().decode(ProposalDraft.self, from: data) else { return nil }
+        return draft.base == nil ? nil : draft
     }
 
     /// «Изменить и выдать новое» и «Сделать копию» (без заказчика): номер — следующий.
