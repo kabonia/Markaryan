@@ -90,6 +90,8 @@ struct LevelView: View {
             HStack(spacing: 10) { buttons }.frame(maxWidth: 620)
         }
         .padding(.horizontal, 20).padding(.bottom, 10)
+        // iPad: «назад», режимы, прибор и кнопки — одной колонкой.
+        .readableWidth(660)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 

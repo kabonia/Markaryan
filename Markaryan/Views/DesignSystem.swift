@@ -221,6 +221,8 @@ private struct MaketFormModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
+            // iPad: анкета — той же колонкой, что и остальные экраны, а не во всю ширину.
+            .readableWidth()
             .background { MeshBackground() }
             .toggleStyle(MaketToggleStyle())
             .tint(Theme.accent)
