@@ -443750,6 +443750,29 @@
         }
       }
     },
+    "%@ на стене %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ on wall %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ en la pared %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（墙 %@）"
+          }
+        }
+      }
+    },
     "подряд, без звука": {
       "extractionState": "manual",
       "localizations": {
