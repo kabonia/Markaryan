@@ -4,32 +4,93 @@ import VisionKit
 import UIKit
 
 // MARK: - Сканер штрихкодов для закупки
+// Камера не закрывается после каждого товара: наводят на следующий, внизу — что легло в корзину. Незнакомый код связывают тут же:
+// товар списка, «Новый товар» или «Пропустить». Ход захода — Core/BarcodeSession.swift, список — у «Закупки».
 //
-// VisionKit `DataScannerViewController`, где он есть (A12+ и iOS 16+), иначе — AVCaptureSession с
-// AVCaptureMetadataOutput (EAN‑8, EAN‑13, UPC‑E, Code 128, QR, DataMatrix). Светлое стекло поверх камеры,
-// подсказка, фонарик, ручной ввод кода, обработка запрета камеры. Возвращает один код и закрывается.
+// VisionKit `DataScannerViewController`, где он есть, иначе — AVCaptureSession (EAN‑8, EAN‑13, UPC‑E, Code 128, QR, DataMatrix).
+
+/// Заход со сканером. Класс, а не значение: код в кадре приходит много раз в секунду, и экран перерисовываем, только когда
+/// меняется то, что видно.
+@MainActor final class BarcodeRun: ObservableObject {
+    @Published private(set) var asking: String?
+    @Published private(set) var line: String
+    @Published private(set) var count = 0
+    /// Код пойман — рамка мигает.
+    @Published private(set) var flash = false
+    private var session = BarcodeSession()
+
+    init() { line = BarcodeSession().line }
+
+    func accept(_ code: String) -> String? { session.accept(code) }
+
+    /// Товар в корзине. `text` — свои слова вместо «В корзине: …» (уже куплен).
+    func mark(_ name: String, text: String? = nil) {
+        session.mark(name)
+        if text == nil { count += 1 }
+        show(text ?? session.line)
+        Haptics.success()
+        flash = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            flash = false
+        }
+    }
+
+    func ask(_ code: String) {
+        session.ask(code)
+        show(session.line)
+        Haptics.warning()
+    }
+
+    /// Сказать своё: код не похож на товарный.
+    func tell(_ text: String) { show(text) }
+
+    func skip() {
+        session.skip()
+        show(session.line)
+    }
+
+    private func show(_ text: String) {
+        withAnimation(.snappy) {
+            asking = session.asking
+            line = text
+        }
+        UIAccessibility.post(notification: .announcement, argument: text)
+    }
+}
 
 struct BarcodeScannerView: View {
-    /// Подсказка над кнопками («Наведите на штрихкод товара»).
-    var hint: String = "Наведите камеру на штрихкод товара"
-    let onCode: (String) -> Void
+    /// Что ещё не куплено — для незнакомого кода.
+    let items: [BarcodeSession.Item]
+    /// Код товара: связать, отметить или спросить — `run.mark`, `run.ask`.
+    let onCode: (String, BarcodeRun) -> Void
+    /// Незнакомый код — это товар списка.
+    let onLink: (String, UUID, BarcodeRun) -> Void
+    /// Незнакомый код — новый товар: название, единица, сколько, цена, этап.
+    let onNew: (String, ShoppingNewItem, BarcodeRun) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var torch = Torch()
+    @StateObject private var run = BarcodeRun()
     @State private var permission = AVCaptureDevice.authorizationStatus(for: .video)
-    @State private var delivered = false
     @State private var manualEntry = false
     @State private var typed = ""
-    @State private var flash = false
+    @State private var query = ""
+    @State private var naming: NewCode?
+
+    private struct NewCode: Identifiable {
+        let code: String
+        var id: String { code }
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             camera.ignoresSafeArea()
-            if permission == .authorized { BarcodeScanFrame(success: flash).allowsHitTesting(false) }
+            if permission == .authorized, run.asking == nil { BarcodeScanFrame(success: run.flash).allowsHitTesting(false) }
             VStack(spacing: 0) {
                 topBar
-                Spacer()
+                Spacer(minLength: 12)
                 bottomPanel
             }
             .padding(16)
@@ -39,10 +100,13 @@ struct BarcodeScannerView: View {
         .onDisappear { torch.set(false) }
         .alert("Код товара", isPresented: $manualEntry) {
             TextField("Цифры под штрихкодом", text: $typed).keyboardType(.numberPad)
-            Button("Готово") { deliver(typed) }
+            Button("Готово") { scanned(typed) }
             Button("Отмена", role: .cancel) { typed = "" }
         } message: {
             Text("Введите цифры, напечатанные под штрихкодом.")
+        }
+        .sheet(item: $naming) { new in
+            ShoppingAddSheet(code: new.code) { onNew(new.code, $0, run) }
         }
     }
 
@@ -52,9 +116,9 @@ struct BarcodeScannerView: View {
         switch permission {
         case .authorized:
             if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                BarcodeDataScanner { deliver($0) }.hidesAssistantOrb()
+                BarcodeDataScanner { scanned($0) }.hidesAssistantOrb()
             } else {
-                BarcodeCaptureScanner { deliver($0) }.hidesAssistantOrb()
+                BarcodeCaptureScanner { scanned($0) }.hidesAssistantOrb()
             }
         case .notDetermined:
             ProgressView().tint(.white)
@@ -68,64 +132,78 @@ struct BarcodeScannerView: View {
             GradientIconTile("camera.fill", palette: .slate, size: 64)
             Text("Нет доступа к камере").font(.cardTitle).foregroundStyle(Theme.ink)
             Text("Разрешите камеру в Настройках, чтобы сканировать штрихкоды. Код можно ввести и вручную.")
-                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            Button {
+                .captionStyle().multilineTextAlignment(.center)
+            PrimaryButton(title: "Открыть Настройки", icon: "gearshape") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            } label: {
-                SecondaryActionLabel(title: "Открыть Настройки", icon: "gearshape")
             }
-            .buttonStyle(PremiumPressStyle())
         }
-        .padding(22)
-        .softCard(radius: 26)
-        .padding(.horizontal, 28)
+        .padding(20)
+        .softCard()
+        .padding(.horizontal, 24)
     }
 
-    // MARK: Стекло поверх камеры
+    // MARK: Поверх камеры
 
     private var topBar: some View {
         HStack(spacing: 10) {
             CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-            Spacer()
-            Label("Сканер штрихкода", systemImage: "barcode.viewfinder")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14).frame(height: 44)
-                .glassSurface(in: MaketRound())
-            Spacer()
+            Spacer(minLength: 8)
             if Torch.isAvailable && permission == .authorized {
                 CircleGlassButton(torch.isOn ? "flashlight.on.fill" : "flashlight.off.fill",
                                   label: torch.isOn ? "Выключить фонарик" : "Включить фонарик") {
                     torch.toggle()
                     Haptics.tap()
                 }
-            } else {
-                Color.clear.frame(width: 44, height: 44)
             }
         }
     }
 
     private var bottomPanel: some View {
-        VStack(spacing: 12) {
-            if permission == .authorized {
-                HStack(spacing: 10) {
-                    Image(systemName: "barcode").font(.title3.weight(.semibold)).foregroundStyle(Theme.accent)
-                    Text(hint.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            if permission == .authorized || run.count > 0 {
+                Text(verbatim: run.line).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             }
-            Button { typed = ""; manualEntry = true } label: {
-                Label("Ввести код вручную", systemImage: "keyboard")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if let code = run.asking {
+                unknown(code)
+            } else {
+                if run.count > 0 { PrimaryButton(title: "Готово", icon: "checkmark") { dismiss() } }
+                Button { typed = ""; manualEntry = true } label: { SecondaryActionLabel(title: "Ввести код вручную", icon: "keyboard") }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
             }
-            .buttonStyle(PremiumPressStyle())
         }
         .padding(16)
-        .glassCard(radius: 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+    }
+
+    // MARK: Незнакомый код
+
+    @ViewBuilder private func unknown(_ code: String) -> some View {
+        let found = BarcodeSession.suggestions(items, query: query)
+        if items.count > 6 {
+            TextField("Найти в списке", text: $query).font(.body).autocorrectionDisabled().submitLabel(.search)
+                .padding(.horizontal, 14).frame(minHeight: 48).fieldSurface(14)
+        }
+        if !found.isEmpty {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(found) { item in
+                        Button { query = ""; onLink(code, item.id, run) } label: {
+                            Text(verbatim: item.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                                .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressScaleStyle(scale: 0.98))
+                    }
+                }
+            }
+            .frame(maxHeight: min(CGFloat(found.count) * 51, 220))
+        }
+        MaketButtonRow {
+            MaketButton(title: "Новый товар", icon: "plus") { naming = NewCode(code: code) }
+            MaketButton(title: "Пропустить", primary: false) { query = ""; run.skip() }
+        }
     }
 
     // MARK: Действия
@@ -136,18 +214,9 @@ struct BarcodeScannerView: View {
         permission = granted ? .authorized : .denied
     }
 
-    private func deliver(_ raw: String) {
-        let code = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !delivered, !code.isEmpty else { return }
-        delivered = true
-        Haptics.success()
-        withAnimation(.easeOut(duration: 0.2)) { flash = true }
-        torch.set(false)
-        // Короткая вспышка рамки — видно, что код пойман.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            onCode(code)
-            dismiss()
-        }
+    private func scanned(_ raw: String) {
+        guard naming == nil, let code = run.accept(raw) else { return }
+        onCode(code, run)
     }
 }
 
@@ -161,7 +230,7 @@ private struct BarcodeScanFrame: View {
             let rect = CGRect(x: (proxy.size.width - width) / 2, y: proxy.size.height * 0.36 - width * 0.3, width: width, height: width * 0.6)
             ZStack {
                 BarcodeCorners(length: 28)
-                    .stroke(success ? Theme.mint : Color.white, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    .stroke(success ? Theme.sceneAccent : Theme.onScene, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
                     .frame(width: rect.width, height: rect.height)
                     .position(x: rect.midX, y: rect.midY)
                     .shadow(color: .black.opacity(0.25), radius: 6)
@@ -306,9 +375,8 @@ private final class BarcodeCaptureController: UIViewController, AVCaptureMetadat
         let value = metadataObjects.compactMap { ($0 as? AVMetadataMachineReadableCodeObject)?.stringValue }.first { !$0.isEmpty }
         guard let value else { return }
         MainActor.assumeIsolated {
-            guard let onCode else { return }
-            self.onCode = nil
-            onCode(value)
+            // Один и тот же код в кадре отсекает `BarcodeSession`.
+            onCode?(value)
         }
     }
 }

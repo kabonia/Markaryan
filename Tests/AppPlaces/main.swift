@@ -53,11 +53,11 @@ MainActor.assumeIsolated {
     check(AppPlace.creditsHistory.stays(in: .credits) && !AppPlace.credits.stays(in: .objects), "внутри кредитов")
     // Каждое место: родная вкладка видна в панели, ключи не совпадают, шаг окна сам по себе — окно.
     let all: [AppPlace] = [
-        .room(a), .materialsRoom(a), .priceRoom(a), .drawingsRoom(a), .networksRoom(a), .wall(a, 0), .apartment(a), .house("h1"), .allRooms, .objectMap, .repairPath, .stage(1), .files, .file("renders/1.jpg"), .documents, .contracts, .contract(a), .example, .allFunctions,
+        .room(a), .materialsRoom(a), .priceRoom(a), .drawingsRoom(a), .networksRoom(a), .wall(a, 0), .apartment(a), .house("h1"), .allRooms, .objectMap, .clips(), .repairPath, .stage(1), .files, .file("renders/1.jpg"), .documents, .contracts, .contract(a), .example, .allFunctions,
         .scanRoom, .planPhoto, .roomBySize, .drawRoom, .outlineFloor, .roomByPhotos, .readyRoom, .importRoom, .houseOutside, .houseFromRooms,
         .ruler, .area, .bubbleLevel, .level, .parcel, .cameraAccess, .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .variants, .ideas, .studio,
         .studioRoom(a), .walk, .walkRoom(a), .movie, .clientVideo, .panorama, .item3D, .drawings, .networks, .openings, .cad, .spending,
-        .estimate, .savedEstimate("1"), .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest("1"), .quoteCheck, .shopping, .compareShops, .barcode,
+        .estimate, .estimateNetworks, .savedEstimate("1"), .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest("1"), .quoteCheck, .shopping, .compareShops, .barcode,
         .stores, .receipts, .scanReceipt, .payments, .payment(a), .calculators, .calculator("tiles"), .myCalculations, .calculation(a),
         .countPhoto, .priceSources, .priceList, .proposal, .schedule, .work(a), .remarks, .remark(a), .newRemark(), .acceptance, .acceptRoom(a), .act(a),
         .comparePlan, .reports, .report(a), .team, .invite, .crewLink(a), .whoSees, .tasks, .task(a), .findMaster, .contact(a), .diary, .passport, .checklists, .objects, .object(a),
@@ -82,6 +82,7 @@ MainActor.assumeIsolated {
         }
     }
     check(AppPlace.feature("roomDesign").resolved(room: a) == .room(a, .design), "дизайн — в последней комнате")
+    check(AppPlace.variants.resolved(room: a) == .room(a, .design) && AppPlace.variants.resolved(room: nil) == .addRoom, "варианты — в самой комнате")
     check(AppPlace.feature("market").resolved(room: nil) == .addRoom, "комнат нет — «Добавить комнату»")
     // «Сколько купить» и «Цена этого дизайна» — сам экран, а не вкладка комнаты; по ссылке под ним лежит эта комната.
     check(AppPlace.feature("roomMaterials").resolved(room: a) == .materialsRoom(a), "сколько купить — сразу")
@@ -98,6 +99,11 @@ MainActor.assumeIsolated {
     let wall = PlacePage(); wall.open(.wall(a, 0))
     check(wall.top.open(.wall(a, 1)) == .changed && wall.count == 2, "соседняя стена")
     check(wall.top.open(.wall(b, 0)) == .pushed && wall.count == 3, "стена другой комнаты")
+    // Комната меняется и на экранах одной комнаты, «Вся квартира» ⌄ другая квартира — тоже на месте.
+    let price = PlacePage(); price.open(.priceRoom(a))
+    check(price.top.open(.priceRoom(b)) == .changed && price.count == 2, "цена дизайна другой комнаты")
+    let flat = PlacePage(); flat.open(.objectMap)
+    check(flat.top.open(.apartment(a)) == .changed && flat.top.open(.objectMap) == .changed && flat.count == 2, "квартира и весь объект — одна страница")
     check(AppPlace.feature("нет такой").resolved(room: a) == .allFunctions, "чужой id — «Все функции»")
 }
 print(failed == 0 ? "Места приложения: \(passed) проверок прошли" : "Места приложения: не прошло \(failed)")

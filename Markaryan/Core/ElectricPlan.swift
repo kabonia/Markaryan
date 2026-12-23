@@ -74,7 +74,7 @@ struct ElectricPlan {
 
 /// Electrical points of a room by the usual rules (СП 256.1325800, ПУЭ‑7, ГОСТ Р 50571.7.701 for bathrooms):
 /// sockets where the furniture needs them and at least one per 4 m of the perimeter of a living room, a switch at
-/// the latch side of every door (outside for a bathroom), lights from the concept or an even grid. A starting point
+/// the latch side of every door (outside for a bathroom), lights by the purpose and area of the room. A starting point
 /// for the electrician, checked against the furniture: no socket behind a wardrobe, in a door or near the shower.
 enum ElectricPlanner {
     static let socketHeight = 0.3
@@ -89,29 +89,61 @@ enum ElectricPlanner {
         return ElectricPlan(points: builder.points, circuits: builder.circuits, notes: notes(room, hasKitchen: builder.hasKitchen))
     }
 
-    /// An even grid of ceiling lights about 1.2 m apart, kept off the walls.
-    static func spotLights(_ plan: FloorPlan) -> [PlanPoint] {
-        let polygon = plan.outline
-        let b = plan.bounds
-        let step = 1.2
-        var points: [PlanPoint] = []
-        var y = b.minY + 0.6
-        while y < b.maxY - 0.3 {
-            var x = b.minX + 0.6
-            while x < b.maxX - 0.3 {
-                let p = PlanPoint(x: x, y: y)
-                let around = [p, PlanPoint(x: x + 0.4, y: y), PlanPoint(x: x - 0.4, y: y), PlanPoint(x: x, y: y + 0.4), PlanPoint(x: x, y: y - 0.4)]
-                if around.allSatisfy({ PlanMath.contains(polygon, $0) }) { points.append(p) }
-                x += step
+    /// Общий свет комнаты — одно правило на чертёж, схему «Электрика и трубы» и смету: сколько светильников, зависит от
+    /// назначения и площади (рекомендация; освещённость — СП 52.13330, EN 12464‑1, IES, GB 50034). Жилая комната до 16 м² — одна
+    /// люстра, до 30 м² — два светильника, до 45 м² — четыре, больше — шесть; санузел — 1, 2 или 4; прихожая и коридор — один на
+    /// ~8 м²; гараж, кладовая, техпомещение — один на ~12 м². Ряды — вдоль длинной стороны, точки — внутри контура, от стен не
+    /// ближе 40 см (в Г‑образной комнате лишние отбрасываются). Пусто — контура нет или ни одна точка не подошла.
+    static func generalLights(outline: [PlanPoint], area: Double, room: RoomKind) -> [PlanPoint] {
+        guard outline.count >= 3, area > 0.5 else { return [] }
+        var count: Int
+        switch room {
+        case .bathroom: count = area <= 6 ? 1 : (area <= 12 ? 2 : 4)
+        case .hall: count = Int((area / 8).rounded(.up))
+        case .garage, .warehouse, .other, .shop: count = Int((area / 12).rounded(.up))
+        default: count = area <= 16 ? 1 : (area <= 30 ? 2 : (area <= 45 ? 4 : 6))
+        }
+        count = min(6, max(1, count))
+        if count == 5 { count = 4 }
+        let xs = outline.map(\.x), ys = outline.map(\.y)
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return [] }
+        let wide = maxX - minX >= maxY - minY
+        let rows = count >= 4 ? 2 : 1
+        let cols = count / rows
+        var out: [PlanPoint] = []
+        for r in 0..<rows {
+            for c in 0..<cols {
+                let u = (Double(c) + 0.5) / Double(cols), v = (Double(r) + 0.5) / Double(rows)
+                let p = wide ? PlanPoint(x: minX + (maxX - minX) * u, y: minY + (maxY - minY) * v)
+                             : PlanPoint(x: minX + (maxX - minX) * v, y: minY + (maxY - minY) * u)
+                if PlanMath.contains(outline, p) && wallGap(p, outline) >= 0.4 { out.append(p) }
             }
-            y += step
         }
-        if points.isEmpty, polygon.count >= 3 {
-            // A small room: one light in the middle.
-            let middle = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
-            if PlanMath.contains(polygon, middle) { points.append(middle) }
-        }
-        return points
+        return out
+    }
+
+    /// До ближайшей стены, м.
+    private static func wallGap(_ p: PlanPoint, _ outline: [PlanPoint]) -> Double {
+        outline.indices.map { index -> Double in
+            let a = outline[index], b = outline[(index + 1) % outline.count]
+            let dx = b.x - a.x, dy = b.y - a.y, square = dx * dx + dy * dy
+            let t = square > 0 ? min(1, max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / square)) : 0
+            return hypot(p.x - a.x - dx * t, p.y - a.y - dy * t)
+        }.min() ?? 0
+    }
+
+    /// Общий свет комнаты на её плане; маленькая или узкая — один светильник посередине.
+    static func spotLights(_ plan: FloorPlan, room: RoomKind) -> [PlanPoint] {
+        let points = generalLights(outline: plan.outline, area: plan.area, room: room)
+        guard points.isEmpty, plan.outline.count >= 3 else { return points }
+        let b = plan.bounds
+        let middle = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2)
+        return PlanMath.contains(plan.outline, middle) ? [middle] : []
+    }
+
+    /// Сколько светильников посчитано в этих комнатах, пока своей схемы нет: «Светильники: 14 — по площади».
+    static func lightsCount(_ rooms: [(plan: FloorPlan, proposal: DesignProposal?)]) -> Int {
+        rooms.reduce(0) { $0 + plan(for: $1.plan, proposal: $1.proposal, room: RoomKind.detect(plan: $1.plan, proposal: $1.proposal)).lights.count }
     }
 
     static func notes(_ room: RoomKind, hasKitchen: Bool) -> [String] {
@@ -216,7 +248,7 @@ enum ElectricPlanner {
         mutating func lights() {
             let ceiling = plan.ceilingHeight
             let group = lighting
-            for p in ElectricPlanner.spotLights(plan) {
+            for p in ElectricPlanner.spotLights(plan, room: room) {
                 points.append(ElectricPoint(kind: .ceilingLight, position: p, facing: PlanPoint(x: 0, y: 1), height: ceiling, purpose: "общий свет", circuit: group, wall: nil))
             }
             for item in furniture where item.model == "pendant" {

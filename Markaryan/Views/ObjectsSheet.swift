@@ -2,8 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // MARK: - «Мои объекты»: окно из шапки любой вкладки
-// Каждый объект — макет, площадь и этап; касание открывает его и закрывает окно. Остальное — в «Ещё» у каждого, и у
-// открытого тоже. Шаги окна («Новый объект», «Открыть по коду», «Архив», «Сканы и планы») идут внутри него.
+// Каждый объект — макет, площадь, этап и сколько дел ждёт; касание открывает его и закрывает окно. Остальное — в «Ещё» у
+// каждого, и у открытого тоже. Шаги окна («Новый объект», «Открыть по коду», «Архив», «Без объекта») идут внутри него.
 
 struct ObjectsSheet: View {
     @EnvironmentObject private var store: AppStore
@@ -29,6 +29,8 @@ struct ObjectsSheet: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .helperScreen("Мои объекты")
+        // Этап «Закупка» и «ждут вас» знают о покупках только отсюда.
+        .task { await PurchaseFacts.shared.refresh(store) }
         .deleteProjectSheet(item: $deleting)
         .alert("Переименовать", isPresented: shown($renaming)) {
             TextField("Название объекта", text: $newName)
@@ -52,9 +54,7 @@ struct ObjectsSheet: View {
     private var list: some View {
         let objects = store.listedObjects
         return MaketActionGroup {
-            ForEach(objects) { object in
-                row(object, last: object.id == objects.last?.id)
-            }
+            ForEach(objects) { object in row(object, last: object.id == objects.last?.id) }
         }
     }
 
@@ -103,9 +103,10 @@ struct ObjectsSheet: View {
         }
     }
 
+    /// Пусто — зачем это; есть сделанное — что именно лежит без объекта.
     private var looseLine: String {
-        let plans = store.plans(in: AppStore.looseWorkID)
-        return plans.isEmpty ? "снять или посчитать, не заводя объект" : PlanCounts.summary(plans) + " · " + "можно перенести в объект".tr
+        let contents = store.looseContents()
+        return contents.isEmpty ? "снять или посчитать, не заводя объект" : contents.parts.compactMap { contents.line($0) }.joined(separator: " · ")
     }
 
     // MARK: Действия
@@ -119,9 +120,7 @@ struct ObjectsSheet: View {
 
     /// Там уже что‑то лежит — показываем это (перенести в объект — там же); пусто — просто работаем без объекта.
     private func workLoose() {
-        let filled = !store.plans(in: AppStore.looseWorkID).isEmpty
-        store.workWithoutObject()
-        if filled { open(.library(AppStore.looseWorkID)) } else { dismiss() }
+        if store.looseContents().isEmpty { store.workWithoutObject(); dismiss() } else { open(.library(AppStore.looseWorkID)) }
     }
 
     private func send(_ id: UUID) {
@@ -132,6 +131,7 @@ struct ObjectsSheet: View {
     private func copy(_ id: UUID, asTemplate: Bool) {
         withAnimation(.snappy) { _ = store.duplicateObject(id, asTemplate: asTemplate) }
         Haptics.success()
+        UndoCenter.shared.saved("Копия — в списке объектов".tr)
     }
 
     private func rename() {
@@ -149,32 +149,44 @@ struct ObjectsSheet: View {
     }
 }
 
-/// Строка объекта: макет 58, название, «72 м² · этап 3 из 6», метка «открыт».
-private struct ObjectRowFace: View {
+/// Строка объекта: макет 58, название, «72 м² · этап 3 из 6», «ждут вас: 2», метка «открыт».
+struct ObjectRowFace: View {
     let object: ProjectWorkspace
-    let isOpen: Bool
+    var isOpen = false
+    /// «Ждут вас» и метка — только в «Моих объектах»; в списках выбора они ни к чему.
+    var full = true
+    @EnvironmentObject private var store: AppStore
 
     private var line: String {
-        let path = MaketPath(workspace: object)
+        let path = MaketPath.of(object, store: store)
         var parts: [String] = []
         if path.area >= 0.5 { parts.append(Units.area(path.area, digits: 0)) }
-        if object.isBlank { parts.append("пока пусто".tr) }
+        if object.isBlank, path.isEmpty { parts.append("пока пусто".tr) }
         else if let stage = path.current { parts.append(String(format: "этап %lld из %lld".tr, stage.number, MaketStage.allCases.count)) }
-        else { parts.append("всё готово".tr) }
+        else { parts.append("все этапы пройдены".tr) }
         return parts.joined(separator: " · ")
     }
 
+    private var waiting: Int {
+        guard full else { return 0 }
+        return store.waiting(in: object, purchase: PurchaseFacts.shared.waiting(object.id)).filter(\.isPressing).count
+    }
+
     var body: some View {
+        let waiting = self.waiting
         HStack(spacing: 12) {
             ObjectThumb(object: object).frame(width: 58, height: 58)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(object.displayName).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
-                Text(line).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
+                Text(verbatim: line).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
+                if waiting > 0 {
+                    Text(verbatim: String(format: "ждут вас: %lld".tr, waiting)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.danger)
+                }
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if isOpen { MaketTag("открыт", kind: .action) }
+            if full, isOpen { MaketTag("открыт", kind: .action) }
         }
         .padding(.vertical, 10)
         .contentShape(Rectangle())
@@ -187,13 +199,13 @@ struct ObjectThumb: View {
     let object: ProjectWorkspace
 
     var body: some View {
-        let layout = MaketLayout(plans: object.floorPlans)
+        let layout = MaketLayout.cached(object.floorPlans)
         ZStack {
             // Свой макет — на графите, как на главной карточке «Дома»: белые стены на светлой плитке не видны.
             layout.isEmpty ? Theme.panelRaised : Theme.heroPanel
             if !layout.isEmpty {
-                MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false,
-                               insets: EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+                MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false, showsSizes: false,
+                               insets: EdgeInsets(top: 2, leading: 1, bottom: 2, trailing: 1))
             } else if object.kind == .house {
                 MaketShelfClipFace(name: "house")
             } else {
@@ -207,13 +219,58 @@ struct ObjectThumb: View {
 
 // MARK: - «Новый объект»
 
-/// Шаг «Моих объектов»: название, тип и адрес. Пустой безымянный объект получает имя, второй не заводится; дальше — «Дом».
+/// Шаг «Моих объектов»: название, тип и адрес. Пустой безымянный объект получает имя, второй не заводится; дальше — «Дом»,
+/// «С чего начнём?».
 struct NewObjectPage: View {
     @EnvironmentObject private var store: AppStore
+    @State private var name = ""
+    @State private var address = ""
+    @State private var kind: ProjectKind?
+    @State private var floor = 0
+    @FocusState private var naming: Bool
+    /// Последний выбранный тип — предвыбран в следующий раз.
+    @AppStorage("newObject.kind") private var lastKind = ""
+
+    private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var hint: ProjectKind? { ProjectKindDetector.textHint(name + " " + address) }
 
     var body: some View {
-        NewProjectSheet(embedded: true) { name, address, kind, floor in
-            store.startObject(name: name, address: address, kind: kind, floor: floor)
+        MaketForm {
+            Section("Название") {
+                TextField("Например: Квартира на Ленина", text: $name)
+                    .font(.headline).focused($naming).submitLabel(.done).onSubmit { create() }
+            }
+            ObjectKindFormSection(kind: $kind, floor: $floor, hint: hint)
+            Section("Адрес") {
+                TextField("Адрес или район — по желанию", text: $address)
+            }
+        }
+        .maketPinned {
+            VStack(alignment: .leading, spacing: 8) {
+                PrimaryButton(title: "Создать объект", icon: "plus") { create() }.disabled(clean.isEmpty)
+                if clean.isEmpty { MaketDisabledReason("Сначала впишите название") }
+            }
+        }
+        .navigationTitle("Новый объект").helperScreen("Новый объект")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if kind == nil, let saved = ProjectKind(rawValue: lastKind) { kind = saved }
+            naming = true
+        }
+        // Название или адрес уже введены — ссылка или голос окно не закроют.
+        .holdsScreen(!name.isEmpty || !address.isEmpty)
+    }
+
+    private func create() {
+        guard !clean.isEmpty else { return }
+        if let kind { lastKind = kind.rawValue }
+        let storey = floor > 0 && kind?.hasExterior != true ? floor : nil
+        let form = (name: clean, address: address, kind: kind)
+        Haptics.success()
+        // Форма больше не «занята»: навигатор сможет закрыть окно.
+        name = ""; address = ""
+        DispatchQueue.main.async {
+            store.startObject(name: form.name, address: form.address, kind: form.kind, floor: storey)
             AppNavigator.shared.go(.tab(.home))
         }
     }

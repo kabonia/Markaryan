@@ -672,6 +672,8 @@ struct MaketTile: View {
     /// Своя метка вместо цены («ИИ»).
     var tag: String? = nil
     var playing = true
+    /// Ростом с соседку в ряду (`TilePairs`): у одной имя в строку, у другой в две — низ всё равно ровный.
+    var fills = false
     let action: () -> Void
 
     var body: some View {
@@ -694,7 +696,7 @@ struct MaketTile: View {
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 13).padding(.top, 10).padding(.bottom, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
         }
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .softCard(radius: 16)
@@ -716,6 +718,7 @@ struct MaketAddTile: View {
     /// Русский ключ.
     let title: String
     var minHeight: CGFloat = 166
+    var fills = false
     let action: () -> Void
 
     var body: some View {
@@ -727,7 +730,7 @@ struct MaketAddTile: View {
             }
             .foregroundStyle(Theme.ink)
             .padding(12)
-            .frame(maxWidth: .infinity, minHeight: minHeight)
+            .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: fills ? .infinity : nil)
             .overlay { shape.strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 2, dash: [7, 6])) }
             .contentShape(shape)
         }
@@ -1182,6 +1185,8 @@ private struct MaketButtonPlateModifier: ViewModifier {
             .background { shape.fill(plate) }
             .overlay { shape.strokeBorder(line, lineWidth: 1.5) }
             .contentShape(shape)
+            // Стоит внизу экрана, а не в прокрутке, — шар Ники встанет над ней сам.
+            .nikaOrbAvoidsUnlessScrolled()
     }
 
     private var ink: Color {
@@ -1229,7 +1234,10 @@ private struct MaketPinnedModifier<Bar: View>: ViewModifier {
     let bar: Bar
 
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
+        content
+        // Плашка Ники стоит над кнопками: последняя строка выезжает из‑под неё.
+        .safeAreaInset(edge: .bottom, spacing: 0) { NikaPinnedRoom() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) { bar }
                 // Шар Ники встаёт над закреплёнными кнопками, а не на них.
                 .nikaOrbAvoids()

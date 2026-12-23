@@ -383,8 +383,9 @@ private struct LivePeekCard: View {
 //
 // Один файл DemoRenders/howto.mp4 — шесть сюжетов по 5 с подряд (скан, план по фото, нарисовать комнату, дизайн
 // по фото, дом снаружи, готовый интерьер), без звука и без звуковой дорожки: музыка пользователя не прерывается.
-// Подпись и полоски меняются по времени ролика. Играет, только пока карточка на экране, приложение активно, нет
-// «Уменьшения движения» и энергосбережения; иначе стоит на кадре текущего сюжета. Касание — открыть этот сюжет.
+// Подпись и полоски меняются по времени ролика. Играет, только пока карточка на экране, приложение активно и видео
+// вообще разрешено играть само; иначе стоит на кадре текущего сюжета. Касание ролика — пауза, полоски — другой сюжет,
+// функцию открывает только кнопка с её именем.
 
 enum HowToClip {
     static let name = "howto"
@@ -397,14 +398,14 @@ enum HowToClip {
     }
 
     static let steps: [Step] = [
-        Step(title: "Скан комнаты", text: "Проведите телефоном по комнате — LiDAR построит 3D‑план.", length: 5),
+        Step(title: "Скан комнаты", text: "Проведите телефоном по комнате — получится план с размерами.", length: 5),
         Step(title: "План по фото", text: "Сфотографируйте план — ИИ превратит его в 3D.", length: 5),
         Step(title: "Нарисовать комнату", text: "Нарисуйте стены пальцем — комната станет объёмной.", length: 5),
         Step(title: "Дизайн по фото", text: "Снимите пустую комнату — ИИ подберёт мебель и стиль.", length: 5),
-        Step(title: "Студия 2D и 3D", text: "«Дом в соснах»: план в 2D, дом в 3D и в разрезе.", length: 8),
-        Step(title: "Прогулки и кино", text: "Пройдите по дому, с рендером и как в кино — видео для соцсетей.", length: 9),
+        Step(title: "3D‑студия", text: "Двигайте мебель, меняйте стены и отделку в 3D.", length: 8),
+        Step(title: "Прогулка", text: "Пройдите по дому, как будто ремонт уже готов.", length: 9),
         Step(title: "Дом снаружи", text: "Посмотрите дом в 3D ещё до стройки.", length: 5),
-        Step(title: "Чертежи и сети", text: "Чертежи по нормам и разводка сетей — готовы к печати.", length: 6)
+        Step(title: "Чертежи", text: "Планы, развёртки и размеры — готовы к печати.", length: 6)
     ]
 
     /// Начало каждого сюжета в ролике, с.
@@ -417,64 +418,116 @@ enum HowToClip {
     }
 }
 
-struct HowItWorksCard: View {
-    /// Открыть сюжет по номеру (см. `HowToClip.steps`).
-    let open: (Int) -> Void
+/// Ролики играют сами: не включены «Уменьшение движения» и энергосбережение и в настройках iPhone не выключено
+/// автовоспроизведение видео.
+@MainActor enum ClipRules {
+    static func autoplays(reduceMotion: Bool) -> Bool {
+        !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled && UIAccessibility.isVideoAutoplayEnabled
+    }
+}
 
+struct HowItWorksCard: View {
+    /// «Попробовать» под роликом. В знакомстве её нет: приложение ещё не открыто, дальше ведёт своя кнопка.
+    var tries = true
     @State private var step = 0
+    /// Просьба перейти к сюжету: новый номер — новая просьба, даже если сюжет тот же.
+    @State private var jump = HowToJump()
+    /// Человек сам нажал «Пауза» или «Играть»; nil — как решил iPhone.
+    @State private var wants: Bool?
     @State private var onScreen = false
+    @Environment(\.openPlace) private var open
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
 
+    private var count: Int { HowToClip.steps.count }
+    private var current: HowToClip.Step { HowToClip.steps[min(step, count - 1)] }
+    private var runs: Bool { wants ?? ClipRules.autoplays(reduceMotion: reduceMotion) }
+
     var body: some View {
-        let count = HowToClip.steps.count
-        let current = HowToClip.steps[min(step, count - 1)]
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-        let playing = onScreen && phase == .active && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
-        return Button { Haptics.tap(); open(step) } label: {
-            ZStack(alignment: .bottomLeading) {
-                Theme.gypsum
-                HowToPlayerLayer(step: $step, playing: playing)
-                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.64)], startPoint: .center, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: "Как это работает · %d из %d".tr, step + 1, count))
-                        .font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.9))
-                    Text(current.title.tr).font(.headline).foregroundStyle(Color.white)
-                    Text(current.text.tr).font(.footnote).foregroundStyle(Color.white.opacity(0.92)).lineLimit(2)
-                    HStack(spacing: 4) {
-                        ForEach(0..<count, id: \.self) { i in
-                            MaketPlate().fill(Color.white.opacity(i == step ? 1 : 0.35)).frame(height: 3)
-                        }
+        VStack(alignment: .leading, spacing: 0) {
+            Button { Haptics.tap(); wants = !runs } label: { film }
+                .buttonStyle(PressScaleStyle(scale: 0.99))
+                .accessibilityLabel(Text(verbatim: "Как это работает".tr + ". " + current.title.tr + ". " + current.text.tr))
+                .accessibilityHint(Text(runs ? "Пауза" : "Играть"))
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: go((step + 1) % count)
+                    case .decrement: go((step + count - 1) % count)
+                    @unknown default: break
                     }
-                    .padding(.top, 4)
                 }
-                .padding(14)
-            }
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Theme.Glass.edge, lineWidth: 1))
-            .shadow(color: Theme.Glass.shadow, radius: 14, x: 0, y: 8)
+            bars
+            if tries { tryButton.padding(.horizontal, 14).padding(.bottom, 14) }
         }
-        .buttonStyle(PremiumCardPressStyle())
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .softCard()
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(current.title.tr) + Text(verbatim: ". ") + Text(current.text.tr))
-        .accessibilityHint(Text("Открыть"))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: step = (step + 1) % count
-            case .decrement: step = (step + count - 1) % count
-            @unknown default: break
+    }
+
+    private var film: some View {
+        ZStack(alignment: .bottomLeading) {
+            Theme.gypsum
+            HowToPlayerLayer(step: $step, jump: jump, playing: onScreen && phase == .active && runs)
+            LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.64)], startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Как это работает").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.9))
+                Text(current.title.tr).font(.title3.weight(.black)).foregroundStyle(Color.white)
+                Text(current.text.tr).font(.subheadline).foregroundStyle(Color.white.opacity(0.94)).lineLimit(2)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(14)
+        }
+        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+        .overlay(alignment: .topTrailing) {
+            Image(systemName: runs ? "pause.fill" : "play.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+                .frame(width: 36, height: 36).background(Theme.photoTag, in: MaketPlate()).padding(10)
+                .accessibilityHidden(true)
+        }
+        .clipped()
+        .contentShape(Rectangle())
+    }
+
+    /// Полоска на сюжет; касаться можно с запасом — 44 точки в высоту.
+    private var bars: some View {
+        HStack(spacing: 5) {
+            ForEach(0..<count, id: \.self) { index in
+                Button { Haptics.selection(); go(index) } label: {
+                    MaketPlate().fill(index == step ? Theme.fill : Theme.track).frame(height: 6)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(HowToClip.steps[index].title.tr))
+                .accessibilityAddTraits(index == step ? .isSelected : [])
             }
         }
+        .padding(.horizontal, 14)
     }
+
+    private var tryButton: some View {
+        let places = AppCatalog.howItWorks(pro: RoomScanView.lidarAvailable)
+        let place = places[min(step, places.count - 1)]
+        let title = AppCatalog.function(place)?.title ?? current.title
+        return MaketButton(title: String(format: "Попробовать: %@".tr, title.tr), primary: false, fill: true) { open(place) }
+    }
+
+    private func go(_ index: Int) {
+        step = index
+        jump = HowToJump(id: jump.id + 1, step: index)
+    }
+}
+
+/// Просьба показать сюжет.
+struct HowToJump: Equatable {
+    var id = 0
+    var step = 0
 }
 
 /// Слой ролика «Как это работает»: зацикленный плеер без звука; сообщает номер сюжета по времени.
 private struct HowToPlayerLayer: UIViewRepresentable {
     @Binding var step: Int
+    let jump: HowToJump
     let playing: Bool
 
     func makeUIView(context: Context) -> HowToPlayerView { HowToPlayerView(clip: HowToClip.name) }
@@ -482,7 +535,7 @@ private struct HowToPlayerLayer: UIViewRepresentable {
     func updateUIView(_ view: HowToPlayerView, context: Context) {
         let binding = $step
         view.onStep = { s in if binding.wrappedValue != s { binding.wrappedValue = s } }
-        view.update(playing: playing, step: step)
+        view.update(playing: playing, jump: jump)
     }
 
     static func dismantleUIView(_ view: HowToPlayerView, coordinator: ()) { view.stop() }
@@ -508,23 +561,22 @@ final class HowToPlayerView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func update(playing: Bool, step: Int) {
+    private var jumped = 0
+
+    func update(playing: Bool, jump: HowToJump = HowToJump()) {
         if player == nil { build() }
         guard let player else { return }
+        if jump.id != jumped, HowToClip.starts.indices.contains(jump.step) {
+            jumped = jump.id
+            reported = jump.step
+            // На паузе показываем середину сюжета: в первом кадре ещё ничего не произошло.
+            let start = HowToClip.starts[jump.step] + (playing ? 0.05 : 1.5)
+            player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        }
         if playing {
             if player.rate == 0 { player.play() }
-        } else {
-            if player.rate != 0 { player.pause() }
-            // Стоим на кадре выбранного сюжета (его могли сменить жестом VoiceOver). Пока ролик не загружен,
-            // время плеера не определено (NaN) — Int(NaN) уронил бы приложение, поэтому только конечное.
-            guard onStep != nil else { return }
-            let seconds = player.currentTime().seconds
-            let current = seconds.isFinite ? HowToClip.step(at: seconds) : -1
-            if current != step, HowToClip.starts.indices.contains(step) {
-                reported = step
-                player.seek(to: CMTime(seconds: HowToClip.starts[step] + 1.5, preferredTimescale: 600),
-                            toleranceBefore: .zero, toleranceAfter: .zero)
-            }
+        } else if player.rate != 0 {
+            player.pause()
         }
     }
 
@@ -620,8 +672,7 @@ struct TileClipView<Poster: View>: View {
         ZStack {
             poster
             if onScreen, LiveClips.exists(clip) {
-                TileClipLayer(clip: clip, playing: onScreen && phase == .active && !reduceMotion
-                              && !ProcessInfo.processInfo.isLowPowerModeEnabled)
+                TileClipLayer(clip: clip, playing: onScreen && phase == .active && ClipRules.autoplays(reduceMotion: reduceMotion))
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -649,6 +700,6 @@ private struct TileClipLayer: UIViewRepresentable {
     let playing: Bool
 
     func makeUIView(context: Context) -> HowToPlayerView { HowToPlayerView(clip: clip) }
-    func updateUIView(_ view: HowToPlayerView, context: Context) { view.update(playing: playing, step: 0) }
+    func updateUIView(_ view: HowToPlayerView, context: Context) { view.update(playing: playing) }
     static func dismantleUIView(_ view: HowToPlayerView, coordinator: ()) { view.stop() }
 }

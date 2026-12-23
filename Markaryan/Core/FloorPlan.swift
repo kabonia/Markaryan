@@ -67,6 +67,9 @@ struct FloorPlan: Codable, Identifiable {
     var scan3D: RoomScan3D? = nil
     /// Способ обмера и сверка с рулеткой. nil — комната из прежней версии.
     var measure: RoomMeasure? = nil
+    /// Тип комнаты, который выбрал человек («Переименовать» → «Тип комнаты»): `RoomKind.rawValue`. Главнее названия и
+    /// скана: «Комната Маши» остаётся детской. nil — не выбирал, узнаём сами (`RoomKind.fromScan`).
+    var kind: String? = nil
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
     /// Перегородки — стены внутри комнаты, а не по контуру пола (голосом «добавь стену», правка плана): у них две стороны
@@ -263,6 +266,7 @@ extension FloorPlan {
         survey = try? c.decodeIfPresent(RoomSurvey.self, forKey: .survey)
         scan3D = (try? c.decodeIfPresent(RoomScan3D.self, forKey: .scan3D)) ?? nil
         measure = (try? c.decodeIfPresent(RoomMeasure.self, forKey: .measure)) ?? nil
+        kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
@@ -327,6 +331,8 @@ extension FloorPlan {
         let records = Dictionary(mine.proposals.compactMap { item in item.presentation.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
         var out = self
         out.measure = measured(with: other.measure)
+        // Прежняя версия приложения о типе не знает и теряет его — берём, где он есть.
+        out.kind = kind ?? other.kind
         out.proposals = all.map { proposal in
             guard let own = records[proposal.id], own != proposal.presentation else { return proposal }
             var kept = proposal
@@ -427,7 +433,9 @@ enum FloorPlanBuilder {
     /// Plan from an AR floor contour (works on any iPhone with ARKit).
     static func fromContour(_ points: [SIMD3<Float>], name: String, ceilingHeight: Double = 2.7) -> FloorPlan? {
         guard points.count >= 3 else { return nil }
-        let polygon = points.map { PlanPoint(x: Double($0.x), y: Double($0.z)) }
+        var polygon = points.map { PlanPoint(x: Double($0.x), y: Double($0.z)) }
+        // Углы обходили в любую сторону; хранится контур по часовой стрелке, как у остальных комнат.
+        if PlanMath.signedArea2(polygon) < 0 { polygon.reverse() }
         var segments: [PlanSegment] = []
         for index in polygon.indices {
             segments.append(PlanSegment(kind: .wall, start: polygon[index], end: polygon[(index + 1) % polygon.count], height: ceilingHeight))

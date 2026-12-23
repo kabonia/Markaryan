@@ -130,7 +130,7 @@ struct MaketLayout {
         out.survey = nil
         out.scan3D = nil
         out.features = []
-        out.proposals = plan.proposals.last.map { [$0] } ?? []
+        out.proposals = plan.chosenProposal.map { [$0] } ?? []
         return out
     }
 

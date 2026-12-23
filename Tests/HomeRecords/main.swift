@@ -338,5 +338,19 @@ let typed = Double(clock() - asked) / Double(CLOCKS_PER_SEC) / 15
 check(big.find("плитка").records.count == RecordSearch.limit, "строк одного вида — не больше \(RecordSearch.limit)")
 print(String(format: "4000 записей: слова %.2f с, буква %.0f мс", built, typed * 1000))
 
+// MARK: Порядок найденного
+typealias Hit = SearchBoard.Hit
+let olegBoard = SearchBoard(functions: Hit(count: 4, rank: 2), calculators: Hit(), records: [(.people, 1), (.works, 3)], recordsTypo: false, files: 0)
+check(olegBoard.blocks == [.records(.people), .records(.works), .functions], "«Олег» — это Олег: \(olegBoard.blocks)")
+let contractBoard = SearchBoard(functions: Hit(count: 8, rank: 0), calculators: Hit(), records: [(.papers, 2)], recordsTypo: false, files: 1)
+check(contractBoard.blocks == [.functions, .records(.papers), .files], "«договор» — сначала экран, потом бумаги")
+check(contractBoard.limit(.functions, filter: nil) == 3 && contractBoard.limit(.functions, filter: .functions) == Int.max, "функций сразу три, под чипом — все")
+check(contractBoard.total == 11 && contractBoard.shown(.files) == [.files] && contractBoard.shown(.records(.photos)).isEmpty, "чипы")
+let tileBoard = SearchBoard(functions: Hit(count: 2, rank: 1), calculators: Hit(count: 1, rank: 0), records: [], recordsTypo: false, files: 0)
+check(tileBoard.blocks == [.calculators, .functions] && !tileBoard.onlySimilar, "калькулятор назван точно — он первый")
+check(SearchBoard(functions: Hit(count: 3, rank: 2), calculators: Hit(), records: [], recordsTypo: false, files: 0).onlySimilar, "«Точно такого нет. Похожее»")
+check(SearchBoard(functions: Hit(count: 3, rank: 1), calculators: Hit(), records: [(.people, 1)], recordsTypo: true, files: 0).blocks.first == .functions, "опечатка в обоих — функции раньше")
+check(SearchBoard(functions: Hit(), calculators: Hit(), records: [], recordsTypo: false, files: 0).isEmpty, "пусто")
+
 if failures > 0 { print("HomeRecords: \(failures) problems"); exit(1) }
 print("HomeRecords tests passed")

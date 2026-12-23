@@ -1,7 +1,10 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
+import CryptoKit
 
-// MARK: - «Мои материалы»: библиотека образцов и добавление по шагам (фото → размер → готово).
+// MARK: - «Материалы»: свои образцы, мебель по фото и 3D‑модели. Одно хранилище на всё: «Отделка» студии, «Примерить отделку»,
+// «На моей стене» и рендеры берут отсюда.
 
 /// Образец материала: картинка и подпись.
 struct UserMaterialTile: View {
@@ -17,10 +20,6 @@ struct UserMaterialTile: View {
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 3 : 1))
-            .overlay(alignment: .topTrailing) {
-                Image(systemName: "person.crop.square.fill").font(.system(size: 11)).foregroundStyle(Theme.onAccent)
-                    .padding(3).background(Theme.accentGradient, in: MaketPlate()).offset(x: 4, y: -4)
-            }
             .scaleEffect(selected ? 1.04 : 1)
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selected)
             Text(material.name.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
@@ -46,14 +45,22 @@ struct AddUserMaterialTile: View {
     }
 }
 
-/// Добавление материала: 1 — фото образца, 2 — название, для чего и размер одного куска, 3 — сохранить.
+/// Отпечаток снимка: то же фото ещё раз не узнаём заново и не платим.
+private func pictureMark(_ data: Data) -> String { SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined() }
+
+/// Свой материал: фото → название и размер → сохранить. По желанию название и размер узнаёт ИИ — и сразу сохраняет: за это
+/// заплачено. `editing` — исправить сохранённый.
 struct UserMaterialEditor: View {
     var use: UserMaterial.Use
+    var editing: UserMaterial? = nil
     var onSaved: (UserMaterial) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var store = UserMaterialStore.shared
     @State private var image: UIImage?
+    /// Фото новое — переписать картинку образца.
+    @State private var replaced = false
     @State private var picked: PhotosPickerItem?
+    @State private var showGallery = false
     @State private var showCamera = false
     @State private var cameraImage: UIImage?
     @State private var name = ""
@@ -61,8 +68,14 @@ struct UserMaterialEditor: View {
     @State private var width = "30"
     @State private var height = "30"
     @State private var price = ""
-    @State private var failed = false
-    @FocusState private var typing: Bool
+    @State private var pack = ""
+    @State private var paint = false
+    @State private var mark: String?
+    /// Уже лежит в «Материалах»: ИИ узнал и сохранил, или открыли исправить.
+    @State private var saved: UserMaterial?
+    @State private var recognizing: Date?
+    @State private var problem: String?
+    @State private var loaded = false
 
     private struct Preset: Hashable { let title: String; let w: Double; let h: Double }
     private var presets: [Preset] {
@@ -73,181 +86,478 @@ struct UserMaterialEditor: View {
         }
         if uses.contains(.wall) {
             list += [Preset(title: "Плитка 20×30", w: 20, h: 30), Preset(title: "Плитка 30×60", w: 30, h: 60),
-                     Preset(title: "Обои: раппорт 53 см", w: 53, h: 53), Preset(title: "Панель 25×270", w: 25, h: 270)]
+                     Preset(title: "Обои 53 см", w: 53, h: 53), Preset(title: "Панель 25×270", w: 25, h: 270)]
         }
-        if uses.contains(.furniture) { list += [Preset(title: "Ткань: рисунок 50 см", w: 50, h: 50), Preset(title: "Шпон 30×30", w: 30, h: 30)] }
+        if uses.contains(.furniture) { list += [Preset(title: "Ткань 50×50", w: 50, h: 50), Preset(title: "Шпон 30×30", w: 30, h: 30)] }
         var seen = Set<Preset>()
         return list.filter { seen.insert($0).inserted }
     }
+
+    private static let thing = "Это предмет, а не отделка: %@. Он уже сохранён в «Мебель и модели» — поставьте его в комнату оттуда."
 
     private func number(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) }) }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    StepsBar(steps: ["Фото", "Размер", "Готово"], current: image == nil ? 0 : 1,
-                             hint: image == nil ? "снимите образец прямо или выберите фото" : "назовите материал и укажите размер одного куска")
-                    StepCard(number: 1, title: "Фото образца") {
-                        if let image {
-                            Image(uiImage: image).resizable().scaledToFit()
-                                .frame(maxWidth: 240).frame(maxWidth: .infinity)
-                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .shadow(color: Theme.raisedShadow, radius: 16, y: 10)
-                                .transition(.scale(scale: 0.95).combined(with: .opacity))
-                            Text("Возьмём квадрат из середины кадра.").font(.footnote).foregroundStyle(Theme.muted)
-                        } else {
-                            Text("Плитка, обои, ламинат, ткань — снимите прямо, при ровном свете, без бликов; в кадре — только материал. Подойдёт и картинка с сайта магазина.")
-                                .font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        MaketButtonRow {
-                            PhotosPicker(selection: $picked, matching: .images) { SecondaryActionLabel(title: image == nil ? "Из фото" : "Другое фото", icon: "photo") }
-                            Button { showCamera = true } label: { SecondaryActionLabel(title: "Камера", icon: "camera") }
-                                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                        }
-                        .buttonStyle(PremiumPressStyle())
-                    }
-                    if image != nil {
-                        StepCard(number: 2, title: "Название и размер") {
-                            TextField("Название, например «Плитка Kerama 30×60»", text: $name)
-                                .focused($typing).padding(12).fieldSurface(14, focused: typing)
-                            Text("Для чего").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                            HStack(spacing: 8) {
-                                ForEach(UserMaterial.Use.allCases) { option in
-                                    let on = uses.contains(option)
-                                    Button { Haptics.tap(); if on { uses.remove(option) } else { uses.insert(option) } } label: {
-                                        Label(option.title.tr, systemImage: on ? "checkmark.circle.fill" : "circle").font(.subheadline.weight(.semibold))
-                                            .padding(.horizontal, 12).padding(.vertical, 8)
-                                            .background(on ? Theme.accentTint : Theme.panelRaised, in: MaketPlate())
-                                            .overlay(MaketPlate().strokeBorder(on ? Theme.accent : Theme.stroke, lineWidth: 1.5))
-                                            .contentTransition(.symbolEffect(.replace))
-                                    }
-                                    .buttonStyle(.pressScale).foregroundStyle(on ? Theme.accent : Theme.ink)
-                                }
-                            }
-                            Text("Размер одного куска (плитки, доски) или повтора рисунка, см").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(presets, id: \.self) { preset in
-                                        Button { width = UserMaterial.format(preset.w); height = UserMaterial.format(preset.h) } label: {
-                                            Text(preset.title.tr).font(.footnote.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 7).tapArea(7, .vertical)
-                                                .quietPlate()
-                                        }
-                                        .buttonStyle(.pressScale).foregroundStyle(Theme.ink)
-                                    }
-                                }
-                            }
-                            HStack(spacing: 10) {
-                                field("Ширина, см", $width)
-                                Text("×").foregroundStyle(Theme.muted)
-                                field("Высота, см", $height)
-                            }
-                            field("Цена за м², ₽ — по желанию", $price)
-                            Text("С ценой приложение сразу посчитает, сколько материала нужно на комнату и сколько это стоит.")
-                                .font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        if failed { Label("Не получилось сохранить фото — попробуйте другое.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
-                        PrimaryButton(title: "Сохранить материал", icon: "checkmark.circle") { save() }
-                            .disabled(uses.isEmpty || (number(width) ?? 0) <= 0 || (number(height) ?? 0) <= 0)
-                    }
+                VStack(alignment: .leading, spacing: 14) {
+                    if let image { photo(image) } else { empty }
+                    if let problem { DesignFailureCard(text: problem) }
+                    if image != nil { fields }
                 }
                 .padding(20)
                 .readableWidth()
             }
             .scrollDismissesKeyboard(.interactively)
-            .screenBackground(mesh: false)
-            .animation(.spring(response: 0.45, dampingFraction: 0.86), value: image != nil)
-            .navigationTitle("Свой материал").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
-            .onAppear { if uses.isEmpty { uses = [use] } }
-            .onChange(of: picked) { _, item in
-                Task {
-                    if let data = try? await item?.loadTransferable(type: Data.self), let loaded = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) { image = UserMaterialStore.prepare(loaded) ?? loaded }
-                }
+            .screenBackground()
+            .maketPinned { bar }
+            .navigationTitle((editing == nil ? "Свой материал" : "Изменить материал").tr).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { close() } } }
+            .onAppear(perform: load)
+            .photosPicker(isPresented: $showGallery, selection: $picked, matching: .images)
+            .onChange(of: picked) { _, item in Task { await open(item) } }
+            .onChange(of: cameraImage) { _, shot in
+                guard let shot else { return }
+                cameraImage = nil
+                take(shot, data: shot.jpegData(compressionQuality: 0.9))
             }
-            .onChange(of: cameraImage) { _, shot in if let shot { image = UserMaterialStore.prepare(shot) ?? shot } }
             .fullScreenCover(isPresented: $showCamera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() }
         }
     }
 
+    private var empty: some View {
+        MaketEmptyState(clip: "mats", title: "Сфотографируйте образец",
+                        text: "Плитку, обои, ламинат или ткань — прямо, при ровном свете, чтобы в кадре был только материал. Подойдёт и картинка с сайта магазина.")
+    }
+
+    private func photo(_ image: UIImage) -> some View {
+        Group {
+            if let recognizing {
+                AIWaitCard(.ownMaterial, stage: "Узнаём материал", startedAt: recognizing, picture: image)
+            } else {
+                SourcePhotoCard(image: image, tag: "Ваш образец", camera: { showCamera = true }, gallery: { showGallery = true })
+            }
+        }
+    }
+
+    @ViewBuilder private var fields: some View {
+        if saved == nil, recognizing == nil {
+            Button { Haptics.tap(); Task { await recognize() } } label: {
+                SecondaryActionLabel(title: "Узнать по фото".tr + " · " + MaketPrice.label(MaketPrice.credits(.ownMaterial)), icon: "sparkles")
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            Text("ИИ впишет название и размер. Или впишите сами — бесплатно.").captionStyle()
+        }
+        DesignBlock(title: "Название") { TextField("Плитка Kerama 30×60", text: $name).font(.headline).padding(14).fieldSurface() }
+        DesignBlock(title: "Для чего", asks: uses.isEmpty) {
+            FlowLayout(spacing: 8) {
+                ForEach(UserMaterial.Use.allCases) { option in
+                    let on = uses.contains(option)
+                    GlassChip(option.title, icon: on ? "checkmark" : nil, selected: on) { if on { uses.remove(option) } else { uses.insert(option) } }
+                }
+            }
+        }
+        if !paint {
+            DesignBlock(title: "Размер одного куска") {
+                Text("Плитки, доски или повтора рисунка. В 3D он будет настоящим.").captionStyle()
+                FlowLayout(spacing: 8) {
+                    ForEach(presets, id: \.self) { preset in
+                        let on = number(width) == preset.w && number(height) == preset.h
+                        GlassChip(preset.title, selected: on) { width = UserMaterial.format(preset.w); height = UserMaterial.format(preset.h) }
+                    }
+                }
+                HStack(spacing: 12) { field("Ширина, см", $width); field("Высота, см", $height) }
+            }
+        }
+        DesignBlock(title: "Цена", value: "по желанию") {
+            HStack(spacing: 12) {
+                field(String(format: "За м², %@".tr, CalculationEngine.currencySymbol), $price)
+                field("В упаковке, м²", $pack)
+            }
+            Text("С ценой посчитаем, сколько нужно на комнату и во что обойдётся.").captionStyle()
+        }
+    }
+
+    /// Подпись над полем видна всегда — и когда число уже вписано.
     private func field(_ title: String, _ text: Binding<String>) -> some View {
-        TextField(title, text: text).keyboardType(.decimalPad).focused($typing)
-            .padding(12).fieldSurface()
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            TextField("0", text: text).keyboardType(.decimalPad).font(.headline).monospacedDigit().padding(.horizontal, 14).frame(minHeight: 50).fieldSurface()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(title.tr))
+    }
+
+    @ViewBuilder private var bar: some View {
+        if image == nil {
+            PhotoStartBar(title: "Сфотографировать", camera: { showCamera = true }, gallery: { showGallery = true })
+        } else {
+            PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }
+                .maketDisabled(reason, dims: false)
+                .disabled(recognizing != nil)
+        }
+    }
+
+    private var reason: String? {
+        if uses.isEmpty { return "Отметьте, для чего материал." }
+        if !paint, (number(width) ?? 0) <= 0 || (number(height) ?? 0) <= 0 { return "Впишите размер куска." }
+        return nil
+    }
+
+    // MARK: Действия
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        uses = [use]
+        if let editing { fill(editing) }
+    }
+
+    private func fill(_ item: UserMaterial) {
+        saved = item
+        image = UserMaterialFiles.image(item.key)
+        name = item.name
+        uses = Set(item.uses)
+        width = UserMaterial.format(item.widthCM)
+        height = UserMaterial.format(item.heightCM)
+        price = item.pricePerM2.map { UserMaterial.format($0) } ?? ""
+        pack = item.packM2.map { UserMaterial.format($0) } ?? ""
+        paint = item.paint == true
+        mark = item.source
+    }
+
+    private func open(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        picked = nil
+        guard let data = try? await item.loadTransferable(type: Data.self), let loaded = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) else {
+            problem = "Это фото не открылось. Выберите другое."
+            return
+        }
+        take(loaded, data: data)
+    }
+
+    private func take(_ shot: UIImage, data: Data?) {
+        problem = nil
+        let key = data.map(pictureMark)
+        // Это фото уже узнавали: берём готовое, второй раз не платим.
+        if editing == nil, let key, let known = store.found(key) { fill(known); return }
+        image = UserMaterialStore.prepare(shot) ?? shot
+        replaced = true
+        mark = key
+    }
+
+    /// ИИ узнаёт материал — и он сразу в «Материалах»: закроют лист, а оплаченное останется.
+    private func recognize() async {
+        guard let image, recognizing == nil else { return }
+        // Это фото уже узнали как предмет — он в «Мебель и модели», второй раз не платим.
+        if let mark, let known = UserFurnitureStore.shared.found(mark) {
+            problem = String(format: Self.thing.tr, known.name.tr)
+            return
+        }
+        recognizing = Date()
+        problem = nil
+        defer { recognizing = nil }
+        do {
+            let found = try await MaterialRecognizer.identifyItem(image, room: "")
+            guard found.isFinish || found.finish == "paint" else {
+                UserFurnitureStore.shared.add(found, source: mark ?? UUID().uuidString)
+                problem = String(format: Self.thing.tr, found.title.tr)
+                return
+            }
+            let order: [UserMaterial.Use] = found.use == "both" ? [.wall, .floor] : [found.use == "floor" ? .floor : .wall]
+            guard var item = store.add(image: image, name: found.title, uses: order, width: found.tileWidthCM, height: found.tileHeightCM, price: number(price)) else {
+                problem = "Не хватает места на iPhone. Освободите немного и попробуйте ещё раз."
+                return
+            }
+            item.source = mark
+            item.paint = found.finish == "paint" ? true : nil
+            store.update(item)
+            fill(item)
+            replaced = false
+            Haptics.success()
+            onSaved(item)
+        } catch {
+            problem = error.localizedDescription
+            HelperCenter.shared.offerTopUp(error)
+        }
     }
 
     private func save() {
-        guard let image, let w = number(width), let h = number(height) else { return }
-        typing = false
+        guard reason == nil, let image else { return }
         let order = UserMaterial.Use.allCases.filter { uses.contains($0) }
-        guard let material = store.add(image: image, name: name, uses: order, width: w, height: h, price: number(price)) else { failed = true; return }
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var item = saved ?? store.add(image: image, name: title, uses: order, width: number(width) ?? 30, height: number(height) ?? 30, price: number(price)) else {
+            problem = "Не хватает места на iPhone. Освободите немного и попробуйте ещё раз."
+            return
+        }
+        if !title.isEmpty { item.name = title }
+        item.uses = order
+        item.widthCM = min(10_000, max(1, number(width) ?? item.widthCM))
+        item.heightCM = min(10_000, max(1, number(height) ?? item.heightCM))
+        item.pricePerM2 = number(price).flatMap { $0 > 0 ? $0 : nil }
+        item.packM2 = number(pack).flatMap { $0 > 0 ? $0 : nil }
+        item.source = mark ?? item.source
+        store.update(item, image: replaced ? image : nil)
         Haptics.success()
-        onSaved(material)
+        onSaved(item)
         dismiss()
     }
+
+    private func close() { dismiss() }
 }
 
-/// Библиотека: все свои материалы, добавить, удалить.
+/// «Материалы»: свои образцы, своя мебель и 3D‑модели.
 struct UserMaterialsView: View {
-    /// Пустая библиотека: плитка, обои, ламинат, ткань — объёмными значками.
-    private static let emptyTiles: [(String, IconPalette)] = [
-        ("square.grid.3x3.fill", .amber), ("rectangle.split.3x1.fill", .pink), ("square.stack.3d.up.fill", .teal), ("sofa.fill", .violet),
-    ]
+    @Environment(\.openPlace) private var open
     @ObservedObject private var store = UserMaterialStore.shared
+    @ObservedObject private var furniture = UserFurnitureStore.shared
+    @State private var models: [ImportedModels.Meta] = []
     @State private var adding = false
-    @State private var confirmDelete: UserMaterial?
+    @State private var editing: UserMaterial?
+    @State private var confirmModel: ImportedModels.Meta?
+    // Мебель по фото
+    @State private var picked: PhotosPickerItem?
+    @State private var showGallery = false
+    @State private var recognizing: Date?
+    @State private var photo: UIImage?
+    // Модель из файла
+    @State private var showFiles = false
+    @State private var importing: ModelDraft?
+    /// Что поставить в комнату.
+    @State private var placing: Placing?
+    @State private var problem: String?
+
+    private struct ModelDraft: Identifiable { let id = UUID(); let url: URL }
+    private struct Placing: Identifiable { let id = UUID(); let piece: DesignFurniture }
+
+    private var isEmpty: Bool { store.items.isEmpty && furniture.items.isEmpty && models.isEmpty }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                StepsBar(steps: ["Добавьте образец", "Выберите в «Отделке»", "Смотрите в 3D"], current: store.items.isEmpty ? 0 : 1,
-                         hint: store.items.isEmpty ? "сфотографируйте плитку, обои или ламинат" : "откройте комнату → «Отделка» или «Мебель» — ваши материалы там")
-                PrimaryButton(title: "Добавить материал", icon: "plus.circle.fill") { adding = true }
-                if store.items.isEmpty {
-                    HStack(spacing: 10) {
-                        ForEach(Array(Self.emptyTiles.enumerated()), id: \.offset) { index, item in
-                            GradientIconTile(item.0, palette: item.1, size: 56)
-                                .frame(maxWidth: .infinity)
-                                .appearStagger(index: index, step: 0.06)
-                        }
+            VStack(alignment: .leading, spacing: 14) {
+                if let recognizing { AIWaitCard(.ownMaterial, stage: "Узнаём предмет", startedAt: recognizing, picture: photo) }
+                if let problem { DesignFailureCard(text: problem) }
+                if isEmpty {
+                    MaketEmptyState(clip: "mats", title: "Ваша плитка и ваш диван — в рендере",
+                                    text: "Добавьте образец из магазина: он встанет в 3D в настоящем размере, а с ценой посчитаем, сколько купить.")
+                }
+                if !store.items.isEmpty {
+                    LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) { ForEach(store.items) { item in card(item) } }
+                    MaketActionGroup {
+                        PlaceRow(.tryFinish, "paintbrush", "Примерить отделку", "на фото или на своей стене", clip: "roller", last: true)
                     }
-                    .padding(.vertical, 8)
-                    .accessibilityHidden(true)
-                    InfoNote(text: "Свои материалы — это образцы, которые вы выбрали в магазине: плитка, обои, ламинат, ткань. Укажите размер куска — в 3D он будет настоящего размера; с ценой — посчитаем стоимость на комнату.")
-                } else {
-                    LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                        ForEach(Array(store.items.enumerated()), id: \.element.id) { index, material in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Group {
-                                    if let image = UserMaterialFiles.image(material.key) { Image(uiImage: image).resizable().scaledToFill() } else { Theme.panelRaised }
-                                }
-                                .frame(height: 150).frame(maxWidth: .infinity)
-                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                Text(material.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                                Text(material.sizeText + " · " + material.uses.map { $0.title.tr }.joined(separator: ", "))
-                                    .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
-                                if let price = material.pricePerM2 {
-                                    Text(CalculationEngine.money(price) + " / " + "м²".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-                                }
-                            }
-                            .padding(10)
-                            .softCard(radius: Theme.Radius.card)
-                            .appearStagger(index: index)
-                            .contextMenu {
-                                Button(role: .destructive) { confirmDelete = material } label: { Label("Удалить", systemImage: "trash") }
-                            }
-                        }
-                    }
-                    Text("Удерживайте образец, чтобы удалить.").font(.footnote).foregroundStyle(Theme.muted)
+                }
+                SectionHeader("Мебель и модели").padding(.top, 8)
+                MaketActionGroup {
+                    MaketActionRow(symbol: "camera", title: "Мебель или светильник по фото", detail: "ИИ узнает предмет и его размер", priceKind: "vision", separator: true, clip: "dphoto") { showGallery = true }
+                    MaketActionRow(symbol: "cube", title: "3D‑модель из файла", detail: "USDZ, GLB, OBJ, STL или PLY — бесплатно", clip: "photo3d") { showFiles = true }
+                }
+                ForEach(furniture.items) { item in
+                    pieceRow(image: item.photo.flatMap { UIImage(contentsOfFile: FurniturePhotos.folder.appendingPathComponent($0 + ".jpg").path) }, name: item.name,
+                             size: Self.size(item.width, item.depth, item.height), place: { placing = Placing(piece: item.piece) }, delete: { remove(item) })
+                }
+                ForEach(models) { meta in
+                    pieceRow(image: ImportedModels.thumbnail(meta.key), name: meta.name, size: Self.size(meta.width, meta.depth, meta.height),
+                             place: { placing = Placing(piece: Self.piece(meta)) }, delete: { confirmModel = meta })
                 }
             }
             .padding(20)
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Мои материалы").navigationBarTitleDisplayMode(.inline)
+        .maketPinned { PrimaryButton(title: "Добавить материал", icon: "plus") { adding = true } }
+        .navigationTitle("Материалы").helperScreen("Материалы")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { store.adoptWallPhotos(); models = ImportedModels.all() }
         .sheet(isPresented: $adding) { UserMaterialEditor(use: .wall) }
-        .confirmationDialog("Удалить материал? В комнатах, где он выбран, будет обычная отделка.", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { if let material = confirmDelete { store.delete(material.id) }; confirmDelete = nil }
+        .sheet(item: $editing) { item in UserMaterialEditor(use: item.uses.first ?? .wall, editing: item) }
+        .photosPicker(isPresented: $showGallery, selection: $picked, matching: .images)
+        .onChange(of: picked) { _, item in Task { await recognize(item) } }
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in openFiles(result) }
+        .sheet(item: $importing, onDismiss: { models = ImportedModels.all() }) { draft in
+            NavigationStack { ModelImportSheet(url: draft.url) { meta in models = ImportedModels.all(); importing = nil; placing = Placing(piece: Self.piece(meta)) } }
         }
+        .sheet(item: $placing) { item in RoomForPieceSheet(piece: item.piece) { plan in open(.studioRoom(plan)) } }
+        .confirmationDialog("Удалить модель? В комнатах на её месте будет обычный предмет.", isPresented: Binding(get: { confirmModel != nil }, set: { if !$0 { confirmModel = nil } }), titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) {
+                if let meta = confirmModel { UndoCenter.shared.deleteOwnModel(meta) { withAnimation(.snappy) { models = ImportedModels.all() } } }
+                confirmModel = nil
+            }
+        }
+    }
+
+    // MARK: Карточки
+
+    private func card(_ item: UserMaterial) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Group {
+                if let image = UserMaterialFiles.image(item.key) { Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }.clipped() } else { Theme.panelRaised }
+            }
+            .frame(height: 130).frame(maxWidth: .infinity)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+            Text(item.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
+            Text(verbatim: [item.paint == true ? "краска".tr : item.sizeText, item.uses.map { $0.title.tr }.joined(separator: ", ")].joined(separator: " · "))
+                .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
+            if let price = item.pricePerM2 { Text(verbatim: CalculationEngine.money(price) + " / " + "м²".tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink) }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                Button { Haptics.tap(); editing = item } label: {
+                    Text("Изменить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).frame(minHeight: 44).quietPlate()
+                }
+                Button { remove(item) } label: {
+                    Image(systemName: "trash").font(.subheadline.weight(.bold)).foregroundStyle(Theme.danger).frame(width: 44, height: 44).quietPlate()
+                }
+                .accessibilityLabel(Text(verbatim: "Удалить".tr + ": " + item.name.tr))
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.97))
+        }
+        .padding(10).frame(maxHeight: .infinity, alignment: .top).softCard()
+    }
+
+    private func pieceRow(image: UIImage?, name: String, size: String, place: @escaping () -> Void, delete: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if let image { Image(uiImage: image).resizable().scaledToFill() } else { Image(systemName: "cube").font(.title3).foregroundStyle(Theme.muted) }
+            }
+            .frame(width: 60, height: 60).background(Theme.panelRaised).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(verbatim: size).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
+            }
+            Spacer(minLength: 6)
+            Button("В комнату") { Haptics.tap(); place() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+            Button { Haptics.tap(); delete() } label: { Image(systemName: "trash").font(.subheadline.weight(.bold)).foregroundStyle(Theme.danger).frame(width: 44, height: 44) }
+                .buttonStyle(PressScaleStyle(scale: 0.94))
+                .accessibilityLabel(Text(verbatim: "Удалить".tr + ": " + name.tr))
+        }
+        .padding(12).softCard()
+    }
+
+    private static func size(_ width: Double, _ depth: Double, _ height: Double) -> String {
+        [width, depth, height].map { String(Int(($0 * 100).rounded())) }.joined(separator: " × ") + " " + "см".tr
+    }
+
+    private static func piece(_ meta: ImportedModels.Meta) -> DesignFurniture {
+        var piece = DesignFurniture(name: meta.name, kind: meta.mount.kind, x: 0, y: 0, width: meta.width, depth: meta.depth, rotation: 0, height: meta.height)
+        piece.asset = meta.key
+        switch meta.mount {
+        case .wall: piece.elevation = max(0.05, 1.5 - meta.height / 2)
+        case .ceiling: piece.elevation = max(0.05, 2.65 - meta.height)
+        case .floor, .flat: break
+        }
+        return piece
+    }
+
+    // MARK: Действия
+
+    private func remove(_ item: UserMaterial) {
+        guard let index = store.items.firstIndex(where: { $0.id == item.id }), let data = try? Data(contentsOf: UserMaterialFiles.imageURL(item.id)) else {
+            store.delete(item.id)
+            return
+        }
+        Haptics.tap()
+        withAnimation(.snappy) { store.delete(item.id) }
+        UndoCenter.shared.deleted(String(format: "«%@» удалён".tr, item.name.tr)) { withAnimation(.snappy) { store.restore(item, image: data, at: index) } }
+    }
+
+    private func remove(_ item: UserFurniture) {
+        var index: Int?
+        withAnimation(.snappy) { index = furniture.remove(item.id) }
+        UndoCenter.shared.deleted(String(format: "«%@» удалён".tr, item.name.tr)) { withAnimation(.snappy) { furniture.restore(item, at: index ?? 0) } }
+    }
+
+    private func recognize(_ item: PhotosPickerItem?) async {
+        guard let item, recognizing == nil else { return }
+        picked = nil
+        problem = nil
+        guard let data = try? await item.loadTransferable(type: Data.self), let image = PhotoQuality.downsample(data, maxPixel: 1600) ?? UIImage(data: data) else {
+            problem = "Это фото не открылось. Выберите другое."
+            return
+        }
+        let mark = pictureMark(data)
+        // То же фото ещё раз — готовый ответ, без второй оплаты.
+        if let known = furniture.found(mark) { placing = Placing(piece: known.piece); return }
+        if let known = store.found(mark) { editing = known; return }
+        photo = image
+        recognizing = Date()
+        defer { recognizing = nil }
+        do {
+            let found = try await MaterialRecognizer.identifyItem(image, room: "")
+            Haptics.success()
+            if found.isFinish {
+                // На фото — отделка: ей место среди образцов.
+                let order: [UserMaterial.Use] = found.use == "both" ? [.wall, .floor] : [found.use == "floor" ? .floor : .wall]
+                if var material = store.add(image: image, name: found.title, uses: order, width: found.tileWidthCM, height: found.tileHeightCM, price: nil) {
+                    material.source = mark
+                    store.update(material)
+                }
+                problem = nil
+            } else {
+                placing = Placing(piece: furniture.add(found, source: mark).piece)
+            }
+        } catch {
+            problem = error.localizedDescription
+            HelperCenter.shared.offerTopUp(error)
+        }
+    }
+
+    private func openFiles(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, !urls.isEmpty else { return }
+        problem = nil
+        do {
+            switch try ImportedModels.read(urls) {
+            case .model(let url): importing = ModelDraft(url: url)
+            case .image: problem = "Это картинка, а не 3D‑модель. Для неё — «Мебель или светильник по фото»."
+            }
+        } catch { problem = error.localizedDescription }
+    }
+}
+
+/// «В какую комнату?» — и предмет стоит в её дизайне.
+private struct RoomForPieceSheet: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
+    let piece: DesignFurniture
+    let done: (UUID) -> Void
+
+    var body: some View {
+        let ready = store.floorPlans.filter { !$0.proposals.isEmpty }, rest = store.floorPlans.filter { $0.proposals.isEmpty }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                WindowHeader(title: "В какую комнату?")
+                Text(verbatim: piece.name.tr).captionStyle()
+                if store.floorPlans.isEmpty {
+                    MaketEmptyState(clip: "scan", title: "Комнат пока нет", text: "Предмет сохранён в «Материалах». Добавьте комнату и поставьте его потом.",
+                                    button: "Добавить комнату", icon: "plus") { dismiss(); open(.addRoom) }
+                }
+                if !ready.isEmpty {
+                    MaketActionGroup {
+                        ForEach(ready) { plan in
+                            MaketActionRow(symbol: "square.split.bottomrightquarter", title: plan.name.tr, detail: Units.area(plan.area, digits: 1),
+                                           separator: plan.id != ready.last?.id) {
+                                store.placeFurniture(piece, in: plan.id)
+                                Haptics.success()
+                                dismiss()
+                                done(plan.id)
+                            }
+                        }
+                    }
+                }
+                if !rest.isEmpty {
+                    SectionHeader("Сначала нужен дизайн")
+                    MaketActionGroup {
+                        ForEach(rest) { plan in
+                            MaketActionRow(symbol: "wand.and.stars", title: plan.name.tr, detail: "сделать дизайн, потом поставить предмет", separator: plan.id != rest.last?.id) {
+                                dismiss(); open(.room(plan.id, .design))
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 20)
+        }
+        .screenBackground()
+        .presentationDetents([.medium, .large])
     }
 }

@@ -157,7 +157,7 @@ struct WalkSite {
         guard door.kind == .door else { return false }
         if let kind = door.door?.kind, kind == .sliding || kind == .balcony || kind == .pocket { return false }
         let width = door.length
-        let roomKind = RoomKind.keyword(room.name) ?? RoomKind.fromScan(room.plan)
+        let roomKind = RoomKind.fromScan(room.plan) ?? RoomKind.keyword(room.name)
         if roomKind == .garage { return width >= 1.9 }
         return width >= 2.3 && (roomKind == nil || roomKind == .warehouse)
     }

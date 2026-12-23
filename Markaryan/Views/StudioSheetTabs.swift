@@ -1,37 +1,41 @@
 import SwiftUI
 
-// MARK: - Нижний лист студии: «Комнаты · Стены, проёмы · Мебель · Отделка · Поиск»
-// Строку вкладок, ручку и высоты листа рисует оболочка (ProStudio); здесь — только содержимое под строкой вкладок.
+// MARK: - Нижний лист студии: «Комнаты · Стены · Мебель · Отделка · Смета»
+// Строку разделов, ручку и высоты листа рисует оболочка (ProStudio); здесь — содержимое под ними. Поиск один — в «Мебели»:
+// он находит предметы, отделку, комнаты, инструменты и действия студии.
 
-/// Вкладка нижнего листа студии.
+/// Раздел нижнего листа студии.
 enum StudioSheetTab: String, CaseIterable, Identifiable {
-    case rooms, walls, furniture, finish, search
+    case rooms, walls, furniture, finish, estimate
     var id: String { rawValue }
 
     /// Русский ключ: показывайте через `.tr`.
     var title: String {
         switch self {
         case .rooms: return "Комнаты"
-        case .walls: return "Стены, проёмы"
+        case .walls: return "Стены"
         case .furniture: return "Мебель"
         case .finish: return "Отделка"
-        case .search: return "Поиск"
+        case .estimate: return "Смета"
         }
     }
 
-    /// SF Symbol вкладки.
+    /// Полнее — для VoiceOver; nil — читается подпись.
+    var label: String? { self == .walls ? "Стены, окна и двери" : nil }
+
+    /// SF Symbol раздела.
     var icon: String {
         switch self {
         case .rooms: return "square.split.bottomrightquarter"
         case .walls: return "door.left.hand.open"
         case .furniture: return "sofa"
         case .finish: return "paintbrush.pointed"
-        case .search: return "magnifyingglass"
+        case .estimate: return "banknote"
         }
     }
 
-    /// Вкладка правит план: из 3D студия сама переходит в 2D (без сообщений «только в 2D»).
-    var needsPlan: Bool { self == .rooms || self == .walls }
+    /// Раздел правит план: из 3D студия сама переходит на чертёж. Комнаты выбирают и в 3D — камера подлетает к выбранной.
+    var needsPlan: Bool { self == .walls }
 }
 
 /// Содержимое вкладки под строкой вкладок. Само прокручивается и занимает всю высоту, которую даёт лист
@@ -49,6 +53,8 @@ struct StudioSheetTabContent: View {
     var dragStarted: (() -> Void)? = nil
     /// «Окна и двери списком» комнаты этажа (номер комнаты); nil — кнопки нет.
     var openList: ((Int) -> Void)? = nil
+    /// «Свой материал» с фото в «Отделке» (оболочка снимает и показывает карточку находки); nil — кнопки нет.
+    var ownFinish: ((UserMaterial.Use) -> Void)? = nil
 
     var body: some View {
         Group {
@@ -57,8 +63,9 @@ struct StudioSheetTabContent: View {
             case .walls: StudioWallsTab(studio: studio, collapse: collapse, openList: openList)
             case .furniture:
                 StudioFurnitureTab(studio: studio, collapse: collapse, fromPhoto: fromPhoto, fromFile: fromFile, dragStarted: dragStarted)
-            case .finish: StudioFinishPanel(studio: studio, close: nil, showsHeader: false).padding(.horizontal, 16)
-            case .search: StudioSearchTab(studio: studio, collapse: collapse, dragStarted: dragStarted)
+            case .finish: StudioFinishPanel(studio: studio, close: nil, showsHeader: false, ownFinish: ownFinish).padding(.horizontal, 16)
+            // «Смету» рисует оболочка: ей нужны листы оплаты и файлов.
+            case .estimate: EmptyView()
             }
         }
         .padding(.top, 4)
@@ -67,7 +74,7 @@ struct StudioSheetTabContent: View {
         .onChange(of: tab) { _, new in opened(new) }
     }
 
-    /// «Комнаты» и «Стены, проёмы» — на плане: из 3D переходим в 2D. Повторный вызов ничего не меняет.
+    /// «Стены» — на чертеже: из 3D переходим в 2D. Повторный вызов ничего не меняет.
     private func opened(_ tab: StudioSheetTab) {
         StudioCatalogMemory.shared.lastTab = tab
         guard tab.needsPlan, studio.mode != .plan, !studio.rooms.isEmpty else { return }
@@ -213,9 +220,9 @@ struct StudioCatalogCommand: Identifiable {
                              words: ["рендер", "снимок", "фото", "картинка", "render", "photo", "picture"]),
         StudioCatalogCommand(id: "ai-design", title: "Сделать дизайн", icon: "wand.and.stars",
                              words: ["дизайн", "ии", "идеи", "оформить", "стиль", "design", "ai", "ideas", "style"]),
-        StudioCatalogCommand(id: "settings", title: "Вид и привязки", icon: "slider.horizontal.3",
-                             words: ["привязк", "сетка", "единиц", "сантиметр", "замок", "закреп", "snap", "grid", "units", "lock"]),
-        StudioCatalogCommand(id: "share", title: "Выгрузка: чертежи, 3D, смета", icon: "arrow.down.doc",
+        StudioCatalogCommand(id: "settings", title: "Вид", icon: "slider.horizontal.3",
+                             words: ["вид", "свет", "ракурс", "размеры", "подписи", "потолок", "привязк", "сетка", "единиц", "сантиметр", "замок", "закреп", "snap", "grid", "units", "lock"]),
+        StudioCatalogCommand(id: "share", title: "Отправить", icon: "square.and.arrow.up",
                              words: ["выгрузить", "выгрузка", "файл", "файлы", "поделиться", "отправить", "3d", "модель", "экспорт", "dxf", "usdz", "glb",
                                      "share", "send", "export", "file", "model"]),
         StudioCatalogCommand(id: "walk", title: "Прогулка в 3D", icon: "figure.walk",
@@ -224,7 +231,9 @@ struct StudioCatalogCommand: Identifiable {
                              words: ["видео", "прогулка", "ролик", "кино", "video", "movie", "cine"]),
         StudioCatalogCommand(id: "360", title: "Фото 360°", icon: "rotate.3d",
                              words: ["360", "панорама", "обзор", "живой", "panorama"]),
-        StudioCatalogCommand(id: "drawings", title: "Чертежи PDF", icon: "doc.text",
+        StudioCatalogCommand(id: "networks", title: "Электрика и трубы", icon: "bolt.horizontal",
+                             words: ["электрика", "трубы", "сети", "розетки", "проводка", "вода", "отопление", "щиток", "wiring", "pipes", "power", "water"]),
+        StudioCatalogCommand(id: "drawings", title: "Чертежи", icon: "doc.text",
                              words: ["чертеж", "чертежи", "pdf", "печать", "распечатать", "мастеру", "drawing", "print"]),
         StudioCatalogCommand(id: "share-plan", title: "Картинка плана", icon: "photo",
                              words: ["картинка", "изображение", "план", "plan", "image", "picture"]),
@@ -238,8 +247,6 @@ struct StudioCatalogCommand: Identifiable {
                              words: ["отменить", "назад", "undo"]),
     ]
 
-    /// Что показать в «Командах», пока поле пустое (дизайн, рендер, прогулка и выгрузка — выше, своими строками).
-    static let featured = ["estimate", "settings", "camera-top", "fit"]
 }
 
 // MARK: - Поиск по каталогу, отделке, инструментам, комнатам и командам
@@ -316,7 +323,13 @@ struct StudioCatalogCommand: Identifiable {
 
     /// Команды, которые в этой студии работают.
     static func available(_ studio: ProStudioController) -> [StudioCatalogCommand] {
-        StudioCatalogCommand.all.filter { $0.id != "mode-outside" || studio.twin != nil }
+        StudioCatalogCommand.all.filter { command in
+            switch command.id {
+            case "mode-outside": return studio.twin != nil
+            case "undo": return studio.canUndo
+            default: return true
+            }
+        }
     }
 }
 
@@ -544,6 +557,8 @@ struct StudioCatalogCommand: Identifiable {
             studio.selection = nil
             studio.focus = index
         }
+        // «Дом с улицы»: комнат не видно — сначала этаж изнутри, потом камера к комнате.
+        if studio.mode == .inside, studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
         studio.frameRoom(index)
     }
 
@@ -1202,7 +1217,7 @@ private struct StudioRoomsTab: View {
             Button("Удалить комнату", role: .destructive) { delete() }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Её мебель и отделка уйдут вместе с ней. Вернуть — кнопкой «Отменить».")
+            Text(StudioRoomNotes.delete)
         }
     }
 
@@ -1244,18 +1259,19 @@ private struct StudioRoomsTab: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return HStack(spacing: 0) {
             Button {
-                StudioCatalogActions.focusRoom(index, studio: studio)
+                // Из 3D — камера к комнате, на чертеже — чертёж ближе: человек остаётся там, где был.
+                StudioCatalogActions.focusRoom(index, studio: studio, toPlan: false)
                 collapse()
             } label: {
                 HStack(spacing: 12) {
                     GradientIconTile(StudioPalette.icon(kind), palette: StudioPalette.room(kind), size: 40, selected: on)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(room.plan.name.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(details).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(room.plan.name.tr).maketFont(17, .bold).foregroundStyle(Theme.ink).lineLimit(2)
+                        Text(details).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     Spacer(minLength: 6)
                     if total > 0 {
-                        Text("≈ " + StudioMoney.short(total)).maketFont(13, .semibold, relativeTo: .footnote).monospacedDigit()
+                        Text("≈ " + StudioMoney.short(total)).maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
                             .foregroundStyle(on ? Theme.accentDeep : Theme.inkSecondary).lineLimit(1)
                     }
                 }
@@ -1268,16 +1284,14 @@ private struct StudioRoomsTab: View {
             .accessibilityAddTraits(on ? .isSelected : [])
             Menu { menu(index, room: room, kind: kind) } label: {
                 HStack(spacing: 4) {
-                    Text("Изменить").maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.8)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                    Text("Изменить").maketFont(14, .semibold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.85)
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                 }
-                .foregroundStyle(Theme.accentDeep)
+                .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(Theme.accentTint, in: MaketPlate())
-                .overlay(MaketPlate().strokeBorder(Theme.accent.opacity(on ? 0.45 : 0), lineWidth: 1))
+                .frame(minHeight: 44)
+                .quietPlate()
                 .contentShape(MaketPlate())
-                .tapArea(6)
             }
             .accessibilityLabel(Text("Изменить комнату"))
             .accessibilityHint(Text("Название, тип, потолок, отделка, размеры, удаление"))
@@ -1404,7 +1418,7 @@ private struct StudioRoomsTab: View {
             studio.toast = String(format: "Потолок: %@.".tr, units.length(value))
             Haptics.success()
         } catch {
-            studio.toast = error.localizedDescription
+            studio.fail(error.localizedDescription)
         }
     }
 
@@ -1414,7 +1428,7 @@ private struct StudioRoomsTab: View {
         let name = studio.rooms[index].plan.name.tr
         guard studio.deleteRoom(at: index) else { studio.toast = "Это единственная комната — её не убрать".tr; return }
         Haptics.success()
-        studio.toast = String(format: "Комната «%@» удалена".tr, name)
+        studio.toast = String(format: StudioRoomNotes.deleted.tr, name)
     }
 
     /// Имя без повторов на всех этажах: «Спальня», «Спальня 2»…
@@ -1663,7 +1677,7 @@ private struct StudioWallsTab: View {
             Haptics.success()
             collapse()
         } catch {
-            studio.toast = error.localizedDescription
+            studio.fail(error.localizedDescription)
         }
     }
 
@@ -1688,7 +1702,7 @@ private struct StudioWallsTab: View {
             Haptics.success()
             if closes { collapse() }
         } catch {
-            studio.toast = error.localizedDescription
+            studio.fail(error.localizedDescription)
         }
     }
 
@@ -1754,10 +1768,11 @@ private struct StudioFurnitureTab: View {
     @State private var query = ""
     @State private var category: StudioCatalogCategory = .furniture
     @State private var scrollTarget: String?
+    @State private var deleting: ImportedModels.Meta?
     @FocusState private var searchFocused: Bool
 
     /// Быстрые запросы, пока поле пустое (русские ключи).
-    private static let popular = ["Диван", "Кровать", "Шкаф", "Плитка", "Светильник", "Окно"]
+    private static let popular = ["Диван", "Кровать", "Шкаф", "Плитка", "Окно", "Рулетка", "Смета"]
 
     private var columns: [GridItem] { StudioTileGrid.columns(wide: sizeClass == .regular) }
     private var normalizedQuery: String { StudioCatalogSearch.normalized(query) }
@@ -1766,7 +1781,7 @@ private struct StudioFurnitureTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            StudioSearchField(text: $query, prompt: "Диван, плитка, дверь, светильник…", focused: $searchFocused) {
+            StudioSearchField(text: $query, prompt: "Диван, плитка, рулетка…", focused: $searchFocused) {
                 memory.noteQuery(query)
             }
             .padding(.horizontal, 16)
@@ -1966,7 +1981,25 @@ private struct StudioFurnitureTab: View {
                         collapse()
                     }
                 }
-                ForEach(memory.library) { meta in pickView(StudioCatalogPick.model(meta), style: .grid) }
+                ForEach(memory.library) { meta in
+                    VStack(spacing: 4) {
+                        pickView(StudioCatalogPick.model(meta), style: .grid)
+                        Button { deleting = meta } label: {
+                            Label("Удалить", systemImage: "trash").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.danger)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(String(format: "Удалить модель «%@»".tr, meta.name)))
+                    }
+                }
+            }
+            .confirmationDialog("Удалить 3D‑модель?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible, presenting: deleting) { meta in
+                Button("Удалить", role: .destructive) { deleteModel(meta) }
+                Button("Отмена", role: .cancel) {}
+            } message: { meta in
+                Text(uses(meta) > 0 ? "Она стоит в комнатах — там вместо неё останется простой предмет того же размера." : "Файл модели сотрётся с iPhone. Вернуть её можно будет, только открыв файл ещё раз.")
             }
         }
         if fromPhoto != nil || fromFile != nil {
@@ -1976,13 +2009,28 @@ private struct StudioFurnitureTab: View {
         }
     }
 
+    /// Сколько раз модель стоит в комнатах этой студии.
+    private func uses(_ meta: ImportedModels.Meta) -> Int {
+        studio.rooms.reduce(0) { sum, room in sum + room.furniture.filter { $0.asset == meta.key }.count }
+    }
+
+    private func deleteModel(_ meta: ImportedModels.Meta) {
+        let studio = studio, memory = memory
+        UndoCenter.shared.deleteOwnModel(meta) {
+            memory.reloadLibrary()
+            // Комнаты, где она стояла, перерисовать: без файла предмет рисуется простым, вернули — снова ею.
+            for index in studio.rooms.indices where studio.rooms[index].furniture.contains(where: { $0.asset == meta.key }) { studio.rebuildRoom(index) }
+        }
+        Haptics.success()
+    }
+
     /// «ИИ · 1 кредит» — цена распознавания до нажатия; оплата выключена — «ИИ узнает предмет».
     private var photoSubtitle: String {
         guard let credits = MaketPrice.credits(.ownMaterial) else { return "ИИ узнает предмет".tr }
         return "ИИ".tr + " · " + CreditsText.count(credits)
     }
 
-    // MARK: Поиск
+    // MARK: Поиск — по всей студии: действия, комнаты, инструменты, предметы, проёмы, отделка
 
     @ViewBuilder private var search: some View {
         let q = normalizedQuery
@@ -1991,10 +2039,13 @@ private struct StudioFurnitureTab: View {
                 query = word
             }
         } else {
+            let commands = StudioCatalogSearch.commands(q, studio: studio)
+            let rooms = StudioCatalogSearch.rooms(q, in: studio.rooms)
+            let tools = StudioCatalogSearch.tools(q)
             let found = StudioCatalogSearch.entries(q)
             let openings = StudioCatalogSearch.openings(q)
             let finishes = StudioCatalogSearch.finishes(q)
-            if found.isEmpty && openings.isEmpty && finishes.isEmpty {
+            if commands.isEmpty && rooms.isEmpty && tools.isEmpty && found.isEmpty && openings.isEmpty && finishes.isEmpty {
                 StudioTabNote(text: "Ничего не нашли — попробуйте «стол» или «окно»".tr).padding(.top, 12)
             }
             if !found.isEmpty {
@@ -2007,17 +2058,84 @@ private struct StudioFurnitureTab: View {
             }
             if !finishes.isEmpty {
                 StudioTabSection(title: "Отделка".tr)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                    ForEach(finishes) { hit in
-                        StudioFinishTile(hit: hit) {
-                            memory.noteQuery(query)
-                            StudioCatalogActions.apply(hit, studio: studio)
-                            collapse()
-                        }
-                    }
+                finishGrid(finishes)
+            }
+            if !tools.isEmpty { toolsSection(tools) }
+            if !rooms.isEmpty {
+                StudioTabSection(title: "Комнаты".tr)
+                ForEach(rooms, id: \.self) { index in roomRow(index) }
+            }
+            if !commands.isEmpty { commandsSection(commands) }
+        }
+    }
+
+    private func finishGrid(_ finishes: [StudioFinishHit]) -> some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
+            ForEach(finishes) { hit in
+                StudioFinishTile(hit: hit) {
+                    memory.noteQuery(query)
+                    StudioCatalogActions.apply(hit, studio: studio)
+                    collapse()
                 }
             }
         }
+    }
+
+    @ViewBuilder private func commandsSection(_ commands: [StudioCatalogCommand]) -> some View {
+        StudioTabSection(title: "Действия".tr)
+        MaketActionGroup {
+            ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
+                MaketActionRow(symbol: command.icon, title: command.title, separator: index < commands.count - 1) {
+                    memory.noteQuery(query)
+                    StudioCatalogActions.run(command, studio: studio, collapse: collapse)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func toolsSection(_ tools: [StudioPlanTool]) -> some View {
+        StudioTabSection(title: "Инструменты".tr)
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
+            ForEach(tools) { tool in
+                Button {
+                    memory.noteQuery(query)
+                    // «Рулетка» меряет и в 3D — на чертёж она не уводит.
+                    if tool == .measure { studio.openRequest = "measure" } else { StudioCatalogActions.pickTool(tool, studio: studio) }
+                    collapse()
+                } label: {
+                    StudioCatalogTile(title: tool.title, symbol: tool.icon, selected: studio.mode == .plan && studio.planTool == tool)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(StudioTileButtonStyle())
+                .accessibilityHint(Text("Выбрать"))
+            }
+        }
+    }
+
+    private func roomRow(_ index: Int) -> some View {
+        let room = studio.rooms[index]
+        let kind = RoomKind.detect(plan: room.plan, proposal: room.proposal)
+        return Button {
+            memory.noteQuery(query)
+            StudioCatalogActions.focusRoom(index, studio: studio, toPlan: false)
+            collapse()
+        } label: {
+            HStack(spacing: 12) {
+                GradientIconTile(StudioPalette.icon(kind), palette: StudioPalette.room(kind), size: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(room.plan.name.tr).maketFont(17, .bold).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(StudioArea.text(room.plan)).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.faint)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 60)
+            .quietPlate(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.pressScale)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Плитки
@@ -2057,274 +2175,5 @@ private struct StudioFurnitureTab: View {
     private func press(_ pick: StudioCatalogPick, _ on: Bool) {
         guard case .entry(let entry) = pick else { return }
         refreshLanding(on ? entry : nil)
-    }
-}
-
-// MARK: - Поиск: команды, комнаты, инструменты, предметы, проёмы, отделка
-
-private struct StudioSearchTab: View {
-    @ObservedObject var studio: ProStudioController
-    let collapse: () -> Void
-    let dragStarted: (() -> Void)?
-    @ObservedObject private var memory = StudioCatalogMemory.shared
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var query = ""
-    @FocusState private var searchFocused: Bool
-
-    /// Быстрые запросы, пока поле пустое (русские ключи).
-    private static let popular = ["Диван", "Кровать", "Шкаф", "Плитка", "Окно", "Рулетка", "Смета"]
-
-    private var columns: [GridItem] { StudioTileGrid.columns(wide: sizeClass == .regular) }
-    private static let commandColumns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 2)
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            StudioSearchField(text: $query, prompt: "Найти предмет, отделку или действие…", focused: $searchFocused) {
-                memory.noteQuery(query)
-            }
-            .padding(.horizontal, 16)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) { results }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 2)
-                    .padding(.bottom, 24)
-            }
-            .scrollDismissesKeyboard(.immediately)
-        }
-        .onAppear {
-            query = memory.searchQuery
-            memory.reloadLibrary()
-            StudioOpeningPrice.reset()
-        }
-        .onChange(of: query) { _, text in memory.searchQuery = text }
-    }
-
-    @ViewBuilder private var results: some View {
-        let q = StudioCatalogSearch.normalized(query)
-        if q.isEmpty {
-            actionGroups
-            StudioSearchSuggestions(queries: memory.queries, popular: Self.popular, clear: { memory.clearQueries() }) { word in
-                query = word
-            }
-            let recent = memory.recentPicks
-            if !recent.isEmpty {
-                StudioTabSection(title: "Недавние".tr)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 8) {
-                        ForEach(recent) { pick in pickView(pick, style: .recent) }
-                    }
-                    .padding(.horizontal, 16)
-                }
-                .padding(.horizontal, -16)
-            }
-            let featured = StudioCatalogSearch.available(studio).filter { StudioCatalogCommand.featured.contains($0.id) }
-            commandsSection(featured)
-        } else {
-            let commands = StudioCatalogSearch.commands(q, studio: studio)
-            let rooms = StudioCatalogSearch.rooms(q, in: studio.rooms)
-            let tools = StudioCatalogSearch.tools(q)
-            let entries = StudioCatalogSearch.entries(q)
-            let openings = StudioCatalogSearch.openings(q)
-            let finishes = StudioCatalogSearch.finishes(q)
-            if commands.isEmpty && rooms.isEmpty && tools.isEmpty && entries.isEmpty && openings.isEmpty && finishes.isEmpty {
-                StudioTabNote(text: "Ничего не нашли — попробуйте «стол» или «окно»".tr).padding(.top, 12)
-            }
-            if !commands.isEmpty { commandsSection(commands) }
-            if !rooms.isEmpty { roomsSection(rooms) }
-            if !tools.isEmpty { toolsSection(tools) }
-            if !entries.isEmpty {
-                StudioTabSection(title: "Мебель и предметы".tr)
-                grid(entries.map { StudioCatalogPick.entry($0) })
-            }
-            if !openings.isEmpty {
-                StudioTabSection(title: "Окна и двери".tr)
-                grid(openings.map { StudioCatalogPick.opening($0) })
-            }
-            if !finishes.isEmpty {
-                StudioTabSection(title: "Отделка".tr)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-                    ForEach(finishes) { hit in
-                        StudioFinishTile(hit: hit) {
-                            noteQuery()
-                            StudioCatalogActions.apply(hit, studio: studio)
-                            collapse()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func noteQuery() {
-        if !StudioCatalogSearch.normalized(query).isEmpty { memory.noteQuery(query) }
-    }
-
-    // MARK: Пока поле пустое: дизайн и рендер, прогулка, выгрузка — словами
-
-    /// Причина, по которой строки ниже не работают: без комнат нечего рисовать, гулять и выгружать.
-    private var noRoomsReason: String? {
-        studio.rooms.isEmpty ? "Сначала добавьте комнату на вкладке «Комнаты»" : nil
-    }
-
-    @ViewBuilder private var actionGroups: some View {
-        StudioTabSection(title: "Дизайн и рендер".tr)
-        designGroup
-        StudioTabSection(title: "Прогулка".tr)
-        walkGroup
-        StudioTabSection(title: "Выгрузка".tr)
-        exportGroup
-    }
-
-    private var designGroup: some View {
-        let reason = noRoomsReason
-        return MaketActionGroup {
-            MaketActionRow(symbol: "wand.and.stars", title: "Сделать дизайн",
-                           detail: "ИИ предложит стиль, мебель и отделку · цена — до запуска",
-                           disabledReason: reason, palette: .violet, separator: true) { send("ai-design") }
-            MaketActionRow(symbol: "camera", title: "Рендер",
-                           detail: "ИИ рисует этот вид как фото · черновик бесплатно",
-                           disabledReason: reason, palette: .violet) { send("render") }
-        }
-    }
-
-    private var walkGroup: some View {
-        let reason = noRoomsReason
-        return MaketActionGroup {
-            MaketActionRow(symbol: "figure.walk", title: "Прогулка в 3D", detail: "Идёте по комнатам сами, как в игре",
-                           value: "бесплатно", valueKind: .success, disabledReason: reason, palette: .blue, separator: true) { send("walk") }
-            MaketActionRow(symbol: "film", title: "Видеоролик прогулки",
-                           detail: "Готовое видео по комнатам · 2–5 мин · цена — до запуска",
-                           disabledReason: reason, palette: .blue, separator: true) { send("cine") }
-            MaketActionRow(symbol: "rotate.3d", title: "Фото 360°", detail: "Оглядеться вокруг в точке · цена — в прогулке",
-                           disabledReason: reason, palette: .blue) { send("360") }
-        }
-    }
-
-    private var exportGroup: some View {
-        let reason = noRoomsReason
-        return MaketActionGroup {
-            MaketActionRow(symbol: "doc.text", title: "Чертежи PDF", detail: "Листы с размерами — распечатать или отдать мастеру",
-                           value: "бесплатно", valueKind: .success, disabledReason: reason, palette: .teal, separator: true) { send("drawings") }
-            MaketActionRow(symbol: "photo", title: "Картинка плана", detail: "План сверху с размерами",
-                           value: "бесплатно", valueKind: .success, disabledReason: reason, palette: .teal, separator: true) { send("share-plan") }
-            // Без комнат в «Выгрузке» остаются картинка 3D и 3D‑модели — строка не гаснет.
-            MaketActionRow(symbol: "arrow.down.doc", title: "Все файлы",
-                           detail: "DXF, 3D‑модель, смета PDF и другое — откроется «Выгрузка»",
-                           palette: .teal) { send("share") }
-        }
-    }
-
-    /// Строка действия: лист уходит, оболочка открывает нужное (как команда из «Поиска»).
-    private func send(_ request: String) {
-        collapse()
-        studio.openRequest = request
-    }
-
-    @ViewBuilder private func commandsSection(_ commands: [StudioCatalogCommand]) -> some View {
-        if !commands.isEmpty {
-            StudioTabSection(title: "Команды".tr)
-            LazyVGrid(columns: Self.commandColumns, alignment: .leading, spacing: 8) {
-                ForEach(commands) { command in
-                    Button {
-                        noteQuery()
-                        StudioCatalogActions.run(command, studio: studio, collapse: collapse)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: command.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
-                                .frame(width: 32, height: 32)
-                                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            Text(command.title.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-                                .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                        .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(.pressScale)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func roomsSection(_ rooms: [Int]) -> some View {
-        StudioTabSection(title: "Комнаты".tr)
-        ForEach(rooms, id: \.self) { index in roomRow(index) }
-    }
-
-    @ViewBuilder private func toolsSection(_ tools: [StudioPlanTool]) -> some View {
-        StudioTabSection(title: "Инструменты".tr)
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-            ForEach(tools) { tool in
-                Button {
-                    noteQuery()
-                    StudioCatalogActions.pickTool(tool, studio: studio)
-                    collapse()
-                } label: {
-                    StudioCatalogTile(title: tool.title, symbol: tool.icon, selected: studio.mode == .plan && studio.planTool == tool)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(StudioTileButtonStyle())
-                .accessibilityHint(Text("Выбрать"))
-            }
-        }
-    }
-
-    private func grid(_ picks: [StudioCatalogPick]) -> some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
-            ForEach(picks) { pick in pickView(pick, style: .grid) }
-        }
-    }
-
-    private func pickView(_ pick: StudioCatalogPick, style: StudioPickStyle) -> some View {
-        StudioPickView(pick: pick, style: style, starred: memory.isFavourite(pick.key),
-                       use: { use(pick) },
-                       favourite: { StudioCatalogActions.toggleFavourite(pick, studio: studio) },
-                       pressing: { on in
-                           guard case .entry(let entry) = pick else { return }
-                           let spot = studio.landingSpot(for: on ? entry : nil)
-                           if studio.landing != spot { studio.landing = spot }
-                       },
-                       dragBegan: { key in StudioCatalogActions.beginDrag(key, studio: studio, collapse: collapse, dragStarted: dragStarted) })
-    }
-
-    private func use(_ pick: StudioCatalogPick) {
-        noteQuery()
-        switch pick {
-        case .entry(let entry):
-            if StudioCatalogActions.add(entry, studio: studio) { collapse() }
-        case .opening(let tile):
-            StudioCatalogActions.pickOpening(tile, studio: studio)
-            collapse()
-        case .model(let meta):
-            if StudioCatalogActions.addModel(meta, studio: studio) { collapse() }
-        }
-    }
-
-    private func roomRow(_ index: Int) -> some View {
-        let room = studio.rooms[index]
-        let kind = RoomKind.detect(plan: room.plan, proposal: room.proposal)
-        return Button {
-            noteQuery()
-            StudioCatalogActions.focusRoom(index, studio: studio, toPlan: false)
-            collapse()
-        } label: {
-            HStack(spacing: 12) {
-                GradientIconTile(StudioPalette.icon(kind), palette: StudioPalette.room(kind), size: 36)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(room.plan.name.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(StudioArea.text(room.plan)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.faint)
-            }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 54)
-            .quietPlate(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityElement(children: .combine)
     }
 }

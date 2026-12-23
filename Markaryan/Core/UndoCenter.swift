@@ -49,6 +49,14 @@ import UIKit
         self.action = action
     }
 
+    /// Готово само, пока человек занят другим: своей очереди ждёт — чужое «Отменить» эта плашка не вытеснит.
+    func ready(_ text: String, button: String = "Открыть", action: @escaping () -> Void) {
+        Task {
+            while current != nil { try? await Task.sleep(for: .milliseconds(400)) }
+            saved(text, button: button, action: action)
+        }
+    }
+
     /// Запись из списка модели экрана (поставки сметы…): вернётся на своё место.
     func remove<Owner: AnyObject, Item: Identifiable>(_ id: Item.ID, from list: ReferenceWritableKeyPath<Owner, [Item]>, of owner: Owner,
                                                       _ record: DeletedRecord) {

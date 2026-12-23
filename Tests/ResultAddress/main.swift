@@ -21,6 +21,7 @@ check(ResultAddress.of(task: "house360-h1") == ResultAddress(.house, id: "h1", p
 check(ResultAddress.of(task: "housephotos-house-980-270") == ResultAddress(.house, id: "house-980-270", part: "photos"), "house photos")
 check(ResultAddress.of(task: "housescan-7f3a") == ResultAddress(.houseScans, id: "7f3a") && ResultAddress.of(task: "housescan-") == nil, "a finished house model opens that very house")
 check(ResultAddress.of(task: "shops-\(a.uuidString)") == ResultAddress(.shops, object: a) && ResultAddress.of(task: "shops-") == nil, "shop prices of an object")
+check(ResultAddress(.houseScans, id: "7f3a").button == "Открыть дом" && ResultAddress(.houseScans).button == "Открыть макеты", "the button names what opens")
 check(ResultAddress.of(task: "render-studio-1A2B3C4D") == nil, "a studio render is known only by its file")
 check(ResultAddress.of(task: "render-мусор") == nil && ResultAddress.of(task: "smeta-") == nil && ResultAddress.of(task: "demo") == nil, "unknown ids")
 
@@ -105,6 +106,12 @@ check(!roomPage.covers(ResultAddress(.design, id: b.uuidString)) && !roomPage.co
 let variant = ResultAddress(.design, id: a.uuidString, part: b.uuidString)
 check(variant.covers(variant) && !variant.covers(ResultAddress(.design, id: a.uuidString, part: a.uuidString)) && !variant.covers(roomPage),
       "a chosen variant is not another variant")
+
+// Без номера различает объект: «Фото и файлы» и закупка другого объекта на этом экране не видны.
+let photos = ResultAddress(.photos, object: a)
+check(photos.covers(ResultAddress(.photos, object: a)) && !photos.covers(ResultAddress(.photos, object: b)) && photos.covers(ResultAddress(.photos)), "photos of this object only")
+check(!ResultAddress(.shops, object: a).covers(ResultAddress(.shops, object: b)), "shops of another object")
+check(ResultAddress(.remark, id: "1", object: a).covers(ResultAddress(.remark, id: "1", object: b)), "a numbered record is known by its number")
 
 print("ResultAddress: \(passed) checks passed" + (failures > 0 ? ", \(failures) failed" : ""))
 exit(failures == 0 ? 0 : 1)

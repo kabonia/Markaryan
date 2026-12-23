@@ -43,6 +43,68 @@ struct DrawingExportSettings: Codable, Equatable {
     }
 }
 
+/// Слои, которые можно выключить на всех листах (как слои в CAD). `title` — ключ каталога строк.
+enum DrawingLayerGroup: String, CaseIterable, Identifiable {
+    case dimensions, axes, furniture, marks, hatch
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .dimensions: return "Размеры"
+        case .axes: return "Оси"
+        case .furniture: return "Мебель"
+        case .marks: return "Марки и номера"
+        case .hatch: return "Штриховка"
+        }
+    }
+    var layers: Set<DLayer> {
+        switch self {
+        case .dimensions: return [.dimension]
+        case .axes: return [.axis, .axisBubble]
+        case .furniture: return [.furniture, .kitchen, .equipment]
+        case .marks: return [.mark, .roomTag]
+        case .hatch: return [.wallHatch, .floorFinish, .groundHatch]
+        }
+    }
+}
+
+/// «Настроить листы»: оформление, разделы и что скрыть — всё, от чего меняется сам комплект.
+struct DrawingSheetOptions: Equatable {
+    var settings = DrawingExportSettings()
+    /// Разделы, которые оставили; nil — все, какие есть в наборе.
+    var sections: Set<String>? = nil
+    var hidden: Set<DrawingLayerGroup> = []
+
+    var hiddenLayers: Set<DLayer> { hidden.reduce(into: Set<DLayer>()) { $0.formUnion($1.layers) } }
+
+    /// Разделы этого набора. Оставили только сети, а выбрали плиточника — его листы, а не пустой комплект.
+    func chosen(_ audience: DrawingAudience) -> Set<DrawingSection> {
+        let own = audience.sections
+        let kept = own.filter { sections?.contains($0.rawValue) ?? true }
+        return kept.isEmpty ? own : kept
+    }
+
+    /// В каком порядке собирать: первым — раздел открытого листа, чтобы он сразу был на экране.
+    func order(_ audience: DrawingAudience, first: DrawingSection?) -> [String] {
+        let chosen = chosen(audience)
+        let list = DrawingSection.allCases.filter(chosen.contains)
+        guard let first, chosen.contains(first) else { return list.map(\.rawValue) }
+        return ([first] + list.filter { $0 != first }).map(\.rawValue)
+    }
+
+    /// Раздел вкл./выкл.; последний не выключается (пустой комплект никому не нужен) — тогда false.
+    mutating func toggle(_ section: DrawingSection, in audience: DrawingAudience) -> Bool {
+        var chosen = chosen(audience)
+        if chosen.contains(section) {
+            guard chosen.count > 1 else { return false }
+            chosen.remove(section)
+        } else {
+            chosen.insert(section)
+        }
+        sections = chosen == audience.sections ? nil : Set(chosen.map(\.rawValue))
+        return true
+    }
+}
+
 /// Имена файлов — понятные и на языке приложения: мастер видит, что внутри и для кого.
 enum DrawingFileName {
     /// «Дом в соснах — электрику»: объект и для кого набор.

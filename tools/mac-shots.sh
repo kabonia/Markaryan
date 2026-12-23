@@ -63,6 +63,8 @@ for right in location camera photos microphone; do xcrun simctl privacy "$udid" 
 shoot() {  # папка, приставка маршрута
   local folder="$1" prefix="$2" item name wait data left alive
   for item in $routes; do
+    # «day:маршрут» — вечером не снимаем: вид тот же, а время вдвое меньше.
+    case "$item" in day:*) [ "$folder" = day ] || continue; item="${item#day:}" ;; esac
     # «маршрут@20» — подождать 20 секунд вместо 5 (тяжёлые экраны: 3D, видео).
     name="${item%@*}"; wait=5
     case "$item" in *@*) wait="${item##*@}" ;; esac

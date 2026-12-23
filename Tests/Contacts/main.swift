@@ -268,9 +268,9 @@ check(single.quotes == nil, "последнюю удалили — поля не
 let rows = PriceBoard.calls([sergey, card(3, "Пётр", "+79180000000", .tiler, [CraftQuote(amount: 40_000, scope: "санузел", date: t0)]), card(4, "Ноль", nil, .tiler, [CraftQuote(amount: 0)]),
                              card(5, "Свет", nil, .electrician, [CraftQuote(amount: 90_000, trade: .electrician)])])
 check(rows.count == 4 && Set(rows.map(\.id)).count == 4, "нулевая цена — не цена")
-let byLink = PriceRow(source: .offer(tender: "t1", bid: "b1"), name: "Пётр", phone: "8 918 000-00-00", amount: 40_000, scope: "Санузел", days: 5, date: t0, trades: [.tiler])
-let twoTrades = PriceRow(source: .offer(tender: "t1", bid: "b2"), name: "Бригада", phone: nil, amount: 70_000, scope: "Санузел", days: nil, date: nil, trades: [.tiler, .electrician])
-let nobody = PriceRow(source: .offer(tender: "t2", bid: "b3"), name: "Без специальности", phone: nil, amount: 10, scope: "", days: nil, date: nil, trades: [])
+let byLink = MasterPrice(source: .offer(tender: "t1", bid: "b1"), name: "Пётр", phone: "8 918 000-00-00", amount: 40_000, scope: "Санузел", days: 5, date: t0, trades: [.tiler])
+let twoTrades = MasterPrice(source: .offer(tender: "t1", bid: "b2"), name: "Бригада", phone: nil, amount: 70_000, scope: "Санузел", days: nil, date: nil, trades: [.tiler, .electrician])
+let nobody = MasterPrice(source: .offer(tender: "t2", bid: "b3"), name: "Без специальности", phone: nil, amount: 10, scope: "", days: nil, date: nil, trades: [])
 let board = PriceBoard.groups(rows + [byLink, twoTrades, nobody])
 check(board.map(\.trade) == [.electrician, .tiler, nil], "по порядку работ, без специальности — последними")
 check(board[1].rows.map(\.amount) == [40_000, 45_000, 60_000, 70_000] && board[1].rows[0].source == byLink.source, "дешёвые сверху; сохранённое из ответа по ссылке — одной строкой")

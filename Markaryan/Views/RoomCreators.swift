@@ -222,123 +222,6 @@ struct StepCard<Content: View>: View {
     }
 }
 
-// MARK: - «Комната по размерам»: без скана и без фото — форма, размеры, двери и окна.
-
-struct ManualRoomView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = "Комната".tr
-    @State private var lShape = false
-    @State private var width = "4"
-    @State private var depth = "3,5"
-    @State private var cutWidth = "1,5"
-    @State private var cutDepth = "1,2"
-    /// Высота потолка обычно одна на весь объект — подставляем последнюю введённую.
-    @State private var height = UserDefaults.standard.string(forKey: ManualRoomView.heightKey) ?? "2,7"
-    private static let heightKey = "manualRoom.height"
-    @State private var door = true
-    @State private var window = true
-
-    private func value(_ text: String) -> Double { CalculationEngine.parse(text) ?? 0 }
-
-    /// Вырез Г‑образной комнаты не помещается — говорим об этом, а не молча делаем прямоугольник.
-    private var cutInvalid: Bool {
-        lShape && !(value(cutWidth) >= 0.3 && value(cutDepth) >= 0.3 && value(cutWidth) <= value(width) - 0.6 && value(cutDepth) <= value(depth) - 0.6)
-    }
-
-    private var plan: FloorPlan? {
-        if cutInvalid { return nil }
-        return FloorPlanBuilder.manual(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Комната".tr : name,
-                                width: value(width), depth: value(depth),
-                                cutWidth: lShape ? value(cutWidth) : 0, cutDepth: lShape ? value(cutDepth) : 0,
-                                ceilingHeight: value(height), door: door, window: window)
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                StepsBar(steps: ["Форма", "Размеры", "Двери и окна"], current: plan == nil ? 1 : 2,
-                         hint: plan == nil ? "впишите ширину, длину и высоту потолка" : "отметьте дверь и окно — затем «Создать комнату»")
-                Text("Без скана: задайте размеры рулеткой или из плана — получите план, 3D, дизайн и расчёт материалов.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-                NavigationLink { PlanSketchView() } label: {
-                    Label("Сложная форма или вся квартира? Нарисуйте пальцем", systemImage: "scribble.variable")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-                StepCard(number: 1, title: "Форма комнаты") {
-                    TextField("Название, например «Спальня»", text: $name)
-                        .padding(12).fieldSurface()
-                    PillSegmented(selection: $lShape, segments: [
-                        PillSegment("Прямоугольная", value: false, icon: "rectangle"),
-                        PillSegment("Г‑образная", value: true, icon: "square.split.bottomrightquarter"),
-                    ], style: .neutral)
-                }
-                StepCard(number: 2, title: "Размеры, м") {
-                    HStack(spacing: 10) {
-                        field("Ширина", $width)
-                        field("Длина", $depth)
-                        field("Потолок", $height)
-                    }
-                    if lShape {
-                        Text("Вырезанный угол (справа внизу на плане):").font(.footnote).foregroundStyle(Theme.muted)
-                        HStack(spacing: 10) {
-                            field("Ширина выреза", $cutWidth)
-                            field("Длина выреза", $cutDepth)
-                        }
-                    }
-                }
-                StepCard(number: 3, title: "Двери и окна") {
-                    Toggle("Дверь посередине левой стены", isOn: $door)
-                    Toggle("Окно посередине верхней стены", isOn: $window)
-                    Text("Точное место двери и окна — потом в «Исправить план».").font(.footnote).foregroundStyle(Theme.muted)
-                }
-                if let plan {
-                    FloorPlanCanvas(plan: plan, proposal: nil, wallNumbers: true)
-                        .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
-                        .frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .padding(10)
-                        .softCard()
-                        .overlay(alignment: .topTrailing) {
-                            Text("\(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) м²")
-                                .font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
-                                .contentTransition(.numericText(value: plan.netFloorArea))
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .glassSurface(in: MaketPlate()).padding(18)
-                        }
-                        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: plan.netFloorArea)
-                    PrimaryButton(title: "Создать комнату", icon: "checkmark.circle") { create(plan) }
-                } else {
-                    Label((cutInvalid ? "Вырез — от 0,3 м и минимум на 0,6 м меньше стороны комнаты." : "Размеры — от 0,8 до 50 м, потолок — от 1,8 до 8 м.").tr, systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(Theme.danger)
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground(mesh: false)
-        .navigationTitle("Комната по размерам").navigationBarTitleDisplayMode(.inline)
-        .hidesFloatingTabBar()
-    }
-
-    private func field(_ title: String, _ text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
-            TextField("0", text: text).keyboardType(.decimalPad).font(.headline.monospacedDigit())
-                .padding(11).fieldSurface(12)
-        }
-    }
-
-    private func create(_ plan: FloorPlan) {
-        store.floorPlans.append(plan)
-        UserDefaults.standard.set(height, forKey: Self.heightKey)
-        store.track("manual_room_created")
-        Haptics.success()
-        store.planToOpen = plan.id
-        dismiss()
-    }
-}
-
 // MARK: - «План по картинке»: фото или скриншот плана квартиры → ИИ читает комнаты с размерами → квартира в 3D.
 
 struct PlanReading: Decodable {
@@ -436,8 +319,17 @@ enum PlanFromImage {
     static let shared = PlanImageDraft()
     /// Объекты, чей план ИИ читает прямо сейчас.
     @Published private(set) var reading: Set<UUID> = []
-    /// Чем закончилось неудачное чтение (уже переведено).
-    @Published var failures: [UUID: String] = [:]
+    /// Чем закончилось неудачное чтение.
+    @Published var failures: [UUID: SavedFailure] = [:]
+    /// Ключ чтения: повтор той же картинки после обрыва — тем же ключом, без второй оплаты.
+    private var keys: [UUID: String] = [:]
+    func key(_ object: UUID) -> String {
+        let key = keys[object] ?? UUID().uuidString
+        keys[object] = key
+        return key
+    }
+    /// Ответ пришёл — следующее чтение уже новое.
+    func dropKey(_ object: UUID) { keys[object] = nil }
 
     private static func folder(_ object: UUID) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -460,183 +352,13 @@ enum PlanFromImage {
     }
 
     static func clear(_ object: UUID) { try? FileManager.default.removeItem(at: folder(object)) }
+    /// Убрать черновик так, чтобы «Отменить» его вернуло.
+    static func trash(_ object: UUID) -> UndoTrash.Entry? { UndoTrash.put(files: [folder(object)]) }
 
     func begin(_ object: UUID) { failures[object] = nil; reading.insert(object) }
-    func end(_ object: UUID, failure: String? = nil) { failures[object] = failure; reading.remove(object) }
-}
-
-struct PlanFromImageView: View {
-    @ObservedObject private var drafts = PlanImageDraft.shared
-    /// Объект, для которого читали план: результат — его.
-    @State private var object: UUID?
-    /// Показан сохранённый результат прошлого чтения.
-    @State private var restored = false
-    @State private var confirmRestart = false
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var image: UIImage?
-    @State private var plans: [FloorPlan] = []
-    @State private var name = "Моя квартира".tr
-    @State private var error: String?
-
-    private var busy: Bool { object.map { drafts.reading.contains($0) } ?? false }
-    private var step: Int { plans.isEmpty ? (image == nil ? 0 : 1) : 2 }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                StepsBar(steps: ["Картинка плана", "ИИ читает", "Проверьте"], current: step,
-                         hint: step == 0 ? "сфотографируйте план или выберите скриншот — затем «Прочитать план»" : (step == 1 ? "ждите 20–40 секунд" : "проверьте комнаты и размеры — затем «Создать квартиру»"))
-                HStack(alignment: .top, spacing: 14) {
-                    GradientIconTile("doc.viewfinder", palette: .violet, size: 52)
-                    Text("Сфотографируйте или выберите план квартиры: от застройщика, БТИ или нарисованный от руки с размерами. ИИ найдёт комнаты, стены, двери и окна — получится квартира для дизайна, 3D и сметы.")
-                        .captionStyle().fixedSize(horizontal: false, vertical: true)
-                }
-                StepCard(number: 1, title: "Картинка плана") {
-                    if let image {
-                        Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity).frame(maxHeight: 320)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .transition(.scale(scale: 0.96).combined(with: .opacity))
-                    }
-                    PhotosPicker(selection: $pickerItem, matching: .images) {
-                        SecondaryActionLabel(title: image == nil ? "Выбрать план из Фото" : "Другая картинка", icon: "photo.on.rectangle")
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                    // Пока ИИ читает этот план, картинку не меняем: ответ придёт про неё. Готовый результат — сначала «Начать заново».
-                    .disabled(busy || !plans.isEmpty)
-                    Text("Лучше всего — ровный снимок сверху, где видны размеры или площади комнат.").font(.footnote).foregroundStyle(Theme.muted)
-                }
-                if (image != nil || busy) && plans.isEmpty {
-                    StepCard(number: 2, title: "ИИ читает план") {
-                        if busy {
-                            HStack(spacing: 10) {
-                                Image(systemName: "wand.and.stars").foregroundStyle(Theme.accent).symbolEffect(.pulse, isActive: busy)
-                                Text("Находим комнаты и размеры… 20–60 секунд").foregroundStyle(Theme.muted)
-                            }
-                            SkeletonBlock(height: 14)
-                            SkeletonBlock(height: 14, width: 180)
-                        } else {
-                            PrimaryButton(title: "Прочитать план", icon: "wand.and.stars") { Task { await read() } }
-                            PaidNote(kind: "json")
-                        }
-                    }
-                }
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
-                if !plans.isEmpty {
-                    StepCard(number: 3, title: "Проверьте комнаты") {
-                        Text(restored ? "Это сохранённый результат прошлого чтения — платить второй раз не нужно."
-                                      : "Результат сохранён: можно выйти и вернуться к нему позже.")
-                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                        TextField("Название квартиры", text: $name)
-                            .padding(12).fieldSurface()
-                        ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
-                            HStack(spacing: 12) {
-                                GradientIconTile("square.dashed", palette: IconPalette.cycle(index), size: 34)
-                                Text(plan.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                Spacer()
-                                Text(Units.area(plan.netFloorArea)).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
-                            }
-                            .appearStagger(index: index)
-                        }
-                        Text(String(format: "Всего: %@. Сверьте с площадью на плане — если не совпадает, поправьте стены в «Исправить план» каждой комнаты.".tr,
-                                    Units.area(plans.reduce(0) { $0 + $1.netFloorArea })))
-                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                        PrimaryButton(title: "Создать квартиру", icon: "checkmark.circle") { create() }
-                        Button { confirmRestart = true } label: { SecondaryActionLabel(title: "Начать заново", icon: "arrow.counterclockwise") }
-                            .buttonStyle(PremiumPressStyle())
-                    }
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground(mesh: false)
-        .navigationTitle("План по картинке").navigationBarTitleDisplayMode(.inline)
-        .hidesFloatingTabBar()
-        .onAppear {
-            if object == nil { object = store.activeProjectID ?? AppStore.looseWorkID }
-            restore()
-        }
-        // Чтение, начатое до выхода с экрана, закончилось — показываем его результат или ошибку.
-        .onChange(of: busy) { _, now in if !now { restore() } }
-        .confirmationDialog("Удалить прочитанный план? Новое чтение — снова платно.", isPresented: $confirmRestart, titleVisibility: .visible) {
-            Button("Удалить и начать заново", role: .destructive) { restart() }
-            Button("Отмена", role: .cancel) {}
-        }
-        .onChange(of: pickerItem) { _, item in
-            Task {
-                guard let item else { return }
-                guard let data = try? await item.loadTransferable(type: Data.self), let picked = UIImage(data: data) else {
-                    error = "Не удалось открыть фото. Проверьте интернет (снимок может быть в iCloud) или выберите другое."
-                    return
-                }
-                guard !busy else { return }
-                image = picked
-                plans = []
-                error = nil
-            }
-        }
-    }
-
-    private func restore() {
-        guard let object, plans.isEmpty, !busy else { return }
-        if let failure = drafts.failures[object] { error = failure; drafts.failures[object] = nil }
-        guard let draft = PlanImageDraft.load(object) else { return }
-        let apartment = draft.reading.apartment.flatMap { $0.isEmpty ? nil : $0 } ?? name
-        let made = PlanFromImage.plans(draft.reading, apartment: apartment)
-        guard !made.isEmpty else { return }
-        name = apartment
-        if let saved = draft.image { image = saved }
-        restored = true
-        error = nil
-        withAnimation(.snappy) { plans = made }
-    }
-
-    private func restart() {
-        if let object { PlanImageDraft.clear(object) }
-        withAnimation(.snappy) { plans = []; image = nil; pickerItem = nil }
-        restored = false
-        error = nil
-    }
-
-    private func read() async {
-        guard let image, let object, !busy else { return }
-        guard let engine = store.claudeClient else { error = "ИИ сейчас недоступен — проверьте интернет.".tr; return }
-        error = nil
-        drafts.begin(object)
-        do {
-            let answer = try await engine.structuredAnswer(system: PlanFromImage.system,
-                                                           turns: [ClaudeTurn(role: .user, text: "Прочитай этот план: все помещения с размерами, двери и окна.", image: image)],
-                                                           toolName: "floor_plan", toolDescription: "Помещения плана в метрах: контуры, двери, окна",
-                                                           schema: PlanFromImage.schema, maxTokens: 8000)
-            let reading = try JSONDecoder().decode(PlanReading.self, from: answer.data)
-            if let apartment = reading.apartment, !apartment.isEmpty { name = apartment }
-            let made = PlanFromImage.plans(reading, apartment: name)
-            guard !made.isEmpty else { error = "На картинке не удалось найти комнаты. Снимите план ровнее и крупнее.".tr; drafts.end(object, failure: error); return }
-            // Оплаченный ответ — сразу на диск: выход с экрана, звонок или закрытие приложения его не теряют.
-            PlanImageDraft.save(answer: answer.data, image: image, object: object)
-            withAnimation(.snappy) { plans = made }
-            drafts.end(object)
-            Haptics.success()
-        } catch {
-            self.error = error.localizedDescription
-            drafts.end(object, failure: error.localizedDescription)
-            HelperCenter.shared.failed(error, action: "План по картинке")
-        }
-    }
-
-    private func create() {
-        let apartment = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Моя квартира".tr : name
-        let rooms = plans.map { plan -> FloorPlan in var p = plan; p.apartmentName = apartment; return p }
-        for room in rooms { MaketMeasureLog.set(.photo, for: room.id) }
-        store.floorPlans.append(contentsOf: rooms)
-        if let object { PlanImageDraft.clear(object) }
-        store.track("plan_from_image")
-        Haptics.success()
-        if let id = rooms.first?.apartmentID { store.apartmentToOpen = id }
-        dismiss()
-    }
+    /// Сколько экранов «План по картинке» открыто.
+    var watching = 0
+    func end(_ object: UUID, failure: SavedFailure? = nil) { failures[object] = failure; reading.remove(object) }
 }
 
 // MARK: - Отделка дизайна руками: цвет стен, пол и потолок — для 3D, прогулки и фотореализма.

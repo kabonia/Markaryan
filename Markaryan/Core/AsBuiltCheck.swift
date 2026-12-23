@@ -26,7 +26,7 @@ struct AsBuiltTolerances: Codable, Equatable {
     var height: Double = 20
     /// Площадь пола — ± %.
     var area: Double = 1
-    /// Превышение допуска не больше чем в столько раз — «замечание»; больше — «нужна доработка».
+    /// Превышение допуска не больше чем в столько раз — «замечание»; больше — «исправить».
     var remarkFactor: Double = 1.5
 
     static let standard = AsBuiltTolerances()
@@ -76,7 +76,7 @@ extension AsBuiltTolerances {
     }
 }
 
-/// В допуске · замечание (немного больше допуска) · нужна доработка.
+/// В допуске · замечание (немного больше допуска) · исправить.
 enum AsBuiltStatus: Int, Comparable, CaseIterable {
     case ok, warn, fail
     static func < (a: AsBuiltStatus, b: AsBuiltStatus) -> Bool { a.rawValue < b.rawValue }
@@ -84,7 +84,7 @@ enum AsBuiltStatus: Int, Comparable, CaseIterable {
         switch self {
         case .ok: return "В допуске"
         case .warn: return "Замечание"
-        case .fail: return "Доработка"
+        case .fail: return "Исправить"
         }
     }
 }
@@ -112,7 +112,7 @@ enum AsBuiltVerdict: String {
         switch self {
         case .accepted: return "Принято"
         case .remarks: return "Принято с замечаниями"
-        case .rework: return "Есть отклонения — нужна доработка"
+        case .rework: return "Есть отклонения — нужно исправить"
         }
     }
 }
@@ -214,7 +214,7 @@ struct AsBuiltReport {
     /// Скан, совмещённый с проектом (для карты).
     var aligned: FloorPlan
     var tolerances: AsBuiltTolerances
-    /// 0…100: «Принято» — 90–100, «с замечаниями» — 70–89, «доработка» — 0–69.
+    /// 0…100: «Принято» — 90–100, «с замечаниями» — 70–89, «исправить» — 0–69.
     var score: Int
     var verdict: AsBuiltVerdict
     var okCount: Int
