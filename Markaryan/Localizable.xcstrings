@@ -380719,7 +380719,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cerrar la presentación y abrir «Casa»"
+            "value": "Cerrar la presentación y abrir «Inicio»"
           }
         },
         "zh-Hans": {
@@ -380788,7 +380788,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige qué hacer primero. Lo demás está en «Casa»."
+            "value": "Elige qué hacer primero. Lo demás está en «Inicio»."
           }
         },
         "zh-Hans": {

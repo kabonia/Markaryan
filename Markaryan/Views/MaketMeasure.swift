@@ -1050,7 +1050,7 @@ struct MaketPlanPhotoSheet: View {
                 }
                 .environmentObject(store)
             }
-            .sheet(isPresented: $topUp) { NavigationStack { BillingView() } }
+            .sheet(isPresented: $topUp) { CreditsWindow() }
     }
 
     private var face: some View {

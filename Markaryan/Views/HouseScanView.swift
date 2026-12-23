@@ -106,7 +106,7 @@ private struct HouseScanWalkView: View {
         .sheet(isPresented: $showIntro) { FeatureIntroSheet(intro: .houseScan) }
         .task { await autoIntro() }
         .task { await billing.refresh() }
-        .sheet(isPresented: $topUp) { NavigationStack { BillingView() } }
+        .sheet(isPresented: $topUp) { CreditsWindow() }
     }
 
     /// Инструкция с анимацией — один раз, при первом входе (как у остальных функций); потом — кнопкой «?».

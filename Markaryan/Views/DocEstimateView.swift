@@ -311,7 +311,7 @@ struct DocEstimateNewView: View {
         // Оценка — для этих документов и настроек: что‑то поменяли — посчитать заново.
         .onChange(of: quoteInputs) { _, _ in quote = nil; quoteID = nil; needsTopUp = false }
         // Пополнили — оценка на месте, можно снова «Запустить».
-        .sheet(isPresented: $showBilling, onDismiss: { Task { await billing.refresh() } }) { NavigationStack { BillingView() } }
+        .sheet(isPresented: $showBilling, onDismiss: { Task { await billing.refresh() } }) { CreditsWindow() }
         // Баланс ещё не загружен (нет сети при запуске) — пробуем снова: цена не должна выглядеть бесплатной.
         .task { if billing.me == nil { await billing.refresh() } }
     }
