@@ -44,6 +44,7 @@ struct HelperMessage: Identifiable {
         didSet {
             guard store != nil else { return }
             AssistantDataUndo.installJournalUndo()
+            NikaDesk.installJournalUndo()
             AssistantMemory.excludeStoredFileFromBackup()
         }
     }
@@ -93,7 +94,7 @@ struct HelperMessage: Identifiable {
     }
 
     /// Экраны «вокруг» поддержки — не то, с чем был вопрос.
-    private static let serviceScreens: Set<String> = ["Профиль", "Поддержка", "Помощь", "Помощник поддержки"]
+    private static let serviceScreens: Set<String> = ["Профиль", "Поддержка", "Написать нам", "Помощь", "Помощь и видеоуроки", "Помощник поддержки", "Ника"]
 
     /// Экран, с которым человек работал до «Поддержки» (для ответа и обращения к оператору).
     var workScreen: String { recentScreens.last { !Self.serviceScreens.contains($0) } ?? screen }
@@ -141,7 +142,8 @@ struct HelperMessage: Identifiable {
         person.device = UIDevice.current.model
         person.screens = recentScreens
         person.workScreen = workScreen
-        person.details = screenDetails
+        // Скрытое в «Что видит» не уходит и отсюда: в смете помощь открывают с суммами на экране.
+        person.details = AssistantMemory.shared.access.screenDetails(id: nil, details: screenDetails)
         person.state = globalState()
         return SupportGuide.prompt(person) { $0.tr }
     }
@@ -253,13 +255,13 @@ struct HelperMessage: Identifiable {
         messages.append(HelperMessage(role: .user, text: clean, image: image))
         // «Позови оператора», «хочу живого человека» — сразу обращение с перепиской, без вопроса модели.
         if image == nil, SupportCenter.isOperatorRequest(clean) {
-            messages.append(HelperMessage(role: .helper, text: "Зову оператора: проверьте обращение и нажмите «Отправить». Ответ придёт сюда, в «Поддержку».".tr,
+            messages.append(HelperMessage(role: .helper, text: "Зову оператора: проверьте обращение и нажмите «Отправить». Ответ придёт сюда, в «Написать нам».".tr,
                                           offersOperator: true))
             SupportCenter.shared.callOperator()
             return
         }
         guard let engine = store?.helperEngine else {
-            messages.append(HelperMessage(role: .helper, text: "Помощник пока не подключён к серверу. Позовите оператора — он ответит здесь, в «Поддержке».".tr,
+            messages.append(HelperMessage(role: .helper, text: "Помощник пока не подключён к серверу. Позовите оператора — он ответит здесь, в «Написать нам».".tr,
                                           offersOperator: true))
             return
         }
@@ -576,7 +578,7 @@ struct HelperChatContent: View {
         VStack(alignment: .leading, spacing: 10) {
             GradientIconTile("lifepreserver.fill", palette: .green, size: 56)
             Text("Чем помочь?").font(.system(size: 30, weight: .heavy)).tracking(-0.9).foregroundStyle(Theme.ink)
-            Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Поддержке».")
+            Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Написать нам».")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             // Пустой чат: что можно спросить — примеры ниже отправляются касанием, как набранный вопрос.
             if !helper.isThinking && !helper.suggestions.isEmpty {

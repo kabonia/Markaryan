@@ -66,13 +66,30 @@ for (old, new) in [("scanRoom", "scan"), ("networks", "engineering"), ("price", 
     check(AppGuide.id(named: old) == new, "«\(old)» is the same place as «\(new)»")
 }
 
+// Виджет — отдельное расширение: слова берёт из своего каталога, иначе на английском iPhone кнопки остались бы русскими.
+let widgetWords = (try? JSONSerialization.jsonObject(with: Data(file("LiveActivity/Localizable.xcstrings").utf8)) as? [String: Any])?["strings"] as? [String: Any] ?? [:]
+let literal = try NSRegularExpression(pattern: "\"((?:[^\"\\\\]|\\\\.)*[А-Яа-яЁё](?:[^\"\\\\]|\\\\.)*)\"")
+var widgetTexts = Set<String>()
+for path in ["LiveActivity/QuickActionsWidget.swift", "LiveActivity/BudgetLiveActivity.swift", "LiveActivity/ProcessLiveActivity.swift"] {
+    for line in file(path).components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") && !line.contains("case \"ru\":") {
+        for hit in literal.matches(in: line, range: NSRange(line.startIndex..., in: line)) { if let range = Range(hit.range(at: 1), in: line) { widgetTexts.insert(String(line[range])) } }
+    }
+}
+check(widgetTexts.count >= 8, "the widget's words are read: \(widgetTexts.count)")
+for text in widgetTexts {
+    let entry = (widgetWords[text] as? [String: Any])?["localizations"] as? [String: Any] ?? [:]
+    for language in ["en", "es", "zh-Hans"] { check(((entry[language] as? [String: Any])?["stringUnit"] as? [String: Any])?["value"] as? String ?? "" != "", "widget: «\(text)» has no \(language) translation") }
+}
+check(file("Markaryan.xcodeproj/project.pbxproj").contains("LiveActivity/Localizable.xcstrings in Resources"), "the widget's words are in its target")
+
 // Подписи шагов: винительный падеж, а у места без своего входа — честно вкладка.
 check(AppGuide.title("estimate", english: false) == "Открываю «Смету»" && AppGuide.title("purchase", english: false) == "Открываю «Закупку»", "accusative")
 check(AppGuide.accusative("Готовая комната") == "Готовую комнату" && AppGuide.accusative("3D‑студия") == "3D‑студию" && AppGuide.accusative("Откуда цены") == "Откуда цены"
       && AppGuide.accusative("Кухня‑гостиная") == "Кухню‑гостиную" && AppGuide.accusative("Спальня мастера") == "Спальню мастера" && AppGuide.accusative("Дача") == "Дачу"
       && AppGuide.accusative("Платежи") == "Платежи" && AppGuide.accusative("Проверить смету мастера") == "Проверить смету мастера", "names in the accusative")
 check(AppGuide.title("schedule", english: false) == "Открываю «Работы» — там «График»" && AppGuide.title("schedule", english: true) == "Opening Works — “Schedule” is there"
-      && AppGuide.title("barcode", english: false) == "Открываю «Закупку» — там «Штрихкод»" && AppGuide.title("level", english: false) == "Открываю «Поиск» — там «Уровень»"
+      && AppGuide.title("barcode", english: false) == "Открываю «Закупку» — там «Штрихкод»" && AppGuide.title("bubbleLevel", english: false) == "Открываю «Поиск» — там «Уровень»"
+      && AppGuide.title("level", english: false) == "Открываю «Приёмку» — там «Ровность стен»" && AppGuide.title("compareShops", english: false) == "Открываю «Закупку» — там «Сравнить магазины»"
       && AppGuide.title("joinByCode", english: false) == "Открываю «Мои объекты» — там «Открыть по коду»", "no own door yet")
 for place in AppGuide.places { if case .inside(let other) = AppGuide.door(place.id) { check(AppGuide.place(other) != nil && AppGuide.around(other) == nil, "\(place.id) is inside a place that opens") } }
 
@@ -90,7 +107,9 @@ check(found("покажи дом в 3D") == nil && found("открой смет�
 
 for language in languages {
     let tr = translate(language)
-    let context = AssistantContext(english: language != "ru", features: AppGuide.names(tr))
+    var context = AssistantContext(english: language != "ru", features: AppGuide.names(tr))
+    // Приложение умеет дела — инструментов больше всего.
+    context.deeds = true
     let tools = AssistantToolCatalog.global(context: context)
     for tool in tools {
         check(tool.description.count <= AssistantLimits.toolDescription, "\(language) \(tool.name): description \(tool.description.count)")
@@ -150,14 +169,36 @@ flat.remarks = [.init(title: "Скол на плитке", place: "санузе�
 flat.actsToSign = 1; flat.toBuy = ["Затирка", "Плинтус"]; flat.bought = 3
 check(asks(flat) == ["late", "today", "check", "payment"], "urgent first: \(asks(flat))")
 let text = summary(flat)
-for part in ["мой бюджет 1200000 ₽, потрачено 412000 ₽, осталось 788000 ₽", "Осталось заплатить по договору: 120000 ₽. Ближайшие: Аванс плиточнику, 40000 ₽, просрочен с 20.12; Второй этап, 80000 ₽, до 31.12",
-             "График: сегодня Плитка (санузел) до 24.12", "Дальше по графику: Доставка ламината с 26.12", "Не закончено в срок: Стяжка, срок был 18.12",
-             "Задачи: открыто 3, сделано 5", "- Заказать дверь (в работе, срок 21.12, просрочена)\n- Выбрать затирку (к выполнению, срок 22.12)\n- Позвонить в УК (к выполнению)",
+for part in ["мой бюджет 1200000 ₽, потрачено 412000 ₽, осталось 788000 ₽", "Осталось заплатить по договору: 120000 ₽. Ближайшие: Аванс плиточнику, 40000 ₽, просрочен с 20.12 (2 дня назад); Второй этап, 80000 ₽, до 31.12 (через 9 дней)",
+             "График: сегодня Плитка (санузел) до 24.12 (через 2 дня)", "Дальше по графику: Доставка ламината с 26.12 (через 4 дня)", "Не закончено в срок: Стяжка, срок был 18.12 (4 дня назад)",
+             "Задачи: открыто 3, сделано 5", "- Заказать дверь (в работе, срок 21.12 (вчера), просрочена)\n- Выбрать затирку (к выполнению, срок 22.12 (сегодня))\n- Позвонить в УК (к выполнению)",
              "Замечания: открыто 2, ждут вашей проверки 1: Скол на плитке (санузел) — просрочено; Затереть угол — исправлено, проверить", "Акты приёмки ждут вашей подписи: 1",
              "Закупка: куплено 3 из 5, осталось: Затирка, Плинтус"] {
     check(text.contains(part), "summary has «\(part)» in:\n\(text)")
 }
 check(!text.contains("Демонтаж"), "finished work is not news")
+
+// Три платежа в строке — ближайшие по сроку, а не первые в списке; замечания — сначала просроченные.
+var order = flat
+order.payments = [.init(title: "Без срока", amount: 1_000), .init(title: "Второй", amount: 2_000, due: day(9)), .init(title: "Третий", amount: 3_000, due: day(20)), .init(title: "Просроченный", amount: 4_000, due: day(-2))]
+let paymentLine = summary(order).components(separatedBy: "\n").first { $0.contains("Осталось заплатить") } ?? ""
+check(paymentLine.contains("Просроченный, 4000 ₽") && !paymentLine.contains("Без срока") && paymentLine.contains("10000 ₽"), "nearest payments first: \(paymentLine)")
+order.remarks = [.init(title: "Без срока"), .init(title: "Готово", fixed: true), .init(title: "Горит", due: day(-3))]
+let remarkLine = summary(order).components(separatedBy: "\n").first { $0.contains("Замечания") } ?? ""
+check(remarkLine.range(of: "Горит")!.lowerBound < remarkLine.range(of: "Готово")!.lowerBound && remarkLine.range(of: "Готово")!.lowerBound < remarkLine.range(of: "Без срока")!.lowerBound, "late remarks first: \(remarkLine)")
+
+// Битая площадь (nan, бесконечность) не роняет сводку и не попадает в неё.
+var broken = flat; broken.rooms = [.init(name: "Кухня", area: .nan), .init(name: "Зал", area: .infinity), .init(name: "Ванная", area: 4)]
+check(summary(broken).contains("Планы и комнаты (3, всего 4 м²): Кухня, Зал, Ванная 4 м²"), "a broken area is skipped: \(summary(broken))")
+check([1, 2, 5, 11, 21, 104, 112].map(NikaFacts.days) == ["1 день", "2 дня", "5 дней", "11 дней", "21 день", "104 дня", "112 дней"], "days in words")
+
+// Который час — по часам и поясу телефона, словами на языке приложения.
+var moscow = Calendar(identifier: .gregorian); moscow.timeZone = TimeZone(identifier: "Europe/Moscow")!
+let evening = moscow.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 18, minute: 40))!
+for (language, words) in [("ru", ["вторник", "22", "декабря", "2026", "18:40"]), ("en", ["Tuesday", "December", "22", "2026"]), ("es", ["martes", "22", "diciembre", "2026"]), ("zh-Hans", ["星期二", "2026", "12", "22"])] {
+    let line = NikaFacts.clock(evening, language: language, calendar: moscow)
+    check(line.hasPrefix("Сейчас: ") && words.allSatisfy { line.localizedCaseInsensitiveContains($0) }, "\(language): the clock: \(line)")
+}
 
 // Спокойный объект: деньги, закупка, график.
 var calm = flat; calm.payments = []; calm.tasks = []; calm.works = [.init(title: "Покраска", start: day(3), end: day(8))]; calm.remarks = []; calm.actsToSign = 0
@@ -216,15 +257,29 @@ check(line(.done("Открыла приёмку", undo: false), speaking: true) 
 check(line(.notForMe, male: true) == "Это вы мне? · начните с «Макс…»" && line(.unclear(again: false), male: true) == "Не расслышал · повторите громче", "call: the name and the voice")
 check(line(.credits(need: "4 кредита", have: 1)) == "Нужно: 4 кредита · есть 1" && line(.credits(need: nil, have: 0)) == "Кредиты кончились", "call: credits")
 func buttons(_ state: NikaCall.State) -> [NikaCall.Button] { NikaCall.line(state, name: "Ника").buttons }
-check(buttons(.price("Рендер · 4 кредита", button: "Сделать · 4 кредита")) == [.yes("Сделать · 4 кредита"), .no] && buttons(.erase("Удалить кухню?")) == [.yes("Удалить"), .no], "call: a question has its buttons")
+check(buttons(.price("Рендер · 4 кредита", button: "Сделать · 4 кредита")) == [.yes("Сделать · 4 кредита"), .no("Не надо")] && buttons(.erase("Удалить кухню?")) == [.yes("Удалить"), .no("Не надо")], "call: a question has its buttons")
 check(buttons(.done("Записала 20 000 ₽", undo: true)) == [.undo] && buttons(.credits(need: nil, have: 0)) == [.topUp] && buttons(.aiOff) == [.turnOnAI] && buttons(.micDenied) == [.allowMic, .write]
       && buttons(.unclear(again: false)).isEmpty && buttons(.unclear(again: true)) == [.write] && buttons(.failed("нет такой комнаты")) == [.again] && buttons(.listening).isEmpty, "call: what to press")
 check(NikaCall.waiting(since: now, now: now.addingTimeInterval(5)) == .thinking && NikaCall.waiting(since: now, now: now.addingTimeInterval(9)) == .slow(failed: false)
       && buttons(NikaCall.waiting(since: now, now: now.addingTimeInterval(26))) == [.again], "call: a slow connection is said out loud")
+check(line(.done("Записала", detail: "412 000 ₽ из 1 200 000 ₽", undo: true, show: true), speaking: true) == "Записала · 412 000 ₽ из 1 200 000 ₽" && buttons(.done("Записала", undo: true, show: true)) == [.show, .undo], "call: the number under the result")
+check(buttons(.confirm("Записать 20 000 ₽ на плитку?", yes: AssistantRisk.spend(20_000, item: nil).yes)) == [.yes("Записать"), .no("Не надо")] && line(.confirm("Записать?", detail: "статья «Отделка»", yes: "Записать")) == "Записать? · статья «Отделка»", "call: the button says what will happen")
+check(buttons(.choice("Что из этого?", ["Аванс", "Первый этап"])) == [.pick(0, "Аванс"), .pick(1, "Первый этап")] && buttons(.choice("?", (1...9).map(String.init))).count == 4, "call: an answer per button, four at most")
+let risks: [AssistantRisk] = [.spend(1, item: nil), .budget(1), .wallLength(number: 1, meters: 1), .payStage("", amount: nil), .unpayStage(""), .removeItem(nil), .shopRemove(""), .shopClearDone, .removeWall(nil),
+                              .removeOpening(kind: nil, wall: nil), .deleteRoom(nil), .resetCalculator, .render, .cineTour]
+for language in languages {
+    let tr = translate(language)
+    for risk in risks { check(language == "ru" || catalog[language]?[risk.yes] != nil, "\(language): «\(risk.yes)» on the button") }
+    for button in [NikaCall.Button.no("Не надо"), .undo, .show, .topUp, .turnOnAI, .again, .write, .allowMic] {
+        let title = button.title(tr)
+        check(!title.isEmpty && title.count <= 14 && (language == "ru" || !title.unicodeScalars.contains { (0x400...0x52F).contains($0.value) }), "\(language): the button \(button): «\(title)»")
+    }
+    check(NikaCall.Button.yes("Удалить").title(tr) == tr("Удалить") && NikaCall.Button.pick(1, "Аванс").title(tr) == "Аванс", "\(language): own words stay")
+}
 check(NikaCall.resumes(lastAt: now, now: now.addingTimeInterval(14 * 60)) && !NikaCall.resumes(lastAt: now, now: now.addingTimeInterval(16 * 60)) && !NikaCall.resumes(lastAt: nil), "the same talk for 15 minutes")
 let states: [NikaCall.State] = [.connecting, .listening, .hearing, .thinking, .slow(failed: false), .slow(failed: true), .speaking, .paused(.rest), .paused(.muted), .paused(.phoneCall),
                                 .paused(.headphones), .notForMe, .unclear(again: false), .unclear(again: true), .offline, .aiOff, .credits(need: nil, have: 0), .credits(need: "4", have: 1),
-                                .price("?", button: "!"), .erase("?"), .failed("?"), .micDenied, .micBusy, .done("?", undo: true)]
+                                .price("?", button: "!"), .erase("?"), .failed("?"), .micDenied, .micBusy, .done("?", undo: true), .confirm("?", yes: "Записать"), .choice("?", ["?"])]
 for state in states {
     for male in [false, true] {
         let shown = NikaCall.line(state, name: "Ника", male: male, speaking: true)

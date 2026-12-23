@@ -23,8 +23,9 @@ enum NikaCall {
         /// Ответа долго нет: связь слабая; `failed` — больше не ждём, предлагаем повторить.
         case slow(failed: Bool)
         case speaking
-        /// Сделано, итог — на языке приложения («Открыла приёмку», «Записала 20 000 ₽»); `undo` — можно отменить.
-        case done(String, undo: Bool)
+        /// Сделано, итог — на языке приложения («Открыла приёмку», «Записала 20 000 ₽»); `detail` — «из 1 200 000 ₽»; `undo` — можно
+        /// отменить, `show` — есть где посмотреть.
+        case done(String, detail: String = "", undo: Bool, show: Bool = false)
         case paused(Pause)
         /// Фраза показалась сказанной не Нике.
         case notForMe
@@ -38,15 +39,38 @@ enum NikaCall {
         case price(String, button: String)
         /// «Удалить кухню?»
         case erase(String)
+        /// Любой другой вопрос: «Записать 20 000 ₽ на плитку?» — «Записать» (`AssistantRisk.yes`) и «Не надо».
+        case confirm(String, detail: String = "", yes: String, no: String = "Не надо")
+        /// «Что из этого: «Аванс» или «Первый этап»?» — кнопка на каждый ответ.
+        case choice(String, [String])
         /// Не вышло: причина в трёх‑четырёх словах.
         case failed(String)
         case micDenied, micBusy
     }
 
     enum Button: Equatable, Sendable {
-        /// Подпись даёт сам вопрос («Сделать · 4 кредита») или «Удалить».
+        /// Подпись даёт сам вопрос: «Сделать · 4 кредита», «Записать», «Удалить».
         case yes(String)
-        case no, undo, topUp, turnOnAI, again, write, allowMic
+        /// Один из ответов на «Что из этого?» — номер и готовый текст.
+        case pick(Int, String)
+        /// «Не надо»; у вопроса о кредите за ответ — «Не сейчас».
+        case no(String)
+        case undo, show, topUp, turnOnAI, again, write, allowMic
+
+        /// Слово на кнопке — на языке приложения.
+        func title(_ tr: (String) -> String) -> String {
+            switch self {
+            case .yes(let text), .no(let text): return tr(text)
+            case .pick(_, let text): return text
+            case .undo: return tr("Отменить")
+            case .show: return tr("Показать")
+            case .topUp: return tr("Пополнить")
+            case .turnOnAI: return tr("Включить")
+            case .again: return tr("Повторить")
+            case .write: return tr("Написать")
+            case .allowMic: return tr("Разрешить")
+            }
+        }
     }
 
     /// Русские ключи и подстановки вместо `%@`; итог и вопрос — в `title` готовым текстом.
@@ -104,7 +128,7 @@ enum NikaCall {
         case .thinking: return Line(title: "Думаю")
         case .slow(let failed): return Line(title: "Связь слабая", detail: failed ? "" : "ещё пробую", buttons: failed ? [.again] : [])
         case .speaking: return Line(title: "Говорю", detail: "коснитесь, чтобы перебить")
-        case .done(let text, let undo): return Line(title: text, detail: speaking ? "говорю" : "", buttons: undo ? [.undo] : [])
+        case .done(let text, let detail, let undo, let show): return Line(title: text, detail: detail.isEmpty ? speaking ? "говорю" : "" : detail, buttons: (show ? [.show] : []) + (undo ? [.undo] : []))
         case .paused(.rest): return Line(title: "Не слушаю", detail: "коснитесь — продолжим")
         case .paused(.muted): return Line(title: "Не слушаю", detail: "микрофон выключен")
         case .paused(.phoneCall): return Line(title: "Пауза", detail: "идёт звонок")
@@ -117,8 +141,10 @@ enum NikaCall {
         case .credits(let need, let have):
             guard let need else { return Line(title: "Кредиты кончились", buttons: [.topUp]) }
             return Line(title: "Нужно: %@", detail: "есть %@", titleValue: need, detailValue: "\(have)", buttons: [.topUp])
-        case .price(let question, let button): return Line(title: question, detail: "Делаем?", buttons: [.yes(button), .no])
-        case .erase(let question): return Line(title: question, detail: "ждёт вашего ответа", buttons: [.yes("Удалить"), .no])
+        case .price(let question, let button): return Line(title: question, detail: "Делаем?", buttons: [.yes(button), .no("Не надо")])
+        case .erase(let question): return Line(title: question, detail: "ждёт вашего ответа", buttons: [.yes("Удалить"), .no("Не надо")])
+        case .confirm(let question, let detail, let yes, let no): return Line(title: question, detail: detail.isEmpty ? "ждёт вашего ответа" : detail, buttons: [.yes(yes), .no(no)])
+        case .choice(let question, let answers): return Line(title: question, buttons: answers.prefix(4).enumerated().map { .pick($0.offset, $0.element) })
         case .failed(let reason): return Line(title: "Не получилось", detail: reason, buttons: [.again])
         case .micDenied: return Line(title: "Микрофон закрыт", buttons: [.allowMic, .write])
         case .micBusy: return Line(title: "Микрофон занят", detail: "идёт звонок", buttons: [.write])

@@ -84,6 +84,29 @@ wish("закрой платёж", nil, screen: "Платежи")
 wish("закрой задачи", .closeScreen("задачи"), screen: "Задачи")
 wish("закрой график", .closeScreen("график"), screen: "График")
 
+// Как ещё об этом просят — на четырёх языках.
+wish("я не расслышал|я тебя не расслышала|не поняла|что-что|repeat that|say that again|what did you say?|pardon|I didn't hear|I didn't catch that|repítelo|¿qué has dicho?|no te oí|没听清|你说什么？|再说一次", .again)
+wish("поставь на паузу|не слушай меня|хватит меня слушать|перестань меня слушать|не подслушивай|don't listen|turn off the microphone|no escuches|apaga el micrófono|关掉麦克风|请暂停一下", .mute)
+wish("секундочку|минуточку|помолчи минуту|тишина|прекращай|stop it|stop talking|be quiet|shut up|wait a minute|one moment|hold on|cállate|espera un momento|闭嘴|等等|安静一下", .hush)
+wish("понятно, спасибо|отлично, спасибо|супер, спасибо|всё понятно|больше не нужно|не надо ничего|thank you very much|that's it|nothing else|no thanks|nada más|没事了|谢谢你|不用了", .thanks)
+wish("ты где|алло|эй, Ника|are you there|can you hear me|¿estás ahí?|你在吗", .unfold)
+wish("妮卡|妮卡，你在吗", .unfold, name: "妮卡")
+wish("убери шар|спрячь шар|не показывай себя|свернись, я посмотрю|go away|escóndete|请收起来吧|隐藏", .fold)
+wish("заверши вызов|сбрось звонок|выключи звонок|end the call|end call|hasta luego|挂断电话|拜拜", .close)
+wish("сверни экран|убери экран|take me back|go back|返回上一页|后退|关闭页面", .back, screen: "Приёмка")
+wish("сверни приёмку", .closeScreen("приемку"), screen: "Приёмка")
+wish("close the walkthrough", .closeScreen("walkthrough"), screen: "Walkthrough")
+wish("关闭预算", .closeScreen("预算"), screen: "预算")
+wish("关闭预算|打开预算|买胶", nil, screen: "验收")
+// «Вернись к смете», а она и открыта — свернуться и показать её; открыта другая — просьба к приложению.
+wish("назад к смете|вернись к смете", .fold, screen: "Смета")
+wish("вернись к смете", nil, screen: "Приёмка")
+// Имя из двух слов.
+wish("Ника Смирнова, закройся|Смирнова, закройся", .close, name: "Ника Смирнова")
+wish("Ника|Смирнова", .unfold, name: "Ника Смирнова")
+wish("понятно|отлично|супер|привет|говори тише|говори громче|отвечай текстом|где чеки|минуту назад привезли плитку|не поняла, сколько стоит плитка|сверни ковёр|убери шкаф|thank the builder|end wall|hold the wall", nil)
+wish("не поняла|минуту", nil, asked: true)
+
 // Другое имя: Макс — не макет.
 wish("закрой макет", .closeScreen("макет"), name: "Макс", screen: "Макет объекта")
 wish("Макс, закройся|Макс закрой это", .close, name: "Макс")

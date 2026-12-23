@@ -83,7 +83,9 @@ extension NikaFacts {
     /// Строки — по важности: не поместится — пропадёт последнее (`AssistantLimits.app`).
     /// - Parameters:
     ///   - money: сумма с валютой, `day`: день и месяц — на языке приложения.
-    func summary(money: (Double) -> String, day: (Date) -> String) -> String {
+    func summary(money: (Double) -> String, day date: (Date) -> String) -> String {
+        // «25 дек. (через 3 дня)»: сроки модель считать не должна — она ошибается в днях.
+        let day = { (when: Date) in date(when) + self.far(when) }
         var lines = ["Открытый объект: «\(object)»" + (details.isEmpty ? "" : " — " + details.joined(separator: ", "))]
         if !others.isEmpty {
             lines.append("Другие объекты: " + others.prefix(8).map { "«\($0)»" }.joined(separator: ", ") + (others.count > 8 ? " и ещё \(others.count - 8)" : ""))
@@ -97,9 +99,9 @@ extension NikaFacts {
         if stages > 0 { lines.append("Этапы: пройдено \(stagesDone) из \(stages)" + (nextStage.map { ", следующий — «\($0)»" } ?? "")) }
         if !rooms.isEmpty {
             let list = rooms.prefix(12).map { room in
-                room.name + (room.area > 0.5 ? " \(Self.area(room.area)) м²" : "") + (room.designed ? " (дизайн готов)" : "")
+                room.name + (room.area > 0.5 && room.area.isFinite ? " \(Self.area(room.area)) м²" : "") + (room.designed ? " (дизайн готов)" : "")
             }.joined(separator: ", ")
-            let total = rooms.reduce(0) { $0 + $1.area }
+            let total = rooms.map(\.area).filter(\.isFinite).reduce(0, +)
             lines.append("Планы и комнаты (\(rooms.count)" + (rooms.count > 1 && total > 0.5 ? ", всего \(Self.area(total)) м²" : "") + "): " + list)
         }
         if self.money { lines += articleLines(money) }
@@ -108,6 +110,35 @@ extension NikaFacts {
         if let diary { lines.append("Последняя запись в дневнике (\(diary.day)): \(diary.text)") }
         if !team.isEmpty { lines.append("Команда: " + team.joined(separator: ", ")) }
         return lines.joined(separator: "\n")
+    }
+
+    /// « (сегодня)», « (через 3 дня)», « (2 дня назад)»; дальше двух месяцев — ничего: там важна сама дата.
+    private func far(_ date: Date) -> String {
+        let calendar = Calendar.current
+        guard let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day, abs(days) <= 60 else { return "" }
+        switch days {
+        case 0: return " (сегодня)"
+        case 1: return " (завтра)"
+        case -1: return " (вчера)"
+        default: return days > 0 ? " (через \(Self.days(days)))" : " (\(Self.days(-days)) назад)"
+        }
+    }
+
+    /// «1 день», «3 дня», «12 дней».
+    static func days(_ count: Int) -> String {
+        let tens = count % 100, ones = count % 10
+        return "\(count) " + ((11...14).contains(tens) ? "дней" : ones == 1 ? "день" : (2...4).contains(ones) ? "дня" : "дней")
+    }
+
+    /// «Сегодня вторник, 22 декабря 2026, 18:40» — по часам и поясу телефона, словами на языке приложения. Без этой строки «что на
+    /// этой неделе?» и «сколько дней до сдачи?» остаются без ответа.
+    static func clock(_ now: Date, language: String, calendar: Calendar = .current) -> String {
+        let format = DateFormatter()
+        format.calendar = calendar
+        format.timeZone = calendar.timeZone
+        format.locale = Locale(identifier: language)
+        format.setLocalizedDateFormatFromTemplate("EEEEdMMMMyyyyHHmm")
+        return "Сейчас: " + format.string(from: now)
     }
 
     private func budgetLine(_ money: (Double) -> String) -> String {
@@ -129,7 +160,8 @@ extension NikaFacts {
 
     private func paymentLines(_ money: (Double) -> String, _ day: (Date) -> String) -> [String] {
         guard !payments.isEmpty else { return [] }
-        let list = payments.prefix(3).map { item in
+        // Ближайшие — по сроку: просроченный четвёртый этап важнее первого без даты.
+        let list = payments.enumerated().sorted { a, b in (a.element.due ?? .distantFuture, a.offset) < (b.element.due ?? .distantFuture, b.offset) }.map(\.element).prefix(3).map { item in
             let when = item.due.map { (isLate($0) ? "просрочен с " : "до ") + day($0) }
             return ([item.title, item.amount > 0 ? money(item.amount) : nil, when] as [String?]).compactMap { $0 }.joined(separator: ", ")
         }
@@ -167,7 +199,9 @@ extension NikaFacts {
         var lines: [String] = []
         if !remarks.isEmpty {
             let check = remarks.filter(\.fixed).count
-            let list = remarks.prefix(5).map { item in
+            // Первыми — просроченные, потом ждущие проверки: строка вмещает пять.
+            func rank(_ item: Remark) -> Int { item.fixed ? 1 : isLate(item.due) ? 0 : item.due == nil ? 3 : 2 }
+            let list = remarks.enumerated().sorted { a, b in (rank(a.element), a.element.due ?? .distantFuture, a.offset) < (rank(b.element), b.element.due ?? .distantFuture, b.offset) }.map(\.element).prefix(5).map { item in
                 item.title + (item.place.isEmpty ? "" : " (\(item.place))") + (item.fixed ? " — исправлено, проверить" : item.due.map { isLate($0) ? " — просрочено" : " — до \(day($0))" } ?? "")
             }
             lines.append("Замечания: открыто \(remarks.count)" + (check > 0 ? ", ждут вашей проверки \(check)" : "") + ": " + list.joined(separator: "; "))
@@ -177,6 +211,7 @@ extension NikaFacts {
     }
 
     static func area(_ value: Double) -> String {
+        guard value.isFinite, abs(value) < 1e9 else { return "0" }
         let rounded = (value * 10).rounded() / 10
         return rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded).replacingOccurrences(of: ".", with: ",")
     }
@@ -250,6 +285,9 @@ enum NikaExamples {
         ("object", ["Бюджет полтора миллиона", "Потратил 20 тысяч на плитку", "Добавь задачу позвонить плиточнику", "Запиши: привезли ламинат", "Открой мои объекты"]),
         ("new", ["Открой закупку", "Открой приёмку", "Покажи замечания", "Сделай видео для заказчика"]),
         ("reach", ["Позвони прорабу", "Найди магазин плитки рядом", "Найди мастера", "Позови оператора"]),
+        // Дела (`NikaDeed`): показывать, когда приложение их делает.
+        ("deeds", ["Напомни завтра в 9 позвонить плиточнику", "Добавь замечание: скол на плитке", "Добавь в закупку два мешка клея", "Отметь оплату аванса", "Перенеси на пятницу",
+                   "Напиши прорабу, что плитка приехала"]),
     ]
 
     static func phrases(_ group: String) -> [String] { all.first { $0.group == group }?.phrases ?? [] }
@@ -285,7 +323,7 @@ extension NikaFacts {
         stages = store.milestones.count
         stagesDone = store.milestones.filter(\.completed).count
         nextStage = store.milestones.first { !$0.completed }?.title
-        rooms = store.floorPlans.map { Room(name: name($0.name), area: $0.area, designed: !$0.proposals.isEmpty) }
+        rooms = store.floorPlans.map { Room(name: name($0.name.tr), area: $0.area, designed: !$0.proposals.isEmpty) }
         calculations = store.calculations.sorted { $0.date > $1.date }.prefix(5).map { calc in
             let object = Self.flat(calc.object, 40)
             return calc.kind.title + (object.isEmpty ? "" : " — \(object)") + " (\(Self.day(calc.date)))"
@@ -342,9 +380,9 @@ extension NikaFacts {
 /// Сводка для запроса к помощнику: где что лежит в этой версии приложения и что с объектом человека.
 @MainActor enum AssistantKnowledge {
     static func snapshot(_ store: AppStore) -> String {
-        let layout = AppGuide.layout { $0.tr }
+        let head = NikaFacts.clock(Date(), language: AppLanguage.code) + "\n" + AppGuide.layout { $0.tr }
         let facts = NikaFacts(store: store).summary(money: CalculationEngine.money, day: { $0.formatted(.dateTime.day().month(.abbreviated)) })
-        return layout + "\n" + AssistantLimits.clip(facts, AssistantLimits.app - layout.count - 1)
+        return head + "\n" + AssistantLimits.clip(facts, AssistantLimits.app - head.count - 1)
     }
 
     /// Готовые вопросы для «Чем помочь?» — по тому, что у человека есть.
