@@ -9,7 +9,7 @@ import Combine
 //   голос прыгал посреди ответа. Первый звук — через доли секунды: сервер отдаёт фразу по мере готовности, плеер
 //   (`SpeechPlayer`) начинает, накопив 0,3 с.
 // • Говорит только голос помощника. Чужого голоса — запасной модели, голоса iPhone — нет: старый сервер ответил чужим
-//   (X-TTS-Fallback) — не играем. Не вышло — ответ текстом; почему — строка под словами (`silentReason`) и в настройках (`notice`).
+//   (X-TTS-Fallback) — не играем. Не вышло — ответ текстом; почему — на плашке (`silentReason`) и в настройках (`notice`).
 // • Один путь звука и одна громкость у всего, что говорит Ника: ответы, готовые фразы, «Послушать». В звонке речь идёт в движке
 //   микрофона (`join`), без микрофона — в своём.
 // • Готовые фразы — в небольшом кэше (Caches/AssistantSpeech, до ~30 МБ) под меткой голоса. Метку сервер присылает до
@@ -27,9 +27,9 @@ import Combine
     @Published private(set) var level: Double = 0
     /// Текст текущей реплики без разметки.
     @Published private(set) var caption = ""
-    /// Почему последняя реплика (или её конец) пришла текстом, без голоса, — строка под словами в панели. nil — звучала
-    /// целиком или ответ текстом по делу (без связи: это панель уже объясняет).
-    @Published private(set) var silentReason: String?
+    /// Почему последняя реплика (или её конец) осталась текстом — для плашки «Ответ — в чате», без перевода. nil — прозвучала
+    /// целиком, перебили или нет связи: о связи плашка говорит сама.
+    private(set) var silentReason: String?
     /// Голос сейчас недоступен надолго (кредиты, лимит дня, сервер не отвечает) — подпись в настройках голоса.
     @Published private(set) var notice: String?
     /// Последняя реплика прозвучала не целиком или совсем не прозвучала («Отвечать голосом» выключено): остаток — текстом. Без связи
@@ -234,6 +234,7 @@ import Combine
         guard !pieces.isEmpty else { return }
         guard mode == .asked || Self.speaksAnswers else {
             unspoken = true
+            silentReason = "голос выключен"
             return
         }
         isFiller = filler
@@ -253,21 +254,29 @@ import Combine
             // Остаток — текстом: другим голосом помощник не говорит никогда.
             if case .refused(let status) = fed {
                 refuse(status)
-                silentReason = notice
+                silentReason = serverReason
             } else if request.cacheOnly {
-                silentReason = mode == .offline ? nil : notice
+                silentReason = mode == .offline ? nil : serverReason
             } else if fed == .noOutput {
-                // Звук не открыл телефон: сервер ни при чём, следующая реплика снова пробует.
-                silentReason = "Живой голос не успел — ответ текстом".tr
+                // Звук не дал телефон (звонок, диктовка): сервер ни при чём, следующая реплика снова пробует.
+                silentReason = "звук занят"
             } else {
                 liveVoiceFailed()
-                silentReason = notice ?? "Живой голос не успел — ответ текстом".tr
+                silentReason = serverReason
             }
         }
         finishState()
     }
 
     // MARK: Почему ответ текстом
+
+    private var serverReason: String {
+        switch refusedStatus {
+        case nil: "голос не ответил"
+        case 402, 429: "голос на сегодня исчерпан"
+        default: "голос сейчас недоступен"
+        }
+    }
 
     /// Сервер отказал в озвучке: до получаса только готовые фразы и подпись, почему.
     private func refuse(_ status: Int) {
