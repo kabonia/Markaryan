@@ -345,7 +345,7 @@ private struct AsBuiltSummaryCard: View {
             HStack(spacing: 8) {
                 countChip(report.okCount, "в допуске", AsBuiltPalette.ok)
                 countChip(report.warnCount, "замечания", AsBuiltPalette.warn)
-                countChip(report.failCount, "доработка", AsBuiltPalette.fail)
+                countChip(report.failCount, "исправить", AsBuiltPalette.fail)
             }
             if !report.alignment.reliable {
                 Label("Скан плохо совпал с проектом — возможно, это другая комната или скан неполный.", systemImage: "exclamationmark.triangle")
@@ -605,7 +605,7 @@ private struct AsBuiltLegend: View {
             item(dashed: true, color: Color(red: 0.62, green: 0.64, blue: 0.68), "Проект")
             item(dashed: false, color: AsBuiltPalette.ok, "В допуске")
             item(dashed: false, color: AsBuiltPalette.warn, "Замечание")
-            item(dashed: false, color: AsBuiltPalette.fail, "Доработка")
+            item(dashed: false, color: AsBuiltPalette.fail, "Исправить")
         }
         .font(.footnote)
         .foregroundStyle(Theme.muted)
@@ -642,12 +642,12 @@ private struct AsBuiltToleranceSheet: View {
                     stepper("Высота потолка, мм", value: $tolerances.height, range: 5...100, step: 1)
                     stepper("Площадь, проценты", value: $tolerances.area, range: 0.2...5, step: 0.1, digits: 1)
                 } footer: {
-                    Text("По умолчанию — ориентиры СП 71.13330 для помещений под чистовую отделку.")
+                    Text("По умолчанию — строительные нормы для чистовой отделки.")
                 }
                 Section {
                     stepper("Замечание — до превышения в", value: $tolerances.remarkFactor, range: 1...3, step: 0.1, digits: 1, suffix: "×")
                 } footer: {
-                    Text("Небольшое превышение допуска — замечание; больше — нужна доработка.")
+                    Text("Чуть больше допуска — замечание, намного больше — исправить.")
                 }
                 Section {
                     Button("Вернуть по умолчанию") { Haptics.tap(); tolerances = .standard }
@@ -859,7 +859,7 @@ enum AsBuiltText {
     static func summary(_ report: AsBuiltReport, design: FloorPlan) -> String {
         var lines = [String(format: "Сравнение с планом: %@".tr, design.name),
                      report.verdict.title.tr + " — " + String(format: "%d из 100".tr, report.score),
-                     String(format: "В допуске: %d, замечаний: %d, доработка: %d".tr, report.okCount, report.warnCount, report.failCount)]
+                     String(format: "В допуске: %d, замечаний: %d, исправить: %d".tr, report.okCount, report.warnCount, report.failCount)]
         if !report.issues.isEmpty {
             lines.append("")
             for f in report.issues.sorted(by: { $0.status > $1.status }) {

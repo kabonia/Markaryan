@@ -63,7 +63,7 @@ enum AsBuiltActPDF {
             verdictColor.withAlphaComponent(0.1).setFill()
             UIBezierPath(roundedRect: box, cornerRadius: 8).fill()
             draw(report.verdict.title.tr, at: CGPoint(x: margin + 12, y: y + 7), width: width - 120, font: .systemFont(ofSize: 14, weight: .bold), color: verdictColor)
-            draw(String(format: "В допуске: %d, замечаний: %d, доработка: %d".tr, report.okCount, report.warnCount, report.failCount),
+            draw(String(format: "В допуске: %d, замечаний: %d, исправить: %d".tr, report.okCount, report.warnCount, report.failCount),
                  at: CGPoint(x: margin + 12, y: y + 27), width: width - 120, font: .systemFont(ofSize: 9), color: .darkGray)
             draw(String(format: "%d из 100".tr, report.score), at: CGPoint(x: margin + width - 100, y: y + 13), width: 88,
                  font: .systemFont(ofSize: 15, weight: .bold), color: verdictColor, alignment: .right)
@@ -128,7 +128,7 @@ enum AsBuiltActPDF {
             switch report.verdict {
             case .accepted: conclusion = "Помещение соответствует проекту в пределах допусков. Принято без замечаний.".tr
             case .remarks: conclusion = "Помещение принято с замечаниями. Отклонения, отмеченные как «Замечание», подрядчик устраняет или согласовывает с заказчиком.".tr
-            case .rework: conclusion = "Есть отклонения сверх допусков. Пункты со статусом «Доработка» подрядчик устраняет, после чего проводится повторный обмер.".tr
+            case .rework: conclusion = "Есть отклонения сверх допусков. Пункты со статусом «Исправить» подрядчик устраняет, после чего проводится повторный обмер.".tr
             }
             let t = report.tolerances
             let basis = String(format: "Основание допусков: СП 70.13330 и СП 71.13330 (ориентиры для помещений под чистовую отделку). Применены: стены ±%@ мм на 2 м, не более ±%@ мм; проёмы ±%@ мм; колонны ±%@ мм; углы ±%@°; высота ±%@ мм; площадь ±%@ %%. Обмер — LiDAR iPhone/iPad Pro, точность около 1–2 см на метр; спорные пункты рекомендуется перепроверить рулеткой или уровнем.".tr,

@@ -84552,7 +84552,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit"
+            "value": "Fix"
           }
         },
         "es": {
@@ -84564,7 +84564,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "修正"
+            "value": "需修复"
           }
         }
       }
@@ -390363,6 +390363,167 @@
           "stringUnit": {
             "state": "translated",
             "value": "请填写姓名或电话"
+          }
+        }
+      }
+    },
+    "исправить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fix"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a corregir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需修复"
+          }
+        }
+      }
+    },
+    "Есть отклонения — нужно исправить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deviations found: they need fixing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay desviaciones: hay que corregir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存在偏差，需要修复"
+          }
+        }
+      }
+    },
+    "Чуть больше допуска — замечание, намного больше — исправить.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slightly over tolerance is an issue to note; far over means fix it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un poco fuera de tolerancia es una observación; mucho, hay que corregir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "略超允差记为问题，超出很多则需修复。"
+          }
+        }
+      }
+    },
+    "В допуске: %d, замечаний: %d, исправить: %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Within tolerance: %d, issues: %d, to fix: %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En tolerancia: %d, observaciones: %d, a corregir: %d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合格：%d，问题：%d，需修复：%d"
+          }
+        }
+      }
+    },
+    "Есть отклонения сверх допусков. Пункты со статусом «Исправить» подрядчик устраняет, после чего проводится повторный обмер.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are deviations beyond tolerances. The contractor fixes the items marked “Fix”, then the room is surveyed again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay desviaciones fuera de tolerancia. El contratista corrige los puntos marcados «Corregir» y luego se vuelve a medir."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存在超出允许偏差的问题。承包方处理标记为“需修复”的项目后重新测量。"
+          }
+        }
+      }
+    },
+    "По умолчанию — строительные нормы для чистовой отделки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defaults follow the building code for finishing work."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por defecto, las normas de construcción para acabados."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认采用精装修的建筑规范。"
+          }
+        }
+      }
+    },
+    "Проверка по фото работает через сервер приложения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo checks work through the app's server."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La revisión con foto funciona a través del servidor de la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片检查需通过应用服务器进行。"
           }
         }
       }

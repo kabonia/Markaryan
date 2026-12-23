@@ -329,7 +329,7 @@ struct FlatnessScanView: View {
 
 enum DefectFinder {
     static func find(_ image: UIImage, room: String) async throws -> DefectReading {
-        guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Поиск дефектов работает через сервер приложения.") }
+        guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Проверка по фото работает через сервер приложения.") }
         let schema: [String: Any] = (try? JSONSerialization.jsonObject(with: Data(#"""
         {"type":"object","properties":{"summary":{"type":"string"},
           "defects":{"type":"array","items":{"type":"object","properties":{
