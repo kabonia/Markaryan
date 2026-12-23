@@ -929,6 +929,7 @@ struct HouseScanUploader {
             if status == 409, let message = json?["error"] as? String {
                 throw ResendParts(message: message, code: json?["code"] as? String)
             }
+            if let need = AIPayNeeded(data, status: status) { throw need }
             throw ClaudeError.from(data, status: status)
         }
         return try JSONDecoder().decode(Remote.self, from: data)
@@ -988,6 +989,8 @@ struct HouseScanUploader {
             create.setValue("application/json", forHTTPHeaderField: "Content-Type")
             var payload: [String: Any] = ["bytes": size, "sha256": sha, "manifest": ["frames": frames, "lidar": lidar, "device": HouseScanRecorder.deviceModel, "kind": "house"]]
             if let key = state.clientKey { payload["clientKey"] = key }
+            // Цена с кнопки — потолком: дороже сервер не спишет, а спросит.
+            if let shown = AILaunch.current?.maxCredits { payload["maxCredits"] = shown }
             let body = try JSONSerialization.data(withJSONObject: payload)
             remote = try await call(create, body: body)
             state.serverID = remote.id

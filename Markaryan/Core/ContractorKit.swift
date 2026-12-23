@@ -1,15 +1,37 @@
 import Foundation
 
 /// Для кого комплект объекта и ссылка. Владельцу — всё, с бюджетом (как раньше). Подрядчику — размеры, материалы,
-/// этапы, задачи и платежи по договору, без бюджета, план/факта, смет и их итогов. Исполнителю — только его задачи.
+/// этапы, график, задачи, замечания и платежи по договору, без бюджета, план/факта, смет и их итогов. Мастеру — то же, но
+/// ни одной суммы. Одному исполнителю — только его работы, задачи и замечания, без денег. Заказчику — размеры, материалы,
+/// этапы и его платежи: без графика, задач и замечаний с именами мастеров, без бюджета и смет.
 enum KitAudience: Equatable {
     case owner
+    case client
     /// Подрядчик по договору: все задачи и платежи по договору.
     case contractor
-    /// Один исполнитель (имя из задач): только его задачи, без платежей по договору.
+    /// Мастер, дизайнер, архитектор — кому отправляют из «Отправить»: всё для работы, а про деньги — ничего.
+    case master
+    /// Один мастер (имя из задач, графика и замечаний): только своё, без платежей по договору.
     case assignee(String)
 
     var forOwner: Bool { self == .owner }
+
+    /// Надпись на обложке комплекта: заказчику и дизайнеру не пишем «для подрядчика».
+    var cover: String {
+        switch self {
+        case .owner, .client, .master, .assignee: return "КОМПЛЕКТ ОБЪЕКТА"
+        case .contractor: return "КОМПЛЕКТ ДЛЯ ПОДРЯДЧИКА"
+        }
+    }
+
+    /// Начало имени файла: «Объект — Квартира на Лесной.pdf». Файл без цен так и назван: рядом может лежать свой, с ценами.
+    var filePrefix: String {
+        switch self {
+        case .owner, .client: return "Объект"
+        case .master, .assignee: return "Объект без цен"
+        case .contractor: return "Подрядчику"
+        }
+    }
 }
 
 /// Текст комплекта объекта без UIKit: данные приходят готовыми строками и числами, деньги форматирует экран.
@@ -31,6 +53,11 @@ enum ContractorKit {
         var planned: Double
         var actual: Double
     }
+    /// Работа графика или замечание с мастером: готовая строка без цен.
+    struct Assigned: Equatable {
+        var text: String
+        var assignee: String
+    }
     /// Раздел ссылок объекта (сканы, сметы, расчёты). `ownerOnly` — со сметными суммами, подрядчику не уходит.
     struct LinkGroup: Equatable {
         var title: String
@@ -44,7 +71,9 @@ enum ContractorKit {
         var materials: [String] = []
         var links: [LinkGroup] = []
         var stages: [(title: String, done: Bool)] = []
+        var works: [Assigned] = []
         var tasks: [Job] = []
+        var remarks: [Assigned] = []
         var payments: [Payment] = []
         var budget: [BudgetLine] = []
         var budgetTotal: Double = 0
@@ -86,18 +115,34 @@ enum ContractorKit {
             if !input.stages.isEmpty {
                 out += ["", "ЭТАПЫ"] + input.stages.map { ($0.done ? "✓ " : "• ") + $0.title }
             }
+            func own(_ list: [Assigned]) -> [String] {
+                // Кто из мастеров что делает и что исправляет — не заказчику.
+                if audience == .client { return [] }
+                guard case .assignee(let name) = audience else {
+                    return list.map { "• " + $0.text + ($0.assignee.trimmingCharacters(in: .whitespaces).isEmpty ? "" : ", \($0.assignee)") }
+                }
+                return list.filter { same($0.assignee, name) }.map { "• " + $0.text }
+            }
+            let works = own(input.works)
+            if !works.isEmpty { out += ["", "ГРАФИК"] + works }
             let tasks: [Job]
-            if case .assignee(let name) = audience { tasks = input.tasks.filter { same($0.assignee, name) } } else { tasks = input.tasks }
+            switch audience {
+            case .assignee(let name): tasks = input.tasks.filter { same($0.assignee, name) }
+            case .client: tasks = []
+            case .owner, .contractor, .master: tasks = input.tasks
+            }
             if !tasks.isEmpty {
                 out += ["", "ЗАДАЧИ"] + tasks.map { t in
                     var line = "• \(t.title) — \(t.status)"
-                    if !t.assignee.trimmingCharacters(in: .whitespaces).isEmpty, audience == .contractor { line += ", \(t.assignee)" }
+                    if !t.assignee.trimmingCharacters(in: .whitespaces).isEmpty, audience == .contractor || audience == .master { line += ", \(t.assignee)" }
                     if let due = t.due { line += ", до \(due)" }
                     return line
                 }
             }
-            // Платежи по договору — подрядчику по договору; отдельному исполнителю не его деньги.
-            if audience == .contractor, !input.payments.isEmpty {
+            let remarks = own(input.remarks)
+            if !remarks.isEmpty { out += ["", "ЗАМЕЧАНИЯ"] + remarks }
+            // Платежи по договору — тем, кто его подписал: подрядчику и заказчику; мастеру и исполнителю — не их деньги.
+            if audience == .contractor || audience == .client, !input.payments.isEmpty {
                 out += ["", "ПЛАТЕЖИ ПО ДОГОВОРУ"] + input.payments.map { p in
                     var line = "• \(p.title): \(money(p.amount))"
                     if !p.condition.isEmpty { line += " — \(p.condition)" }

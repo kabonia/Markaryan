@@ -131,7 +131,7 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     speechScript = { _ in throw AssistantClientError.server(status: 402, message: "") }
     let e = speechCalls.count
     await voice.say("Отказ сервера.")
-    check(speechCalls.count == e + 1 && voice.notice?.contains("кредит") == true && voice.silentReason == voice.notice, "E: refusal → text, no retry, the reason is said")
+    check(speechCalls.count == e + 1 && voice.notice?.contains("исчерпан") == true && voice.notice?.contains("кредит") == false && voice.silentReason == voice.notice, "E: refusal → text, no retry, the reason is said")
     await voice.say("Ещё одна новая.")
     check(speechCalls.count == e + 1, "E: while refused the server is not asked")
     speechScript = ok("bbb")

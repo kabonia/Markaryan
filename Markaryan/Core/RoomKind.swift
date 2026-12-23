@@ -45,6 +45,33 @@ enum RoomKind: String, CaseIterable {
         return nil
     }
 
+    /// Что это за комната и почему мы так решили: «Похоже, это кухня — по названию». У комнаты, введённой по размерам,
+    /// скана нет — «по скану» о ней не пишем.
+    struct Guess: Equatable {
+        enum Reason: Equatable {
+            case name
+            /// Предметы, которые увидел скан: «плита», «холодильник».
+            case objects([String])
+        }
+        let kind: RoomKind
+        let reason: Reason
+
+        /// Русский ключ: назначение и, для скана, предметы через запятую.
+        var format: String {
+            switch reason {
+            case .name: return "Похоже, это %@ — по названию"
+            case .objects: return "Похоже, это %@: камера увидела — %@"
+            }
+        }
+    }
+
+    static func guess(_ plan: FloorPlan) -> Guess? {
+        if let named = keyword(plan.name) { return Guess(kind: named, reason: .name) }
+        guard let kind = fromScan(plan) else { return nil }
+        let telling: Set<String> = ["Унитаз", "Ванна", "Раковина", "Плита", "Духовка", "Холодильник", "Посудомойка", "Кровать", "Диван", "Телевизор", "Камин"]
+        return Guess(kind: kind, reason: .objects(Set(plan.objects.map(\.name).filter(telling.contains)).sorted()))
+    }
+
     static func detect(plan: FloorPlan?, proposal: DesignProposal?) -> RoomKind {
         // 0) fixed when the concept was placed, 1) what the user chose, 2) the AI title, 3) the scan, 4) the items themselves
         if let stored = proposal?.roomKind.flatMap(RoomKind.init(rawValue:)) { return stored }

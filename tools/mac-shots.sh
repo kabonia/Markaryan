@@ -40,6 +40,8 @@ print(phones[-1]['udid']+' '+phones[-1]['name'] if phones else '')")
 [ -n "$device" ] || stop "в Xcode нет симулятора iPhone. Xcode → Settings → Components → iOS."
 udid=${device%% *}
 echo "Симулятор: ${device#* } · ветка $(git branch --show-current) · коммит $(git rev-parse --short HEAD)"
+# Версия нужна тому, кто чинит: старый компилятор не осиливает длинные строки, которые новый принимает.
+echo "$(xcodebuild -version | tr '\n' ' ')· $(xcrun swift --version 2>/dev/null | grep -oE 'Swift version [0-9.]+' | head -1)"
 
 echo "$(date +%H:%M) сборка для симулятора…"
 # Собирать дальше после первой ошибки: одним запуском видны все, а не по одной за раз.
@@ -59,15 +61,27 @@ xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --ba
 for right in location camera photos microphone; do xcrun simctl privacy "$udid" grant "$right" "$bundle" 2>/dev/null || true; done
 
 shoot() {  # папка, приставка маршрута
-  local folder="$1" prefix="$2" item name wait
+  local folder="$1" prefix="$2" item name wait data left alive
   for item in $routes; do
     # «маршрут@20» — подождать 20 секунд вместо 5 (тяжёлые экраны: 3D, видео).
     name="${item%@*}"; wait=5
     case "$item" in *@*) wait="${item##*@}" ;; esac
     xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
+    data=$(xcrun simctl get_app_container "$udid" "$bundle" data 2>/dev/null || true)
+    [ -z "$data" ] || rm -f "$data/Documents/$name.txt"
     xcrun simctl launch "$udid" "$bundle" -AppleLanguages "(ru)" -AppleLocale ru_RU -onboardingCompleted YES \
       -screenshotRoute "$prefix$name" >/dev/null || { echo "не открылся: $prefix$name"; continue; }
-    sleep "$wait"
+    if [ "$name" = nav-selftest ]; then
+      # Самопроверка сама пишет, что закончила: ждём этого, а не вслепую.
+      left="$wait"
+      while [ "$left" -gt 0 ] && ! grep -q '^ГОТОВО' "$data/Documents/$name.txt" 2>/dev/null; do sleep 1; left=$((left - 1)); done
+      [ ! -f "$data/Documents/$name.txt" ] || cp "$data/Documents/$name.txt" "$SHOTS/$folder-$name.txt"
+    else
+      sleep "$wait"
+    fi
+    # Экран снят, а приложения уже нет — упало. На снимке это выглядело бы как рабочий стол.
+    alive=$(xcrun simctl spawn "$udid" launchctl list 2>/dev/null || true)
+    case "$alive" in *"UIKitApplication:$bundle"*) ;; *) echo "УПАЛО: $prefix$name" | tee -a "$SHOTS/падения.txt" ;; esac
     xcrun simctl io "$udid" screenshot --type=png "$SHOTS/$folder/$name.png" >/dev/null 2>&1 || echo "не снялся: $name"
   done
 }

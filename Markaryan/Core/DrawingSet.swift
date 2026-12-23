@@ -340,6 +340,15 @@ extension DrawingComposer {
         }
     }
 
+    /// Листы, добавленные с номера `start`, — этого этажа и места: по ним список на экране называет лист («План розеток,
+    /// 1 этаж»). На рисунок не влияет.
+    func locate(_ sheets: inout [DSheet], from start: Int, level: DrawingProject.Level? = nil, place: String = "") {
+        for i in start..<sheets.count {
+            sheets[i].level = level?.index
+            sheets[i].place = place
+        }
+    }
+
     func architectureSheets() -> [DSheet] {
         var sheets: [DSheet] = []
         // Дом — А2: ведомость листов, ссылочные документы, общие указания и ТЭП помещаются на одном листе.
@@ -348,6 +357,7 @@ extension DrawingComposer {
         sheets.append(general)
         let tableSide = 112.0
         for level in project.levels {
+            let start = sheets.count
             let ext = extents(level)
             // Обмерный план (квартира и комната из скана): существующее положение, размеры проёмов, высоты.
             if project.scanned {
@@ -384,6 +394,7 @@ extension DrawingComposer {
                                      let below = paperBounds(table).minY - 8
                                      return table + planNotes(level, at: DPoint(f.side.minX, below), width: f.side.width, floor: f.side.minY)
                                  }) { sheets.append(s) }
+            locate(&sheets, from: start, level: level)
         }
         // Разрезы.
         for cut in sectionCuts() {
@@ -392,12 +403,14 @@ extension DrawingComposer {
             if std.kind == .us { title = "SECTION " + cut.name }
             // Под разрезом дома (СПДС) — примечания и условные обозначения материалов, как в рабочих чертежах ИЖД.
             let band: Double = std.kind == .spds && project.house != nil ? 42 : 0
+            let start = sheets.count
             if let s = fittedSheet(title: title, kind: "section", viewTitle: title, scales: planScales().filter { $0 >= (project.kind == .room ? 25 : 50) },
                                    bottom: band,
                                    build: { scale, _ in let r = sectionItems(cut, scale: scale); return r.items.isEmpty ? nil : r },
                                    side: { f in band > 0 ? sectionNotes(at: DPoint(f.main.minX + 2, f.main.minY + band - 2), width: f.main.width - 197) : [] }) {
                 sheets.append(s)
             }
+            locate(&sheets, from: start, place: cut.name)
         }
         // Фасады.
         if project.house != nil {
@@ -414,6 +427,7 @@ extension DrawingComposer {
                         let f = field(s.paper, sideWidth: 0)
                         s.items += facadeFinishTable(at: DPoint(f.main.minX + 2, f.main.minY + 86))
                     }
+                    s.place = a + b
                     sheets.append(s)
                     placed.formUnion([a, b])
                 }
@@ -423,16 +437,19 @@ extension DrawingComposer {
                 let name = facadeName(side, axes: probe.axes)
                 // Главный фасад — с ведомостью отделки фасадов под ним (позиции в кружках — по ней).
                 let main = side.key == "S"
+                let start = sheets.count
                 if let s = fittedSheet(title: name, kind: "facade", viewTitle: name, scales: planScales(), bottom: main ? 88 : 0,
                                        build: { scale, _ in facadeItems(side, scale: scale).map { ($0.items, $0.box) } },
                                        side: { f in main ? facadeFinishTable(at: DPoint(f.main.minX + 2, f.main.minY + 86)) : [] }) {
                     sheets.append(s)
                 }
+                locate(&sheets, from: start, place: side.key)
             }
             let title = std.kind == .gb ? "屋顶平面图" : std.t("План кровли")
             if let s = fittedSheet(title: title, kind: "roof", viewTitle: title, scales: planScales(), build: { scale, _ in roofPlanItems(scale: scale) }) { sheets.append(s) }
         }
         for level in project.levels {
+            let start = sheets.count
             let ext = extents(level)
             // План расстановки мебели и оборудования (с позициями и спецификацией).
             if !furnitureList(level).isEmpty {
@@ -465,10 +482,12 @@ extension DrawingComposer {
             if let s = viewSheet(title: cTitle, kind: "ceiling", viewTitle: cTitle, model: ext, margin: margins(floorStyle), sideWidth: tableSide,
                                  build: { ceilingItems(level, scale: $0) },
                                  side: { f in ceilingLegend(level, at: DPoint(f.side.minX, f.side.maxY), width: f.side.width) }) { sheets.append(s) }
+            locate(&sheets, from: start, level: level)
         }
         // Раскладка плитки и развёртки санузлов и кухни.
         for level in project.levels {
             for room in level.rooms {
+                let start = sheets.count
                 let wet = room.kind == .bathroom
                 let kitchen = room.kind == .kitchen || room.name.lowercased().contains("кухн")
                 let tiledFloor = TileLayout.isTiled(room.kind, room.proposal?.floor)
@@ -489,6 +508,7 @@ extension DrawingComposer {
                         sheets.append(s)
                     }
                 }
+                locate(&sheets, from: start, level: level, place: room.name)
             }
         }
         // Ведомость отделки помещений и спецификация заполнения проёмов.
@@ -1102,6 +1122,7 @@ extension DrawingComposer {
         var sheets = [general("EOM")] + normsSheets("EOM")
         let src = project.engineering
         for level in project.levels {
+            let start = sheets.count
             let ext = extents(level)
             var style = PlanStyle(); style.dims = .overall
             let points = src?.points(level: level.index) ?? []
@@ -1118,6 +1139,7 @@ extension DrawingComposer {
                     sheets.append(s)
                 }
             }
+            locate(&sheets, from: start, level: level)
         }
         // Однолинейная схема щита: большой щит — на нескольких листах.
         let columns = diagramColumns()
@@ -1225,12 +1247,16 @@ extension DrawingComposer {
             let title = planTitle("План сетей водопровода и канализации", level)
             if var s = viewSheet(title: title, kind: "vk-plan", viewTitle: title, model: ext, margin: margins(style), sideWidth: 0,
                                  build: { mepPlanItems(level, systems: [.coldWater, .hotWater, .hotWaterReturn, .sewer], kinds: Self.vkKinds, scale: $0) }) {
-                s.section = "VK"; sheets.append(s)
+                s.section = "VK"; s.level = level.index; sheets.append(s)
             }
         }
         // Аксонометрические схемы по узлам (ГОСТ 21.601): водопровод В1 и Т3, канализация К1.
+        let water = sheets.count
         sheets += schemeSheets(title: std.t("Схема систем В1, Т3"), systems: [.coldWater, .hotWater])
+        locate(&sheets, from: water, place: "water")
+        let sewer = sheets.count
         sheets += schemeSheets(title: std.t("Схема системы К1"), systems: [.sewer])
+        locate(&sheets, from: sewer, place: "sewer")
         sheets += specSheets("VK", kind: "vk-spec")
         return sheets
     }
@@ -1246,7 +1272,7 @@ extension DrawingComposer {
             let title = planTitle("План отопления и вентиляции", level)
             if var s = viewSheet(title: title, kind: "ov-plan", viewTitle: title, model: ext, margin: margins(style), sideWidth: 0,
                                  build: { mepPlanItems(level, systems: [.heating, .heatingReturn, .heatingFloor, .ventilation], kinds: Self.ovKinds, scale: $0) }) {
-                s.section = "OV"; sheets.append(s)
+                s.section = "OV"; s.level = level.index; sheets.append(s)
             }
         }
         sheets += specSheets("OV", kind: "ov-spec")

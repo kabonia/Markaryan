@@ -148,10 +148,9 @@ struct ObjectDashboard: View {
         var next = ObjectFacts()
         next.materials = store.floorPlans.contains { store.roomWorks(for: $0.id) != nil }
         next.purchaseCount = ObjectPurchase.lines(store: store).count
-        let key = "acceptance.\(store.inObject ? store.activeProjectID?.uuidString ?? "loose" : "loose")"
-        let checks = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode([AcceptanceCheck].self, from: $0) } ?? []
+        let checks = store.acceptanceChecks(of: nil)
         next.acceptanceTotal = checks.count
-        next.acceptanceOpen = checks.filter { !$0.ok && !$0.fixed }.count
+        next.acceptanceOpen = checks.filter(\.isOpen).count
         let projectKey = (store.activeProjectID ?? AppStore.looseWorkID).uuidString
         let progress = await Task.detached(priority: .utility) { ShoppingListStore().progress(projectKey) }.value
         next.shopping = progress.map { ObjectFacts.Progress(bought: $0.bought, total: $0.total) }
@@ -756,14 +755,8 @@ enum VoiceAction: Equatable {
         if lower.contains("бюджет") || lower.contains("budget"), let value = SpokenNumber.parse(lower) { return .budget(value) }
         if ["потратил", "потратила", "оплатил", "оплатила", "заплатил", "заплатила", "купил", "купила", "spent", "paid"].contains(where: { lower.contains($0) }),
            let value = SpokenNumber.parse(lower) {
-            let keywords: [(String, [String])] = [("Отделка", ["плитк", "клей", "краск", "обо", "ламинат", "штукатур", "отделк", "шпакл"]),
-                                                  ("Кровля", ["кровл", "крыш", "черепиц"]), ("Фундамент", ["фундамент", "бетон", "арматур"]),
-                                                  ("Инженерия", ["электрик", "кабел", "труб", "сантех", "котел", "котёл"]), ("Фасад", ["фасад", "сайдинг"]),
-                                                  ("Коробка", ["кирпич", "газобетон", "блок", "брус"]), ("Доставка и техника", ["доставк", "техник", "кран", "экскаватор"])]
             let match = store.budgetItems.first { item in lower.contains(item.title.lowercased()) }?.title
-                ?? keywords.first { _, words in words.contains { lower.contains($0) } }?.0
-                ?? store.budgetItems.first?.title ?? "Отделка"
-            return .spend(value, item: match)
+            return .spend(value, item: match ?? store.spendArticle(for: clean))
         }
         for prefix in ["задача", "задачу", "надо", "нужно", "сделать", "напомни", "task"] where lower.hasPrefix(prefix) || lower.contains("добавь задачу") {
             var title = clean
@@ -779,9 +772,7 @@ enum VoiceAction: Equatable {
     @MainActor func apply(store: AppStore) -> UUID? {
         switch self {
         case .budget(let v): store.setBudgetLimit(v, for: store.activeProjectID)
-        case .spend(let v, let item):
-            if let i = store.budgetItems.firstIndex(where: { $0.title == item }) { store.budgetItems[i].actual += v.rounded() }
-            else { var b = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: item); b.actual = v.rounded(); store.budgetItems.append(b) }
+        case .spend(let v, let item): store.addSpend(v.rounded(), article: item, source: .voice)
         case .task(let t):
             let task = ProjectTask(title: t)
             store.projectTasks.insert(task, at: 0)
@@ -858,134 +849,7 @@ struct VoiceCommandCard: View {
     }
 }
 
-// MARK: - Совместный доступ: супруг или прораб видят и правят тот же объект
-
-@MainActor enum ObjectSync {
-    static func code(_ id: UUID) -> String? { UserDefaults.standard.string(forKey: "objectShareCode.\(id.uuidString)") }
-    static func version(_ id: UUID) -> Int { UserDefaults.standard.integer(forKey: "objectShareVersion.\(id.uuidString)") }
-    /// Когда объект последний раз сошёлся с сервером (nil — ещё не синхронизировали или доступ выключен).
-    static func syncedAt(_ id: UUID) -> Date? { UserDefaults.standard.object(forKey: "objectShareSynced.\(id.uuidString)") as? Date }
-    private static func remember(_ id: UUID, code: String?, version: Int) {
-        UserDefaults.standard.set(code, forKey: "objectShareCode.\(id.uuidString)")
-        UserDefaults.standard.set(version, forKey: "objectShareVersion.\(id.uuidString)")
-        if code == nil {
-            UserDefaults.standard.removeObject(forKey: "objectShareSynced.\(id.uuidString)")
-        } else {
-            UserDefaults.standard.set(Date(), forKey: "objectShareSynced.\(id.uuidString)")
-        }
-    }
-
-    private static func request(_ path: String, method: String, body: [String: Any]? = nil) async throws -> [String: Any] {
-        guard let base = AIServerConfig.marketURL else { throw ClaudeError.api("Нет связи с сервером.") }
-        var r = AIServerConfig.request(base, path, method: method, timeout: 60)
-        if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
-        let (data, response) = try await URLSession.shared.data(for: r)
-        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ClaudeError.from(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0, fallback: "Сервер не ответил.") }
-        return json
-    }
-
-    /// Объект без фото (они остаются в телефоне) — в JSON для сервера. Из команды — только те, кого отметили
-    /// «Видно участникам объекта», и без личных заметок; в задачах — без контактов исполнителей, которых не показали.
-    private static func payload(_ w: ProjectWorkspace) throws -> Any {
-        var copy = w
-        copy.projectPhotos = []
-        if let team = copy.team {
-            // Отметка правки личного участника не уходит, вместо неё — «надгробие»: у соавтора участник, которого
-            // сделали личным, пропадает, а не возвращается общим при следующем слиянии (у себя он остаётся — merged).
-            var stamps = copy.stamps ?? [:]
-            var buried = copy.deletedIDs ?? [:]
-            for member in team where !member.shared {
-                let key = ProjectWorkspace.SyncKey.team + member.id.uuidString
-                if let stamp = stamps.removeValue(forKey: key) { buried[key] = max(buried[key] ?? .distantPast, stamp) }
-            }
-            copy.stamps = stamps.isEmpty ? nil : stamps
-            copy.deletedIDs = buried.isEmpty ? nil : buried
-            copy.team = team.filter(\.shared).map { member in
-                var shared = member
-                shared.note = nil
-                return shared
-            }
-        }
-        // Задачи: имя и контакты исполнителя уходят, только если это общий участник команды (или его нет в команде —
-        // тогда имя, но без телефона и Telegram).
-        let team = w.team ?? []
-        func digits(_ s: String?) -> String { String((s ?? "").filter(\.isNumber).suffix(10)) }
-        func handle(_ s: String?) -> String { (s ?? "").lowercased().filter { $0.isLetter || $0.isNumber || $0 == "_" } }
-        let sharedPhones = Set(team.filter(\.shared).map { digits($0.phone) }.filter { !$0.isEmpty })
-        let sharedHandles = Set(team.filter(\.shared).map { handle($0.telegram) }.filter { !$0.isEmpty })
-        let sharedNames = Set(team.filter(\.shared).map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() })
-        let privateNames = Set(team.filter { !$0.shared }.map { $0.name.trimmingCharacters(in: .whitespaces).lowercased() })
-        copy.tasks = copy.tasks.map { task in
-            var t = task
-            if !sharedPhones.contains(digits(t.assigneePhone)) { t.assigneePhone = nil }
-            if !sharedHandles.contains(handle(t.assigneeTelegram)) { t.assigneeTelegram = nil }
-            let name = t.assignee.trimmingCharacters(in: .whitespaces).lowercased()
-            if privateNames.contains(name) && !sharedNames.contains(name) { t.assignee = "" }
-            return t
-        }
-        return try JSONSerialization.jsonObject(with: JSONEncoder().encode(copy))
-    }
-    private static func decode(_ any: Any?) -> ProjectWorkspace? {
-        guard let any, let data = try? JSONSerialization.data(withJSONObject: any) else { return nil }
-        return try? JSONDecoder().decode(ProjectWorkspace.self, from: data)
-    }
-
-    /// Слить правки: у каждой позиции побеждает более поздняя правка, удаление новее правки убирает позицию
-    /// (`ProjectWorkspace.merged`). Фото и личные участники команды остаются свои.
-    static func merge(local: ProjectWorkspace, remote: ProjectWorkspace) -> ProjectWorkspace {
-        ProjectWorkspace.merged(local: local, remote: remote)
-    }
-
-    static func share(_ id: UUID, store: AppStore) async throws -> String {
-        guard let w = store.workspaceSnapshot(id) else { throw ClaudeError.api("Объект не найден.") }
-        let json = try await request("v1/objects", method: "POST", body: ["workspace": try payload(w)])
-        guard let code = json["code"] as? String else { throw ClaudeError.badResponse }
-        remember(id, code: code, version: json["version"] as? Int ?? 1)
-        return code
-    }
-
-    /// Открыть чужой объект по коду: он появится в «Мои объекты» и станет текущим.
-    static func join(_ code: String, store: AppStore) async throws {
-        let clean = code.uppercased().filter { $0.isLetter || $0.isNumber }
-        let json = try await request("v1/objects/\(clean)", method: "GET")
-        guard let remote = decode(json["workspace"]) else { throw ClaudeError.badResponse }
-        let merged = store.workspaceSnapshot(remote.id).map { merge(local: $0, remote: remote) } ?? remote
-        store.replaceWorkspace(merged)
-        remember(remote.id, code: clean, version: json["version"] as? Int ?? 1)
-        store.selectProject(remote.id)
-    }
-
-    /// Забрать правки другого человека и отправить свои.
-    static func sync(_ id: UUID, store: AppStore) async throws {
-        guard let code = code(id) else { return }
-        for _ in 0..<3 {
-            guard let local = store.workspaceSnapshot(id) else { return }
-            let json = try await request("v1/objects/\(code)", method: "PUT", body: ["baseVersion": version(id), "workspace": try payload(local)])
-            if json["conflict"] as? Bool == true, let remote = decode(json["workspace"]) {
-                // Пока шёл запрос, здесь могли что-то поправить — сливаем с тем, что есть сейчас, а не с отправленным.
-                let current = store.workspaceSnapshot(id) ?? local
-                store.replaceWorkspace(merge(local: current, remote: remote))
-                remember(id, code: code, version: json["version"] as? Int ?? 0)
-                continue
-            }
-            remember(id, code: code, version: json["version"] as? Int ?? version(id))
-            return
-        }
-    }
-
-    static func leave(_ id: UUID) async {
-        guard let code = code(id) else { return }
-        _ = try? await request("v1/objects/\(code)/leave", method: "POST", body: [:])
-        remember(id, code: nil, version: 0)
-    }
-
-    /// Объект удалён на iPhone: закрыть доступ на сервере (владелец — объект удаляется, участник — выходит из него).
-    /// Код берётся заранее: настройки объекта к этому времени уже стёрты.
-    static func leave(code: String) async {
-        _ = try? await request("v1/objects/\(code)/leave", method: "POST", body: [:])
-    }
-}
+// MARK: - Совместный доступ (обмен с сервером — Core/ObjectSync.swift)
 
 struct ObjectShareCard: View {
     @EnvironmentObject private var store: AppStore
@@ -1047,7 +911,15 @@ struct ObjectShareCard: View {
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .task(id: store.activeProjectID) { if ObjectSync.code(id) != nil { try? await ObjectSync.sync(id, store: store) } }
         .confirmationDialog("Выключить совместный доступ?", isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button("Выключить", role: .destructive) { Task { await ObjectSync.leave(id); message = "Совместный доступ выключен".tr; Haptics.success() } }
+            Button("Выключить", role: .destructive) {
+                Task {
+                    switch await ObjectSync.leave(id) {
+                    case .done: message = "Совместный доступ выключен".tr; Haptics.success()
+                    case .wait: message = "Закроем, когда появится связь".tr; Haptics.warning()
+                    case .refused: message = ObjectAccessCenter.shared.refused; Haptics.warning()
+                    }
+                }
+            }
             Button("Отмена", role: .cancel) {}
         } message: {
             Text("Участники перестанут получать изменения. Ваши данные останутся на этом iPhone.")
@@ -1144,6 +1016,9 @@ struct ObjectTeamCard: View {
 
     private func memberRow(_ member: ObjectTeamMember) -> some View {
         let role = ContactRole(rawValue: member.role)
+        var spoken = [member.name, subtitle(member, role: role)]
+        if member.shared { spoken.append("видно участникам объекта".tr) }
+        let label = spoken.joined(separator: ", ")
         return HStack(spacing: 10) {
             Button { editing = TeamDraft(member: member, isNew: false) } label: {
                 HStack(spacing: 12) {
@@ -1165,7 +1040,7 @@ struct ObjectTeamCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text(member.name + ", " + subtitle(member, role: role) + (member.shared ? ", " + "видно участникам объекта".tr : "")))
+            .accessibilityLabel(Text(label))
             .accessibilityHint(Text("Изменить"))
             if member.phone != nil || member.telegram != nil {
                 ContactActionsMenu(name: member.name, phone: member.phone, telegram: member.telegram,
@@ -1443,7 +1318,7 @@ struct ObjectBackupCard: View {
         }
     }
 
-    /// Восстановить новым объектом; итог — в окне «Резервная копия» у корня приложения.
+    /// Восстановить новым объектом; итог — плашкой или сообщением поверх любого экрана.
     @MainActor private func restore(_ url: URL) async {
         busy = true
         defer { busy = false }

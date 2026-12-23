@@ -292,6 +292,10 @@ struct DSheet {
     var section = "AR"
     /// Ключ вида листа для наборов: "plan", "section", "facade", "roof", "schedule"…
     var kind = "plan"
+    /// Этаж (0 — первый) и место листа — помещение, разрез, сторона фасада, система труб. Для списка листов на экране
+    /// (`DrawingIndex`); на самом листе не печатаются.
+    var level: Int? = nil
+    var place = ""
 }
 
 // MARK: - Удобства построения

@@ -198,7 +198,9 @@ export function publicMessage(error) {
 /** Тело ответа с ошибкой: текст для человека и `refunded`, если кредиты за этот вызов вернулись целиком. */
 export function errorBody(error) {
   return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}), ...(error instanceof ApiError && error.code ? { code: error.code } : {}), ...(error instanceof ApiError && error.disabled ? { disabled: error.disabled } : {}),
-    ...(error instanceof ApiError && error.retryable ? { retryable: true } : {}) };
+    ...(error instanceof ApiError && error.retryable ? { retryable: true } : {}),
+    // Не хватает кредитов или нужно согласие на списание: сколько стоит и сколько на балансе (billing.js).
+    ...(error instanceof ApiError && Number.isFinite(error.price) ? { price: error.price, balance: error.balance } : {}) };
 }
 
 // ---------- язык ответа ИИ ----------

@@ -27,11 +27,15 @@ check(link("smetapro://project?id=\(id.uuidString)") == .project(id), "project?i
 check(link("smetapro://project/\(id.uuidString)") == .project(id), "project/id")
 check(link("smetapro://project?id=broken") == .project(nil), "битый id → вкладка")
 check(link("smetapro://project") == .project(nil), "project без id")
+check(link("smetapro://spending?id=\(id.uuidString)") == .spending(id) && link("smetapro://spending") == .spending(nil), "бюджет на экране блокировки → «На что ушло»")
+check(DeepLink.spending(id).url.absoluteString == "smetapro://spending?id=\(id.uuidString)" && DeepLink.spending(nil).name == "spending", "spending: ссылка и имя")
 check(link("smetapro://feature/docs") == .feature("docs"), "feature")
 check(link("smetapro://feature?id=photoRoom") == .feature("photoRoom"), "feature?id")
 check(link("smetapro://feature/../../etc") == nil || link("smetapro://feature/../../etc") == .feature(".."), "feature: путь не уходит")
 check(link("smetapro://feature/a%20b") == nil, "feature с пробелом")
 check(link("smetapro://process/smeta") == nil, "process — не наше")
+check(link("smetapro://result/estimate?id=7") == .result(ResultAddress(.estimate, id: "7")), "result — готовый результат")
+check(link("smetapro://result/hologram?id=7") == nil && link("smetapro://result") == nil, "result: незнакомое место")
 check(link("https://voice") == nil, "чужая схема")
 check(link("smetapro://") == nil, "пусто")
 check(link("smetapro://rocket") == nil, "неизвестная команда")
@@ -39,8 +43,8 @@ check(DeepLink.isFeatureID("docs") && !DeepLink.isFeatureID("") && !DeepLink.isF
 check(!DeepLink.isFeatureID("плитка"), "isFeatureID: только латиница")
 
 // 2. Каноническая ссылка разбирается обратно.
-let all: [DeepLink] = [.voice, .scan(.room), .scan(.house), .scan(.ar), .estimate, .demo, .project(nil), .project(id), .shopping,
-                       .feature("purchase"), .home, .design]
+let all: [DeepLink] = [.voice, .scan(.room), .scan(.house), .scan(.ar), .estimate, .demo, .project(nil), .project(id), .spending(nil), .spending(id), .shopping,
+                       .feature("purchase"), .home, .design, .result(ResultAddress(.payment, id: id.uuidString, object: id))]
 for l in all { check(DeepLink(url: l.url) == l, "туда-обратно \(l.url.absoluteString)") }
 check(DeepLink.voice.url.absoluteString == "smetapro://voice", "url voice")
 check(DeepLink.scan(.house).url.absoluteString == "smetapro://scan/house", "url scan/house")
@@ -121,5 +125,15 @@ check(!SiriText.matches("Дача", query: "в"), "короткое слово")
 check(SiriText.same("Плитка", "плитка") && SiriText.same("Ёлка", "елка") && !SiriText.same("", ""), "same")
 check(SiriText.lowerFirst("Плитка") == "плитка" && SiriText.lowerFirst("ГКЛ") == "ГКЛ" && SiriText.lowerFirst(" iPhone ") == "iPhone", "lowerFirst")
 check(SiriText.upperFirst("купить клей") == "Купить клей" && SiriText.upperFirst("") == "", "upperFirst")
+
+// В какой объект писать из Siri: ясно — без вопроса, в архив — никогда.
+let flat = SiriTarget.Choice(id: UUID(), name: "Квартира"), dacha = SiriTarget.Choice(id: UUID(), name: "Дача"), old = SiriTarget.Choice(id: UUID(), name: "Старая", archived: true)
+check(SiriTarget.pick(nil, open: dacha.id, from: [flat, dacha, old]) == .object(dacha.id), "открытый объект — без вопроса")
+check(SiriTarget.pick(flat.id, open: dacha.id, from: [flat, dacha]) == .object(flat.id), "названный важнее открытого")
+check(SiriTarget.pick(old.id, open: dacha.id, from: [flat, dacha, old]) == .archived("Старая"), "названный — в архиве: говорим, а не пишем туда")
+check(SiriTarget.pick(nil, open: nil, from: [flat, old]) == .object(flat.id), "живой один — он, архив не в счёт")
+check(SiriTarget.pick(nil, open: nil, from: [flat, dacha]) == .ask, "живых два — спросить")
+check(SiriTarget.pick(nil, open: nil, from: [old]) == .loose && SiriTarget.pick(nil, open: nil, from: []) == .loose, "живых нет — без объекта")
+check(SiriTarget.pick(UUID(), open: dacha.id, from: [flat, dacha]) == .object(dacha.id), "объект из старой команды удалён — открытый")
 
 print("DeepLinks: \(passed) checks passed")

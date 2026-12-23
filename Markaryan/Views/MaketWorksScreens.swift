@@ -29,7 +29,7 @@ struct WorkItemDetailView: View {
                 MaketTopBar(title: item.title, subtitle: subtitle(item, member: member), trailingSymbol: "pencil", trailingCaption: "Изменить", back: { dismiss() }) {
                     Button { editing = item } label: { Label("Изменить", systemImage: "pencil") }
                     Button(role: .destructive) {
-                        store.updateWorks { $0.schedule.removeAll { $0.id == itemID } }
+                        store.deleteWorkItem(itemID)
                         dismiss()
                     } label: { Label("Удалить из графика", systemImage: "trash") }
                 }
@@ -49,6 +49,8 @@ struct WorkItemDetailView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(16).softCard(radius: 24)
+                // Мастер сдал работу по ссылке: «Принять» или «Ещё не готово»; сдавать нечего — места не занимает.
+                CrewDoneCard(id: item.id, titled: false)
                 MWGroupHeader(title: "Состояние".tr)
                 MWChips(selection: Binding(get: { item.status }, set: { status in
                     update { $0.status = status; if status == .done { $0.progress = 1 } }
@@ -208,6 +210,7 @@ struct WorkItemDetailView: View {
 struct WorksTeamMaketView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
 
     var body: some View {
         let onSite = store.projectTeam.first { ["master", "brigade", "foreman"].contains($0.role) }
@@ -245,6 +248,14 @@ struct WorksTeamMaketView: View {
                     MWGroupHeader(title: String(format: "Все · %lld".tr, store.projectTeam.count))
                 }
                 ObjectTeamCard()
+                if let object = store.activeProjectID {
+                    MaketActionGroup {
+                        ForEach(store.masters) { member in
+                            PlaceRow(.crewLink(member.id), "link", "Ссылка мастеру", member.name + " · " + store.crewLine(for: member.id), clip: "send")
+                        }
+                        WhoSeesRow(object: object) { open(.whoSees) }
+                    }
+                }
                 // Код объекта: сюда ведёт приглашение «Работы → Команда → «Открыть объект по коду»».
                 ObjectShareCard()
             }

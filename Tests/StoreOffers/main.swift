@@ -31,6 +31,12 @@ check(StoreOffers.state(afterTimeout: .loaded) == .loaded, "Тайм-аут по
 check(StoreOffers.timeout >= 10 && StoreOffers.timeout <= 15, "Тайм-аут 10–15 с")
 check(StoreOffers.serverTimeout < StoreOffers.timeout, "Сервер ждём меньше общего тайм-аута — успеваем спросить App Store")
 
+// Оплата прошла, связи нет: досылаем сами, пока человек ждёт, но не бесконечно.
+var pauses: [TimeInterval] = []
+while let pause = StoreOffers.resendPause(after: pauses.count), pauses.count < 1_000 { pauses.append(pause) }
+check(pauses.first == 5 && pauses.prefix(24).allSatisfy { $0 == 5 }, "Первые две минуты — раз в 5 секунд")
+check(zip(pauses, pauses.dropFirst()).allSatisfy { $0 <= $1 } && (600...900).contains(pauses.reduce(0, +)), "Дальше реже и не дольше четверти часа")
+
 // «Восстановить покупки»: понятный итог.
 check(StoreOffers.restoreResult(sync: .ok, found: 0, notDelivered: false, otherAccount: false) == .nothingToRestore, "Нечего восстанавливать")
 check(StoreOffers.restoreResult(sync: .failed, found: 0, notDelivered: false, otherAccount: false) == .appStoreFailed, "App Store не ответил — ошибка, а не «нечего»")

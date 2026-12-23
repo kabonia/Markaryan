@@ -75,7 +75,7 @@ struct LockedRenderResult {
 }
 
 extension LockedRenderResult {
-    /// Пометка к точному 3D‑кадру, уже переведённая: «ИИ исказил геометрию…» и, если сервер вернул кредиты за кадр,
+    /// Пометка к точному 3D‑кадру, уже переведённая: «ИИ нарисовал неточно…» и, если сервер вернул кредиты за кадр,
     /// «Кредиты за кадр возвращены: N». Для плашки хода — через « · », для подписи под кадром — с новой строки.
     func fallbackMessage(_ separator: String = "\n") -> String {
         [GeometryLockedRender.fallbackNote.tr, RenderRefund.note(refundedCredits), chargeNote].compactMap { $0 }.joined(separator: separator)
@@ -112,11 +112,12 @@ enum RenderRefund {
         let reason: String?
     }
 
-    /// nil — сервера нет или он не ответил вовремя: тогда кадр остаётся как есть, возврата просто нет.
-    static func reject(requestKey: String) async -> Result? {
+    /// nil — сервера нет или он не ответил вовремя: тогда кадр остаётся как есть, возврата просто нет. `design` — это ключ не
+    /// кадра, а дизайна, в котором в комнату не встал ни один предмет (прежний сервер за него не возвращает — тоже nil).
+    static func reject(requestKey: String, design: Bool = false) async -> Result? {
         guard let base = AIServerConfig.baseURL else { return nil }
-        var request = AIServerConfig.request(base, "v1/ai/render/reject", method: "POST", timeout: 10)
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["requestKey": requestKey, "reason": "geometry"])
+        var request = AIServerConfig.request(base, design ? "v1/ai/json/reject" : "v1/ai/render/reject", method: "POST", timeout: 10)
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["requestKey": requestKey, "reason": design ? "empty" : "geometry"])
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200,
@@ -253,40 +254,29 @@ private struct LockedVerifyPrep: Sendable {
 }
 
 @MainActor enum GeometryLockedRender {
-    /// Запас на перерисовки — четверть кадров задачи: цена на экране подтверждения включает его.
-    nonisolated static let retryShare = 0.25
     /// Меньше этого на попытку не остаётся смысла: кадр 2K у движков — 10–95 с плюс отправка и проверка.
     nonisolated static let minAttemptTime: TimeInterval = 30
     /// Пометка у кадра, где показан точный 3D (экран показывает через .tr).
-    static let fallbackNote: String = "ИИ исказил геометрию — показан точный 3D‑кадр"
+    static let fallbackNote: String = "ИИ нарисовал неточно — показываем вид из 3D"
 
     /// Перерисовок на задачу из `frames` кадров: четверть кадров, округлённая вверх, но не меньше одной.
     /// Тот же запас и в цене (`credits`), и в работе (`RenderJobState.begin`) — списать больше показанного нельзя.
-    nonisolated static func retryBudget(frames: Int) -> Int {
-        max(1, Int((Double(max(1, frames)) * retryShare).rounded(.up)))
-    }
+    nonisolated static func retryBudget(frames: Int) -> Int { BillingMe.retryBudget(frames: frames) }
 
     /// Наибольшая цена задачи из `frames` кадров (nil — оплата выключена, 0 — рисовать нечего). Больше этого задача
     /// не списывает. Перерисовки после проверки геометрии сервер делает за свой счёт (`redrawsFree`): цена — только
     /// кадры. Сервер без этого (старый) берёт за перерисовку как за кадр — тогда в цене и запас `retryBudget`.
     static func credits(frames: Int, resolution: String = "2K", engine: String? = nil) -> Int? {
-        guard let frame = BillingCenter.shared.frameCredits(resolution: resolution, engine: engine) else { return nil }
-        guard frames > 0 else { return 0 }
-        let count = BillingCenter.shared.me?.pricing?.redrawsFree == true ? frames : frames + retryBudget(frames: frames)
         // Верхняя граница: сервер берёт за кадр не больше его целой цены, а дробь кредита копится между кадрами,
         // поэтому обычно выходит меньше. Точная цена (`frameCreditsExact`) — только как «≈», не как «до/не больше»:
         // если ответил запасной движок, кадры честно стоят дороже оценки, и «до N» по точной цене было бы превышено.
-        return count * frame
+        BillingCenter.shared.me?.framesCredits(frames, resolution: resolution, engine: engine)?.top
     }
 
     /// Ожидаемая цена той же задачи по точной цене кадра (дробь кредита копится между кадрами) — для «≈ N».
     /// nil — точной цены нет или она не меньше верхней границы (тогда показываем только «до M»).
     static func approxCredits(frames: Int, resolution: String = "2K", engine: String? = nil) -> Int? {
-        guard frames > 0, let top = credits(frames: frames, resolution: resolution, engine: engine),
-              let exact = BillingCenter.shared.frameCreditsExact(resolution: resolution, engine: engine), exact > 0 else { return nil }
-        let count = BillingCenter.shared.me?.pricing?.redrawsFree == true ? frames : frames + retryBudget(frames: frames)
-        let approx = max(1, Int((Double(count) * exact - 1e-6).rounded(.up)))
-        return approx < top ? approx : nil
+        BillingCenter.shared.me?.framesCredits(frames, resolution: resolution, engine: engine)?.approx
     }
 
     /// Проверка одной попытки.
@@ -309,11 +299,13 @@ private struct LockedVerifyPrep: Sendable {
     /// и сам повторяет при обрыве связи (`RenderRetry`) — оборачивать вызов в `RenderRetry.run` не нужно.
     static func render(_ request: LockedRenderRequest, job: RenderJobState, store: AppStore, report: ((RenderStep?) -> Void)? = nil) async throws -> LockedRenderResult {
         let sketch = request.sketch
-        let baseKey = request.requestKey
-        let jobID = baseKey.flatMap { RenderJobKey.job(requestKey: $0) }
-        let item = baseKey.flatMap { RenderJobKey.item(requestKey: $0) }
+        // Прошлый раз за этот кадр заплатили, а увидеть не успели (приложение закрыли) — просим его прежним ключом (FrameKeys).
+        // Ход на плашке и «Остановить» — всегда по ключу этого запуска.
+        let baseKey = paidKey(request, store: store)
+        let jobID = request.requestKey.flatMap { RenderJobKey.job(requestKey: $0) }
+        let item = request.requestKey.flatMap { RenderJobKey.item(requestKey: $0) }
         let context = RenderContext(job: jobID, item: item, title: "")
-        context.adopt(requestKey: baseKey)
+        context.adopt(requestKey: request.requestKey)
         func step(_ value: RenderStep?) {
             RenderJobs.report(context, value)
             job.report(value)
@@ -438,8 +430,12 @@ private struct LockedVerifyPrep: Sendable {
         } catch {
             step(nil)
             perf(Self.isStop(error) ? .stopped : .failed, engine: nil)
+            // Обрыв, «Остановить», отказ на перерисовке — кадр мог быть уже оплачен: ключ остаётся, повтор отдаст его бесплатно.
+            // Негодный ответ сервер отдал бы и второй раз — следующий кадр с новым ключом.
+            if case ClaudeError.badResponse = error { FrameKeys.shared.done(baseKey) }
             throw error
         }
+        FrameKeys.shared.done(baseKey)
 
         let chosen = accepted ?? best.flatMap { $0.verdict.soft ? $0 : nil }
         guard let chosen else {
@@ -469,13 +465,34 @@ private struct LockedVerifyPrep: Sendable {
         if keepsAnchor, let anchor = finished.anchor { job.keepAnchor(anchor, for: request.recipe.view) }
         if let library = request.library {
             let title = request.libraryTitle ?? (library == .walks ? "Прогулка".tr : "Визуализация".tr)
-            Task.detached(priority: .utility) { MyFiles.add(image, to: library, title: title) }
+            let task = request.requestKey.flatMap(RenderJobKey.job(requestKey:))
+            Task.detached(priority: .utility) {
+                guard let file = MyFiles.add(image, to: library, title: title), let task else { return }
+                // «Смотреть» на плашке готового — к этой картинке.
+                await TaskCenter.shared.attach(ResultAddress(.file, id: MyFileKey.from(file)), job: task)
+            }
         }
         step(.done)
         perf(chosen.verdict.strict ? .done : .best, engine: chosen.engine)
         return LockedRenderResult(image: image, verified: chosen.verdict.strict, fallback: false, score: chosen.verdict.score,
                                   engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged,
                                   seconds: Date().timeIntervalSince(started))
+    }
+
+    /// С каким ключом кадр уходит на самом деле: за него могли уже заплатить, а увидеть не успеть (FrameKeys). Отправить кадр можно
+    /// по‑разному — сейчас или фоном, когда приложение свёрнуто, — а ключ у него один: с двумя его оплатили бы дважды.
+    static func paidKey(_ request: LockedRenderRequest, store: AppStore) -> String? {
+        request.requestKey.map { FrameKeys.shared.begin($0, mark: frameMark(request, engine: store.renderPrefer)) }
+    }
+
+    /// Какой это кадр: рецепт, факты сцены, товары и грубый отпечаток эскиза. Включили «Максимум качества» или сменили размер —
+    /// уже другой: по прежнему ключу сервер отдал бы прежнюю картинку.
+    private static func frameMark(_ request: LockedRenderRequest, engine: String?) -> String {
+        let recipe = (try? JSONSerialization.data(withJSONObject: request.recipe.json, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let pixels = RenderSketch.rgba(request.sketch.beauty, width: 12, height: 9) ?? []
+        let goods = request.products.map { $0.title + " " + $0.english }
+        let look = [recipe, request.recipe.aspect, request.recipe.resolution, engine ?? ""]
+        return FrameKeyBook.mark(words: look + [request.facts, String(request.seedOffset)] + goods, pixels: pixels)
     }
 
     private static func isStop(_ error: Error) -> Bool {
@@ -553,5 +570,14 @@ private struct LockedVerifyPrep: Sendable {
             let kept = anchor ? ServerAIClient.jpeg(result, maxSide: maxSide, quality: 0.9).flatMap { UIImage(data: $0) } : nil
             return (result, kept)
         }.value
+    }
+}
+
+extension FrameKeys {
+    /// «Правка рендера» идёт мимо `GeometryLockedRender`: ту же правку той же картинки (`picture` — до отметки, `place` — доли
+    /// ширины и высоты), за которую уже могли заплатить, просим прежним ключом. Дошла или ответ негодный — `done(ключ)`.
+    func beginEdit(_ key: String, of picture: UIImage, text: String, at place: CGPoint, goods: [String] = [], engine: String?) -> String {
+        let pixels = RenderSketch.rgba(picture, width: 12, height: 9) ?? []
+        return begin(key, mark: FrameKeyBook.edit(text: text, at: place, goods: goods, engine: engine, pixels: pixels))
     }
 }

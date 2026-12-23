@@ -24,8 +24,6 @@ enum AVAudioEngineManualRenderingStatus: Int { case error = -1, success, insuffi
 enum AVAudioPlayerNodeCompletionCallbackType: Int { case dataConsumed, dataRendered, dataPlayedBack }
 class AVAudioPlayerNode: AVAudioNode { init(); func scheduleBuffer(_ b: AVAudioPCMBuffer, completionCallbackType: AVAudioPlayerNodeCompletionCallbackType, completionHandler: (@Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void)? = nil); func play(); func pause(); func stop(); var isPlaying: Bool { get }; var volume: Float }
 typealias AVAudioPacketCount = UInt32
-struct _AsyncLines: AsyncSequence { typealias Element = String; struct AsyncIterator: AsyncIteratorProtocol { typealias Element = String; mutating func next() async throws -> String? }; func makeAsyncIterator() -> AsyncIterator }
-extension URLSession { struct AsyncBytes: AsyncSequence, Sendable { typealias Element = UInt8; struct AsyncIterator: AsyncIteratorProtocol { typealias Element = UInt8; mutating func next() async throws -> UInt8? }; func makeAsyncIterator() -> AsyncIterator; var lines: _AsyncLines { get } }; func bytes(for: URLRequest) async throws -> (AsyncBytes, URLResponse) }
 typealias NSErrorPointer = UnsafeMutablePointer<NSError?>?
 typealias AudioFormatID = UInt32
 let kAudioFormatMPEGLayer3: AudioFormatID
@@ -67,17 +65,28 @@ class SFSpeechRecognitionResult: NSObject { var isFinal: Bool { get }; var bestT
 class SFTranscription: NSObject { var formattedString: String { get } }
 class SFSpeechRecognitionTask: NSObject { func cancel(); func finish(); var isCancelled: Bool { get } }
 class UNUserNotificationCenter: NSObject { class func current() -> UNUserNotificationCenter; var delegate: (any UNUserNotificationCenterDelegate)?; func requestAuthorization(options: UNAuthorizationOptions = []) async throws -> Bool; func requestAuthorization(options: UNAuthorizationOptions = [], completionHandler: @escaping (Bool, Error?) -> Void); func notificationSettings() async -> UNNotificationSettings; func getNotificationSettings(completionHandler: @escaping (UNNotificationSettings) -> Void); func add(_ r: UNNotificationRequest) async throws; func add(_ r: UNNotificationRequest, withCompletionHandler: ((Error?) -> Void)? = nil); func removePendingNotificationRequests(withIdentifiers: [String]); func removeDeliveredNotifications(withIdentifiers: [String]); func removeAllPendingNotificationRequests(); func getPendingNotificationRequests(completionHandler: @escaping ([UNNotificationRequest]) -> Void); func pendingNotificationRequests() async -> [UNNotificationRequest] }
+class UNNotificationAction: NSObject { init(identifier: String, title: String, options: UNNotificationActionOptions = []) }
+struct UNNotificationActionOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let foreground: UNNotificationActionOptions; static let destructive: UNNotificationActionOptions; static let authenticationRequired: UNNotificationActionOptions }
+class UNNotificationCategory: NSObject { init(identifier: String, actions: [UNNotificationAction], intentIdentifiers: [String], options: UNNotificationCategoryOptions = []) }
+struct UNNotificationCategoryOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let customDismissAction: UNNotificationCategoryOptions }
+extension UNUserNotificationCenter { func setNotificationCategories(_ c: Set<UNNotificationCategory>) }
+extension UNMutableNotificationContent { var categoryIdentifier: String { get set } }
 protocol UNUserNotificationCenterDelegate: AnyObject { }
 class UNNotificationSettings: NSObject { var authorizationStatus: UNAuthorizationStatus { get } }
 enum UNAuthorizationStatus: Int { case notDetermined, denied, authorized, provisional, ephemeral }
 struct UNAuthorizationOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let alert: UNAuthorizationOptions; static let sound: UNAuthorizationOptions; static let badge: UNAuthorizationOptions }
-class UNNotificationContent: NSObject { }
-class UNMutableNotificationContent: UNNotificationContent { var title: String; var subtitle: String; var body: String; var sound: UNNotificationSound?; var userInfo: [AnyHashable: Any]; var badge: NSNumber?; var threadIdentifier: String; var interruptionLevel: UNNotificationInterruptionLevel }
+class UNNotificationContent: NSObject { var title: String { get }; var body: String { get }; var userInfo: [AnyHashable: Any] { get } }
+class UNMutableNotificationContent: UNNotificationContent { override var title: String { get set }; var subtitle: String; override var body: String { get set }; var sound: UNNotificationSound?; override var userInfo: [AnyHashable: Any] { get set }; var badge: NSNumber?; var threadIdentifier: String; var interruptionLevel: UNNotificationInterruptionLevel }
 class UNNotificationSound: NSObject { class var `default`: UNNotificationSound { get } }
 class UNNotificationTrigger: NSObject { }
 class UNCalendarNotificationTrigger: UNNotificationTrigger { init(dateMatching: DateComponents, repeats: Bool) }
 class UNTimeIntervalNotificationTrigger: UNNotificationTrigger { init(timeInterval: TimeInterval, repeats: Bool) }
 class UNNotificationRequest: NSObject { init(identifier: String, content: UNNotificationContent, trigger: UNNotificationTrigger?); var identifier: String { get }; var content: UNNotificationContent { get } }
+class UNNotification: NSObject { var date: Date { get }; var request: UNNotificationRequest { get } }
+class UNNotificationResponse: NSObject { var notification: UNNotification { get }; var actionIdentifier: String { get } }
+let UNNotificationDefaultActionIdentifier: String
+let UNNotificationDismissActionIdentifier: String
+struct UNNotificationPresentationOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let badge: UNNotificationPresentationOptions; static let sound: UNNotificationPresentationOptions; static let list: UNNotificationPresentationOptions; static let banner: UNNotificationPresentationOptions }
 class PHPhotoLibrary: NSObject { class func shared() -> PHPhotoLibrary; enum AccessLevel_ { case x }; class func authorizationStatus(for: PHAccessLevel) -> PHAuthorizationStatus; class func requestAuthorization(for: PHAccessLevel) async -> PHAuthorizationStatus; class func requestAuthorization(for: PHAccessLevel, handler: @escaping (PHAuthorizationStatus) -> Void); func performChanges(_ b: @escaping () -> Void) async throws; func performChanges(_ b: @escaping () -> Void, completionHandler: ((Bool, Error?) -> Void)? = nil) }
 enum PHAccessLevel: Int { case addOnly = 1, readWrite }
 enum PHAuthorizationStatus: Int { case notDetermined, restricted, denied, authorized, limited }
@@ -127,7 +136,10 @@ protocol RoomCaptureSessionDelegate: AnyObject { }
 protocol RoomCaptureViewDelegate: AnyObject { }
 @MainActor @preconcurrency class RoomCaptureView: UIView { init(frame: CGRect, arSession: ARSession? = nil); var captureSession: RoomCaptureSession { get }; var delegate: (any RoomCaptureViewDelegate)?; var isModelEnabled: Bool }
 class RoomBuilder { struct ConfigurationOptions: OptionSet { let rawValue: UInt64; init(rawValue: UInt64); static let beautifyObjects: ConfigurationOptions }; init(options: ConfigurationOptions); func capturedRoom(from: CapturedRoomData) async throws -> CapturedRoom }
-class PDFDocument: NSObject { init?(data: Data); init?(url: URL); var pageCount: Int { get }; func page(at: Int) -> PDFPage?; func dataRepresentation() -> Data? }
+@MainActor @preconcurrency class VNDocumentCameraViewController: UIViewController { init(); weak var delegate: (any VNDocumentCameraViewControllerDelegate)?; class var isSupported: Bool { get } }
+class VNDocumentCameraScan: NSObject { var pageCount: Int { get }; var title: String { get }; func imageOfPage(at: Int) -> UIImage }
+@MainActor @preconcurrency protocol VNDocumentCameraViewControllerDelegate: NSObjectProtocol { }
+class PDFDocument: NSObject { override init(); init?(data: Data); init?(url: URL); var isLocked: Bool { get }; var documentURL: URL? { get }; var pageCount: Int { get }; func page(at: Int) -> PDFPage?; func insert(_ page: PDFPage, at index: Int); func write(to: URL) -> Bool; func dataRepresentation() -> Data? }
 class PDFPage: NSObject { func thumbnail(of: CGSize, for: PDFDisplayBox) -> UIImage; func bounds(for: PDFDisplayBox) -> CGRect; func draw(with: PDFDisplayBox, to: CGContext) }
 enum PDFDisplayBox: Int { case mediaBox, cropBox }
 enum PDFDisplayMode: Int { case singlePage, singlePageContinuous, twoUp }
@@ -153,6 +165,9 @@ let kCLLocationAccuracyBest: Double
 let kCLLocationAccuracyHundredMeters: Double
 let kCLLocationAccuracyKilometer: Double
 class CLLocation: NSObject, @unchecked Sendable { init(latitude: Double, longitude: Double); var coordinate: CLLocationCoordinate2D { get }; var horizontalAccuracy: Double { get }; var altitude: Double { get }; var timestamp: Date { get }; func distance(from: CLLocation) -> Double }
+class CLRegion: NSObject { var identifier: String { get } }
+class CLPlacemark: NSObject { init(placemark: CLPlacemark); var location: CLLocation? { get }; var name: String? { get }; var thoroughfare: String? { get }; var subThoroughfare: String? { get }; var locality: String? { get }; var subLocality: String? { get }; var administrativeArea: String? { get }; var subAdministrativeArea: String? { get }; var postalCode: String? { get }; var isoCountryCode: String? { get }; var country: String? { get }; var timeZone: TimeZone? { get } }
+class CLGeocoder: NSObject { init(); var isGeocoding: Bool { get }; func reverseGeocodeLocation(_ l: CLLocation) async throws -> [CLPlacemark]; func reverseGeocodeLocation(_ l: CLLocation, preferredLocale: Locale?) async throws -> [CLPlacemark]; @preconcurrency func reverseGeocodeLocation(_ l: CLLocation, completionHandler: @escaping @Sendable ([CLPlacemark]?, (any Error)?) -> Void); func geocodeAddressString(_ a: String) async throws -> [CLPlacemark]; func geocodeAddressString(_ a: String, in region: CLRegion?) async throws -> [CLPlacemark]; func geocodeAddressString(_ a: String, in region: CLRegion?, preferredLocale: Locale?) async throws -> [CLPlacemark]; @preconcurrency func geocodeAddressString(_ a: String, completionHandler: @escaping @Sendable ([CLPlacemark]?, (any Error)?) -> Void); func cancelGeocode() }
 enum CLAuthorizationStatus: Int32 { case notDetermined, restricted, denied, authorizedAlways, authorizedWhenInUse }
 class CLLocationManager: NSObject { var delegate: (any CLLocationManagerDelegate)?; var desiredAccuracy: Double; var authorizationStatus: CLAuthorizationStatus { get }; var location: CLLocation? { get }; func requestWhenInUseAuthorization(); func startUpdatingLocation(); func stopUpdatingLocation(); func requestLocation() }
 protocol CLLocationManagerDelegate: AnyObject { }
@@ -194,7 +209,8 @@ let MKLaunchOptionsDirectionsModeDriving: String
 class MKLocalSearch: NSObject { class Request: NSObject { init(completion: MKLocalSearchCompletion); init(); var naturalLanguageQuery: String?; var region: MKCoordinateRegion; var resultTypes: ResultType }; struct ResultType: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let address: ResultType; static let pointOfInterest: ResultType }; class Response: NSObject { var mapItems: [MKMapItem] { get } }; init(request: Request); func start() async throws -> Response; func start(completionHandler: @escaping (Response?, Error?) -> Void); func cancel() }
 struct CMAcceleration { var x: Double; var y: Double; var z: Double }
 class CMAttitude: NSObject { var roll: Double { get }; var pitch: Double { get }; var yaw: Double { get } }
-class CMDeviceMotion: NSObject { var gravity: CMAcceleration { get }; var attitude: CMAttitude { get } }
+struct CMRotationRate { var x: Double; var y: Double; var z: Double }
+class CMDeviceMotion: NSObject { var timestamp: TimeInterval { get }; var gravity: CMAcceleration { get }; var rotationRate: CMRotationRate { get }; var attitude: CMAttitude { get } }
 class CMMotionManager: NSObject { var isDeviceMotionAvailable: Bool { get }; var isDeviceMotionActive: Bool { get }; var deviceMotionUpdateInterval: TimeInterval; func startDeviceMotionUpdates(to: OperationQueue, withHandler: @escaping (CMDeviceMotion?, Error?) -> Void); func startDeviceMotionUpdates(); func stopDeviceMotionUpdates(); var deviceMotion: CMDeviceMotion? { get } }
 class AVCaptureInput: NSObject { }
 class AVCaptureOutput: NSObject { }

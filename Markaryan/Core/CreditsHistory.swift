@@ -43,6 +43,17 @@ struct CreditOperation: Decodable, Identifiable, Hashable {
     var count: Int?
     /// Покупка: товар.
     var product: String?
+    /// Что за работа ИИ (`AIWork.rawValue`) — слово с кнопки; nil — сервер старше или работа без своего слова.
+    var feature: String? = nil
+    /// Для какой комнаты — записано на этом iPhone при запуске (`CreditHistory.marked`), сервер этого не знает.
+    var place: AIPlace? = nil
+
+    /// Работа ИИ этой строки: по слову сервера, иначе по ключу задачи и виду (nil — пополнение или незнакомый вид).
+    var work: AIWork? {
+        guard isSpend else { return nil }
+        if let feature, let named = AIWork(rawValue: feature) { return named }
+        return AIWork(requestKey: ref) ?? AIWork(requestKey: subject) ?? AIWork(kind: kind)
+    }
 
     var isSpend: Bool { type == "spend" }
     var date: Date { CreditHistory.date(at) ?? .distantPast }
@@ -170,28 +181,17 @@ enum CreditHistory {
         }
         // Своё название задачи (смета «Квартира на Ленина») — как есть.
         if op.kind == "smeta", !op.title.isEmpty, op.title != "Смета по документам" { return op.title }
-        switch op.subject {
-        case "live360": return "Рендер 360°"
-        case "walk": return "Кадр прогулки"
-        case "house": return "Кадр дома"
-        default: break
-        }
+        // То же слово, что на кнопке и в списке цен.
+        if let work = op.work { return work.title }
         switch op.kind {
-        case "helper": return "Помощник"
         case "chat": return "Вопрос ИИ"
         case "vision": return "Разбор фото"
-        case "material": return "Свой материал"
-        case "priceEstimate": return "Цены по рынку"
-        case "imageEdit": return "Фото‑рендер"
-        case "image": return "Картинка по описанию"
-        case "json": return "Дизайн‑концепция"
-        case "smeta": return "Смета по документам"
         case "houseRoof": return "Крыша по фото"
-        case "houseScan": return "Макет дома снаружи"
-        case "photo3d": return "Скан предметов и участка"
-        case "walk": return "Прогулка"
+        case "photo3d": return "Предмет в 3D"
         case "enhance": return "Улучшение до 4K"
-        case "finish": return "Примерка отделки"
+        case "finish": return "Примерить отделку"
+        case "cadExport": return "Файл для программ"
+        case "cadTruss": return "Раскрой для цеха"
         default: return op.title.isEmpty ? "Функция ИИ" : op.title
         }
     }
@@ -207,27 +207,15 @@ enum CreditHistory {
             default: return "arrow.uturn.backward.circle.fill"
             }
         }
-        switch op.subject {
-        case "live360": return "pano.fill"
-        case "walk": return "figure.walk"
-        case "house": return "house.fill"
-        default: break
-        }
+        if let work = op.work { return work.symbol }
         switch op.kind {
-        case "helper": return "bubble.left.fill"
-        case "chat": return "sparkles"
         case "vision": return "camera.viewfinder"
-        case "material": return "square.grid.3x3.fill"
-        case "priceEstimate": return "rublesign.circle.fill"
-        case "imageEdit", "image": return "photo.fill"
-        case "json": return "paintpalette.fill"
-        case "smeta": return "doc.text.fill"
         case "houseRoof": return "house.lodge.fill"
-        case "houseScan": return "house.lodge.fill"
         case "photo3d": return "cube.transparent.fill"
-        case "walk": return "film.fill"
         case "enhance": return "wand.and.stars"
         case "finish": return "paintbrush.fill"
+        case "cadExport": return "doc.badge.gearshape.fill"
+        case "cadTruss": return "scissors"
         default: return "sparkles"
         }
     }
@@ -241,15 +229,21 @@ enum CreditHistory {
             default: return "green"
             }
         }
-        if op.subject == "live360" { return "teal" }
-        if op.subject == "walk" || op.subject == "house" { return "green" }
+        switch op.work {
+        case .render, .picture, .photoDesign, .facade: return "violet"
+        case .smeta, .quoteCheck, .materialPrices, .receipt, .photoCount: return "blue"
+        case .roomDesign, .ownMaterial: return "pink"
+        case .question, .photoQuestion, .photo360: return "teal"
+        case .walkVideo, .defects: return "orange"
+        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails: return "green"
+        case nil: break
+        }
         switch op.kind {
-        case "imageEdit", "image", "enhance": return "violet"
-        case "smeta", "priceEstimate": return "blue"
-        case "json", "finish", "material": return "pink"
-        case "helper", "chat": return "teal"
-        case "walk", "photo3d": return "orange"
-        case "houseScan", "houseRoof": return "green"
+        case "enhance": return "violet"
+        case "finish": return "pink"
+        case "chat": return "teal"
+        case "photo3d": return "orange"
+        case "houseRoof": return "green"
         default: return "slate"
         }
     }
@@ -259,14 +253,21 @@ enum CreditHistory {
     static func target(_ op: CreditOperation) -> CreditResultTarget {
         guard op.isSpend, op.state != .failed else { return .none }
         if op.subject != nil { return .file(section: "walks", window: 20 * 60) }
+        switch op.work {
+        // Рисунок плана — комната на «Доме», чек и проверенная смета — в «Деньгах», замечания — в «Работах».
+        case .planPhoto: return .tab(0)
+        case .receipt, .quoteCheck, .materialPrices: return .tab(1)
+        case .defects: return .tab(3)
+        case .question, .photoQuestion: return .helper
+        default: break
+        }
         switch op.kind {
         case "imageEdit", "image": return .file(section: "renders", window: 20 * 60)
         case "walk": return .file(section: "videos", window: 60 * 60)
         case "enhance": return .file(section: "photos", window: 30 * 60)
         case "smeta": return op.ref.map { .smeta(id: $0) } ?? .tab(1)
-        case "helper", "chat": return .helper
+        case "chat": return .helper
         case "json": return .tab(2)
-        case "priceEstimate": return .tab(1)
         default: return .none
         }
     }
@@ -329,6 +330,32 @@ enum CreditHistory {
         guard let start = calendar.dateInterval(of: .month, for: now)?.start else { return (0, 0) }
         let month = ops.filter { $0.isSpend && $0.date >= start }
         return (month.reduce(0) { $0 + $1.net }, month.reduce(0) { $0 + $1.refunded })
+    }
+
+    /// Подписи итогов: «потрачено в декабре», «вернули в декабре» — русские ключи (экран переводит `.tr`).
+    /// - Parameter from: начало месяца от сервера (ISO, UTC); nil — текущий месяц.
+    static func monthCaptions(from: String? = nil, now: Date = Date()) -> (spent: String, returned: String) {
+        // Начало месяца сервер считает по UTC: западнее это ещё прошлый месяц — берём середину.
+        let day = from.flatMap(date).map { $0.addingTimeInterval(14 * 86_400) } ?? now
+        let month = months[Calendar(identifier: .gregorian).component(.month, from: day) - 1]
+        return ("потрачено в " + month, "вернули в " + month)
+    }
+
+    private static let months = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"]
+
+    /// Строки сервера с тем, что записано на этом iPhone при запуске: слово с кнопки (сервер старше его не знает) и комната.
+    /// Кадры одной задачи идут ключами «…:a1», «…:a2» — ищем и по началу ключа. Вопросы Нике — строка за целый день: ни комнаты,
+    /// ни чужого названия у неё нет.
+    static func marked(_ ops: [CreditOperation], launches: [AILaunchEntry]) -> [CreditOperation] {
+        guard !launches.isEmpty else { return ops }
+        let byKey = Dictionary(launches.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
+        return ops.map { op in
+            guard op.isSpend, op.work != .question, op.kind != "tts", let ref = op.ref, let entry = byKey[ref] ?? launches.last(where: { ref.hasPrefix($0.key + ":") }) else { return op }
+            var marked = op
+            if marked.feature == nil { marked.feature = entry.work }
+            marked.place = entry.place
+            return marked
+        }
     }
 
     // MARK: Подпись суммы и статуса

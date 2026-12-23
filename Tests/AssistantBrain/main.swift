@@ -62,6 +62,7 @@ func caseName(_ c: AssistantCommand) -> String {
     switch c {
     case .openTab: return "openTab"
     case .openFeature: return "openFeature"
+    case .openRoom: return "openRoom"
     case .openStudio: return "openStudio"
     case .studio(let s): return "studio." + caseName(s)
     case .scan: return "scan"
@@ -87,13 +88,20 @@ let allStudio: Set<String> = ["mode", "add", "deleteSelected", "duplicateSelecte
                               "recolorItem", "replaceItem", "addWall", "removeWall", "setWallLength", "setCeilingHeight", "addOpening", "removeOpening",
                               "listItems", "listDetails", "open", "viewPref", "units", "mirrorItem", "elevateItem", "renameRoom", "addRoom",
                               "deleteRoom", "searchCatalog", "aspect"]
-let allGlobal: Set<String> = ["openTab", "openFeature", "openStudio", "scan", "calculator", "openDemo", "budget", "spend", "task", "note", "objectKind",
+let allGlobal: Set<String> = ["openTab", "openFeature", "openRoom", "openStudio", "scan", "calculator", "openDemo", "budget", "spend", "task", "note", "objectKind",
                               "contact", "stores", "support", "tour", "cancel"]
 
 // MARK: Каталог: формат и полнота
 
 let globalTools = AssistantToolCatalog.global(context: context)
 let studioTools = AssistantToolCatalog.studio
+// Дела — только если приложение их умеет: иначе сервер вернул бы действие, которое некому сделать.
+var doing = context
+doing.deeds = true
+let deedTools = AssistantToolCatalog.global(context: doing).filter { tool in !globalTools.contains { $0.name == tool.name } }.map(\.name)
+check(Set(deedTools) == ["global.move", "global.mark", "global.remark", "global.buy"], "deeds: \(deedTools)")
+check(globalTools.first { $0.name == "global.task" }?.args.keys.sorted() == ["text"] && AssistantToolCatalog.global(context: doing).first { $0.name == "global.task" }?.args.keys.sorted() == ["text", "when", "who"],
+      "a due date and a person only when the app can keep them")
 let allTools = globalTools + studioTools
 check(Set(allTools.map(\.name)).count == allTools.count, "tool names are unique")
 check(globalTools.allSatisfy { $0.name.hasPrefix("global.") } && studioTools.allSatisfy { $0.name.hasPrefix("studio.") }, "tool name scopes")
@@ -112,7 +120,7 @@ for tool in allTools {
 /// Пример значения аргумента по его описанию: известные имена — осмысленные значения, перечисления — первое из списка.
 func sample(_ tool: AssistantTool, _ arg: String, _ text: String) -> AssistantValue {
     let strings: [String: String] = ["name": "диван", "room": "спальня", "project": "Дача", "color": "серый", "query": "дуб", "text": "Купить клей",
-                                     "item": "плитка", "id": "scan", "role": "foreman", "trade": "electrician", "near": "window", "toward": "окно",
+                                     "item": "плитка", "part": "estimate", "role": "foreman", "trade": "electrician", "near": "window", "toward": "окно",
                                      "direction": "left", "mode": "plan", "view": "top", "surface": "floor", "axis": "x"]
     let numbers: [String: Double] = ["at": 0.5, "hour": 18.5, "degrees": 45, "amount": 20000, "width": 0.9, "depth": 0.6, "height": 0.8,
                                      "meters": 2.7, "area": 20, "length": 4, "thickness": 50, "diameter": 12, "angle": 30, "volume": 2]
@@ -121,6 +129,8 @@ func sample(_ tool: AssistantTool, _ arg: String, _ text: String) -> AssistantVa
     if text.hasPrefix("int") { return .number(ints[arg] ?? 2) }
     if text.hasPrefix("number") { return .number(numbers[arg] ?? 1) }
     if tool.name == "studio.replaceItem", arg == "kind" { return .string("кресло") }
+    // «Открыть в разделе «Деньги»: Смета; …» — место из списка в описании.
+    if arg == "place" { return .string(tool.description.components(separatedBy: ": ").dropFirst().joined(separator: ": ").components(separatedBy: ";")[0]) }
     if let value = strings[arg] { return .string(value) }
     let tail = text.components(separatedBy: " — ").dropFirst().joined(separator: " — ")
     let first = tail.split(whereSeparator: { $0 == "," || $0 == " " || $0 == "(" }).first.map(String.init) ?? "x"
@@ -144,14 +154,32 @@ for tool in allTools {
         check("studio." + String(name.dropFirst("studio.".count)) == tool.name, "\(tool.name) → \(name)")
     } else {
         coveredGlobal.insert(name)
-        check("global." + name == tool.name, "\(tool.name) → \(name)")
+        check(tool.args["place"] != nil ? name == "openFeature" : "global." + name == tool.name, "\(tool.name) → \(name)")
     }
 }
 check(coveredStudio == allStudio, "every studio command has a tool: missing \(allStudio.subtracting(coveredStudio))")
 check(coveredGlobal == allGlobal, "every global command has a tool: missing \(allGlobal.subtracting(coveredGlobal))")
-check(globalTools.first { $0.name == "global.openFeature" }?.args["id"]?.contains("scan — Скан комнаты") == true, "feature ids are listed with names")
-let customFeatures = AssistantToolCatalog.global(context: AssistantContext(features: ["walk": "Прогулка"]))
-check(customFeatures.first { $0.name == "global.openFeature" }?.args["id"] == "string — id функции: walk — Прогулка", "features from the context")
+// Места приложения: каждое названо в инструменте своего раздела, и Ника откроет его по этому имени.
+let placeTools = globalTools.filter { $0.args["place"] != nil }
+check(placeTools.map(\.name) == ["global.openHome", "global.openDesign", "global.openMoney", "global.openWorks", "global.openMore"], "a tool per section")
+let listedPlaces = placeTools.flatMap { tool -> [String] in
+    let tail = tool.args["place"]!.components(separatedBy: "ещё: ").dropFirst().joined()
+    return (tool.description.components(separatedBy: ": ").dropFirst().joined(separator: ": ") + ";" + tail).components(separatedBy: ";")
+        .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+}
+check(Set(listedPlaces) == Set(AppGuide.places.filter { !AssistantToolCatalog.ownTools.contains($0.id) }.map(\.ru)) && Set(listedPlaces).count == listedPlaces.count,
+      "every place is listed once, nothing is lost")
+for name in listedPlaces { check(mapped("global.openHome", ["place": .string(name)]) == AppGuide.command(AppGuide.place(named: name)?.id ?? "?"), "«\(name)» opens by its name") }
+// Сервер режет описание до 400 знаков, аргумент — до 240: обрезанное Ника не увидит.
+for tool in allTools {
+    check(tool.description.count <= AssistantLimits.toolDescription, "\(tool.name): description is \(tool.description.count)")
+    for (arg, text) in tool.args { check(text.count <= AssistantLimits.toolArgument, "\(tool.name).\(arg): \(text.count)") }
+}
+let customFeatures = AssistantToolCatalog.global(context: AssistantContext(features: ["walk": "Paseo en vídeo", "tab.design": "Diseño"]))
+let customPlaces = customFeatures.filter { $0.args["place"] != nil }
+check(customPlaces.count == 1 && customPlaces[0].description == "Открыть в «Diseño»: Paseo en vídeo", "names come from the app's language: \(customPlaces)")
+check(AssistantActionMapper.command(AssistantAction("global.openDesign", args: ["place": .string("Paseo en vídeo")]), context: AssistantContext(features: ["walk": "Paseo en vídeo"]))
+      == .openFeature("walk"), "a place by its name in the app's language")
 
 // MARK: Действия: приведение аргументов
 
@@ -220,13 +248,17 @@ check(mapped("global.calculator", ["kind": .string("пицца")]) == nil, "unkn
 check(mapped("global.budget", ["amount": .string("1,5 млн")]) == .budget(1_500_000), "amount in words")
 check(mapped("global.budget", ["amount": .number(0)]) == nil, "zero budget")
 check(mapped("global.spend", ["amount": .number(5000), "item": .string("плитка")]) == .spend(5000, item: "Отделка"), "spend item → budget line")
-check(mapped("global.openTab", ["tab": .string("смета")]) == .openTab(.estimate), "tab in Russian")
+check(mapped("global.openTab", ["tab": .string("смета")]) == .openTab(.money) && mapped("global.openTab", ["tab": .string("money")]) == .openTab(.money), "tab in Russian")
 check(mapped("global.openTab", ["tab": .string("objects")]) == .openTab(.objects) && mapped("global.openTab", ["tab": .string("Объекты")]) == .openTab(.objects)
-      && mapped("global.openTab", ["tab": .string("объект")]) == .openTab(.project) && mapped("global.openTab", ["tab": .string("работы")]) == .openTab(.project),
-      "objects tab vs the site's jobs")
-check(mapped("global.openFeature", ["id": .string("Скан комнаты")]) == .openFeature("scan"), "feature by name")
-check(mapped("global.openFeature", ["id": .string("SCAN")]) == .openFeature("scan"), "feature id, any case")
+      && mapped("global.openTab", ["tab": .string("объект")]) == .openTab(.home) && mapped("global.openTab", ["tab": .string("работы")]) == .openTab(.works)
+      && mapped("global.openTab", ["tab": .string("Поиск")]) == .openTab(.search), "the list of projects vs the open one")
+check(mapped("global.openFeature", ["id": .string("Скан комнаты")]) == .scan(.room), "feature by name")
+check(mapped("global.openFeature", ["id": .string("DESIGN")]) == .openFeature("design"), "feature id, any case")
 check(mapped("global.openFeature", ["id": .string("телепорт")]) == nil, "unknown feature")
+check(mapped("global.openMoney", ["place": .string("чеки")]) == .openFeature("receipt") && mapped("open_works", ["place": .string("Приемка")]) == .openFeature("acceptance"), "place in any form")
+check(mapped("global.openMoney", ["place": .string("телепорт")]) == .openTab(.money) && mapped("global.openWorks") == .openTab(.works), "unknown place → its section")
+check(mapped("global.openRoom", ["room": .string("Кухня"), "part": .string("смета")]) == .openRoom("Кухня", part: .estimate)
+      && mapped("global.openRoom", ["room": .string("Спальня")]) == .openRoom("Спальня", part: nil) && mapped("global.openRoom") == nil, "room page")
 check(mapped("global.support", ["operator": .string("да")]) == .support(operator: true), "operator as text")
 check(mapped("global.support") == .support(operator: false), "support chat by default")
 check(mapped("global.contact", ["role": .string("прораб")]) == .contact(role: "foreman", trade: nil, message: false), "role in Russian")
@@ -546,7 +578,7 @@ let journalCommands: [(AssistantCommand, String?)] = [
     (.studio(.removeItem(name: "ковёр", room: nil)), "studio.removeItem"), (.studio(.undo), "studio.undo"),
     (.studio(.addWall(room: nil, axis: nil, at: nil)), "studio.addWall"), (.studio(.recolorItem(name: nil, color: "#8C8C8C")), "studio.recolorItem"),
     // Переходы, вид, вопросы и платное (у него строка в истории кредитов) — нет.
-    (.openTab(.estimate), nil), (.openStudio(project: nil, mode: nil), nil), (.calculator(kind: "tile", values: [:]), nil),
+    (.openTab(.money), nil), (.openStudio(project: nil, mode: nil), nil), (.calculator(kind: "tile", values: [:]), nil),
     (.studio(.mode(.plan)), nil), (.studio(.camera(.top)), nil), (.studio(.level(2)), nil), (.studio(.render), nil),
     (.studio(.cineTour), nil), (.studio(.walk), nil), (.studio(.selectItem(name: "диван", room: nil)), nil),
     (.studio(.listItems(room: nil)), nil), (.support(operator: false), nil), (.cancel, nil),
@@ -663,6 +695,7 @@ check(!AssistantPhraseEnd.isEnd("Открой", call: true, sinceChange: 1.3, qu
 check(!AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: false, sinceChange: 0.8, quiet: 0.8), "phrase end: chat, 0.8 s is not the end")
 check(AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: false, sinceChange: 2.0, quiet: 0.5), "phrase end: chat ends after 2 s")
 check(!AssistantSpeech.capabilities.contains("brief"), "capabilities: answers keep their full length (no «brief»), as with the first Nika")
+check(AssistantSpeech.capabilities.contains("places"), "capabilities: the app itself says where things are")
 
 // На какой экран смотрит помощник: закрыли лист — снова экран под ним («Смотрю на: Профиль» после закрытия профиля).
 var screensShown = AssistantScreenStack()

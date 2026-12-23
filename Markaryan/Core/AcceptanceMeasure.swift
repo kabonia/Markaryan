@@ -183,10 +183,7 @@ enum AcceptanceMeasure {
     }
 
     static func number(_ value: Double, digits: Int, minDigits: Int? = nil, locale: Locale) -> String {
-        let f = NumberFormatter()
-        f.locale = locale
-        f.minimumFractionDigits = min(minDigits ?? digits, digits)
-        f.maximumFractionDigits = digits
-        return f.string(from: NSNumber(value: value)) ?? String(value)
+        let least = min(minDigits ?? digits, digits)
+        return value.formatted(.number.precision(.fractionLength(least...digits)).grouping(.never).locale(locale))
     }
 }

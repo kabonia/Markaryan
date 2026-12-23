@@ -74,6 +74,8 @@ struct AssistantRequest: Encodable, Sendable {
     var units: String = AssistantRequest.deviceUnits
     /// Название приложения, как на экране «Домой» (`Brand.name`): помощник называет приложение им, прежнее узнаёт.
     var appName: String = Brand.name
+    /// На сколько кредитов за этот ответ человек согласился (`NikaPay`); без согласия сервер не спишет, а спросит.
+    var maxCredits: Int?
 
     init(text: String, history: [AssistantTurn] = [], memory: [String] = [], screen: AssistantScreenInfo, tools: [AssistantTool] = [],
          persona: AssistantPersona = AssistantPersona(), language: String = AssistantRequest.deviceLanguage, requestKey: String? = nil,
@@ -99,7 +101,7 @@ struct AssistantRequest: Encodable, Sendable {
     static var deviceUnits: String { Units.imperial ? "imperial" : "metric" }
 
     private enum CodingKeys: String, CodingKey {
-        case text, history, memory, screen, tools, persona, language, requestKey, parentKey, capabilities, app, results, spoken, units, appName
+        case text, history, memory, screen, tools, persona, language, requestKey, parentKey, capabilities, app, results, spoken, units, appName, maxCredits
     }
 
     func encode(to encoder: Encoder) throws {
@@ -117,6 +119,7 @@ struct AssistantRequest: Encodable, Sendable {
         if let parentKey, !parentKey.isEmpty { try c.encode(AssistantLimits.clip(parentKey, 80), forKey: .parentKey) }
         if units == "imperial" { try c.encode(units, forKey: .units) }
         if !appName.isEmpty { try c.encode(AssistantLimits.clip(appName, 40), forKey: .appName) }
+        try c.encodeIfPresent(maxCredits, forKey: .maxCredits)
         let known = capabilities.filter { AssistantSpeech.known.contains($0) }
         guard !known.isEmpty else { return }
         try c.encode(known, forKey: .capabilities)
@@ -172,24 +175,33 @@ enum AssistantClient {
 
     /// Понять фразу и ответить. Действия — только из присланных инструментов (имена приводятся к именам каталога).
     /// Ошибка — приложение разбирает фразу своими правилами (AssistantParser).
-    static func ask(_ request: AssistantRequest) async throws -> AssistantReply {
+    ///
+    /// Бесплатные вопросы кончились — сначала согласие (`NikaPayGate`), без «да» ничего не списывается: ошибка со словами
+    /// «кредиты не трачу» (как дневной лимит — простые команды работают). `pay` == .agreedOnly (Siri: окна нет) —
+    /// `NikaPayNeeded`, спросит тот, кто вызвал.
+    static func ask(_ request: AssistantRequest, pay: NikaPayMode = .ask) async throws -> AssistantReply {
         guard let base = AIServerConfig.baseURL else { throw AssistantClientError.noServer }
         // Ключ повтора: связь оборвалась после списания — повтор вернёт тот же ответ, второй раз не спишем.
         var keyed = request
         if keyed.requestKey?.isEmpty ?? true { keyed.requestKey = UUID().uuidString }
-        let body = try JSONEncoder().encode(keyed)
-        let (data, response): (data: Data, response: HTTPURLResponse)
-        let started = Date()
-        do {
-            (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
-        } catch let error as URLError where error.code == .networkConnectionLost && Date().timeIntervalSince(started) < 10 {
-            // Связь оборвалась быстро (сменилась сеть) — ещё раз тем же ключом. Долгий ответ (.timedOut) не повторяем:
-            // ещё столько же ожидания — это «думает» почти минуту; дальше — правила телефона, как у первой Ники.
-            (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
+        let data: Data
+        if request.parentKey?.isEmpty ?? true {
+            let asked = keyed
+            do {
+                data = try await NikaPayGate.question(pay) { maxCredits in
+                    var agreed = asked
+                    agreed.maxCredits = maxCredits
+                    return try await answer(base, agreed)
+                }
+            } catch let declined as NikaPayDeclined {
+                throw AssistantClientError.server(status: 429, message: declined.localizedDescription)
+            }
+        } else {
+            // Второй круг — часть того же вопроса: о цене не спрашиваем и сверх согласия не платим.
+            keyed.maxCredits = await NikaPay.shared.agreedCredits
+            data = try await answer(base, keyed)
         }
-        guard (200...299).contains(response.statusCode) else {
-            throw AssistantClientError.server(status: response.statusCode, message: AIErrorText.server(data, status: response.statusCode))
-        }
+        await NikaPayGate.answered(data)
         guard let decoded = try? JSONDecoder().decode(AssistantReply.self, from: data) else { throw AssistantClientError.badReply }
         let reply = decoded.limited(to: AssistantLimits.tools(request.tools))
         // Фраза была не к помощнику (только если приложение само попросило так отвечать) — пустой ответ и есть ответ.
@@ -200,11 +212,34 @@ enum AssistantClient {
         return reply
     }
 
+    /// Один запрос к серверу помощника; связь оборвалась — ещё раз тем же ключом.
+    private static func answer(_ base: URL, _ request: AssistantRequest) async throws -> Data {
+        let body = try JSONEncoder().encode(request)
+        let (data, response): (data: Data, response: HTTPURLResponse)
+        let started = Date()
+        do {
+            (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
+        } catch let error as URLError where error.code == .networkConnectionLost && Date().timeIntervalSince(started) < 10 {
+            // Связь оборвалась быстро (сменилась сеть) — ещё раз тем же ключом. Долгий ответ (.timedOut) не повторяем:
+            // ещё столько же ожидания — это «думает» почти минуту; дальше — правила телефона, как у первой Ники.
+            (data, response) = try await ServerAIClient.send(base, "v1/ai/assistant", body: body, timeout: askTimeout)
+        }
+        guard (200...299).contains(response.statusCode) else {
+            if let need = AIPayNeeded(data, status: response.statusCode) { throw need }
+            throw AssistantClientError.server(status: response.statusCode, message: AIErrorText.server(data, status: response.statusCode))
+        }
+        return data
+    }
+
     /// Голос для текста (до 700 знаков) по мере готовности: звук начинается через доли секунды, а не когда готова вся фраза.
     /// Старый сервер поля `stream` не знает и отдаёт фразу целиком — читается так же, только позже.
     static func speech(text: String, voice: String, speed: Double, timeout: TimeInterval = speechTimeout) async throws -> AssistantSpeechAudio {
         guard let base = AIServerConfig.baseURL else { throw AssistantClientError.noServer }
         guard !text.isEmpty else { throw AssistantClientError.notAudio }
+        // Обещали кредит за ответ, а не за фразу: прежний сервер берёт за голос отдельно — тогда ответ текстом.
+        guard await NikaPayGate.voiceIsFree else {
+            throw AssistantClientError.server(status: 429, message: "Живой голос на сегодня исчерпан — отвечаю текстом".tr)
+        }
         let payload: [String: Any] = [
             "text": text,
             "voice": voice == "male" ? "male" : "female",

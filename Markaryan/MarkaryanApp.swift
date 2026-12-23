@@ -41,20 +41,11 @@ import Combine
         segments.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 14, weight: .semibold),
                                          .foregroundColor: UIColor(Theme.ink)], for: .normal)
     }
-    /// Карточка процесса: «Что сейчас происходит» этого процесса (по номеру из ссылки). Кнопка в конце (&open=1) — сразу
-    /// к результату. Старая ссылка без номера или процесс, о котором ничего не известно, — экран, где его результат.
+    /// Карточка процесса в Dynamic Island: идёт — «Что сейчас происходит», готово — сразу результат (TaskCenter.openProcess).
     @MainActor private func openProcess(_ url: URL) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let id = query.first { $0.name == "id" }?.value ?? ""
-        let nav = AppNavigator.shared, tasks = TaskCenter.shared
-        let here = tasks.items.contains { $0.id == id }
-        if here, query.contains(where: { $0.name == "open" && $0.value == "1" }) {
-            Task { if await nav.closeWindows() { tasks.open(id) } }
-        } else if here || LiveProgress.shared.snapshot(id) != nil {
-            nav.go(.process(id))
-        } else {
-            nav.go(url.lastPathComponent == "smeta" ? .estimate : .tab(.design))
-        }
+        TaskCenter.shared.openProcess(kind: url.lastPathComponent, id: query.first { $0.name == "id" }?.value,
+                                      open: query.contains { $0.name == "open" && $0.value == "1" })
     }
 
     var body: some Scene {
@@ -76,9 +67,12 @@ import Combine
                     guard url.scheme == "smetapro", url.host == "process" else { return }
                     openProcess(url)
                 }
-                .alert("Сохранение", isPresented: Binding(get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } })) {
-                    Button("Понятно") { store.storageError = nil }
-                } message: { Text(store.storageError ?? "") }
+                // Не записалось на iPhone — сообщением: системное окно прервало бы съёмку и закрыло набранное.
+                .onChange(of: store.storageError) { _, text in
+                    guard let text else { return }
+                    store.storageError = nil
+                    HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "storage", title: "Не сохранилось".tr, text: text, buttons: [], at: Date()))
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
@@ -91,6 +85,8 @@ import Combine
             if phase == .active {
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
+                // Мастера прислали цены — видно в «Ждут вас», даже если сравнение никто не открывал.
+                Task { await TenderCenter.shared.refreshIfNeeded() }
                 // Оплата прошла, а сервер тогда не ответил — дослать покупку сейчас.
                 Task { await BillingCenter.shared.resendUnfinished() }
                 // Возможности сервера ИИ — при каждом возвращении в приложение.
@@ -98,6 +94,10 @@ import Combine
                 // Подлинность приложения для запросов к ИИ (App Attest) — тихо, в фоне, раз в несколько дней.
                 Task { await AppIntegrity.refreshIfNeeded() }
                 DocEstimateCenter.shared.resumeAll()
+                // Оплаченные файлы для программ, которых не дождались на экране, — в телефон.
+                Task { await CADJobCollector.refresh() }
+                // Сцена могла смениться (iPad, раскладной экран) — окно сообщений переезжает к ней.
+                NoticeWindow.shared.install()
             }
         }
         // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
@@ -112,33 +112,43 @@ import Combine
 /// Запуск: короткая заставка (`SplashView`), затем приложение. Цены обновляются в фоне — медленная сеть запуск не держит.
 struct LaunchGateView: View {
     @EnvironmentObject private var store: AppStore
-    @AppStorage("onboardingCompleted") private var onboardingCompleted = false
-    /// Новый онбординг (версия 2) показывается один раз и тем, кто уже пользовался приложением.
+    @AppStorage(FirstRun.doneKey) private var onboardingCompleted = false
+    /// Какое знакомство прошли; у обновившихся прежнее засчитывается, заново не показываем.
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
+    @AppStorage(FirstRun.movedHintKey) private var movedHintSeen = false
     /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
     static let onboardingCurrent = 3
     /// Живая заставка в этот запуск — раз в день; в остальные разы сразу готовая картинка и приложение без ожидания.
     @State private var playsSplash = SplashView.isDue
     @State private var revealsSplash = false
     @State private var opensApp = false
+    /// В объектах уже что‑то есть: приложением пользовались, а отметки нет (данные приехали из копии iCloud).
+    private var used: Bool {
+        !store.calculations.isEmpty || store.projectWorkspaces.contains { !$0.floorPlans.isEmpty || !$0.tasks.isEmpty || !$0.projectPhotos.isEmpty }
+    }
+    private func finishOnboarding() {
+        onboardingCompleted = true
+        onboardingVersion = Self.onboardingCurrent
+    }
+    /// Новичок прошёл знакомство: «Ваши объекты теперь здесь» — не ему, у него ничего не переезжало.
+    private func greeted() {
+        movedHintSeen = true
+        finishOnboarding()
+    }
+    /// Знакомство — только новичкам. Экскурсию «Что где» следом не предлагаем: человек выбрал, с чего начать; она — в «Помощи».
     private var mainApp: some View {
         RootView()
             .transition(.opacity.combined(with: .scale(scale: 1.015)))
-            .fullScreenCover(isPresented: Binding(get: { !onboardingCompleted || onboardingVersion < Self.onboardingCurrent },
-                                                  set: { if !$0 { onboardingCompleted = true; onboardingVersion = Self.onboardingCurrent } })) {
-                MaketOnboardingView {
-                    let firstTime = !onboardingCompleted
-                    onboardingCompleted = true
-                    onboardingVersion = Self.onboardingCurrent
-                    if firstTime { HelperCenter.shared.offerTour() }
-                }
-                .environmentObject(store)
+            .fullScreenCover(isPresented: Binding(get: { onboarding },
+                                                  set: { if !$0 { greeted() } })) {
+                MaketOnboardingView { greeted() }.environmentObject(store)
             }
             // Идёт знакомство — ссылка или Siri откроются после него.
             .onChange(of: onboarding, initial: true) { _, on in AppNavigator.shared.hold(Self.gate, on) }
+            .onAppear { if onboardingVersion < Self.onboardingCurrent, !onboarding { finishOnboarding() } }
     }
     private static let gate = UUID()
-    private var onboarding: Bool { !onboardingCompleted || onboardingVersion < Self.onboardingCurrent }
+    private var onboarding: Bool { FirstRun.shows(done: onboardingCompleted, used: used) }
     var body: some View {
         ZStack {
             if opensApp {
@@ -317,10 +327,16 @@ struct RootView: View {
             .modifier(OldWays())
             .deepLinkRouting()
             .onChange(of: store.meaningfulActions) { _, _ in
-                if store.shouldAskForReview {
-                    Task { try? await Task.sleep(for: .seconds(1.2)); requestReview() }
-                }
+                if store.shouldAskForReview { Task { await askForReview() } }
             }
+    }
+
+    /// Просьба оценить — только когда сверху ничего нет: ни окна, ни сообщения, ни «Отменить». Занято — в другой раз.
+    private func askForReview() async {
+        try? await Task.sleep(for: .seconds(1.2))
+        await nav.idle()
+        guard !AssistantOverlay.shared.rootPresents, helper.notices.current == nil, UndoCenter.shared.current == nil else { return }
+        requestReview()
     }
 
     var body: some View {
@@ -337,15 +353,16 @@ struct RootView: View {
             // Прежний запрос «открой раздел Денег» хранился в настройках: застрявший открыл бы раздел сам.
             UserDefaults.standard.removeObject(forKey: "moneyHub.open")
             AssistantOverlay.shared.install()
+            // Сообщения и «Удалено · Отменить» — своим окном: видны и над студией, и над любым листом.
+            NoticeWindow.shared.install()
             TaskCenter.shared.openKind = { kind in nav.go(kind == "smeta" ? .estimate : .tab(.design)) }
         }
-        .overlay(alignment: .top) { HelperNoticeBanner().padding(.top, 4).animation(.spring(response: 0.4), value: helper.notice) }
         .overlay { HelperTourOverlay().animation(.easeInOut(duration: 0.2), value: helper.tourStep) }
         .modifier(AssistantPresentations())
         .fullScreenCover(isPresented: $store.showAR) { ARMeasureView() }
         .fullScreenCover(isPresented: $store.showRoomScan) { RoomScanView() }
         .fullScreenCover(isPresented: $store.showHouseScan) { HouseScanView() }
-        .modifier(RootHosts())
+        .callSummaryHost() // «Итог разговора» после звонка из приложения
         .modifier(PlanSaveWhereHost())
         .sheet(item: $store.arTransfer) { transfer in
             NavigationStack { CalculatorView(kind: transfer.kind, initialValues: [transfer.key: String(format: "%.2f", transfer.value)], measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
@@ -443,27 +460,6 @@ private struct LiftedTaskPill: View {
     }
 }
 
-/// Корневые «хозяева» (по одному на приложение): тост «Отменить», «Итог разговора» после звонка из приложения
-/// и окно с итогом восстановления резервной копии объекта (.smetapro).
-private struct RootHosts: ViewModifier {
-    @EnvironmentObject private var store: AppStore
-
-    func body(content: Content) -> some View {
-        content
-            .undoToastHost()
-            .callSummaryHost()
-            .alert("Резервная копия", isPresented: noticeShown) {
-                Button("Понятно") { store.backupNotice = nil }
-            } message: {
-                Text(verbatim: store.backupNotice ?? "")
-            }
-    }
-
-    private var noticeShown: Binding<Bool> {
-        Binding(get: { store.backupNotice != nil }, set: { if !$0 { store.backupNotice = nil } })
-    }
-}
-
 /// Студия поверх приложения — по AssistantBus (помощник открывает её сам, когда просьба про мебель, стены, отделку).
 /// Держит свою копию запроса, а не наблюдает за шиной целиком: громкость микрофона меняется 15–20 раз в секунду
 /// и не должна перерисовывать всё приложение. Панель разговора живёт в своём окне и студии не мешает.
@@ -477,6 +473,11 @@ private struct TaskPresentations: ViewModifier {
             // «Что сейчас происходит»: касание плашки задачи или карточки процесса в Dynamic Island.
             .sheet(isPresented: Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })) {
                 ProcessDetailView(startID: tasks.detailID)
+            }
+            // Готовое прошлого запуска: удалённое — с плашки, остальное ждёт.
+            .task {
+                try? await Task.sleep(for: .seconds(1.5))
+                tasks.refreshReady()
             }
             .fullScreenCover(item: $tasks.presented) { screen in
                 switch screen {
@@ -505,105 +506,6 @@ private struct AssistantPresentations: ViewModifier {
     private var studioShown: Binding<StudioRequest?> {
         Binding(get: { studio },
                 set: { request in if request == nil { AssistantBus.shared.studioRequest = nil } })
-    }
-}
-
-// MARK: - «Отменить»: последнее действие можно вернуть
-
-/// Тост «Отменить» у нижнего края: одно последнее действие (удаление, быстрая отметка, копия объекта). 5 секунд,
-/// с VoiceOver — 10: тост объявляется голосом, и до кнопки нужно дойти. Новое действие заменяет прежний тост.
-@MainActor final class UndoCenter: ObservableObject {
-    static let shared = UndoCenter()
-
-    struct Item: Identifiable, Equatable {
-        let id = UUID()
-        let message: String
-        static func == (lhs: Item, rhs: Item) -> Bool { lhs.id == rhs.id }
-    }
-
-    @Published private(set) var current: Item?
-    private var undoAction: (() -> Void)?
-    private var timer: Task<Void, Never>?
-
-    /// Показать тост; `undo` выполнится, если человек нажмёт «Отменить» до того, как тост уйдёт.
-    func offer(_ message: String, undo: @escaping () -> Void) {
-        timer?.cancel()
-        let item = Item(message: message)
-        undoAction = undo
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = item }
-        UIAccessibility.post(notification: .announcement, argument: message.tr + ". " + "Можно отменить".tr)
-        let seconds: Double = UIAccessibility.isVoiceOverRunning ? 10 : 5
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            self?.dismiss(item.id)
-        }
-    }
-
-    /// «Отменить»: вернуть последнее действие и убрать тост.
-    func undoCurrent() {
-        guard current != nil, let action = undoAction else { return }
-        timer?.cancel()
-        undoAction = nil
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = nil }
-        Haptics.tap()
-        action()
-    }
-
-    /// Убрать тост (время вышло или смахнули вниз); действие остаётся в силе.
-    func dismiss(_ id: UUID? = nil) {
-        guard let shown = current, id == nil || shown.id == id else { return }
-        undoAction = nil
-        withAnimation(.easeOut(duration: 0.25)) { current = nil }
-    }
-}
-
-/// Тост «Отменить» над плавающей панелью вкладок (на широком экране — над системной полосой).
-private struct UndoToast: View {
-    @ObservedObject private var center = UndoCenter.shared
-    @ObservedObject private var bar = FloatingTabBarState.shared
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        if let item = center.current {
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.uturn.backward").font(.headline.weight(.bold)).foregroundStyle(Theme.sceneAccent)
-                    .accessibilityHidden(true)
-                Text(verbatim: item.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
-                    .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-                Button { center.undoCurrent() } label: {
-                    Text("Отменить").font(.headline.weight(.heavy)).foregroundStyle(Theme.sceneAccent)
-                        .padding(.horizontal, 14).frame(minHeight: 52)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PremiumPressStyle())
-                .accessibilityHint(Text("Возвращает последнее действие"))
-            }
-            .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4)
-            .background(Theme.bar, in: MaketPlate())
-            .shadow(color: Theme.raisedShadow, radius: 12, x: 0, y: 6)
-            .frame(maxWidth: 520)
-            .padding(.horizontal, 16)
-            .padding(.bottom, bottom)
-            .gesture(DragGesture(minimumDistance: 12).onEnded { value in
-                if value.translation.height > 16 { center.dismiss() }
-            })
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .id(item.id)
-            .accessibilityElement(children: .contain)
-        }
-    }
-
-    private var bottom: CGFloat {
-        guard sizeClass != .regular else { return 90 }
-        return bar.isVisible ? FloatingTabBar.overlayInset + 8 : 12
-    }
-}
-
-extension View {
-    /// Тост «Отменить» поверх экрана (ставится один раз у корня приложения).
-    func undoToastHost() -> some View {
-        overlay(alignment: .bottom) { UndoToast() }
     }
 }
 
