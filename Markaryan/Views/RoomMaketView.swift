@@ -217,63 +217,23 @@ struct RoomMaketDrawing: View {
     }
 }
 
-// MARK: - Картинка комнаты
+// MARK: - Картинка варианта
 
-/// Комната на плитке и крупной карточке: рендер выбранного варианта, а пока его нет или он читается с диска — макет линиями.
-/// Пустого места со значком не бывает. `design` — картинка этого варианта вместо выбранного.
-struct RoomPictureView: View {
-    let plan: FloorPlan
-    var design: DesignProposal? = nil
-    var maxPixel: CGFloat = 900
+/// Вариант дизайна на плитке: его рендер, а пока рендеров нет — комната в красках этого варианта.
+struct DesignPicture: View {
+    let design: DesignProposal
+    var maxPixel: CGFloat = 700
     @EnvironmentObject private var store: AppStore
-    @State private var image: UIImage?
-
-    /// Что показано: сменили вариант или пришли рендеры — картинка другая.
-    private var key: String {
-        let shown = design ?? plan.chosenProposal
-        let made = shown?.presentation?.createdAt.timeIntervalSince1970 ?? 0
-        return plan.lookStamp + "|" + (design?.id.uuidString ?? "") + "|\(Int(made))"
-    }
 
     var body: some View {
+        let url = store.designPicture(design)
         Color.clear
             .frame(maxWidth: .infinity)
-            .background { RoomMaketPreview(plan: design.map { plan.choosing($0.id) } ?? plan) }
             .overlay {
-                if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) }
+                if let url { LocalThumbnail(url: url, maxPixel: maxPixel) } else { StyleRoomIllustration(palette: design.palette) }
             }
             .background(Theme.panelRaised)
             .clipped()
             .accessibilityHidden(true)
-            .task(id: key) { await load() }
-    }
-
-    private func load() async {
-        let url: URL? = design.map { store.designPicture($0) } ?? store.roomPicture(plan)
-        guard let url else { image = nil; return }
-        let pixel = maxPixel
-        // Кэш миниатюр помнит путь, а не содержимое: «последняя примерка» переписывает тот же файл.
-        let loaded = await Task.detached(priority: .userInitiated) { ThumbnailCache.shared.image(for: url, maxPixel: pixel) }.value
-        guard !Task.isCancelled else { return }
-        withAnimation(.easeOut(duration: 0.2)) { image = loaded }
-    }
-}
-
-/// Неподвижный макет одной комнаты.
-struct RoomMaketPreview: View {
-    let plan: FloorPlan
-    @State private var scene: RoomMaketScene?
-
-    var body: some View {
-        GeometryReader { box in
-            if let scene, box.size.width > 1, box.size.height > 1 {
-                RoomMaketDrawing(faces: scene.faces(turn: 0), projection: projection(box.size))
-            }
-        }
-        .onChange(of: plan.lookStamp, initial: true) { _, _ in scene = RoomMaketScene(plan) }
-    }
-
-    private func projection(_ size: CGSize) -> RoomMaketProjection {
-        RoomMaketProjection(plan, turn: 0, width: Double(size.width), height: Double(size.height), top: 12, side: 14)
     }
 }
