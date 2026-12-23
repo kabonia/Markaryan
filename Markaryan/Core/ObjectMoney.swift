@@ -153,6 +153,42 @@ struct ReceiptItem: Codable, Equatable {
     var each: Double? { count.flatMap { $0 > 0 && sum > 0 ? sum / $0 : nil } }
 }
 
+/// Что ИИ прочитал на фото чека: всё, кроме суммы, может не прочитаться.
+struct ReceiptReading: Decodable, Equatable {
+    var store: String
+    var date: Date?
+    var total: Double
+    var items: [ReceiptItem]
+    /// Статья, которую предлагает ИИ, — подсказка: выбирает человек.
+    var category: String?
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func text(_ key: CodingKeys) -> String { ((try? c.decode(String.self, forKey: key)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        total = (try? c.decode(Double.self, forKey: .total)) ?? Double(text(.total).replacingOccurrences(of: ",", with: ".").filter { $0.isNumber || $0 == "." }) ?? 0
+        store = text(.store)
+        date = Self.day(text(.date))
+        items = ((try? c.decodeIfPresent([Tolerant<ReceiptItem>].self, forKey: .items)) ?? nil)?.compactMap(\.value).filter { !$0.name.isEmpty } ?? []
+        category = text(.category).isEmpty ? nil : text(.category)
+    }
+
+    private enum CodingKeys: String, CodingKey { case store, date, total, items, category }
+
+    /// Итог нашли: без него записывать нечего.
+    var isReadable: Bool { total.isFinite && total > 0 && total < SpendBook.limit }
+
+    /// «ДД.ММ.ГГГГ» с чека; будущее и старше десяти лет — опечатка чтения, а не дата.
+    static func day(_ text: String, now: Date = Date()) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.isLenient = false
+        formatter.dateFormat = "dd.MM.yyyy"
+        guard let date = formatter.date(from: String(text.trimmingCharacters(in: .whitespaces).prefix(10))), date <= now,
+              date > now.addingTimeInterval(-10 * 365 * 86_400) else { return nil }
+        return date
+    }
+}
+
 /// Чек объекта: фото, сумма, когда, где и что куплено, фискальные данные из QR и в какую статью ушёл.
 struct ReceiptRecord: Codable, Identifiable, Equatable {
     var id = UUID()
