@@ -453,7 +453,7 @@ struct SketchDimensionsSheet: View {
                 .font(.footnote).foregroundStyle(Theme.muted)
             ForEach(rows: $rows) { $row in
                 HStack(spacing: 8) {
-                    Text(String(format: "Стена %d".tr, (rows.firstIndex { $0.id == row.id } ?? 0) + 1))
+                    Text(MaketWalls.title(rows.firstIndex { $0.id == row.id } ?? 0))
                         .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(width: 64, alignment: .leading)
                     Menu {
                         ForEach(Self.directions) { direction in

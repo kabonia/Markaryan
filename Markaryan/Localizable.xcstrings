@@ -324586,6 +324586,52 @@
           }
         }
       }
+    },
+    "Назовите букву стены на плане": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say the wall’s letter on the plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Di la letra de la pared en el plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请说出平面图上墙的字母"
+          }
+        }
+      }
+    },
+    "Есть здесь: %@. На какой стене?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found here: %@. Which wall?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay aquí: %@. ¿En qué pared?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位于：%@。是哪面墙？"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

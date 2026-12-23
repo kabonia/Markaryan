@@ -2604,6 +2604,10 @@ extension PlanEditorView {
         var lines = ["Правка плана «\(plan.name.tr)»: черновик, правки остаются после кнопки «Сохранить» (несохранённых правок: \(history.count)). "
                      + "Площадь \(m(plan.area)) м², потолок \(m(plan.ceilingHeight)) м."]
         lines.append("Стены по часовой от входа: " + AssistantPlanVoice.wallLines(plan).joined(separator: "; ") + ".")
+        // На чертеже стены подписаны буквами, а инструменты принимают номера.
+        let names = WallNames(plan)
+        let letters = PlanWalls.numbered(plan).compactMap { wall in names.side(wall.number).map { "\(MaketWalls.letter($0)) — номер \(wall.number)" } }
+        lines.append("На экране у стен буквы, человек называет их так, в ответах говори буквой: " + letters.joined(separator: ", ") + ".")
         let openings = plan.segments.filter { $0.kind != .wall }.compactMap { segment -> String? in
             guard let spec = PlanEditor.spec(of: segment.id, in: plan) else { return nil }
             let kind = segment.kind == .window ? "окно" : (segment.kind == .door ? "дверь" : "проём без двери")
@@ -2640,10 +2644,12 @@ extension PlanEditorView {
     @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? {
         guard Self.assistantTools.contains(where: { $0.name == action.name }) else { return nil }
         guard let current = draft else { return AssistantScreenText.failed("План ещё загружается".tr) }
-        let walls = PlanWalls.numbered(current)
         func askWall(_ question: String) -> AssistantOutcome {
-            AssistantScreenText.failed(question, detail: String(format: "Скажите номер стены от 1 до %lld".tr, walls.count))
+            AssistantScreenText.failed(question, detail: "Назовите букву стены на плане".tr)
         }
+        let names = WallNames(current)
+        /// «Стена Б» — как на чертеже; у перегородки букв нет.
+        func called(_ number: Int) -> String { names.side(number).map { MaketWalls.title($0) } ?? "Перегородка".tr }
         switch action.name {
         case "plan.addWall":
             var share = action.number("at") ?? 0.5
@@ -2653,12 +2659,12 @@ extension PlanEditorView {
             return voiceApply("Стена добавлена".tr) { try PlanEditor.partition($0, axis: axis, at: share).plan }
         case "plan.removeWall":
             guard let number = action.int("number"), number > 0 else { return askWall("Какую стену убрать?".tr) }
-            return voiceApply(String(format: "Стена %lld убрана.".tr, number)) { try PlanEditor.removeWall($0, number: number) }
+            return voiceApply(String(format: "Убрано: %@".tr, called(number))) { try PlanEditor.removeWall($0, number: number) }
         case "plan.setWallLength":
             guard let number = action.int("number"), number > 0 else { return askWall("Какую стену поменять?".tr) }
             guard let meters = action.number("meters"), meters > 0 else { return AssistantScreenText.failed("Какая длина?".tr) }
             let length = meters > 50 ? meters / 100 : meters
-            return voiceApply(String(format: "Стена %lld: %@ м.".tr, number, PlanEditor.meters(length))) {
+            return voiceApply(called(number) + ": " + PlanEditor.meters(length) + " " + "м".tr) {
                 try PlanEditor.setWallLength($0, wall: number, to: length)
             }
         case "plan.setCeilingHeight":
@@ -2670,14 +2676,14 @@ extension PlanEditorView {
             case .failure(let problem):
                 return AssistantScreenText.failed(problem.localizedDescription)
             case .success(let opening):
-                return voiceApply(String(format: "%@ — на стене %lld.".tr, opening.name.tr, opening.side.number)) { try AssistantPlanVoice.adding(opening, to: $0) }
+                return voiceApply(opening.name.tr + " — " + called(opening.side.number)) { try AssistantPlanVoice.adding(opening, to: $0) }
             }
         case "plan.removeOpening":
             let found = AssistantPlanVoice.openings(kind: action.string("kind"), in: current, wall: action.int("wall"))
             guard !found.isEmpty else { return AssistantScreenText.failed("Такого проёма здесь нет".tr) }
             guard found.count == 1 else {
-                let numbers = Array(Set(found.map { $0.side.number })).sorted().map { String($0) }.joined(separator: ", ")
-                return AssistantScreenText.failed("Какой именно?".tr, detail: String(format: "Есть на стенах %@ — скажите номер стены".tr, numbers))
+                let numbers = Array(Set(found.map { $0.side.number })).sorted().map(called).joined(separator: ", ")
+                return AssistantScreenText.failed("Какой именно?".tr, detail: String(format: "Есть здесь: %@. На какой стене?".tr, numbers))
             }
             let target = found[0]
             return voiceApply(AssistantPlanVoice.removedTitle(target.opening.segment.kind).tr) { AssistantPlanVoice.removing(target, from: $0) }
