@@ -183,7 +183,7 @@ test('аккаунт удалён: свои объекты закрыты, из 
   assert.deepEqual(sync.leaveAll(OWNER), { closed: 1, left: 1 });
   assert.throws(() => sync.get(IVAN, mine), refused('closed'));
   assert.equal(sync.people(ANNA, other).people.length, 1);
-  assert.ok(!fs.readFileSync(path.join(config.dataDir, 'objects', `${other}.json`), 'utf8').includes(OWNER), 'в чужом объекте не остаётся ни номера, ни имени');
+  for (const name of fs.readdirSync(path.join(config.dataDir, 'objects'))) assert.ok(!fs.readFileSync(path.join(config.dataDir, 'objects', name), 'utf8').includes(OWNER), `номера установки не осталось: ${name}`);
   assert.deepEqual(sync.leaveAll(OWNER), { closed: 0, left: 0 });
   // Кто вошёл до указателя, в нём не записан: коды называет само приложение. Чужой и несуществующий код ничего не меняют.
   const old = { code: 'ABCDEFGH', version: 3, workspace: { id: id(77) }, owner: ANNA, members: [ANNA, OWNER], updatedAt: '2026-10-01T00:00:00.000Z', updatedBy: OWNER };

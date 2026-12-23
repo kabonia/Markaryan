@@ -362,7 +362,16 @@ export function leaveAll(installId, codes = []) {
       done.left += 1;
     } catch { /* уже закрыт */ }
   }
+  forgetKeys(installId);
   return done;
+}
+
+/** Установка удалила свои данные: в указателе её больше нет. */
+export function forgetKeys(installId) {
+  const map = loadIndex(), mine = Object.keys(map).filter((key) => key.startsWith(`${installId}:`) || key.startsWith(`~${installId}:`));
+  if (!mine.length) return;
+  for (const key of mine) delete map[key];
+  saveIndex();
 }
 
 /**
