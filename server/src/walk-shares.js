@@ -7,14 +7,16 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import { folderLinks, linkMeta, seenScript, validId } from './link-kit.js';
 
 export const DAYS = 60;
 const MAX_FRAMES = 12;
 const MAX_FRAME = 1_500_000;
 const dir = () => path.join(config.dataDir, 'walks');
+/** Ссылки этого вида для «Кто видит объект» (links.js). */
+export const links = folderLinks({ dir, file: 'walk.json', days: DAYS });
 const recent = new Map();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const validId = (id) => /^[A-Za-z0-9_-]{12}$/.test(String(id));
 const capBytes = () => Number(process.env.WALK_SHARE_CAP_MB || 2000) * 1024 * 1024;
 
 /** Тексты страницы: русский для русского приложения, иначе английский. */
@@ -23,8 +25,8 @@ const TEXT = {
   en: { kicker: 'DESIGN WALKTHROUGH', hint: 'Swipe or wait — the frames change by themselves', made: 'Made with the BuildPlan 3D app', days: (d) => `The link works for ${d} days.`, pause: 'Pause', play: 'Play' },
 };
 
-/** { title, lang, frames: [{ image: base64 JPEG, room }] } → ссылка /w/<id>. */
-export function create(installId, body) {
+/** { title, lang, frames: [{ image: base64 JPEG, room }] } → ссылка /w/<id>; `object` — номер объекта, о котором она. */
+export function create(installId, body, { object } = {}) {
   const now = Date.now();
   const list = (recent.get(installId) || []).filter((t) => now - t < 86_400_000);
   if (list.length >= 20) throw new ApiError(429, 'Сегодня уже 20 ссылок на прогулки — попробуйте завтра.');
@@ -38,24 +40,15 @@ export function create(installId, body) {
   const folder = path.join(dir(), id);
   fs.mkdirSync(folder, { recursive: true });
   frames.forEach((f, i) => fs.writeFileSync(path.join(folder, `${i}.jpg`), f.image));
-  fs.writeFileSync(path.join(folder, 'walk.json'), JSON.stringify({ title, lang, rooms: frames.map((f) => f.room), frames: frames.length, createdAt: new Date().toISOString() }));
+  fs.writeFileSync(path.join(folder, 'walk.json'), JSON.stringify({ title, lang, rooms: frames.map((f) => f.room), frames: frames.length, createdAt: new Date().toISOString(), ...linkMeta(installId, { object }) }));
   list.push(now);
   recent.set(installId, list);
   const base = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
   return { id, url: `${base}/w/${id}`, days: DAYS };
 }
 
-function read(id) {
-  if (!validId(id)) return null;
-  try {
-    const walk = JSON.parse(fs.readFileSync(path.join(dir(), id, 'walk.json'), 'utf8'));
-    if (Date.now() - Date.parse(walk.createdAt) > DAYS * 86_400_000) return null;
-    return walk;
-  } catch { return null; }
-}
-
 export function image(id, index) {
-  const walk = read(id);
+  const walk = links.alive(id);
   if (!walk || !/^\d{1,2}$/.test(String(index)) || Number(index) >= walk.frames) return null;
   const file = path.join(dir(), id, `${Number(index)}.jpg`);
   return fs.existsSync(file) ? fs.readFileSync(file) : null;
@@ -63,7 +56,7 @@ export function image(id, index) {
 
 /** Страница‑плеер: кадры с наездом и перетеканием, подпись комнаты, точки, листание пальцем и стрелками. */
 export function page(id) {
-  const walk = read(id);
+  const walk = links.alive(id);
   if (!walk) return null;
   const t = TEXT[walk.lang] || TEXT.ru;
   const slides = Array.from({ length: walk.frames }, (_, i) =>
@@ -103,7 +96,7 @@ let x0=null;addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:
 addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>40)show(i+(dx<0?1:-1));x0=null});
 addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1)});
 addEventListener('click',e=>{if(e.target===btn)return;show(i+(e.clientX>innerWidth/2?1:-1))});restart();
-</script></body></html>`;
+</script>${seenScript(`/w/${id}`)}</body></html>`;
 }
 
 /** Старые прогулки удаляются первыми, если на диске больше разрешённого; просроченные — всегда. */
@@ -112,7 +105,9 @@ export function enforceCap() {
   const items = fs.readdirSync(dir()).filter(validId).map((id) => {
     const folder = path.join(dir(), id);
     const size = fs.readdirSync(folder).reduce((sum, f) => sum + fs.statSync(path.join(folder, f)).size, 0);
-    return { id, folder, size, at: fs.statSync(folder).mtimeMs, alive: Boolean(read(id)) };
+    // По дню создания: открывали или закрыли ссылку — срок от этого не меняется.
+    const at = Date.parse(links.raw(id)?.createdAt) || fs.statSync(folder).mtimeMs;
+    return { id, folder, size, at, alive: Boolean(links.raw(id)) && Date.now() - at <= DAYS * 86_400_000 };
   }).sort((a, b) => a.at - b.at);
   let total = items.reduce((sum, it) => sum + it.size, 0);
   for (const it of items) {

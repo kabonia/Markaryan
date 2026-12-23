@@ -95,6 +95,8 @@ enum AIServerConfig {
         request.timeoutInterval = timeout
         request.setValue(installID, forHTTPHeaderField: "X-Install-ID")
         request.setValue(AppLanguage.code, forHTTPHeaderField: "X-App-Language")
+        // О каком объекте ссылка: по этому номеру она видна и закрывается в «Кто видит объект».
+        if path.hasPrefix("v1/share") || path == "v1/tenders", let object = ObjectSync.currentObject { request.setValue(object, forHTTPHeaderField: "X-Object-ID") }
         // Это приложение показывает цену по размеру задачи заранее — сервер считает по ней при любом номере сборки
         // (старые сборки без заголовка платят прежнюю цену, которую и показывают).
         request.setValue("2", forHTTPHeaderField: "X-App-Pricing")

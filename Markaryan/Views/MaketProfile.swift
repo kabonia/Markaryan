@@ -753,6 +753,7 @@ enum AccountData {
 
 struct MaketDataAccountView: View {
     @EnvironmentObject private var store: AppStore
+    @ObservedObject private var access = ObjectAccessCenter.shared
     @State private var size: Int64 = 0
     @State private var archive: URL?
     @State private var preparing = false
@@ -780,11 +781,11 @@ struct MaketDataAccountView: View {
                         .buttonStyle(.plain)
                         .disabled(preparing)
                     }
-                    NavigationLink { ContactsBookView() } label: {
-                        MaketProfileRow(symbol: "eye", title: "Кто видит объект", detail: "вы, команда — по ссылкам",
-                                        value: "\(1 + (store.activeWorkspace?.team?.count ?? 0))")
+                    PlaceLink(place: .whoSees) {
+                        MaketProfileRow(symbol: "eye", title: "Кто видит объект", detail: access.summary(store.activeProjectID ?? AppStore.looseWorkID))
                     }
                     .buttonStyle(.plain)
+                    .task(id: store.activeProjectID) { await access.freshen(store.activeProjectID ?? AppStore.looseWorkID, store: store) }
                     NavigationLink { ObjectMediaView() } label: {
                         MaketProfileRow(symbol: "photo.on.rectangle", title: "Фото и файлы",
                                         detail: ByteCountFormatter.string(fromByteCount: size, countStyle: .file) + " · " + String(format: "%lld фото".tr, store.projectPhotos.count))
@@ -836,12 +837,14 @@ struct MaketDataAccountView: View {
                 Button("Сначала выгрузить всё") { Task { await prepare() } }
             }
             Button("Удалить всё", role: .destructive) {
+                // Общие объекты и ссылки: закроются сейчас или при следующем запуске, даже если данные уже стёрты.
+                ObjectSync.farewell(store)
                 AccountData.scheduleWipe()
                 deleted = true
             }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Удалятся объекты, фото, сметы, кредиты на балансе и настройки на этом iPhone. Вернуть будет нельзя. Подписку отменяют в настройках App Store.")
+            Text("Удалятся объекты, фото, сметы, кредиты на балансе и настройки на этом iPhone. Общие объекты закроются, ссылки перестанут открываться. Вернуть будет нельзя. Подписку отменяют в настройках App Store.")
         }
         .alert("Аккаунт удалён", isPresented: $deleted) {
             Button("Закрыть приложение", role: .destructive) { exit(0) }

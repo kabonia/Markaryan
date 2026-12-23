@@ -42,8 +42,10 @@ udid=${device%% *}
 echo "Симулятор: ${device#* } · ветка $(git branch --show-current) · коммит $(git rev-parse --short HEAD)"
 
 echo "$(date +%H:%M) сборка для симулятора…"
+# Собирать дальше после первой ошибки: одним запуском видны все, а не по одной за раз.
 if ! caffeinate -i xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug -destination "id=$udid" \
-    -derivedDataPath "$OUT/DerivedData" CODE_SIGNING_ALLOWED=NO build > "$OUT/shots-build.log" 2>&1; then
+    -derivedDataPath "$OUT/DerivedData" -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO build \
+    > "$OUT/shots-build.log" 2>&1; then
   grep -E "error:" "$OUT/shots-build.log" | sort -u | head -60 >&2
   stop "приложение не собралось. Весь журнал: $OUT/shots-build.log"
 fi

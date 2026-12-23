@@ -168,10 +168,48 @@ struct TenderLineDraft {
             let extra = tenders.filter { old in !list.tenders.contains { $0.id == old.id } && loadedSingly.contains(old.id) }
             tenders = list.tenders + extra
             error = nil
+            refreshedAt = Date()
+            UserDefaults.standard.set(!tenders.isEmpty, forKey: Self.usedKey)
             return true
         } catch {
             return false
         }
+    }
+
+    /// Когда список последний раз пришёл с сервера.
+    private var refreshedAt: Date?
+    private static let usedKey = "tender.used"
+
+    /// Открыли «Работы» или «Дом»: узнать, не прислали ли мастера цены. Не чаще раза в пять минут; у кого запросов цен
+    /// нет, сервер один раз так и ответил — больше не спрашиваем.
+    func refreshIfNeeded() async {
+        if let used = UserDefaults.standard.object(forKey: Self.usedKey) as? Bool, !used { return }
+        if let refreshedAt, Date().timeIntervalSince(refreshedAt) < 300 { return }
+        await refresh()
+    }
+
+    /// Цены мастеров для «Ждёт вас»: запросы этого объекта и те, что ни к какому объекту не привязаны.
+    func offers(for object: UUID?) -> [WaitingSource.Offers] {
+        tenders.filter { tender in
+            guard tender.closed != true || tender.winner != nil else { return false }
+            guard let own = self.object(of: tender) else { return true }
+            return own == object
+        }.map { tender in
+            WaitingSource.Offers(id: tender.id, title: tender.title, count: tender.bids.count,
+                                 seen: UserDefaults.standard.integer(forKey: "tenderSeen.\(tender.id)"), chosen: tender.winner != nil)
+        }
+    }
+
+    /// Гарантия мастера, которого выбрали для этого объекта, в месяцах; nil — не выбирали или гарантию он не назвал.
+    func warrantyMonths(for object: UUID?) -> Int? {
+        tenders.filter { self.object(of: $0) == object }.compactMap { $0.winnerBid?.warrantyMonths }.filter { $0 > 0 }.max()
+    }
+
+    /// Человек открыл цены мастеров: в «Ждёт вас» они уходят вниз, пока не придут новые.
+    func markSeen(_ tender: Tender) {
+        guard UserDefaults.standard.integer(forKey: "tenderSeen.\(tender.id)") != tender.bids.count else { return }
+        UserDefaults.standard.set(tender.bids.count, forKey: "tenderSeen.\(tender.id)")
+        objectWillChange.send()
     }
 
     /// Тендеры, прочитанные по одному (`load`), — их нет в коротком списке последних.
@@ -221,6 +259,7 @@ struct TenderLineDraft {
         let data = try await request("v1/tenders", method: "POST", body: body)
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard let id = json?["id"] as? String else { throw TenderError.text("Сервер не ответил.") }
+        UserDefaults.standard.set(true, forKey: Self.usedKey)
         if let object { UserDefaults.standard.set(object.uuidString, forKey: "tenderObject.\(id)") }
         if ready.count > sent.count { UserDefaults.standard.set(ready.count, forKey: "tenderReceived.\(id)") }
         await refresh()
