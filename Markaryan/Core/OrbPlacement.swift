@@ -16,13 +16,15 @@ enum OrbPlacement {
     static let gap: CGFloat = 8
 
     /// Где стоит шар (середина) на экране без системных полей, размером `size`. `storedY` — доля высоты, куда его
-    /// перетащили; меньше нуля — не двигали, тогда `defaultBottom` от низа. `buttons` — закреплённые кнопки в тех же координатах,
+    /// перетащили; меньше нуля — не двигали, тогда `defaultBottom` от низа. Ниже своего места шар не опускается: иначе лёг бы на
+    /// панель вкладок. `buttons` — закреплённые кнопки в тех же координатах,
     /// `slot` — место, которое экран сам оставил шару в их ряду (`NikaOrbSlot`): отметили весь ряд — шар всё равно стоит на нём.
     /// Перетащили — место уже не его, и он встаёт над рядом.
     static func rest(in size: CGSize, onLeft: Bool, storedY: Double, defaultBottom: CGFloat, buttons: [CGRect] = [], slot: CGRect? = nil) -> CGPoint {
         let half = touch / 2
         let x = onLeft ? edge + half : size.width - edge - half
-        let wanted = storedY < 0 ? size.height - defaultBottom - half : CGFloat(storedY) * size.height
+        let lowest = size.height - defaultBottom - half
+        let wanted = storedY < 0 ? lowest : min(CGFloat(storedY) * size.height, lowest)
         var point = clamped(CGPoint(x: x, y: wanted), in: size, edge: edge)
         let own = storedY < 0 ? slot.map { CGPoint(x: $0.midX, y: $0.midY) } : nil
         let busy = buttons.filter { button in !(own.map(button.contains) ?? false) }

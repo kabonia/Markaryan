@@ -31,7 +31,9 @@ import UIKit
         case .answer: return PaidAnswers.shared.ticket(key)?.state == .answered
         case .payment, .shopping: return address.object == nil || workspace(address.object) != nil
         case .task: return id.flatMap(owner(ofTask:)) != nil
-        case .houseScans, .ticket, .process, .section: return true
+        case .work, .remark, .report, .act: return id.flatMap { owner(ofRecord: $0, address.place) } != nil
+        case .photos: return address.object == nil || workspace(address.object) != nil
+        case .houseScans, .ticket, .priceRequest, .process, .section: return true
         }
     }
 
@@ -52,9 +54,6 @@ import UIKit
             TaskCenter.shared.openKind?(address.id ?? "")
             return true
         case .answer: return openAnswer(address.id ?? "")
-        case .houseScans where isRootFree:
-            store.showHouseScan = true
-            return true
         case .design where isRootFree:
             guard let plan = address.id.flatMap(UUID.init(uuidString:)), let object = owner(ofPlan: plan) else { return false }
             store.selectProject(object)
@@ -101,14 +100,8 @@ import UIKit
     }
 
     private static func present(_ address: ResultAddress) -> Bool {
-        // Платёж, задача и комната живут в своём объекте: их экран читает открытый.
-        var object = address.object
-        if let id = address.id.flatMap(UUID.init(uuidString:)) {
-            if address.place == .task { object = owner(ofTask: id) }
-            if address.place == .design { object = owner(ofPlan: id) }
-        }
         let before = store.activeProjectID
-        select(object)
+        select(home(address))
         if isRootFree {
             TaskCenter.shared.presented = .result(address)
             return true
@@ -127,6 +120,17 @@ import UIKit
         return true
     }
 
+    /// Самой вещи уже нет — раздел, где она была: «Работы» или место, где делают такое (`TaskCenter.openKind`).
+    static func openSection(of address: ResultAddress) {
+        switch address.place {
+        case .work, .remark, .report, .act, .task, .photos:
+            select(address.object)
+            store.tab = 3
+        case .estimate, .payment, .shopping: TaskCenter.shared.openKind?("smeta")
+        default: TaskCenter.shared.openKind?("render")
+        }
+    }
+
     /// Не получилось — открывать нечего: вести туда, где это запускали и можно повторить (комната, «Сметы»).
     static func origin(_ address: ResultAddress) -> ResultAddress? {
         let id = address.id.flatMap(UUID.init(uuidString:))
@@ -143,6 +147,17 @@ import UIKit
 
     // MARK: Где лежит
 
+    /// В чьём объекте открывать: платёж, задача, комната и записи «Работ» живут в своём, а их экран читает открытый.
+    private static func home(_ address: ResultAddress) -> UUID? {
+        guard let id = address.id.flatMap(UUID.init(uuidString:)) else { return address.object }
+        switch address.place {
+        case .task: return owner(ofTask: id)
+        case .design: return owner(ofPlan: id)
+        case .work, .remark, .report, .act: return owner(ofRecord: id, address.place)
+        default: return address.object
+        }
+    }
+
     private static func workspace(_ id: UUID?) -> ProjectWorkspace? { store.projectWorkspaces.first { $0.id == id } }
 
     /// Объект, в котором эта комната (открытый — первым).
@@ -154,6 +169,19 @@ import UIKit
     private static func owner(ofTask id: UUID) -> UUID? {
         if let active = store.activeProjectID, store.projectTasks.contains(where: { $0.id == id }) { return active }
         return store.projectWorkspaces.first { $0.tasks.contains { $0.id == id } }?.id
+    }
+
+    private static func owner(ofRecord id: UUID, _ place: ResultAddress.Place) -> UUID? {
+        func has(_ works: ObjectWorks?) -> Bool {
+            guard let works else { return false }
+            switch place {
+            case .work: return works.schedule.contains { $0.id == id }
+            case .remark: return works.remarks.contains { $0.id == id }
+            case .report: return works.reports.contains { $0.id == id }
+            default: return works.acts.contains { $0.id == id }
+            }
+        }
+        return store.projectWorkspaces.first { has($0.works) }?.id
     }
 
     /// Все комнаты всех объектов: результат мог остаться в объекте, который сейчас не открыт.
@@ -290,7 +318,8 @@ struct ResultScreen: View {
             guard video != nil || !frames.isEmpty else { return .gone }
             let title = PhotoTourStore.saved().first { $0.key == key }?.title
             return .film(video, CineWalkStore.track(key), frames, title ?? (address.place == .house ? "Дом" : "Прогулка").tr)
-        case .estimate, .design, .planImage, .payment, .task, .shopping, .houseScans, .ticket: return .page
+        case .estimate, .design, .planImage, .payment, .task, .shopping, .houseScans, .ticket, .work, .remark, .report, .act, .priceRequest,
+             .photos: return .page
         case .answer, .process, .section: return .gone
         }
     }
@@ -319,10 +348,22 @@ struct ResultScreen: View {
         case .planImage: closable { PlanFromImageView() }
         case .payment: closable { if address.id == nil { PaymentsMaketView() } else { PaymentDetailView(stageID: id) } }
         case .shopping: closable { PurchaseMaketView() }
-        case .houseScans: closable { HouseScansView() }
+        case .houseScans: HouseScansView()
         case .ticket: closable { SupportTicketView(ticketID: key) }
+        case .priceRequest: closable { TenderDetailView(tenderID: key) }
+        case .photos: closable { ObjectMediaView() }
+        case .work, .remark, .report, .act: closable { record }
         case .task: ResultTaskEditor(id: id)
         default: EmptyView()
+        }
+    }
+
+    @ViewBuilder private var record: some View {
+        switch address.place {
+        case .work: WorkItemDetailView(itemID: id)
+        case .remark: RemarkDetailView(remarkID: id)
+        case .report: DailyReportView(reportID: id)
+        default: AcceptanceActView(actID: id)
         }
     }
 

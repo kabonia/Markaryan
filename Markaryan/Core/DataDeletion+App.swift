@@ -145,11 +145,13 @@ struct ProjectDeletionPreview: Identifiable {
     /// Зовёт AppStore.deletePlan, пока комната ещё в списке: файлы ждут «Отменить», вышло время — оплаченное в «Оплаченных».
     /// В списке её уже нет (удалили в студии, там своя отмена) — сразу насовсем.
     static func purge(plan: FloorPlan, projectName: String?) {
-        let targets = targets(of: plan)
+        let keys = derivedKeys([plan])
+        let targets = DataDeletion.roomTargets(plan.id, name: plan.name, proposals: plan.proposals.map(\.id), modelFile: plan.modelFilename,
+                                               scanFolder: plan.scan3D?.folder, walks: keys.walks, live360: keys.live360)
         let undo = AppStore.main().roomUndo(plan.id)
         for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
         guard let undo else { erase(targets, projectName: projectName); return }
-        let tasks = tasks(of: plan)
+        let tasks = tasks(of: plan, keys)
         // Плашка готового вела бы в пустоту.
         for item in TaskCenter.shared.items where item.finished && tasks.contains(item.id) { TaskCenter.shared.dismiss(item.id) }
         let files = targets.filter(\.exists).map { UndoTrash.put($0, projectName: projectName) }
@@ -160,6 +162,15 @@ struct ProjectDeletionPreview: Identifiable {
         }, undo: undo)
     }
 
+    /// Задачи ИИ этой комнаты — по их номерам (`LiveProgress.start`).
+    private static func tasks(of plan: FloorPlan, _ keys: (walks: [String], live360: [String])) -> Set<String> {
+        var ids: Set<String> = ["render-materials-" + plan.id.uuidString]
+        for proposal in plan.proposals { ids.formUnion(["render-" + proposal.id.uuidString, "design-pres-" + proposal.id.uuidString]) }
+        for key in keys.walks { ids.insert("walk-" + key) }
+        for key in keys.live360 { ids.formUnion(["live360-" + key, "street360-" + key]) }
+        return ids
+    }
+
     private static func erase(_ targets: [DeletionTarget], projectName: String?) {
         let existing = targets.filter(\.exists)
         guard !existing.isEmpty else { return }
@@ -167,22 +178,6 @@ struct ProjectDeletionPreview: Identifiable {
             DataDeletion.execute(existing, projectName: projectName)
             await MainActor.run { announce() }
         }
-    }
-
-    private static func targets(of plan: FloorPlan) -> [DeletionTarget] {
-        let keys = derivedKeys([plan])
-        return DataDeletion.roomTargets(plan.id, name: plan.name, proposals: plan.proposals.map(\.id), modelFile: plan.modelFilename,
-                                        scanFolder: plan.scan3D?.folder, walks: keys.walks, live360: keys.live360)
-    }
-
-    /// Номера задач ИИ этой комнаты (`LiveProgress.start`).
-    private static func tasks(of plan: FloorPlan) -> Set<String> {
-        let keys = derivedKeys([plan])
-        var ids = Set(["render-materials-" + plan.id.uuidString])
-        for proposal in plan.proposals { ids.formUnion(["render-", "design-pres-"].map { $0 + proposal.id.uuidString }) }
-        ids.formUnion(keys.walks.map { "walk-" + $0 })
-        ids.formUnion(keys.live360.flatMap { ["live360-" + $0, "street360-" + $0] })
-        return ids
     }
 
     // MARK: Элемент из списка

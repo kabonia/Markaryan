@@ -430,7 +430,7 @@ final class TaskCenter: ObservableObject {
         } else if let item = items.first(where: { $0.finished && !$0.failed && $0.address == address }) {
             open(item.id)
         } else if !ResultOpener.open(address) {
-            openKind?(Self.section(address))
+            ResultOpener.openSection(of: address)
         }
     }
 
