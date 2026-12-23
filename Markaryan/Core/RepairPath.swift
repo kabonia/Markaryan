@@ -195,6 +195,12 @@ struct MaketPath: Equatable {
     /// Этап позади, но в приложении его не делали: галочки нет, пишем «этап пропущен».
     func isSkipped(_ stage: MaketStage) -> Bool { [.skipped, .passed].contains(status(stage)) }
 
+    /// Отметил сам человек: «Уже сделано», «Не нужно» или веха старого «Плана стройки».
+    func isMarked(_ stage: MaketStage) -> Bool { [.marked, .skipped].contains(status(stage)) }
+
+    /// Что предложить у этапа: «Уже сделано», «Не нужно», «Мы уже здесь», «Вернуть этап».
+    func offers(_ stage: MaketStage) -> [ObjectStagePath.Offer] { stages.offers(ObjectStage.allCases[stage.rawValue]) }
+
     /// Текущий этап: первый непройденный; nil — пройдены все.
     var current: MaketStage? { stages.current.flatMap { MaketStage(rawValue: $0.index) } }
 

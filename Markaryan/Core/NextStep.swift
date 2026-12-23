@@ -70,9 +70,10 @@ extension NextStep {
     // MARK: Следующий этап
 
     /// Срочного нет — следующий шаг текущего этапа и то, что для него открыть.
-    static func stage(_ facts: Facts, now: Date = Date()) -> NextStep {
+    /// `wanted` — шаг названного этапа, а не текущего: кнопка на его странице и здесь одна и та же.
+    static func stage(_ facts: Facts, at wanted: MaketStage? = nil, now: Date = Date()) -> NextStep {
         let path = facts.path
-        guard let stage = path.current else {
+        guard let stage = wanted ?? path.current else {
             return NextStep(kind: .finished, id: "stage-finished", title: "Все этапы пройдены".tr, detail: "", button: "Открыть",
                             open: .repairPath, due: nil, symbol: "checkmark.seal", clip: "shield")
         }
