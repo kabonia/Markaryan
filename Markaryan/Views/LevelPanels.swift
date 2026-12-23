@@ -64,7 +64,7 @@ struct LevelAccuracyPanel: View {
             if let onFlatness {
                 MaketActionGroup {
                     MaketActionRow(symbol: "square.grid.3x3.fill", title: "Ровность стен",
-                                   detail: "Горбы, ямы и отклонение стены — камерой, для приёмки", clip: "shield", action: onFlatness)
+                                   detail: "Горбы, ямы и отклонение стены — камерой, для приёмки", clip: "screed", action: onFlatness)
                 }
             }
         }
