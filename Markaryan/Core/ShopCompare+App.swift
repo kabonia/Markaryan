@@ -20,7 +20,7 @@ struct ShopPricesNotFound: LocalizedError {
     static func load(_ store: AppStore) -> ShoppingList {
         speak()
         let key = project(store)
-        let saved = io.current(key)
+        let saved = io.load(key)
         var list = saved ?? ShoppingList(projectKey: key, title: store.projectDisplayName, reservePercent: 0)
         list.title = store.projectDisplayName
         list.dropMissingRooms(existing: Set(store.floorPlans.map(\.id)))
@@ -30,10 +30,11 @@ struct ShopPricesNotFound: LocalizedError {
         return io.current(key) ?? list
     }
 
-    /// Поправить свежий список из файла: пока открыт этот экран, его мог изменить соавтор. nil — записать не вышло.
+    /// Поправить свежий список из файла: пока открыт этот экран, его мог изменить соавтор. Копию берём свою (`load`), а не ту, что
+    /// открыта в «Закупке»: хранилище узнаёт по ней, что именно изменили. nil — записать не вышло.
     @discardableResult
     static func edit(_ project: String, _ change: (inout ShoppingList) -> Void) -> ShoppingList? {
-        guard var list = io.current(project) else { return nil }
+        guard var list = io.load(project) else { return nil }
         change(&list)
         guard (try? io.save(list)) != nil else { return nil }
         NotificationCenter.default.post(name: ShoppingListStore.received, object: project)
