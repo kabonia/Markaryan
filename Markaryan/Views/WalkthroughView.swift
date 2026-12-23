@@ -2281,6 +2281,20 @@ struct WalkJoystick: View {
     }
 }
 
+/// Подпись кнопки прогулки: обычно одной строкой и целиком, при крупном шрифте — до двух строк в доступной ширине.
+private struct WalkPillText: ViewModifier {
+    let wraps: Bool
+
+    func body(content: Content) -> some View {
+        if wraps {
+            content.lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+        } else {
+            content.lineLimit(1).fixedSize()
+        }
+    }
+}
+
 struct WalkthroughView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -2290,6 +2304,9 @@ struct WalkthroughView: View {
     @State private var bigMap = false
     /// «?» под крестиком — памятка прогулки (полноэкранный вид: кнопки «?» в навигационной панели здесь нет).
     @State private var showHelp = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Шрифт крупнее обычного: «Стоп» — своей строкой, подписи кнопок переносятся — два столбца не помещаются в ширину.
+    private var bigText: Bool { typeSize > .large }
     @State private var exporting: Double?
     @State private var video: SharedFile?
     @State private var aiShot: UIImage?
@@ -2435,7 +2452,8 @@ struct WalkthroughView: View {
                     .padding(.horizontal, 16).padding(.top, 8)
             }
             Theme.scene.opacity(model.dark).ignoresSafeArea().allowsHitTesting(false)
-            if model.stage != nil { hud }
+            // Кнопки поверх сцены растут до xxxLarge: крупнее они не помещаются на маленьком экране.
+            if model.stage != nil { hud.dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
             if let exporting { exportOverlay(exporting) }
             if let cineStatus { photoTourOverlay(cineStatus) }
             if let progress = cine.progress {
@@ -2498,8 +2516,6 @@ struct WalkthroughView: View {
         .sheet(item: $paying) { kind in
             WalkPaySheet(kind: kind, price: price(of: kind), withStreet: model.site != nil && !prices.street.ready, demo: isDemo) { pay(kind) }
         }
-        // Открыли ради кино‑прогулки — сразу её окно, памятка не всплывает поверх.
-        .featureIntro(.walkthrough, auto: !Self.startCine && !StudioWalkWish.ways)
         .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .walkthrough) }
         .fullScreenCover(item: $photoTour) { cover in
             PhotoTourScreen(frames: cover.frames, map: model.map, title: title)
@@ -2854,19 +2870,22 @@ struct WalkthroughView: View {
             } else if cineStatus == nil, cine.progress == nil, let id = runningCineID {
                 TaskProgressBar(id: id).padding(.horizontal, 16).padding(.bottom, 8)
             }
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 10) {
-                    if !controlsAway { tourPill.transition(.opacity) }
-                    WalkJoystick(tone: glassTone) { vector in
-                        model.stick = vector
-                        lookChanged(vector != .zero)
-                        if vector != .zero, !joystickUsed { joystickUsed = true }
+            VStack(alignment: .leading, spacing: 10) {
+                if bigText, !controlsAway { tourPill.transition(.opacity) }
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !bigText, !controlsAway { tourPill.transition(.opacity) }
+                        WalkJoystick(tone: glassTone) { vector in
+                            model.stick = vector
+                            lookChanged(vector != .zero)
+                            if vector != .zero, !joystickUsed { joystickUsed = true }
+                        }
                     }
+                    Spacer()
+                    viewControls
+                        .opacity(controlsAway ? 0 : 1).allowsHitTesting(!controlsAway)
+                        .simultaneousGesture(TapGesture().onEnded { controlsTouchedNow() })
                 }
-                Spacer()
-                viewControls
-                    .opacity(controlsAway ? 0 : 1).allowsHitTesting(!controlsAway)
-                    .simultaneousGesture(TapGesture().onEnded { controlsTouchedNow() })
             }
             .padding(.horizontal, 16).padding(.bottom, 10)
             bottomBar
@@ -3055,7 +3074,7 @@ struct WalkthroughView: View {
                 Label("Фото и видео".tr, systemImage: "camera.fill").hidden()
                 Label((aiBusy ? "Рисуем…" : "Фото и видео").tr, systemImage: "camera.fill")
             }.font(.subheadline.weight(.bold))
-                .lineLimit(1).fixedSize()
+                .modifier(WalkPillText(wraps: bigText))
                 .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Theme.accentGradient, in: MaketPlate())
                 .contentShape(MaketPlate())
@@ -3444,7 +3463,7 @@ struct WalkthroughView: View {
                 Label(text.tr, systemImage: icon)
             }
             .font(.subheadline.weight(.semibold))
-            .lineLimit(1).fixedSize()
+            .modifier(WalkPillText(wraps: bigText))
             .foregroundStyle(filled ? Theme.onAccent : model.hudInk)
             .padding(.horizontal, 14).frame(minHeight: 44)
             .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
