@@ -1,0 +1,71 @@
+name: Снимки экранов — на машинах GitHub
+
+# Собирает приложение один раз и снимает экраны частями рядом: день (все экраны, три части), вечер, маленький iPhone с крупным
+# шрифтом, iPad. Рядом идут все тесты ядра. Листы по три экрана — в ветках ui-shots-284-<часть>. Запуск: отправить код в ветку claude/shots-284.
+# Что снимать: день — tools/all.routes, остальное — tools/main.routes. В снимках только примеры из приложения.
+on:
+  push:
+    branches: ['claude/shots-284']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: frame-shots
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сборка для симулятора
+        run: |
+          cp Markaryan/AIServer.example.plist Markaryan/AIServer.plist
+          echo "$(xcodebuild -version | tr '\n' ' ')· $(xcrun swift --version 2>/dev/null | head -1)"
+          if ! xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES build > build.log 2>&1; then
+            grep -E "error:" build.log | sort -u | head -60 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+            tail -5 build.log
+            exit 1
+          fi
+          tar czf "$RUNNER_TEMP/app.tgz" -C dd/Build/Products/Debug-iphonesimulator .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: ${{ runner.temp }}/app.tgz
+          retention-days: 1
+
+  shots:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: day, routes: tools/check.routes, from: 1, step: 1, looks: day }
+          - { part: evening, routes: tools/check.routes, from: 1, step: 1, looks: evening }
+          - { part: small, routes: tools/check.routes, from: 1, step: 1, looks: day, small: '1', text: accessibility-medium }
+          - { part: pad, routes: tools/check.routes, from: 1, step: 1, looks: day, pad: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: ${{ runner.temp }}
+      - name: Снимки
+        env:
+          LOOKS: ${{ matrix.looks }}
+          SMALL: ${{ matrix.small }}
+          PAD: ${{ matrix.pad }}
+          TEXT: ${{ matrix.text }}
+          SHEETS: '1'
+          PUSH: ui-shots-284-r7-${{ matrix.part }}
+          PUSH_URL: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          mkdir -p "$RUNNER_TEMP/app" && tar xzf "$RUNNER_TEMP/app.tgz" -C "$RUNNER_TEMP/app"
+          export APP=$(ls -d "$RUNNER_TEMP"/app/*.app | head -1)
+          routes=$(grep -v '^#' ${{ matrix.routes }} | grep . | sed 's/^day://' | awk 'NR % ${{ matrix.step }} == ${{ matrix.from }} % ${{ matrix.step }}' | sort -u | tr '\n' ' ')
+          bash tools/mac-shots.sh $routes
