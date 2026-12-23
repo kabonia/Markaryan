@@ -40,7 +40,9 @@ struct PlaceScreen: View {
         case .stage(let number): return AnyView(StageScreenView(stage: MaketStage(rawValue: number - 1) ?? .obmer))
         case .files: return AnyView(ObjectMediaView())
         case .file: return AnyView(MyFilesView())
-        case .documents, .contracts, .contract: return AnyView(MaketObjectDocsView())
+        case .documents: return AnyView(MaketObjectDocsView())
+        case .contracts: return AnyView(ContractsPlace(id: nil))
+        case .contract(let id): return AnyView(ContractsPlace(id: id).id(id))
         case .passport: return AnyView(PassportPage())
         case .diary: return AnyView(ConstructionDiaryView())
         case .parcel: return AnyView(ParcelView(embedded: true))
@@ -94,7 +96,10 @@ struct PlaceScreen: View {
         case .comparePrices: return AnyView(TendersListView())
         case .priceRequest(let id): return AnyView(TenderDetailView(tenderID: id))
         case .quoteCheck: return AnyView(QuoteCheckView())
-        case .shopping, .compareShops: return AnyView(ShoppingListView())
+        case .shopping: return AnyView(ShoppingListView())
+        case .compareShops:
+            let shops = ShopCompareView(openShopping: { AppNavigator.shared.go(.shopping) })
+            return AnyView(shops.showsResult(ResultAddress(.shops, object: AppStore.main().activeProjectID)))
         case .barcode: return AnyView(ShoppingListView(scansAtOnce: true))
         case .stores: return AnyView(NearbyStoresView())
         case .receipts: return AnyView(ReceiptsMaketView())
@@ -133,11 +138,13 @@ struct PlaceScreen: View {
         case .comparePlan: return AnyView(AsBuiltCheckHubView())
         // Ровность стен — пока внутри проверки по нормам: рейка и камера стоят там рядом.
         case .level: return AnyView(AcceptanceView())
+        case .bubbleLevel: return AnyView(LevelPage())
         case .checklists: return AnyView(ChecklistView())
         case .reports: return AnyView(DailyReportsView())
         case .report(let id): return AnyView(DailyReportView(reportID: id))
         case .team: return AnyView(WorksTeamMaketView())
-        case .invite, .crewLink: return AnyView(InvitePage())
+        case .invite: return AnyView(InvitePage())
+        case .crewLink(let id): return AnyView(CrewLinkPlace(member: id))
         case .whoSees: return AnyView(WhoSeesView())
         case .tasks, .task: return AnyView(ProjectTasksView())
         case .findMaster: return AnyView(ContactsBookView())
@@ -392,5 +399,27 @@ struct WindowHeader: View {
             CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
         }
         .padding(.top, 18)
+    }
+}
+
+/// «Ссылка мастеру»: внутренние переходы — местами приложения. Без `member` экран сам спросит, кому отправить.
+struct CrewLinkPlace: View {
+    var member: UUID? = nil
+    @Environment(\.openPlace) private var open
+
+    var body: some View { CrewLinkView(member: member, open: { open(AppPlace($0)) }, addMember: { open(.team) }) }
+}
+
+/// «Договор с мастером»: внутренние переходы — местами приложения.
+private struct ContractsPlace: View {
+    let id: UUID?
+    @Environment(\.openPlace) private var open
+
+    var body: some View {
+        if let id {
+            WorkContractView(.contract(id), openPayments: { open(.payments) }, openEstimate: { open(.price) })
+        } else {
+            WorkContractsView(openPayments: { open(.payments) }, openObjects: { open(.objects) }, openEstimate: { open(.price) })
+        }
     }
 }

@@ -517,6 +517,11 @@ struct TenderDetailView: View {
                 }
                 .buttonStyle(PremiumPressStyle())
             } else {
+                // Его работы, сумма, срок и гарантия в договоре уже вписаны.
+                NavigationLink { WorkContractView(.tender(t.id), openPayments: { AppNavigator.shared.open(.payments) }) } label: {
+                    SecondaryActionLabel(title: "Составить договор", icon: "signature")
+                }
+                .buttonStyle(PremiumPressStyle())
                 NavigationLink { AcceptanceView() } label: { SecondaryActionLabel(title: "Приёмка работ", icon: "checkmark.seal") }
                     .buttonStyle(PremiumPressStyle())
             }

@@ -194,6 +194,9 @@ enum OfflineDesigner {
 
     // MARK: Proposal
 
+    /// С этого начинается описание варианта, который собрал сам iPhone: по нему он узнаётся (`DesignProposal.isSimple`).
+    static let summaryStart = "Концепция собрана встроенным дизайнером"
+
     static func propose(plan: FloorPlan, style styleName: String, purpose: String, wishes: String) -> DesignProposal? {
         let room = RoomKind.keyword(purpose) ?? RoomKind.fromScan(plan) ?? .living
         let s = style(styleName, room: room)
@@ -251,7 +254,7 @@ enum OfflineDesigner {
         let brief = DesignBrief(items: items(room, plan: plan, wishes: wishes, purpose: purpose))
         var proposal = DesignComposer.compose(base, brief: brief, plan: plan, room: room)
         let names = proposal.furniture.map(\.name).joined(separator: ", ")
-        proposal.summary = "Концепция собрана встроенным дизайнером приложения по скану: \(names.isEmpty ? "расстановка без мебели" : names.lowercased()). Предметы расставлены по правилам: дверь открывается свободно, проходы не уже 0,7 м, перед сантехникой и кухней есть место. Отделка — в стиле «\(styleName)»."
+        proposal.summary = summaryStart + " приложения по плану комнаты: \(names.isEmpty ? "расстановка без мебели" : names.lowercased()). Предметы расставлены по правилам: дверь открывается свободно, проходы не уже 0,7 м, перед сантехникой и кухней есть место. Отделка — в стиле «\(styleName)»."
         if !plan.columns.isEmpty {
             proposal.summary += " Колонны и пилоны остались на своих местах — мебель стоит вокруг них."
         }

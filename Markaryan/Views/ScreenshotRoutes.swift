@@ -96,6 +96,9 @@ enum ScreenshotRoute {
         } else if let place = frame[route] {
             // Вкладки и общие окна целиком, с шапкой, панелью и шаром Ники, — на пустом объекте.
             PlaceRoute(place: place)
+        } else if route.hasPrefix("contract-") {
+            // «Договор с мастером»: список, пять шагов, документ, отправлен, подписан, бумага — Views/WorkContractDemo.swift.
+            ContractRoute(route: String(route.dropFirst("contract-".count)))
         } else if route.hasPrefix("maket-a2-") {
             // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
@@ -121,6 +124,9 @@ enum ScreenshotRoute {
             WorksTeamMaketView()
         } else if route.hasPrefix("who-sees") {
             WhoSeesRoute(route: route)
+        } else if route.hasPrefix("crew-") {
+            // «Ссылка мастеру»: people, empty, new, first, sent, open, offline, closing, other, old, gone.
+            NavigationStack { CrewLinkShot(state: String(route.dropFirst("crew-".count))) }
         } else if route == "helper" {
             SupportAssistantView()
         } else if route == "tour" {
@@ -374,6 +380,7 @@ enum ScreenshotRoute {
         } else if route == "scan-review" { ScanReviewDemoView()
         } else if route == "room-scan" { RoomScanView()
         } else if route == "ar-measure" { ARMeasureView()
+        } else if route.hasPrefix("level") { LevelView.shot(String(route.dropFirst(5).drop { $0 == "-" }))
         } else if route == "voice" {
             VoiceAssistantSheet()
         } else if route == "maket-voice" {
@@ -431,6 +438,7 @@ enum ScreenshotRoute {
             NavigationStack { ShoppingListView(demo: ShoppingList.sample()) }
         } else if route == "shoppingEmpty" {
             NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
+        } else if route == "shops" || route.hasPrefix("shops-") { NavigationStack { ShopCompareView(demo: .make(route)) }
         } else if route == "barcode" {
             BarcodeScannerView { _ in }
         } else if route == "studio-apartment" {

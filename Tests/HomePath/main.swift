@@ -277,6 +277,22 @@ source.offers = [WaitingSource.Offers(id: "t1", title: "Плитка", count: 3,
 same(urgent().map(\.open), [.payment(source.payments[0].id), .remark(fixed.id), .report(source.works.reports[0].id), .priceRequest("t1")],
      "платёж → замечание исправлено → отчёт → цены мастеров")
 same(urgent()[1].kicker, "Ждёт вас", "что держит других людей — «Ждёт вас»")
+
+// Платёж оплатили из статьи «Отделка», а не «Оплата по договору»: он всё равно оплачен и в «Ждут вас» не висит.
+var paying = ProjectWorkspace()
+var advance = PaymentStage(title: "Аванс", percent: 40), rest = PaymentStage(title: "Остаток", percent: 60)
+(advance.due, rest.due) = (day(-3), day(-1))
+paying.paymentStages = [advance, rest]
+paying.paymentContractSum = 100_000
+paying.budgetItems = [ProjectBudgetItem(id: "budget-6", title: "Отделка")]
+var purse = MoneyLedger(items: paying.budgetItems, money: ObjectMoney())
+purse.add(SpendRecord(itemID: "budget-6", amount: 40_000, date: day(-3), what: "Аванс", stageID: advance.id))
+(paying.budgetItems, paying.money) = (purse.items, purse.money)
+source = WaitingSource()
+source.payments = paying.waitingPayments
+same(source.payments.map(\.paid), [true, false], "оплачено — по трате, а не по статье")
+same(source.payments.map(\.amount), [CalculationEngine.money(40_000), CalculationEngine.money(60_000)], "суммы — доли договора")
+same(urgent().map(\.open), [.payment(rest.id)], "ждёт только неоплаченный")
 source = WaitingSource()
 source.purchase = WaitingSource.Purchase(left: 2, reminder: day(0))
 same(urgent().map(\.open), [.shopping], "напоминание о закупке")
@@ -304,16 +320,20 @@ signed.schedule = [job("Ламинат", -5, -1, .done, place: "Гостиная
 states = RoomWorkState.all(plans: house, tasks: [], works: signed)
 same(states[wc.id], .accepted, "акт подписан — «принята»")
 same(states[hall.id], .done, "по графику готово")
-same(RoomNames.tasks(of: wc.id, plans: house, tasks: [ProjectTask(title: "Залить пол"), ProjectTask(title: "Сантехника", notes: "САНУЗЕЛ")]).map(\.title),
+same(RoomTasks.tasks(of: wc.id, plans: house, tasks: [ProjectTask(title: "Залить пол"), ProjectTask(title: "Сантехника", notes: "САНУЗЕЛ")]).map(\.title),
      ["Сантехника"], "дела комнаты — по названию и заметкам")
 let small = room("Зал")
-check(RoomNames.tasks(of: small.id, plans: [small], tasks: [ProjectTask(title: "Залить стяжку")]).isEmpty, "«залить» — не зал")
+check(RoomTasks.tasks(of: small.id, plans: [small], tasks: [ProjectTask(title: "Залить стяжку")]).isEmpty, "«залить» — не зал")
 let green = room("Зелёная комната")
-same(RoomNames.tasks(of: green.id, plans: [green], tasks: [ProjectTask(title: "Краска в зеленую комнату")]).count, 1, "«ё» и «е» — одно")
+same(RoomTasks.tasks(of: green.id, plans: [green], tasks: [ProjectTask(title: "Краска в зеленую комнату")]).count, 1, "«ё» и «е» — одно")
+
+same(RoomTasks.tasks(of: one.id, plans: house, tasks: [ProjectTask(title: "Плитка в санузле", roomID: one.id)]).count, 1, "привязка к комнате важнее слов")
+states = RoomWorkState.all(plans: house, tasks: [ProjectTask(title: "Плитка в санузле", status: .inProgress, roomID: one.id)])
+check(states[one.id] == .inProgress && states[wc.id] == .notStarted, "…и в состоянии комнаты")
 
 // Похожие слова — не комната: «Гарантия» — не гараж, «Подвести» — не подвал, «балка» — не балкон.
 let rare = [room("Гараж"), room("Подвал"), room("Балкон"), room("Санузел")]
-func named(_ place: Int, _ title: String) -> Bool { !RoomNames.tasks(of: rare[place].id, plans: rare, tasks: [ProjectTask(title: title)]).isEmpty }
+func named(_ place: Int, _ title: String) -> Bool { !RoomTasks.tasks(of: rare[place].id, plans: rare, tasks: [ProjectTask(title: title)]).isEmpty }
 check(!named(0, "Гарантия на окна") && !named(1, "Подвести воду к мойке") && !named(2, "Усилить балку"), "похожее слово — не комната")
 check(named(0, "Ворота в гараже") && named(1, "Свет в подвале") && named(2, "Утеплить балкон") && named(3, "Плитка в санузле"), "падежи комнат")
 

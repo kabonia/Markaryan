@@ -5,6 +5,7 @@ import Foundation
 // Приёмка комнаты — одни данные на весь путь: проверка → замечания → акт → подписи (RoomAcceptance.swift, RemarkFlow.swift).
 // Кто сегодня на объекте и график — WorksPlan.swift; что ждёт человека — WorksWaiting.swift; этапы объекта —
 // ObjectStages.swift; слияние с соавторами — WorksSync.swift; действия над открытым объектом — AppStore+Works.swift.
+// Ссылки мастерам и то, что мастера по ним сдали, — CrewLink.swift; договоры с мастерами — WorkContract.swift.
 // Только Foundation — проверяется тестами без UIKit (Tests/Works).
 
 struct ObjectWorks: Codable, Equatable {
@@ -18,6 +19,12 @@ struct ObjectWorks: Codable, Equatable {
     var scans: [RoomAfterScan] = []
     /// Этапы объекта, которые человек сам отметил: «Уже сделано» или «Не нужно».
     var stages: [StageMark] = []
+    /// Ссылки мастерам: по ним мастер отвечает из браузера (CrewLink.swift).
+    var links: [CrewLink] = []
+    /// Работы и задачи, которые мастера сдали по ссылке: ждут, пока хозяин примет.
+    var handovers: [Handover] = []
+    /// Договоры с мастерами: черновики, отправленные и подписанные (WorkContract.swift). Паспортов в них нет.
+    var contracts: [WorkContract] = []
     /// Самый большой выданный номер замечания: удалили последнее — его номер другому уже не достанется.
     var lastNumber = 0
 
@@ -34,13 +41,20 @@ struct ObjectWorks: Codable, Equatable {
         checks = c.kept(.checks)
         scans = c.kept(.scans)
         stages = c.kept(.stages)
+        links = c.kept(.links)
+        handovers = c.kept(.handovers)
+        contracts = c.kept(.contracts)
         lastNumber = (try? c.decodeIfPresent(Int.self, forKey: .lastNumber)) ?? 0
     }
 
-    private enum CodingKeys: String, CodingKey { case schedule, remarks, reports, acts, checks, scans, stages, lastNumber }
+    private enum CodingKeys: String, CodingKey {
+        case schedule, remarks, reports, acts, checks, scans, stages, lastNumber
+        case links, handovers, contracts
+    }
 
     var isEmpty: Bool {
         schedule.isEmpty && remarks.isEmpty && reports.isEmpty && acts.isEmpty && checks.isEmpty && scans.isEmpty && stages.isEmpty
+            && links.isEmpty && handovers.isEmpty && contracts.isEmpty
     }
 
     /// Следующий номер замечания (номера не переиспользуются: старый номер мог уже уйти мастеру).
@@ -51,14 +65,15 @@ struct ObjectWorks: Codable, Equatable {
 
     func remark(_ id: UUID) -> Remark? { remarks.first { $0.id == id } }
 
-    /// После любой правки (`AppStore.updateWorks`): номер запомнен, подписанный акт застыл, а «исправлено» у проверки —
-    /// то же, что у её замечания. Замечание удалили — проверка больше не держит комнату: человек решил, что это не проблема.
+    /// После любой правки (`AppStore.updateWorks`): номер запомнен, подписанный акт застыл, сданная работа согласна со своей
+    /// отметкой в графике, а «исправлено» у проверки — то же, что у её замечания. Замечание удалили — проверка больше не держит комнату: человек решил, что это не проблема.
     mutating func tidy() {
         lastNumber = max(lastNumber, remarks.map(\.number).max() ?? 0)
         // Прошлая версия «Не принято» не писала: её подписанные акты (без `autoWorks`) — принятые.
         for index in acts.indices where acts[index].isSigned && acts[index].lines == nil {
             acts[index] = sealed(acts[index], refusable: acts[index].autoWorks != nil)
         }
+        settleHandovers()
         guard checks.contains(where: { $0.remarkID != nil }) else { return }
         let closed = Dictionary(remarks.map { ($0.id, $0.isClosed) }, uniquingKeysWith: { first, _ in first })
         for index in checks.indices {
@@ -277,6 +292,8 @@ struct RemarkEvent: Codable, Equatable {
     var note: String = ""
     /// Фото этого шага: «стало» мастера или фото хозяина при возврате.
     var photo: UUID?
+    /// Остальные фото этого шага: по ссылке мастер присылает их сразу несколько.
+    var more: [UUID] = []
 
     init(_ kind: Kind, date: Date, note: String = "", photo: UUID? = nil) {
         self.kind = kind; self.date = date; self.note = note; self.photo = photo
@@ -288,9 +305,10 @@ struct RemarkEvent: Codable, Equatable {
         date = try c.decode(Date.self, forKey: .date)
         note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
         photo = (try? c.decodeIfPresent(UUID.self, forKey: .photo)) ?? nil
+        more = (try? c.decodeIfPresent([UUID].self, forKey: .more)) ?? []
     }
 
-    private enum CodingKeys: String, CodingKey { case kind, date, note, photo }
+    private enum CodingKeys: String, CodingKey { case kind, date, note, photo, more }
 }
 
 /// Отчёт за день: что сделано (с долей), сколько людей и часов, что купить, фото и план на завтра.
@@ -319,6 +337,9 @@ struct DailyReport: Codable, Identifiable, Equatable {
     var tomorrow: String = ""
     var accepted: Bool = false
     var createdAt = Date()
+    /// Отчёт пришёл по ссылке мастера: какой (`CrewLink.id`) и номер последнего ответа в нём. nil — записали в приложении.
+    var crew: UUID?
+    var crewLast = 0
 
     init(date: Date, author: String, authorID: UUID? = nil) {
         self.date = date; self.author = author; self.authorID = authorID
@@ -339,10 +360,12 @@ struct DailyReport: Codable, Identifiable, Equatable {
         tomorrow = (try? c.decodeIfPresent(String.self, forKey: .tomorrow)) ?? ""
         accepted = (try? c.decodeIfPresent(Bool.self, forKey: .accepted)) ?? false
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
+        crew = (try? c.decodeIfPresent(UUID.self, forKey: .crew)) ?? nil
+        crewLast = (try? c.decodeIfPresent(Int.self, forKey: .crewLast)) ?? 0
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, date, author, authorID, from, to, people, lines, needs, photos, tomorrow, accepted, createdAt
+        case id, date, author, authorID, from, to, people, lines, needs, photos, tomorrow, accepted, createdAt, crew, crewLast
     }
 
     /// Записал сам участник объекта: просить его же «Принять» и «Ответить» незачем.

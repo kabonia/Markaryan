@@ -714,7 +714,10 @@ struct ARMeasureView: View {
                 MaketNextSteps(nextSteps, prominent: model.mode != .area)
             }
             HStack(spacing: 8) {
-                if model.mode != .preview {
+                if model.mode == .distance, model.points.isEmpty {
+                    // Отменять нечего — на этом месте вторая дорога к «Уровню».
+                    GlassChip("Проверить уровнем", icon: "level.fill") { AppNavigator.shared.open(.bubbleLevel) }
+                } else if model.mode != .preview {
                     GlassChip(model.mode == .area ? "Отменить угол" : "Отменить точку", icon: "arrow.uturn.backward") { model.undo() }
                         .disabled(model.points.isEmpty).opacity(model.points.isEmpty ? 0.65 : 1)
                 }

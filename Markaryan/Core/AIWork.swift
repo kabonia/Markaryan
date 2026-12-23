@@ -187,3 +187,22 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 }
+
+// MARK: - Для чего запускали
+
+/// Комната, дом, чек — строкой, и где это открыть.
+struct AIPlace: Codable, Equatable, Hashable, Sendable {
+    /// «Кухня», «Дом снаружи» — как назвал человек (не переводится).
+    var title: String
+    var planID: UUID? = nil
+    var objectID: UUID? = nil
+}
+
+/// Запись о запуске (`AILaunchLog`): по ней «На что ушли кредиты» знает слово с кнопки и комнату.
+struct AILaunchEntry: Codable, Equatable, Sendable {
+    var key: String
+    /// `AIWork.rawValue` — строкой: работу, которой эта сборка не знает, список переживёт.
+    var work: String
+    var place: AIPlace?
+    var at: Date
+}

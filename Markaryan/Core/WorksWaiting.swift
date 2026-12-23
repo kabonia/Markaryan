@@ -11,14 +11,14 @@ import Foundation
 struct WaitingItem: Identifiable, Equatable {
     enum Kind: Int, Equatable {
         // Порядок — вес внутри одной срочности: деньги и люди важнее своих дел.
-        case payment, remarkCheck, remarkLate, remarkDue, remarkSend, act, report, offers, acceptance, event, purchase, task, work
+        case payment, workCheck, remarkCheck, remarkLate, remarkDue, remarkSend, act, report, offers, acceptance, event, purchase, task, work
 
         /// Ролик `shelf-<имя>` и значок строки — одни на «Доме» и в «Работах».
         var clip: String {
             switch self {
             case .payment: return "pay"
             case .remarkCheck, .remarkLate, .remarkDue, .remarkSend: return "remarks"
-            case .act, .acceptance: return "shield"
+            case .act, .acceptance, .workCheck: return "shield"
             case .report: return "photo"
             case .offers: return "quotecheck"
             case .event, .work: return "cal"
@@ -32,7 +32,7 @@ struct WaitingItem: Identifiable, Equatable {
             case .payment: return "banknote"
             case .remarkCheck, .remarkLate, .remarkDue, .remarkSend: return "exclamationmark.bubble"
             case .act: return "signature"
-            case .acceptance: return "checkmark.shield"
+            case .acceptance, .workCheck: return "checkmark.shield"
             case .report: return "doc.text"
             case .offers: return "person.2"
             case .event, .work: return "calendar"
@@ -150,6 +150,21 @@ enum WorksWaiting {
         /// С какого дня ждёт то, у чего своего срока нет: строка → день.
         var since: [String: Date] = [:]
 
+        // Мастер сдал по ссылке: пока хозяин не принял или не вернул, работа не закрыта, а мастер ждёт.
+        func handed(_ id: UUID) -> Bool { works.handover(id).map { $0.status != .returned } ?? false }
+        for item in works.handovers {
+            let name: String, target: WaitingItem.Target
+            if item.isTask {
+                guard let job = source.jobs.first(where: { $0.id == item.id }), !job.done, handed(item.id) else { continue }
+                (name, target) = (job.title, .task(item.id))
+            } else {
+                guard item.waits, let work = works.schedule.first(where: { $0.id == item.id }) else { continue }
+                (name, target) = (work.titleWithPlace, .work(item.id))
+            }
+            out.append(WaitingItem(id: "handed-\(item.id)", kind: .workCheck, urgency: .today, date: item.at, target: target,
+                                   title: String(format: "Примите работу: %@".tr, name), subtitle: line(item.worker, item.note.crewShort(120)), button: "Проверить".tr))
+        }
+
         // Замечания: исправленные — проверить; срок прошёл — напомнить или отправить; выбрали мастера, но не отправили.
         for remark in works.remarks where remark.awaitsCheck {
             since["remark-\(remark.id)"] = remark.fixedAt
@@ -193,7 +208,8 @@ enum WorksWaiting {
         for report in works.reports where report.awaitsAccept {
             since["report-\(report.id)"] = report.date
             out.append(WaitingItem(id: "report-\(report.id)", kind: .report, urgency: .today, date: report.date, target: .report(report.id),
-                                   title: String(format: "Отчёт за %@".tr, day(report.date)), subtitle: report.author, button: "Посмотреть".tr))
+                                   title: String(format: "Отчёт за %@".tr, day(report.date)),
+                                   subtitle: line(report.author, report.needs.isEmpty ? nil : String(format: "нужно: %@".tr, report.needs.crewShort(120))), button: "Посмотреть".tr))
         }
 
         // Акты: не хватает одной подписи; черновик со словами человека. Нетронутый черновик не ждёт.
@@ -229,7 +245,7 @@ enum WorksWaiting {
             out.append(WaitingItem(id: "purchase", kind: .purchase, urgency: when, date: purchase.reminder, target: .purchase,
                                    title: "Купить материалы".tr, subtitle: String(format: "осталось позиций: %lld".tr, purchase.left), button: "Открыть".tr))
         }
-        for job in source.jobs where !job.done {
+        for job in source.jobs where !job.done && !handed(job.id) {
             guard let when = urgency(job.due) else { continue }
             out.append(WaitingItem(id: "task-\(job.id)", kind: .task, urgency: when, date: job.due, target: .task(job.id),
                                    title: job.title, subtitle: line(when == .overdue ? "срок прошёл".tr : nil,

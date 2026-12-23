@@ -7,25 +7,41 @@ import Foundation
 extension NextStep {
     init(_ item: WaitingItem) {
         // Дело держит другого человека — над ним «Ждёт вас», а не «Сегодня».
-        let waits = [.remarkCheck, .remarkSend, .act, .report, .offers].contains(item.kind)
+        let waits = [.remarkCheck, .remarkSend, .workCheck, .act, .report, .offers].contains(item.kind)
         let kind: Kind = item.urgency == .overdue ? .overdue : (waits ? .waiting : .today)
-        self.init(kind: kind, id: item.id, title: item.title, detail: item.subtitle, button: item.button, open: Self.place(item.target),
+        self.init(kind: kind, id: item.id, title: item.title, detail: item.subtitle, button: item.button, open: AppPlace(item.target),
                   due: item.date, symbol: item.kind.symbol, clip: item.kind.clip)
     }
+}
 
-    private static func place(_ target: WaitingItem.Target) -> AppSpot {
+extension AppPlace {
+    /// Куда ведёт строка «Ждут вас» и новость от мастера.
+    init(_ target: WaitingItem.Target) {
         switch target {
-        case .remark(let id): return .remark(id)
-        case .remarks: return .remarks
-        case .report(let id): return .report(id)
-        case .act(let id): return .act(id)
-        case .acceptance(let room): return room.map { .acceptRoom($0) } ?? .acceptance
-        case .payment(let id): return .payment(id)
-        case .task(let id): return .task(id)
-        case .work(let id): return .work(id)
-        case .schedule: return .schedule
-        case .offers(let id): return .priceRequest(id)
-        case .purchase: return .shopping
+        case .remark(let id): self = .remark(id)
+        case .remarks: self = .remarks
+        case .report(let id): self = .report(id)
+        case .act(let id): self = .act(id)
+        case .acceptance(let room): self = room.map { .acceptRoom($0) } ?? .acceptance
+        case .payment(let id): self = .payment(id)
+        case .task(let id): self = .task(id)
+        case .work(let id): self = .work(id)
+        case .schedule: self = .schedule
+        case .offers(let id): self = .priceRequest(id)
+        case .purchase: self = .shopping
+        }
+    }
+}
+
+extension ProjectWorkspace {
+    /// Платежи для «Ждут вас». Оплачен — есть трата по этому платежу, в какую бы статью она ни легла: иначе оплаченный так и
+    /// висел бы «просрочен».
+    var waitingPayments: [WaitingSource.Payment] {
+        let amounts = paymentAmounts
+        return (paymentStages ?? []).enumerated().map { index, stage in
+            let sum = index < amounts.count ? amounts[index] : 0
+            return WaitingSource.Payment(id: stage.id, name: stage.payee.isEmpty ? stage.title.tr : stage.payee,
+                                         amount: sum > 0 ? CalculationEngine.money(sum) : "", due: stage.due, paid: paymentPaid(stage) != nil)
         }
     }
 }
