@@ -118,7 +118,7 @@ import Combine
                 NoticeWindow.shared.install()
             }
         }
-        // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
+        // «Электрика и трубы» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
         WindowGroup("Электрика и трубы", id: EngineeringWindow.id, for: UUID.self) { $objectID in
             EngineeringWindowGate(start: start, objectID: objectID)
                 .tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
