@@ -96,21 +96,28 @@ private extension View {
 /// Плашка «Акт удалён · Отменить», «Сохранено · Отправить»: значок, текст и одна кнопка справа. Смахнуть вниз — убрать.
 struct AppToastView: View {
     let toast: AppToast
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: toast.kind.symbol).font(.headline.weight(.bold)).foregroundStyle(Theme.sceneAccent).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: toast.text).font(.subheadline.weight(.semibold))
-                if let note = toast.note { Text(verbatim: note).font(.footnote).opacity(0.8) }
+        // Крупный шрифт: кнопка со словом — под текстом, иначе она рвётся по слогам, а текст обрезается.
+        let stacked = typeSize.isAccessibilitySize && toast.button != nil
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            HStack(spacing: 10) {
+                Image(systemName: toast.kind.symbol).font(.headline.weight(.bold)).foregroundStyle(Theme.sceneAccent).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: toast.text).font(.subheadline.weight(.semibold))
+                    if let note = toast.note { Text(verbatim: note).font(.footnote).opacity(0.8) }
+                }
+                .foregroundStyle(Theme.onScene)
+                .lineLimit(stacked ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .foregroundStyle(Theme.onScene)
-            .lineLimit(3)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, stacked ? 10 : 0).padding(.trailing, stacked ? 12 : 0)
             Button { UndoCenter.shared.pressCurrent() } label: {
                 Group {
-                    if let button = toast.button { Text(button.tr).font(.headline.weight(.heavy)) } else { Image(systemName: "xmark").font(.footnote.weight(.bold)) }
+                    if let button = toast.button { Text(button.tr).font(.headline.weight(.heavy)).lineLimit(1).fixedSize() } else { Image(systemName: "xmark").font(.footnote.weight(.bold)) }
                 }
                 .foregroundStyle(Theme.sceneAccent)
                 .padding(.horizontal, 14).frame(minWidth: 44, minHeight: 52)

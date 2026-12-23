@@ -870,9 +870,11 @@ struct EngineeringScreen: View {
                     Text(status.title).foregroundStyle(Theme.ink)
                 }
                 .font(.headline.weight(.heavy))
+                .lineLimit(2)
+                // Подсказка — целиком: три строки, при нехватке места — чуть мельче.
                 Text(status.hint.tr).font(.footnote).foregroundStyle(Theme.muted)
+                    .lineLimit(3).minimumScaleFactor(0.8)
             }
-            .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
             MaketButton(title: "Отправить", icon: "paperplane.fill") { send(nil) }
                 .disabled(isDemo || ready == nil)

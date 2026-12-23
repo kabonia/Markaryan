@@ -222,6 +222,7 @@ private struct NotifyAskBar: ViewModifier {
 
 /// Что приложение может на этом iPhone — весь список `PhoneAccess`, и чего не просит.
 struct MaketPermissionsView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var states: [PhoneAccess: Bool?] = [:]
 
     var body: some View {
@@ -236,10 +237,8 @@ struct MaketPermissionsView: View {
                     }
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
-                // Слова целиком: высоту система мерит с переносами по слогам, а рисует без них — последнее слово пропадало.
                 Text("Спрашиваем один раз — когда функция понадобилась. Передумали — в «Настройках» iPhone.")
-                    .wholeWords("Спрашиваем один раз — когда функция понадобилась. Передумали — в «Настройках» iPhone.".tr)
-                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.subheadline).foregroundStyle(Theme.muted).spareLine()
                 MaketButton(title: "Открыть Настройки", icon: "gearshape", primary: false, fill: true) { openPhoneSettings() }
             }
             .padding(.horizontal, 20).padding(.vertical, 16)
@@ -254,15 +253,21 @@ struct MaketPermissionsView: View {
     }
 
     private func row(_ access: PhoneAccess) -> some View {
-        HStack(spacing: 12) {
+        // Крупный шрифт: кнопка — под текстом, рядом ей не хватает ширины.
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return HStack(spacing: 12) {
             GradientIconTile(access.symbol, size: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(access.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-                Text(access.note.tr).font(.subheadline).foregroundStyle(Theme.muted)
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(access.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(access.note.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: stacked ? .infinity : nil, alignment: .leading)
+                if !stacked { Spacer(minLength: 6) }
+                status(access)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 6)
-            status(access)
         }
         .padding(.vertical, 10)
         .frame(minHeight: 68)
