@@ -128,7 +128,7 @@ struct PhotoDesignView: View {
         .confirmationDialog("Удалить этот дизайн с iPhone?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { if let item = confirmDelete { remove(item) }; confirmDelete = nil }
         } message: {
-            Text("Оплаченные картинки останутся в «Кредиты» → «На что ушли».")
+            Text("Оплаченные картинки останутся в «На что ушли».")
         }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .fullScreenCover(item: $viewing) { item in RenderResultView(image: item.image, title: caption, origin: .photo) }

@@ -295,7 +295,7 @@ struct WalkFloorPanel: View {
             ForEach(Array(floors.levels.enumerated().reversed()), id: \.element) { index, level in
                 floorButton(index: index, level: level)
             }
-            Image(systemName: "stairs").font(.system(size: 11, weight: .bold)).foregroundStyle(ink)
+            Image(systemName: "stairs").font(.footnote.weight(.bold)).foregroundStyle(ink)
                 .frame(height: 16)
                 .accessibilityHidden(true)
         }

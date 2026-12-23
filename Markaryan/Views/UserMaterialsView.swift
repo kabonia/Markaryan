@@ -253,7 +253,7 @@ struct UserMaterialEditor: View {
             let found = try await MaterialRecognizer.identifyItem(image, room: "")
             guard found.isFinish || found.finish == "paint" else {
                 UserFurnitureStore.shared.add(found, source: mark ?? UUID().uuidString)
-                problem = String(format: "Это предмет, а не отделка: %@. Он уже в «Моей мебели» — поставьте его в комнату оттуда.".tr, found.title.tr)
+                problem = String(format: "Это предмет, а не отделка: %@. Он уже сохранён в «Мебель и модели» — поставьте его в комнату оттуда.".tr, found.title.tr)
                 return
             }
             let order: [UserMaterial.Use] = found.use == "both" ? [.wall, .floor] : [found.use == "floor" ? .floor : .wall]
