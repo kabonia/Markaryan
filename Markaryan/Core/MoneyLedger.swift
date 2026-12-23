@@ -605,7 +605,7 @@ struct MoneyLedger: Equatable {
     // MARK: Отменить
 
     /// Отменить действие (`before` → `after`): вернуть то, что изменило оно, не трогая сделанного после.
-    func undoing(from before: MoneyLedger, to after: MoneyLedger) -> MoneyLedger {
+    func undoing(from before: MoneyLedger, to after: MoneyLedger, now: Date = Date()) -> MoneyLedger {
         func reverted<T: Identifiable & Equatable>(_ list: [T], _ was: [T], _ became: [T]) -> [T] {
             var out = list
             for item in became where !was.contains(where: { $0.id == item.id }) { out.removeAll { $0.id == item.id } }
@@ -640,11 +640,11 @@ struct MoneyLedger: Equatable {
             }
             var item = out.items[i]
             if let was, let became {
-                let samePlan = item.planned == became.planned && item.shares == became.shares
+                let samePlan = item.planned == became.planned && BudgetPlan.same(item.shares, became.shares)
                 item = ProjectBudgetItem(id: id, title: item.title == became.title ? was.title : item.title,
                                          planned: samePlan ? was.planned : item.planned, actual: item.actual,
                                          included: item.included == became.included ? was.included : item.included,
-                                         shares: samePlan ? was.shares : item.shares)
+                                         shares: samePlan ? BudgetPlan.restored(was, after: became, now: now) : item.shares)
             }
             item.actual = actual
             out.items[i] = item

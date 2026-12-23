@@ -347,6 +347,15 @@ do {
 
 // MARK: 8а. «В бюджет объекта»: план складывается из источников и не удваивается.
 
+/// То же без истории долей: «Отменить» помечает убранные, чтобы их не вернул второй участник.
+func bare(_ ledger: MoneyLedger) -> MoneyLedger {
+    var out = ledger
+    for i in out.items.indices {
+        out.items[i].shares = out.items[i].planShares.filter { $0.amount > 0 }.sorted { BudgetPlan.key($0) < BudgetPlan.key($1) }
+            .map { BudgetShare(source: $0.source, room: $0.room, part: $0.part, amount: $0.amount, covers: $0.covers, at: t0) }
+    }
+    return out
+}
 typealias PlanLine = BudgetTransfer.Line
 func planned(_ ledger: MoneyLedger, _ title: String) -> Double { ledger.items.first { $0.title == title }?.planned ?? 0 }
 func plan(_ ledger: MoneyLedger) -> Double { ledger.items.reduce(0) { $0 + $1.planned } }
@@ -401,7 +410,7 @@ do {
     let after = ledger
     ledger.add(SpendRecord(itemID: "budget-4", amount: 700, date: t0))
     let undone = ledger.undoing(from: before, to: after)
-    check(planned(undone, "Отделка") == 275_000 && spent(undone, "Отделка") == 700 && undone.items[4].shares == before.items[4].shares, "отменили перенос")
+    check(planned(undone, "Отделка") == 275_000 && spent(undone, "Отделка") == 700 && bare(undone).items[4].shares == bare(before).items[4].shares, "отменили перенос")
 
     // Файл: доли сохраняются, старая статья открывается, незнакомое не роняет.
     check(try! decoder.decode([ProjectBudgetItem].self, from: JSONEncoder().encode(ledger.items)) == ledger.items, "доли в файле")
@@ -1207,7 +1216,7 @@ do {
         action(&after)
         check(after != start, "\(name): что-то изменилось")
         consistent(after, name)
-        check(after.undoing(from: start, to: after) == start, "\(name): «Отменить» возвращает как было")
+        check(bare(after.undoing(from: start, to: after)) == bare(start), "\(name): «Отменить» возвращает как было")
         // После действия записали ещё одну трату — отмена её не трогает.
         for target in [rough, finish] where after.item(target) != nil {
             var later = after
@@ -1265,7 +1274,7 @@ for seed in 1...(Int(ProcessInfo.processInfo.environment["MONEY_SEEDS"] ?? "") ?
         consistent(ledger, "\(seed), шаг \(step)")
         let undone = ledger.undoing(from: before, to: ledger)
         same(undone.money.spends.sorted { $0.id.uuidString < $1.id.uuidString }, before.money.spends.sorted { $0.id.uuidString < $1.id.uuidString }, "\(seed), шаг \(step): записи после отмены")
-        check(undone.items == before.items, "\(seed), шаг \(step): статьи после отмены")
+        check(bare(undone).items == bare(before).items, "\(seed), шаг \(step): статьи после отмены")
     }
 }
 
@@ -1580,7 +1589,28 @@ do {
     a = Person(ledger: start)
     a.edit(t0 + 20) { $0.items[4].typePlan(300_000, now: t0 + 20) }
     near(planned(both(a, b, "смета и руками"), "Отделка"), 300_000, "позже — вписанное")
+    // «Отменить», когда перенос уже ушёл соавтору: он его не вернёт.
+    a = Person(ledger: start); b = Person(ledger: start)
+    a.ledger.items[4].planned = 120_000
+    b.ledger.items[4].planned = 120_000
+    for (name, transfer, answer) in [("смету", roomsEstimate, BudgetAnswer.replace), ("материалы кухни", kitchenGoods, .add)] {
+        var one = a
+        let before = one.ledger
+        one.edit(t0 + 60) { $0.put(transfer, answer: answer, now: t0 + 60) }
+        let after = one.ledger, two = b.merged(with: one)
+        check(planned(two.ledger, "Отделка") == planned(after, "Отделка") && planned(after, "Отделка") != 120_000, "\(name) получил и второй")
+        // С обменом порядок долей другой — «Отменить» всё равно узнаёт свой перенос.
+        one = one.merged(with: two)
+        one.edit(t0 + 70) { $0 = $0.undoing(from: before, to: after, now: t0 + 70) }
+        near(planned(one.ledger, "Отделка"), 120_000, "отменили: \(name)")
+        let settled = both(one, two, "отменили \(name) после обмена")
+        near(planned(settled, "Отделка"), 120_000, "\(name): перенос не вернулся")
+        near(plan(settled), 120_000, "\(name): и в других статьях")
+        check(settled.items[4].hasHandPlan, "\(name): вписанное снова вписанное")
+    }
     // Прибавил осознанно — остаётся и то и другое.
+    a = Person(ledger: start)
+    a.edit(t0 + 20) { $0.items[4].typePlan(300_000, now: t0 + 20) }
     b = Person(ledger: start).merged(with: a)
     b.edit(t0 + 30) { $0.put(kitchenGoods, now: t0 + 30) }
     near(planned(both(a, b, "прибавил к вписанному"), "Отделка"), 395_000, "вписанное и материалы кухни")

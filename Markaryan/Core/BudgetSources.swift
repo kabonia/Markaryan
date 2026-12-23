@@ -130,6 +130,27 @@ enum BudgetPlan {
 
     static func key(_ share: BudgetShare) -> String { share.source + "|" + (share.room ?? "") + "|" + share.part.rawValue }
 
+    /// Те же доли; порядок не важен: после обмена с соавтором он другой.
+    static func same(_ a: [BudgetShare]?, _ b: [BudgetShare]?) -> Bool {
+        func ordered(_ list: [BudgetShare]?) -> [BudgetShare] { (list ?? []).sorted { key($0) < key($1) } }
+        return ordered(a) == ordered(b)
+    }
+
+    /// «Отменить» перенос: доли как были. Убранные помечаем, а вернувшиеся считаем свежими: у второго участника перенос уже мог
+    /// появиться, и при обмене он вернул бы его.
+    static func restored(_ was: ProjectBudgetItem, after became: ProjectBudgetItem, now: Date) -> [BudgetShare]? {
+        guard !same(was.shares, became.shares) else { return was.shares }
+        let old = was.planShares, new = became.planShares
+        return old.map { share in
+            guard !new.contains(share) else { return share }
+            var back = share
+            back.at = now
+            return back
+        } + new.filter { share in !old.contains { key($0) == key(share) } }.map { share in
+            BudgetShare(source: share.source, room: share.room, part: share.part, amount: 0, covers: share.covers, at: now)
+        }
+    }
+
     /// Доли статьи от двух участников: у каждой — более поздняя. Один вписал план руками, а второй в это время перенёс
     /// смету, не зная об этом, — остаётся более позднее, а не сумма двух планов.
     static func merged(_ mine: [BudgetShare], _ theirs: [BudgetShare]) -> [BudgetShare] {
