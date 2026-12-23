@@ -163,7 +163,7 @@ import UIKit
                 let mine = all.filter { memory[$0.link.key] != nil }
                 let unknown = all.filter { $0.link.isOpen && memory[$0.link.key] == nil && !foreign.contains($0.link.key) }
                 guard !mine.isEmpty || !unknown.isEmpty else { break }
-                let asks = mine.map { ["id": $0.link.key, "after": $0.link.seen, "got": memory[$0.link.key]?.got($0.link.seen) ?? 0] as [String: Any] }
+                let asks = mine.map { ask($0.link) }
                 let answer = try await call("v1/crew/sync", method: "POST", json: ["links": asks])
                 guard let reply = try? JSONDecoder().decode(CrewReplies.self, from: answer.data) else { throw Problem.message("Сервер не ответил.".tr) }
                 support = .ready
@@ -199,6 +199,12 @@ import UIKit
         if !news.isEmpty { onNews?(news) }
         save()
         return news
+    }
+
+    /// «Что нового по этой ссылке»: до какого ответа записаны слова и до какого забраны и фото.
+    private func ask(_ link: CrewLink) -> [String: Any] {
+        let got = memory[link.key]?.got(link.seen) ?? 0
+        return ["id": link.key, "after": link.seen, "got": got]
     }
 
     /// Скачать фото, которые ждут; каждое сразу появляется в объекте. true — что‑то забрали, пора сказать серверу.

@@ -177,8 +177,9 @@ private struct CrewLinkPage: View {
     }
 
     private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) { content() }
+        let inside = content()
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) { inside }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
                 .readableWidth()
         }
@@ -243,10 +244,8 @@ private struct CrewLinkPage: View {
 
     @ViewBuilder private func after(_ link: CrewLink) -> some View {
         let known = inbox.memory[link.key]
-        let handed = store.objectWorks.handovers.filter { $0.workerID == member.id && (store.waitsForOwner($0) || handled.contains($0.id)) && store.handedTitle($0) != nil }
-            .sorted { $0.at < $1.at }
-        let fixed = store.objectWorks.remarks.filter { $0.awaitsCheck && ($0.assigneeID == member.id || $0.assigneeID == nil && ContractorKit.same($0.assignee, member.name)) }
-            .sorted { $0.number < $1.number }
+        let handed = handedNow
+        let fixed = fixedNow
         let reports = store.objectWorks.reports.filter { $0.crew == link.id }.sorted { $0.date > $1.date }
         let first = handed.first { store.waitsForOwner($0) }?.id
 
@@ -292,6 +291,25 @@ private struct CrewLinkPage: View {
             }
         }
         privacy
+    }
+
+    /// Сданное, что ждёт хозяина, и то, что он решил только что.
+    private var handedNow: [Handover] {
+        let mine = store.objectWorks.handovers.filter { item in
+            guard item.workerID == member.id, store.handedTitle(item) != nil else { return false }
+            return store.waitsForOwner(item) || handled.contains(item.id)
+        }
+        return mine.sorted { $0.at < $1.at }
+    }
+
+    /// Замечания этого мастера, которые он исправил.
+    private var fixedNow: [Remark] {
+        let mine = store.objectWorks.remarks.filter { remark in
+            guard remark.awaitsCheck else { return false }
+            guard let id = remark.assigneeID else { return ContractorKit.same(remark.assignee, member.name) }
+            return id == member.id
+        }
+        return mine.sorted { $0.number < $1.number }
     }
 
     /// Главное: открывал ли мастер страницу. `quiet` — ниже есть что принять: жёлтая кнопка будет там.
@@ -507,11 +525,12 @@ struct CrewDoneCard: View {
 
     var body: some View {
         if let item = store.objectWorks.handover(id), let title = store.handedTitle(item) {
+            let from = [item.worker, CrewTime.words(item.at)].filter { !$0.isEmpty }.joined(separator: " · ")
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     tag(item)
                     if titled { Text(verbatim: title).font(.title3.weight(.black)).tracking(-0.3).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
-                    Text(verbatim: [item.worker, CrewTime.words(item.at)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(verbatim: from).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 if !item.note.isEmpty { Text(verbatim: item.note).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
                 if !item.photos.isEmpty { strip(item.photos) }

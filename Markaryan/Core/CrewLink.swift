@@ -82,9 +82,18 @@ struct CrewLink: Codable, Identifiable, Equatable {
         }
         a ^= a >> 33; a = a &* 0xff51_afd7_ed55_8ccd; a ^= a >> 33
         b ^= b >> 33; b = b &* 0xc4ce_b9fe_1a85_ec53; b ^= b >> 33
-        func byte(_ word: UInt64, _ index: Int) -> UInt8 { UInt8(truncatingIfNeeded: word >> UInt64(56 - 8 * index)) }
-        return UUID(uuid: (byte(a, 0), byte(a, 1), byte(a, 2), byte(a, 3), byte(a, 4), byte(a, 5), byte(a, 6) & 0x0f | 0x80, byte(a, 7),
-                           byte(b, 0) & 0x3f | 0x80, byte(b, 1), byte(b, 2), byte(b, 3), byte(b, 4), byte(b, 5), byte(b, 6), byte(b, 7)))
+        var r: [UInt8] = []
+        for word in [a, b] {
+            for index in 0..<8 {
+                let shift = UInt64(56 - 8 * index)
+                r.append(UInt8(truncatingIfNeeded: word >> shift))
+            }
+        }
+        // Версия и вид — как у обычных номеров.
+        r[6] = (r[6] & 0x0f) | 0x80
+        r[8] = (r[8] & 0x3f) | 0x80
+        let bytes: uuid_t = (r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15])
+        return UUID(uuid: bytes)
     }
 }
 
@@ -440,8 +449,12 @@ extension ObjectWorks {
         }
         let title = work?.titleWithPlace ?? task?.title ?? event.title
         // Подпись — как у фото, снятых с экрана работы: они соберутся вместе.
-        step.keep(caption: work.map { $0.title + ($0.place.isEmpty ? "" : " · " + $0.place) } ?? title,
-                  room: work.flatMap { work in work.place.isEmpty ? nil : Self.room(named: work.place, in: step.site.rooms) })
+        var caption = title, room: UUID?
+        if let work {
+            caption = [work.title, work.place].filter { !$0.isEmpty }.joined(separator: " · ")
+            if !work.place.isEmpty { room = Self.room(named: work.place, in: step.site.rooms) }
+        }
+        step.keep(caption: caption, room: room)
         if work?.status == .done || work == nil && task?.done == true {
             // Хозяин принял раньше, чем дошло «Готово». Мастер что‑то написал или снял — сохраним.
             guard !event.text.isEmpty || !step.photos.isEmpty else { return }
@@ -781,19 +794,24 @@ extension ObjectWorks {
         for work in schedule.sorted(by: { ($0.start, $0.end) < ($1.start, $1.end) }) where work.kind == .work && his(work.assigneeID, work.assignee) {
             let handed = handover(work.id), done = work.status == .done
             guard !done || recent(handed?.acceptedAt ?? work.end, CrewContent.doneWorkDays) else { continue }
-            let now = done ? (.done, "") : state(handed)
-            let job = CrewContent.Job(id: work.id.uuidString.lowercased(), kind: "work", title: work.title, place: work.place, from: CrewContent.day(work.start, zone: zone),
-                                      to: CrewContent.day(work.end, zone: zone), state: now.0, note: now.1)
-            if done { closed.append(job) } else { open.append(job) }
+            var job = CrewContent.Job(id: work.id.uuidString.lowercased(), kind: "work", title: work.title, place: work.place, state: .done)
+            job.from = CrewContent.day(work.start, zone: zone)
+            job.to = CrewContent.day(work.end, zone: zone)
+            if done { closed.append(job); continue }
+            (job.state, job.note) = state(handed)
+            open.append(job)
         }
         for task in site.tasks.sorted(by: { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }) where same(task.worker, link.worker) {
             let handed = handover(task.id)
             // Когда закрыли обычную задачу, неизвестно: мастеру показываем только ту, что он сдал сам.
             if task.done { guard let at = handed?.acceptedAt ?? handed?.at, recent(at, CrewContent.doneWorkDays) else { continue } }
+            var job = CrewContent.Job(id: task.id.uuidString.lowercased(), kind: "task", title: task.title, state: .done)
+            job.to = CrewContent.day(task.due, zone: zone)
+            if task.done { closed.append(job); continue }
+            (job.state, job.note) = state(handed)
             // Приняли, а потом сняли отметку: снова ждёт хозяина.
-            let now = task.done ? (.done, "") : (handed?.status == .accepted ? (.sent, "") : state(handed))
-            let job = CrewContent.Job(id: task.id.uuidString.lowercased(), kind: "task", title: task.title, to: CrewContent.day(task.due, zone: zone), state: now.0, note: now.1)
-            if task.done { closed.append(job) } else { open.append(job) }
+            if handed?.status == .accepted { job.state = .sent }
+            open.append(job)
         }
         page.jobs = open + closed
 
@@ -892,10 +910,16 @@ struct CrewMemory: Codable, Equatable {
     private enum CodingKeys: String, CodingKey { case object, worker, page, pageAt, need, photos, openedAt, checkedAt, closing, missingSince }
 
     /// До какого ответа забрано всё, и фото тоже: пока фото не здесь, сервер их бережёт. `seen` — до какого записаны слова.
-    func got(_ seen: Int) -> Int { min(seen, (photos.map(\.n).min() ?? seen + 1) - 1) }
+    func got(_ seen: Int) -> Int {
+        guard let first = photos.map(\.n).min() else { return seen }
+        return min(seen, first - 1)
+    }
 
     /// Мастер открыл страницу уже после того, как на ней появилось нынешнее содержимое.
-    var opened: Date? { openedAt.flatMap { at in pageAt.map { at >= $0 } == true ? at : nil } }
+    var opened: Date? {
+        guard let openedAt, let pageAt, openedAt >= pageAt else { return nil }
+        return openedAt
+    }
 
     /// Удаление могут отменить, а объект — просто не прочитаться при запуске: закрываем не сразу.
     static let undoTime: TimeInterval = 60, doubtTime: TimeInterval = 86_400

@@ -22,9 +22,9 @@ extension AppStore {
         // Мастера переименовали в команде — на странице его имя тоже новое.
         if let name = workspace.team?.first(where: { $0.id == link.workerID })?.name.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { link.worker = name }
         let rooms = workspace.floorPlans.sorted { $0.createdAt < $1.createdAt }.map { plan in
-            CrewContent.Room(name: plan.name.tr,
-                             line: String(format: "%@ · периметр %@ · потолок %@".tr, Units.area(plan.area), Units.length(plan.perimeter), Units.length(plan.ceilingHeight)),
-                             photo: Self.crewPlanName(plan, workspace))
+            let area = Units.area(plan.area), around = Units.length(plan.perimeter), height = Units.length(plan.ceilingHeight)
+            return CrewContent.Room(name: plan.name.tr, line: String(format: "%@ · периметр %@ · потолок %@".tr, area, around, height),
+                                    photo: Self.crewPlanName(plan, workspace))
         }
         return (workspace.works ?? ObjectWorks()).crewContent(link, site: crewSite(workspace), rooms: rooms, materials: materials)
     }
@@ -39,7 +39,10 @@ extension AppStore {
     /// Материалы открытого объекта для мастера: название, сколько и чего. Цен нет.
     func crewMaterials() -> [String] {
         ObjectPurchase.lines(store: self).map { line in
-            "\(line.name): \(CalculationEngine.format((line.quantity * 10).rounded() / 10)) \(line.unit)" + (line.packs.map { " (\($0) × \(line.pack ?? ""))" } ?? "")
+            let amount = CalculationEngine.format((line.quantity * 10).rounded() / 10)
+            let text = "\(line.name): \(amount) \(line.unit)"
+            guard let packs = line.packs else { return text }
+            return text + " (\(packs) × \(line.pack ?? ""))"
         }
     }
 
@@ -112,7 +115,8 @@ extension AppStore {
     func waitsForOwner(_ handover: Handover) -> Bool {
         guard handover.isTask else { return handover.waits && handedTitle(handover) != nil }
         // Задачу приняли, а потом сняли с неё отметку — снова ждёт.
-        return handover.status != .returned && projectTasks.first { $0.id == handover.id }.map { $0.status != .done } == true
+        guard handover.status != .returned, let task = projectTasks.first(where: { $0.id == handover.id }) else { return false }
+        return task.status != .done
     }
 
     /// Сданное этим мастером, что ждёт хозяина; старое — первым.
