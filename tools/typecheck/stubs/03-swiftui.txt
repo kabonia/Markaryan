@@ -731,8 +731,9 @@ extension View {
  nonisolated func accessibilityShowsLargeContentViewer<V: View>(@ViewBuilder _ c: () -> V) -> some View
  nonisolated func accessibilityIgnoresInvertColors(_ b: Bool = true) -> some View
  nonisolated func accessibilityFocused(_ c: AccessibilityFocusState<Bool>.Binding) -> some View
+ nonisolated func accessibilityFocused<V: Hashable>(_ c: AccessibilityFocusState<V>.Binding, equals value: V) -> some View
 }
-@propertyWrapper struct AccessibilityFocusState<Value: Hashable>: DynamicProperty { @propertyWrapper struct Binding { var wrappedValue: Value { get nonmutating set }; var projectedValue: Binding { get } }; var wrappedValue: Value { get nonmutating set }; var projectedValue: AccessibilityFocusState<Value>.Binding { get }; init() where Value == Bool }
+@propertyWrapper struct AccessibilityFocusState<Value: Hashable>: DynamicProperty { @propertyWrapper struct Binding { var wrappedValue: Value { get nonmutating set }; var projectedValue: Binding { get } }; var wrappedValue: Value { get nonmutating set }; var projectedValue: AccessibilityFocusState<Value>.Binding { get }; init() where Value == Bool; init<T>() where Value == T?, T: Hashable }
 struct EquatableView<Content: Equatable & View>: View { typealias Body = Never; var body: Never { get }; var content: Content; nonisolated init(content: Content) }
 extension View where Self: Equatable { nonisolated func equatable() -> EquatableView<Self> }
 struct AccessibilityChildBehavior: Hashable { static let ignore: AccessibilityChildBehavior; static let contain: AccessibilityChildBehavior; static let combine: AccessibilityChildBehavior }

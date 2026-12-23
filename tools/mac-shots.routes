@@ -104,8 +104,20 @@ maket-profile
 notifications
 maket-smeta
 maket-team
+# Ника: панель, плашка, вопросы, сообщения, переписка.
 maket-voice
 maket-voice-home
+nika-done
+nika-paused
+nika-ask
+nika-price
+nika-choice
+nika-credits
+nika-mic
+nika-offline
+voice
+nika-chat
+nika-chat-ask
 manualroom
 market-estimate
 myfiles
@@ -165,3 +177,5 @@ write-us
 siri
 about-app
 ai-consent
+# «Голос Ники»: Настройки → «Голос Ники».
+nika-settings

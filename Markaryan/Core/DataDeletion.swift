@@ -302,10 +302,12 @@ extension UserDataPaths {
 
     /// Сохранённые разговоры с помощником.
     static var assistantConversations: URL { base.appendingPathComponent("assistant-conversations.json") }
+    /// Снимки из этих разговоров: папка на разговор.
+    static var assistantPhotos: URL { base.appendingPathComponent("assistant-photos", isDirectory: true) }
 
     /// Личные данные, не привязанные к объекту: «Забыть всё» в настройках помощника и удаление всех данных стирают их.
     /// Журнал «Что делал ИИ» (AIActionLog, Application Support/ai-actions.json) стирается там же, через сам журнал.
-    static var personal: [URL] { [assistantMemory, assistantConversations, assistantSpeechCache] }
+    static var personal: [URL] { [assistantMemory, assistantConversations, assistantPhotos, assistantSpeechCache] }
 }
 
 extension DataDeletion {

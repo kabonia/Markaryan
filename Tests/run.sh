@@ -171,7 +171,7 @@ swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES "$CORE/TaskMoments.swift" Test
 swiftc -swift-version 5 -O "$CORE/NikaWish.swift" Tests/NikaWish/main.swift -o "$OUT/markaryan-nikawish-tests"
 
 # Какого размера Ника, слушает ли и что показывает: таблица переходов, 20 000 случайных разговоров, место плашки на семи экранах.
-swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaWish.swift" "$CORE/NikaCall.swift" "$CORE/NikaStage.swift" "$CORE/NikaPlacement.swift" Tests/NikaStage/main.swift -o "$OUT/markaryan-nikastage-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaWish.swift" "$CORE/NikaCall.swift" "$CORE/NikaStage.swift" "$CORE/NikaPlacement.swift" "$CORE/NikaDiary.swift" Tests/NikaStage/main.swift -o "$OUT/markaryan-nikastage-tests"
 "$OUT/markaryan-nikastage-tests"
 "$OUT/markaryan-nikawish-tests"
 
@@ -251,10 +251,12 @@ swiftc -swift-version 5 -O "$CORE/StoreOffers.swift" Tests/StoreOffers/main.swif
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swift -o "$OUT/markaryan-ai-action-log-tests"
 "$OUT/markaryan-ai-action-log-tests"
 # Голос Ники: реплика одним запросом и одним куском, только голос помощника, прежние готовые фразы не звучат после смены
-# метки, обрыв связи — тот же звук продолжается. Плеер, AVFoundation, Combine и CryptoKit — заглушки: из копии файла убираем
-# их import.
-sed -e '/^import AVFoundation$/d' -e '/^import CryptoKit$/d' -e '/^import Combine$/d' "$CORE/HumanVoice.swift" > "$OUT/HumanVoice.swift"
-swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
+# метки, обрыв связи — тот же звук продолжается, оборванная фраза не сходит за целую. Плеер, AVFoundation, Combine и CryptoKit
+# — заглушки: из копии файла убираем их import; из AssistantBrain.swift нужна только нарезка речи.
+mkdir -p "$OUT/voice"
+sed -e '/^import AVFoundation$/d' -e '/^import CryptoKit$/d' -e '/^import Combine$/d' "$CORE/HumanVoice.swift" > "$OUT/voice/HumanVoice.swift"
+{ echo 'import Foundation'; awk '/^enum SpeechChunker /,/^}/' "$CORE/AssistantBrain.swift"; } > "$OUT/voice/SpeechChunker.swift"
+swiftc -swift-version 5 "$OUT/voice/HumanVoice.swift" "$OUT/voice/SpeechChunker.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
 "$OUT/markaryan-voice-tests"
 # Звук голоса: mp3 из сети любыми кусками → кадры, одна громкость, когда начинать и ждать.
 swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" Tests/SpeechAudio/main.swift -o "$OUT/markaryan-speech-audio-tests"
@@ -275,6 +277,17 @@ mkdir -p "$OUT/voice-session"
 sed -e '/^import AVFoundation$/d' "$CORE/VoiceSession.swift" > "$OUT/voice-session/VoiceSession.swift"
 swiftc -swift-version 5 -O "$OUT/voice-session/VoiceSession.swift" Tests/VoiceSession/Fake.swift Tests/VoiceSession/main.swift -o "$OUT/markaryan-voice-session-tests"
 "$OUT/markaryan-voice-session-tests"
+# Слух Ники на поддельном микрофоне: включили и сразу закрыли — микрофон не остаётся; шум не перебивает, слово перебивает;
+# фраза с паузой склеена; эхо её слов — не человек; наушники, звонок, диктовка. И разговор целиком — вместе с настоящей
+# таблицей видов: «Слушаю» написано, только когда микрофон правда слушает.
+mkdir -p "$OUT/nika-ear"
+for file in NikaEar VoiceSession; do
+  sed -E '/^import (AVFoundation|Speech|Network|UIKit)$/d' "$CORE/$file.swift" > "$OUT/nika-ear/$file.swift"
+done
+{ echo 'import Foundation'; awk '/^enum AssistantPhraseEnd /,/^}/' "$CORE/AssistantBrain.swift"; } > "$OUT/nika-ear/PhraseEnd.swift"
+awk '/^extension AppGuide/{exit} {print}' "$CORE/NikaCall.swift" > "$OUT/nika-ear/NikaCall.swift"
+swiftc -swift-version 5 "$OUT/nika-ear/NikaEar.swift" "$OUT/nika-ear/VoiceSession.swift" "$OUT/nika-ear/PhraseEnd.swift" "$OUT/nika-ear/NikaCall.swift" "$CORE/NikaWish.swift" "$CORE/NikaStage.swift" Tests/NikaEar/Fake.swift Tests/NikaEar/Talk.swift Tests/NikaEar/main.swift -o "$OUT/markaryan-nika-ear-tests"
+"$OUT/markaryan-nika-ear-tests"
 # Согласие на обработку нейросетью: какие запросы его требуют, одно окно на все ждущие, «Не сейчас», отзыв, версия.
 swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"
 "$OUT/markaryan-ai-consent-tests"

@@ -77,31 +77,40 @@ var failures = 0, passed = 0
     settle()
     _ = journal.take()
 
-    // Щелчки уровня: свой режим поверх музыки; звонок их не ждёт, речь Ники перебивает, уход с экрана чужой звук не глушит.
-    try! sound.begin(.level)
-    check(journal.take(), ["playback/default", "on"], "the level clicks over the music")
+    // Уровень щёлкает поверх музыки; сколько бы раз ни просил звук — включает его один раз.
+    for _ in 0..<60 { try! sound.begin(.tool) }
+    settle()
+    check(journal.take(), ["playback/default", "on"], "a tool takes a free sound once")
+    // Заговорила Ника: звук её. Договорила — звук переходит к уровню, не выключаясь: ровный тон не обрывается.
     try! sound.begin(.speech)
-    sound.end(.level)
+    for _ in 0..<60 { try! sound.begin(.tool) }
     settle()
-    check(journal.take(), ["playback/spokenAudio", "on"], "leaving the level does not cut the speech")
-    check(sound.current == .speech, "the speech still owns the sound")
-    sound.end(.speech)
+    check(journal.take(), ["playback/spokenAudio", "on"], "a tool under speech changes nothing")
+    sound.end(.speech, stopping: AVAudioEngine())
+    settle()
+    check(journal.take(), ["engine stopped", "playback/default", "on"], "after speech the tool goes on")
+    check(sound.current == .tool, "and owns the sound")
+    // Звонок с открытым уровнем: режим звонка один, уровень закрыли — звонок не заметил.
     try! sound.begin(.call)
+    for _ in 0..<60 { try! sound.begin(.tool) }
+    sound.end(.tool)
     settle()
+    check(journal.take(), ["playAndRecord/voiceChat", "on"], "a tool can not touch a call")
+    check(sound.current == .call, "the call still owns the sound")
+    sound.end(.call, stopping: AVAudioEngine())
+    settle()
+    check(journal.take(), ["engine stopped", "off"], "the tool has gone: the sound is given back")
+    // Уровень открыли посреди звонка и звонок кончился — щёлкает дальше сам.
+    try! sound.begin(.call)
+    try! sound.begin(.tool)
     _ = journal.take()
-    try! sound.begin(.level)
-    sound.end(.level)
+    sound.end(.call, stopping: AVAudioEngine())
     settle()
-    check(journal.take(), [], "in a call the clicks go through the call: nothing is switched")
-    check(sound.current == .call, "and the call keeps the sound")
-    sound.end(.call)
+    check(journal.take(), ["engine stopped", "playback/default", "on"], "the call ends over a tool")
+    sound.end(.tool)
     settle()
-    _ = journal.take()
-    try! sound.begin(.level)
-    sound.end(.level)
-    settle()
-    check(journal.take(), ["playback/default", "on", "off"], "closing the level gives the sound back")
-    check(sound.current == nil, "nobody holds the sound")
+    check(journal.take(), ["off"], "a tool gives the sound back")
+    check(sound.current == nil, "nobody owns the sound")
 }
 MainActor.assumeIsolated { run() }
 

@@ -15,8 +15,21 @@ enum SHA256 { static func hash(data: Data) -> [UInt8] {
     return out
 } }
 
-let AVAudioSessionInterruptionTypeKey = "type"
+let AVAudioSessionInterruptionTypeKey = "type", AVAudioSessionRouteChangeReasonKey = "reason", AVAudioSessionRouteChangePreviousRouteKey = "before", AVAudioSessionInterruptionReasonKey = "why"
+struct AVAudioSessionRouteDescription: Sendable { var outputs: [AVAudioSessionPortDescription] }
+struct AVAudioSessionPortDescription: Sendable { var portType: AVAudioSession.Port }
+/// Полный — Core/NikaStage.swift, его проверка — Tests/NikaStage.
+enum NikaStage { enum Cue { case listen, pause, error } }
+enum SpeechCue { static let listen: [Float] = [1], pause: [Float] = [2], error: [Float] = [3] }
 enum AVAudioSession {
+    enum Port { case builtInSpeaker, builtInReceiver, headphones }
+    enum RouteChangeReason: UInt { case newDeviceAvailable = 1, oldDeviceUnavailable = 2 }
+    enum InterruptionReason: UInt { case `default` = 0, routeDisconnected = 4 }
+    static let routeChangeNotification = Notification.Name("route")
+    /// Куда звук идёт сейчас.
+    nonisolated(unsafe) static var port = Port.builtInSpeaker
+    struct Session { var currentRoute: AVAudioSessionRouteDescription { .init(outputs: [.init(portType: AVAudioSession.port)]) } }
+    static func sharedInstance() -> Session { Session() }
     enum InterruptionType: UInt { case began = 1, ended = 0 }
     static let interruptionNotification = Notification.Name("interruption")
     static let mediaServicesWereResetNotification = Notification.Name("reset")
@@ -39,6 +52,7 @@ class AVAudioEngine: NSObject {
 
 /// Что прозвучало: реплика — её звук целиком и сколько файлов в ней было.
 struct Played: Equatable { var sound: Data; var files = 1 }
+nonisolated(unsafe) var cues: [(sound: [Float], engine: AVAudioEngine?)] = []
 nonisolated(unsafe) private var playedStorage: [Played] = []
 var played: [Played] { locked { playedStorage } }
 final class SpeechPlayer: @unchecked Sendable {
@@ -74,6 +88,7 @@ final class SpeechPlayer: @unchecked Sendable {
     func halt() { locked { talk += 1; report = nil } }
     func pause() {}
     func hush(_ on: Bool) {}
+    func cue(_ sound: [Float]) { locked { cues.append((sound, engine)) } }
     func resume() {}
     func now() -> (level: Double, seconds: Double, stuck: Bool) { (0.5, 0, false) }
 }
@@ -83,7 +98,12 @@ enum AppLanguage { static var code = "ru"; static var isRussian = true }
 enum UserDataPaths {
     static var assistantSpeechCache: URL { FileManager.default.temporaryDirectory.appendingPathComponent("markaryan-voice-tests-cache") }
 }
-@MainActor final class AssistantMemory { static let shared = AssistantMemory(); var name = "Ника" }
+@MainActor final class AssistantMemory {
+    struct Change { func send() {} }
+    static let shared = AssistantMemory()
+    let objectWillChange = Change()
+    func name(voice: String) -> String { voice == "male" ? "Макс" : "Ника" }
+}
 extension String { var tr: String { self } }
 enum AssistantRequest { static var deviceLanguage: String { "ru" } }
 
@@ -95,11 +115,12 @@ var speechScript: @Sendable (String) throws -> AssistantSpeechAudio {
     get { locked { scriptStorage } }
     set { locked { scriptStorage = newValue } }
 }
+nonisolated(unsafe) var speechVoices: [String] = []
 nonisolated(unsafe) private var speechLog: [String] = []
 var speechCalls: [String] { locked { speechLog } }
 enum AssistantClient {
     static func speech(text: String, voice: String, speed: Double, timeout: TimeInterval) async throws -> AssistantSpeechAudio {
-        let script = locked { () -> (@Sendable (String) throws -> AssistantSpeechAudio) in speechLog.append(text); return scriptStorage }
+        let script = locked { () -> (@Sendable (String) throws -> AssistantSpeechAudio) in speechLog.append(text); speechVoices.append(voice); return scriptStorage }
         return try script(text)
     }
 }
@@ -108,6 +129,7 @@ struct AssistantSpeechAudio: Sendable {
     let voice: String?
     let fallback: Bool
     var keep = true
+    var marked = false
     let chunks: AsyncThrowingStream<Data, Error>
 }
 enum AssistantClientError: Error, Equatable {

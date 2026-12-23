@@ -1234,7 +1234,10 @@ private struct MaketPinnedModifier<Bar: View>: ViewModifier {
     let bar: Bar
 
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
+        content
+        // Плашка Ники стоит над кнопками: последняя строка выезжает из‑под неё.
+        .safeAreaInset(edge: .bottom, spacing: 0) { NikaPinnedRoom() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) { bar }
                 // Шар Ники встаёт над закреплёнными кнопками, а не на них.
                 .nikaOrbAvoids()

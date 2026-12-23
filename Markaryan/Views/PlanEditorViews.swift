@@ -1873,14 +1873,23 @@ struct PlanEditorView: View {
     }
 
     private func save() {
-        guard var draft else { return }
+        guard keep() else { return }
+        dismiss()
+    }
+
+    /// Записать правки и остаться: голосом «сохрани» экран не закрывает — человек продолжает с того же места.
+    @discardableResult private func keep() -> Bool {
+        guard var draft else { return false }
         if let original, let stored = store.floorPlans.first(where: { $0.id == planID }) {
             draft = PlanEditor.carryingLateScan(draft, original: original, stored: stored)
         }
         store.savePlan(draft)
         store.track("plan_edited")
         Haptics.success()
-        dismiss()
+        self.draft = draft
+        original = draft
+        history = []
+        return true
     }
 }
 
@@ -2429,7 +2438,7 @@ extension PlanEditorView {
         AssistantTool("plan.straighten", "Выпрямить углы плана, которые чуть кривые"),
         AssistantTool("plan.removeObject", "Убрать предмет, который нашёл сканер (мебель, технику)", args: ["name": "string — что убрать"]),
         AssistantTool("plan.undo", "Отменить последнюю правку плана"),
-        AssistantTool("plan.save", "Сохранить правки плана и закрыть экран"),
+        AssistantTool("plan.save", "Сохранить правки плана"),
     ]
 
     /// Что видит помощник: стены с номерами и длинами, проёмы, потолок, предметы скана, колонны и детали помещения.
@@ -2556,7 +2565,7 @@ extension PlanEditorView {
             return AssistantScreenText.done("Отменено".tr)
         case "plan.save":
             guard !history.isEmpty else { return AssistantScreenText.done("Правок нет — сохранять нечего".tr) }
-            save()
+            keep()
             return AssistantScreenText.done("План сохранён".tr)
         default:
             return nil
