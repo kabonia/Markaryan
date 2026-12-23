@@ -101,7 +101,7 @@ struct ModelImportSheet: View {
                             HStack {
                                 Label(dimensions, systemImage: "ruler").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
                                     .contentTransition(.numericText())
-                                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
+                                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
                                 Spacer()
                             }
                         }
@@ -113,7 +113,7 @@ struct ModelImportSheet: View {
                 .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 14)
                 if source != nil {
                     Text("Рядом — человек 1,75 м. Модель крошечная или огромная — поменяйте «В чём размеры в файле»; лежит на боку — «Поставить ровно».")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Название").font(.captionMedium).foregroundStyle(Theme.muted)
                         TextField("Название", text: $name).font(.body).foregroundStyle(Theme.ink).padding(14).fieldSurface(14)
@@ -129,21 +129,21 @@ struct ModelImportSheet: View {
                             Button { turn = (turn + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Передом ко мне", icon: "arrow.triangle.2.circlepath") }
                                 .buttonStyle(PremiumPressStyle())
                         }
-                        Text("Каждое нажатие поворачивает на четверть оборота").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Каждое нажатие поворачивает на четверть оборота").font(.footnote).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Где стоит").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                         PillSegmented(selection: $mount, segments: ImportedModels.Mount.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
                         // Чем места отличаются — меняется вместе с выбором.
-                        Text(Self.mountNote(mount).tr).font(.caption).foregroundStyle(Theme.muted)
+                        Text(Self.mountNote(mount).tr).font(.footnote).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                             .animation(nil, value: mount)
                     }
                     PrimaryButton(title: "Поставить в комнату", icon: "plus.circle") { save() }
                         .disabled(saving)
                     Text("Модель сохранится в «Моих 3D‑моделях» — её можно ставить в любую комнату. В 3D, на плане, в рендере и на прогулке — она сама, в реальном размере.")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(20)

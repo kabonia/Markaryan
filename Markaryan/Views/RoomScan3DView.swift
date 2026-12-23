@@ -330,7 +330,7 @@ enum RoomScan3DScene {
     private func highlight() {
         for item in model.items {
             guard let material = root.childNode(withName: "item-\(item.id)", recursively: false)?.geometry?.firstMaterial else { continue }
-            material.multiply.contents = item.id == picked ? UIColor(red: 0.62, green: 1, blue: 0.82, alpha: 1) : UIColor.white
+            material.multiply.contents = item.id == picked ? UIColor(red: 1, green: 0.86, blue: 0.42, alpha: 1) : UIColor.white
         }
     }
 
@@ -486,7 +486,7 @@ struct RoomScan3DViewer: View {
             CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { dismiss() }
             VStack(alignment: .leading, spacing: 2) {
                 Text("3D‑модель как есть").font(.headline).foregroundStyle(.white)
-                Text(subtitle).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(subtitle).font(.footnote).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.8)
             }
             Spacer()
             if model.state == .ready {
@@ -528,7 +528,7 @@ struct RoomScan3DViewer: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Показать на модели:").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+            Text("Показать на модели:").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(RoomModelItem.Layer.switchable, id: \.self) { layer in
@@ -560,8 +560,9 @@ struct RoomScan3DViewer: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .buttonStyle(.quiet)
             }
-            Text(note).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(note).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             exportButton
         }
         .padding(14)
@@ -617,7 +618,7 @@ struct RoomScan3DViewer: View {
             .buttonStyle(PremiumPressStyle())
             .disabled(model.exporting)
             Text("Файл для дизайнера и 3D‑программ (USDZ). Скрытые предметы в файл не попадут.")
-                .font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -626,7 +627,7 @@ struct RoomScan3DViewer: View {
             GradientIconTile(item.layer.icon, palette: .teal, size: 42)
             VStack(alignment: .leading, spacing: 2) {
                 Text(RoomScan3DItemsSheet.title(item)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(RoomScan3DItemsSheet.size(item)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text(RoomScan3DItemsSheet.size(item)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             Spacer()
             Button {
@@ -634,7 +635,7 @@ struct RoomScan3DViewer: View {
                 model.pick(nil)
             } label: {
                 Label("Скрыть", systemImage: "eye.slash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.accentTint, in: Capsule())
+                    .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.accentTint, in: MaketPlate())
             }
             .buttonStyle(PremiumPressStyle())
         }
@@ -651,7 +652,7 @@ struct RoomScan3DItemsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 Section {
                     EmptyView()
                 } footer: {
@@ -682,10 +683,10 @@ struct RoomScan3DItemsSheet: View {
                 Image(systemName: item.layer.icon).foregroundStyle(Theme.accent).frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Self.title(item)).foregroundStyle(Theme.ink)
-                    Text(Self.size(item)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                    Text(Self.size(item)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
                 Spacer()
-                Text(LocalizedStringKey(visible ? "виден" : "скрыт")).font(.caption).foregroundStyle(visible ? Theme.accent : Theme.muted)
+                Text(LocalizedStringKey(visible ? "виден" : "скрыт")).font(.footnote).foregroundStyle(visible ? Theme.accent : Theme.muted)
                 Image(systemName: visible ? "eye" : "eye.slash").foregroundStyle(visible ? Theme.accent : Theme.muted)
             }
             .contentShape(Rectangle())
@@ -756,7 +757,7 @@ struct RoomScan3DTile: View {
                         Text("Убрать").frame(minHeight: 44).contentShape(Rectangle())
                     }
                 }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                .font(.footnote.weight(.semibold)).buttonStyle(.quiet)
             }
             Spacer(minLength: 0)
         }
@@ -778,7 +779,7 @@ struct RoomScan3DTile: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 Text(detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                if let progress { ProgressView(value: progress).tint(Theme.accent) }
+                if let progress { ProgressView(value: progress) }
             }
             Spacer(minLength: 0)
             if progress == nil { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted) }

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 #if DEBUG
@@ -42,9 +43,18 @@ enum ScreenshotRoute {
         }
     }
 
+    /// Каркас: что показать поверх корня приложения. На заполненном объекте — те же экраны, `maket-a2-…`.
+    static let frame: [String: AppPlace] = [
+        "maket-home": .tab(.home), "maket-design": .tab(.design), "maket-money": .tab(.money), "maket-works": .tab(.works), "search": .tab(.search),
+        "maket-objects": .objects, "objects-sheet": .objects, "add-room": .addRoom, "price-question": .price, "acceptance": .acceptance,
+        "maket-profile": .profile, "repair-path": .repairPath, "passport": .passport,
+    ]
+
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
         if route == "root" {
             RootView()
+        } else if route == "nav-selftest" {
+            NavSelfTestRoute()
         } else if route == "drw-viewer" {
             DrawingSetView(source: .apartment(DemoContent.villa(), house: true), objectName: "Дом в соснах")
         } else if route == "drw-plan-zoom" {
@@ -55,14 +65,9 @@ enum ScreenshotRoute {
             DrawingSheetPreview(kind: ["drw-plan": "plan", "drw-section": "section", "drw-facade": "facade", "drw-roof": "roof",
                                        "drw-eom": "eom-power", "drw-vk": "vk-plan", "drw-ov": "ov-plan", "drw-scheme": "eom-scheme",
                                        "drw-norms": "eom-norms"][route] ?? "plan")
-        } else if route == "maket-works" || route == "maket-money" || route == "maket-home" || route == "maket-objects" {
-            // Вкладки «Работы» (3), «Деньги» (1), «Дом» (0) и «Объекты» (5) целиком, с панелью вкладок и шаром Ники —
-            // для сверки с макетом.
-            MaketTabRoute(tab: ["maket-works": 3, "maket-money": 1, "maket-home": 0, "maket-objects": 5][route] ?? 0)
-        } else if route == "maket-home-shelves" {
-            // Главная, прокрученная к полкам «Всё для объекта» под четырьмя плашками.
-            let _ = (LiveHomeView.shotScrollTarget = "homeShelves")
-            MaketTabRoute(tab: 0)
+        } else if let place = frame[route] {
+            // Вкладки и общие окна целиком, с шапкой, панелью и шаром Ники, — на пустом объекте.
+            PlaceRoute(place: place)
         } else if route.hasPrefix("maket-a2-") {
             // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
@@ -78,8 +83,6 @@ enum ScreenshotRoute {
             MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
         } else if route == "maket-join" {
             MaketJoinByCodeSheet()
-        } else if route == "maket-profile" {
-            MaketProfileView()
         } else if route == "maket-measure" {
             MeasureHubView()
         } else if route == "maket-payments" {
@@ -116,8 +119,6 @@ enum ScreenshotRoute {
             PhotoCountView()
         } else if route == "photodesign" {
             PhotoDesignView()
-        } else if route == "search" {
-            NavigationStack { AppSearchView() }
         } else if route == "docs" {
             DocEstimateHubView()
         } else if route == "docsnew" {
@@ -329,7 +330,7 @@ enum ScreenshotRoute {
         } else if route == "apartment-estimate" { NavigationStack { ApartmentEstimateHubView() }
         } else if route == "calc-result" { NavigationStack { CalculatorView(kind: .slab) }
         } else if route == "market-estimate", let sample = Room3DDemoRoute.sample("") { NavigationStack { MarketEstimateView(plan: sample.plan, proposal: sample.proposal) }
-        } else if route == "acceptance" { NavigationStack { AcceptanceView() }
+        } else if route == "acceptance-check" { NavigationStack { AcceptanceView() }
         } else if route == "tenders" { NavigationStack { TendersListView() }
         } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview)
         } else if route == "docs-nav" { NavigationStack { DocEstimateHubView() }
@@ -484,7 +485,6 @@ enum ScreenshotRoute {
         } else if route == "delete-confirm" {
             DeleteConfirmDemoRoute()
         } else if route == "tiles-wow" {
-            let _ = (TileFX.debugGloss = 0.42)
             TilesWowShowcase()
         } else if route.hasPrefix("clarity-kit") {
             // Витрина «набора понятности» (MaketClarity.swift): «clarity-kit» — всё подряд; «clarity-kit-choice», «-switch»,
@@ -785,10 +785,10 @@ struct LiveActivityPreviewRoute: View {
             }
             .padding(.horizontal, 11)
             .frame(width: 250, height: 37)
-            .background(.black, in: Capsule())
+            .background(.black, in: MaketPlate())
             ProcessMinimalView(attributes: pair.attributes, state: pair.state)
                 .frame(width: 37, height: 37)
-                .background(.black, in: Circle())
+                .background(.black, in: MaketPlate())
         }
     }
 
@@ -814,8 +814,8 @@ struct LiveActivityPreviewRoute: View {
     private func lock(_ pair: Pair) -> some View {
         ProcessLockScreenView(attributes: pair.attributes, state: pair.state)
             .frame(maxWidth: 370)
-            .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(ProcessPalette.emerald, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 
     // MARK: Бюджет — те же виды, что у карточки BudgetLiveActivity
@@ -829,10 +829,10 @@ struct LiveActivityPreviewRoute: View {
             }
             .padding(.horizontal, 11)
             .frame(width: 250, height: 37)
-            .background(.black, in: Capsule())
+            .background(.black, in: MaketPlate())
             BudgetMinimalView(state: state)
                 .frame(width: 37, height: 37)
-                .background(.black, in: Circle())
+                .background(.black, in: MaketPlate())
         }
     }
 
@@ -856,8 +856,8 @@ struct LiveActivityPreviewRoute: View {
     private func budgetLock(_ state: BudgetActivityAttributes.ContentState) -> some View {
         BudgetLockScreenView(attributes: BudgetDemo.attributes, state: state)
             .frame(maxWidth: 370)
-            .background(BudgetPalette.graphite, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(BudgetPalette.graphite, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }
 
@@ -981,6 +981,10 @@ struct LiveActivityPreviewRoute: View {
 #if DEBUG
 /// Пример для снимков зоны A2: квартира из «Дома в соснах», задача «в работе» у Олега, приёмка через 3 дня, имя.
 private struct MaketA2Route: View {
+    static let places: [String: AppPlace] = [
+        "home": .tab(.home), "design": .tab(.design), "money": .tab(.money), "works": .tab(.works), "search": .tab(.search),
+        "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
+    ]
     let route: String
     @EnvironmentObject private var store: AppStore
     @State private var seeded = false
@@ -991,14 +995,13 @@ private struct MaketA2Route: View {
                 Theme.background.ignoresSafeArea()
             } else {
                 switch route {
-                case "home": RootView().onAppear { store.tab = 0 }
-                case "objects": RootView().onAppear { store.tab = 5 }
                 case "3d": MaketHome3DView(walk: {}, studio: { _ in })
                 case "docs": NavigationStack { MaketObjectDocsView() }
                 case "renders": NavigationStack { MaketObjectRendersView() }
                 case "variants": NavigationStack { MaketObjectVariantsView() }
-                case "search": NavigationStack { AppSearchView() }
-                default: RootView().onAppear { store.tab = 1 }
+                case "room": if let room = store.floorPlans.first { PlaceRoute(place: .room(room.id, .design)) }
+                case "flat": PlaceRoute(place: .objectMap)
+                default: PlaceRoute(place: Self.places[route] ?? .tab(.money))
                 }
             }
         }
@@ -1032,13 +1035,119 @@ private struct MaketA2Route: View {
     }
 }
 
-/// Корневой экран с выбранной вкладкой (снимки «Работ» и «Денег» по макету).
-private struct MaketTabRoute: View {
-    let tab: Int
-    @EnvironmentObject private var store: AppStore
+/// Приложение целиком, а поверх — место: так же, как его открывает навигатор.
+private struct PlaceRoute: View {
+    let place: AppPlace
 
     var body: some View {
-        RootView().onAppear { store.tab = tab }
+        RootView().onAppear { AppNavigator.shared.go(place) }
+    }
+}
+#endif
+
+#if DEBUG
+/// Страница самопроверки: с неё открывают экран по‑старому. Флаг живёт в самой странице — как на настоящих экранах.
+struct NavSelfTestPage: View {
+    static let number = 99
+    static let openOld = PassthroughSubject<Void, Never>()
+    @State private var old = false
+
+    var body: some View {
+        Text(verbatim: "Страница каркаса")
+            .navigationDestination(isPresented: $old) { Text(verbatim: "Экран по‑старому") }
+            .onReceive(Self.openOld) { old = true }
+    }
+}
+
+/// `-screenshotRoute nav-selftest`: приложение само проходит переходы каркаса и пишет итог поверх экрана (зелёный — всё
+/// прошло). Снимок: `bash tools/mac-shots.sh nav-selftest@40`; те же строки — в журнале симулятора, «NAV-SELFTEST».
+struct NavSelfTestRoute: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var lines: [String] = []
+    @State private var failed = 0
+    @State private var finished = false
+    /// Лист самого экрана: его флаг навигатор не знает — закрыть должен через UIKit.
+    @State private var ownSheet = false
+    private var nav: AppNavigator { .shared }
+
+    var body: some View {
+        RootView()
+            .sheet(isPresented: $ownSheet) { Text(verbatim: "Лист экрана") }
+            .overlay(alignment: .top) { report }
+            .task { await run() }
+    }
+
+    private var report: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: (finished ? "ГОТОВО · " : "ИДЁТ · ") + "проверок \(lines.count), не прошло \(failed)").bold()
+            ForEach(lines, id: \.self) { Text(verbatim: $0) }
+        }
+        .font(.system(size: 11)).foregroundStyle(Color.white).padding(8)
+        .background(failed == 0 ? Color.green : Color.red)
+        .allowsHitTesting(false)
+    }
+
+    private func check(_ what: String, _ ok: () -> Bool) async {
+        for _ in 0..<60 where !ok() { try? await Task.sleep(for: .milliseconds(50)) }
+        let passed = ok()
+        if !passed { failed += 1 }
+        lines.append((passed ? "+ " : "НЕТ ") + what + (passed ? "" : " · вкладка \(store.tab), глубина \(nav.rail(nav.page).depth)"))
+        print("NAV-SELFTEST", lines.last ?? "")
+        // Переход доиграет: человек касается следующей кнопки не раньше.
+        try? await Task.sleep(for: .milliseconds(500))
+    }
+
+    private func run() async {
+        let home = nav.rail(.home), money = nav.rail(.money), search = nav.rail(.search)
+        await check("Дом на экране") { home.hostWindow != nil && home.depth == 1 }
+        nav.open(.files)
+        await check("страница легла сверху") { home.depth == 2 }
+        nav.open(.documents)
+        await check("вторая — поверх первой") { home.depth == 3 }
+        nav.open(.files)
+        await check("то же место — вернулись, не копия") { home.depth == 2 && home.root.top.place == .files }
+        nav.tap(.home)
+        await check("второе касание — в начало") { home.depth == 1 }
+        // Экран, открытый по‑старому (флагом), стоит поверх страницы каркаса.
+        nav.open(.stage(NavSelfTestPage.number))
+        await check("проверочная страница") { home.depth == 2 }
+        NavSelfTestPage.openOld.send()
+        await check("экран по‑старому лёг сверху") { home.depth == 3 && home.root.count == 2 }
+        nav.open(.files)
+        await check("новый экран — вместо старого") { home.depth == 3 && home.root.count == 3 }
+        nav.open(.stage(NavSelfTestPage.number))
+        await check("вернулись на страницу под ним") { home.depth == 2 }
+        NavSelfTestPage.openOld.send()
+        await check("экран по‑старому — ещё раз") { home.depth == 3 }
+        nav.open(.stage(NavSelfTestPage.number))
+        await check("просят страницу под старым экраном — она на виду") { home.depth == 2 && home.root.count == 2 }
+        nav.tap(.home)
+        await check("снова начало") { home.depth == 1 }
+        await nav.go(.payments).value
+        await check("ссылка: Деньги → Платежи") { store.tab == 1 && money.depth == 2 }
+        await nav.go(.shopping).value
+        await check("ссылка из глубины — с начала вкладки") { money.depth == 2 && money.root.top.place == .shopping }
+        nav.tap(.search)
+        await check("поиск — своя страница, без шапки «Ещё»") { store.tab == 6 && search.hostWindow != nil && search.depth == 1 }
+        store.tab = AppTab.objectsLegacy
+        await check("старые «Объекты» — Дом и окно") { store.tab == 0 && nav.window == .objects }
+        await nav.go(.payments).value
+        await check("из окна: закрылось, место открылось") { nav.window == nil && store.tab == 1 && money.depth == 2 }
+        ownSheet = true
+        try? await Task.sleep(for: .seconds(1))
+        await nav.go(.tab(.home)).value
+        await check("лист экрана закрыт, флаг вернулся") { !ownSheet && store.tab == 0 }
+        try? await Task.sleep(for: .seconds(1))
+        await check("и не открылся снова") { !ownSheet && home.hostWindow?.rootViewController?.presentedViewController == nil }
+        store.tab = AppTab.profile.rawValue
+        await check("профиль — окно") { nav.window == .profile || store.tab == 4 }
+        await nav.go(.tab(.home)).value
+        nav.open(.room(store.floorPlans.first?.id ?? UUID()))
+        await check("комната прячет панель") { !FloatingTabBarState.shared.isVisible }
+        nav.tap(.home)
+        await check("панель вернулась") { FloatingTabBarState.shared.isVisible && home.depth == 1 }
+        finished = true
+        print("NAV-SELFTEST", failed == 0 ? "OK" : "FAILED \(failed)")
     }
 }
 #endif

@@ -28,22 +28,26 @@ struct MaketRouteScreen: View {
     let route: MaketRoute
     @EnvironmentObject private var store: AppStore
 
-    var body: some View {
-        switch route {
-        case .tasks: ProjectTasksView()
-        case .shopping: ShoppingListView()
-        case .team: ScrollView { VStack(spacing: 12) { ObjectTeamCard(); ObjectShareCard() }.padding(20) }.background { MeshBackground() }
-        case .project: ProjectsTabView()
-        case .media: ObjectMediaView()
-        case .export: ExportSendSheet(planID: nil)
-        case .manualRoom: MaketManualRoomView()
-        case .planFromImage: PlanFromImageView()
-        case .measure: MeasureHubView()
-        case .camera: MaketCameraScreen()
-        case .plans: MaketPlanLibraryView(workspaceID: store.activeProjectID ?? AppStore.looseWorkID)
-        case .stage(let stage): StageScreenView(stage: stage)
-        case .room(let id): RoomScreenView(planID: id)
-        case .roomDetail(let id): FloorPlanDetailView(planID: id)
+    var body: some View { PlaceView(route.place) }
+}
+
+extension MaketRoute {
+    /// Прежний маршрут — в место.
+    var place: AppPlace {
+        switch self {
+        case .tasks: return .tasks
+        case .shopping: return .shopping
+        case .team: return .team
+        case .project: return .objects
+        case .media: return .files
+        case .export: return .send
+        case .manualRoom: return .roomBySize
+        case .planFromImage: return .planPhoto
+        case .measure, .plans: return .allRooms
+        case .camera: return .scanRoom
+        case .stage(let stage): return .stage(stage.number)
+        case .room(let id): return .room(id)
+        case .roomDetail(let id): return .room(id, .design)
         }
     }
 }
@@ -63,7 +67,7 @@ struct MaketStageAction {
         switch stage {
         case .obmer:
             return (MaketStageAction(title: "Снять комнату", icon: "viewfinder") {
-                        if MaketCamera.gate { push(.camera) } else { store.showRoomScan = true }
+                        AppNavigator.shared.open(.scanRoom)
                     },
                     MaketStageAction(title: "Ввести размеры", icon: "ruler") { push(.manualRoom) })
         case .dizain:
@@ -148,9 +152,9 @@ struct ObjectScreenView: View {
                                 .foregroundStyle(Theme.ink)
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 48)
-                                .glassPanel(in: Capsule(), chip: true)
-                                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                                .contentShape(Capsule())
+                                .glassPanel(in: MaketPlate(), chip: true)
+                                .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                                .contentShape(MaketPlate())
                             }
                             .buttonStyle(PressScaleStyle(scale: 0.96))
                             .accessibilityLabel(Text("Инженерные сети"))
@@ -325,7 +329,7 @@ struct ObjectScreenView: View {
             }
             HStack(spacing: 4) {
                 ForEach(0..<6, id: \.self) { index in
-                    Capsule().fill(index == 0 ? Theme.accent : Theme.track).frame(height: 6)
+                    MaketPlate().fill(index == 0 ? Theme.fill : Theme.track).frame(height: 6)
                 }
             }
             VStack(spacing: 0) {
@@ -337,7 +341,7 @@ struct ObjectScreenView: View {
                          price: "ИИ · " + MaketPrice.label(MaketPrice.credits(.planPhoto))) { route = .planFromImage }
             }
             .padding(.horizontal, 12)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(.horizontal, 16).padding(.bottom, 12)
@@ -354,8 +358,8 @@ struct ObjectScreenView: View {
                 }
                 Spacer(minLength: 4)
                 if let price {
-                    Text(price).font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
-                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.assistantTint, in: Capsule())
+                    Text(price).font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.assistantTint, in: MaketPlate())
                 } else {
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
                 }
@@ -413,18 +417,18 @@ struct ObjectScreenView: View {
                 Text(verbatim: "\(stage.number) · " + stage.title.tr).font(.headline).foregroundStyle(Theme.ink)
                 Text(path.detail(stage)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                 if now && path.progress(stage) > 0 {
-                    ProgressView(value: path.progress(stage)).tint(Theme.accent)
+                    ProgressView(value: path.progress(stage))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if path.isDone(stage) {
                 Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent)
-                    .frame(width: 34, height: 34).background(Theme.accentTint, in: Circle())
+                    .frame(width: 34, height: 34).background(Theme.accentTint, in: MaketPlate())
                     .accessibilityLabel(Text("Готово"))
             } else if now {
                 Text("сейчас").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(Theme.accent, in: Capsule())
+                    .background(Theme.fill, in: MaketPlate())
             } else {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
             }
@@ -462,8 +466,8 @@ struct ObjectScreenView: View {
                 }
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14).frame(minHeight: 46)
-                .glassPanel(in: Capsule(), chip: true)
-                .contentShape(Capsule())
+                .glassPanel(in: MaketPlate(), chip: true)
+                .contentShape(MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -477,7 +481,7 @@ struct ObjectScreenView: View {
                         Text("Добавить комнату").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     }
                     .frame(maxWidth: .infinity, minHeight: 170)
-                    .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                         .strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1.5, dash: [6, 6])))
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.97))
@@ -493,7 +497,7 @@ struct ObjectScreenView: View {
             Text(title.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
             Spacer()
             if let link, let action {
-                Button(link.tr, action: action).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                Button(link.tr, action: action).font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             } else if let note {
                 Text(note).font(.subheadline).foregroundStyle(Theme.muted)
             }
@@ -536,7 +540,7 @@ struct ObjectScreenView: View {
                         Label(over ? String(format: "перерасход · %@".tr, LiveHomeMoney.short(spent - planned))
                                    : String(format: "укладываемся · запас %@".tr, LiveHomeMoney.short(planned - spent)),
                               systemImage: over ? "exclamationmark.triangle" : "checkmark")
-                            .font(.caption.weight(.bold)).foregroundStyle(over ? Theme.danger : Theme.accentDeep)
+                            .font(.footnote.weight(.bold)).foregroundStyle(over ? Theme.danger : Theme.accentDeep)
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -547,8 +551,8 @@ struct ObjectScreenView: View {
                 if planned > 0 {
                     GeometryReader { proxy in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.track)
-                            Capsule().fill(over ? Theme.danger : Theme.accent).frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
+                            MaketPlate().fill(Theme.track)
+                            MaketPlate().fill(over ? Theme.danger : Theme.fill).frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
                         }
                     }
                     .frame(height: 8)
@@ -565,7 +569,7 @@ struct ObjectScreenView: View {
                 }
             }
             .padding(14)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(16)
@@ -573,13 +577,13 @@ struct ObjectScreenView: View {
 
     private func miniCard(_ caption: String, _ value: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(caption).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(caption).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             Text(value).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-            Text(detail).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(detail).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .quietPlate(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     /// Команда: кто на объекте — имя, роль, заметка; «Работы» — вкладка работ.
@@ -587,7 +591,7 @@ struct ObjectScreenView: View {
         let team = store.projectTeam
         let tints: [(Color, Color)] = [(Theme.accentTint, Theme.accentDeep), (Theme.panelRaised, Theme.warning), (Theme.assistantTint, Theme.assistant)]
         return VStack(alignment: .leading, spacing: 12) {
-            paneHeader("Команда", link: "Работы") { store.tab = 3 }
+            paneHeader("Команда", link: "Работы") { AppNavigator.shared.open(.tab(.works)) }
             VStack(spacing: 0) {
                 ForEach(Array(team.enumerated()), id: \.element.id) { index, member in
                     Button { route = .team } label: {
@@ -595,7 +599,7 @@ struct ObjectScreenView: View {
                             let tint = tints[index % tints.count]
                             let roleText: String = Self.roleLine(member)
                             Text(Self.initials(member.name)).font(.subheadline.weight(.bold)).foregroundStyle(tint.1)
-                                .frame(width: 44, height: 44).background(tint.0, in: Circle())
+                                .frame(width: 44, height: 44).background(tint.0, in: MaketPlate())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(member.name + roleText)
                                     .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
@@ -618,7 +622,7 @@ struct ObjectScreenView: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(16)
@@ -647,7 +651,7 @@ struct ObjectScreenView: View {
                 fileRow("doc.text", "Договоры и акты", "акты приёмки, договоры, КП") { route = .project }
             }
             .padding(.horizontal, 14)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
         }
         .padding(16)
@@ -690,7 +694,7 @@ struct ObjectScreenView: View {
                 Spacer(minLength: 4)
                 Button { withAnimation(.snappy) { selected = nil } } label: {
                     Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 40, height: 40).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 40, height: 40).quietPlate()
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.92))
                 .accessibilityLabel(Text("Закрыть"))
@@ -707,10 +711,7 @@ struct ObjectScreenView: View {
 
     private func open(_ id: String) { launch = ShowcaseItem.all.first { $0.id == id } }
 
-    /// Скан комнаты; камера запрещена — экран «Нет доступа к камере».
-    private func scan() {
-        if MaketCamera.gate { route = .camera } else { store.showRoomScan = true }
-    }
+    private func scan() { AppNavigator.shared.open(.scanRoom) }
 
     private var latestPlan: FloorPlan? {
         store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
@@ -752,7 +753,8 @@ struct MaketRoomThumb: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Image("i3d_apartment").resizable().scaledToFit().padding(min(size, height ?? size) * 0.14)
+                Image(systemName: "square.split.bottomrightquarter")
+                    .font(.system(size: min(size, height ?? size) * 0.42, weight: .medium)).foregroundStyle(Theme.muted)
             }
         }
         .frame(width: size, height: height ?? size)
@@ -782,10 +784,10 @@ struct MaketRoomCard: View {
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 5) {
                     MaketStatusDot(status: room.status, size: 18)
-                    Text(room.statusTitle.tr).font(.caption.weight(.bold)).foregroundStyle(room.status.ink).lineLimit(1)
+                    Text(room.statusTitle.tr).font(.footnote.weight(.bold)).foregroundStyle(room.status.ink).lineLimit(1)
                 }
                 .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 4)
-                .glassPanel(in: Capsule(), chip: true)
+                .glassPanel(in: MaketPlate(), chip: true)
                 .padding(8)
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -795,8 +797,8 @@ struct MaketRoomCard: View {
             .padding(12)
         }
         .background(Theme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
         .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 5)
         .accessibilityElement(children: .combine)
     }
@@ -822,17 +824,17 @@ struct MaketAfterSheet: View {
                 Spacer()
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 40, height: 40).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 40, height: 40).glassPanel(in: MaketPlate(), chip: true)
                 }
                 .accessibilityLabel(Text("Закрыть"))
             }
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .overlay(alignment: .bottomLeading) {
-                        Text("Сделано ИИ").font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                        Text("Сделано ИИ").font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.assistantTint, in: Capsule()).padding(12)
+                            .background(Theme.assistantTint, in: MaketPlate()).padding(12)
                     }
             } else if loaded {
                 VStack(spacing: 12) {

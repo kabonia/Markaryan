@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import UIKit
+import Combine
 
 // MARK: - «Живые фото»: короткие ролики без звука поверх кадров каруселей и в «подглядывании» плиток.
 // Ролик (DemoRenders/*.mp4) играет по кругу только у видимой карточки, пока приложение активно, нет «Уменьшения
@@ -428,7 +429,7 @@ struct HowItWorksCard: View {
     var body: some View {
         let count = HowToClip.steps.count
         let current = HowToClip.steps[min(step, count - 1)]
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         let playing = onScreen && phase == .active && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
         return Button { Haptics.tap(); open(step) } label: {
             ZStack(alignment: .bottomLeading) {
@@ -436,13 +437,13 @@ struct HowItWorksCard: View {
                 HowToPlayerLayer(step: $step, playing: playing)
                 LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.64)], startPoint: .center, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(String(format: "Как это работает · %d из %d".tr, step + 1, count).uppercased())
-                        .font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Color.white.opacity(0.9))
+                    Text(String(format: "Как это работает · %d из %d".tr, step + 1, count))
+                        .font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.9))
                     Text(current.title.tr).font(.headline).foregroundStyle(Color.white)
                     Text(current.text.tr).font(.footnote).foregroundStyle(Color.white.opacity(0.92)).lineLimit(2)
                     HStack(spacing: 4) {
                         ForEach(0..<count, id: \.self) { i in
-                            Capsule().fill(Color.white.opacity(i == step ? 1 : 0.35)).frame(height: 3)
+                            MaketPlate().fill(Color.white.opacity(i == step ? 1 : 0.35)).frame(height: 3)
                         }
                     }
                     .padding(.top, 4)
@@ -562,7 +563,40 @@ final class HowToPlayerView: UIView {
 /// плееры не плодятся без меры (память, декодер, батарея). Место освобождается, когда плитка уходит с экрана.
 @MainActor enum TileClipBudget {
     static let limit = 20
-    static var active = 0
+    private(set) static var active = 0
+    /// Место освободилось: плитка, которой его не хватило, пробует снова. Новая вкладка появляется раньше, чем уходит
+    /// прежняя, — без этого её ролики так и стояли бы.
+    static let freed = PassthroughSubject<Void, Never>()
+
+    static func take() -> Bool {
+        guard active < limit else { return false }
+        active += 1
+        return true
+    }
+
+    static func release() {
+        active = max(0, active - 1)
+        freed.send()
+    }
+}
+
+private struct ClipsPausedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Поверх вкладок окно или камера: ролики под ними не играют и отдают плееры.
+    var clipsPaused: Bool {
+        get { self[ClipsPausedKey.self] }
+        set { self[ClipsPausedKey.self] = newValue }
+    }
+}
+
+/// Ставит RootView на вкладки: AssistantOverlay трижды в секунду смотрит, лежит ли что‑то поверх корня.
+struct PausesClipsUnderWindows: ViewModifier {
+    @State private var covered = false
+    func body(content: Content) -> some View {
+        content
+            .environment(\.clipsPaused, covered)
+            .onReceive(AssistantOverlay.shared.$rootPresents.removeDuplicates()) { covered = $0 }
+    }
 }
 
 struct TileClipView<Poster: View>: View {
@@ -571,6 +605,9 @@ struct TileClipView<Poster: View>: View {
 
     /// Плитка на экране и получила место в `TileClipBudget`.
     @State private var onScreen = false
+    /// Плитка на экране — с местом или без.
+    @State private var wanted = false
+    @Environment(\.clipsPaused) private var paused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
 
@@ -589,16 +626,21 @@ struct TileClipView<Poster: View>: View {
                     .accessibilityHidden(true)
             }
         }
-        .onAppear {
-            guard !onScreen, TileClipBudget.active < TileClipBudget.limit else { return }
-            TileClipBudget.active += 1
-            onScreen = true
-        }
-        .onDisappear {
-            guard onScreen else { return }
-            TileClipBudget.active -= 1
-            onScreen = false
-        }
+        .onAppear { wanted = true; start() }
+        .onDisappear { wanted = false; stop() }
+        .onReceive(TileClipBudget.freed) { _ in start() }
+        .onChange(of: paused) { _, now in if now { stop() } else { start() } }
+    }
+
+    private func start() {
+        guard wanted, !paused, !onScreen, TileClipBudget.take() else { return }
+        onScreen = true
+    }
+
+    private func stop() {
+        guard onScreen else { return }
+        onScreen = false
+        TileClipBudget.release()
     }
 }
 

@@ -12,7 +12,7 @@ struct CIRenderPassesCheck: View {
     init() {}
 
     var body: some View {
-        ScrollView { Text(text).font(.caption.monospaced()).padding() }.task { await run() }
+        ScrollView { Text(text).font(.footnote.monospaced()).padding() }.task { await run() }
     }
 
     @MainActor private func run() async {

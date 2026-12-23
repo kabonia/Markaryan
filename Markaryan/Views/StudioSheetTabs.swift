@@ -718,7 +718,7 @@ private struct StudioSearchField: View {
             Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.muted)
                 .accessibilityHidden(true)
             TextField(prompt.tr, text: $text)
-                .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.ink)
+                .maketFont(15, .medium, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.search)
                 .focused(focused)
@@ -741,11 +741,11 @@ private struct StudioSearchField: View {
         }
         .padding(.leading, 12).padding(.trailing, 2)
         .frame(height: 46)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .fieldSurface()
     }
 }
 
-/// Чип каталога как на макете: выбранный — зелёный с белым текстом, остальные — белые с тонкой рамкой.
+/// Чип каталога как на макете: выбранный — жёлтый с чёрным текстом, остальные — белые с тонкой рамкой.
 private struct StudioCatalogChip: View {
     let title: String
     var icon: String? = nil
@@ -764,8 +764,8 @@ private struct StudioCatalogChip: View {
             .foregroundStyle(selected ? Theme.onAccent : Theme.inkSecondary)
             .padding(.horizontal, 14)
             .frame(height: 36)
-            .background(selected ? Theme.accent : Theme.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(selected ? Color.clear : Self.border, lineWidth: 1))
+            .background(selected ? Theme.fill : Theme.panel, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(selected ? Color.clear : Self.border, lineWidth: 1))
             .tapArea(4, .vertical)
         }
         .buttonStyle(.pressScale)
@@ -782,9 +782,9 @@ private struct StudioStarButton: View {
         Button(action: toggle) {
             Image(systemName: on ? "star.fill" : "star")
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(on ? IconPalette.amber.deep : Theme.muted)
+                .foregroundStyle(on ? Theme.pick : Theme.muted)
                 .frame(width: 28, height: 28)
-                .background(Theme.panel.opacity(0.94), in: Circle())
+                .background(Theme.panel.opacity(0.94), in: MaketPlate())
                 .shadow(color: Theme.raisedShadowTight, radius: 2, x: 0, y: 1)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -801,7 +801,7 @@ private struct StudioHintCard: View {
             Image(systemName: "hand.tap").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.accentDeep)
                 .accessibilityHidden(true)
             Text("Коснитесь — предмет встанет в центр комнаты. Или потяните прямо на план.")
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accentDeep)
+                .maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accentDeep)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -826,11 +826,11 @@ private struct StudioCatalogTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             picture
-            Text(title.tr).font(.system(size: 12, weight: .semibold)).foregroundStyle(selected ? Theme.accent : Theme.ink)
+            Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(selected ? Theme.accent : Theme.ink)
                 .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let subtitle {
-                Text(subtitle.tr).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(2)
+                Text(subtitle.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -843,7 +843,7 @@ private struct StudioCatalogTile: View {
             .frame(maxWidth: .infinity)
             .overlay { art }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2))
+            .overlay(shape.strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 2 : 1))
     }
 
     @ViewBuilder private var art: some View {
@@ -940,18 +940,18 @@ private struct StudioPickView: View {
             VStack(alignment: .leading, spacing: 4) {
                 picture(height: 78, radius: 14)
                     .overlay(alignment: .bottomLeading) { badge }
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2))
-                Text(StudioPickText.name(pick)).font(.system(size: 12, weight: .semibold))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 2 : 1))
+                Text(StudioPickText.name(pick)).maketFont(13, .semibold, relativeTo: .footnote)
                     .foregroundStyle(selected ? Theme.accent : Theme.ink)
                     .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(StudioPickText.gridLine(pick)).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted)
+                Text(StudioPickText.gridLine(pick)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
         case .recent:
             VStack(alignment: .leading, spacing: 4) {
                 picture(height: 62, radius: 14)
-                Text(StudioPickText.name(pick)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(StudioPickText.name(pick)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -960,9 +960,9 @@ private struct StudioPickView: View {
             VStack(alignment: .leading, spacing: 6) {
                 picture(height: 88, radius: 12)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(StudioPickText.name(pick)).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text(StudioPickText.name(pick)).maketFont(14, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.85)
-                    Text(StudioPickText.cardLine(pick)).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(StudioPickText.cardLine(pick)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .padding(.horizontal, 2)
@@ -993,9 +993,9 @@ private struct StudioPickView: View {
     /// «220×95» в углу картинки: размер виден до постановки, цена — в подписи.
     @ViewBuilder private var badge: some View {
         if let text = StudioPickText.badge(pick) {
-            Text(text).font(.system(size: 10, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
+            Text(text).maketFont(13, .semibold, relativeTo: .footnote).monospacedDigit().foregroundStyle(Theme.inkSecondary)
                 .padding(.horizontal, 5).padding(.vertical, 2)
-                .background(Theme.panel.opacity(0.85), in: Capsule())
+                .background(Theme.panel.opacity(0.85), in: MaketPlate())
                 .padding(5)
                 .accessibilityHidden(true)
         }
@@ -1004,7 +1004,7 @@ private struct StudioPickView: View {
     private var dragPreview: some View {
         VStack(alignment: .leading, spacing: 4) {
             picture(height: 70, radius: 14)
-            Text(StudioPickText.name(pick)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(StudioPickText.name(pick)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(1)
         }
         .frame(width: 104)
         .padding(6)
@@ -1090,7 +1090,7 @@ private struct StudioTabSection: View {
     let title: String
 
     var body: some View {
-        Text(title).font(.system(size: 14, weight: .heavy)).foregroundStyle(Theme.ink).padding(.top, 2)
+        Text(title).maketFont(14, .heavy, relativeTo: .subheadline).foregroundStyle(Theme.ink).padding(.top, 2)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -1100,7 +1100,7 @@ private struct StudioTabNote: View {
     let text: String
 
     var body: some View {
-        Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
+        Text(text).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -1120,7 +1120,7 @@ private struct StudioSearchSuggestions: View {
                     StudioTabSection(title: "Вы искали".tr)
                     Spacer(minLength: 8)
                     Button { Haptics.tap(); clear() } label: {
-                        Text("Очистить").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+                        Text("Очистить").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
                             .frame(minHeight: 32).tapArea(6)
                     }
                     .buttonStyle(.plain)
@@ -1250,12 +1250,12 @@ private struct StudioRoomsTab: View {
                 HStack(spacing: 12) {
                     GradientIconTile(StudioPalette.icon(kind), palette: StudioPalette.room(kind), size: 40, selected: on)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(room.plan.name.tr).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(details).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(room.plan.name.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(1)
+                        Text(details).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     Spacer(minLength: 6)
                     if total > 0 {
-                        Text("≈ " + StudioMoney.short(total)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                        Text("≈ " + StudioMoney.short(total)).maketFont(13, .semibold, relativeTo: .footnote).monospacedDigit()
                             .foregroundStyle(on ? Theme.accentDeep : Theme.inkSecondary).lineLimit(1)
                     }
                 }
@@ -1268,15 +1268,15 @@ private struct StudioRoomsTab: View {
             .accessibilityAddTraits(on ? .isSelected : [])
             Menu { menu(index, room: room, kind: kind) } label: {
                 HStack(spacing: 4) {
-                    Text("Изменить").font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text("Изменить").maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.8)
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
                 }
                 .foregroundStyle(Theme.accentDeep)
                 .padding(.horizontal, 10)
                 .frame(height: 32)
-                .background(Theme.accentTint, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.accent.opacity(on ? 0.45 : 0), lineWidth: 1))
-                .contentShape(Capsule())
+                .background(Theme.accentTint, in: MaketPlate())
+                .overlay(MaketPlate().strokeBorder(Theme.accent.opacity(on ? 0.45 : 0), lineWidth: 1))
+                .contentShape(MaketPlate())
                 .tapArea(6)
             }
             .accessibilityLabel(Text("Изменить комнату"))
@@ -1285,7 +1285,7 @@ private struct StudioRoomsTab: View {
             .padding(.trailing, 10)
         }
         .background(on ? Theme.accentTint : Theme.panelRaised, in: shape)
-        .overlay(shape.strokeBorder(on ? Theme.accent.opacity(0.5) : Color.clear, lineWidth: 1.5))
+        .overlay(shape.strokeBorder(on ? Theme.accent.opacity(0.5) : Theme.stroke, lineWidth: on ? 1.5 : 1))
     }
 
     /// Меню «Изменить» у комнаты: сама комната, куда перейти, удалить.
@@ -1354,8 +1354,8 @@ private struct StudioRoomsTab: View {
                     .frame(width: 40, height: 40)
                     .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Добавить комнату").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text("Тип и размер — встанет рядом с остальными").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text("Добавить комнату").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text("Тип и размер — встанет рядом с остальными").maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 8)
@@ -1459,11 +1459,11 @@ private struct StudioNewRoomCard: View {
         let units = StudioPrefs.shared.units
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Новая комната").font(.system(size: 16, weight: .heavy)).foregroundStyle(Theme.ink)
+                Text("Новая комната").maketFont(16, .heavy).foregroundStyle(Theme.ink)
                 Spacer()
                 Button { done(false) } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 30, height: 30).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 30, height: 30).quietPlate()
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1484,14 +1484,14 @@ private struct StudioNewRoomCard: View {
             }
             HStack(spacing: 8) {
                 field("Ширина", text: $widthText)
-                Text("×").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.muted)
+                Text("×").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.muted)
                 field("Длина", text: $depthText)
-                Text(units.title.tr).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted)
+                Text(units.title.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.muted)
             }
             Button(action: add) {
-                Text("Добавить комнату").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.onAccent)
+                Text("Добавить комнату").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.pressScale)
         }
@@ -1506,7 +1506,7 @@ private struct StudioNewRoomCard: View {
 
     /// Подпись над рядом выбора, как подписи полей в листе предмета.
     private func fieldCaption(_ title: String) -> some View {
-        Text(LocalizedStringKey(title)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted)
+        Text(LocalizedStringKey(title)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
             .padding(.bottom, -6)
             .accessibilityAddTraits(.isHeader)
     }
@@ -1521,10 +1521,10 @@ private struct StudioNewRoomCard: View {
     private func field(_ title: String, text: Binding<String>) -> some View {
         TextField(LocalizedStringKey(title), text: text)
             .keyboardType(.decimalPad)
-            .font(.system(size: 15, weight: .semibold)).monospacedDigit()
+            .maketFont(15, .semibold, relativeTo: .subheadline).monospacedDigit()
             .multilineTextAlignment(.center)
             .frame(height: 44)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .fieldSurface(12)
             .accessibilityLabel(Text(LocalizedStringKey(title)))
     }
 
@@ -1621,7 +1621,7 @@ private struct StudioWallsTab: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 StudioTabSection(title: "Быстрые действия".tr)
-                Text(studio.rooms[room].plan.name.tr).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(studio.rooms[room].plan.name.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -1702,15 +1702,15 @@ private struct StudioWallsTab: View {
             VStack(alignment: .leading, spacing: 8) {
                 GradientIconTile(tool.icon, palette: Self.palette(tool), size: 40, selected: on)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tool.title.tr).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? Theme.accent : Theme.ink).lineLimit(1)
-                    Text(Self.subtitle(tool, locked: prefs.lockWalls).tr).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(tool.title.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(on ? Theme.accent : Theme.ink).lineLimit(1)
+                    Text(Self.subtitle(tool, locked: prefs.lockWalls).tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
             .padding(12)
             .background(on ? Theme.accentTint : Theme.panelRaised, in: shape)
-            .overlay(shape.strokeBorder(on ? Theme.accent : Color.clear, lineWidth: 2))
+            .overlay(shape.strokeBorder(on ? Theme.accent : Theme.stroke, lineWidth: on ? 2 : 1))
             .contentShape(shape)
         }
         .buttonStyle(.pressScale)
@@ -1868,7 +1868,7 @@ private struct StudioFurnitureTab: View {
                     Haptics.tap()
                     withAnimation(reduceMotion ? nil : .snappy) { memory.clearRecents() }
                 } label: {
-                    Text("Очистить").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
+                    Text("Очистить").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
                         .frame(minHeight: 32).tapArea(6)
                 }
                 .buttonStyle(.plain)
@@ -1888,7 +1888,7 @@ private struct StudioFurnitureTab: View {
             Label {
                 Text("Избранное")
             } icon: {
-                Image(systemName: "star.fill").foregroundStyle(IconPalette.amber.deep)
+                Image(systemName: "star.fill").foregroundStyle(Theme.pick)
             }
             .font(.system(size: 14, weight: .heavy))
             .foregroundStyle(Theme.ink)
@@ -2233,13 +2233,13 @@ private struct StudioSearchTab: View {
                             Image(systemName: command.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                                 .frame(width: 32, height: 32)
                                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            Text(command.title.tr).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                            Text(command.title.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                                 .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 10)
                         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.pressScale)
@@ -2313,15 +2313,15 @@ private struct StudioSearchTab: View {
             HStack(spacing: 12) {
                 GradientIconTile(StudioPalette.icon(kind), palette: StudioPalette.room(kind), size: 36)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(room.plan.name.tr).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(StudioArea.text(room.plan)).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(room.plan.name.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(StudioArea.text(room.plan)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 54)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.pressScale)

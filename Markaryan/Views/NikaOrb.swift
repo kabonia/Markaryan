@@ -2,7 +2,7 @@
 //  NikaOrb.swift
 //  Шар Ники — как в кликабельном демо (M27, решение владельца от 14 дек).
 //
-//  1. NikaOrb          — сам шар: синий, переливается.
+//  1. NikaOrb          — сам шар: янтарный, переливается.
 //  2. NikaFloatingOrb  — шар на экране: без подложки и подписи, перетаскивается,
 //                        прилипает к ближнему краю, место запоминается на всех экранах.
 //  3. NikaVoiceOrb     — большой шар для разговора голосом.
@@ -15,7 +15,7 @@ import Combine
 import SwiftUI
 import UIKit
 
-// MARK: - Цвета (те же, что в демо)
+// MARK: - Цвета: янтарь в графите
 
 private extension Color {
     init(nikaHex hex: UInt32, opacity: Double = 1) {
@@ -30,15 +30,15 @@ private extension Color {
 private enum NikaOrbPalette {
     static func colors(_ hexes: [UInt32]) -> [Color] { hexes.map { Color(nikaHex: $0) } }
 
-    /// Кольцо маленького шара: голубой → синий → фиолетовый → синий → бирюзовый.
-    static let ring = colors([0x38C8FF, 0x3A66FF, 0x7B4DFF, 0x2A9DFF, 0x62E0FF, 0x38C8FF])
+    /// Кольцо маленького шара: светлый янтарь → мёд → сигнальный жёлтый → тёмный мёд.
+    static let ring = colors([0xFFD84D, 0xE89A00, 0xFFC400, 0xB87200, 0xFFE27A, 0xFFD84D])
     /// Кольцо большого шара (чуть светлее).
-    static let voice = colors([0x6AE6FF, 0x2F6BFF, 0x7A45FF, 0x1FA2FF, 0xA8F2FF, 0x6AE6FF])
+    static let voice = colors([0xFFE27A, 0xF2A900, 0xFFC400, 0xC98200, 0xFFEFB8, 0xFFE27A])
     /// Свечение вокруг большого шара.
-    static let halo = colors([0x3FD0FF, 0x4A5BFF, 0x9A55FF, 0x2FB2FF, 0x3FD0FF])
+    static let halo = colors([0xFFC400, 0xFF9E00, 0xFFD84D, 0xFFB000, 0xFFC400])
     /// Тень внутри шара, справа внизу.
-    static let deep = Color(nikaHex: 0x140E6E)
-    static let glow = Color(nikaHex: 0x508CFF)
+    static let deep = Color(nikaHex: 0x3D2300)
+    static let glow = Color(nikaHex: 0xFFB000)
 }
 
 private func nikaPhase(_ time: TimeInterval, period: Double) -> Double {
@@ -553,7 +553,7 @@ struct NikaVoiceOrb: View {
                 }
                 .frame(width: size, height: size)
                 .clipShape(Circle())
-                .shadow(color: Color(nikaHex: 0x3C5AFF, opacity: 0.35), radius: 20, x: 0, y: 10)
+                .shadow(color: NikaOrbPalette.deep.opacity(0.35), radius: 20, x: 0, y: 10)
                 .scaleEffect(breath)
             }
             .frame(width: size, height: size)

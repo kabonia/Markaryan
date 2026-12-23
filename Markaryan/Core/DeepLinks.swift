@@ -32,6 +32,9 @@ enum DeepLink: Hashable, Sendable {
     case home
     case design
     case result(ResultAddress)
+    /// Кнопки на значке приложения: снять чек и записать замечание с фото.
+    case receipt
+    case remark
 
     static let scheme = "smetapro"
 
@@ -77,6 +80,10 @@ enum DeepLink: Hashable, Sendable {
         case ResultAddress.host:
             guard let address = ResultAddress(url: url) else { return nil }
             self = .result(address)
+        case "receipt":
+            self = .receipt
+        case "remark":
+            self = .remark
         default:
             return nil
         }
@@ -103,6 +110,8 @@ enum DeepLink: Hashable, Sendable {
         case .home: c.host = "home"
         case .design: c.host = "design"
         case .result(let address): return address.url
+        case .receipt: c.host = "receipt"
+        case .remark: c.host = "remark"
         }
         return c.url ?? URL(fileURLWithPath: "/")
     }
@@ -120,6 +129,8 @@ enum DeepLink: Hashable, Sendable {
         case .home: return "home"
         case .design: return "design"
         case .result(let address): return "result_" + address.place.rawValue
+        case .receipt: return "receipt"
+        case .remark: return "remark"
         }
     }
 
@@ -436,58 +447,34 @@ enum SiriText {
     /// Открыть экран из кода (Siri, подсказки): то же, что ссылка.
     func open(_ link: DeepLink) { pending = link }
 
-    /// Перейти: вкладка, скан, помощник, студия «Дом в соснах», функция витрины.
+    /// Перейти: AppNavigator сам закроет лишние окна, выберет вкладку и откроет место.
     func perform(_ link: DeepLink, store: AppStore) {
-        // Поверх может быть открыт лист «Помощник поддержки» — убираем, чтобы новый экран не упёрся в чужой лист.
-        if HelperCenter.shared.isOpen { HelperCenter.shared.isOpen = false }
-        // Профиль на iPhone — тоже лист: пока он открыт, скан и студия не покажутся. Закрываем и ждём чуть дольше.
-        let profileOpen = UIDevice.current.userInterfaceIdiom == .phone && store.tab == 4
-        if profileOpen { store.tab = 0 }
-        let wait = profileOpen ? 0.6 : 0.35
         store.track("deeplink_" + link.name)
+        let nav = AppNavigator.shared
         switch link {
         case .voice:
-            // Только голос: помощник открывается поверх и сразу слушает.
-            later(wait) { AssistantBus.shared.listen() }
-        case .scan(let kind):
-            later(wait) {
-                switch kind {
-                case .room: store.showRoomScan = true
-                case .house: store.showHouseScan = true
-                case .ar: store.showAR = true
-                }
+            // Приложение могло только что запуститься: окну Ники и микрофону нужен миг после первого кадра.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                AssistantBus.shared.listen()
             }
-        case .estimate:
-            // «Деньги» открываются на смете, а не на обзоре.
-            MoneyHubSection.estimate.open(in: store)
-        case .design: store.tab = 2
-        case .home: store.tab = 0
+        case .scan(.room): nav.go(.scanRoom)
+        case .scan(.house): nav.go(.houseOutside)
+        case .scan(.ar): nav.go(.ruler)
+        case .estimate: nav.go(.estimate)
+        case .design: nav.go(.tab(.design))
+        case .home: nav.go(.tab(.home))
         case .project(let id):
-            if let id, id != store.activeProjectID, store.projectWorkspaces.contains(where: { $0.id == id }) { store.selectProject(id) }
-            store.tab = 5
-        case .demo:
-            later(wait) { AssistantBus.shared.openStudio(demo: true) }
-        case .shopping:
-            openFeature("purchase", store: store)
-        case .feature(let id):
-            openFeature(id, store: store)
-        case .result(let address):
-            later(wait) { TaskCenter.shared.show(address) }
-        }
-    }
-
-    /// Функции витрины открывает Главная своим пультом (FeatureLauncher): переключаем вкладку и даём ей появиться.
-    private func openFeature(_ id: String, store: AppStore) {
-        store.tab = 0
-        guard ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
-        later(0.5) { HelperCenter.shared.pendingFeature = id }
-    }
-
-    /// Чуть позже: листы и обложки открываются, когда приложение уже на экране и прошлый лист ушёл.
-    private func later(_ seconds: Double = 0.35, _ action: @escaping @MainActor () -> Void) {
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            action()
+            // Назвали объект (карточка бюджета, Siri) — он уже выбран: «Дом» без списка. Без номера — сам список.
+            guard let id, store.projectWorkspaces.contains(where: { $0.id == id }) else { nav.go(.objects); return }
+            if id != store.activeProjectID { store.selectProject(id) }
+            nav.go(.tab(.home))
+        case .demo: nav.watchDemo(.demoStudio, mode: nil)
+        case .shopping: nav.go(.shopping)
+        case .feature(let id): nav.go(.feature(id))
+        case .receipt: nav.go(.scanReceipt)
+        case .remark: nav.go(.newRemark())
+        case .result(let address): TaskCenter.shared.show(address)
         }
     }
 }

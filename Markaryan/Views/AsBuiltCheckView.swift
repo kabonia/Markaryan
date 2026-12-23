@@ -14,7 +14,7 @@ struct AsBuiltCheckHubView: View {
             if store.floorPlans.isEmpty {
                 AsBuiltCheckView(design: AsBuiltSamples.design, asBuilt: AsBuiltSamples.asBuilt, isSample: true)
             } else {
-                List {
+                MaketList {
                     Section {
                         ForEach(store.floorPlans) { plan in
                             NavigationLink { AsBuiltCheckView(design: plan) } label: { AsBuiltPlanRow(plan: plan) }
@@ -36,8 +36,6 @@ struct AsBuiltCheckHubView: View {
                         }
                     }
                 }
-                .scrollContentBackground(.hidden)
-                .background { MeshBackground() }
             }
         }
         .navigationTitle("Приёмка по LiDAR")
@@ -77,7 +75,6 @@ struct AsBuiltCheckView: View {
     @State private var awaitingScan = false
     /// Скан, уже взятый как факт: его «открыть план» от RoomScanView гасим здесь.
     @State private var interceptID: FloorPlan.ID?
-    @State private var tabBeforeScan = 0
     @State private var actFile: AsBuiltActFile?
     @State private var makingAct = false
     @State private var actError = false
@@ -173,7 +170,7 @@ struct AsBuiltCheckView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "checkmark.seal")
                         .font(.title2.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(width: 48, height: 48)
                         .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
@@ -233,7 +230,7 @@ struct AsBuiltCheckView: View {
             HStack {
                 Text("Карта отклонений").font(.headline).foregroundStyle(Theme.ink)
                 Spacer()
-                Text("Щипок — масштаб").font(.caption).foregroundStyle(Theme.faint)
+                Text("Щипок — масштаб").font(.footnote).foregroundStyle(Theme.faint)
             }
             AsBuiltZoomableMap(design: design, report: report, selected: $selected)
                 .frame(height: 340)
@@ -295,7 +292,7 @@ struct AsBuiltCheckView: View {
         }
 
         Text(verbatim: AsBuiltText.toleranceLine(report.tolerances))
-            .font(.caption).foregroundStyle(Theme.muted)
+            .font(.footnote).foregroundStyle(Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -309,7 +306,6 @@ struct AsBuiltCheckView: View {
     private func startScan() {
         Haptics.tap()
         knownPlans = Set(store.floorPlans.map(\.id))
-        tabBeforeScan = store.tab
         awaitingScan = true
         scanning = true
     }
@@ -332,15 +328,8 @@ struct AsBuiltCheckView: View {
         }
     }
 
-    /// Не даём приложению увести на вкладку плана: сбрасываем запрос и возвращаем прежнюю вкладку.
-    private func swallowOpenRequest() {
-        store.planToOpen = nil
-        let tab = tabBeforeScan
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(60))
-            if store.tab != tab { store.tab = tab }
-        }
-    }
+    /// Комната — факт для этой проверки: просьбу её открыть снимаем, пока мост в RootView её не забрал.
+    private func swallowOpenRequest() { store.planToOpen = nil }
 
     private func adoptScan(_ plan: FloorPlan) {
         awaitingScan = false
@@ -389,7 +378,7 @@ private struct AsBuiltSummaryCard: View {
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 0) {
                         Text(verbatim: "\(report.score)").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(Theme.ink)
-                        Text("из 100").font(.caption2).foregroundStyle(Theme.muted)
+                        Text("из 100").font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
                 .frame(width: 92, height: 92)
@@ -400,7 +389,7 @@ private struct AsBuiltSummaryCard: View {
                         .foregroundStyle(AsBuiltPalette.verdict(report.verdict))
                         .fixedSize(horizontal: false, vertical: true)
                     Text(AsBuiltText.alignmentNote(report.alignment))
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -415,7 +404,7 @@ private struct AsBuiltSummaryCard: View {
             }
             if !report.worst.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Главное").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                    Text("Главное").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                     ForEach(report.worst) { finding in
                         HStack(spacing: 8) {
                             Circle().fill(AsBuiltPalette.status(finding.status)).frame(width: 8, height: 8)
@@ -436,7 +425,7 @@ private struct AsBuiltSummaryCard: View {
     private func countChip(_ count: Int, _ title: LocalizedStringKey, _ color: Color) -> some View {
         VStack(spacing: 2) {
             Text(verbatim: "\(count)").font(.headline.monospacedDigit()).foregroundStyle(color)
-            Text(title).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -481,7 +470,7 @@ private struct AsBuiltGroupCard: View {
                 Text(verbatim: AsBuiltText.title(finding)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 let detail = AsBuiltText.detail(finding)
                 if !detail.isEmpty {
-                    Text(verbatim: detail).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
@@ -538,9 +527,9 @@ private struct AsBuiltZoomableMap: View {
             .overlay(alignment: .bottomTrailing) {
                 if scale > 1.01 {
                     Text(verbatim: "×\(AsBuiltText.number(Double(scale), 1))")
-                        .font(.caption2.weight(.bold)).foregroundStyle(Theme.inkSecondary)
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.inkSecondary)
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Theme.panelRaised, in: Capsule())
+                        .background(Theme.panelRaised, in: MaketPlate())
                         .padding(8)
                 }
             }
@@ -615,7 +604,7 @@ struct AsBuiltDeviationMap: View {
                 var path = Path()
                 path.move(to: p(shape[0])); path.addLine(to: p(shape[1]))
                 let width: CGFloat = (finding.group == .walls ? 4 : 6) / z
-                if isSelected { context.stroke(path, with: .color(Theme.accent.opacity(0.28)), style: StrokeStyle(lineWidth: width + 10 / z, lineCap: .round)) }
+                if isSelected { context.stroke(path, with: .color(Theme.fill.opacity(0.7)), style: StrokeStyle(lineWidth: width + 10 / z, lineCap: .round)) }
                 context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: finding.group == .walls ? .round : .butt,
                                                                                dash: finding.isMissing ? dash : []))
             case .columns:
@@ -623,7 +612,7 @@ struct AsBuiltDeviationMap: View {
                 guard shape.count >= 3 else { continue }
                 var path = Path()
                 path.addLines(shape.map(p)); path.closeSubpath()
-                if isSelected { context.stroke(path, with: .color(Theme.accent.opacity(0.3)), lineWidth: 8 / z) }
+                if isSelected { context.stroke(path, with: .color(Theme.fill.opacity(0.7)), lineWidth: 8 / z) }
                 if finding.isMissing {
                     context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2 / z, dash: dash))
                 } else {
@@ -650,11 +639,12 @@ struct AsBuiltDeviationMap: View {
             }
             let color = AsBuiltPalette.status(finding.status)
             let label = finding.group == .height ? "↕ " + AsBuiltText.value(finding) : AsBuiltText.value(finding)
-            let text = context.resolve(Text(verbatim: label).font(.system(size: 11 / z, weight: .bold).monospacedDigit()).foregroundColor(.white))
+            let text = context.resolve(Text(verbatim: label).font(.system(size: 11 / z, weight: .bold).monospacedDigit())
+                .foregroundColor(finding.id == selected ? Theme.onAccent : Theme.onStatus))
             let measured = text.measure(in: CGSize(width: 400, height: 100))
             let box = CGRect(x: at.x - measured.width / 2 - 5 / z, y: at.y - measured.height / 2 - 2.5 / z,
                              width: measured.width + 10 / z, height: measured.height + 5 / z)
-            context.fill(Path(roundedRect: box, cornerRadius: box.height / 2), with: .color(finding.id == selected ? Theme.accent : color))
+            context.fill(Path(roundedRect: box, cornerRadius: box.height / 2), with: .color(finding.id == selected ? Theme.fill : color))
             context.draw(text, at: at)
         }
     }
@@ -668,7 +658,7 @@ private struct AsBuiltLegend: View {
             item(dashed: false, color: AsBuiltPalette.warn, "Замечание")
             item(dashed: false, color: AsBuiltPalette.fail, "Доработка")
         }
-        .font(.caption2)
+        .font(.footnote)
         .foregroundStyle(Theme.muted)
     }
 
@@ -693,7 +683,7 @@ private struct AsBuiltToleranceSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     stepper("Стены, мм на 2 м", value: $tolerances.wallPer2m, range: 2...50, step: 1)
                     stepper("Стены, не больше, мм", value: $tolerances.wallMax, range: 5...100, step: 1)
@@ -742,7 +732,7 @@ private struct AsBuiltPlanPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 if plans.isEmpty {
                     Text("Других планов пока нет — отсканируйте комнату.").foregroundStyle(Theme.muted)
                 }
@@ -773,7 +763,7 @@ private struct AsBuiltPlanRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: plan.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(verbatim: AsBuiltText.number(plan.area, 1) + " " + "м²".tr + " · " + (plan.editedAt ?? plan.createdAt).formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -783,7 +773,7 @@ private struct AsBuiltPlanRow: View {
 
 enum AsBuiltPalette {
     static let ok = Theme.success
-    static let warn = Color(red: 0.91, green: 0.56, blue: 0.05)
+    static let warn = Theme.adaptive(Theme.hex(0x9A5B00), Theme.hex(0xFFC24D))
     static let fail = Theme.danger
 
     static func status(_ status: AsBuiltStatus) -> Color {
@@ -802,7 +792,10 @@ enum AsBuiltPalette {
         }
     }
 
-    static func uiStatus(_ status: AsBuiltStatus) -> UIColor { UIColor(self.status(status)) }
+    /// Для акта: бумага белая и вечером — цвета всегда дневные.
+    static func uiStatus(_ status: AsBuiltStatus) -> UIColor {
+        UIColor(self.status(status)).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+    }
 }
 
 /// Названия, значения и пояснения пунктов — для экрана, акта и текста «Поделиться».

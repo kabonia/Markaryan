@@ -356,6 +356,23 @@ test('ответы короткие, как у первой Ники: одно�
   assert.match(schema.properties.say.description, /обычно 1–3 коротких предложения/);
 });
 
+test('новая расстановка (places): имена вкладок — только приложению, которое её прислало', () => {
+  const caps = ['ignore', 'results', 'app'];
+  const system = (capabilities) => assistant.systemPrompt(assistant.normalize({ text: 'где смета', tools: TOOLS, capabilities }));
+  const old = system(caps);
+  const fresh = system([...caps, 'places']);
+  assert.match(fresh, /вкладки «Дом» \([^)]*\), «Дизайн» \([^)]*\), «Деньги» \([^)]*\), «Работы» \(/);
+  assert.match(fresh, /название объекта вверху — «Мои объекты»/);
+  assert.doesNotMatch(fresh, /вкладк[аи] «(Объекты|Студия)»|«Объекты»|кнопка «3D» на главной/);
+  assert.match(old, /Внизу — вкладки «Дом», «Работы», «Деньги», «Объекты»/);
+  assert.doesNotMatch(old, /«Мои объекты»|«Дизайн» \(/);
+  // Совсем старое приложение признаков не шлёт — подсказка та же, что была.
+  assert.match(system(undefined), /Внизу — вкладки «Дом», «Работы», «Деньги», «Объекты»/);
+  // Сервер подтверждает признак, а чужие слова по‑прежнему отбрасывает.
+  const input = assistant.normalize({ text: 'где смета', tools: TOOLS, capabilities: [...caps, 'places', 'telepathy'] });
+  assert.deepEqual(assistant.normalizeReply({ say: 'Вот.', actions: [] }, input).capabilities, [...caps, 'places']);
+});
+
 test('посторонняя речь — после точки кэша и только явно чужой разговор: команда, ответ, имя — к Нике, обрывок — переспросить', () => {
   const head = (p) => p.system.slice(0, p.cachePrefix);
   const persona = { voice: 'female', name: 'Ника' };

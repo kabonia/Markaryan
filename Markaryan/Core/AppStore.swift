@@ -1462,7 +1462,7 @@ extension SmetaProBackup {
         do {
             let name = try await importBackup(from: url)
             backupNotice = String(format: "Объект «%@» восстановлен".tr, name)
-            tab = 3
+            tab = 0
             Haptics.success()
         } catch {
             backupNotice = (error as? LocalizedError)?.errorDescription ?? SmetaProBackup.Failure.damaged.localizedDescription

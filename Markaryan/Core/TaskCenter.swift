@@ -486,7 +486,7 @@ struct TaskPill: View {
         if let item = center.items.last {
             HStack(spacing: 10) {
                 ZStack {
-                    Circle().stroke(Theme.accent.opacity(0.15), lineWidth: 3)
+                    Circle().stroke(Theme.stroke, lineWidth: 3)
                     Circle().trim(from: 0, to: item.finished ? 1 : max(0.04, item.progress))
                         .stroke(item.failed ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(-90))
@@ -499,8 +499,8 @@ struct TaskPill: View {
                     HStack(spacing: 6) {
                         Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
                         if center.items.count > 1 {
-                            Text("+\(center.items.count - 1)").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 6).padding(.vertical, 1).background(Theme.accentGradient, in: Capsule())
+                            Text("+\(center.items.count - 1)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                                .padding(.horizontal, 6).padding(.vertical, 1).background(Theme.accentGradient, in: MaketPlate())
                         }
                     }
                     TaskStageLine(item: item)
@@ -509,7 +509,7 @@ struct TaskPill: View {
                 if item.finished {
                     Button { Haptics.tap(); if item.retryable { center.retry(item.id) } else { center.open(item.id) } } label: {
                         Text(item.retryable ? "Повторить".tr : (item.action ?? "Открыть").tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentGradient, in: Capsule())
+                            .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentGradient, in: MaketPlate())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text((item.retryable ? "Повторить" : item.address?.title ?? item.action ?? "Открыть").tr))
@@ -526,7 +526,7 @@ struct TaskPill: View {
                     if item.stoppable {
                         Button { Haptics.tap(); confirmStop = item } label: {
                             Image(systemName: "stop.fill").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.inkSecondary)
-                                .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
+                                .frame(width: 26, height: 26).quietPlate()
                                 .tapArea(9)
                         }
                         .buttonStyle(.plain)
@@ -536,11 +536,11 @@ struct TaskPill: View {
             }
             .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 8)
             // Светлое стекло‑капсула над плавающей панелью (RootView поднимает её выше шара помощника).
-            .glassSurface(in: Capsule())
+            .glassSurface(in: MaketPlate())
             // Верх плашки — прокрутка вкладок заканчивается над ней (последняя кнопка не прячется под плашкой).
             .background(ScreenFrameReader { FloatingTabBarState.shared.setPillTop($0.height > 1 ? $0.minY : nil) })
             .onDisappear { FloatingTabBarState.shared.setPillTop(nil) }
-            .contentShape(Capsule())
+            .contentShape(MaketPlate())
             .onTapGesture {
                 Haptics.tap()
                 center.detailID = item.id
@@ -568,7 +568,7 @@ struct TaskStageLine: View {
                 }
             }
         }
-        .font(.caption)
+        .font(.footnote)
         .foregroundStyle(Theme.muted)
     }
 }
@@ -593,8 +593,8 @@ struct TaskProgressBar: View {
                 }
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.accent.opacity(0.15))
-                        Capsule().fill(Theme.accentGradient)
+                        MaketPlate().fill(Theme.accentTint)
+                        MaketPlate().fill(Theme.accentGradient)
                             .frame(width: max(8, geo.size.width * CGFloat(min(1, max(0, item.progress)))))
                             .animation(.easeOut(duration: 0.5), value: item.progress)
                     }
@@ -610,7 +610,7 @@ struct TaskProgressBar: View {
                         Text(remaining).lineLimit(1).fixedSize()
                     }
                 }
-                .font(.caption.weight(.medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(Theme.inkSecondary)
             }
             .padding(.horizontal, 14).padding(.vertical, 11)
@@ -648,8 +648,8 @@ struct MinimizeTaskButton: View {
             Label("Свернуть — пользоваться приложением", systemImage: "chevron.down.circle.fill")
                 .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 16).padding(.vertical, 11)
-                .background(Theme.accentGradient, in: Capsule())
-                .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 6)
+                .background(Theme.accentGradient, in: MaketPlate())
+                .shadow(color: Theme.cardShadow, radius: 10, y: 6)
         }
         .buttonStyle(.plain)
         .padding(.top, 8)

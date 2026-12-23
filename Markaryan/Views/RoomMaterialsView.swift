@@ -112,7 +112,7 @@ struct RoomMaterialsView: View {
                 }
                 .padding(.vertical, 4)
             }
-            Text("Набор работ подставлен для этого помещения — включите или выключите нужное.").font(.caption).foregroundStyle(Theme.muted)
+            Text("Набор работ подставлен для этого помещения — включите или выключите нужное.").font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 
@@ -204,7 +204,7 @@ struct RoomMaterialsView: View {
                 }
                 countStepper("Электроточек", \.electricPointsOverride, auto: nil, autoText: "по плану электрики".tr, range: 0...80)
                 Text("Демонтаж, грунт, шпаклёвка, откосы и точки идут в смету «С черновыми работами».")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .tint(Theme.accent)
@@ -248,9 +248,9 @@ struct RoomMaterialsView: View {
                     // Подписанная кнопка: вернуть автоматический счёт.
                     Button { works[keyPath: path] = nil } label: {
                         Label("Авто", systemImage: "arrow.uturn.backward.circle").labelStyle(.titleAndIcon)
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.quiet)
                     .accessibilityLabel(Text("Считать автоматически"))
                 }
             }
@@ -314,7 +314,7 @@ struct RoomMaterialsView: View {
                         Button("Взять толщины со скана") {
                             withAnimation(.snappy) { works.fit(to: layers, onlyEnabled: true) }
                         }
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                     }
                 }
             }
@@ -359,9 +359,9 @@ struct RoomMaterialsView: View {
                                     .contentTransition(.numericText(value: line.quantity))
                             }
                             if let packs = line.packs, let pack = line.pack {
-                                Text("Купить: \(packs) × \(pack.trNumbers)").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                                Text("Купить: \(packs) × \(pack.trNumbers)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                             }
-                            Text(line.norm.trNumbers).font(.caption2).foregroundStyle(Theme.muted)
+                            Text(line.norm.trNumbers).font(.footnote).foregroundStyle(Theme.muted)
                         }
                         if line.id != group.lines.last?.id { Divider() }
                     }
@@ -442,7 +442,7 @@ struct RoomMaterialsView: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.name.tr).font(.footnote)
-                        if let example = row.example { Text(example).font(.caption2).foregroundStyle(Theme.muted) }
+                        if let example = row.example { Text(example).font(.footnote).foregroundStyle(Theme.muted) }
                     }
                     Spacer()
                     Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit())
@@ -457,7 +457,7 @@ struct RoomMaterialsView: View {
             .buttonStyle(PremiumPressStyle())
             .disabled(addedToBudget || total <= 0)
             Text("Цены — реальные предложения магазинов и маркетплейсов вашего города: ссылка под каждой позицией. «Ориентир» — проверенного предложения не нашлось, цена примерная. «Отправить» перешлёт расчёт с ценами и ссылками.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(18).softCard()
         .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -469,7 +469,7 @@ struct RoomMaterialsView: View {
         var text = RoomMaterials.text(plan, groups: groups) { $0.trNumbers }
         guard let estimate else { return text + "\n\n" + Brand.shareFooter }
         let total = estimate.items.reduce(0) { $0 + $1.total }
-        text += "\n\n" + String(format: "ЦЕНЫ · %@".tr, estimate.city.uppercased())
+        text += "\n\n" + String(format: "Цены · %@".tr, estimate.city.uppercased())
         for row in estimate.items {
             text += "\n• \(row.name.trNumbers): \(row.hasPrice ? CalculationEngine.money(row.total) : "нет цены".tr)"
             if let url = row.sources?.first?.url, !url.isEmpty { text += " — \(url)" } else if row.hasPrice { text += " (" + "ориентир".tr + ")" }
@@ -484,18 +484,18 @@ struct RoomMaterialsView: View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Визуализация с этими материалами", icon: "photo.fill", palette: .violet)
             Text("Покажем вашу комнату — точные стены, окна и двери из скана — с отделкой из расчёта. Цвета можно поменять.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             OptionChips(RoomLook.floorTones, selection: $look.floorTone, title: works.floorTiles ? "Плитка на полу" : "Пол")
             if works.floorTiles || works.wallTiles { OptionChips(RoomLook.tileLooks, selection: $look.tileLook, title: "Вид плитки") }
             OptionChips(RoomLook.wallColors, selection: $look.wallColor, title: "Цвет стен")
             if let render {
                 if let before {
-                    BeforeAfterSlider(before: before, after: render).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    Text("Двигайте шторку: слева 3D‑вид из скана, справа — с отделкой. Нажмите «Открыть», чтобы увеличить.").font(.caption2).foregroundStyle(Theme.muted)
-                    Button("Открыть картинку") { openedRender = true }.font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                    BeforeAfterSlider(before: before, after: render).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    Text("Двигайте шторку: слева 3D‑вид из скана, справа — с отделкой. Нажмите «Открыть», чтобы увеличить.").font(.footnote).foregroundStyle(Theme.muted)
+                    Button("Открыть картинку") { openedRender = true }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 } else {
                     Button { openedRender = true } label: {
-                        Image(uiImage: render).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        Image(uiImage: render).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                             .overlay(alignment: .bottomLeading) { MadeByAIBadge().padding(10) }
                     }
                     .buttonStyle(PremiumCardPressStyle())
@@ -597,15 +597,15 @@ struct PriceSourceLinks: View {
                     ForEach(sources.prefix(3), id: \.url) { source in
                         if let url = URL(string: source.url) {
                             Link(destination: url) {
-                                Label(source.title.isEmpty ? (url.host ?? "источник") : source.title, systemImage: "link").font(.caption2.weight(.semibold)).lineLimit(1)
-                                    .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.accentTint, in: Capsule()).foregroundStyle(Theme.accent)
+                                Label(source.title.isEmpty ? (url.host ?? "источник") : source.title, systemImage: "link").font(.footnote.weight(.semibold)).lineLimit(1)
+                                    .padding(.horizontal, 9).padding(.vertical, 5).background(Theme.accentTint, in: MaketPlate()).foregroundStyle(Theme.accent)
                             }
                         }
                     }
                 }
             }
         } else if hasPrice {
-            Text("ориентир — без ссылки").font(.caption2.weight(.semibold)).foregroundStyle(Theme.gold)
+            Text("ориентир — без ссылки").font(.footnote.weight(.semibold)).foregroundStyle(Theme.gold)
         }
     }
 }

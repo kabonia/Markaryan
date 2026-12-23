@@ -3,6 +3,16 @@
     {
       "filename": "onb-maket.jpg",
       "idiom": "universal"
+    },
+    {
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "onb-maket-dark.jpg",
+      "idiom": "universal"
     }
   ],
   "info": {

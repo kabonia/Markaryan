@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><style>
+*{margin:0;box-sizing:border-box}body{width:1040px;height:533px;overflow:hidden;background:url(../../build/look/out/onb/base.png);font-family:Inter,system-ui;position:relative}
+svg{position:absolute;inset:0}.p{position:absolute;transform:translate(-50%,-50%);height:62px;padding:0 20px;border-radius:16px;background:#fff;color:#17181A;font-weight:800;font-size:37px;letter-spacing:-.035em;display:flex;align-items:center;gap:11px;white-space:nowrap;box-shadow:0 1px 2px rgba(23,24,26,.18),0 8px 18px rgba(23,24,26,.16)}
+.i{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;margin-left:-6px}.ok{background:#1E7443}.go{background:#FFC400}.no{background:#C22F2F}.wt{background:#E4E4E0}.p small{font-size:30px;font-weight:700;color:#55585D;margin-left:-3px}
+.t{position:absolute;transform:translate(-50%,-50%);width:158px;height:118px;border-radius:18px;border:6px solid #FFC400;background-size:cover;background-position:center;box-shadow:0 10px 22px rgba(23,24,26,.26)}
+</style><svg id="s" width="1040" height="533"></svg><script>
+const R={living:[470,296,172,440],bed:[392,222,150,122],kitchen:[596,168,560,44],bath:[690,256,905,128],hall:[545,268,880,452],closet:[660,280,922,290]};
+const svg=document.getElementById('s'),I={ok:'<path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',go:'<circle cx="12" cy="12" r="8.2" stroke="#17181A" stroke-width="3" fill="none"/><path d="M12 7.6V12l3 2" stroke="#17181A" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',no:'<path d="M12 5v8.4" stroke="#fff" stroke-width="3.8" stroke-linecap="round"/><circle cx="12" cy="18.6" r="2.2" fill="#fff"/>',wt:'<circle cx="12" cy="12" r="3" fill="#62656A"/>'};
+window.go=(v,shift={})=>{svg.innerHTML='';document.querySelectorAll('.p,.t').forEach(e=>e.remove());for(const[k,q]of Object.entries(v)){const[ax,ay]=R[k];let[,,px,py]=R[k];if(shift[k])[px,py]=shift[k];const c=q.c||'#17181A';
+const ex=ax+(px-ax)*.0,mx=px<ax?Math.min(ax,px+Math.abs(ay-py)*.0+0):0;
+const el=Math.abs(px-ax)>Math.abs(py-ay)?[px+(px<ax?1:-1)*0+(ax-px)-Math.sign(ax-px)*Math.abs(ay-py),py]:[ax,py+(ay>py?1:-1)*0];
+for(const[w,col]of[[9,'rgba(255,255,255,.75)'],[4.5,'#17181A']])svg.innerHTML+=`<polyline points="${ax},${ay} ${el[0]},${el[1]} ${px},${py}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`;
+svg.innerHTML+=`<circle cx="${ax}" cy="${ay}" r="13" fill="#fff"/><circle cx="${ax}" cy="${ay}" r="8.5" fill="${c}"/>`;
+const d=document.createElement('div');if(q.img){d.className='t';d.style.backgroundImage=`url(${q.img})`}else{d.className='p';d.innerHTML=(q.i?`<span class="i ${q.i}"><svg viewBox="0 0 24 24" width="32" height="32" style="position:static">${I[q.i]}</svg></span>`:'')+q.t}d.style.left=px+'px';d.style.top=py+'px';document.body.append(d)}}
+</script>

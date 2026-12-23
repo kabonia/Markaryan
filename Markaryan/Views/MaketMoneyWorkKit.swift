@@ -23,13 +23,13 @@ struct MWKpiRow: View {
                             Text(items[index].0)
                         }
                     }
-                    .font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                    .font(.title3.weight(.black)).foregroundStyle(Theme.ink)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     Text(items[index].1.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .softCard(radius: 22)
+                .softCard()
                 .accessibilityElement(children: .combine)
                 .maketAppear(index + 1)
             }
@@ -46,12 +46,15 @@ struct MWGroupHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title3.weight(.heavy)).foregroundStyle(tint).accessibilityAddTraits(.isHeader)
+            Text(title).font(.sectionTitle).foregroundStyle(tint).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let trailing {
                 if let action {
-                    Button(trailing) { Haptics.tap(); action() }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Button { Haptics.tap(); action() } label: {
+                        Text(trailing).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 } else {
                     Text(trailing).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
@@ -68,7 +71,7 @@ struct MWListCard<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) { content() }
             .padding(.horizontal, 14)
-            .softCard(radius: 24)
+            .softCard()
     }
 }
 
@@ -128,29 +131,29 @@ extension MWAmount where Below == EmptyView {
     }
 }
 
-/// Значок в кружке на светлой подложке своего цвета (как «ci s-amb» на макете).
+/// Значок на светлой плитке: чёрный — обычный, свой цвет — у ошибки, предупреждения и готового.
 struct MWCircleIcon: View {
     let symbol: String
     var tint: Color = Theme.accent
     var size: CGFloat = 44
 
     var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.4, weight: .semibold)).foregroundStyle(tint)
-            .frame(width: size, height: size).background(tint.opacity(0.14), in: Circle())
+        Image(systemName: symbol).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(tint)
+            .frame(width: size, height: size).background(Theme.panelRaised, in: MaketPlate())
             .accessibilityHidden(true)
     }
 }
 
-/// Кружок с инициалами человека; цвет — по имени, один и тот же на всех экранах.
+/// Плитка с инициалами человека; тон — по имени, один и тот же на всех экранах (спокойные тона стройки).
 struct MWAvatar: View {
     let name: String
     var size: CGFloat = 44
     var online = false
 
+    // Белая надпись читается на каждом (контраст не меньше 4,5).
     private static let colors: [Color] = [
-        Color(red: 0.24, green: 0.44, blue: 0.71), Color(red: 0.66, green: 0.33, blue: 0.48),
-        Color(red: 0.42, green: 0.48, blue: 0.23), Color(red: 0.54, green: 0.42, blue: 0.31),
-        Color(red: 0.37, green: 0.39, blue: 0.42), Color(red: 0.05, green: 0.56, blue: 0.43)
+        Theme.rgb(0x36383C), Theme.rgb(0x55585D), Theme.rgb(0x6B4E16),
+        Theme.rgb(0x3D5A73), Theme.rgb(0x5B4B43), Theme.rgb(0x4A5A3E)
     ]
 
     static func initials(_ name: String) -> String {
@@ -167,10 +170,10 @@ struct MWAvatar: View {
 
     var body: some View {
         Text(Self.initials(name)).font(.system(size: size * 0.34, weight: .bold)).foregroundStyle(Color.white)
-            .frame(width: size, height: size).background(color, in: Circle())
+            .frame(width: size, height: size).background(color, in: MaketPlate())
             .overlay(alignment: .bottomTrailing) {
                 if online {
-                    Circle().fill(Theme.accent).frame(width: size * 0.26, height: size * 0.26)
+                    Circle().fill(Theme.success).frame(width: size * 0.26, height: size * 0.26)
                         .overlay(Circle().strokeBorder(Theme.panel, lineWidth: 2))
                 }
             }
@@ -193,7 +196,7 @@ struct MWWhen: View {
     }
 }
 
-/// Нижняя панель экрана: главная кнопка, запасная рядом в той же капсуле и шар Ники справа.
+/// Нижняя панель экрана: жёлтая главная кнопка, белая запасная рядом и шар Ники справа.
 struct MWFooterBar: View {
     let primary: String
     var primaryIcon: String? = nil
@@ -205,18 +208,17 @@ struct MWFooterBar: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 Button { Haptics.tap(); primaryAction() } label: {
                     HStack(spacing: 8) {
-                        if let primaryIcon { Image(systemName: primaryIcon).font(.headline) }
-                        Text(primary).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                        if let primaryIcon { Image(systemName: primaryIcon).font(.headline.weight(.bold)) }
+                        Text(primary).maketFont(18, .heavy, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    .foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 20).frame(minHeight: 52)
-                    .frame(maxWidth: secondary == nil ? .infinity : nil)
-                    .background(Capsule().fill(Theme.accentGradient).opacity(primaryEnabled ? 1 : 0.45))
-                    .maketShine()
-                    .contentShape(Capsule())
+                    .foregroundStyle(primaryEnabled ? Theme.onAccent : Theme.muted)
+                    .padding(.horizontal, 18).frame(minHeight: 56)
+                    .frame(maxWidth: .infinity)
+                    .background(primaryEnabled ? Theme.fill : Theme.panelRaised, in: MaketPlate())
+                    .contentShape(MaketPlate())
                 }
                 .buttonStyle(MaketPressStyle())
                 .disabled(!primaryEnabled)
@@ -224,19 +226,17 @@ struct MWFooterBar: View {
                     Button { Haptics.tap(); secondaryAction() } label: {
                         HStack(spacing: 6) {
                             if let secondaryIcon { Image(systemName: secondaryIcon).font(.headline) }
-                            Text(secondary).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(secondary).maketFont(17, .bold, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 52)
-                        .contentShape(Capsule())
+                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 56)
+                        .background(Theme.panel, in: MaketPlate())
+                        .overlay(MaketPlate().strokeBorder(Theme.outline, lineWidth: 1.5))
+                        .contentShape(MaketPlate())
                     }
                     .buttonStyle(MaketPressStyle())
                 }
             }
-            .padding(5)
-            .glassPanel(in: Capsule(), chip: true)
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
             NikaOrbButton()
         }
         .padding(.horizontal, 16).padding(.bottom, 12)
@@ -263,18 +263,9 @@ struct MWChips<Value: Hashable>: View {
                         Haptics.selection()
                         withAnimation(.snappy) { selection = item.0 }
                     } label: {
-                        HStack(spacing: 5) {
-                            if on { Image(systemName: "checkmark").font(.caption.weight(.heavy)) }
-                            Text(item.1).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        }
-                        .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                        .padding(.horizontal, 14).frame(minHeight: 40)
-                        .background {
-                            if on { Capsule().fill(Theme.accentGradient) } else {
-                                Capsule().fill(Theme.panel).overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                            }
-                        }
-                        .contentShape(Capsule())
+                        Text(item.1).font(.subheadline.weight(.bold)).lineLimit(1)
+                            .padding(.horizontal, 15).frame(minHeight: 44)
+                            .maketChoice(on)
                     }
                     .buttonStyle(MaketPressStyle())
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -294,44 +285,6 @@ struct MWNote: View {
         Label { Text(text) } icon: { Image(systemName: symbol) }
             .font(.footnote).foregroundStyle(Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// Шапка вкладки по макету: крупное название и круглая кнопка профиля справа, под ним капсула объекта.
-struct MWTabTitle: View {
-    @EnvironmentObject private var store: AppStore
-    let title: String
-    var onNewObject: (() -> Void)? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Аватар профиля и баланс уже стоят в верхней панели вкладки (TabRootChrome) — второй кнопки здесь нет.
-            Text(title.tr).font(.largeTitle.weight(.heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            Menu {
-                ForEach(store.objects) { object in
-                    Button { store.selectProject(object.id) } label: {
-                        Label(object.displayName, systemImage: object.id == store.activeProjectID ? "checkmark" : "building.2")
-                    }
-                }
-                if let onNewObject {
-                    Divider()
-                    Button { onNewObject() } label: { Label("Новый объект", systemImage: "plus") }
-                }
-            } label: {
-                HStack(spacing: 10) {
-                    Image("i3d_apartment").resizable().scaledToFit().frame(width: 34, height: 34)
-                        .background(Theme.gypsum, in: Circle())
-                    Text(store.inObject ? store.projectDisplayName : "Без объекта".tr)
-                        .font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                }
-                .padding(.leading, 6).padding(.trailing, 16).frame(minHeight: 48)
-                .glassPanel(in: Capsule(), chip: true)
-                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
-            }
-        }
     }
 }
 

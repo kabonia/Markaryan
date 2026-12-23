@@ -361,9 +361,9 @@ enum MaketMeasureLog {
         return me.credits
     }
 
-    /// «7 кр.» или «бесплатно» (переведено).
+    /// «7 кредитов» или «бесплатно» (переведено).
     static func label(_ credits: Int?) -> String {
         guard let credits, credits > 0 else { return "бесплатно".tr }
-        return String(format: "%lld кр.".tr, credits)
+        return CreditsText.count(credits)
     }
 }

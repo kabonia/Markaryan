@@ -30,8 +30,8 @@ struct ProcessDetailView: View {
         NavigationStack {
             Group {
                 if items.isEmpty {
-                    ContentUnavailableView("Процессов нет", systemImage: "checkmark.circle",
-                                           description: Text("Новые процессы появятся на плашке внизу экрана и в Dynamic Island."))
+                    MaketEmptyState(symbol: "checkmark.circle", title: "Процессов нет",
+                                    text: "Новые процессы появятся на плашке внизу экрана и в Dynamic Island.", page: true)
                 } else {
                     VStack(spacing: 0) {
                         if items.count > 1 { switcher(items) }
@@ -88,12 +88,12 @@ struct ProcessDetailView: View {
                             .padding(.horizontal, 12).padding(.vertical, 8)
                             .background {
                                 if on {
-                                    Capsule().fill(function.function.look.fill)
+                                    MaketPlate().fill(Theme.fill)
                                 } else {
-                                    Capsule().fill(Theme.panel)
+                                    MaketPlate().fill(Theme.panel)
                                 }
                             }
-                            .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: on ? 0 : 1))
+                            .overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: on ? 0 : 1))
                         }
                         .buttonStyle(PremiumPressStyle())
                         .id(item.id)
@@ -153,7 +153,6 @@ private struct ProcessDetailPage: View {
 
     private var resolved: (function: ProcessFunction, known: Bool) { ProcessFunction.resolve(id: item.id, kind: item.kind) }
     private var function: ProcessFunction { resolved.function }
-    private var look: ProcessLook { function.look }
 
     static func percent(_ item: TaskCenter.Item) -> Int {
         let value = item.finished && !item.failed ? 1 : min(1, max(0, item.progress))
@@ -205,12 +204,11 @@ private struct ProcessDetailPage: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
             ZStack {
-                Circle().fill(look.sheen)
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(Theme.fill)
                 Image(systemName: resolved.known ? function.glyph : item.symbol)
-                    .font(.title3.weight(.bold)).foregroundStyle(Color.white)
+                    .font(.title3.weight(.bold)).foregroundStyle(Theme.onAccent)
             }
             .frame(width: 54, height: 54)
-            .shadow(color: look.deep.opacity(0.35), radius: 10, x: 0, y: 5)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: titleText)
@@ -242,16 +240,9 @@ private struct ProcessDetailPage: View {
                 Spacer(minLength: 8)
                 status
             }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.panelRaised)
-                    Capsule().fill(item.failed ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(look.fill))
-                        .frame(width: max(10, geo.size.width * CGFloat(fraction)))
-                        .animation(.easeOut(duration: 0.5), value: fraction)
-                }
-            }
-            .frame(height: 10)
-            .accessibilityHidden(true)
+            MaketRuler(progress: fraction, over: item.failed)
+                .animation(.easeOut(duration: 0.5), value: fraction)
+                .accessibilityHidden(true)
             HStack(spacing: 6) {
                 Image(systemName: "clock").imageScale(.small)
                 if item.finished {
@@ -276,17 +267,17 @@ private struct ProcessDetailPage: View {
         let text: Text
         let color: Color
         if !item.finished {
-            text = Text("Идёт"); color = look.deep
+            text = Text("Идёт"); color = Theme.accentDeep
         } else if item.failed {
             text = Text("Не вышло"); color = Theme.danger
         } else {
             text = Text("Готово"); color = Theme.success
         }
         return text
-            .font(.caption.weight(.heavy))
+            .font(.footnote.weight(.heavy))
             .foregroundStyle(color)
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(color.opacity(0.12), in: Capsule())
+            .background(item.finished ? color.opacity(0.12) : Theme.accentTint, in: MaketPlate())
     }
 
     /// «3:12» / «1:02:40».
@@ -314,7 +305,7 @@ private struct ProcessDetailPage: View {
                 .fixedSize(horizontal: false, vertical: true)
             if orphan {
                 Label("Приложение перезапускалось — показываем то, что видит карточка в Dynamic Island.", systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -353,17 +344,17 @@ private struct ProcessDetailPage: View {
                 let failedHere = index == current && item.failed
                 HStack(spacing: 12) {
                     ZStack {
-                        Circle().fill(done ? AnyShapeStyle(look.fill) : AnyShapeStyle(now ? look.mid.opacity(0.18) : Theme.panelRaised))
+                        Circle().fill(done ? Theme.fill : (now ? Theme.accentTint : Theme.panelRaised))
                         if done {
-                            Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Color.white)
+                            Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
                         } else if failedHere {
-                            Image(systemName: "exclamationmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.danger)
+                            Image(systemName: "exclamationmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.danger)
                         } else {
-                            Text(verbatim: "\(index + 1)").font(.caption2.weight(.heavy).monospacedDigit())
-                                .foregroundStyle(now ? look.deep : Theme.faint)
+                            Text(verbatim: "\(index + 1)").font(.footnote.weight(.heavy).monospacedDigit())
+                                .foregroundStyle(now ? Theme.accentDeep : Theme.faint)
                         }
                     }
-                    .frame(width: 24, height: 24)
+                    .frame(width: 28, height: 28)
                     Text(verbatim: title)
                         .font(now ? Font.subheadline.weight(.bold) : Font.subheadline)
                         .foregroundStyle(done || now ? Theme.ink : Theme.muted)
@@ -371,13 +362,13 @@ private struct ProcessDetailPage: View {
                     Spacer(minLength: 6)
                     if now {
                         Text("сейчас")
-                            .font(.caption2.weight(.heavy)).foregroundStyle(look.deep)
+                            .font(.footnote.weight(.heavy)).foregroundStyle(Theme.accentDeep)
                             .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(look.mid.opacity(0.18), in: Capsule())
+                            .background(Theme.accentTint, in: MaketPlate())
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(now ? look.mid.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(now ? Theme.panelRaised : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
         }
@@ -394,22 +385,22 @@ private struct ProcessDetailPage: View {
             ForEach(Array(frames.enumerated()), id: \.offset) { _, frame in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        Image(systemName: Self.icon(frame.step)).font(.footnote.weight(.bold)).foregroundStyle(look.deep)
+                        Image(systemName: Self.icon(frame.step)).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                             .frame(width: 20)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(verbatim: frame.title.isEmpty ? "Кадр".tr : frame.title.tr)
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                             Text(verbatim: frame.step.title.tr)
-                                .font(.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                                .font(.footnote).foregroundStyle(Theme.inkSecondary).lineLimit(1)
                         }
                         Spacer(minLength: 6)
                         Text(verbatim: "\(Int((frame.fraction * 100).rounded())) %")
-                            .font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(Theme.muted)
+                            .font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(Theme.muted)
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.panelRaised)
-                            Capsule().fill(look.fill)
+                            MaketPlate().fill(Theme.panelRaised)
+                            MaketPlate().fill(Theme.fill)
                                 .frame(width: max(6, geo.size.width * CGFloat(min(1, max(0, frame.fraction)))))
                                 .animation(.easeOut(duration: 0.4), value: frame.fraction)
                         }
@@ -449,7 +440,7 @@ private struct ProcessDetailPage: View {
                 let latest = entry.id == entries.first?.id
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(verbatim: entry.time.formatted(.dateTime.hour().minute().second()))
-                        .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                         .frame(minWidth: 58, alignment: .leading)
                     Text(verbatim: entry.text)
                         .font(latest ? Font.footnote.weight(.semibold) : Font.footnote)
@@ -485,7 +476,7 @@ private struct ProcessDetailPage: View {
                     Label("Остановить", systemImage: "stop.fill")
                         .font(.headline).foregroundStyle(Theme.danger)
                         .frame(maxWidth: .infinity).frame(minHeight: 50)
-                        .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 .buttonStyle(PremiumPressStyle())
             }
@@ -498,7 +489,7 @@ private struct ProcessDetailPage: View {
             .buttonStyle(PremiumPressStyle())
             if !item.finished && !orphan {
                 Text("Процесс продолжится и после «Скрыть» — ход виден на плашке и в Dynamic Island.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
@@ -507,10 +498,9 @@ private struct ProcessDetailPage: View {
     }
 
     private func sectionTitle(_ title: Text, icon: String) -> some View {
-        Label { title } icon: { Image(systemName: icon) }
-            .font(.caption.weight(.heavy))
-            .textCase(.uppercase)
-            .foregroundStyle(Theme.muted)
+        Label { title.font(.title3.weight(.black)) } icon: { Image(systemName: icon).font(.subheadline.weight(.bold)) }
+            .foregroundStyle(Theme.ink)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

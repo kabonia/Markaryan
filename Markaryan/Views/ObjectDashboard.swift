@@ -173,8 +173,8 @@ struct ObjectDashboard: View {
             }
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.panelRaised)
-                    Capsule().fill(Theme.accentGradient)
+                    MaketPlate().fill(Theme.panelRaised)
+                    MaketPlate().fill(Theme.accentGradient)
                         .frame(width: max(6, g.size.width * (barsShown ? Double(done) / Double(max(1, list.count)) : 0)))
                 }
             }
@@ -200,7 +200,7 @@ struct ObjectDashboard: View {
                     Text(step.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     if isNow { StatusTag("Сейчас", kind: .info) }
                 }
-                Text(step.detail).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(step.detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
             }
             .padding(.top, 1)
@@ -210,7 +210,7 @@ struct ObjectDashboard: View {
         .padding(.bottom, isLast ? 0 : 18)
         .background(alignment: .topLeading) {
             if !isLast {
-                Capsule().fill(step.done ? AnyShapeStyle(Theme.accent.opacity(0.45)) : AnyShapeStyle(Theme.stroke))
+                MaketPlate().fill(step.done ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(Theme.stroke))
                     .frame(width: 2)
                     .padding(.top, 40).padding(.bottom, 2)
                     .padding(.leading, 17)
@@ -232,7 +232,7 @@ struct ObjectDashboard: View {
     @ViewBuilder private func stepLink<Label: View>(_ step: Step, @ViewBuilder label: () -> Label) -> some View {
         switch step.id {
         case "measure": Menu { measureMenu } label: { label() }
-        case "materials", "design": Button { if let plan = store.floorPlans.first { store.planToOpen = plan.id }; store.tab = 2 } label: { label() }.buttonStyle(.plain)
+        case "materials", "design": PlaceLink(place: .roomDesign) { label() }.buttonStyle(.plain)
         case "estimate":
             if store.objectKind.inBuilding {
                 NavigationLink { ApartmentEstimateHubView() } label: { label() }.buttonStyle(.plain)
@@ -252,7 +252,7 @@ struct ObjectDashboard: View {
         return VStack(alignment: .leading, spacing: 10) {
             DashHeader(title: "Ближайшие задачи", link: open.isEmpty ? "Добавить" : String(format: "Все %lld".tr, store.projectTasks.count)) { ProjectTasksView() }
             if open.isEmpty {
-                Text("Открытых задач нет. Добавьте вручную, голосом или из сметы → «План работ».").font(.caption).foregroundStyle(Theme.muted)
+                Text("Открытых задач нет. Добавьте вручную, голосом или из сметы → «План работ».").font(.footnote).foregroundStyle(Theme.muted)
             }
             ForEach(open.prefix(3)) { task in
                 Button { complete(task) } label: {
@@ -263,20 +263,20 @@ struct ObjectDashboard: View {
                         Spacer()
                         if let due = task.dueDate {
                             let late = due < Calendar.current.startOfDay(for: Date())
-                            Text(due.formatted(.dateTime.day().month(.abbreviated))).font(.caption.weight(.semibold))
+                            Text(due.formatted(.dateTime.day().month(.abbreviated))).font(.footnote.weight(.semibold))
                                 .foregroundStyle(late ? Theme.danger : Theme.muted)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background((late ? Theme.danger : Theme.muted).opacity(0.1), in: Capsule())
+                                .background(late ? Theme.dangerTint : Theme.panel, in: MaketPlate())
                         }
                     }
                     .padding(12)
-                    .background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
                 }
                 .buttonStyle(.pressScale)
                 .accessibilityLabel(Text(String(format: "Отметить выполненной: %@".tr, task.title.tr)))
             }
-            if !open.isEmpty { Text("Нажмите на задачу — она отметится выполненной.").font(.caption2).foregroundStyle(Theme.muted) }
+            if !open.isEmpty { Text("Нажмите на задачу — она отметится выполненной.").font(.footnote).foregroundStyle(Theme.muted) }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
@@ -362,7 +362,7 @@ struct ObjectMoneyCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Смета (план)").captionStyle()
                     Text(planned > 0 ? CalculationEngine.money(planned) : "—")
-                        .font(.system(size: 30, weight: .heavy)).tracking(-0.8).monospacedDigit()
+                        .maketFont(30, .heavy, relativeTo: .title).tracking(-0.8).monospacedDigit()
                         .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
                         .contentTransition(.numericText(value: planned))
                 }
@@ -383,7 +383,7 @@ struct ObjectMoneyCard: View {
                 let pct = Int(((item.actual / item.planned) - 1) * 100)
                 Label(String(format: "Перерасход «%@»: +%lld %% (%@)".tr, item.title.tr, pct, CalculationEngine.money(item.actual - item.planned)),
                       systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
             }
             HStack(spacing: 8) {
                 NavigationLink { ReceiptScanView() } label: { chip("Чек → в траты", icon: "receipt") }
@@ -396,10 +396,10 @@ struct ObjectMoneyCard: View {
     }
 
     private func chip(_ title: String, icon: String) -> some View {
-        Label(title.tr, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+        Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
             .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
-            .background(Theme.accentTint, in: Capsule())
+            .background(Theme.accentTint, in: MaketPlate())
     }
 
     private func moneyRow(_ title: String, _ value: Double, color: Color, valueColor: Color? = nil, action: (() -> Void)? = nil, hint: String? = nil) -> some View {
@@ -412,7 +412,7 @@ struct ObjectMoneyCard: View {
                     Text(CalculationEngine.money(value)).font(.headline.monospacedDigit()).foregroundStyle(valueColor ?? color)
                         .contentTransition(.numericText(value: value))
                 }
-                else if let hint { Text(hint.tr).font(.caption).foregroundStyle(action == nil ? Theme.muted : Theme.accent).multilineTextAlignment(.trailing) }
+                else if let hint { Text(hint.tr).font(.footnote).foregroundStyle(action == nil ? Theme.muted : Theme.accent).multilineTextAlignment(.trailing) }
                 if action != nil { Image(systemName: "pencil").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent) }
             }
         }
@@ -432,8 +432,8 @@ struct ObjectMoneyCard: View {
     private func bar(_ share: Double, _ style: AnyShapeStyle) -> some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.panelRaised)
-                Capsule().fill(style).frame(width: max(6, g.size.width * min(1, barsShown ? share : 0)))
+                MaketPlate().fill(Theme.panelRaised)
+                MaketPlate().fill(style).frame(width: max(6, g.size.width * min(1, barsShown ? share : 0)))
             }
         }
         .frame(height: 8)
@@ -447,18 +447,18 @@ struct ObjectMoneyCard: View {
                              CalculationEngine.money(diff), Int(diff / limit * 100)), systemImage: "exclamationmark.octagon.fill")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 Label(String(format: "Укладываетесь в бюджет: запас %@.".tr, CalculationEngine.money(-diff)), systemImage: "checkmark.seal.fill")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.success.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.successTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         } else if limit == 0 && planned > 0 {
-            Text("Укажите свой бюджет — покажем, укладывается ли смета.").font(.caption).foregroundStyle(Theme.muted)
+            Text("Укажите свой бюджет — покажем, укладывается ли смета.").font(.footnote).foregroundStyle(Theme.muted)
         }
         if planned > 0 && actual > 0 {
-            Text(String(format: "Потрачено %lld %% от сметы.".tr, Int(actual / planned * 100))).font(.caption).foregroundStyle(Theme.muted)
+            Text(String(format: "Потрачено %lld %% от сметы.".tr, Int(actual / planned * 100))).font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 }
@@ -516,7 +516,7 @@ struct DashTile: View {
             GradientIconTile(icon, palette: palette, size: 44)
             Spacer(minLength: 0)
             Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
-            Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+            Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 142, alignment: .topLeading)
@@ -534,12 +534,12 @@ struct ObjectVoiceCard: View {
             HStack(spacing: 14) {
                 Image(systemName: "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .frame(width: 54, height: 54)
-                    .background(Theme.accentGradient, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                    .shadow(color: Theme.accent.opacity(0.35), radius: 12, y: 6)
+                    .background(Theme.accentGradient, in: MaketPlate())
+                    .overlay(MaketPlate().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                    .shadow(color: Theme.cardShadow, radius: 12, y: 6)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Скажите помощнику").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text("«Потратил 20 тысяч на плитку» · «Отметь оплату аванса» · «Задача купить клей»").font(.caption2).foregroundStyle(Theme.muted)
+                    Text("«Потратил 20 тысяч на плитку» · «Отметь оплату аванса» · «Задача купить клей»").font(.footnote).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -807,11 +807,10 @@ struct VoiceCommandCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
                 Button { Haptics.tap(); Task { if voice.listening { voice.stop() } else { done = nil; action = nil; await voice.start() } } } label: {
-                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Color.white)
+                    Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(voice.listening ? Theme.onStatus : Theme.onAccent)
                         .frame(width: 54, height: 54)
-                        .background(voice.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                        .shadow(color: (voice.listening ? Theme.danger : Theme.accent).opacity(0.35), radius: 12, y: 6)
+                        .background(voice.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: MaketPlate())
+                        .shadow(color: Theme.cardShadow, radius: 12, y: 6)
                         .symbolEffect(.pulse, isActive: voice.listening)
                         .contentTransition(.symbolEffect(.replace))
                 }
@@ -820,7 +819,7 @@ struct VoiceCommandCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(voice.listening ? "Слушаю…" : "Скажите или напишите").font(.cardTitle)
                         .foregroundStyle(voice.listening ? Theme.assistant : Theme.ink)
-                    Text("«Бюджет полтора миллиона» · «Потратил 20 тысяч на плитку» · «Задача купить клей»").font(.caption2).foregroundStyle(Theme.muted)
+                    Text("«Бюджет полтора миллиона» · «Потратил 20 тысяч на плитку» · «Задача купить клей»").font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -837,9 +836,9 @@ struct VoiceCommandCard: View {
                     Button {
                         action.apply(store: store); done = action.title; self.action = nil; typed = ""; voice.text = ""; Haptics.success()
                     } label: {
-                        Text("Выполнить").font(.footnote.weight(.bold)).foregroundStyle(Color.white)
+                        Text("Выполнить").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .padding(.horizontal, 14).padding(.vertical, 8)
-                            .background(Theme.accentGradient, in: Capsule())
+                            .background(Theme.accentGradient, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 }
@@ -848,10 +847,10 @@ struct VoiceCommandCard: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if let done {
-                Label("Готово: \(done)", systemImage: "checkmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                Label("Готово: \(done)", systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                     .symbolEffect(.bounce, value: done)
             }
-            if let problem = voice.problem { Text(problem).font(.caption).foregroundStyle(Theme.danger) }
+            if let problem = voice.problem { Text(problem).font(.footnote).foregroundStyle(Theme.danger) }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: action)
@@ -1004,20 +1003,20 @@ struct ObjectShareCard: View {
                 GradientIconTile("person.2.fill", palette: .violet, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Совместный доступ").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
-                    Text("Супруг или прораб — в одном объекте").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Супруг или прораб — в одном объекте").font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             if let code {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Код объекта").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Код объекта").font(.footnote).foregroundStyle(Theme.muted)
                         Text(code).font(.system(.title2, design: .monospaced, weight: .heavy)).foregroundStyle(Theme.ink)
                             .textSelection(.enabled)
                     }
                     Spacer()
                     ShareLink(item: String(format: "Откройте %1$@ → Работы → Команда → «Открыть объект по коду» и введите код %2$@".tr, Brand.name, code)) {
                         Image(systemName: "square.and.arrow.up").font(.headline).foregroundStyle(Theme.accent)
-                            .frame(width: 44, height: 44).background(Theme.accentTint, in: Circle())
+                            .frame(width: 44, height: 44).background(Theme.accentTint, in: MaketPlate())
                     }
                     .accessibilityLabel("Поделиться")
                 }
@@ -1030,9 +1029,9 @@ struct ObjectShareCard: View {
                 .buttonStyle(PremiumPressStyle()).disabled(busy)
                 if let synced = ObjectSync.syncedAt(id) {
                     Text(String(format: "Синхронизировано: %@".tr, synced.formatted(.relative(presentation: .named))))
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
-                Text("Супруг или прораб видят смету, бюджет, задачи и комнаты и вносят свои правки. Фото остаются у каждого в телефоне.").font(.caption2).foregroundStyle(Theme.muted)
+                Text("Супруг или прораб видят смету, бюджет, задачи и комнаты и вносят свои правки. Фото остаются у каждого в телефоне.").font(.footnote).foregroundStyle(Theme.muted)
             } else {
                 Button { Task { await run { let c = try await ObjectSync.share(id, store: store); return String(format: "Код объекта: %@".tr, c) } } } label: {
                     SecondaryActionLabel(title: busy ? "Готовим…" : "Пригласить супруга или прораба", icon: "person.2.fill")
@@ -1042,8 +1041,8 @@ struct ObjectShareCard: View {
             Button { joining = true } label: {
                 Label("Открыть объект по коду", systemImage: "key.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
-            .buttonStyle(.plain)
-            if let message { Text(message).font(.caption).foregroundStyle(Theme.muted) }
+            .buttonStyle(.quiet)
+            if let message { Text(message).font(.footnote).foregroundStyle(Theme.muted) }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .task(id: store.activeProjectID) { if ObjectSync.code(id) != nil { try? await ObjectSync.sync(id, store: store) } }
@@ -1104,7 +1103,7 @@ struct ObjectTeamCard: View {
             }
             if store.projectTeam.isEmpty {
                 Text("Прораб, мастера, дизайнер, магазин и УК — позвонить и написать в одно касание.")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 8) {
                     ForEach(store.projectTeam) { member in memberRow(member) }
@@ -1158,7 +1157,7 @@ struct ObjectTeamCard: View {
                                     .accessibilityHidden(true)
                             }
                         }
-                        Text(subtitle(member, role: role)).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                        Text(subtitle(member, role: role)).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                 }
@@ -1248,7 +1247,7 @@ private struct TeamMemberEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     TextField("Имя или название", text: $member.name).textContentType(.name)
                     Picker("Роль", selection: $member.role) {
@@ -1328,7 +1327,7 @@ private struct TeamContactPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 if book.contacts.isEmpty {
                     Section {
                         Text("В «Моих мастерах и магазинах» пока никого нет.").foregroundStyle(Theme.muted)
@@ -1350,7 +1349,7 @@ private struct TeamContactPicker: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(contact.name).foregroundStyle(Theme.ink)
                                 Text([contact.role.title.tr, contact.company ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(Theme.muted)
+                                    .font(.footnote).foregroundStyle(Theme.muted)
                             }
                         }
                     }
@@ -1387,7 +1386,7 @@ struct ObjectBackupCard: View {
                     Text("Резервная копия объекта").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(Theme.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text("Один файл: комнаты, смета, задачи, журнал и фото — в «Файлы» или на новый iPhone")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack(spacing: 10) {
@@ -1401,14 +1400,14 @@ struct ObjectBackupCard: View {
             .buttonStyle(PremiumPressStyle())
             if let exported {
                 Text(String(format: "Размер файла: %@".tr, ByteCountFormatter.string(fromByteCount: Int64(exported.bytes), countStyle: .file)))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                 if exported.skipped > 0 {
                     Text(String(format: "Не поместилось файлов: %lld — они остались на этом iPhone.".tr, exported.skipped))
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
+                Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
             }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()

@@ -68,7 +68,7 @@ private struct ObjectKindTile: View {
             .frame(maxWidth: .infinity, minHeight: 132)
             .padding(.horizontal, 6)
             .background(shape.fill(selected ? Theme.accentTint : Theme.panelRaised))
-            .overlay(shape.strokeBorder(selected ? Theme.accent : Color.clear, lineWidth: 2))
+            .overlay(shape.strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 2 : 1))
             .overlay(shape.strokeBorder(hinted ? Theme.accent.opacity(0.7) : Color.clear, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
             .contentShape(shape)
         }
@@ -103,11 +103,11 @@ struct ObjectKindBadge: View {
 
     var body: some View {
         Label(kind.title.tr, systemImage: kind.symbol)
-            .font(.caption2.weight(.heavy))
+            .font(.footnote.weight(.heavy))
             .foregroundStyle(onDark ? Color.white : Theme.inkSecondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Capsule().fill(onDark ? Color.white.opacity(0.18) : Theme.panelRaised))
+            .background(MaketPlate().fill(onDark ? Color.white.opacity(0.18) : Theme.panelRaised))
             .lineLimit(1)
             .fixedSize()
             .accessibilityLabel(Text("Тип объекта: \(kind.title.tr)"))
@@ -307,8 +307,7 @@ struct ObjectKindAskChip: View {
                 }
             }
             .font(.captionMedium.weight(.semibold))
-            .foregroundStyle(Theme.accent)
-            .frame(minHeight: 44)
+            .buttonStyle(.quiet)
             Button {
                 store.kindNotice = nil
             } label: {
@@ -373,15 +372,13 @@ struct ProjectKindDemoRoute: View {
     }
 
     private var newProjectForm: some View {
-        Form {
+        MaketForm {
             Section("Новый объект") {
                 TextField("Например: Квартира на Ленина", text: $name)
                 TextField("Адрес или район", text: $address)
             }
             ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .navigationTitle("Добавить объект")
         .navigationBarTitleDisplayMode(.inline)
     }

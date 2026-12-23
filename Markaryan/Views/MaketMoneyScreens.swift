@@ -35,7 +35,8 @@ struct PaymentsMaketView: View {
                         EmptyView()
                     }
                     if !store.inObject {
-                        InfoNote(text: "Платежи по договору ведутся в объекте: выберите или добавьте его во вкладке «Работы».")
+                        MaketEmptyState(clip: "house", title: "Сначала выберите объект", text: "Платежи по договору ведутся в объекте.",
+                                        button: "Мои объекты") { AppNavigator.shared.open(.objects) }
                     } else if stages.isEmpty {
                         VStack(spacing: 12) {
                             MaketIcon(asset: "i3d_estimate", symbol: "banknote", size: 84, clip: "pay")
@@ -180,8 +181,8 @@ struct SmetaMaketView: View {
                         }
                         GeometryReader { proxy in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Theme.track)
-                                Capsule().fill(spent > planned ? Theme.danger : Theme.accent)
+                                MaketPlate().fill(Theme.track)
+                                MaketPlate().fill(spent > planned ? Theme.danger : Theme.fill)
                                     .frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
                                     .maketFill(progress: 1)
                             }
@@ -209,7 +210,7 @@ struct SmetaMaketView: View {
                         MaketStatusPill(title: "ИИ", status: .ai)
                     }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 }
                 .buttonStyle(MaketPressStyle())
                 switch mode {
@@ -225,8 +226,8 @@ struct SmetaMaketView: View {
                         }
                     }
                     .padding(.horizontal, 14).frame(minHeight: 46)
-                    .glassPanel(in: Capsule(), chip: true)
-                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                    .glassPanel(in: MaketPlate(), chip: true)
+                    .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
                     CalculatorsContent(search: search, tucksCaption: false)
                 case .estimates:
                     estimates

@@ -14,6 +14,9 @@ struct PhotoDesignView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var billing = BillingCenter.shared
+    /// С чего начать сразу: кнопки «Сфотографировать комнату» и «Из галереи» на вкладке «Дизайн». Срабатывает один раз.
+    enum Start { case camera, gallery }
+    @MainActor static var startWith: Start?
     /// Стиль, выбранный заранее (из «Галереи идей»).
     var initialStyle: DesignStyle? = nil
     @State private var source: UIImage?
@@ -36,6 +39,7 @@ struct PhotoDesignView: View {
     @State private var error: String?
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
+    @State private var showGallery = false
     @State private var captured: UIImage?
     @State private var shareFile: SharedFile?
     @State private var saved = false
@@ -100,6 +104,7 @@ struct PhotoDesignView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
+        .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)
         .onChange(of: captured) { _, image in
             guard let image else { return }
             captured = nil
@@ -108,6 +113,7 @@ struct PhotoDesignView: View {
         .onAppear {
             library = PhotoDesignLibrary.all()
             restoreChoices()
+            startIfAsked()
         }
         .confirmationDialog("Удалить этот дизайн с iPhone?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
@@ -123,6 +129,16 @@ struct PhotoDesignView: View {
         }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Дизайн".tr + " · " + (room ?? .other).title.tr) } }
+    }
+
+    /// Камера или галерея — сразу, как только экран приехал: лист поверх идущего перехода iOS может не показать.
+    private func startIfAsked() {
+        guard let start = Self.startWith else { return }
+        Self.startWith = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            if start == .camera, UIImagePickerController.isSourceTypeAvailable(.camera) { showCamera = true } else { showGallery = true }
+        }
     }
 
     // MARK: Parts
@@ -143,25 +159,25 @@ struct PhotoDesignView: View {
                 ZStack(alignment: .topTrailing) {
                     Image(uiImage: source).resizable().scaledToFill()
                         .frame(maxWidth: .infinity).frame(height: 260).clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    Text("ИСХОДНОЕ ФОТО").font(.caption2.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
-                        .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    Text("Исходное фото").font(.footnote.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                        .foregroundStyle(.white).glassSurface(in: MaketPlate(), tone: .dark).padding(10)
                 }
                 .overlay(alignment: .bottomLeading) {
                     Label(String(format: "%@ · сейчас".tr, (room ?? .other).title.tr), systemImage: "camera.fill")
-                        .font(.caption.weight(.bold)).foregroundStyle(.white)
+                        .font(.footnote.weight(.bold)).foregroundStyle(.white)
                         .padding(.horizontal, 9).padding(.vertical, 5)
-                        .glassSurface(in: Capsule(), tone: .dark).padding(10)
+                        .glassSurface(in: MaketPlate(), tone: .dark).padding(10)
                 }
                 .transition(.scale(scale: 0.97).combined(with: .opacity))
             } else {
                 // Пусто — крупная витрина «было → стало», чтобы сразу было понятно, что получится.
                 BeforeAfterWipe()
                     .frame(height: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .overlay(alignment: .topLeading) {
-                        Text("БЫЛО → СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 9).padding(.vertical, 5)
-                            .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
+                        Text("Было → стало").font(.footnote.weight(.heavy)).padding(.horizontal, 9).padding(.vertical, 5)
+                            .foregroundStyle(.white).glassSurface(in: MaketPlate(), tone: .dark).padding(10)
                     }
             }
             HStack(spacing: 10) {
@@ -214,8 +230,8 @@ struct PhotoDesignView: View {
                                 VStack(spacing: 5) {
                                     Image(systemName: "circle.slash").font(.title2).frame(width: 86, height: 86)
                                         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(style == nil ? Theme.accent : .clear, lineWidth: 2))
-                                    Text("Как есть").font(.caption.weight(.semibold))
+                                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(style == nil ? Theme.accent : Theme.stroke, lineWidth: style == nil ? 2 : 1))
+                                    Text("Как есть").font(.footnote.weight(.semibold))
                                 }
                                 .foregroundStyle(Theme.muted)
                             }
@@ -231,7 +247,7 @@ struct PhotoDesignView: View {
                     }
                     .padding(.vertical, 6).padding(.horizontal, 2)
                 }
-                if let style { Text(style.summary.tr).font(.caption).foregroundStyle(Theme.muted) }
+                if let style { Text(style.summary.tr).font(.footnote).foregroundStyle(Theme.muted) }
             }
             VStack(alignment: .leading, spacing: 8) {
                 settingsLabel("Оставить как есть", icon: "lock.fill", palette: .green)
@@ -248,8 +264,8 @@ struct PhotoDesignView: View {
                             }
                             .foregroundStyle(on ? Theme.onSelectedChip : Theme.ink)
                             .padding(.horizontal, 12).padding(.vertical, 9)
-                            .background(on ? Theme.selectedChip : Theme.panel, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                            .background(on ? Theme.selectedChip : Theme.panel, in: MaketPlate())
+                            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.96))
                         .accessibilityAddTraits(on ? .isSelected : [])
@@ -278,7 +294,7 @@ struct PhotoDesignView: View {
     /// Заголовок настройки: объёмная плитка и название; пока не выбрано — акцентом.
     private func settingsLabel(_ title: String, icon: String, palette: IconPalette, highlight: Bool = false) -> some View {
         HStack(spacing: 10) {
-            GradientIconTile(icon, palette: palette, size: 30)
+            GradientIconTile(icon, palette: palette, size: 30, selected: highlight)
             Text(title.tr).font(.cardTitle).foregroundStyle(highlight ? Theme.accent : Theme.ink)
         }
         .accessibilityElement(children: .combine)
@@ -338,14 +354,14 @@ struct PhotoDesignView: View {
     private var priceBox: some View {
         HStack(spacing: 12) {
             Text(variantLabel)
-                .font(.system(size: 26, weight: .heavy)).tracking(-0.5).monospacedDigit()
+                .maketFont(26, .heavy, relativeTo: .title).tracking(-0.5).monospacedDigit()
                 .foregroundStyle(Theme.assistant).lineLimit(1).minimumScaleFactor(0.6)
             Rectangle().fill(Theme.hairline).frame(width: 1, height: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text("за один вариант · ≈ 30 секунд").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                 Group {
                     if let balance = MaketPrice.balance {
-                        Text(String(format: "У вас %lld кр. · не выйдет — вернём".tr, balance))
+                        Text(String(format: "У вас %@ · не выйдет — вернём".tr, CreditsText.count(balance)))
                     } else {
                         Text("Не выйдет — кредиты вернутся сами")
                     }
@@ -364,13 +380,12 @@ struct PhotoDesignView: View {
         VStack(alignment: .leading, spacing: 10) {
             priceBox
             if let missingChoice, !isLoading {
-                Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     .symbolEffect(.bounce, value: missingChoice)
             }
             HStack(spacing: 10) {
                 MaketButton(title: isLoading ? "ИИ работает…" : String(format: "Показать · %@".tr, variantLabel), icon: "wand.and.stars", fill: true) { generate() }
                     .disabled(isLoading || missingChoice != nil)
-                    .opacity(isLoading || missingChoice != nil ? 0.5 : 1)
                 MaketButton(title: isLoading ? "Закрыть" : "Отменить", primary: false) { dismiss() }
             }
         }
@@ -399,7 +414,7 @@ struct PhotoDesignView: View {
                     }
                     .appearStagger(index: index)
                 }
-                Text("Касание — открыть дизайн и все его варианты.").font(.caption2).foregroundStyle(Theme.muted)
+                Text("Касание — открыть дизайн и все его варианты.").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -412,7 +427,7 @@ struct PhotoDesignView: View {
                     .symbolEffect(.pulse, isActive: isLoading)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("ИИ создаёт дизайн").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("Обычно 20–60 секунд. Не закрывайте экран — результат сохранится на iPhone.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Обычно 20–60 секунд. Не закрывайте экран — результат сохранится на iPhone.").font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -430,10 +445,10 @@ struct PhotoDesignView: View {
             // Шторка «Сейчас / Как станет» с меткой «Сделано ИИ».
             BeforeAfterSlider(before: before, after: after)
                 .frame(height: 300)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .onTapGesture(count: 2) { opened = FloorPlanDetailView.PhotoSheetItem(image: after) }
             if resultModels.indices.contains(shown) {
-                Label("Сделано: \(resultModels[shown])", systemImage: "cpu").font(.caption).foregroundStyle(Theme.muted)
+                Label("Сделано: \(resultModels[shown])", systemImage: "cpu").font(.footnote).foregroundStyle(Theme.muted)
             }
             // Варианты, а рядом сразу «Ещё вариант» и «Поправить» — с ценой до запуска.
             ScrollView(.horizontal, showsIndicators: false) {
@@ -443,9 +458,9 @@ struct PhotoDesignView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(index == shown ? Theme.accent : .clear, lineWidth: 2))
                             .overlay(alignment: .topLeading) {
-                                Text(verbatim: "\(index + 1)").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                Text(verbatim: "\(index + 1)").font(.footnote.weight(.bold)).foregroundStyle(.white)
                                     .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(.black.opacity(0.55), in: Capsule()).padding(5)
+                                    .background(.black.opacity(0.55), in: MaketPlate()).padding(5)
                             }
                             .onTapGesture { Haptics.selection(); withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { shown = index } }
                             .accessibilityLabel(Text(String(format: "вариант %lld из %lld".tr, index + 1, results.count)))
@@ -488,7 +503,7 @@ struct PhotoDesignView: View {
                                    detail: "Заказчику или мастеру — в мессенджер или почту.") { share(after) }
                 }
             }
-            Text("Двигайте ползунок: слева — было, справа — стало. Двойное касание — на весь экран. Все варианты сохранены в «Моих дизайнах».").font(.caption2).foregroundStyle(Theme.muted)
+            Text("Двигайте ползунок: слева — было, справа — стало. Двойное касание — на весь экран. Все варианты сохранены в «Моих дизайнах».").font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(16)
         .softCard()
@@ -499,8 +514,8 @@ struct PhotoDesignView: View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 2) {
                 Image(systemName: icon).font(.subheadline.weight(.bold))
-                Text(title.tr).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
-                Text(price).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(title.tr).font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(price).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             .foregroundStyle(color)
             .frame(width: 96, height: 64)
@@ -516,7 +531,7 @@ struct PhotoDesignView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Что в этом дизайне").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
                 Spacer()
-                Text("цены — в смете по обмеру").font(.caption).foregroundStyle(Theme.muted)
+                Text("цены — в смете по обмеру").font(.footnote).foregroundStyle(Theme.muted)
             }
             VStack(spacing: 0) {
                 ForEach(Array(style.materials.enumerated()), id: \.offset) { index, name in
@@ -862,7 +877,7 @@ struct PhotoDesignRow: View {
                 let style = record.style.flatMap { id in DesignStyle.all.first { $0.id == id } }
                 Text(verbatim: "\(room.title.tr)\(style.map { " · \($0.title.tr)" } ?? "")").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("\(record.date.formatted(date: .abbreviated, time: .shortened)) · вариантов: \(record.versions.count)")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -1023,7 +1038,7 @@ struct PhotoQualityBanner: View {
         if checking {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Проверяем фото…").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                Text("Проверяем фото…").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             .accessibilityElement(children: .combine)
         } else if let report, report.hasIssues {
@@ -1051,8 +1066,8 @@ struct PhotoQualityBanner: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.orange.opacity(0.35), lineWidth: 1))
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
             .transition(.opacity.combined(with: .move(edge: .top)))
         }
     }
@@ -1061,7 +1076,7 @@ struct PhotoQualityBanner: View {
         Button(action: action) {
             Label(title.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .glassPanel(in: Capsule(), chip: true)
+                .glassPanel(in: MaketPlate(), chip: true)
         }
         .buttonStyle(.plain)
     }
@@ -1084,13 +1099,13 @@ struct BeforeAfterSlider: View {
                     .mask(alignment: .leading) { Rectangle().frame(width: max(0, width * split)) }
                 Rectangle().fill(.white).frame(width: 2, height: height).offset(x: width * split - 1)
                 Image(systemName: "arrow.left.and.right").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
-                    .frame(width: 34, height: 34).background(.white, in: Circle()).shadow(color: Theme.raisedShadow, radius: 8, y: 3)
+                    .frame(width: 34, height: 34).background(.white, in: MaketPlate()).shadow(color: Theme.raisedShadow, radius: 8, y: 3)
                     .offset(x: width * split - 17)
-                Text("Сейчас").font(.caption.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
-                    .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark)
+                Text("Сейчас").font(.footnote.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                    .foregroundStyle(.white).glassSurface(in: MaketPlate(), tone: .dark)
                     .frame(maxHeight: .infinity, alignment: .top).padding(10)
-                Text("Как станет").font(.caption.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
-                    .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark)
+                Text("Как станет").font(.footnote.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                    .foregroundStyle(.white).glassSurface(in: MaketPlate(), tone: .dark)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(10)
                 if madeByAI {
                     MadeByAIBadge()
@@ -1110,11 +1125,11 @@ struct MadeByAIBadge: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "sparkles").font(.caption2.weight(.bold))
-            Text("Сделано ИИ").font(.caption.weight(.bold))
+            Text("Сделано ИИ").font(.footnote.weight(.bold))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .glassSurface(in: Capsule(), tone: .dark)
+        .glassSurface(in: MaketPlate(), tone: .dark)
         .accessibilityElement(children: .combine)
     }
 }
@@ -1156,11 +1171,11 @@ struct PhotoDesignStyleTile: View {
                 .overlay(alignment: .topTrailing) {
                     if selected {
                         Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                            .frame(width: 22, height: 22).background(Theme.accent, in: Circle()).padding(5)
+                            .frame(width: 22, height: 22).background(Theme.fill, in: MaketPlate()).padding(5)
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
-            Text(style.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+            Text(style.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(width: 86)
         }
     }

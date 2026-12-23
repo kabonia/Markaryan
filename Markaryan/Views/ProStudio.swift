@@ -1038,16 +1038,16 @@ extension ProStudioView {
     private var brushCapsule: some View {
         HStack(spacing: 8) {
             Image(systemName: "paintbrush.pointed.fill").foregroundStyle(Theme.accent)
-            Text(brushText).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+            Text(brushText).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
             Button { Haptics.tap(); studio.brush = false } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
+                    .frame(width: 26, height: 26).quietPlate()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))
         }
         .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
     }
 
     /// Рулетка в 3D: что меряем, итог или подсказка; «×» — снова «Выбор». Видна при любом входе («Ещё», голос, чип в
@@ -1055,16 +1055,16 @@ extension ProStudioView {
     private var measureCapsule: some View {
         HStack(spacing: 8) {
             Image(systemName: "ruler").foregroundStyle(Theme.accent)
-            Text(measureCapsuleText).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+            Text(measureCapsuleText).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
             Button { Haptics.tap(); studio.tool = .select } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
+                    .frame(width: 26, height: 26).quietPlate()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))
         }
         .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
     }
 
     private var measureCapsuleText: String {
@@ -1202,15 +1202,15 @@ extension ProStudioView {
             if extrasOpen { withAnimation(.snappy) { extrasOpen = false } } else { openExtras() }
         } label: {
             Label("Свет и ракурс", systemImage: "sun.max")
-                .font(.system(size: 13.5, weight: .bold))
+                .maketFont(13.5, .bold, relativeTo: .footnote)
                 .foregroundStyle(extrasOpen ? Theme.onAccent : Theme.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .padding(.horizontal, 14)
                 .frame(height: 36)
-                .background { if extrasOpen { Capsule().fill(Theme.accent) } }
-                .glassSurface(in: Capsule())
-                .contentShape(Capsule())
+                .background { if extrasOpen { MaketPlate().fill(Theme.fill) } }
+                .glassSurface(in: MaketPlate())
+                .contentShape(MaketPlate())
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         .tapArea(4)
@@ -1230,15 +1230,15 @@ extension ProStudioView {
             VStack(alignment: .trailing, spacing: 8) {
                 HStack(spacing: 8) {
                     // Заголовок панели — то же название, что у капсулы и пункта в «Ещё».
-                    Text("Свет и ракурс").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text("Свет и ракурс").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                         .lineLimit(1)
                         .padding(.horizontal, 12).frame(height: 32)
-                        .glassSurface(in: Capsule())
+                        .glassSurface(in: MaketPlate())
                         .accessibilityAddTraits(.isHeader)
                     Button { Haptics.tap(); withAnimation(.snappy) { extrasOpen = false } } label: {
                         Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSecondary)
                             .frame(width: 32, height: 32)
-                            .glassSurface(in: Circle(), interactive: true)
+                            .glassSurface(in: MaketPlate(), interactive: true)
                             .tapArea(6)
                     }
                     .buttonStyle(.plain)
@@ -1382,7 +1382,7 @@ extension ProStudioView {
                     StudioTabRow(items: tabItems, selected: selectedTabID) { selectTab($0) }
                     Button { Haptics.tap(); collapseSheet() } label: {
                         Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                            .frame(width: 32, height: 32).background(Theme.panelRaised, in: Circle())
+                            .frame(width: 32, height: 32).quietPlate()
                             .tapArea(6)
                     }
                     .buttonStyle(.plain)
@@ -2298,7 +2298,7 @@ extension ProStudioView {
                     .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.62)))
                     .presentationCornerRadius(28)
                     .presentationDragIndicator(.visible)
-                    .presentationBackground(Color.white.opacity(0.94))
+                    .presentationBackground(Theme.panel)
                     .environment(\.colorScheme, .light)
                     .preferredColorScheme(.light)
             }
@@ -3743,16 +3743,16 @@ extension ProStudioView {
                 Image(systemName: "house").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
                     .accessibilityHidden(true)
                 Text("Это дом снаружи: фасад, кровля, участок. Комнаты снимаются отдельно")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button { Haptics.tap(); leave { store.showRoomScan = true } } label: {
                 Label("Снять комнату", systemImage: "camera.viewfinder")
-                    .font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    .font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
                     .lineLimit(1)
                     .padding(.horizontal, 12).frame(height: 32)
-                    .background(Theme.accent, in: Capsule())
-                    .contentShape(Capsule())
+                    .background(Theme.fill, in: MaketPlate())
+                    .contentShape(MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.96))
             .tapArea(6)
@@ -3764,12 +3764,12 @@ extension ProStudioView {
 
     private var sampleBanner: some View {
         HStack(spacing: 8) {
-            Text("Пример дома — обойдите свой дом с улицы, и здесь будет он").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text("Пример дома — обойдите свой дом с улицы, и здесь будет он").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             Button("Обойти дом") { leave { store.showHouseScan = true } }
-                .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                .font(.footnote.weight(.bold)).buttonStyle(.quiet)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
     }
 
     // MARK: Мелкие элементы карточки «Снаружи»
@@ -3778,7 +3778,7 @@ extension ProStudioView {
         HStack(alignment: .firstTextBaseline) {
             Text(title).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink).lineLimit(1)
             Spacer(minLength: 6)
-            if let detail { Text(detail).font(.caption).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8) }
+            if let detail { Text(detail).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8) }
         }
     }
 
@@ -3789,21 +3789,20 @@ extension ProStudioView {
     }
 
     private func sub(_ text: String) -> some View {
-        Text(text.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 
     private func chip(_ title: String, icon: String? = nil, on: Bool = false, danger: Bool = false, fill: Bool = true, _ action: @escaping () -> Void) -> some View {
         let ink: Color = on ? Theme.onAccent : (danger ? Theme.danger : Theme.ink)
-        let back: AnyShapeStyle = on ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.panelRaised)
         return Button { Haptics.tap(); action() } label: {
             HStack(spacing: 5) {
                 if let icon { Image(systemName: icon).font(.caption2.weight(.bold)) }
-                Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(ink)
             .padding(.horizontal, fill ? 8 : 12).padding(.vertical, 8)
             .frame(maxWidth: fill ? .infinity : nil)
-            .background(back, in: Capsule())
+            .background { MaketChoicePlate(selected: on) }
         }
         .buttonStyle(.plain)
     }
@@ -3827,11 +3826,11 @@ extension ProStudioView {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 20, weight: .medium))
-                Text(title.tr).font(.system(size: 10, weight: .semibold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
             }
             .foregroundStyle(Theme.ink)
             .frame(width: 70, height: 66)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -3887,7 +3886,7 @@ extension ProStudioView {
                         }
                     }
                 }
-                Text("Кровля".tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                Text("Кровля".tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 roofColors(twin)
             case .roof:
                 header("Кровля".tr, Self.withColor(String(format: "%@ м²".tr, ProStudioController.metres(twin.twin.roofArea, digits: 0)),
@@ -3937,11 +3936,11 @@ extension ProStudioView {
                 header("Солнце и время".tr, "21 июня".tr)
                 sub("Как падает свет на участок утром, днём и вечером")
                 HStack(spacing: 8) {
-                    Text("06:00").font(.caption2).foregroundStyle(Theme.muted)
-                    Slider(value: $studio.sunHour, in: 6...21, step: 0.25).tint(Theme.accent)
-                    Text("21:00").font(.caption2).foregroundStyle(Theme.muted)
+                    Text("06:00").font(.footnote).foregroundStyle(Theme.muted)
+                    Slider(value: $studio.sunHour, in: 6...21, step: 0.25).tint(Theme.fill)
+                    Text("21:00").font(.footnote).foregroundStyle(Theme.muted)
                 }
-                Text(String(format: "%02lld:%02lld", Int(studio.sunHour), Int(((studio.sunHour - studio.sunHour.rounded(.down)) * 60).rounded()))).font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(String(format: "%02lld:%02lld", Int(studio.sunHour), Int(((studio.sunHour - studio.sunHour.rounded(.down)) * 60).rounded()))).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
             }
         } else {
             header("Снаружи".tr)
@@ -3962,9 +3961,9 @@ extension ProStudioView {
     @ViewBuilder private func movingHint(_ twin: TwinSceneController) -> some View {
         if twin.movingObject != nil {
             HStack(spacing: 6) {
-                Text("Ведите пальцем по земле — предмет едет следом").font(.caption).foregroundStyle(Theme.muted)
+                Text("Ведите пальцем по земле — предмет едет следом").font(.footnote).foregroundStyle(Theme.muted)
                 Spacer()
-                Button("Готово") { twin.movingObject = nil }.font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                Button("Готово") { twin.movingObject = nil }.font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
             }
         }
     }
@@ -4141,18 +4140,18 @@ struct StudioLabelsOverlay: View {
         GeometryReader { _ in
             ZStack(alignment: .topLeading) {
                 if let label = labels.selection {
-                    Text(label.text).font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent).lineLimit(1)
+                    Text(label.text).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        // Синяя, как рамка выбранного предмета на плане и в 3D.
-                        .background(StudioPlanDraw.selectionTint, in: Capsule())
-                        .shadow(color: StudioPlanDraw.selectionTint.opacity(0.3), radius: 6, y: 2)
+                        // Жёлтая, как всё выбранное в приложении.
+                        .background(Theme.fill, in: MaketPlate())
+                        .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
                         .fixedSize()
                         .position(label.point)
                 }
                 if let label = labels.measure {
                     Text(label.text).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Color.white.opacity(0.92), in: Capsule())
+                        .background(Theme.panel, in: MaketPlate())
                         .shadow(color: Theme.raisedShadow, radius: 8, y: 4)
                         .fixedSize()
                         .position(label.point)
@@ -4172,13 +4171,13 @@ struct ProStudioCard: View {
         HStack(spacing: 14) {
             GradientIconTile("cube.transparent", palette: .green, size: 52)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title.tr).font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.system(size: 13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(title.tr).maketFont(17, .bold).foregroundStyle(Theme.ink)
+                Text(subtitle.tr).maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Text("Открыть").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.onAccent)
+            Text("Открыть").maketFont(14, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 14).frame(height: 36)
-                .background(Theme.accentGradient, in: Capsule())
+                .background(Theme.accentGradient, in: MaketPlate())
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .panelCard(22)

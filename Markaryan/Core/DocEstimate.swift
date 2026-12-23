@@ -932,9 +932,10 @@ enum DocEstimateExport {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(showPrices ? "Смета" : "Объём работ")-\(safe(r.title)).pdf")
         let columns: [(String, CGFloat, NSTextAlignment)] = [("№", 40, .left), ("Наименование работ и материалов", 330, .left), ("Ед.", 50, .center), ("Кол-во", 70, .right),
                                                               (showPrices ? "Цена, ₽" : "Ваша цена, ₽", 90, .right), ("Сумма, ₽", 100, .right), ("Основание", 98, .left)]
-        let ink = UIColor(red: 0.11, green: 0.16, blue: 0.15, alpha: 1)
-        let accent = UIColor(red: 0.067, green: 0.525, blue: 0.416, alpha: 1)
-        let muted = UIColor(red: 0.37, green: 0.42, blue: 0.40, alpha: 1)
+        // Вид «Площадка»: графит на белом, шапка таблицы — на светлой жёлтой полосе.
+        let ink = Brand.markInk
+        let accent = Brand.markInk
+        let muted = UIColor(red: 0.333, green: 0.345, blue: 0.365, alpha: 1)
         func attrs(_ size: CGFloat, _ weight: UIFont.Weight = .regular, _ color: UIColor = ink, _ align: NSTextAlignment = .left) -> [NSAttributedString.Key: Any] {
             let p = NSMutableParagraphStyle(); p.alignment = align; p.lineBreakMode = .byWordWrapping
             return [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .paragraphStyle: p]
@@ -954,7 +955,7 @@ enum DocEstimateExport {
                 func ensure(_ h: CGFloat) { if y + h > page.height - margin - 14 { newPage(); header() } }
                 func header() {
                     var x = margin
-                    UIColor(red: 0.84, green: 0.92, blue: 0.89, alpha: 1).setFill()
+                    Brand.markFill.withAlphaComponent(0.28).setFill()
                     UIRectFill(CGRect(x: margin, y: y, width: page.width - margin * 2, height: 18))
                     for c in columns { (c.0 as NSString).draw(in: CGRect(x: x + 3, y: y + 4, width: c.1 - 6, height: 12), withAttributes: attrs(7, .semibold, ink, c.2)); x += c.1 }
                     y += 20

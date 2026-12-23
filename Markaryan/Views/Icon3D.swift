@@ -1,15 +1,12 @@
 import SwiftUI
 import UIKit
 
-// «Нереальные» значки функций: свой объёмный 3D‑набор (глянцевая «глина + стекло», изометрия 3/4, свет слева сверху)
-// вместо белого SF Symbol на градиентной плитке `GradientIconTile`. Картинки — `Assets.xcassets/Icon3D/<имя>.imageset`
-// (384×384, прозрачный фон). Нет картинки или плитка мельче `Icon3D.minSize` — остаётся SF Symbol, как раньше.
+// Значки функций: по SF Symbol находится функция, а по ней — её живой ролик (`MaketShelfClip`). У символов без ролика
+// и на плитках мельче `Icon3D.minSize` — один спокойный вид: чёрный значок на светлой плитке (`GradientIconTile`).
 
 enum Icon3D {
-    /// Мельче этого 3D‑детали «каши» — там остаётся SF Symbol (ячейки списков, чипы 26–32 pt).
+    /// Мельче этого в ролике ничего не разобрать — там остаётся SF Symbol (ячейки списков, чипы 26–32 pt).
     static let minSize: CGFloat = 34
-    /// Доля плитки под 3D‑объект: чуть больше SF Symbol (0,42), объём «выходит» к краям плитки.
-    static let scale: CGFloat = 0.80
     /// Общий выключатель (снимки экрана, A/B).
     nonisolated(unsafe) static var enabled = true
 
@@ -112,91 +109,25 @@ enum Icon3D {
     }
 }
 
-/// 3D‑объект внутри `GradientIconTile`: мягкая цветная тень палитры снизу и «вздох» — лёгкое покачивание
-/// с подскоком (замена `symbolEffect`, у картинки его нет). Касания не ловит, раскладку не двигает.
-struct Icon3DGlyph: View {
-    let asset: String
-    var palette: IconPalette
-    var size: CGFloat
-    /// Счётчик «вздоха» плитки (тот же, что у SF Symbol).
-    var breath: Int = 0
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let side = size * Icon3D.scale
-        Image(asset)
-            .resizable()
-            .interpolation(.high)
-            .antialiased(true)
-            .scaledToFit()
-            .frame(width: side, height: side)
-            .shadow(color: palette.deep.opacity(0.42), radius: size * 0.035, x: 0, y: size * 0.03)
-            .offset(y: -size * 0.02)
-            .modifier(Icon3DBreath(trigger: breath, enabled: !reduceMotion))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-/// Покачивание 3D‑значка: −6° → +5° → 0 и подскок 1 → 1,08 → 1 за 0,6 с.
-private struct Icon3DBreath: ViewModifier {
-    let trigger: Int
-    let enabled: Bool
-
-    private struct Pose {
-        var angle: Double = 0
-        var scale: CGFloat = 1
-    }
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if enabled {
-            content.keyframeAnimator(initialValue: Pose(), trigger: trigger) { view, pose in
-                view.rotationEffect(.degrees(pose.angle)).scaleEffect(pose.scale)
-            } keyframes: { _ in
-                KeyframeTrack(\.angle) {
-                    CubicKeyframe(-6, duration: 0.15)
-                    CubicKeyframe(5, duration: 0.18)
-                    SpringKeyframe(0, duration: 0.27, spring: .bouncy)
-                }
-                KeyframeTrack(\.scale) {
-                    CubicKeyframe(1.08, duration: 0.2)
-                    SpringKeyframe(1, duration: 0.4, spring: .bouncy)
-                }
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// Самостоятельный 3D‑значок по SF Symbol (вне `GradientIconTile`): картинка набора с мягкой контактной тенью.
-/// Если картинки нет — пусто; вызывающий показывает свой SF Symbol (`Icon3DImage.has(symbol)`).
+/// Значок функции по SF Symbol вне `GradientIconTile`: кадр её ролика. Ролика нет — пусто; вызывающий показывает
+/// свой SF Symbol (`Icon3DImage.has(symbol)`).
 struct Icon3DImage: View {
     let symbol: String
     var size: CGFloat = 52
 
-    static func has(_ symbol: String) -> Bool { Icon3D.asset(for: symbol) != nil }
+    static func has(_ symbol: String) -> Bool { MaketShelfClip.forSymbol(symbol) != nil }
 
     var body: some View {
-        if let asset = Icon3D.asset(for: symbol) {
-            Image(asset)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(width: size, height: size)
-                .shadow(color: Color.black.opacity(0.18), radius: size * 0.04, x: 0, y: size * 0.035)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+        if let clip = MaketShelfClip.forSymbol(symbol) {
+            MaketShelfClipIcon(name: clip, size: size, playing: true)
         }
     }
 }
 
-// MARK: - Стеклянный набор «Стекло»
+// MARK: - Какая функция за каким значком
 
-/// Стеклянные значки (`Assets.xcassets/GlassIcons/glass-<имя>`, 400×400): матовая стеклянная пластина с предметом из
-/// белого и мятного стекла. На каждую картинку `i3d_…` — своя стеклянная, плюс частые SF Symbols без 3D‑картинки.
-/// Картинка — плитка целиком: подложка‑градиент под ней не нужна (`GlassIconImage`).
+/// Таблица «значок → функция»: по картинке прежнего набора `i3d_…` и по частым SF Symbols находится имя функции
+/// `glass-<имя>`, а по нему — её ролик `shelf-<имя>` (`MaketShelfClip`). Сами зелёные стеклянные картинки не показываем.
 enum GlassIcon {
     /// `i3d_…` → `glass-…`.
     static let byAsset: [String: String] = [
@@ -235,69 +166,33 @@ enum GlassIcon {
         "clock.arrow.circlepath": "glass-journal", "chart.line.uptrend.xyaxis": "glass-pay",
     ]
 
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var present: [String: Bool] = [:]
-
-    /// Стеклянная картинка для `i3d_…` (или уже `glass-…`), если стиль включён и картинка есть в каталоге
-    /// (проверка кэшируется).
+    /// Имя функции `glass-…` по картинке прежнего набора `i3d_…` (или уже `glass-…`) — если у функции есть ролик.
     static func name(forAsset asset: String) -> String? {
-        guard GlassStyle.on else { return nil }
         guard let name = byAsset[asset] ?? (asset.hasPrefix("glass-") ? asset : nil) else { return nil }
-        lock.lock()
-        defer { lock.unlock() }
-        if let known = present[name] { return known ? name : nil }
-        let found = UIImage(named: name) != nil
-        present[name] = found
-        return found ? name : nil
+        return MaketShelfClip.forGlass(name) == nil ? nil : name
     }
 
-    /// Стеклянная картинка для плитки с SF Symbol размера `size`; мельче `Icon3D.minSize` — нет (там символ).
+    /// Имя функции `glass-…` по SF Symbol; ролик проверяет `MaketShelfClip.forGlass`.
+    static func glass(forSymbol symbol: String) -> String? {
+        if let direct = bySymbol[symbol] { return direct }
+        return Icon3D.assets[symbol].flatMap { byAsset[$0] }
+    }
+
+    /// То же для плитки размера `size`; мельче `Icon3D.minSize` — nil (там символ).
     static func name(forSymbol symbol: String, size: CGFloat) -> String? {
-        guard GlassStyle.on, size >= Icon3D.minSize else { return nil }
-        if let direct = bySymbol[symbol] { return name(forAsset: direct) }
-        guard let asset = Icon3D.assets[symbol] else { return nil }
-        return name(forAsset: asset)
+        guard size >= Icon3D.minSize, let name = glass(forSymbol: symbol) else { return nil }
+        return MaketShelfClip.forGlass(name) == nil ? nil : name
     }
 }
 
-/// Стеклянная плитка набора: картинка целиком (пластина с предметом), углы срезаны скруглением плитки, белая кромка
-/// и мягкая тень. Чуть сочнее исходника (насыщенность 1,25, контраст 1,07), вечером приглушена (×0,78), чтобы не
-/// светилась на тёмном. Касания не ловит.
+/// Плитка функции по имени `glass-…`: ролик функции (мельче 36 pt — его кадр), углы срезаны скруглением плитки.
 struct GlassIconImage: View {
     let name: String
     var size: CGFloat = 52
-    /// Скругление; по умолчанию — как у плиток приложения (17 на 52 pt).
+    /// Скругление; по умолчанию — как у плиток приложения.
     var radius: CGFloat? = nil
 
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
-        // Значок функции с роликом — ролик на том же месте и того же размера; мелкие значки (меньше 36 pt) — стекло.
-        if size >= 36, let clip = MaketShelfClip.forGlass(name) {
-            MaketShelfClipIcon(name: clip, size: size, playing: true, radius: radius ?? size * 17 / 52)
-        } else {
-            glass
-        }
-    }
-
-    private var glass: some View {
-        let shape = RoundedRectangle(cornerRadius: radius ?? size * 17 / 52, style: .continuous)
-        let dark = scheme == .dark
-        return Image(name)
-            .resizable()
-            .interpolation(.high)
-            .antialiased(true)
-            .scaledToFill()
-            .frame(width: size, height: size)
-            .scaleEffect(1.035)
-            .saturation(dark ? 1.15 : 1.25)
-            .contrast(dark ? 1.06 : 1.07)
-            .colorMultiply(dark ? Color(white: 0.78) : Color.white)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(dark ? 0.08 : 0.75), lineWidth: max(0.5, size / 64)))
-            .shadow(color: dark ? Color.black.opacity(0.45) : Color(red: 0.118, green: 0.275, blue: 0.216).opacity(0.16),
-                    radius: size * 0.14, x: 0, y: size * 0.1)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        MaketShelfClipIcon(name: MaketShelfClip.forGlass(name) ?? name, size: size, playing: true, radius: radius)
     }
 }

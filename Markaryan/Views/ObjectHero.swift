@@ -66,7 +66,7 @@ struct ObjectHeroVisual {
 
     /// Чертёж плана для героя: план в верхней части листа, низ свободен под заголовок и цифры.
     static func planDrawing(_ plan: FloorPlan, size: CGSize = CGSize(width: 360, height: 340)) -> UIImage? {
-        let paper = Color(red: 0.984, green: 0.984, blue: 0.988)
+        let paper = Theme.paper
         let content = ZStack {
             paper
             FloorPlanCanvas(plan: plan, proposal: plan.proposals.last, showDimensions: false, compact: true)
@@ -201,7 +201,7 @@ struct ObjectHeroEmptyCard: View {
     /// Светлая «чертёжная» сцена: сетка, контур комнаты пунктиром и объёмный куб будущей модели.
     private var illustration: some View {
         ZStack {
-            LinearGradient(colors: [Theme.accentTint, Theme.panel], startPoint: .top, endPoint: .bottom)
+            Theme.panelRaised
             Canvas { context, size in
                 var grid = Path()
                 var x: CGFloat = 0
@@ -227,10 +227,10 @@ struct ObjectHeroEmptyCard: View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 6) {
                 GradientIconTile(icon, palette: palette, size: 34)
-                Text(title.tr).font(.caption.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, minHeight: 74)
-            .background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())

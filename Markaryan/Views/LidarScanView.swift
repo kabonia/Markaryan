@@ -452,7 +452,7 @@ struct LidarScanView: View {
                     } label: {
                         Text("Отменить и выйти").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 16).frame(minHeight: 40)
-                            .glassSurface(in: Capsule(), tone: .dark)
+                            .glassSurface(in: MaketPlate(), tone: .dark)
                     }
                     .buttonStyle(.pressScale)
                 }
@@ -476,6 +476,7 @@ struct LidarScanView: View {
             #endif
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .holdsScreen(model.hasCapture)
         .confirmationDialog("Закрыть скан? Снятое не сохранится.", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Закрыть", role: .destructive) { model.stop(); dismiss() }
             Button("Продолжить съёмку", role: .cancel) {}
@@ -535,7 +536,7 @@ struct LidarScanView: View {
             if let failure = model.failure {
                 Text(failure).font(.footnote.weight(.semibold)).foregroundStyle(.white).multilineTextAlignment(.center)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Theme.danger.opacity(0.85), in: Capsule())
+                    .background(Theme.Day.danger, in: MaketPlate())
             }
             HStack(spacing: 8) {
                 ScanPercentChip(title: "Стены", value: model.walls, icon: "square.grid.3x3.fill")
@@ -582,14 +583,14 @@ struct LidarScanView: View {
 
     private func doneChip(_ title: String, done: Bool, icon: String) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: done ? "checkmark" : icon).font(.caption.weight(.bold)).foregroundStyle(.white)
+            Image(systemName: done ? "checkmark" : icon).font(.caption.weight(.bold)).foregroundStyle(done ? Theme.onAccent : Theme.onScene)
                 .frame(width: 26, height: 26)
-                .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.2)), in: Circle())
+                .background(done ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.2)), in: MaketPlate())
                 .symbolEffect(.bounce, value: done)
             Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
         }
         .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-        .glassSurface(in: Capsule(), tone: .dark)
+        .glassSurface(in: MaketPlate(), tone: .dark)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Text(done ? "Снят" : "Ещё нет"))
     }

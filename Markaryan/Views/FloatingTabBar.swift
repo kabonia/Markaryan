@@ -52,10 +52,12 @@ import Combine
         }
     }
 
-    /// Экран просит спрятать панель (парный вызов — `releaseHide()`; удобнее модификатором `.hidesFloatingTabBar()`).
-    func requestHide() { hideRequests += 1 }
-    /// Экран больше не просит прятать панель.
-    func releaseHide() { hideRequests = max(0, hideRequests - 1) }
+    /// Кто сейчас просит спрятать панель — по владельцам, а не счётчиком: лишний или пропавший onDisappear его не собьёт.
+    private var hiders: Set<UUID> = []
+    func hide(_ id: UUID, _ on: Bool) {
+        if on { hiders.insert(id) } else { hiders.remove(id) }
+        if hideRequests != hiders.count { hideRequests = hiders.count }
+    }
 
     private func setKeyboard(_ shown: Bool) {
         guard keyboardShown != shown else { return }
@@ -63,30 +65,24 @@ import Combine
     }
 }
 
-/// Прячет плавающую панель, пока экран на виду. Сам считает свои просьбы, поэтому повторные onAppear не ломают счёт.
+/// Просьба «спрятать панель» живёт вместе с экраном: экран убрали без onDisappear — просьба снимается сама.
+@MainActor private final class BarHider: ObservableObject {
+    private let id = UUID()
+    func set(_ on: Bool) { FloatingTabBarState.shared.hide(id, on) }
+    deinit { let id = id; Task { @MainActor in FloatingTabBarState.shared.hide(id, false) } }
+}
+
+/// Прячет плавающую панель, пока экран на виду.
 struct HidesFloatingTabBarModifier: ViewModifier {
     var hidden = true
-    @State private var holding = false
+    @StateObject private var hider = BarHider()
     @State private var onScreen = false
 
     func body(content: Content) -> some View {
         content
-            .onAppear {
-                onScreen = true
-                sync(onScreen: true, hidden: hidden)
-            }
-            .onDisappear {
-                onScreen = false
-                sync(onScreen: false, hidden: hidden)
-            }
-            .onChange(of: hidden) { _, newValue in sync(onScreen: onScreen, hidden: newValue) }
-    }
-
-    private func sync(onScreen: Bool, hidden: Bool) {
-        let hold = onScreen && hidden
-        guard hold != holding else { return }
-        holding = hold
-        if hold { FloatingTabBarState.shared.requestHide() } else { FloatingTabBarState.shared.releaseHide() }
+            .onAppear { onScreen = true; hider.set(hidden) }
+            .onDisappear { onScreen = false; hider.set(false) }
+            .onChange(of: hidden) { _, now in hider.set(onScreen && now) }
     }
 }
 
@@ -133,11 +129,16 @@ struct FloatingTabBarInsetModifier: ViewModifier {
 /// под панель), а безопасная зона UINavigationController достаётся каждому экрану стека — и корню, и открытым из него.
 struct FloatingTabBarStackInset: UIViewControllerRepresentable {
     var enabled = true
+    var rail: PlaceRail?
     @ObservedObject private var state = FloatingTabBarState.shared
 
-    init(enabled: Bool = true) { self.enabled = enabled }
+    init(enabled: Bool = true, rail: PlaceRail? = nil) { self.enabled = enabled; self.rail = rail }
 
-    func makeUIViewController(context: Context) -> Probe { Probe() }
+    func makeUIViewController(context: Context) -> Probe {
+        let probe = Probe()
+        rail?.probe = probe
+        return probe
+    }
 
     func updateUIViewController(_ probe: Probe, context: Context) {
         probe.wanted = { [state, enabled] window in
@@ -151,6 +152,7 @@ struct FloatingTabBarStackInset: UIViewControllerRepresentable {
 
     final class Probe: UIViewController {
         var wanted: (UIWindow?) -> CGFloat = { _ in 0 }
+        private let edgeSwipe = EdgeSwipe()
 
         override func loadView() {
             view = UIView()
@@ -175,10 +177,29 @@ struct FloatingTabBarStackInset: UIViewControllerRepresentable {
 
         func apply() {
             guard let stack = navigationController else { return }
+            edgeSwipe.serve(stack)
             let value = wanted(view.window ?? stack.view.window)
             guard abs(stack.additionalSafeAreaInsets.bottom - value) > 0.5 else { return }
             stack.additionalSafeAreaInsets.bottom = value
         }
+    }
+}
+
+/// Жест «назад» от левого края. У экранов со своей шапкой системной полосы нет, и UIKit без неё жест гасит; здесь он
+/// возвращён один раз на весь стек. Занятый экран (`holdsScreen`) жестом не закрыть.
+@MainActor private final class EdgeSwipe: NSObject, UIGestureRecognizerDelegate {
+    private weak var stack: UINavigationController?
+
+    func serve(_ stack: UINavigationController) {
+        self.stack = stack
+        guard let swipe = stack.interactivePopGestureRecognizer, swipe.delegate !== self else { return }
+        swipe.delegate = self
+        swipe.isEnabled = true
+    }
+
+    func gestureRecognizerShouldBegin(_ swipe: UIGestureRecognizer) -> Bool {
+        guard let stack, stack.viewControllers.count > 1 else { return false }
+        return stack.transitionCoordinator == nil && !AppNavigator.shared.busy
     }
 }
 
@@ -210,38 +231,61 @@ extension View {
 
 // MARK: - Панель вкладок
 
-/// Плавающая стеклянная панель узкого экрана (iPhone), пристыкована к низу во всю ширину, скруглён только верх:
-/// вкладки Дом, Работы, Деньги, Объекты и поиск. Профиля (4) в панели нет — он под аватаром в шапке; пока он открыт, ни одна
-/// вкладка не подсвечена. Выбранная вкладка — акцентный текст на капсуле акцента 10 %.
+/// Панель вкладок узкого экрана (iPhone): графитовая плашка с вкладками Дом, Дизайн, Деньги, Работы и рядом такая же
+/// плашка поиска. Выбранное — жёлтое с чёрным, как всё выбранное в приложении. Профиль — окном из шапки.
 /// Ставит RootView поверх вкладок; экраны прячут её `.hidesFloatingTabBar()`. Помощника в панели нет: шар Ники
-/// (`NikaFloatingOrb`) плавает над ней в окне помощника — на всех экранах один. Текстовый чат — в Профиле → Поддержка.
+/// (`NikaFloatingOrb`) плавает над ней в окне помощника — на всех экранах один. Текстовый чат — в профиле, «Поддержка».
 struct FloatingTabBar: View {
-    @Binding var selection: Int
+    /// Страница на экране; «Поиск» — тоже страница, тогда жёлтая его плашка.
+    let current: AppTab
+    let tap: (AppTab) -> Void
 
-    /// Вкладки панели по порядку — номера `store.tab`: Дом, Работы, Деньги, Объекты (как на макете «Стекло»;
-    /// 3D‑студия — кнопкой «3D» на главной и «Править» на экране объекта).
-    static let tabOrder = [0, 3, 1, 5]
-    /// Ширина вкладки в капсуле и размер круглой кнопки поиска (макет: 66 × 52 и 62 — четыре вкладки и поиск
-    /// помещаются и на iPhone SE).
-    static let tabWidth: CGFloat = 66
-    static let searchSize: CGFloat = 62
+    /// Вкладка панели: страница и значок; подпись — `AppTab.name`.
+    struct Item: Identifiable {
+        let id: AppTab
+        let icon: String
+    }
 
-    /// От верха стекла до ряда вкладок.
+    /// Вкладки по порядку: состав — `AppTab.bar`, здесь только значки.
+    static let items = AppTab.bar.map { tab in
+        switch tab {
+        case .design: return Item(id: tab, icon: "paintbrush.pointed")
+        case .money: return Item(id: tab, icon: "banknote")
+        case .works: return Item(id: tab, icon: "checklist")
+        default: return Item(id: tab, icon: "house")
+        }
+    }
+    static var tabOrder: [Int] { items.map(\.id.rawValue) }
+
+    /// От верха плашки до содержимого экрана над ней.
     static let topPadding: CGFloat = 8
-    /// Высота ряда вкладок.
-    static let rowHeight: CGFloat = 54
-    /// Отступ ряда вкладок от краёв экрана.
-    static let horizontalPadding: CGFloat = 12
-    /// Высота панели над нижним отступом (`bottomPadding`): отступ сверху и вкладки с поиском.
-    /// Капсулы «Спросить Нику» над вкладками нет (по решению владельца — плавающий шар помощника).
-    static let height: CGFloat = topPadding + rowHeight + 10
-    static let cornerRadius: CGFloat = 26
-    /// Панель пристыкована к низу экрана во всю ширину (без зазора), скруглён только верх.
-    static let sideMargin: CGFloat = 0
+    /// Высота графитовой плашки.
+    static let barHeight: CGFloat = 70
+    /// Поле внутри плашки вкладок.
+    static let innerPadding: CGFloat = 6
+
+    /// Размеры по ширине экрана: на узком (iPhone SE, увеличенный экран) поля и зазор — 8, плашка поиска уже — панель
+    /// помещается целиком, вкладки делят остаток поровну.
+    struct Sizes {
+        let edge: CGFloat
+        let gap: CGFloat
+        let search: CGFloat
+
+        init(width: CGFloat) {
+            let narrow = width < 360
+            edge = narrow ? 8 : 14
+            gap = narrow ? 8 : 10
+            search = narrow ? 58 : 70
+        }
+    }
+    /// Высота панели над нижним отступом (`bottomPadding`).
+    static let height: CGFloat = topPadding + barHeight
+    static let cornerRadius: CGFloat = 20
     /// На сколько что‑то выступает над верхом панели: ничего — шар Ники плавает отдельно, в окне помощника.
     static let orbLift: CGFloat = 0
-    /// Шар Ники над вкладками, пока его не двигали: от низа безопасной зоны до шара.
-    static let nikaOrbBottom: CGFloat = 70
+    /// Шар Ники над вкладками, пока его не двигали: от низа безопасной зоны до шара. Считается от панели: на iPhone с
+    /// кнопкой «Домой» прежние 70 ставили шар на её верхний край.
+    static var nikaOrbBottom: CGFloat { bottomPadding + height - windowSafeBottom + 8 }
 
     /// Нижняя безопасная зона окна (полоска «домой»); 0 — у iPhone с кнопкой «Домой».
     static var windowSafeBottom: CGFloat {
@@ -249,11 +293,10 @@ struct FloatingTabBar: View {
         return (windows.first { $0.isKeyWindow } ?? windows.first)?.safeAreaInsets.bottom ?? 0
     }
 
-    /// Высота подложки под кнопками до низа экрана: кнопки стоят над полоской «домой», а сама панель
-    /// (стекло) доходит до края экрана — без зазора.
+    /// Зазор от плашек до низа экрана: они стоят чуть выше полоски «домой»; у iPhone с кнопкой «Домой» — 8.
     static var bottomPadding: CGFloat {
         let safe = windowSafeBottom
-        return safe > 0 ? max(safe - 8, 4) : 4
+        return safe > 0 ? max(safe - 14, 8) : 8
     }
 
     /// Сколько добавить к нижней безопасной зоне, чтобы своя плашка стояла над панелью (от него считается `overlayInset`).
@@ -270,9 +313,13 @@ struct FloatingTabBar: View {
 
     /// Центр вкладки `tab` в панели на экране размера `size` (вырез экскурсии); nil — этой вкладки в панели нет.
     static func tabCenter(_ tab: Int, in size: CGSize) -> CGPoint? {
+        let sizes = Sizes(width: size.width)
+        let y = size.height - bottomPadding - barHeight / 2
+        if tab == AppTab.search.rawValue { return CGPoint(x: size.width - sizes.edge - sizes.search / 2, y: y) }
         guard let slot = tabOrder.firstIndex(of: tab) else { return nil }
-        let x = sideMargin + horizontalPadding + 5 + tabWidth * (CGFloat(slot) + 0.5)
-        return CGPoint(x: x, y: size.height - bottomPadding - rowHeight / 2)
+        let bar = size.width - sizes.edge * 2 - sizes.gap - sizes.search
+        let tabWidth = (bar - innerPadding * 2) / CGFloat(tabOrder.count)
+        return CGPoint(x: sizes.edge + innerPadding + tabWidth * (CGFloat(slot) + 0.5), y: y)
     }
 
     /// Рамка шара Ники на экране размера `size` (вырез экскурсии): там, где он стоит над вкладками.
@@ -283,31 +330,34 @@ struct FloatingTabBar: View {
     }
 
     @ObservedObject private var state = FloatingTabBarState.shared
-    @State private var bounces = [0, 0, 0, 0, 0, 0]
+    /// Сколько раз выбирали вкладку — от этого подпрыгивает её значок.
+    @State private var bounces: [AppTab: Int] = [:]
+    /// Ширина экрана: от неё — поля и размер плашки поиска.
+    @State private var width: CGFloat = 390
     @Namespace private var namespace
 
     var body: some View {
         let visible = state.isVisible
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                HStack(spacing: 0) {
-                    tab(0, "Дом", "house")
-                    tab(3, "Работы", "checklist")
-                    tab(1, "Деньги", "banknote")
-                    tab(5, "Объекты", "square.grid.2x2")
-                }
-                .padding(5)
-                .glassSurface(in: Capsule())
-                Spacer(minLength: 0)
-                searchButton
+        let sizes = Sizes(width: width)
+        return HStack(spacing: sizes.gap) {
+            HStack(spacing: 0) {
+                ForEach(Self.items) { tab($0) }
             }
-            .frame(height: Self.rowHeight + 10)
+            .padding(Self.innerPadding)
+            .frame(height: Self.barHeight)
+            .background { plate(Theme.bar) }
+            searchButton(sizes.search)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
+        .accessibilityLabel(Text("Разделы"))
         .padding(.top, Self.topPadding)
-        .padding(.horizontal, Self.horizontalPadding)
-        .padding(.bottom, Self.bottomPadding - 5)
-        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: selection)
-        .padding(.horizontal, Self.sideMargin)
+        .padding(.horizontal, sizes.edge)
+        .padding(.bottom, Self.bottomPadding)
+        .frame(maxWidth: .infinity)
+        .background(ScreenFrameReader { width = $0.width })
+        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: current)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .offset(y: visible ? 0 : Self.height + Self.bottomPadding + 24)
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
@@ -315,30 +365,37 @@ struct FloatingTabBar: View {
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: visible)
     }
 
+    /// Графитовая плашка вкладок и поиска.
+    private func plate(_ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous).fill(color)
+            .shadow(color: Theme.raisedShadowTight, radius: 6, x: 0, y: 2)
+    }
+
     // MARK: Вкладки
 
-    private func tab(_ index: Int, _ title: LocalizedStringKey, _ icon: String) -> some View {
-        let on = selection == index
+    private func tab(_ item: Item) -> some View {
+        let on = current == item.id
         return Button {
-            guard selection != index else { return }
-            if bounces.indices.contains(index) { bounces[index] += 1 }
-            withAnimation(MaketMotion.tab) { selection = index }
+            // Второе касание — в начало вкладки, ещё одно — наверх: решает AppNavigator.
+            if !on { bounces[item.id, default: 0] += 1 }
+            withAnimation(MaketMotion.tab) { tap(item.id) }
         } label: {
-            VStack(spacing: 3) {
-                Image(systemName: icon)
-                    .font(.system(size: 19, weight: .semibold))
-                    .symbolEffect(.bounce, value: bounces.indices.contains(index) ? bounces[index] : 0)
-                    .frame(height: 24)
-                Text(title)
-                    .font(.system(size: 10.5, weight: .semibold))
+            VStack(spacing: 2) {
+                Image(systemName: item.icon)
+                    .font(.system(size: 21, weight: .semibold))
+                    .symbolEffect(.bounce, value: bounces[item.id] ?? 0)
+                    .frame(height: 26)
+                Text(verbatim: item.id.name)
+                    .maketFont(13, .bold, relativeTo: .footnote)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(on ? Theme.accentDeep : Theme.muted)
-            .frame(width: Self.tabWidth, height: Self.rowHeight)
+            .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
+            .padding(.horizontal, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if on {
-                    Capsule().fill(Theme.accentTint)
+                    MaketPlate().fill(Theme.fill)
                         .matchedGeometryEffect(id: "tab", in: namespace)
                 }
             }
@@ -346,38 +403,41 @@ struct FloatingTabBar: View {
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer { Label(title, systemImage: icon) }
+        .accessibilityShowsLargeContentViewer { Label(item.id.name, systemImage: item.icon) }
     }
 
-    /// Поиск — круглая кнопка справа от вкладок (как на макете): открывает поиск на главной.
-    private var searchButton: some View {
-        Button {
-            Haptics.tap()
-            selection = 0
-            HelperCenter.shared.pendingFeature = "maket.search"
-        } label: {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .frame(width: Self.searchSize, height: Self.searchSize)
-                .glassSurface(in: Circle())
-                .contentShape(Circle())
+    /// Поиск — отдельная плашка справа от вкладок: своя страница, вкладки остаются где были.
+    private func searchButton(_ side: CGFloat) -> some View {
+        let searching = current == .search
+        return Button { tap(.search) } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "magnifyingglass").font(.system(size: 21, weight: .semibold)).frame(height: 26)
+                Text("Поиск").maketFont(13, .bold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(searching ? Theme.onAccent : Theme.onBar)
+            .padding(.horizontal, 4)
+            .frame(width: side, height: Self.barHeight)
+            .background { plate(searching ? Theme.fill : Theme.bar) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
+        .tourSpot(.search)
         .accessibilityLabel(Text("Поиск"))
+        .accessibilityAddTraits(searching ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Label("Поиск", systemImage: "magnifyingglass") }
     }
 }
 
 // MARK: - Шар помощника
 
-/// Цвета шара помощника.
+/// Цвета шара помощника: янтарь в графите (имена прежние).
 enum OrbPalette {
-    static let indigo = Color(red: 0.357, green: 0.361, blue: 1.000)    // #5B5CFF — тень под шаром
-    static let violet = Color(red: 0.635, green: 0.302, blue: 1.000)    // #A24DFF — свечение
-    static let hintMint = Color(red: 0.608, green: 0.906, blue: 0.812)  // #9BE7CF — акцент тёмной подсказки
+    static let indigo = Color(red: 0.557, green: 0.361, blue: 0.000)    // #8E5C00 — глубина и тень
+    static let violet = Color(red: 1.000, green: 0.769, blue: 0.000)    // #FFC400 — свечение
+    static let hintMint = Color(red: 1.000, green: 0.769, blue: 0.000)  // #FFC400 — акцент тёмной подсказки
 }
 
-/// Голосовой шар помощника — тот же сине‑фиолетовый шар Ники из макета (`NikaOrb`) на всех экранах. Пока помощник
+/// Голосовой шар помощника — тот же янтарный шар Ники (`NikaOrb`) на всех экранах. Пока помощник
 /// слушает или говорит (`listening`), шар чуть растёт за громкостью `level` (0…1). ИИ выключен — шар серый и не движется.
 /// При «Уменьшении движения» не вращается.
 struct VoiceOrb: View {

@@ -2,11 +2,11 @@
 //  NikaSheet.swift
 //  Лист Ники — как в макете «Ника и поиск» (демо, M27): висит над экраном с полями 8, все углы 34, под ним затемнение.
 //
-//  Касание шара — «Чем помочь?»: подсказки, поле «Напишите или скажите…» и фиолетовый микрофон. Микрофон — голосовой
+//  Касание шара — «Чем помочь?»: подсказки, поле «Напишите или скажите…» и жёлтая кнопка «Говорить». Микрофон — голосовой
 //  режим как звонок: большой шар (NikaVoiceOrb), «Слушаю / Думаю / Говорю» и две кнопки — «Чат» и «Завершить»; текста
 //  нет, реплики тихо копятся в беседе. «Чат» — та же беседа перепиской: пузырь человека, подпись
-//  «Ника · по данным объекта» и текст. Просьба с ИИ — план с шагами и ценой до «Выполнить». Цвета макета, которых нет
-//  в Theme, — здесь (`NikaInk`), сам Theme не меняется.
+//  «Ника · по данным объекта» и текст. Просьба с ИИ — план с шагами и ценой до «Выполнить». Имена цветов листа —
+//  в `NikaInk`; сами цвета — из Theme («Площадка»).
 //
 
 import CoreText
@@ -23,28 +23,22 @@ enum NikaInk {
 
     /// `--panel-2`: поля, подсказки, круглые кнопки.
     static let panel2 = Theme.panelRaised
-    /// `--panel-3`: пузырь человека.
-    static let panel3 = Theme.adaptive(rgb(0xEAE5DD), rgb(0x2D3136))
-    /// `--text-3`: заглушки и подсказки.
-    static let text3 = Theme.adaptive(rgb(0x666B72), rgb(0x92969C))
-    /// `--accent-ink`: ссылки и зелёный текст (вечером светлая мята).
-    static let accentInk = Theme.adaptive(rgb(0x0A6B53), rgb(0x55E2A6))
+    /// Пузырь человека: тихая жёлтая подложка — своё видно сразу, ответ Ники лежит на листе.
+    static let panel3 = Theme.accentTint
+    /// Заглушки и подсказки.
+    static let text3 = Theme.faint
+    /// Ссылки и текст действия: днём графит, вечером жёлтый.
+    static let accentInk = Theme.accent
     /// Затемнение под листом.
     static let scrim = Color(uiColor: rgb(0x0A0C0E, 0.34))
     /// Красная кнопка «закончить» голосового режима.
-    static let stop = Color(uiColor: rgb(0xE5484D))
-    /// Главная кнопка: зелёный сверху вниз.
-    static let button = LinearGradient(colors: [Theme.adaptive(rgb(0x0F8467), rgb(0x0F8467)),
-                                                Theme.adaptive(rgb(0x0A7458), rgb(0x0A6B53))],
-                                       startPoint: .top, endPoint: .bottom)
-    static let buttonShadow = Color(uiColor: rgb(0x0E8F6E, 0.26))
-    static let micShadow = Color(uiColor: rgb(0x5B3FD9, 0.30))
-    static let stopShadow = Color(uiColor: rgb(0xE5484D, 0.35))
-    static let sheetRadius: CGFloat = 34
+    static let stop = Theme.Day.danger
+    static let sheetRadius: CGFloat = Theme.Radius.sheet
 
-    /// Вес 550 / 650 / 750 макета — промежуточные веса SF.
+    /// Вес 550 / 650 / 750 макета — промежуточные веса SF. Мельче 13 не бывает; растёт с «Крупным шрифтом».
     static func font(_ size: CGFloat, _ weight: CGFloat) -> Font {
-        let font = UIFont.systemFont(ofSize: size, weight: UIFont.Weight(rawValue: weight))
+        let scaled = UIFontMetrics.default.scaledValue(for: max(13, size))
+        let font = UIFont.systemFont(ofSize: scaled, weight: UIFont.Weight(rawValue: weight))
         return Font(unsafeBitCast(font, to: CTFont.self))
     }
     static let w550: CGFloat = 0.265
@@ -149,7 +143,7 @@ struct NikaSheet: View {
     var body: some View {
         let mode = mode
         VStack(spacing: 0) {
-            Capsule()
+            MaketPlate()
                 .fill(Theme.stroke)
                 .frame(width: 38, height: 5)
                 .padding(.top, 8)
@@ -209,7 +203,7 @@ private struct NikaSheetHeader: View {
                 .nikaFlight("orb")
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: memory.name)
-                    .font(.system(size: 17, weight: .bold))
+                    .maketFont(17, .bold)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                 focusLine
@@ -218,14 +212,14 @@ private struct NikaSheetHeader: View {
             // Подписанная кнопка: «Память» — что Ника помнит и что видит.
             Button { model.openMemory() } label: {
                 Label("Память", systemImage: "brain")
-                    .font(.system(size: 14, weight: .semibold))
+                    .maketFont(14, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .padding(.horizontal, 12)
                     .frame(height: 40)
-                    .background(NikaInk.panel2, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
-                    .contentShape(Capsule())
+                    .background(NikaInk.panel2, in: MaketPlate())
+                    .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 1))
+                    .contentShape(MaketPlate())
                     .tapArea(2)
             }
             .buttonStyle(PressScaleStyle(scale: 0.94))
@@ -274,9 +268,9 @@ private struct NikaRoundButton: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 40, height: 40)
-                .background(NikaInk.panel2, in: Circle())
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
-                .contentShape(Circle())
+                .background(NikaInk.panel2, in: MaketPlate())
+                .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 1))
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel(Text(label))
@@ -304,7 +298,7 @@ private struct NikaHomeContent: View {
             Suggestion(id: 0, icon: "calendar", text: "Что сегодня на объекте?".tr),
             Suggestion(id: 1, icon: "truck.box", text: "Когда ближайшая доставка?".tr),
             Suggestion(id: 2, icon: "banknote", text: "Сколько осталось заплатить?".tr),
-            Suggestion(id: 3, icon: "sparkles", text: lighter, note: String(format: "с ИИ · %lld кр.".tr, price), ai: true)
+            Suggestion(id: 3, icon: "sparkles", text: lighter, note: CreditsText.count(price), ai: true)
         ]
     }
 
@@ -319,7 +313,7 @@ private struct NikaHomeContent: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Чем помочь?")
-                .font(.system(size: 22, weight: .bold))
+                .maketFont(22, .bold, relativeTo: .title3)
                 .tracking(-0.33)
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 18)
@@ -328,7 +322,7 @@ private struct NikaHomeContent: View {
                 .accessibilityAddTraits(.isHeader)
             // Что вообще можно спросить — одной строкой, а ниже примеры: нажмите — и вопрос уйдёт Нике.
             Text("Спросите про объект, деньги и сроки или попросите что‑то поменять. Например:")
-                .font(.system(size: 13.5, weight: .medium))
+                .maketFont(13.5, .medium, relativeTo: .footnote)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 10)
@@ -338,7 +332,7 @@ private struct NikaHomeContent: View {
             }
             // Кто отвечает: женский или мужской голос — здесь же, а не в глубине настроек.
             Text("Голос помощника")
-                .font(.system(size: 13.5, weight: .semibold))
+                .maketFont(13.5, .semibold, relativeTo: .footnote)
                 .foregroundStyle(Theme.muted)
                 .padding(.top, 14)
                 .padding(.bottom, 7)
@@ -360,13 +354,13 @@ private struct NikaHomeContent: View {
                     .frame(width: 30, height: 30)
                     .background(item.ai ? Theme.assistantTint : Theme.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 Text(verbatim: item.text)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .maketFont(14.5, .semibold, relativeTo: .subheadline)
                     .foregroundStyle(Theme.ink)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let note = item.note {
                     Text(verbatim: note)
-                        .font(.system(size: 12, weight: .semibold))
+                        .maketFont(13, .semibold, relativeTo: .footnote)
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                         .fixedSize()
@@ -384,7 +378,7 @@ private struct NikaHomeContent: View {
 
 // MARK: - Поле, микрофон, подвал
 
-/// Поле 50 и фиолетовый микрофон 50; есть текст — кнопка становится зелёной «отправить».
+/// Поле 50 и жёлтая кнопка «Говорить»; есть текст — она становится «Отправить».
 private struct NikaInputRow: View {
     var placeholder: LocalizedStringKey
     @ObservedObject private var model = VoiceAssistantModel.shared
@@ -396,20 +390,20 @@ private struct NikaInputRow: View {
     var body: some View {
         HStack(spacing: 8) {
             TextField(placeholder, text: $text)
-                .font(.system(size: 15.5))
+                .maketFont(15.5, .regular, relativeTo: .subheadline)
                 .foregroundStyle(Theme.ink)
                 .focused($focused)
                 .submitLabel(.send)
                 .onSubmit(send)
                 .padding(.horizontal, 16)
                 .frame(height: 50)
-                .background(NikaInk.panel2, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
+                .background(NikaInk.panel2, in: MaketPlate())
+                .overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 1))
                 // Окно Ники должно стать ключевым до клавиатуры: первое касание включает ввод, дальше — обычное поле.
                 .overlay {
                     if !focused {
                         Color.clear
-                            .contentShape(Capsule())
+                            .contentShape(MaketPlate())
                             .onTapGesture { activate() }
                             .accessibilityHidden(true)
                     }
@@ -424,14 +418,13 @@ private struct NikaInputRow: View {
                         Image(systemName: "mic.fill")
                             .font(.system(size: 17, weight: .semibold))
                         Text("Говорить")
-                            .font(.system(size: 15, weight: .semibold))
+                            .maketFont(15, .semibold, relativeTo: .subheadline)
                             .lineLimit(1)
                     }
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 16)
                     .frame(height: 50)
-                    .background(Theme.assistant, in: Capsule())
-                    .shadow(color: NikaInk.micShadow, radius: 8, x: 0, y: 6)
+                    .background(Theme.fill, in: MaketPlate())
                     .fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
@@ -442,13 +435,13 @@ private struct NikaInputRow: View {
                         Image(systemName: "paperplane.fill")
                             .font(.system(size: 16, weight: .semibold))
                         Text("Отправить")
-                            .font(.system(size: 15, weight: .semibold))
+                            .maketFont(15, .semibold, relativeTo: .subheadline)
                             .lineLimit(1)
                     }
                     .foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 16)
                     .frame(height: 50)
-                    .background(Theme.accent, in: Capsule())
+                    .background(Theme.fill, in: MaketPlate())
                     .fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
@@ -561,7 +554,7 @@ private struct NikaVoiceContent: View {
                 .accessibilityHidden(true)
             if let note = model.callNote {
                 Text(verbatim: note)
-                    .font(.system(size: 13))
+                    .maketFont(13, .regular, relativeTo: .footnote)
                     .foregroundStyle(NikaInk.text3)
                     .multilineTextAlignment(.center)
                     .padding(.top, 6)
@@ -569,7 +562,7 @@ private struct NikaVoiceContent: View {
             } else {
                 // Что делать во время звонка — простыми словами.
                 Text("Говорите как обычно. Коснитесь шара, чтобы перебить; «Чат» — продолжить текстом.")
-                    .font(.system(size: 13))
+                    .maketFont(13, .regular, relativeTo: .footnote)
                     .foregroundStyle(NikaInk.text3)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -577,10 +570,10 @@ private struct NikaVoiceContent: View {
                     .padding(.horizontal, 26)
             }
             HStack(spacing: 40) {
-                callButton("bubble.left.and.text.bubble.right", label: "Чат", color: NikaInk.panel2, ink: Theme.ink, shadow: .clear) {
+                callButton("bubble.left.and.text.bubble.right", label: "Чат", color: NikaInk.panel2, ink: Theme.ink) {
                     model.switchToChat()
                 }
-                callButton("phone.down.fill", label: "Завершить", color: NikaInk.stop, ink: .white, shadow: NikaInk.stopShadow) {
+                callButton("phone.down.fill", label: "Завершить", color: NikaInk.stop, ink: .white) {
                     model.endConversation()
                 }
             }
@@ -589,7 +582,7 @@ private struct NikaVoiceContent: View {
         }
     }
 
-    private func callButton(_ icon: String, label: LocalizedStringKey, color: Color, ink: Color, shadow: Color,
+    private func callButton(_ icon: String, label: LocalizedStringKey, color: Color, ink: Color,
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 8) {
@@ -597,9 +590,8 @@ private struct NikaVoiceContent: View {
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(ink)
                     .frame(width: 68, height: 68)
-                    .background(color, in: Circle())
-                    .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: color == NikaInk.stop ? 0 : 1))
-                    .shadow(color: shadow, radius: 10, x: 0, y: 8)
+                    .background(color, in: MaketPlate())
+                    .overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: color == NikaInk.stop ? 0 : 1))
                 Text(label)
                     .font(NikaInk.font(13, NikaInk.w650))
                     .foregroundStyle(Theme.ink)
@@ -655,12 +647,12 @@ private struct NikaChatContent: View {
                     if let problem = model.problem { NikaAnswer(text: problem) }
                     if let note = stateNote {
                         Label { Text(verbatim: note) } icon: { Image(systemName: "info.circle").accessibilityHidden(true) }
-                            .font(.system(size: 12, weight: .semibold))
+                            .maketFont(13, .semibold, relativeTo: .footnote)
                             .foregroundStyle(Theme.muted)
                     }
                     if let reason = voice.silentReason, model.phase != .thinking {
                         Label { Text(verbatim: reason) } icon: { Image(systemName: "text.bubble").accessibilityHidden(true) }
-                            .font(.system(size: 12, weight: .semibold))
+                            .maketFont(13, .semibold, relativeTo: .footnote)
                             .foregroundStyle(Theme.muted)
                             .lineLimit(2)
                     }
@@ -738,7 +730,7 @@ private struct NikaAnswer: View {
             }
             .accessibilityHidden(true)
             Text(Self.styled(text))
-                .font(.system(size: 15))
+                .maketFont(15, .regular, relativeTo: .subheadline)
                 .lineSpacing(3.5)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -784,7 +776,7 @@ private struct NikaListeningBar: View {
             HStack(spacing: 8) {
                 NikaOrb(size: 22)
                 Text(verbatim: model.transcript.isEmpty ? "Слушаю…".tr : model.transcript)
-                    .font(.system(size: 15.5))
+                    .maketFont(15.5, .regular, relativeTo: .subheadline)
                     .foregroundStyle(model.transcript.isEmpty ? NikaInk.text3 : Theme.ink)
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -792,20 +784,20 @@ private struct NikaListeningBar: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 50)
-            .background(NikaInk.panel2, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
+            .background(NikaInk.panel2, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 1))
             Button { model.startTyping() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "mic.slash.fill")
                         .font(.system(size: 16, weight: .semibold))
                     Text("Стоп")
-                        .font(.system(size: 15, weight: .semibold))
+                        .maketFont(15, .semibold, relativeTo: .subheadline)
                         .lineLimit(1)
                 }
                 .foregroundStyle(Color.white)
                 .padding(.horizontal, 16)
                 .frame(height: 50)
-                .background(NikaInk.stop, in: Capsule())
+                .background(NikaInk.stop, in: MaketPlate())
                 .fixedSize(horizontal: true, vertical: false)
             }
             .buttonStyle(PressScaleStyle(scale: 0.94))
@@ -816,7 +808,7 @@ private struct NikaListeningBar: View {
 
 // MARK: - Кнопки решений внизу листа
 
-/// Главная кнопка 52: зелёный градиент сверху вниз, 16/600.
+/// Главная кнопка 52: жёлтая, надпись чёрная.
 struct NikaPrimaryButton: View {
     let title: String
     var icon: String? = nil
@@ -833,13 +825,12 @@ struct NikaPrimaryButton: View {
                 }
                 Text(verbatim: title).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .font(.system(size: 16, weight: .semibold))
+            .maketFont(17, .heavy, relativeTo: .body)
             .foregroundStyle(Theme.onAccent)
-            .padding(.horizontal, 22)
+            .padding(.horizontal, 18)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
-            .background(NikaInk.button, in: Capsule())
-            .shadow(color: NikaInk.buttonShadow, radius: 10, x: 0, y: 8)
+            .frame(minHeight: 54)
+            .background(Theme.fill, in: MaketPlate())
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
         .disabled(busy)
@@ -858,12 +849,12 @@ struct NikaSecondaryButton: View {
                 if let icon { Image(systemName: icon).font(.system(size: 16, weight: .semibold)) }
                 Text(verbatim: title).lineLimit(1)
             }
-            .font(.system(size: 15, weight: .semibold))
+            .maketFont(16, .bold, relativeTo: .body)
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 16)
-            .frame(height: 52)
-            .background(NikaInk.panel2, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            .frame(minHeight: 54)
+            .background(Theme.panel, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.outline, lineWidth: 1.5))
             .fixedSize(horizontal: true, vertical: false)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -925,7 +916,7 @@ private struct NikaMemoryOffer: View {
                     .font(NikaInk.font(13.5, NikaInk.w650))
                     .foregroundStyle(Theme.ink)
                 Text(verbatim: model.memoryOffer.joined(separator: "; "))
-                    .font(.system(size: 12, weight: .medium))
+                    .maketFont(13, .medium, relativeTo: .footnote)
                     .foregroundStyle(Theme.muted)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -933,7 +924,7 @@ private struct NikaMemoryOffer: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             Button("Не надо") { model.declineMemory() }
-                .font(.system(size: 13.5, weight: .semibold))
+                .maketFont(13.5, .semibold, relativeTo: .footnote)
                 .foregroundStyle(Theme.muted)
                 .buttonStyle(.plain)
                 .frame(minHeight: 44)
@@ -942,7 +933,7 @@ private struct NikaMemoryOffer: View {
                 .foregroundStyle(NikaInk.accentInk)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
-                .background(Theme.accentTint, in: Capsule())
+                .background(Theme.accentTint, in: MaketPlate())
                 .buttonStyle(.plain)
                 .frame(minHeight: 44)
         }
@@ -978,7 +969,7 @@ private struct NikaPlanContent: View {
                     .padding(.bottom, 5)
                     .accessibilityHidden(true)
                     Text((HumanVoice.voiceSetting == "male" ? "Понял так:" : "Поняла так:").tr)
-                        .font(.system(size: 15))
+                        .maketFont(15, .regular, relativeTo: .subheadline)
                         .foregroundStyle(Theme.ink)
                     VStack(spacing: 0) {
                         ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
@@ -988,8 +979,8 @@ private struct NikaPlanContent: View {
                     }
                     .padding(.vertical, 4)
                     .padding(.horizontal, 12)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
                     .padding(.top, 8)
                     if total > 0 { price(total).padding(.top, 10) }
                 }
@@ -998,7 +989,7 @@ private struct NikaPlanContent: View {
             }
             .scrollIndicators(.hidden)
             HStack(spacing: 8) {
-                let run = total > 0 ? String(format: "Выполнить · %@".tr, String(format: "%lld кр.".tr, total)) : "Выполнить".tr
+                let run = total > 0 ? String(format: "Выполнить · %@".tr, CreditsText.count(total)) : "Выполнить".tr
                 NikaPrimaryButton(title: run, busy: model.working) { model.confirmTapped() }
                 NikaSecondaryButton(title: "Отменить".tr) { model.declineTapped() }
             }
@@ -1028,11 +1019,11 @@ private struct NikaPlanContent: View {
                     .lineLimit(2)
                 if step.byAI {
                     Text("Сделает ИИ")
-                        .font(.system(size: 11, weight: .bold))
+                        .maketFont(13, .bold, relativeTo: .footnote)
                         .foregroundStyle(Theme.assistant)
                         .padding(.horizontal, 7)
                         .frame(height: 20)
-                        .background(Theme.assistantTint, in: Capsule())
+                        .background(Theme.assistantTint, in: MaketPlate())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1050,15 +1041,15 @@ private struct NikaPlanContent: View {
         switch step.credits {
         case nil: return "бесплатно".tr
         case 0: return "из пакета".tr
-        case let n?: return String(format: "%lld кр.".tr, n)
+        case let n?: return CreditsText.count(n)
         }
     }
 
-    /// «4 кр.» · «У вас 38 кр. — останется 34» · «Не получится — кредиты вернутся сами».
+    /// «4 кредита» · «У вас 38 кредитов — останется 34» · «Не получится — кредиты вернутся сами».
     private func price(_ total: Int) -> some View {
         HStack(spacing: 10) {
-            Text(verbatim: String(format: "%lld кр.".tr, total))
-                .font(.system(size: 21, weight: .heavy)).monospacedDigit()
+            Text(verbatim: CreditsText.count(total))
+                .maketFont(21, .heavy, relativeTo: .title3).monospacedDigit()
                 .foregroundStyle(Theme.assistant)
                 .lineLimit(1)
                 .fixedSize()
@@ -1079,9 +1070,9 @@ private struct NikaPlanContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// «У вас **38 кр.** — останется 34»: сколько есть — тёмным.
+    /// «У вас **38 кредитов** — останется 34»: сколько есть — тёмным.
     private func balanceLine(balance: Int, left: Int) -> AttributedString {
-        let have = String(format: "%lld кр.".tr, balance)
+        let have = CreditsText.count(balance)
         var line = AttributedString(String(format: "У вас %@ — останется %@".tr, have, "\(max(0, left))"))
         if let range = line.range(of: have) {
             line[range].foregroundColor = Theme.ink

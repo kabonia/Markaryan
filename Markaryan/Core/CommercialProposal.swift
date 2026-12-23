@@ -940,14 +940,13 @@ private final class ProposalLayout {
     private var width: CGFloat { Self.page.width - margin * 2 }
     private var bottom: CGFloat { Self.page.height - margin - 22 }
 
-    // «Изумруд с золотом» — the app's palette on white paper.
-    private let ink = UIColor(red: 0.086, green: 0.141, blue: 0.122, alpha: 1)
-    private let emerald = Brand.markGreenText
-    private let gold = UIColor(red: 0.580, green: 0.435, blue: 0.157, alpha: 1)
-    private let muted = UIColor(red: 0.400, green: 0.392, blue: 0.361, alpha: 1)
-    private let goldTint = UIColor(red: 0.965, green: 0.925, blue: 0.835, alpha: 1)
-    private let emeraldTint = UIColor(red: 0.867, green: 0.929, blue: 0.898, alpha: 1)
-    private let ivory = UIColor(red: 0.972, green: 0.964, blue: 0.945, alpha: 1)
+    // «Площадка» на белой бумаге: графит, жёлтые линии и жёлтая подложка итога.
+    private let ink = Brand.markInk
+    private let muted = UIColor(red: 0.333, green: 0.345, blue: 0.365, alpha: 1)
+    private let signal = Brand.markFill
+    private let signalTint = UIColor(red: 1, green: 0.941, blue: 0.722, alpha: 1)
+    private let rowTint = UIColor(red: 0.937, green: 0.933, blue: 0.918, alpha: 1)
+    private let totalTint = UIColor(red: 0.965, green: 0.961, blue: 0.949, alpha: 1)
     private let hairline = UIColor(white: 0, alpha: 0.10)
 
     private let context: UIGraphicsPDFRendererContext
@@ -1032,11 +1031,8 @@ private final class ProposalLayout {
 
     // MARK: Text
 
-    private func serif(_ size: CGFloat, _ weight: UIFont.Weight = .bold) -> UIFont {
-        let base = UIFont.systemFont(ofSize: size, weight: weight)
-        guard let d = base.fontDescriptor.withDesign(.serif) else { return base }
-        return UIFont(descriptor: d, size: size)
-    }
+    /// Заголовки и итоги — самый плотный шрифт системы, как в приложении.
+    private func bold(_ size: CGFloat) -> UIFont { .systemFont(ofSize: size, weight: .heavy) }
     private func sans(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { .systemFont(ofSize: size, weight: weight) }
 
     private func attrs(_ font: UIFont, _ color: UIColor, _ align: NSTextAlignment = .left, kern: CGFloat = 0) -> [NSAttributedString.Key: Any] {
@@ -1057,10 +1053,10 @@ private final class ProposalLayout {
     private func line(_ x: CGFloat, _ yy: CGFloat, _ w: CGFloat, _ color: UIColor, _ thickness: CGFloat = 0.5) {
         color.setFill(); UIRectFill(CGRect(x: x, y: yy, width: w, height: thickness))
     }
-    /// A small gold heading; `keep` — room for what follows it, so the heading never stays alone at the bottom of a page.
+    /// A small quiet heading; `keep` — room for what follows it, so the heading never stays alone at the bottom of a page.
     private func eyebrow(_ s: String, keep: CGFloat = 60) {
         ensure(14 + keep)
-        text(s.uppercased(), x: margin, y: y, w: width, attrs(sans(8, .bold), gold, kern: 1.4))
+        text(s.uppercased(), x: margin, y: y, w: width, attrs(sans(8, .bold), muted, kern: 1.4))
         y += 14
     }
 
@@ -1104,7 +1100,7 @@ private final class ProposalLayout {
         let rightW = min(ceil((rightText as NSString).size(withAttributes: attrs(sans(7.5), muted)).width) + 4, width * 0.68)
         text(companyName, x: margin, y: margin, w: width - rightW - 12, attrs(sans(7.5, .semibold), muted))
         text(rightText, x: margin + width - rightW, y: margin, w: rightW, attrs(sans(7.5), muted, .right))
-        line(margin, margin + 14, width, gold, 0.6)
+        line(margin, margin + 14, width, signal, 0.6)
     }
 
     // MARK: Document
@@ -1140,7 +1136,7 @@ private final class ProposalLayout {
         }
         let w = margin + width - textX
         var ty = y + 2
-        ty += text(companyName, x: textX, y: ty, w: w, attrs(serif(17), ink)) + 3
+        ty += text(companyName, x: textX, y: ty, w: w, attrs(bold(17), ink)) + 3
         var lines: [String] = []
         if profile.isFilled {
             let legal = [profile.inn.trimmed.isEmpty ? "" : "ИНН \(profile.inn.trimmed)",
@@ -1154,13 +1150,13 @@ private final class ProposalLayout {
         }
         for l in lines where !l.isEmpty { ty += text(l, x: textX, y: ty, w: w, attrs(sans(8), muted)) + 1 }
         y = max(y + 58, ty) + 12
-        line(margin, y, width, gold, 1.2)
-        line(margin, y + 2.6, width, gold, 0.4)
+        line(margin, y, width, signal, 1.2)
+        line(margin, y + 2.6, width, signal, 0.4)
         y += 24
     }
 
     private func titleBlock() {
-        y += text("КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ", x: margin, y: y, w: width, attrs(serif(21), emerald, kern: 0.8)) + 4
+        y += text("КОММЕРЧЕСКОЕ ПРЕДЛОЖЕНИЕ", x: margin, y: y, w: width, attrs(bold(21), ink, kern: 0.8)) + 4
         y += text("№ \(details.number) от \(dateText)", x: margin, y: y, w: width, attrs(sans(10), muted)) + 18
     }
 
@@ -1224,25 +1220,25 @@ private final class ProposalLayout {
         ensure(h + 16)
         let rect = CGRect(x: margin, y: y, width: width, height: h)
         let path = UIBezierPath(roundedRect: rect, cornerRadius: 10)
-        goldTint.setFill(); path.fill()
-        gold.withAlphaComponent(0.55).setStroke(); path.lineWidth = 0.6; path.stroke()
+        signalTint.setFill(); path.fill()
+        signal.withAlphaComponent(0.55).setStroke(); path.lineWidth = 0.6; path.stroke()
         var yy = y + 14
-        text("СТОИМОСТЬ РАБОТ", x: margin + 18, y: yy, w: inner, attrs(sans(8, .bold), gold, kern: 1.4))
+        text("СТОИМОСТЬ РАБОТ", x: margin + 18, y: yy, w: inner, attrs(sans(8, .bold), muted, kern: 1.4))
         yy += 20
         for (label, value) in rows {
             text(label, x: margin + 18, y: yy, w: inner - 150, attrs(sans(9.5), ink))
             text(rub(value), x: margin + 18 + inner - 150, y: yy, w: 150, attrs(sans(9.5, .semibold), ink, .right))
             yy += 17
         }
-        line(margin + 18, yy + 3, inner, gold.withAlphaComponent(0.5), 0.6)
+        line(margin + 18, yy + 3, inner, signal.withAlphaComponent(0.5), 0.6)
         yy += 12
-        text(vat ? "ИТОГО, включая НДС" : "ИТОГО", x: margin + 18, y: yy + 4, w: inner - 200, attrs(serif(13), ink))
-        text(rub(totals.total), x: margin + 18 + inner - 220, y: yy, w: 220, attrs(serif(19), emerald, .right))
+        text(vat ? "ИТОГО, включая НДС" : "ИТОГО", x: margin + 18, y: yy + 4, w: inner - 200, attrs(bold(13), ink))
+        text(rub(totals.total), x: margin + 18 + inner - 220, y: yy, w: 220, attrs(bold(19), ink, .right))
         yy += 30
         text(words, x: margin + 18, y: yy, w: inner, attrs(sans(8.5), muted))
         y += h + 22
         if unpricedCount > 0 {
-            let a = attrs(sans(8.5, .semibold), gold)
+            let a = attrs(sans(8.5, .semibold), muted)
             let noteH = height(unpricedNote, a, width)
             ensure(noteH + 12)
             y += text(unpricedNote, x: margin, y: y, w: width, a) + 16
@@ -1259,7 +1255,7 @@ private final class ProposalLayout {
             tableRow(cols, ["\(i + 1)", s.title, money(s.works.typical), money(s.materials.typical), money(s.machines.typical), money(s.total)], font: sans(8.5), color: ink)
         }
         tableRow(cols, ["", "Итого по разделам", money(r.sections.reduce(0) { $0 + $1.works.typical }), money(r.sections.reduce(0) { $0 + $1.materials.typical }),
-                        money(r.sections.reduce(0) { $0 + $1.machines.typical }), money(r.sections.reduce(0) { $0 + $1.total })], font: sans(8.5, .bold), color: ink, fill: ivory)
+                        money(r.sections.reduce(0) { $0 + $1.machines.typical }), money(r.sections.reduce(0) { $0 + $1.total })], font: sans(8.5, .bold), color: ink, fill: totalTint)
         repeatHeader = nil
         y += 6
         // Что начисляется сверху разделов: доставка процентом (рейсами она уже в разделе «Техника и доставка»),
@@ -1328,7 +1324,7 @@ private final class ProposalLayout {
         for (i, span) in spans.enumerated() {
             tableRow(cols, ["\(i + 1)", span.title, "\(span.days)", Self.shortDate(span.from), Self.shortDate(span.to)], font: sans(8.5), color: ink)
         }
-        tableRow(cols, ["", "Всего", "\(schedule.workDays)", Self.shortDate(first.from), Self.shortDate(last.to)], font: sans(8.5, .bold), color: ink, fill: ivory)
+        tableRow(cols, ["", "Всего", "\(schedule.workDays)", Self.shortDate(first.from), Self.shortDate(last.to)], font: sans(8.5, .bold), color: ink, fill: totalTint)
         repeatHeader = nil
         y += 6
         let days = schedule.saturdays ? "пн–сб" : "пн–пт"
@@ -1368,7 +1364,7 @@ private final class ProposalLayout {
             line(margin, y, width, hairline)
             y += 0.5
         }
-        tableRow(cols, ["", "Итого", "\(CalculationEngine.format(PaymentStage.sum(stages))) %", money(amounts.reduce(0, +))], font: sans(8.5, .bold), color: ink, fill: ivory)
+        tableRow(cols, ["", "Итого", "\(CalculationEngine.format(PaymentStage.sum(stages))) %", money(amounts.reduce(0, +))], font: sans(8.5, .bold), color: ink, fill: totalTint)
         repeatHeader = nil
         y += 18
     }
@@ -1379,7 +1375,7 @@ private final class ProposalLayout {
         let top = y
         func block(_ x: CGFloat, _ title: String, _ lines: [String]) {
             var yy = top
-            yy += text(title.uppercased(), x: x, y: yy, w: colW, attrs(sans(8, .bold), gold, kern: 1.4)) + 6
+            yy += text(title.uppercased(), x: x, y: yy, w: colW, attrs(sans(8, .bold), muted, kern: 1.4)) + 6
             for l in lines { yy += text(l, x: x, y: yy, w: colW, attrs(sans(9), ink)) + 8 }
         }
         let signer = profile.signerName.trimmed.isEmpty ? "________________" : profile.signerName.trimmed
@@ -1393,10 +1389,10 @@ private final class ProposalLayout {
 
     private func appendix() {
         newPage()
-        text("ПРИЛОЖЕНИЕ № 1", x: margin, y: y, w: width, attrs(sans(8, .bold), gold, kern: 1.4))
+        text("ПРИЛОЖЕНИЕ № 1", x: margin, y: y, w: width, attrs(sans(8, .bold), muted, kern: 1.4))
         y += 13
         y += text("к коммерческому предложению № \(details.number) от \(dateText)", x: margin, y: y, w: width, attrs(sans(8.5), muted)) + 8
-        y += text("Смета: \(r.title)", x: margin, y: y, w: width, attrs(serif(16), ink)) + 4
+        y += text("Смета: \(r.title)", x: margin, y: y, w: width, attrs(bold(16), ink)) + 4
         var meta = "г. \(r.city)"
         if let s = r.sources, !s.isEmpty { meta += " · по документам: " + s.map { "\($0.name) (\($0.kind.uppercased()), \($0.pages) л.)" }.joined(separator: ", ") }
         y += text(meta, x: margin, y: y, w: width, attrs(sans(8), muted)) + 14
@@ -1407,7 +1403,7 @@ private final class ProposalLayout {
         repeatHeader = head
         for (i, s) in r.sections.enumerated() {
             ensure(40)
-            tableRow(cols, ["\(i + 1)", s.title.uppercased(), "", "", "", ""], font: sans(8.5, .bold), color: emerald, fill: emeraldTint.withAlphaComponent(0.45))
+            tableRow(cols, ["\(i + 1)", s.title.uppercased(), "", "", "", ""], font: sans(8.5, .bold), color: ink, fill: rowTint)
             for w in s.items {
                 let star = w.price?.estimated == true ? "*" : ""
                 let price = w.price?.hasPrice == true ? money(w.price?.typical ?? 0) + star : "—"
@@ -1429,7 +1425,7 @@ private final class ProposalLayout {
             if !details.detailed && s.machines.typical > 0.5 && s.title != "Техника и доставка" {
                 tableRow(cols, ["", "Техника по разделу", "", "", "", money(s.machines.typical)], font: sans(8.5), color: ink)
             }
-            tableRow(cols, ["", "Итого по разделу «\(s.title)»", "", "", "", money(s.total)], font: sans(8.5, .bold), color: ink, fill: ivory)
+            tableRow(cols, ["", "Итого по разделу «\(s.title)»", "", "", "", money(s.total)], font: sans(8.5, .bold), color: ink, fill: totalTint)
         }
         repeatHeader = nil
         y += 14
@@ -1441,9 +1437,9 @@ private final class ProposalLayout {
         let x0 = margin + width - labelW - valueW
         for (i, row) in rows.enumerated() {
             let last = i == rows.count - 1
-            if last { line(x0, y + 1, labelW + valueW, gold, 0.8); y += 6 }
-            text(row.0, x: x0, y: y, w: labelW - 10, attrs(last ? serif(12) : sans(9), ink))
-            text(rub(row.1), x: x0 + labelW, y: y, w: valueW, attrs(last ? serif(13) : sans(9, .semibold), last ? emerald : ink, .right))
+            if last { line(x0, y + 1, labelW + valueW, signal, 0.8); y += 6 }
+            text(row.0, x: x0, y: y, w: labelW - 10, attrs(last ? bold(12) : sans(9), ink))
+            text(rub(row.1), x: x0 + labelW, y: y, w: valueW, attrs(last ? bold(13) : sans(9, .semibold), ink, .right))
             y += last ? 20 : 15
         }
         y += text("\(RussianAmount.words(totals.total))\(vatWords).", x: x0, y: y, w: labelW + valueW, attrs(sans(8), muted)) + 18
@@ -1472,7 +1468,7 @@ private final class ProposalLayout {
 
     private func tableHeader(_ cols: [(String, CGFloat, NSTextAlignment)]) {
         ensure(22)
-        emeraldTint.setFill()
+        rowTint.setFill()
         UIRectFill(CGRect(x: margin, y: y, width: width, height: 20))
         var x = margin
         for c in cols {

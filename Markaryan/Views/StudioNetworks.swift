@@ -221,12 +221,12 @@ struct StudioNetworksCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "bolt.horizontal.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
-                Text(title(drawing)).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(title(drawing)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(1)
                 if studio.networksBusy { ProgressView().controlSize(.mini) }
                 Spacer(minLength: 4)
                 Button { Haptics.tap(); studio.layers.networks = false } label: {
                     Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 26, height: 26).quietPlate()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Скрыть сети"))
@@ -241,14 +241,14 @@ struct StudioNetworksCard: View {
             Button { Haptics.tap(); open() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "checklist").font(.system(size: 13, weight: .bold))
-                    Text("Щиток и проверка").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text("Щиток и проверка").maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
                 }
                 .foregroundStyle(Theme.accentDeep)
                 .padding(.horizontal, 12).frame(height: 34)
-                .background(Theme.accent.opacity(0.12), in: Capsule())
-                .contentShape(Capsule())
+                .background(Theme.accentTint, in: MaketPlate())
+                .contentShape(MaketPlate())
             }
             .buttonStyle(.plain)
         }
@@ -272,14 +272,14 @@ struct StudioNetworksCard: View {
         } label: {
             HStack(spacing: 5) {
                 Circle().fill(EngPalette.color(layer)).frame(width: 8, height: 8)
-                Text(LocalizedStringKey(layer.chip)).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text(LocalizedStringKey(layer.chip)).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1)
             }
             .foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
             .padding(.horizontal, 9).frame(height: 28)
-            .background(Theme.panel.opacity(on ? 1 : 0.45), in: Capsule())
-            .overlay(Capsule().strokeBorder(on ? EngPalette.color(layer).opacity(0.55) : Theme.stroke, lineWidth: 1))
-            .opacity(on ? 1 : 0.6)
-            .contentShape(Capsule())
+            .background(Theme.panel.opacity(on ? 1 : 0.45), in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(on ? EngPalette.color(layer).opacity(0.55) : Theme.stroke, lineWidth: 1))
+            .opacity(on ? 1 : 0.7)
+            .contentShape(MaketPlate())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(LocalizedStringKey(layer.title)))

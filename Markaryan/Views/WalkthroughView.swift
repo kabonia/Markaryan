@@ -305,11 +305,11 @@ struct WalkPrebuilt {
         setEvening(false)
     }
 
-    /// Метка цели: золотое кольцо на земле и тонкий луч — видно издалека, куда идти.
+    /// Метка цели: жёлтое кольцо на земле и тонкий луч — видно издалека, куда идти.
     private func buildBeacon() {
         let gold = SCNMaterial()
         gold.lightingModel = .constant
-        gold.diffuse.contents = UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 1)
+        gold.diffuse.contents = Brand.markFill
         let ring = SCNTorus(ringRadius: 0.36, pipeRadius: 0.03)
         ring.materials = [gold]
         let ringNode = SCNNode(geometry: ring)
@@ -2011,10 +2011,10 @@ extension WalkthroughStage {
     }
 }
 
-// MARK: Мини‑карта в стиле синьки
+// MARK: Мини‑карта: белые линии на графите
 
 enum WalkMiniMap {
-    static let paper = UIColor(red: 0.07, green: 0.15, blue: 0.30, alpha: 0.92)
+    static let paper = UIColor(red: 0.090, green: 0.094, blue: 0.102, alpha: 0.92)
 
     /// Масштаб плана в прямоугольник с полями; y плана вниз — как на экране.
     static func transform(_ map: WalkMap, in rect: CGRect, margin: CGFloat, site: WalkSite? = nil) -> (scale: CGFloat, origin: CGPoint) {
@@ -2052,12 +2052,12 @@ enum WalkMiniMap {
             let plot = site.plot
             let fence = [PlanPoint(x: plot.minX, y: plot.minY), PlanPoint(x: plot.maxX, y: plot.minY), PlanPoint(x: plot.maxX, y: plot.maxY), PlanPoint(x: plot.minX, y: plot.maxY)]
             cg.move(to: p(fence[0])); fence.dropFirst().forEach { cg.addLine(to: p($0)) }; cg.closePath()
-            cg.setFillColor(UIColor(red: 0.3, green: 0.55, blue: 0.35, alpha: 0.18).cgColor); cg.fillPath()
+            cg.setFillColor(UIColor.white.withAlphaComponent(0.06).cgColor); cg.fillPath()
             cg.move(to: p(fence[0])); fence.dropFirst().forEach { cg.addLine(to: p($0)) }; cg.closePath()
             cg.setStrokeColor(UIColor.white.withAlphaComponent(0.4).cgColor); cg.setLineWidth(1)
             cg.setLineDash(phase: 0, lengths: [4, 3]); cg.strokePath(); cg.setLineDash(phase: 0, lengths: [])
             cg.move(to: p(site.terrace[0])); site.terrace.dropFirst().forEach { cg.addLine(to: p($0)) }; cg.closePath()
-            cg.setFillColor(UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 0.38).cgColor); cg.fillPath()
+            cg.setFillColor(Brand.markFill.withAlphaComponent(0.25).cgColor); cg.fillPath()
             let pathStart: PlanPoint = site.center + site.out * (WalkSite.wallThickness + site.terraceDepth)
             cg.move(to: p(pathStart)); cg.addLine(to: p(site.gate))
             cg.setStrokeColor(UIColor.white.withAlphaComponent(0.32).cgColor); cg.setLineWidth(2); cg.strokePath()
@@ -2088,20 +2088,20 @@ enum WalkMiniMap {
                 UIGraphicsPopContext()
             }
         }
-        // Точки съёмки 360° — золотые точки.
+        // Точки съёмки 360° — жёлтые точки.
         if !points.isEmpty {
             let r = max(2, rect.width * 0.014)
-            cg.setFillColor(UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 0.95).cgColor)
+            cg.setFillColor(Brand.markFill.cgColor)
             for q in points {
                 let c = p(q)
                 cg.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
             }
         }
-        // Цель шага маршрута — золотое кольцо.
+        // Цель шага маршрута — жёлтое кольцо.
         if let target {
             let c = p(target)
             let r = max(5, rect.width * 0.035)
-            let gold = UIColor(red: 0.87, green: 0.71, blue: 0.39, alpha: 1)
+            let gold = Brand.markFill
             cg.setStrokeColor(gold.cgColor); cg.setLineWidth(2)
             cg.strokeEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
             cg.setFillColor(gold.cgColor); cg.fillEllipse(in: CGRect(x: c.x - 2, y: c.y - 2, width: 4, height: 4))
@@ -2240,9 +2240,9 @@ struct WalkJoystick: View {
     var body: some View {
         ZStack {
             Circle().fill(Color.clear).glassSurface(in: Circle())
-            Circle().strokeBorder(Theme.accent.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [3, 5])).padding(14)
+            Circle().strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1, dash: [3, 5])).padding(14)
             // Подпись внутри круга, под ручкой: раскладка не меняется, при движении ручки подпись гаснет.
-            Text("Идти").font(.caption2.weight(.bold)).foregroundStyle(Theme.inkSecondary)
+            Text("Идти").font(.footnote.weight(.bold)).foregroundStyle(Theme.inkSecondary)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: 70, maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 16)
@@ -2250,7 +2250,7 @@ struct WalkJoystick: View {
                 .accessibilityHidden(true)
             Circle().fill(Theme.accentGradient).frame(width: 50, height: 50)
                 .overlay(Circle().strokeBorder(Theme.onScene.opacity(0.55), lineWidth: 1))
-                .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 4)
+                .shadow(color: Theme.cardShadow, radius: 10, y: 4)
                 .overlay(Image(systemName: "figure.walk").font(.system(size: 19, weight: .bold)).foregroundStyle(Theme.onAccent)
                     .symbolEffect(.bounce, value: knob == .zero))
                 .scaleEffect(knob == .zero ? 1 : 1.06)
@@ -2699,7 +2699,7 @@ struct WalkthroughView: View {
                 CineWalkProgressOverlay(progress: progress, stage: status.title, onCancel: { cancelCine() })
             } else {
                 VStack(spacing: 14) {
-                    ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
+                    ProgressView(value: progress).environment(\.colorScheme, .dark).frame(width: 220)
                     Text(String(format: "Рисуем кадры видеоролика: %lld из %lld".tr, status.done, status.total)).font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
                     if !status.title.isEmpty { Text(status.title).font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.75)) }
                     Text("ИИ рисует кадры по вашей 3D‑модели и проверяет каждый. Можно свернуть — кадры дорисуются сами, ход будет виден внизу экрана.")
@@ -2709,7 +2709,7 @@ struct WalkthroughView: View {
                         Button { Haptics.tap(); cancelCine() } label: {
                             Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
                                 .padding(.horizontal, 22).frame(minHeight: 44)
-                                .background(Theme.onScene.opacity(0.16), in: Capsule())
+                                .background(Theme.onScene.opacity(0.16), in: MaketPlate())
                         }
                         .buttonStyle(.plain)
                     }
@@ -2733,10 +2733,10 @@ struct WalkthroughView: View {
                         // Метка «План» — видно, что мини‑план нажимается и открывает большой план.
                         .overlay(alignment: .bottom) {
                             Label("План", systemImage: "arrow.up.left.and.arrow.down.right")
-                                .font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
+                                .font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
                                 .lineLimit(1).fixedSize()
                                 .padding(.horizontal, 8).padding(.vertical, 3)
-                                .glassSurface(in: Capsule())
+                                .glassSurface(in: MaketPlate())
                                 .opacity(0.92)
                                 .padding(.bottom, 6)
                         }
@@ -2757,8 +2757,8 @@ struct WalkthroughView: View {
                             if model.goal == nil { model.restartGuide() } else { model.guideOn = true }
                         }
                     } label: {
-                        Label("Маршрут", systemImage: "signpost.right.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 13).frame(height: 44).background(Theme.accentGradient, in: Capsule())
+                        Label("Маршрут", systemImage: "signpost.right.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 13).frame(height: 44).background(Theme.accentGradient, in: MaketPlate())
                     }
                     .buttonStyle(PremiumPressStyle())
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -2773,29 +2773,29 @@ struct WalkthroughView: View {
             // Подсказчик: авто‑прогулка идёт — как взять управление; дальше — маршрут «изнутри — наружу» по шагам.
             if model.tour360 {
                 Label("Авто‑прогулка по точкам 360°. Коснитесь джойстика — и смотрите сами.", systemImage: "play.circle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .glassSurface(in: Capsule())
+                    .glassSurface(in: MaketPlate())
                     .padding(.top, 10).padding(.horizontal, 16)
                     .transition(.opacity)
             } else if model.legacy360, model.in360 {
                 // Старый рендер: показ без переходов по глубине — предложить точный.
                 Button { Haptics.tap(); refreshPrices(); confirmLive360 = true } label: {
                     VStack(spacing: 2) {
-                        Label("Обновить фото 360° — будет точнее", systemImage: "arrow.triangle.2.circlepath").font(.caption.weight(.bold))
-                        Text(live360Price).font(.caption2.weight(.semibold)).opacity(0.85)
+                        Label("Обновить фото 360° — будет точнее", systemImage: "arrow.triangle.2.circlepath").font(.footnote.weight(.bold))
+                        Text(live360Price).font(.footnote.weight(.semibold)).opacity(0.85)
                     }
                     .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
                 }
                 .buttonStyle(PremiumPressStyle())
                 .padding(.top, 10).padding(.horizontal, 16)
                 .disabled(running360ID != nil)
             } else if model.touring {
                 Label("Идёт авто‑прогулка. Коснитесь экрана или джойстика — и идите сами.", systemImage: "play.circle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .glassSurface(in: Capsule())
+                    .glassSurface(in: MaketPlate())
                     .padding(.top, 10).padding(.horizontal, 16)
                     .transition(.opacity)
             } else if model.site != nil, model.guideOn, !model.in360 {
@@ -2805,12 +2805,12 @@ struct WalkthroughView: View {
             }
             if let caption = model.caption {
                 Text(caption).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 16).padding(.vertical, 9).glassSurface(in: Capsule())
+                    .padding(.horizontal, 16).padding(.vertical, 9).glassSurface(in: MaketPlate())
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if !model.in360, model.after, let room = model.room, model.map.rooms.indices.contains(room), model.map.rooms[room].plan.proposals.isEmpty, model.stage?.hasDesign == true {
-                Text("У этой комнаты ещё нет дизайна — она показана как снята. Закройте прогулку, откройте эту комнату и выберите стиль на шаге «Дизайн».").font(.caption.weight(.semibold))
+                Text("У этой комнаты ещё нет дизайна — она показана как снята. Закройте прогулку, откройте эту комнату и выберите стиль на шаге «Дизайн».").font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink).multilineTextAlignment(.center).padding(12)
                     .glassCard(radius: 16).padding(.top, 10).padding(.horizontal, 24)
             }
@@ -2854,7 +2854,7 @@ struct WalkthroughView: View {
     /// Сообщение над джойстиком — с крестиком: прочитали — убрали, вид не закрыт.
     private func noteBar(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(text.tr).font(.caption.weight(.medium)).foregroundStyle(model.hudInk)
+            Text(text.tr).font(.footnote.weight(.medium)).foregroundStyle(model.hudInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Button { Haptics.tap(); withAnimation { note = nil } } label: {
@@ -2901,8 +2901,8 @@ struct WalkthroughView: View {
     @ViewBuilder private var bottomBar: some View {
         if model.in360 {
             // Фото нарисованы днём и с дизайном — поэтому переключателей «Вечер» и «Сейчас» здесь нет.
-            Text("Фото 360°: ведите пальцем — осмотреться; джойстик или золотые кольца — перейти дальше. Вечер и вид «Сейчас» — только в 3D‑модели.")
-                .font(.caption2.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
+            Text("Фото 360°: ведите пальцем — осмотреться; джойстик или жёлтые кольца — перейти дальше. Вечер и вид «Сейчас» — только в 3D‑модели.")
+                .font(.footnote.weight(.medium)).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.horizontal, 16).padding(.bottom, 6)
@@ -2921,7 +2921,7 @@ struct WalkthroughView: View {
             .padding(.bottom, 10)
         } else {
             Text("Тяните по экрану — смотреть, джойстик — идти. Дважды коснитесь пола — перейти туда.")
-                .font(.caption2.weight(.medium)).foregroundStyle(model.hudInkSecondary).multilineTextAlignment(.center)
+                .font(.footnote.weight(.medium)).foregroundStyle(model.hudInkSecondary).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tone: glassTone)
                 .padding(.horizontal, 16).padding(.bottom, 6)
@@ -2933,7 +2933,7 @@ struct WalkthroughView: View {
     @ViewBuilder private var controlsHint: some View {
         if !joystickUsed, !model.touring, !model.tour360 {
             Text("Палец по экрану — смотреть. Джойстик слева — идти.")
-                .font(.caption2.weight(.medium)).foregroundStyle(model.hudInkSecondary).multilineTextAlignment(.center)
+                .font(.footnote.weight(.medium)).foregroundStyle(model.hudInkSecondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .glassSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tone: glassTone)
@@ -3017,12 +3017,12 @@ struct WalkthroughView: View {
                 Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold))
                 // Уже рисуется — вместо цены, где смотреть ход: неактивная кнопка без причины непонятна.
                 Text(busy ? (icon == "film" ? "Уже снимаем — ход внизу экрана" : "Уже рисуем — ход внизу экрана").tr : price)
-                    .font(.caption2.weight(.semibold)).opacity(0.85)
+                    .font(.footnote.weight(.semibold)).opacity(0.85)
                     .multilineTextAlignment(.trailing).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).padding(.vertical, 9)
             .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: Theme.accent.opacity(0.32), radius: 12, y: 6)
+            .shadow(color: Theme.cardShadow, radius: 12, y: 6)
         }
         .buttonStyle(PremiumPressStyle())
         .disabled(busy)
@@ -3061,9 +3061,9 @@ struct WalkthroughView: View {
             }.font(.subheadline.weight(.semibold))
                 .lineLimit(1).fixedSize()
                 .foregroundStyle(Theme.onAccent).padding(.horizontal, 14).frame(minHeight: 44)
-                .background(Theme.accentGradient, in: Capsule())
-                .contentShape(Capsule())
-                .shadow(color: Theme.accent.opacity(0.32), radius: 12, y: 6)
+                .background(Theme.accentGradient, in: MaketPlate())
+                .contentShape(MaketPlate())
+                .shadow(color: Theme.cardShadow, radius: 12, y: 6)
         }
         .disabled(aiBusy)
     }
@@ -3351,7 +3351,7 @@ struct WalkthroughView: View {
             Haptics.success()
             store.registerMeaningfulAction()
             LiveProgress.shared.finish(liveID, stage: (streetOnly ? "Фото 360° улицы готовы — гуляйте" : "Фото 360° готовы — гуляйте").tr, action: "Гулять".tr)
-            note = "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Золотые кольца на полу — переходы между точками."
+            note = "Фото 360° сохранены: в следующий раз они откроются сразу и бесплатно. Жёлтые кольца на полу — переходы между точками."
         } else {
             let text = String(format: "Готово %lld из %lld точек обзора. Нажмите «Фото 360°» ещё раз — дорисуем только недостающие.".tr, done, total)
             // Точный 3D вместо грани показан, но не считается готовым: та же кнопка перерисует эти точки.
@@ -3388,17 +3388,17 @@ struct WalkthroughView: View {
             segment(right, icon: icons.1, on: isRight) { set(true) }
         }
         .padding(3)
-        .glassSurface(in: Capsule(), tone: glassTone)
+        .glassSurface(in: MaketPlate(), tone: glassTone)
     }
 
     private func segment(_ text: String, icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(text.tr, systemImage: icon).font(.caption.weight(.bold))
+            Label(text.tr, systemImage: icon).font(.footnote.weight(.bold))
                 .lineLimit(1).minimumScaleFactor(0.85)
                 .foregroundStyle(on ? Theme.onAccent : model.hudInkSecondary)
                 .padding(.horizontal, 11).frame(minHeight: 38)   // + 3 + 3 рамки = 44 pt
-                .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-                .contentShape(Capsule())
+                .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
+                .contentShape(MaketPlate())
         }
         .buttonStyle(.plain)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: on)
@@ -3427,9 +3427,9 @@ struct WalkthroughView: View {
             .lineLimit(1).fixedSize()
             .foregroundStyle(filled ? Theme.onAccent : model.hudInk)
             .padding(.horizontal, 14).frame(minHeight: 44)
-            .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: Capsule())
-            .glassSurface(in: Capsule(), tone: glassTone)
-            .contentShape(Capsule())
+            .background(filled ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
+            .glassSurface(in: MaketPlate(), tone: glassTone)
+            .contentShape(MaketPlate())
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -3476,22 +3476,22 @@ struct WalkthroughView: View {
             Label("Закрыть план", systemImage: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, 12).frame(minHeight: 44)
-                .background(Theme.accentTint, in: Capsule())
-                .contentShape(Capsule())
+                .background(Theme.accentTint, in: MaketPlate())
+                .contentShape(MaketPlate())
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
     }
 
     private func exportOverlay(_ progress: Double) -> some View {
         VStack(spacing: 14) {
-            ProgressView(value: progress).tint(Theme.mint).frame(width: 220)
+            ProgressView(value: progress).environment(\.colorScheme, .dark).frame(width: 220)
             Text("Снимаем видео прогулки…".tr + " \(Int(progress * 100)) %").font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
             Text("Камера идёт по маршруту авто‑прогулки. Всё считается на iPhone — бесплатно. 4K — 2–5 минут, не сворачивайте приложение.").font(.footnote).foregroundStyle(Theme.onScene.opacity(0.7))
                 .multilineTextAlignment(.center).padding(.horizontal, 30)
             Button { Haptics.tap(); exportTask?.cancel() } label: {
                 Text("Отмена").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
                     .padding(.horizontal, 22).frame(minHeight: 44)
-                    .background(Theme.onScene.opacity(0.16), in: Capsule())
+                    .background(Theme.onScene.opacity(0.16), in: MaketPlate())
             }
             .buttonStyle(.plain)
             .padding(.top, 6)
@@ -3801,7 +3801,7 @@ struct WalkthroughHeroCard: View {
             GradientIconTile("figure.walk", palette: .green, size: 54)
             VStack(alignment: .leading, spacing: 5) {
                 Text("Прогулка").font(.system(.title3, design: .default, weight: .heavy)).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 // Что бесплатно, а что рисует ИИ за кредиты — видно до входа.
                 VStack(alignment: .leading, spacing: 4) { chip("Гулять по 3D — бесплатно"); chip("Фото 360° и видеоролик — ИИ") }
             }
@@ -3816,9 +3816,9 @@ struct WalkthroughHeroCard: View {
         .softCard(radius: 22)
     }
     private func chip(_ text: String) -> some View {
-        Text(text.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
+        Text(text.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
             .lineLimit(1).minimumScaleFactor(0.85)
-            .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: Capsule())
+            .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: MaketPlate())
     }
 }
 
@@ -3900,7 +3900,7 @@ struct WalkWaysSheet: View {
         // Готовые фото 360° можно открыть и пока дорисовываются остальные.
         if has360, !in360, let onOpen360 { actionButton("Открыть фото 360°", icon: "rotate.3d", primary: true) { pick(onOpen360) } }
         if busy360 {
-            Label("Уже рисуем — ход внизу экрана", systemImage: "hourglass").font(.caption.weight(.semibold))
+            Label("Уже рисуем — ход внизу экрана", systemImage: "hourglass").font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         } else {
             if !roomsDone, let onRooms360 {
@@ -3917,7 +3917,7 @@ struct WalkWaysSheet: View {
             "Готовое видео пролёта по дому или квартире с дизайном — показать семье или клиенту, выложить в Reels. Это фильм: ходить в нём нельзя. 2–5 минут, можно свернуть.",
             active: false) {
             if cineBusy {
-                Label("Уже снимаем — ход внизу экрана", systemImage: "hourglass").font(.caption.weight(.semibold))
+                Label("Уже снимаем — ход внизу экрана", systemImage: "hourglass").font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             } else if let onVideo {
                 actionButton(cineReady ? "Смотреть видеоролик" : "Сделать видеоролик", icon: cineReady ? "play.fill" : "film", primary: true) { pick(onVideo) }
@@ -3957,7 +3957,7 @@ struct WalkWaysSheet: View {
                 if active { StatusTag("Сейчас включено", kind: .success, icon: "checkmark") }
                 ForEach(prices.filter { !$0.isEmpty }, id: \.self) { price in
                     // Одной строкой (чуть мельче, если не влезает): цена читается целиком.
-                    Text(price).font(.caption.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                    Text(price).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -3979,7 +3979,7 @@ private struct PhotoTourNoticeBar: View {
     var body: some View {
         if !hidden {
             HStack(alignment: .top, spacing: 8) {
-                Text(text.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.ink)
+                Text(text.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Button { Haptics.tap(); withAnimation { hidden = true } } label: {

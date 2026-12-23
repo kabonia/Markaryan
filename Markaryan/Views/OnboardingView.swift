@@ -190,7 +190,7 @@ struct OnboardingView: View {
                     Label("Назад", systemImage: "chevron.left")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 14).frame(minHeight: 44)
-                        .glassSurface(in: Capsule(), interactive: true)
+                        .glassSurface(in: MaketPlate(), interactive: true)
                 }
                 .buttonStyle(.pressScale)
                 .transition(.scale.combined(with: .opacity))
@@ -201,14 +201,14 @@ struct OnboardingView: View {
                 Text(Brand.name).font(.headline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
                 // Сколько шагов и где мы.
                 Text(String(format: "Шаг %lld из %lld".tr, step + 1, steps))
-                    .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+                    .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 8)
             if step < steps - 1 {
                 Button { finish(start: false) } label: {
                     Text("Пропустить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                         .padding(.horizontal, 16).frame(minHeight: 44)
-                        .glassSurface(in: Capsule(), interactive: true)
+                        .glassSurface(in: MaketPlate(), interactive: true)
                 }
                 .buttonStyle(.pressScale)
                 .accessibilityHint(Text("Закрыть знакомство и перейти на главную"))
@@ -264,7 +264,7 @@ struct OnboardingView: View {
                         .padding(.horizontal, 4)
                     VStack(alignment: .leading, spacing: 12) {
                         KickerLabel(kicker, icon: icon).appearStagger(index: 1, step: 0.08)
-                        Text(title.tr).font(.system(size: 34, weight: .heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
+                        Text(title.tr).maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-1.1).foregroundStyle(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             .appearStagger(index: 2, step: 0.08)
                         Text(text.tr).font(.body).foregroundStyle(Theme.muted)
@@ -331,7 +331,7 @@ struct OnboardingView: View {
     private var goalPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Что планируете?").font(.system(size: 34, weight: .heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
+                Text("Что планируете?").maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-1.1).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Настроим главный экран и подсказки под вашу задачу.").font(.body).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -382,9 +382,9 @@ struct OnboardingView: View {
                             Label("Определить", systemImage: "location.fill")
                         }
                     }
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Theme.panelRaised, in: Capsule())
+                    .quietPlate()
                 }
                 .disabled(store.regionDetecting)
             }
@@ -402,7 +402,7 @@ struct OnboardingView: View {
             VStack(spacing: 16) {
                 OnboardingSuccessBurst(reduceMotion: reduceMotion).frame(width: 170, height: 170).padding(.top, 4)
                 VStack(spacing: 6) {
-                    Text("Всё готово!").font(.system(size: 34, weight: .heavy)).tracking(-1.1).foregroundStyle(Theme.ink)
+                    Text("Всё готово!").maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-1.1).foregroundStyle(Theme.ink)
                     Text("Первый результат — уже через минуту.").font(.body).foregroundStyle(Theme.muted)
                 }
                 .multilineTextAlignment(.center)
@@ -436,7 +436,7 @@ struct OnboardingView: View {
                 GradientIconTile(g.icon, palette: g.palette, size: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(g.title.tr).font(.headline).foregroundStyle(Theme.ink)
-                    Text("Вот что вы получите").font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                    Text("Вот что вы получите").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
                 }
             }
             ForEach(Array(g.features.enumerated()), id: \.offset) { index, f in
@@ -450,7 +450,7 @@ struct OnboardingView: View {
 
     private func objectCard(_ g: OnboardingGoal) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Название объекта").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+            Text("Название объекта").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             TextField("", text: $objectName, prompt: Text(g.placeholder.tr).foregroundColor(Theme.faint))
                 .focused($focused).submitLabel(.done).onSubmit { focused = false }
                 .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).tint(Theme.accent)
@@ -461,7 +461,7 @@ struct OnboardingView: View {
                     GlassChip(preset, selected: objectName == preset.tr) { objectName = preset.tr }
                 }
             }
-            Text("Можно не заполнять — назовёте позже. Объект хранится на вашем iPhone.").font(.caption).foregroundStyle(Theme.muted)
+            Text("Можно не заполнять — назовёте позже. Объект хранится на вашем iPhone.").font(.footnote).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -475,7 +475,7 @@ struct OnboardingView: View {
                     .symbolEffect(.bounce, value: notifications == true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(notifications == true ? "Уведомления включены" : "Сообщать, когда готово").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    Text("Смета считается 5–15 минут, макет дома — 1–3 минуты. Можно закрыть приложение.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Смета считается 5–15 минут, макет дома — 1–3 минуты. Можно закрыть приложение.").font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 }
@@ -555,7 +555,7 @@ private struct OnboardingPageDots: View {
     var body: some View {
         HStack(spacing: 7) {
             ForEach(0..<count, id: \.self) { i in
-                Capsule()
+                MaketPlate()
                     .fill(i == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.ink.opacity(0.14)))
                     .frame(width: i == index ? 26 : 8, height: 8)
             }
@@ -597,7 +597,7 @@ private struct OnboardingFloatChip: View {
                 .symbolEffect(.bounce, value: shown)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                Text(subtitle.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
             }
             .lineLimit(1).minimumScaleFactor(0.8)
         }
@@ -636,7 +636,7 @@ struct OnboardingGoalCard: View {
                     Circle().strokeBorder(Theme.ink.opacity(0.16), lineWidth: 2)
                         .opacity(selected ? 0 : 1)
                     Circle().fill(Theme.accentGradient)
-                        .overlay(Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white))
+                        .overlay(Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Theme.onAccent))
                         .scaleEffect(selected ? 1 : 0.3)
                         .opacity(selected ? 1 : 0)
                 }
@@ -683,14 +683,14 @@ private struct OnboardingScanVisual: View {
                 OnboardingScanCanvas(reduceMotion: reduceMotion)
                 // Подписи разметки: дверь и длина стены.
                 Text(String(format: "Дверь · %@".tr, Units.length(0.9, digits: 2)))
-                    .font(.caption.weight(.heavy)).foregroundStyle(.white)
+                    .font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
                     .position(x: w * 0.42, y: h * 0.355)
                 Text(Units.length(4.8, digits: 2))
-                    .font(.caption.weight(.heavy)).monospacedDigit().foregroundStyle(.white)
+                    .font(.footnote.weight(.heavy)).monospacedDigit().foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .glassSurface(in: Capsule(), tone: .dark)
+                    .glassSurface(in: MaketPlate(), tone: .dark)
                     .position(x: w * 0.66, y: h * 0.19)
             }
         }
@@ -876,7 +876,7 @@ private struct OnboardingDesignVisual: View {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) { added.toggle() }
                 } label: {
                     Image(systemName: added ? "checkmark" : "plus")
-                        .font(.subheadline.weight(.heavy)).foregroundStyle(.white)
+                        .font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
                         .contentTransition(.symbolEffect(.replace))
                         .frame(width: 30, height: 30)
                         .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -889,7 +889,7 @@ private struct OnboardingDesignVisual: View {
             .padding(.bottom, 4)
             Text("Кресло «Луна»").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
             Text(added ? String(format: "%@ · в смете".tr, CalculationEngine.money(21400)) : CalculationEngine.money(21400))
-                .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(added ? Theme.accent : Theme.muted)
+                .font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(added ? Theme.accent : Theme.muted)
                 .contentTransition(.numericText())
         }
         .padding(12)
@@ -900,7 +900,7 @@ private struct OnboardingDesignVisual: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: night > 0.5 ? "moon.stars.fill" : "sun.max.fill")
-                    .foregroundStyle(night > 0.5 ? Theme.sky : Color.orange)
+                    .foregroundStyle(night > 0.5 ? Theme.sky : Theme.warning)
                     .contentTransition(.symbolEffect(.replace))
                 Text("Свет").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
@@ -908,7 +908,7 @@ private struct OnboardingDesignVisual: View {
                     .contentTransition(.numericText())
             }
             Slider(value: $light, in: 0...1, onEditingChanged: { onSliderEditing($0) })
-                .tint(Theme.accent)
+                .tint(Theme.fill)
                 .accessibilityLabel("Время суток")
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -923,7 +923,7 @@ private struct OnboardingPlanSketch: View {
     var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
-            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(red: 0.975, green: 0.978, blue: 0.985)))
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.paper))
             var grid = Path()
             stride(from: 0.0, through: w, by: 18).forEach { x in grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: h)) }
             stride(from: 0.0, through: h, by: 18).forEach { y in grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: w, y: y)) }
@@ -933,10 +933,10 @@ private struct OnboardingPlanSketch: View {
                 CGRect(x: plan.minX + plan.width * x, y: plan.minY + plan.height * y, width: plan.width * rw, height: plan.height * rh)
             }
             let rooms: [(CGRect, Color)] = [
-                (r(0, 0, 0.58, 0.6), Color(red: 0.89, green: 0.96, blue: 0.93)),
-                (r(0.58, 0, 0.42, 0.45), Color(red: 1, green: 0.95, blue: 0.88)),
-                (r(0.58, 0.45, 0.42, 0.55), Color(red: 0.93, green: 0.92, blue: 1)),
-                (r(0, 0.6, 0.58, 0.4), Color(red: 0.91, green: 0.95, blue: 1)),
+                (r(0, 0, 0.58, 0.6), Theme.rgb(0xFFF0B8)),
+                (r(0.58, 0, 0.42, 0.45), Theme.rgb(0xEFEEEA)),
+                (r(0.58, 0.45, 0.42, 0.55), Theme.rgb(0xE4E3DE)),
+                (r(0, 0.6, 0.58, 0.4), Theme.rgb(0xF3F3F0)),
             ]
             for (rect, color) in rooms { ctx.fill(Path(rect), with: .color(color)) }
             var walls = Path(plan)
@@ -946,11 +946,11 @@ private struct OnboardingPlanSketch: View {
             ctx.stroke(walls, with: .color(Theme.ink), style: StrokeStyle(lineWidth: 5, lineCap: .square))
             // Мебель.
             let items: [(CGRect, Color)] = [
-                (r(0.06, 0.08, 0.3, 0.12), Color(red: 0.80, green: 0.48, blue: 0.37)),
-                (r(0.2, 0.3, 0.2, 0.14), Color(red: 0.36, green: 0.55, blue: 0.50)),
-                (r(0.66, 0.08, 0.26, 0.22), Color(red: 0.85, green: 0.78, blue: 0.66)),
-                (r(0.68, 0.56, 0.24, 0.3), Color(red: 0.72, green: 0.68, blue: 0.86)),
-                (r(0.06, 0.7, 0.4, 0.08), Color(red: 0.62, green: 0.70, blue: 0.82)),
+                (r(0.06, 0.08, 0.3, 0.12), Theme.rgb(0xFFC400)),
+                (r(0.2, 0.3, 0.2, 0.14), Theme.rgb(0x55585D)),
+                (r(0.66, 0.08, 0.26, 0.22), Theme.rgb(0xC9C8C3)),
+                (r(0.68, 0.56, 0.24, 0.3), Theme.rgb(0xA9A8A3)),
+                (r(0.06, 0.7, 0.4, 0.08), Theme.rgb(0x8D8C87)),
             ]
             for (rect, color) in items { ctx.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(color)) }
             // Размер по верхней стене.
@@ -964,7 +964,7 @@ private struct OnboardingPlanSketch: View {
     }
 }
 
-/// Финал: изумрудный круг наполняется, рисуется белая галочка, вокруг — салют из цветных искр.
+/// Финал: жёлтый круг наполняется, рисуется чёрная галочка, вокруг — салют из цветных искр.
 struct OnboardingSuccessBurst: View {
     let reduceMotion: Bool
     @State private var start = Date()
@@ -979,21 +979,21 @@ struct OnboardingSuccessBurst: View {
                     Gradient(colors: [Theme.mint.opacity(0.28), .clear]), center: c, startRadius: 0, endRadius: r * 1.7))
                 let fill = r * (0.6 + 0.4 * ring)
                 ctx.fill(Path(ellipseIn: CGRect(x: c.x - fill, y: c.y - fill, width: fill * 2, height: fill * 2)),
-                         with: .linearGradient(Gradient(colors: [Theme.orangeSoft, Theme.accent, Theme.accentDeep]),
+                         with: .linearGradient(Gradient(colors: [Theme.fill, Theme.fill]),
                                                startPoint: CGPoint(x: c.x - r, y: c.y - r), endPoint: CGPoint(x: c.x + r, y: c.y + r)))
                 var arc = Path()
                 arc.addArc(center: c, radius: r * 1.18, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * ring), clockwise: false)
-                ctx.stroke(arc, with: .color(Theme.accent.opacity(0.35)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                ctx.stroke(arc, with: .color(Theme.fill.opacity(0.5)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 let check = min(1, max(0, (t - 0.55) / 0.35))
                 if check > 0 {
                     let a = CGPoint(x: c.x - r * 0.42, y: c.y + r * 0.02), b = CGPoint(x: c.x - r * 0.1, y: c.y + r * 0.32), e = CGPoint(x: c.x + r * 0.45, y: c.y - r * 0.3)
                     var path = Path(); path.move(to: a); path.addLine(to: b); path.addLine(to: e)
-                    ctx.stroke(path.trimmedPath(from: 0, to: check), with: .color(.white), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                    ctx.stroke(path.trimmedPath(from: 0, to: check), with: .color(Theme.onAccent), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                 }
                 // Салют: искры летят из круга и гаснут.
                 let burst = t - 0.8
                 if burst > 0 && burst < 2.2 {
-                    let colors: [Color] = [Theme.accent, Theme.mint, IconPalette.amber.deep, IconPalette.blue.deep, IconPalette.pink.deep]
+                    let colors: [Color] = [Theme.fill, Theme.ink, Theme.accentTint, Theme.faint, Theme.fill]
                     for i in 0..<28 {
                         let seed = Double(i) * 2.399
                         let dir = seed.truncatingRemainder(dividingBy: 2 * .pi)

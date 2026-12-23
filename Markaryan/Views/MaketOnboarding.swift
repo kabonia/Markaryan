@@ -31,7 +31,7 @@ struct MaketOnboardingView: View {
                     Text(Brand.name).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                     // Сколько шагов и где мы: «Шаг 3 из 8».
                     Text(String(format: "Шаг %lld из %lld".tr, page + 1, count))
-                        .font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+                        .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
                         .contentTransition(.numericText())
                 }
                 Spacer()
@@ -43,9 +43,9 @@ struct MaketOnboardingView: View {
                         Label("Пропустить", systemImage: "forward.end")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             .padding(.horizontal, 14).frame(minHeight: 44)
-                            .background(Theme.panelRaised, in: Capsule())
-                            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                            .contentShape(Capsule())
+                            .background(Theme.panelRaised, in: MaketPlate())
+                            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                            .contentShape(MaketPlate())
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.96))
                     .accessibilityHint(Text("Закрыть знакомство и перейти на главную"))
@@ -77,7 +77,7 @@ struct MaketOnboardingView: View {
         VStack(spacing: 12) {
             HStack(spacing: 6) {
                 ForEach(0..<count, id: \.self) { index in
-                    Capsule().fill(index == page ? Theme.accent : Theme.track)
+                    MaketPlate().fill(index == page ? Theme.fill : Theme.track)
                         .frame(width: index == page ? 22 : 7, height: 7)
                 }
             }
@@ -133,12 +133,12 @@ struct MaketOnboardingView: View {
                     Text(verbatim: build < 1 ? "\(Int(build * 100)) %" : Units.area(74, digits: 0) + " · 6 " + "комнат".tr).font(.subheadline.weight(.semibold)).monospacedDigit()
                         .foregroundStyle(build < 1 ? Theme.muted : Theme.accent)
                 }
-                ProgressView(value: build).tint(Theme.accent)
+                ProgressView(value: build)
                 Text("Окна и двери найдутся сами. Можно закрыть экран — пришлём уведомление, когда макет будет готов.")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(16)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 6)
         }
     }
@@ -194,7 +194,7 @@ struct MaketOnboardingView: View {
                                 Text(item.title.tr).font(.subheadline.weight(.semibold))
                                     .foregroundStyle(item == stage ? Theme.onSelectedChip : Theme.ink)
                                     .padding(.horizontal, 12).padding(.vertical, 8)
-                                    .background(item == stage ? Theme.selectedChip : Theme.panelRaised, in: Capsule())
+                                    .background { MaketChoicePlate(selected: item == stage) }
                             }
                             .buttonStyle(.plain)
                         }
@@ -210,14 +210,14 @@ struct MaketOnboardingView: View {
                     Text(info.detail.tr).font(.footnote).foregroundStyle(Theme.muted)
                     HStack(spacing: 6) {
                         ForEach(info.chips, id: \.self) { chip in
-                            Text(chip).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                                .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.panelRaised, in: Capsule())
+                            Text(chip).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.panelRaised, in: MaketPlate())
                         }
                     }
                     .padding(.top, 4)
                 }
                 .padding(14)
-                .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             }
         }
     }
@@ -232,14 +232,14 @@ struct MaketOnboardingView: View {
                           text: "2D и 3D в одно касание. Мебель встаёт к стенам с шагом 10 см, а смета пересчитывается сразу — смените пол и проверьте.") {
             VStack(alignment: .leading, spacing: 10) {
                 Image("onb-studio").resizable().scaledToFill().frame(maxWidth: .infinity).frame(height: 220).clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 HStack(spacing: 6) {
                     ForEach(Self.floors.indices, id: \.self) { index in
                         Button { Haptics.selection(); withAnimation { floor = index } } label: {
-                            Text(Self.floors[index].name.tr).font(.caption.weight(.semibold))
+                            Text(Self.floors[index].name.tr).font(.footnote.weight(.semibold))
                                 .foregroundStyle(index == floor ? Theme.onSelectedChip : Theme.ink)
                                 .padding(.horizontal, 10).padding(.vertical, 7)
-                                .background(index == floor ? Theme.selectedChip : Theme.panelRaised, in: Capsule())
+                                .background { MaketChoicePlate(selected: index == floor) }
                         }
                         .buttonStyle(.plain)
                     }
@@ -247,14 +247,14 @@ struct MaketOnboardingView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(String(format: "Пол · %@".tr, item.name.tr)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        Text(verbatim: Units.area(48) + " · " + CalculationEngine.money(item.price) + "/" + "м²".tr).font(.caption).foregroundStyle(Theme.muted)
+                        Text(verbatim: Units.area(48) + " · " + CalculationEngine.money(item.price) + "/" + "м²".tr).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(CalculationEngine.money(total)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                             .contentTransition(.numericText(value: total))
                         if abs(delta) > 0 {
-                            Text((delta > 0 ? "+" : "−") + CalculationEngine.money(abs(delta))).font(.caption.weight(.semibold))
+                            Text((delta > 0 ? "+" : "−") + CalculationEngine.money(abs(delta))).font(.footnote.weight(.semibold))
                                 .foregroundStyle(delta > 0 ? Theme.warning : Theme.accent)
                         }
                     }
@@ -270,10 +270,10 @@ struct MaketOnboardingView: View {
                    text: "Сведите пальцы — камера опустится к глазам. Ведите пальцем — обзор 360°. Кино‑прогулку отправьте семье или заказчику.") {
             VStack(alignment: .leading, spacing: 10) {
                 Image("onb-walk").resizable().scaledToFill().frame(maxWidth: .infinity).frame(height: 240).clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .overlay(alignment: .bottomLeading) {
-                        Text("Глаза · 1,6 м").font(.caption.weight(.bold)).foregroundStyle(.white)
-                            .padding(.horizontal, 10).padding(.vertical, 5).glassSurface(in: Capsule(), tone: .dark).padding(10)
+                        Text("Глаза · 1,6 м").font(.footnote.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 5).glassSurface(in: MaketPlate(), tone: .dark).padding(10)
                     }
                 HStack(spacing: 6) {
                     chip("Прогулка · бесплатно".tr)
@@ -293,7 +293,7 @@ struct MaketOnboardingView: View {
                 if let before, let after {
                     BeforeAfterSlider(before: before, after: after)
                         .frame(height: 250)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 } else {
                     Image("onb-dizain").resizable().scaledToFit().frame(maxWidth: .infinity)
                 }
@@ -324,12 +324,12 @@ struct MaketOnboardingView: View {
                     HStack(spacing: 8) {
                         chip("Не надо".tr)
                         Text(String(format: "Сделать · %@".tr, MaketPrice.label(MaketPrice.credits(.photoDesignStyle))))
-                            .font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.accent, in: Capsule())
+                            .font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.fill, in: MaketPlate())
                     }
                 }
                 .padding(14)
-                .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 Text("«Посчитай плитку на ванную» · «Сдвинь диван к окну»").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
@@ -343,7 +343,7 @@ struct MaketOnboardingView: View {
                     Image("onb-wall").resizable().scaledToFill().frame(width: 110, height: 150).clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Сейчас на объекте · с 9:00").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Сейчас на объекте · с 9:00").font(.footnote).foregroundStyle(Theme.muted)
                         Text("Олег К. · затирка швов").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                         Text("5 из 10 работ · сдача 26 дек").font(.footnote).foregroundStyle(Theme.muted)
                     }
@@ -381,11 +381,11 @@ struct MaketOnboardingView: View {
         Button { askNotifications() } label: {
             HStack(spacing: 12) {
                 Image(systemName: notifications == true ? "bell.badge.fill" : "bell").font(.headline).foregroundStyle(Theme.accent)
-                    .frame(width: 40, height: 40).background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .frame(width: 40, height: 40).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text((notifications == true ? "Уведомления включены" : "Только важное").tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                     Text("Платежи, приёмка и доставки — со звуком. Фото дня — одним уведомлением вечером. Рекламы нет.")
-                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                        .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
                 if notifications == true { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
@@ -400,8 +400,8 @@ struct MaketOnboardingView: View {
     // MARK: Детали
 
     private func chip(_ text: String) -> some View {
-        Text(text).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.panelRaised, in: Capsule())
+        Text(text).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.panelRaised, in: MaketPlate())
     }
 
     private func waiting(_ symbol: String, _ title: String, _ detail: String) -> some View {
@@ -410,7 +410,7 @@ struct MaketOnboardingView: View {
                 .frame(width: 32, height: 32).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(detail.tr).font(.caption).foregroundStyle(Theme.muted)
+                Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer()
         }
@@ -456,9 +456,21 @@ struct MaketOnboardingView: View {
         }
     }
 
-    enum Start: String { case scan, planPhoto, manual, design, demo }
+    enum Start: String {
+        case scan, planPhoto, manual, design, demo
 
-    /// Закрыть знакомство и открыть первое дело на главной (через `HelperCenter.pendingFeature`).
+        var place: AppPlace {
+            switch self {
+            case .scan: return .scanRoom
+            case .planPhoto: return .planPhoto
+            case .manual: return .roomBySize
+            case .design: return .designPhoto
+            case .demo: return .example
+            }
+        }
+    }
+
+    /// Закрыть знакомство и открыть первое дело: навигатор дождётся, пока оно уйдёт с экрана.
     private func finish(_ start: Start?) {
         if UserDefaults.standard.string(forKey: OnboardingGoal.key) == nil {
             UserDefaults.standard.set(OnboardingGoal.apartment.rawValue, forKey: OnboardingGoal.key)
@@ -467,17 +479,7 @@ struct MaketOnboardingView: View {
         Haptics.success()
         onFinish()
         guard let start else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-            store.tab = 0
-            switch start {
-            case .scan:
-                if MaketCamera.gate { HelperCenter.shared.pendingFeature = "maket.camera" } else { store.showRoomScan = true }
-            case .planPhoto: HelperCenter.shared.pendingFeature = "maket.planPhoto"
-            case .manual: HelperCenter.shared.pendingFeature = "maket.manual"
-            case .design: HelperCenter.shared.pendingFeature = "design"
-            case .demo: HelperCenter.shared.pendingFeature = "maket.demo"
-            }
-        }
+        AppNavigator.shared.go(start.place)
     }
 }
 
@@ -543,7 +545,7 @@ struct MaketPermissionsView: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) { content() }
             .padding(.vertical, 4)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
     }
 

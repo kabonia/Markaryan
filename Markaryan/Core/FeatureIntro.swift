@@ -170,7 +170,7 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .houseResult: ["Крутите 3D‑модель пальцем — выберите ракурс для картинки.", "«Смета по этим размерам»: выберите стены, фасад и кровлю — и «Посчитать смету».", "«Показать дом с этой отделкой» — картинка по вашей модели, шторка «до / после».", "Ниже — размеры с метками «измерено / по фото», крыша, окна и площади для сметы.", "«Сохранить в объект» и «Отправить размеры и смету»."]
         case .parcel: ["Возьмите выписку ЕГРН или договор на участок.", "Введите площадь, категорию земли и вид использования.", "Приложение проверит, можно ли строить жилой дом."]
         case .apartment: ["Отсканируйте комнаты по очереди — они соберутся в квартиру.", "Поправьте расположение комнат, если нужно.", "Откройте общий план и чертежи на всю квартиру."]
-        case .walkthrough: ["Сначала идёт авто‑прогулка по комнатам — просто смотрите. Коснитесь экрана — и идите сами.", "Джойстик слева — идти, палец по экрану — смотреть, двойное касание пола — подойти.", "Карточка «Шаг N из 6» ведёт по маршруту: осмотреться → к входной двери → на улицу → терраса → фасад → двор. Золотая метка показывает цель, «Провести» — дойдёт за вас.", "Внизу — быстрые переходы: «В дом», «К двери», «Терраса», «Фасад», «Двор». Мини‑карта в углу: нажмите — и перейдите в любую точку.", "«Фото 360° комнат» — комнаты в фотокачестве; на улице «Фото 360° улицы» рисует фасад, террасу и двор. «3D‑модель / Фото 360°» — переключить вид.", "«Снять» — видеоролик прогулки, фото 4K этого вида и видео для соцсетей и объявления. Ходить по 3D — бесплатно; что рисует ИИ — цена видна до нажатия."]
+        case .walkthrough: ["Сначала идёт авто‑прогулка по комнатам — просто смотрите. Коснитесь экрана — и идите сами.", "Джойстик слева — идти, палец по экрану — смотреть, двойное касание пола — подойти.", "Карточка «Шаг N из 6» ведёт по маршруту: осмотреться → к входной двери → на улицу → терраса → фасад → двор. Жёлтая метка показывает цель, «Провести» — дойдёт за вас.", "Внизу — быстрые переходы: «В дом», «К двери», «Терраса», «Фасад», «Двор». Мини‑карта в углу: нажмите — и перейдите в любую точку.", "«Фото 360° комнат» — комнаты в фотокачестве; на улице «Фото 360° улицы» рисует фасад, террасу и двор. «3D‑модель / Фото 360°» — переключить вид.", "«Снять» — видеоролик прогулки, фото 4K этого вида и видео для соцсетей и объявления. Ходить по 3D — бесплатно; что рисует ИИ — цена видна до нажатия."]
         case .roomStudio: ["«3D» — двигайте мебель пальцем: один палец — крутить вид, предмет — тянуть.", "«План» — точная расстановка сверху, с размерами.", "«Рендер» — ИИ рисует комнату в фотокачестве по вашей расстановке; цена видна до нажатия.", "Внизу — инструменты: добавить предмет, отделка стен и пола, прогулка по комнате."]
         case .proStudio: ["Справа — панель: «2D / 3D» переключает план и объём, «Рендер» — фотореалистичная картинка; ниже — этажи, смета и «Ещё»: прогулка, свет и ракурс.", "Внизу — вкладки: комнаты, стены и проёмы, мебель, отделка, поиск. Коснитесь предмета в списке — он встанет в центр комнаты.", "Нажмите на предмет в комнате — над ним появится меню: повернуть, заменить ткань, удалить. Цена сразу попадёт в смету.", "В 3D разведите пальцы — камера опустится к глазам. Всё сохраняется само."]
         case .houseTwin: ["«3D» — крутите дом, меняйте фасад, кровлю и окна, ставьте предметы на участок.", "«Ведомость» — материалы и объёмы по вашему дому.", "«Энергия» — теплопотери и что утеплить в первую очередь.", "«Чертежи» — фасады и планы в PDF."]
@@ -269,8 +269,8 @@ struct FeatureIntroSheet: View {
                             ForEach(Array(intro.steps.enumerated()), id: \.offset) { i, step in
                                 Button { jump(i) } label: {
                                     HStack(alignment: .top, spacing: 10) {
-                                        Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(.white)
-                                            .frame(width: 22, height: 22).background(i == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.heroGradient), in: Circle())
+                                        Text("\(i + 1)").font(.footnote.weight(.bold)).foregroundStyle(i == index ? Theme.onAccent : Theme.onHero)
+                                            .frame(width: 22, height: 22).background(i == index ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.heroGradient), in: MaketPlate())
                                         Text(step.tr).font(.footnote).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                                         Spacer(minLength: 0)
                                     }
@@ -318,8 +318,8 @@ struct FeatureIntroSheet: View {
                     ForEach(slides.indices, id: \.self) { i in
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.3))
-                                Capsule().fill(.white).frame(width: g.size.width * (i < index ? 1 : i == index ? progress : 0))
+                                MaketPlate().fill(.white.opacity(0.3))
+                                MaketPlate().fill(.white).frame(width: g.size.width * (i < index ? 1 : i == index ? progress : 0))
                             }
                         }
                         .frame(height: 3)
@@ -327,9 +327,9 @@ struct FeatureIntroSheet: View {
                 }
                 .padding(.top, 16)
                 HStack {
-                    Label(intro.localizedTitle, systemImage: intro.icon).font(.caption.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    Label(intro.localizedTitle, systemImage: intro.icon).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 6)
-                        .glassSurface(in: Capsule(), tone: .photo)
+                        .glassSurface(in: MaketPlate(), tone: .photo)
                     Spacer()
                 }
                 .padding(.top, 10)
@@ -338,8 +338,8 @@ struct FeatureIntroSheet: View {
                 GradientIconTile(IntroVoice.icon(for: slides[index], fallback: intro.icon), palette: IconPalette.cycle(index), size: 64)
                     .symbolEffect(.bounce, value: index)
                     .padding(.bottom, 14)
-                Text(index < intro.steps.count ? "ШАГ \(index + 1) ИЗ \(intro.steps.count)" : "СОВЕТ")
-                    .font(.caption2.weight(.heavy)).tracking(1.6).foregroundStyle(Theme.mint)
+                Text(index < intro.steps.count ? String(format: "Шаг %lld из %lld".tr, index + 1, intro.steps.count) : "Совет".tr)
+                    .font(.footnote.weight(.heavy)).foregroundStyle(Theme.mint)
                 Text(slides[index].tr).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     .id(index).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
@@ -347,7 +347,7 @@ struct FeatureIntroSheet: View {
                     Button { jump(0) } label: {
                         Label("Смотреть снова", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 14).padding(.vertical, 8).foregroundStyle(.white)
-                            .glassSurface(in: Capsule(), tone: .photo)
+                            .glassSurface(in: MaketPlate(), tone: .photo)
                     }
                     .padding(.top, 10)
                 }
@@ -409,7 +409,7 @@ struct FeatureIntroSheet: View {
     private var actions: some View {
         VStack(spacing: 6) {
             PrimaryButton(title: "Понятно, начнём", icon: "arrow.right") { voice.stop(); dismiss() }
-            Text("Ещё раз — кнопка «?» или «Профиль → Как пользоваться»").font(.caption).foregroundStyle(Theme.muted)
+            Text("Ещё раз — кнопка «?» или «Профиль → Как пользоваться»").font(.footnote).foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 8)
@@ -511,7 +511,7 @@ struct FeatureGuideCard: View {
                     GradientIconTile("list.number", palette: .teal, size: 36)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Как это работает").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(intro.summary.tr).font(.caption).lineLimit(expanded ? nil : 1).multilineTextAlignment(.leading).foregroundStyle(Theme.muted)
+                        Text(intro.summary.tr).font(.footnote).lineLimit(expanded ? nil : 1).multilineTextAlignment(.leading).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -527,10 +527,10 @@ struct FeatureGuideCard: View {
                     ForEach(Array(intro.steps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top, spacing: 12) {
                             VStack(spacing: 0) {
-                                Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                                    .frame(width: 24, height: 24).background(Theme.accentGradient, in: Circle())
+                                Text("\(i + 1)").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                                    .frame(width: 24, height: 24).background(Theme.accentGradient, in: MaketPlate())
                                 if i < intro.steps.count - 1 {
-                                    Rectangle().fill(Theme.orange.opacity(0.22)).frame(width: 2).frame(maxHeight: .infinity)
+                                    Rectangle().fill(Theme.accentTint).frame(width: 2).frame(maxHeight: .infinity)
                                 }
                             }
                             .frame(width: 34)
@@ -542,7 +542,7 @@ struct FeatureGuideCard: View {
                     }
                     if let tip = intro.tip {
                         HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: "lightbulb.fill").font(.caption).foregroundStyle(IconPalette.amber.deep).frame(width: 34)
+                            Image(systemName: "lightbulb.fill").font(.caption).foregroundStyle(Theme.pick).frame(width: 34)
                             Text(tip.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }

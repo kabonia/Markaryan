@@ -637,8 +637,8 @@ struct SmetaBudgetSnippet: View {
             details
         }
         .background(Theme.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 0.75))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 0.75))
         .environment(\.colorScheme, .light)
         .accessibilityElement(children: .combine)
     }
@@ -651,7 +651,7 @@ struct SmetaBudgetSnippet: View {
                 Spacer(minLength: 8)
                 Text(verbatim: Brand.name).opacity(0.8)
             }
-            .font(.caption.weight(.bold))
+            .font(.footnote.weight(.bold))
             .foregroundStyle(Color.white.opacity(0.92))
             if let expense {
                 Text(verbatim: CalculationEngine.money(expense.amount))
@@ -661,7 +661,7 @@ struct SmetaBudgetSnippet: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Color.white.opacity(0.88)).lineLimit(2)
             } else {
                 Text(verbatim: budget.project)
-                    .font(.system(size: 26, weight: .heavy)).tracking(-0.6)
+                    .maketFont(26, .heavy, relativeTo: .title).tracking(-0.6)
                     .foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.6)
             }
         }
@@ -697,8 +697,8 @@ struct SmetaBudgetSnippet: View {
     private var bar: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.panelRaised)
-                Capsule().fill(budget.isOver ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient))
+                MaketPlate().fill(Theme.panelRaised)
+                MaketPlate().fill(budget.isOver ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient))
                     .frame(width: max(8, geo.size.width * min(1, budget.share)))
             }
         }
@@ -708,7 +708,7 @@ struct SmetaBudgetSnippet: View {
 
     private func metric(_ title: String, _ value: Double, color: Color, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 2) {
-            Text(title.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
             Text(verbatim: CalculationEngine.money(value)).font(.headline.monospacedDigit()).foregroundStyle(color)
                 .lineLimit(1).minimumScaleFactor(0.7)
         }
@@ -717,7 +717,7 @@ struct SmetaBudgetSnippet: View {
     @ViewBuilder private var verdict: some View {
         if budget.cap <= 0 {
             Label("Бюджет не указан — задайте его в объекте", systemImage: "info.circle.fill")
-                .font(.caption.weight(.medium)).foregroundStyle(Theme.muted)
+                .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
         } else if budget.isOver {
             Label("Перерасход \(CalculationEngine.money(budget.spent - budget.cap))", systemImage: "exclamationmark.triangle.fill")
                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
@@ -732,7 +732,7 @@ struct SmetaBudgetSnippet: View {
             Rectangle().fill(Theme.hairline).frame(height: 1)
             ForEach(Array(budget.top.enumerated()), id: \.offset) { _, line in
                 HStack(spacing: 8) {
-                    Circle().fill(line.isOver ? Theme.danger : Theme.accent).frame(width: 7, height: 7)
+                    Circle().fill(line.isOver ? Theme.danger : Theme.fill).frame(width: 7, height: 7)
                     Text(line.title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.ink).lineLimit(1)
                     Spacer(minLength: 8)
                     Text(verbatim: CalculationEngine.money(line.actual)).font(.footnote.weight(.semibold).monospacedDigit())
@@ -790,11 +790,11 @@ struct SmetaSiriGuideView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 SmetaSiriOrb(size: 44)
-                Text("Привет, Siri").font(.caption.weight(.heavy)).textCase(.uppercase).tracking(0.8)
+                Text("Привет, Siri").font(.footnote.weight(.heavy))
                     .foregroundStyle(Color.white.opacity(0.88))
             }
             Text(verbatim: String(format: "«%@»".tr, SiriReply.fill("Добавь трату в %@".tr, [Brand.name])))
-                .font(.system(size: 26, weight: .heavy)).tracking(-0.6).foregroundStyle(Color.white)
+                .maketFont(26, .heavy, relativeTo: .title).tracking(-0.6).foregroundStyle(Color.white)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.")
                 .font(.subheadline).foregroundStyle(Color.white.opacity(0.88))
@@ -872,7 +872,7 @@ struct SmetaSiriTipCard: View {
                     .buttonStyle(.pressScale)
                 Button { withAnimation(.snappy) { hidden = true } } label: {
                     Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
-                        .frame(width: 28, height: 28).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 28, height: 28).quietPlate()
                 }
                 .buttonStyle(.plain)
                 .padding(10)
@@ -886,11 +886,11 @@ struct SmetaSiriTipCard: View {
         HStack(spacing: 12) {
             SmetaSiriOrb(size: 42)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Скажите Siri").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                Text("Скажите Siri").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                 Text(verbatim: String(format: "«%@»".tr, SiriReply.fill("Добавь трату в %@".tr, [Brand.name])))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Трата запишется в объект, Siri скажет остаток").font(.caption).foregroundStyle(Theme.muted)
+                Text("Трата запишется в объект, Siri скажет остаток").font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 30)
@@ -943,7 +943,7 @@ private struct SmetaSiriPhraseRow: View {
                 Text(verbatim: String(format: "«%@»".tr, SiriReply.fill(phrase.phrase.tr, [Brand.name])))
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(phrase.detail.tr).font(.caption).foregroundStyle(Theme.muted)
+                Text(phrase.detail.tr).font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -976,8 +976,8 @@ private struct SmetaGuideStep: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: "\(number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                .frame(width: 22, height: 22).background(Theme.accentGradient, in: Circle())
+            Text(verbatim: "\(number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                .frame(width: 22, height: 22).background(Theme.accentGradient, in: MaketPlate())
             Text(text.tr).font(.subheadline).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -997,31 +997,35 @@ private struct SmetaWidgetPreview: View {
     private var home: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(verbatim: Brand.name).font(.caption.weight(.heavy))
+                Text(verbatim: Brand.name).font(.footnote.weight(.heavy))
                 Spacer()
-                Text("Быстрые действия").font(.caption.weight(.semibold)).opacity(0.85)
+                Text("Быстрые действия").font(.footnote.weight(.semibold)).opacity(0.85)
             }
             .foregroundStyle(Color.white)
             HStack(spacing: 8) {
-                tile("mic.fill", "Голос", .violet)
-                tile("camera.metering.matrix", "Скан", .blue)
-                tile("doc.text.fill", "Смета", .amber)
-                tile("house.lodge.fill", "Дом в соснах", .green)
+                tile("mic.fill", "Голос", main: true)
+                tile("camera.metering.matrix", "Скан")
+                tile("doc.text.fill", "Смета")
+                tile("house.lodge.fill", "Дом в соснах")
             }
         }
         .padding(14)
-        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: Theme.accent.opacity(0.25), radius: 18, x: 0, y: 10)
+        .background(Theme.photoTag, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .shadow(color: Theme.cardShadow, radius: 5, x: 0, y: 2)
     }
 
-    private func tile(_ symbol: String, _ title: String, _ palette: IconPalette) -> some View {
+    /// Плитка действия: главная — жёлтая с чёрным, остальные — графитовые карточки с белым (как в виджете).
+    private func tile(_ symbol: String, _ title: String, main: Bool = false) -> some View {
         VStack(spacing: 7) {
-            GradientIconTile(symbol, palette: palette, size: 36)
-            Text(title.tr).font(.caption2.weight(.bold)).foregroundStyle(Theme.paperInk)
-                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+            Image(systemName: symbol).font(.system(size: 22, weight: .bold))
+                .foregroundStyle(main ? Theme.onAccent : Theme.sceneAccent)
+                .frame(width: 36, height: 34)
+            Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(main ? Theme.onAccent : Theme.onScene)
+                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 10).padding(.horizontal, 2)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 84)
+        .padding(.horizontal, 2)
+        .background(main ? Theme.fill : Theme.rgb(0x2B2D31), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var lock: some View {
@@ -1036,7 +1040,7 @@ private struct SmetaWidgetPreview: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: SiriReply.fill("Сказать %@…".tr, [Brand.name])).font(.subheadline.weight(.bold))
                         .foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.7)
-                    Text("Трата, задача, вопрос").font(.caption).foregroundStyle(Color.white.opacity(0.7))
+                    Text("Трата, задача, вопрос").font(.footnote).foregroundStyle(Color.white.opacity(0.7))
                 }
             }
             .padding(.horizontal, 12).frame(height: 52)
@@ -1045,19 +1049,19 @@ private struct SmetaWidgetPreview: View {
         }
         .padding(14)
         .background(
-            LinearGradient(colors: [Color(red: 0.12, green: 0.23, blue: 0.37), Color(red: 0.05, green: 0.12, blue: 0.16)],
+            LinearGradient(colors: [Theme.heroPanel, Theme.photoTag],
                            startPoint: .top, endPoint: .bottom),
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+            in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         )
     }
 }
 
-/// Маленький шар помощника: конический градиент, блик и волны (как шар в нижней панели).
+/// Маленький шар помощника: янтарный, с бликом и волнами (как шар в нижней панели).
 private struct SmetaSiriOrb: View {
     var size: CGFloat = 44
     private let bars: [CGFloat] = [0.22, 0.38, 0.52, 0.38, 0.22]
-    private let colors: [Color] = [Theme.orangeSoft, Theme.sky, Color(red: 0.30, green: 0.27, blue: 0.85), Theme.assistant,
-                                   Color(red: 0.89, green: 0.25, blue: 0.49), Color(red: 0.91, green: 0.58, blue: 0.0), Theme.orangeSoft]
+    private let colors: [Color] = [Theme.rgb(0xFFE28A), Theme.rgb(0xFFC400), Theme.rgb(0xF58C0D),
+                                   Theme.rgb(0xFFC400), Theme.rgb(0xFFE28A)]
 
     var body: some View {
         ZStack {
@@ -1066,12 +1070,12 @@ private struct SmetaSiriOrb: View {
                 .padding(size * 0.06)
             HStack(spacing: size * 0.05) {
                 ForEach(0..<bars.count, id: \.self) { i in
-                    Capsule().fill(Color.white).frame(width: size * 0.06, height: size * bars[i])
+                    MaketPlate().fill(Theme.photoTag).frame(width: size * 0.06, height: size * bars[i])
                 }
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: Theme.assistant.opacity(0.3), radius: size * 0.2, x: 0, y: size * 0.1)
+        .shadow(color: Theme.cardShadow, radius: size * 0.2, x: 0, y: size * 0.1)
         .accessibilityHidden(true)
     }
 }
