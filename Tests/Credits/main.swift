@@ -167,6 +167,7 @@ same(PurchaseOutcome.credits(100).title, "+100 кредитов", "итог по
 check(PurchaseOutcome.onItsWay.paid && PurchaseOutcome.credits(1).paid && !PurchaseOutcome.failed.paid, "после оплаты второй раз купить не предлагаем")
 same(PurchaseOutcome.failed.detail(russia: true), PaymentNote.russia, "отказ в России — почему")
 check(PurchaseOutcome.failed.detail() != PaymentNote.russia, "отказ в другой стране — без слов о картах")
+check(PurchaseOutcome.refused.paid && PurchaseOutcome.refused.needsOperator && !PurchaseOutcome.onItsWay.needsOperator, "сервер не принял оплату — к оператору, второй раз не платить")
 check(PurchaseOutcome(.cancelled) == nil && PurchaseOutcome(.otherAccount)?.needsOperator == true, "восстановление")
 
 // MARK: Согласие на платные вопросы
@@ -353,7 +354,7 @@ same([1, 3].map { CreditsText.missing($0) }, ["Не хватает 1 креди�
     for n in [1, 3, 4, 8, 100] { _ = CreditBuys.line(n, me: new); _ = CreditBuys.count(.render, n) }
     for m in [new, me("billing-me") { $0["credits"] = 0; $0["welcomePending"] = true }] { _ = CreditGift.line(m) }
     _ = CreditGift.meaning(rate: shelf.rate)
-    let outcomes: [PurchaseOutcome] = [.credits(100), .ready("x"), .onItsWay, .waiting, .testLimit, .otherAccount, .notVerified, .failed, .restored, .nothingToRestore, .storeUnavailable, .serverUnavailable]
+    let outcomes: [PurchaseOutcome] = [.credits(100), .ready("x"), .onItsWay, .refused, .waiting, .testLimit, .otherAccount, .notVerified, .failed, .restored, .nothingToRestore, .storeUnavailable, .serverUnavailable]
     for outcome in outcomes { _ = outcome.title; _ = outcome.detail(); _ = outcome.detail(russia: true) }
     for balance in [CreditBalance.loading, .failed, .free, .ready(3)] { _ = balance.text }
     _ = AIPayNeeded(price: 7, balance: 1).errorDescription; _ = AIPaymentRefusal(noMoney)?.shortage

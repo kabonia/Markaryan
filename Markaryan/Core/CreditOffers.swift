@@ -281,6 +281,8 @@ enum PurchaseOutcome: Equatable, Sendable {
     case ready(String)
     /// Оплата прошла, сервер не ответил: покупка дойдёт сама.
     case onItsWay
+    /// Оплата прошла, а сервер покупку не принял: сама она не дойдёт, решает оператор.
+    case refused
     /// Ждёт подтверждения («Попросить купить», банк).
     case waiting
     case testLimit
@@ -299,14 +301,14 @@ enum PurchaseOutcome: Equatable, Sendable {
         switch self {
         case .credits, .ready, .restored: return .success
         case .onItsWay, .waiting, .testLimit, .nothingToRestore: return .info
-        case .otherAccount, .notVerified, .failed, .storeUnavailable, .serverUnavailable: return .problem
+        case .otherAccount, .refused, .notVerified, .failed, .storeUnavailable, .serverUnavailable: return .problem
         }
     }
 
     /// Деньги ушли или уже идут — вместо «Купить» только «Вернуться» и «Закрыть».
     var paid: Bool {
         switch self {
-        case .credits, .ready, .onItsWay, .waiting: return true
+        case .credits, .ready, .onItsWay, .refused, .waiting: return true
         default: return false
         }
     }
@@ -317,6 +319,7 @@ enum PurchaseOutcome: Equatable, Sendable {
         case .credits(let n): return "+" + CreditsText.count(n)
         case .ready(let name): return name
         case .onItsWay: return "Оплата прошла, кредиты придут сами".tr
+        case .refused: return "Оплата прошла, а кредиты не пришли".tr
         case .waiting: return "Покупка ждёт подтверждения".tr
         case .testLimit: return "Это тестовая покупка".tr
         case .otherAccount: return "Покупка — на другом аккаунте".tr
@@ -335,6 +338,7 @@ enum PurchaseOutcome: Equatable, Sendable {
         case .credits: return "Уже на балансе.".tr
         case .ready: return "Уже можно пользоваться.".tr
         case .onItsWay: return "Второй раз платить не нужно: покупка дойдёт, как только появится связь.".tr
+        case .refused: return "Второй раз платить не нужно. Напишите оператору — проверим покупку и начислим.".tr
         case .waiting: return "Как только её одобрят, кредиты придут сами.".tr
         case .testLimit: return "Деньги не списаны. Лимит тестовых покупок на сегодня исчерпан.".tr
         case .otherAccount: return "Например, на старом iPhone. Напишите оператору — перенесём.".tr
@@ -348,7 +352,7 @@ enum PurchaseOutcome: Equatable, Sendable {
     }
 
     /// Вопрос решает человек: рядом с итогом — «Написать оператору».
-    var needsOperator: Bool { self == .otherAccount || self == .notVerified || self == .failed }
+    var needsOperator: Bool { [.otherAccount, .refused, .notVerified, .failed].contains(self) }
 }
 
 extension PurchaseOutcome {

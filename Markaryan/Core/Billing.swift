@@ -70,15 +70,51 @@ final class BillingCenter: ObservableObject {
         if !current.isEmpty { await send(current) }
     }
 
-    private var resending = false
-    /// Покупки, которые не дошли до сервера раньше (не было связи, сервер не ответил), — дослать: при запуске и при
-    /// каждом возвращении в приложение. Идёт покупка — её закрывает `buy`.
+    /// Досылаем оплаченное прямо сейчас — кнопка «Проверить» занята.
+    @Published private(set) var resending = false
+    /// Оплачено, но сервер ещё не учёл: номер покупки и чем она станет на экране, когда дойдёт.
+    private var awaited: (id: UInt64, title: String, credits: Int?)?
+    private var resendLoop: Task<Void, Never>?
+
+    /// Покупки, которые не дошли до сервера раньше (не было связи, сервер не ответил), — дослать: при запуске, при каждом
+    /// возвращении в приложение, когда вернулась связь и по кнопке «Проверить». Не вышло — повторяем сами, пока человек ждёт.
+    /// Идёт покупка — её закрывает `buy`.
     func resendUnfinished() async {
         guard !resending, !busy else { return }
+        if await resendOnce() { resendLoop?.cancel(); resendLoop = nil } else { keepResending() }
+    }
+
+    /// Дослать один раз; true — сервер ответил про каждую, ждать больше нечего.
+    private func resendOnce() async -> Bool {
         resending = true
         defer { resending = false }
+        var answered = true
         for await result in StoreKit.Transaction.unfinished {
-            if case .verified(let transaction) = result, await deliver(result) { await transaction.finish() }
+            guard case .verified(let transaction) = result else { continue }
+            let delivery = await sendOne(result.jwsRepresentation)
+            if delivery.closes { await transaction.finish() }
+            if delivery == .notDelivered { answered = false; continue }
+            // Ждали эту покупку на экране — «Готово» вместо «дойдёт, как только появится связь».
+            if let waited = awaited, waited.id == transaction.id {
+                awaited = nil
+                if outcome == .onItsWay { show(delivery, title: waited.title, credits: waited.credits) }
+            }
+        }
+        return answered
+    }
+
+    private func keepResending() {
+        guard resendLoop == nil else { return }
+        resendLoop = Task { [weak self] in
+            var attempts = 0
+            while let pause = StoreOffers.resendPause(after: attempts) {
+                try? await Task.sleep(for: .seconds(pause))
+                guard let self, !Task.isCancelled else { return }
+                attempts += 1
+                if self.busy || self.resending { continue }
+                if await self.resendOnce() { break }
+            }
+            if !Task.isCancelled { self?.resendLoop = nil }
         }
     }
 
@@ -182,23 +218,13 @@ final class BillingCenter: ObservableObject {
                     return
                 }
                 // Деньги списаны Apple — покупку закрываем только после того, как сервер начислил кредиты. Не дошла
-                // (нет связи) — покупка остаётся открытой и досылается сама при следующем запуске; кредиты не теряются.
-                switch await sendOne(result.jwsRepresentation) {
-                case .credited:
-                    await transaction.finish()
-                    message = String(format: "Готово: %@.".tr, offer?.title ?? product.displayName)
-                    outcome = offer?.credits.map(PurchaseOutcome.credits) ?? .ready(offer?.title ?? product.displayName)
-                    Haptics.success()
-                case .sandbox:
-                    await transaction.finish()
-                    message = "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на сегодня исчерпан.".tr
-                    outcome = .testLimit
-                case .otherAccount:
-                    message = "Эта покупка привязана к другому аккаунту СтройПлан 3D. Напишите в поддержку — перенесём.".tr
-                    outcome = .otherAccount
-                case .notDelivered:
-                    message = "Оплата прошла, но сервер пока не ответил. Кредиты начислятся автоматически, как только появится связь — ничего повторять не нужно.".tr
-                    outcome = .onItsWay
+                // (нет связи) — покупка остаётся открытой и досылается сама (`resendUnfinished`); кредиты не теряются.
+                let delivery = await sendOne(result.jwsRepresentation), title = offer?.title ?? product.displayName
+                if delivery.closes { await transaction.finish() }
+                show(delivery, title: title, credits: offer?.credits)
+                if delivery == .notDelivered {
+                    awaited = (transaction.id, title, offer?.credits)
+                    keepResending()
                 }
             case .pending:
                 message = "Покупка ждёт подтверждения.".tr
@@ -213,6 +239,28 @@ final class BillingCenter: ObservableObject {
             message = PurchaseOutcome.failed.detail(russia: russia)
             // В российском App Store отказ — почти всегда карта: говорим, как платить, а не «попробуйте ещё раз».
             HelperCenter.shared.failed(russia ? ClaudeError.api(PaymentNote.russia) : error, action: "Покупка в App Store")
+        }
+    }
+
+    /// Итог покупки на экране — сразу после оплаты или позже, когда она дошла до сервера.
+    private func show(_ delivery: Delivery, title: String, credits: Int?) {
+        switch delivery {
+        case .credited:
+            message = String(format: "Готово: %@.".tr, title)
+            outcome = credits.map(PurchaseOutcome.credits) ?? .ready(title)
+            Haptics.success()
+        case .sandbox:
+            message = "Это тестовая покупка: деньги не списаны. Лимит тестовых покупок на сегодня исчерпан.".tr
+            outcome = .testLimit
+        case .otherAccount:
+            message = "Эта покупка привязана к другому аккаунту СтройПлан 3D. Напишите в поддержку — перенесём.".tr
+            outcome = .otherAccount
+        case .refused:
+            message = PurchaseOutcome.refused.title + ". " + PurchaseOutcome.refused.detail(russia: russia)
+            outcome = .refused
+        case .notDelivered:
+            message = "Оплата прошла, но сервер пока не ответил. Кредиты начислятся автоматически, как только появится связь — ничего повторять не нужно.".tr
+            outcome = .onItsWay
         }
     }
 
@@ -235,7 +283,7 @@ final class BillingCenter: ObservableObject {
         }
         let outcomes = await sendAll(all)
         let result = StoreOffers.restoreResult(sync: sync, found: all.count + unfinished,
-                                               notDelivered: unfinishedFailed || outcomes.contains(.notDelivered),
+                                               notDelivered: unfinishedFailed || outcomes.contains(.notDelivered) || outcomes.contains(.refused),
                                                otherAccount: outcomes.contains(.otherAccount))
         outcome = PurchaseOutcome(result)
         switch result {
@@ -257,12 +305,16 @@ final class BillingCenter: ObservableObject {
     }
 
     /// Что сервер сделал с покупкой.
-    enum Delivery: Equatable { case credited, sandbox, otherAccount, notDelivered }
+    enum Delivery: Equatable {
+        /// `refused` — сервер ответил, но покупку не принял; `notDelivered` — не ответил: дослать позже.
+        case credited, sandbox, otherAccount, refused, notDelivered
+        /// Покупку можно закрывать: сервер её учёл или она тестовая.
+        var closes: Bool { self == .credited || self == .sandbox }
+    }
 
-    /// Отправить одну покупку; true — её можно закрывать (сервер её учёл или она тестовая).
+    /// Отправить одну покупку; true — её можно закрывать.
     private func deliver(_ result: VerificationResult<StoreKit.Transaction>) async -> Bool {
-        let outcome = await sendOne(result.jwsRepresentation)
-        return outcome == .credited || outcome == .sandbox
+        await sendOne(result.jwsRepresentation).closes
     }
 
     private func sendOne(_ transaction: String) async -> Delivery {
@@ -292,7 +344,7 @@ final class BillingCenter: ObservableObject {
             case "sandbox": return .sandbox
             case "error":
                 let text = results[index]["error"] as? String ?? ""
-                return text.contains("другого аккаунта") ? .otherAccount : .notDelivered
+                return text.contains("другого аккаунта") ? .otherAccount : .refused
             default: return .credited // ok, duplicate, expired, revoked и т. п. — сервер покупку учёл
             }
         }
