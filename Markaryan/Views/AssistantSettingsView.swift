@@ -125,7 +125,7 @@ struct NikaSettingsView: View {
                 Image(systemName: "hare.fill").foregroundStyle(Theme.muted).accessibilityHidden(true)
             } onEditingChanged: { editing in
                 // Новый темп — сразу слышно.
-                if !editing { trial.listen(gender) }
+                if !editing { trial.listen(HumanVoice.voiceSetting) }
             }
             .tint(Theme.fill)
             .accessibilityValue(Text(speedTitle))
