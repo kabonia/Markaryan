@@ -522,7 +522,10 @@ private enum AssistantText {
         var words = raw.split(whereSeparator: \.isWhitespace)
         for name in names where words.count > name.count {
             let hello = ["привет", "эй", "слушай", "окей", "ок", "hey", "hi", "ok", "okay"].contains(fold(words[0])) ? 1 : 0
-            if words.count > name.count + hello, words[hello..<(hello + name.count)].map(fold) == name { words.removeFirst(name.count + hello) }
+            // «Nika 的声音» — «голос Ники», а не обращение к ней.
+            if words.count > name.count + hello, words[hello..<(hello + name.count)].map(fold) == name, !words[hello + name.count].hasPrefix("的") {
+                words.removeFirst(name.count + hello)
+            }
             // В конце — только у просьбы открыть или закрыть: «запиши, звонила Ника» — о ком‑то.
             if words.count > name.count, words.suffix(name.count).map(fold) == name,
                ["откр", "закр", "покаж", "перейд", "зайд", "найд", "сверн", "запуст", "open", "close", "show", "go", "find"].contains(where: { fold(words[0]).hasPrefix($0) }) {
