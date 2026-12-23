@@ -428,17 +428,21 @@ struct WalkPrebuilt {
     /// Солнечного пятна в зонде нет: ключевой свет — направленное солнце, второе пятно дало бы блик не с той стороны.
     private static let outdoorProbe: UIImage = {
         let width = 512, height = 256
-        let zenith = (0.30, 0.45, 0.75), horizon = (0.80, 0.85, 0.90), ground = (0.30, 0.33, 0.22)
+        let zenith: [Double] = [0.30, 0.45, 0.75], horizon: [Double] = [0.80, 0.85, 0.90], ground: [Double] = [0.30, 0.33, 0.22]
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         for row in 0..<height {
             // Высота над горизонтом: +π/2 — зенит (верх картинки), −π/2 — надир.
-            let elevation = (0.5 - (Double(row) + 0.5) / Double(height)) * .pi
-            let s = sin(elevation)
+            let part: Double = (Double(row) + 0.5) / Double(height)
+            let elevation: Double = (0.5 - part) * Double.pi
+            let s: Double = sin(elevation)
             // Небо светлеет к горизонту плавно, земля — быстро (отсвет у самого горизонта).
-            let k = s >= 0 ? pow(s, 0.6) : min(1, -s * 3)
-            let to = s >= 0 ? zenith : ground
-            let rgb = [horizon.0 + (to.0 - horizon.0) * k, horizon.1 + (to.1 - horizon.1) * k, horizon.2 + (to.2 - horizon.2) * k]
-                .map { UInt8(max(0, min(255, ($0 * 255).rounded()))) }
+            let k: Double = s >= 0 ? pow(s, 0.6) : min(1, -s * 3)
+            let to: [Double] = s >= 0 ? zenith : ground
+            var rgb: [UInt8] = [0, 0, 0]
+            for c in 0..<3 {
+                let value: Double = horizon[c] + (to[c] - horizon[c]) * k
+                rgb[c] = UInt8(max(0, min(255, (value * 255).rounded())))
+            }
             for column in 0..<width {
                 let i = (row * width + column) * 4
                 pixels[i] = rgb[0]; pixels[i + 1] = rgb[1]; pixels[i + 2] = rgb[2]
