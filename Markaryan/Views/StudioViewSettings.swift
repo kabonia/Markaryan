@@ -246,7 +246,7 @@ struct StudioSettingsSheet: View {
             Spacer(minLength: 8)
             Button { Haptics.tap(); dismiss() } label: {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 34, height: 34).background(Theme.panelRaised, in: MaketPlate())
+                    .frame(width: 34, height: 34).quietPlate()
                     .tapArea(5)
             }
             .buttonStyle(.plain)

@@ -180,7 +180,7 @@ struct ScanGuideView<Extras: View>: View {
                 HStack(spacing: 6) {
                     Text(step.title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
                     if step.isNew {
-                        Text("Новое").font(.footnote.weight(.heavy)).foregroundStyle(Theme.background)
+                        Text("Новое").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onScene)
                             .padding(.horizontal, 6).padding(.vertical, 2).background(Theme.photoTag, in: MaketPlate())
                     }
                 }
@@ -641,7 +641,7 @@ struct ScanCoachPill: View {
     }
 }
 
-/// Большая круглая кнопка «Готово» (затвор): белый круг с изумрудной подписью в стеклянном кольце.
+/// Большая круглая кнопка «Готово» (затвор): жёлтый круг с чёрной подписью в белом кольце на графитовой плашке.
 struct ScanShutterButton: View {
     var title = "Готово"
     var size: CGFloat = 86
@@ -654,13 +654,12 @@ struct ScanShutterButton: View {
                 Circle().strokeBorder(Color.white.opacity(0.85), lineWidth: 4)
                     .frame(width: size + 14, height: size + 14)
                     .glassSurface(in: MaketPlate(), tone: .dark)
-                Circle().fill(Color.white).frame(width: size, height: size)
-                    .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 6)
-                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.Day.accentDeep)
+                Circle().fill(Theme.fill).frame(width: size, height: size)
+                Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.onAccent)
                     .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 8)
             }
             .frame(width: size + 14, height: size + 14)
-            .opacity(dimmed ? 0.55 : 1)
+            .opacity(dimmed ? 0.65 : 1)
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel(Text(title.tr))
@@ -712,7 +711,7 @@ struct ScanSmallControl: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 96)
-            .opacity(disabled ? 0.45 : 1)
+            .opacity(disabled ? 0.65 : 1)
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .disabled(disabled)

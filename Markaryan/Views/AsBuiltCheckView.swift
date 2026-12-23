@@ -648,7 +648,8 @@ struct AsBuiltDeviationMap: View {
             }
             let color = AsBuiltPalette.status(finding.status)
             let label = finding.group == .height ? "↕ " + AsBuiltText.value(finding) : AsBuiltText.value(finding)
-            let text = context.resolve(Text(verbatim: label).font(.system(size: 11 / z, weight: .bold).monospacedDigit()).foregroundColor(.white))
+            let text = context.resolve(Text(verbatim: label).font(.system(size: 11 / z, weight: .bold).monospacedDigit())
+                .foregroundColor(finding.id == selected ? Theme.onAccent : Theme.onStatus))
             let measured = text.measure(in: CGSize(width: 400, height: 100))
             let box = CGRect(x: at.x - measured.width / 2 - 5 / z, y: at.y - measured.height / 2 - 2.5 / z,
                              width: measured.width + 10 / z, height: measured.height + 5 / z)
@@ -781,7 +782,7 @@ private struct AsBuiltPlanRow: View {
 
 enum AsBuiltPalette {
     static let ok = Theme.success
-    static let warn = Theme.rgb(0xD07A00)
+    static let warn = Theme.adaptive(Theme.hex(0x9A5B00), Theme.hex(0xFFC24D))
     static let fail = Theme.danger
 
     static func status(_ status: AsBuiltStatus) -> Color {
@@ -800,7 +801,10 @@ enum AsBuiltPalette {
         }
     }
 
-    static func uiStatus(_ status: AsBuiltStatus) -> UIColor { UIColor(self.status(status)) }
+    /// Для акта: бумага белая и вечером — цвета всегда дневные.
+    static func uiStatus(_ status: AsBuiltStatus) -> UIColor {
+        UIColor(self.status(status)).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+    }
 }
 
 /// Названия, значения и пояснения пунктов — для экрана, акта и текста «Поделиться».

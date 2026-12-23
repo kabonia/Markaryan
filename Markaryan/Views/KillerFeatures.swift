@@ -800,7 +800,7 @@ private struct KillerHeader: View {
                 GradientIconTile(symbol, palette: palette, size: 52)
                     .symbolEffect(.bounce, value: bounce)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(kicker.tr).font(.footnote.weight(.heavy)).foregroundStyle(palette.deep)
+                    Text(kicker.tr).font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
                     Text(title.tr).font(.title3.weight(.heavy)).tracking(-0.5).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }

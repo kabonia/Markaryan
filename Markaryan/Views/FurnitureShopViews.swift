@@ -325,7 +325,7 @@ struct FurnitureShopSheet: View {
             .monospacedDigit()
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .fieldSurface(10)
             .accessibilityLabel(Text(spoken.tr + ", " + "см".tr))
     }
 

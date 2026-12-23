@@ -65,7 +65,7 @@ struct EstimateScopeCard: View {
                     Label("Вернуть всё, как посчитано", systemImage: "arrow.uturn.backward").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.quiet)
             }
             // Подсказка — о том, что сейчас на экране: сначала — где выбирать, про опции — когда они появились.
             Text(scoped.options.isEmpty ? "Нажмите «⋯» у раздела или позиции ниже и выберите: в смете, опция или не входит." : "Опция в итог не входит: в КП, PDF и Excel она идёт отдельно, со своей ценой.")
@@ -116,7 +116,7 @@ struct EstimateScopeCard: View {
                 Text("Назовите позицию или раздел и что с ними сделать: «окна не надо», «электрику в опции», «раздел 3 убери», «только отделку», «с НДС».")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 Button { withAnimation(.snappy) { found = nil } } label: { Text("Понятно").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle()) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.quiet)
             } else {
                 HStack(spacing: 14) {
                     Button {
@@ -128,8 +128,8 @@ struct EstimateScopeCard: View {
                             .background(Theme.accentGradient, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
-                    Button { withAnimation(.snappy) { found = nil } } label: { Text("Отмена").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).frame(minHeight: 44).contentShape(Rectangle()) }
-                        .buttonStyle(.plain)
+                    Button { withAnimation(.snappy) { found = nil } } label: { Text("Отмена").font(.footnote.weight(.bold)).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.quiet)
                 }
             }
         }
@@ -206,7 +206,7 @@ struct EstimateScopeCard: View {
                     Text(String(format: "Показать все: %lld".tr, works.count)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.quiet)
             }
         }
     }

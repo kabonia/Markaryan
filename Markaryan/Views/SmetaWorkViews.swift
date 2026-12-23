@@ -319,7 +319,7 @@ struct DocDecoderView: View {
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
                             Text("Например: «Устройство стяжки ЦПС М150 t=50 мм по ПГС… материал заказчика… или аналог»")
-                                .font(.subheadline).foregroundStyle(Theme.muted.opacity(0.7)).padding(16).allowsHitTesting(false)
+                                .font(.subheadline).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
                         }
                     }
                 if text.trimmingCharacters(in: .whitespacesAndNewlines).count > 3, let d = scan {
@@ -445,7 +445,7 @@ struct SupplyPanel: View {
                         Label(String(format: "Сбросить ручной выбор (%lld)".tr, model.workspace.overrides.count), systemImage: "arrow.uturn.backward")
                             .font(.footnote.weight(.semibold))
                     }
-                    .tint(Theme.accent)
+                    .buttonStyle(.quiet)
                 }
             }
             .padding(.top, 10)
@@ -790,7 +790,7 @@ struct ContractRiskView: View {
                     }
                 }
                 if !model.workspace.stageDays.isEmpty {
-                    Button("Вернуть расчётные сроки".tr) { model.workspace.stageDays = [:] }.font(.footnote.weight(.semibold)).tint(Theme.accent)
+                    Button("Вернуть расчётные сроки".tr) { model.workspace.stageDays = [:] }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             .padding(.top, 10)

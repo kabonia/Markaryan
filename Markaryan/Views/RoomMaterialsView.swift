@@ -250,7 +250,7 @@ struct RoomMaterialsView: View {
                         Label("Авто", systemImage: "arrow.uturn.backward.circle").labelStyle(.titleAndIcon)
                             .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.quiet)
                     .accessibilityLabel(Text("Считать автоматически"))
                 }
             }
@@ -314,7 +314,7 @@ struct RoomMaterialsView: View {
                         Button("Взять толщины со скана") {
                             withAnimation(.snappy) { works.fit(to: layers, onlyEnabled: true) }
                         }
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                     }
                 }
             }
@@ -492,7 +492,7 @@ struct RoomMaterialsView: View {
                 if let before {
                     BeforeAfterSlider(before: before, after: render).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     Text("Двигайте шторку: слева 3D‑вид из скана, справа — с отделкой. Нажмите «Открыть», чтобы увеличить.").font(.footnote).foregroundStyle(Theme.muted)
-                    Button("Открыть картинку") { openedRender = true }.font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Button("Открыть картинку") { openedRender = true }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 } else {
                     Button { openedRender = true } label: {
                         Image(uiImage: render).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))

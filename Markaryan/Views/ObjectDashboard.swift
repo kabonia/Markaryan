@@ -266,11 +266,11 @@ struct ObjectDashboard: View {
                             Text(due.formatted(.dateTime.day().month(.abbreviated))).font(.footnote.weight(.semibold))
                                 .foregroundStyle(late ? Theme.danger : Theme.muted)
                                 .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background((late ? Theme.danger : Theme.muted).opacity(0.1), in: MaketPlate())
+                                .background(late ? Theme.dangerTint : Theme.panel, in: MaketPlate())
                         }
                     }
                     .padding(12)
-                    .background(Theme.panelRaised.opacity(0.7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
                 }
                 .buttonStyle(.pressScale)
@@ -447,12 +447,12 @@ struct ObjectMoneyCard: View {
                              CalculationEngine.money(diff), Int(diff / limit * 100)), systemImage: "exclamationmark.octagon.fill")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 Label(String(format: "Укладываетесь в бюджет: запас %@.".tr, CalculationEngine.money(-diff)), systemImage: "checkmark.seal.fill")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.success.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.successTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         } else if limit == 0 && planned > 0 {
             Text("Укажите свой бюджет — покажем, укладывается ли смета.").font(.footnote).foregroundStyle(Theme.muted)
@@ -1033,7 +1033,7 @@ struct ObjectShareCard: View {
             Button { joining = true } label: {
                 Label("Открыть объект по коду", systemImage: "key.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.quiet)
             if let message { Text(message).font(.footnote).foregroundStyle(Theme.muted) }
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()

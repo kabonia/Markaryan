@@ -712,7 +712,7 @@ struct WallUnderTileView: View {
             Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
         }
         .frame(width: 92, height: 92)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .quietPlate(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     /// Где можно сверлить: выше самой высокой трассы плюс 15 см (по проекту); трасс нет — так и пишем.

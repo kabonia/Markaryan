@@ -500,7 +500,7 @@ struct HelperNoticeBanner: View {
                 Spacer(minLength: 0)
                 Button { helper.notice = nil } label: {
                     Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: MaketPlate()).tapArea(9)
+                        .frame(width: 26, height: 26).quietPlate().tapArea(9)
                 }
                 .accessibilityLabel("Скрыть")
             }
@@ -577,8 +577,7 @@ struct HelperChatContent: View {
     }
 
     private var chatBackground: some View {
-        LinearGradient(colors: [Theme.background, Theme.accentTint.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-            .ignoresSafeArea()
+        Theme.background.ignoresSafeArea()
     }
 
     /// Значок помощника поддержки (не шар: шар — голосовой помощник).
@@ -703,7 +702,7 @@ struct HelperChatContent: View {
             HStack(alignment: .bottom, spacing: 8) {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Image(systemName: "photo").font(.headline).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 42, height: 42).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 42, height: 42).quietPlate()
                 }
                 .accessibilityLabel("Прикрепить фото")
                 .accessibilityHint(Text("Снимок экрана или ошибки — помощник посмотрит"))
