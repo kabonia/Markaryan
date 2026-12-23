@@ -574,6 +574,10 @@
 		303EFC276711C82B63A47CE3 /* Markaryan/Core/PhotoDesignFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C34950B1BBAC961C24C6D32 /* Markaryan/Core/PhotoDesignFlow.swift */; };
 		0A8D278981C9EBDB99ED718E /* Markaryan/Core/FrameCourier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BFA94AA2C57DE42267234FF /* Markaryan/Core/FrameCourier.swift */; };
 		9A288BAA7AA489BA16B34CEE /* Markaryan/Core/FrameQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7BC22E3A7525D23EA72C99F /* Markaryan/Core/FrameQueue.swift */; };
+		C18FAFF1E97B7B9B6E9B4E1A /* Markaryan/Views/RoomFinishView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28FAFF1E97B7B9B6E9B4E1A /* Markaryan/Views/RoomFinishView.swift */; };
+		C19E847D133BD14DC95AFD32 /* Markaryan/Core/ReturnPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29E847D133BD14DC95AFD32 /* Markaryan/Core/ReturnPlace.swift */; };
+		C15624DF9CFF87409BF69D94 /* Markaryan/Core/RoomRetakeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25624DF9CFF87409BF69D94 /* Markaryan/Core/RoomRetakeBridge.swift */; };
+		C1B0460ED1372F4E381D1647 /* Markaryan/Core/RoomMeasure.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B0460ED1372F4E381D1647 /* Markaryan/Core/RoomMeasure.swift */; };
 		C190CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */; };
 		C17229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift */; };
 		C14BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift */; };
@@ -1134,6 +1138,10 @@
 		4C34950B1BBAC961C24C6D32 /* Markaryan/Core/PhotoDesignFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhotoDesignFlow.swift; sourceTree = "<group>"; };
 		8BFA94AA2C57DE42267234FF /* Markaryan/Core/FrameCourier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FrameCourier.swift; sourceTree = "<group>"; };
 		B7BC22E3A7525D23EA72C99F /* Markaryan/Core/FrameQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FrameQueue.swift; sourceTree = "<group>"; };
+		C28FAFF1E97B7B9B6E9B4E1A /* Markaryan/Views/RoomFinishView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RoomFinishView.swift; sourceTree = "<group>"; };
+		C29E847D133BD14DC95AFD32 /* Markaryan/Core/ReturnPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReturnPlace.swift; sourceTree = "<group>"; };
+		C25624DF9CFF87409BF69D94 /* Markaryan/Core/RoomRetakeBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomRetakeBridge.swift; sourceTree = "<group>"; };
+		C2B0460ED1372F4E381D1647 /* Markaryan/Core/RoomMeasure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomMeasure.swift; sourceTree = "<group>"; };
 		C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppTour.swift; sourceTree = "<group>"; };
 		C27229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DesignRoot.swift; sourceTree = "<group>"; };
 		C24BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeRoot.swift; sourceTree = "<group>"; };
@@ -1779,6 +1787,10 @@
 				4C34950B1BBAC961C24C6D32 /* Markaryan/Core/PhotoDesignFlow.swift */,
 				8BFA94AA2C57DE42267234FF /* Markaryan/Core/FrameCourier.swift */,
 				B7BC22E3A7525D23EA72C99F /* Markaryan/Core/FrameQueue.swift */,
+				C28FAFF1E97B7B9B6E9B4E1A /* Markaryan/Views/RoomFinishView.swift */,
+				C29E847D133BD14DC95AFD32 /* Markaryan/Core/ReturnPlace.swift */,
+				C25624DF9CFF87409BF69D94 /* Markaryan/Core/RoomRetakeBridge.swift */,
+				C2B0460ED1372F4E381D1647 /* Markaryan/Core/RoomMeasure.swift */,
 				C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */,
 				C27229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift */,
 				C24BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift */,
@@ -2815,6 +2827,10 @@
 				303EFC276711C82B63A47CE3 /* Markaryan/Core/PhotoDesignFlow.swift in Sources */,
 				0A8D278981C9EBDB99ED718E /* Markaryan/Core/FrameCourier.swift in Sources */,
 				9A288BAA7AA489BA16B34CEE /* Markaryan/Core/FrameQueue.swift in Sources */,
+				C18FAFF1E97B7B9B6E9B4E1A /* Markaryan/Views/RoomFinishView.swift in Sources */,
+				C19E847D133BD14DC95AFD32 /* Markaryan/Core/ReturnPlace.swift in Sources */,
+				C15624DF9CFF87409BF69D94 /* Markaryan/Core/RoomRetakeBridge.swift in Sources */,
+				C1B0460ED1372F4E381D1647 /* Markaryan/Core/RoomMeasure.swift in Sources */,
 				C190CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift in Sources */,
 				C17229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift in Sources */,
 				C14BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift in Sources */,

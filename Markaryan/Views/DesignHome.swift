@@ -288,7 +288,7 @@ struct FloorPlansView: View {
                     startRow(icon: "scribble.variable", palette: .pink, title: "Нарисовать пальцем", lead: "Как на бумаге", subtitle: "комната, квартира или дом — стены выпрямятся, размеры впишете")
                 }
                 Divider().padding(.leading, 76)
-                NavigationLink { ManualRoomView() } label: {
+                NavigationLink { MaketManualRoomView() } label: {
                     startRow(icon: "square.dashed", palette: .orange, title: "Ввести размеры", lead: "3 числа", subtitle: "ширина, длина и высота потолка")
                 }
                 Divider().padding(.leading, 76)

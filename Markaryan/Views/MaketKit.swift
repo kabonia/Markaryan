@@ -549,6 +549,11 @@ enum MaketWalls {
     /// «Стена Б · 3,20 м» — одно имя стены для мастера, примерки и правки плана.
     static func title(_ index: Int, length: Double) -> String { title(index) + " · " + Units.length(length) }
 
+    /// Стена редактора («Стена А · 3,20 м»); перегородка внутри комнаты буквы не имеет.
+    static func title(_ wall: WallSide, names: WallNames) -> String {
+        names.side(wall.number).map { title($0, length: wall.length) } ?? "Перегородка".tr + " · " + Units.length(wall.length)
+    }
+
     /// Стороны контура: начало, конец, длина.
     static func sides(_ plan: FloorPlan) -> [(a: PlanPoint, b: PlanPoint, length: Double)] {
         let outline = plan.outline
@@ -565,6 +570,10 @@ extension MaketRoomInfo {
     static func tasks(of planID: UUID, plans: [FloorPlan], tasks: [ProjectTask]) -> [ProjectTask] {
         RoomTasks.tasks(of: planID, plans: plans, tasks: tasks)
     }
+}
+
+extension WallNames {
+    func title(_ wall: WallSide) -> String { MaketWalls.title(wall, names: self) }
 }
 
 /// Место шара Ники в ряду плавающих кнопок действий: пустое, 54 pt. Сам шар один — в окне помощника; пока его не

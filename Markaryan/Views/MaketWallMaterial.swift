@@ -226,6 +226,7 @@ struct WallMaterialView: View {
     @State private var zone: WallMaterialArea = .wall
     @State private var search = ""
     @State private var searching = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var plan: FloorPlan? { store.floorPlans.first { $0.id == planID } }
 
@@ -239,11 +240,9 @@ struct WallMaterialView: View {
         let area = plan.map { WallMaterialArea.area($0, wall: wall, zone: zone) } ?? 0
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: (zone == .apron ? "Фартук".tr : "Стена".tr) + " · " + MaketWalls.title(wall).lowercased(),
-                            subtitle: (plan?.name.tr ?? "") + " · " + Units.area(area, digits: 1),
-                            trailingSymbol: "magnifyingglass", back: { dismiss() }) {
-                    Button { searching.toggle() } label: { Label("Поиск", systemImage: "magnifyingglass") }
-                }
+                MaketTopBar(title: MaketWalls.title(wall) + " · " + Units.area(area, digits: 1), subtitle: (plan?.name.tr ?? "") + " · " + "материал".tr,
+                            trailingSymbol: "magnifyingglass", trailingCaption: "Поиск", trailingAction: { withAnimation(.snappy) { searching.toggle(); if !searching { search = "" } } },
+                            back: { dismiss() }) { EmptyView() }
                 // Где материал — вся стена или фартук: оба варианта видны сразу, не в меню.
                 MaketSegments(selection: $zone, items: WallMaterialArea.allCases.map { item -> (WallMaterialArea, String, String?) in (item, item.title, nil) })
                     .frame(maxWidth: .infinity)
@@ -265,7 +264,10 @@ struct WallMaterialView: View {
                         MaketActionRow(symbol: "plus", title: "Добавить свой материал", detail: "сфотографируйте плитку, обои или краску", clip: "mats") { adding = true }
                     }
                 }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                if items.isEmpty, !own {
+                    MaketEmptyState.nothingFound(search)
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize > .xLarge ? 1 : 2), spacing: 12) {
                     ForEach(items) { material in
                         Button { Haptics.selection(); selected = material } label: {
                             WallMaterialCard(material: material, area: area, on: selected?.id == material.id)
@@ -279,8 +281,10 @@ struct WallMaterialView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .maketPinned {
-            PrimaryButton(title: "Примерить", icon: "checkmark") { applying = selected }
-                .maketDisabled(selected == nil ? "Выберите материал." : nil, dims: false)
+            // Упаковки, запас и цена: стену с плиткой на картинке показывает «Примерить отделку».
+            PrimaryButton(title: "Посчитать упаковки и цену", icon: "shippingbox") { applying = selected }
+                .disabled(selected == nil)
+            if selected == nil { MaketDisabledReason("Выберите материал") }
         }
         .onAppear { mine.adoptWallPhotos() }
         .sheet(isPresented: $adding) { UserMaterialEditor(use: .wall) { material in selected = WallMaterial(material) } }
@@ -295,14 +299,7 @@ struct WallMaterialView: View {
 
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            HStack(spacing: 5) {
-                if on { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
-                Text(title.tr).font(.subheadline.weight(.semibold))
-            }
-            .foregroundStyle(on ? Theme.onSelectedChip : Theme.ink)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(on ? Theme.selectedChip : Theme.panel, in: MaketPlate())
-            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
+            Text(title.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
     }
@@ -437,7 +434,7 @@ struct WallMaterialApplySheet: View {
                     .padding(12)
                     .background((exists ? Theme.accentTint : Theme.panelRaised), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                Text("Цена — ориентир, поправьте под свой магазин. Повторное добавление этой стены заменит прежнее, а не задвоит.")
+                Text("Цена примерная — поправьте под свой магазин. Повторное добавление этой стены заменит прежнее, а не задвоит.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                 if let done { added(done) }
             }

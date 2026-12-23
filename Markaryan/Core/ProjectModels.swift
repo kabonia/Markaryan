@@ -547,6 +547,8 @@ struct ARTransfer: Identifiable {
     let kind: CalculationKind
     let key: String
     let value: Double
+    /// Остальное, что уже известно: высота стены, вычтенные окна и двери. Поле формы → число.
+    var extra: [String: Double] = [:]
 }
 
 // MARK: - Чтение без потерь

@@ -50,6 +50,11 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/DesignStyles.swift" "$CORE/PhotoDe
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-plan-tests"
 "$OUT/markaryan-plan-tests"
+# Обмер комнаты: буквы стен, сверка рулеткой, «пора заканчивать скан», стена по трём точкам. Цены ИИ из файла обмера тесту не нужны.
+sed '/^\/\/\/ Цены ИИ/,$d' "$CORE/MaketMeasureCore.swift" > "$OUT/MaketMeasureShapes.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$OUT/MaketMeasureShapes.swift" "$CORE/RoomMeasure.swift" "$CORE/MeasurementGeometry.swift" "$CORE/AppPlaces.swift" "$CORE/ReturnPlace.swift" Tests/Measure/main.swift -o "$OUT/markaryan-measure-tests"
+"$OUT/markaryan-measure-tests"
 # «План пальцем»: линия пальца → ровная комната, магниты, стены по размерам, пристройка, двери между комнатами, раздел линией.
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/PlanSketch.swift" Tests/PlanSketch/main.swift -o "$OUT/markaryan-plan-sketch-tests"
@@ -297,7 +302,7 @@ swiftc -swift-version 5 -O $SAVED_FILES "$CORE/FilesLibrary.swift" "$OUT/MarketE
 # Комната по фото: окна и двери от ИИ — на своих стенах, стены считаются без них, стиль из «Дизайна по фото» — вариантом комнаты.
 # Calculator.swift есть в обоих списках: из второго берём всё после него.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES ${SAVED_FILES#* } "$CORE/DesignStyles.swift" "$CORE/MaketMeasureCore.swift" "$CORE/PhotoRoom.swift" "$OUT/MarketEstimateRows.swift" Tests/PhotoRoom/main.swift -o "$OUT/markaryan-photo-room-tests"
+swiftc -swift-version 5 -O $PLAN_FILES ${SAVED_FILES#* } "$CORE/DesignStyles.swift" "$CORE/ProjectKind.swift" "$CORE/MaketMeasureCore.swift" "$CORE/RoomMeasure.swift" "$CORE/PhotoRoom.swift" "$OUT/MarketEstimateRows.swift" Tests/PhotoRoom/main.swift -o "$OUT/markaryan-photo-room-tests"
 "$OUT/markaryan-photo-room-tests"
 # Управление видом студии: орбита, щипок к точке, «резинка», пол и стены, инерция, кадр, 2D‑холст (CameraRigMath).
 swiftc -swift-version 5 -O "$CORE/CameraRigMath.swift" Tests/CameraRig/main.swift -o "$OUT/markaryan-camerarig-tests"
