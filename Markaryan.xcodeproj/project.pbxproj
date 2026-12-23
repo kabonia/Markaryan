@@ -438,6 +438,7 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C190700AE9618089F053BDBD /* Markaryan/Core/DataFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C290700AE9618089F053BDBD /* Markaryan/Core/DataFacts.swift */; };
 		C143845E320B1225C7C3EF8A /* Markaryan/Core/UserName.swift in Sources */ = {isa = PBXBuildFile; fileRef = C243845E320B1225C7C3EF8A /* Markaryan/Core/UserName.swift */; };
 		C15E89895F14C33BDFDD7DAF /* Markaryan/Core/HelpContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25E89895F14C33BDFDD7DAF /* Markaryan/Core/HelpContent.swift */; };
 		C17234D89523183599963D3A /* Markaryan/Core/FirstRun+Phone.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27234D89523183599963D3A /* Markaryan/Core/FirstRun+Phone.swift */; };
@@ -827,6 +828,7 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C290700AE9618089F053BDBD /* Markaryan/Core/DataFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DataFacts.swift; sourceTree = "<group>"; };
 		C243845E320B1225C7C3EF8A /* Markaryan/Core/UserName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserName.swift; sourceTree = "<group>"; };
 		C25E89895F14C33BDFDD7DAF /* Markaryan/Core/HelpContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/HelpContent.swift; sourceTree = "<group>"; };
 		C27234D89523183599963D3A /* Markaryan/Core/FirstRun+Phone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FirstRun+Phone.swift; sourceTree = "<group>"; };
@@ -1300,6 +1302,7 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C290700AE9618089F053BDBD /* Markaryan/Core/DataFacts.swift */,
 				C243845E320B1225C7C3EF8A /* Markaryan/Core/UserName.swift */,
 				C25E89895F14C33BDFDD7DAF /* Markaryan/Core/HelpContent.swift */,
 				C27234D89523183599963D3A /* Markaryan/Core/FirstRun+Phone.swift */,
@@ -2140,6 +2143,7 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C190700AE9618089F053BDBD /* Markaryan/Core/DataFacts.swift in Sources */,
 				C143845E320B1225C7C3EF8A /* Markaryan/Core/UserName.swift in Sources */,
 				C15E89895F14C33BDFDD7DAF /* Markaryan/Core/HelpContent.swift in Sources */,
 				C17234D89523183599963D3A /* Markaryan/Core/FirstRun+Phone.swift in Sources */,
@@ -2295,7 +2299,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету».";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Распознавание речи превращает ваши слова в текст, чтобы помощник понял просьбу и выполнил её в приложении.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Местоположение нужно, чтобы подставить в смету цены вашего региона, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешение нужно, чтобы сохранять готовые визуализации в приложении Фото.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешение нужно, чтобы сохранять рендеры и видео в приложение «Фото».";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_FILE = Markaryan/Info.plist;
@@ -2329,7 +2333,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Микрофон нужен голосовому помощнику: скажите, что сделать — «убери ковёр», «посчитай плитку», «открой смету».";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Распознавание речи превращает ваши слова в текст, чтобы помощник понял просьбу и выполнил её в приложении.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Местоположение нужно, чтобы подставить в смету цены вашего региона, найти ваш участок на кадастровой карте и привязать скан дома к карте и солнцу.";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешение нужно, чтобы сохранять готовые визуализации в приложении Фото.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Разрешение нужно, чтобы сохранять рендеры и видео в приложение «Фото».";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_FILE = Markaryan/Info.plist;

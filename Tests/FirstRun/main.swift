@@ -106,6 +106,60 @@ same(AccountArchive.warning(objects: ["Дом"], files: 2), "Не скопиро
 same(AccountArchive.warning(objects: [], files: 0, partial: ["Дом", "Дача"]), "В копию поместились не все фото и сканы: Дом, Дача. Остальные — в папках «Фото» и «Остальное».", "неполная копия — где остальное")
 check(AccountArchive.warning(objects: ["Дом"], files: 0, partial: ["Дача"])?.contains("Освободите место") == true, "и то и другое")
 
+let archiveNote = AccountArchive.readme(app: "СтройПлан 3D", objects: 2, prices: true)
+for fate in AccountArchive.Fate.allCases { check(archiveNote.contains(fate.title) && !fate.lines(prices: false).isEmpty, "«Прочтите» говорит: \(fate.title)") }
+check(archiveNote.contains("«Прайс работ»: ваши цены таблицей") && !AccountArchive.readme(app: "X", objects: 2).contains("Прайс работ"), "о прайсе — только если он в архиве")
+
+// MARK: Данные: сроки — как в коде сервера
+
+func server(_ file: String, _ pattern: String) -> Double? {
+    guard let text = try? String(contentsOfFile: "server/src/" + file, encoding: .utf8), let regex = try? NSRegularExpression(pattern: pattern),
+          let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), let range = Range(match.range(at: 1), in: text) else { return nil }
+    return Double(text[range])
+}
+let terms: [String: Double?] = [
+    "object": server("object-sync.js", #"const KEEP_DAYS = (\d+);"#), "share": server("shares.js", #"const DAYS = (\d+);"#),
+    "model": server("model-shares.js", #"const DAYS = (\d+);"#), "walk": server("walk-shares.js", #"const DAYS = (\d+);"#),
+    "estimate": server("smeta.js", #"\nconst KEEP_DAYS = (\d+);"#), "house": server("house-scans.js", #"'ready' && age > (\d+) \* DAY"#),
+    "programs": server("cad.js", #"CAD_KEEP_DAYS \|\| (\d+)"#), "render": server("index.js", #"RENDER_CACHE_MS = (\d+) \* 3_600_000"#).map { $0 / 24 },
+]
+let dated = DataFacts.all.filter { $0.days != nil }
+same(Set(dated.map(\.id)), Set(terms.keys), "у каждого срока есть проверка")
+for fact in dated {
+    same(fact.days, terms[fact.id] ?? nil, "срок на сервере: \(fact.title)")
+    let shown = fact.days! < 1 ? fact.days! * 24 : fact.days!
+    check(fact.id == "object" || ((fact.kept ?? "") + " " + fact.note).contains("\(Int(shown.rounded())) "), "срок написан словами: \(fact.title)")
+}
+check(Set(DataFacts.all.map(\.id)).count == DataFacts.all.count && DataFacts.Home.allCases.allSatisfy { !DataFacts.facts($0).isEmpty }, "строки разные, обе части не пусты")
+check(DataFacts.facts(.server).allSatisfy { $0.kept != nil } && DataFacts.facts(.phone).allSatisfy { $0.kept == nil && $0.seen == .me }, "о сервере — всегда срок, на iPhone — видит только хозяин")
+same(DataFacts.all.first { $0.id == "share" }?.line, "30 дней · видит каждый, у кого есть ссылка", "строка о сроке")
+
+// MARK: Разрешения: нет пояснения в настройках проекта — iOS закрывает приложение в момент запроса
+
+let sources = ["Markaryan", "LiveActivity"].flatMap { root in
+    (FileManager.default.enumerator(atPath: root)?.compactMap { $0 as? String } ?? []).filter { $0.hasSuffix(".swift") }.compactMap { try? String(contentsOfFile: root + "/" + $0, encoding: .utf8) }
+}.joined(separator: "\n")
+let calls = ["AVCaptureDevice.requestAccess": "NSCameraUsageDescription", "requestAccess(for: .audio": "NSMicrophoneUsageDescription", "requestRecordPermission": "NSMicrophoneUsageDescription",
+             "SFSpeechRecognizer.requestAuthorization": "NSSpeechRecognitionUsageDescription", "requestWhenInUseAuthorization": "NSLocationWhenInUseUsageDescription",
+             "requestAlwaysAuthorization": "NSLocationAlwaysAndWhenInUseUsageDescription", "for: .addOnly": "NSPhotoLibraryAddUsageDescription",
+             "UIImageWriteToSavedPhotosAlbum": "NSPhotoLibraryAddUsageDescription", "UISaveVideoAtPathToSavedPhotosAlbum": "NSPhotoLibraryAddUsageDescription",
+             "for: .readWrite": "NSPhotoLibraryUsageDescription", "PHPhotoLibrary.requestAuthorization {": "NSPhotoLibraryUsageDescription", "PHAsset.fetch": "NSPhotoLibraryUsageDescription",
+             "CNContactStore(": "NSContactsUsageDescription", "EKEventStore(": "NSCalendarsFullAccessUsageDescription", "LAContext(": "NSFaceIDUsageDescription",
+             "CMMotionActivityManager(": "NSMotionUsageDescription", "CMPedometer(": "NSMotionUsageDescription", "CMAltimeter(": "NSMotionUsageDescription",
+             "CBCentralManager(": "NSBluetoothAlwaysUsageDescription", "NISession(": "NSNearbyInteractionUsageDescription", "NWBrowser(": "NSLocalNetworkUsageDescription",
+             "ATTrackingManager.": "NSUserTrackingUsageDescription", "MPMediaLibrary.": "NSAppleMusicUsageDescription", "HKHealthStore(": "NSHealthShareUsageDescription"]
+let needed = Set(calls.filter { call, _ in sources.withCString { strstr($0, call) != nil } }.values)
+let project = (try? String(contentsOfFile: "Markaryan.xcodeproj/project.pbxproj", encoding: .utf8)) ?? ""
+let prompts = ((try? Data(contentsOf: URL(fileURLWithPath: "Markaryan/InfoPlist.xcstrings"))).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any])?["strings"] as? [String: Any] ?? [:]
+check(sources.count > 1_000_000 && needed.contains("NSCameraUsageDescription"), "исходники прочитаны")
+for key in needed {
+    // Debug и Release — у каждой свои настройки.
+    check(project.components(separatedBy: "INFOPLIST_KEY_" + key + " = ").count >= 3, "в настройках проекта нет пояснения \(key)")
+    let languages = (prompts[key] as? [String: Any])?["localizations"] as? [String: Any] ?? [:]
+    check(Set(languages.keys).isSuperset(of: ["ru", "en", "es", "zh-Hans"]), "пояснение \(key) — на всех языках")
+}
+same(Set(PhoneAccess.allCases.compactMap(\.usageKey)), needed, "«Разрешения» показывают всё, что просим, и ничего лишнего")
+
 // MARK: Переводы
 
 for language in ["en", "es", "zh-Hans"] {
@@ -119,7 +173,12 @@ for language in ["en", "es", "zh-Hans"] {
     for question in HelpContent.questions { _ = question.title.tr; _ = question.answer.tr; _ = question.button?.tr }
     _ = HelpContent.operatorHours.tr
     _ = AccountArchive.safe(""); _ = AccountArchive.warning(objects: ["X"], files: 1, partial: ["X"])
-    let readme = AccountArchive.readme(app: "X", objects: 2)
+    for home in DataFacts.Home.allCases { _ = home.title.tr }
+    for fact in DataFacts.all { _ = fact.title.tr; _ = fact.note.tr; _ = fact.line }
+    for access in PhoneAccess.allCases { _ = access.title.tr; _ = access.note.tr }
+    for line in PhoneAccess.never { _ = line.tr }
+    let readme = AccountArchive.readme(app: "X", objects: 2, prices: true)
+    for fate in AccountArchive.Fate.allCases { check(readme.contains(fate.title.tr), "«Прочтите» — три списка, \(language)") }
     for folder in AccountArchive.Folder.allCases where folder != .acts { check(readme.contains(folder.rawValue.tr), "«Прочтите» называет папку «\(folder.rawValue)» её именем, \(language)") }
     let letter = ObjectCode.invitation(object: "X", code: "AB2CD34F", app: "Y", link: nil)
     _ = ObjectCode.invitation(object: "X", code: "AB2CD34F", app: "Y", link: photo)
