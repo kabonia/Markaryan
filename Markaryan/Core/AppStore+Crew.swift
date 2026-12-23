@@ -92,6 +92,15 @@ extension AppStore {
         if ObjectSync.code(object) != nil { Task { await ObjectSync.refresh(self, object: object, force: true) } }
     }
 
+    /// Строка под именем мастера — в списке и на его карточке: «ждёт приёмки: 1», «открывали: сегодня, 14:20».
+    func crewLine(for worker: UUID) -> String {
+        let waiting = handedOver(by: worker).count
+        if waiting > 0 { return String(format: "ждёт приёмки: %lld".tr, waiting) }
+        guard let link = objectWorks.link(of: worker) else { return "ссылки ещё нет".tr }
+        guard let known = CrewInbox.shared.memory[link.key] else { return "ссылка открыта".tr }
+        return known.openedAt.map { String(format: "открывали: %@".tr, CrewTime.words($0)) } ?? "ссылку ещё не открывали".tr
+    }
+
     // MARK: Принять или вернуть
 
     /// Как называется сданная работа или задача; nil — её уже удалили.

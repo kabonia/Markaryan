@@ -323252,6 +323252,52 @@
           }
         }
       }
+    },
+    "Остальные — в «Отчётах».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rest are in “Reports”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El resto está en «Informes»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其余的在“报告”中。"
+          }
+        }
+      }
+    },
+    "Фото не на этом iPhone: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos not on this iPhone: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos que no están en este iPhone: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不在这部 iPhone 上的照片：%lld"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

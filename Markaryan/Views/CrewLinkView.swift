@@ -43,8 +43,9 @@ struct CrewLinkView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Ссылка мастеру")
+        // До первого кадра: иначе своя ссылка на миг показалась бы чужой.
+        .onAppear { inbox.start(store) }
         .task {
-            inbox.start(store)
             await inbox.checkSupport()
             await inbox.refresh()
         }
@@ -113,7 +114,7 @@ private struct CrewLinkPeople: View {
                     SectionHeader("Кому отправить?")
                     MaketActionGroup {
                         ForEach(masters) { person in
-                            MaketActionRow(symbol: "person", title: person.name, detail: state(person), separator: person.id != masters.last?.id) { choose(person.id) }
+                            MaketActionRow(symbol: "person", title: person.name, detail: store.crewLine(for: person.id), separator: person.id != masters.last?.id) { choose(person.id) }
                         }
                     }
                     if let add {
@@ -126,14 +127,6 @@ private struct CrewLinkPeople: View {
             .readableWidth()
         }
         .screenBackground()
-    }
-
-    private func state(_ person: ObjectTeamMember) -> String {
-        let waiting = store.handedOver(by: person.id).count
-        if waiting > 0 { return String(format: "ждёт приёмки: %lld".tr, waiting) }
-        guard let link = store.objectWorks.link(of: person.id) else { return "ссылки ещё нет" }
-        guard let known = inbox.memory[link.key] else { return "ссылка открыта" }
-        return known.openedAt.map { String(format: "открывали: %@".tr, CrewLinkPage.when($0)) } ?? "ссылку ещё не открывали"
     }
 }
 
@@ -252,7 +245,7 @@ private struct CrewLinkPage: View {
         let known = inbox.memory[link.key]
         let handed = store.objectWorks.handovers.filter { $0.workerID == member.id && (store.waitsForOwner($0) || handled.contains($0.id)) && store.handedTitle($0) != nil }
             .sorted { $0.at < $1.at }
-        let fixed = store.objectWorks.remarks.filter { $0.awaitsCheck && ($0.assigneeID == member.id || $0.assigneeID == nil && $0.assignee == member.name) }
+        let fixed = store.objectWorks.remarks.filter { $0.awaitsCheck && ($0.assigneeID == member.id || $0.assigneeID == nil && ContractorKit.same($0.assignee, member.name)) }
             .sorted { $0.number < $1.number }
         let reports = store.objectWorks.reports.filter { $0.crew == link.id }.sorted { $0.date > $1.date }
         let first = handed.first { store.waitsForOwner($0) }?.id
@@ -310,11 +303,14 @@ private struct CrewLinkPage: View {
                 Text(verbatim: explanation(known)).font(.subheadline).foregroundStyle(Theme.onHeroMuted).fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            Button { Haptics.tap(); offer(link) } label: {
-                MaketButtonFace(title: known?.openedAt == nil ? "Отправить ссылку" : "Отправить ещё раз", icon: "paperplane.fill",
-                                kind: known?.openedAt == nil && !quiet ? .primary : .second)
+            // Ссылку закрывают — отправлять её незачем.
+            if known?.closing != true {
+                Button { Haptics.tap(); offer(link) } label: {
+                    MaketButtonFace(title: known?.openedAt == nil ? "Отправить ссылку" : "Отправить ещё раз", icon: "paperplane.fill",
+                                    kind: known?.openedAt == nil && !quiet ? .primary : .second)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
             }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
             if let line = progress(link, known) {
                 HStack(spacing: 8) {
                     if line.busy { ProgressView().controlSize(.small) }
@@ -328,7 +324,7 @@ private struct CrewLinkPage: View {
 
     private func headline(_ known: CrewMemory?) -> String {
         guard let known else { return "Ссылку сделали на другом iPhone".tr }
-        return known.openedAt.map { String(format: "Открывали: %@".tr, Self.when($0)) } ?? "Страницу ещё не открывали".tr
+        return known.openedAt.map { String(format: "Открывали: %@".tr, CrewTime.words($0)) } ?? "Страницу ещё не открывали".tr
     }
 
     private func explanation(_ known: CrewMemory?) -> String {
@@ -343,7 +339,7 @@ private struct CrewLinkPage: View {
         if !known.photos.isEmpty { return (String(format: "Загружаем фото: %lld".tr, known.photos.count), inbox.isChecking) }
         if inbox.isChecking { return ("Проверяем, что нового…".tr, true) }
         if inbox.sending.contains(link.key) { return ("Обновляем страницу мастера…".tr, true) }
-        return known.checkedAt.map { (String(format: "Проверено: %@".tr, Self.when($0)), false) }
+        return known.checkedAt.map { (String(format: "Проверено: %@".tr, CrewTime.words($0)), false) }
     }
 
     @ViewBuilder private func sent(_ reports: [DailyReport]) -> some View {
@@ -358,6 +354,7 @@ private struct CrewLinkPage: View {
                         value: report.awaitsAccept ? "новое" : nil, last: report.id == reports.prefix(5).last?.id, target: .report(report.id))
                 }
             }
+            if reports.count > 5 { Text("Остальные — в «Отчётах».").font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 2) }
         }
     }
 
@@ -386,10 +383,8 @@ private struct CrewLinkPage: View {
                 offer(try await inbox.create(for: member))
             }
             Haptics.success()
-        } catch CrewInbox.Problem.old {
-            // Прежний сервер: на экране уже написано, что мастер сможет только смотреть, — решает человек.
-            Haptics.warning()
         } catch {
+            // Прежний сервер — тоже сюда: экран объяснит, что мастер сможет только смотреть, и нажмут ещё раз, если это подходит.
             trouble = (error as? CrewInbox.Problem) ?? .offline
             Haptics.warning()
         }
@@ -407,9 +402,9 @@ private struct CrewLinkPage: View {
         if let letter {
             let phone = (member.phone ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if !phone.isEmpty { Button("SMS") { soon { ContactActions.sms(phone: phone, body: letter.text) } } }
-            Button("Telegram") { Self.open("https://t.me/share/url", ["url": letter.url, "text": letter.words]) }
+            Button("Telegram") { Self.visit("https://t.me/share/url", ["url": letter.url, "text": letter.words]) }
             Button("WhatsApp") {
-                if let url = PhoneRU.whatsAppURL(phone, text: letter.text) { ContactActions.open(url) } else { Self.open("https://wa.me/", ["text": letter.text]) }
+                if let url = PhoneRU.whatsAppURL(phone, text: letter.text) { ContactActions.open(url) } else { Self.visit("https://wa.me/", ["text": letter.text]) }
             }
             Button("Скопировать сообщение") { ContactActions.copy(letter.text) }
             Button("Другим способом") { soon { ContactActions.share([letter.text]) } }
@@ -420,7 +415,7 @@ private struct CrewLinkPage: View {
     /// Окно поверх окна не откроется, пока это не закрылось.
     private func soon(_ action: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: action) }
 
-    private static func open(_ address: String, _ query: KeyValuePairs<String, String>) {
+    private static func visit(_ address: String, _ query: KeyValuePairs<String, String>) {
         var parts = URLComponents(string: address)
         parts?.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         if let url = parts?.url { ContactActions.open(url) }
@@ -435,14 +430,6 @@ private struct CrewLinkPage: View {
         closed = done
         if done { Haptics.success() } else { Haptics.warning() }
     }
-
-    /// «сегодня, 14:20», «вчера, 9:05», «17 дек., 14:20».
-    static func when(_ date: Date) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
-        if Calendar.current.isDateInToday(date) { return String(format: "сегодня, %@".tr, time) }
-        if Calendar.current.isDateInYesterday(date) { return String(format: "вчера, %@".tr, time) }
-        return WorksWaiting.day(date) + ", " + time
-    }
 }
 
 // MARK: - Детали
@@ -452,9 +439,12 @@ private struct CrewHero: View {
     let clip: String
     let title: String
     let text: String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
+        // Очень крупный шрифт — слова под роликом, а не узким столбцом рядом.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        layout {
             MaketShelfClipIcon(name: clip, size: 84, playing: true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title.tr).maketFont(20, .black, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.onHero)
@@ -502,6 +492,7 @@ struct CrewDoneCard: View {
     var onDone: () -> Void = {}
 
     @EnvironmentObject private var store: AppStore
+    @ObservedObject private var inbox = CrewInbox.shared
     @State private var asking = false
     @State private var note = ""
     @State private var undo: ObjectWorks.HandoverUndo?
@@ -520,7 +511,7 @@ struct CrewDoneCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     tag(item)
                     if titled { Text(verbatim: title).font(.title3.weight(.black)).tracking(-0.3).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
-                    Text(verbatim: [item.worker, CrewLinkPage.when(item.at)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(verbatim: [item.worker, CrewTime.words(item.at)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 if !item.note.isEmpty { Text(verbatim: item.note).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
                 if !item.photos.isEmpty { strip(item.photos) }
@@ -577,17 +568,24 @@ struct CrewDoneCard: View {
         }
     }
 
-    private func strip(_ photos: [UUID]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(photos, id: \.self) { photo in
-                    let ready = store.projectPhotos.first { $0.id == photo }
-                    Button { shown = ready } label: { CrewPhotoThumb(id: photo, ready: ready != nil) }
-                        .buttonStyle(PressScaleStyle(scale: 0.97))
-                        .disabled(ready == nil)
-                        .accessibilityLabel(Text(ready == nil ? "Фото загружается" : "Фото мастера"))
+    /// Фото, которые здесь или вот‑вот будут. У второго участника объекта фото мастера нет — так и говорим.
+    @ViewBuilder private func strip(_ photos: [UUID]) -> some View {
+        let here = Dictionary(store.projectPhotos.filter { photos.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let shown = photos.filter { here[$0] != nil || inbox.isComing($0) }
+        if !shown.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(shown, id: \.self) { photo in
+                        Button { self.shown = here[photo] } label: { CrewPhotoThumb(id: photo, ready: here[photo] != nil) }
+                            .buttonStyle(PressScaleStyle(scale: 0.97))
+                            .disabled(here[photo] == nil)
+                            .accessibilityLabel(Text(here[photo] == nil ? "Фото загружается" : "Фото мастера"))
+                    }
                 }
             }
+        }
+        if shown.count < photos.count {
+            Text(String(format: "Фото не на этом iPhone: %lld".tr, photos.count - shown.count)).font(.subheadline).foregroundStyle(Theme.muted)
         }
     }
 

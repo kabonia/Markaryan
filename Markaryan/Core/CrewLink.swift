@@ -215,8 +215,16 @@ private extension KeyedDecodingContainer {
     func id(_ key: Key) -> UUID? { ((try? decodeIfPresent(String.self, forKey: key)) ?? nil).flatMap(UUID.init(uuidString:)) }
 }
 
-/// Время сервера: «2026-12-21T14:20:31.512Z», с долями секунды и без.
 enum CrewTime {
+    /// «сегодня, 14:20», «вчера, 9:05», «17 дек., 14:20».
+    static func words(_ date: Date, now: Date = Date(), calendar: Calendar = .current, time: (Date) -> String = { $0.formatted(date: .omitted, time: .shortened) }) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if days == 0 { return String(format: "сегодня, %@".tr, time(date)) }
+        if days == 1 { return String(format: "вчера, %@".tr, time(date)) }
+        return WorksWaiting.day(date) + ", " + time(date)
+    }
+
+    /// Время сервера: «2026-12-21T14:20:31.512Z», с долями секунды и без.
     static func date(_ text: String) -> Date? {
         let format = ISO8601DateFormatter()
         format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

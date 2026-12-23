@@ -60,6 +60,9 @@ import UIKit
     /// Сколько фото мастеров ещё скачать.
     var photosLeft: Int { memory.values.reduce(0) { $0 + $1.photos.count } }
 
+    /// Это фото мастера ещё скачивается; номер — как в записях объекта.
+    func isComing(_ photo: UUID) -> Bool { memory.values.contains { $0.photos.contains { $0.id == photo } } }
+
     /// Пришло новое — кто бы за ним ни сходил: вход в приложение, экран или фоновая проверка. Каждая новость — один раз.
     var onNews: (([CrewNews]) -> Void)?
 

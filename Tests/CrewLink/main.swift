@@ -69,6 +69,8 @@ check(reply.links[0].events[1].kind == .report && reply.links[0].events[1].text 
 check(reply.links[1].closed && reply.links[1].events.isEmpty, "закрытая ссылка")
 check(CrewTime.date("2026-12-17T14:20:31Z") == Date(timeIntervalSince1970: 1_797_517_231) && CrewTime.date("") == nil, "время без долей")
 check(((try? JSONDecoder().decode(CrewReplies.self, from: Data("{}".utf8)))?.links.isEmpty) == true, "пустой ответ")
+func words(_ at: Date) -> String { CrewTime.words(at, now: t0 + 15 * hour, calendar: utc, time: { "\(utc.component(.hour, from: $0)) ч" }) }
+check(words(t0 + 14 * hour) == "сегодня, 14 ч" && words(t0 - hour) == "вчера, 23 ч" && words(t0 - 30 * hour).hasSuffix(", 18 ч") && !words(t0 - 30 * hour).hasPrefix("вчера"), "сегодня, вчера и раньше: \(words(t0 - 30 * hour))")
 
 // MARK: 2. Номера, которые не меняются при повторе
 
