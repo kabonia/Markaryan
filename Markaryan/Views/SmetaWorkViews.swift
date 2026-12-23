@@ -362,17 +362,6 @@ struct DocDecoderView: View {
     }
 }
 
-// MARK: - Проверка сметы (замечания без сети в той же карточке)
-
-struct SmetaChecksList: View {
-    let checks: [EstimateCheck]
-    var body: some View {
-        ForEach(checks) { check in
-            SmetaIssueRow(severity: check.severity.rawValue, text: check.text.tr, hint: check.hint?.tr)
-        }
-    }
-}
-
 // MARK: - Закупка: кто покупает
 
 struct SupplyPanel: View {
