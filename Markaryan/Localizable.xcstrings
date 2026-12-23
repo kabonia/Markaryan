@@ -380729,6 +380729,29 @@
           }
         }
       }
+    },
+    "Как увидит получатель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See it as the recipient"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo lo verá el destinatario"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以对方视角查看"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

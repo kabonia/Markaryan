@@ -144,7 +144,7 @@ struct ModelLinkSheet: View {
 
     private func failure(_ text: String, half: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label { Text("Не дошло").font(.cardTitle).foregroundStyle(Theme.ink) } icon: {
+            Label { Text("Не получилось").font(.cardTitle).foregroundStyle(Theme.ink) } icon: {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
             }
             Text(verbatim: text).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
@@ -167,7 +167,7 @@ struct ModelLinkSheet: View {
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
         MaketActionGroup {
-            MaketActionRow(symbol: "eye", title: "Посмотреть, что увидит получатель", detail: "страница в браузере", separator: store.inObject) { look(made) }
+            MaketActionRow(symbol: "eye", title: "Как увидит получатель", detail: "страница в браузере", separator: store.inObject) { look(made) }
             if store.inObject {
                 MaketActionRow(symbol: "link", title: "Кто видит объект", detail: "все ссылки, закрыть раньше срока") { open(.whoSees) }
             }
