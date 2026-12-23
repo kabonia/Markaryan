@@ -96,9 +96,11 @@ struct ClaudeTurn { enum Role { case user }; var role: Role; var text: String; v
     func noted(_ error: Error, action: String? = nil) { told += 1 }
 }
 enum AppLanguage { static let code = "ru", isRussian = true }
+struct AIPayNeeded: Error {}
 @MainActor final class BillingCenter {
     static let shared = BillingCenter()
     func credits(for kind: String) -> Int? { 3 }
+    func refreshBalance() async {}
     func priceEstimateCredits(items: Int) -> Int? { (items + 9) / 10 }
 }
 @MainActor final class AppStore {

@@ -150,64 +150,6 @@ enum StudioRailMoney {
     }
 }
 
-// MARK: - Верх: «Скажите, что сделать»
-
-/// Стеклянная капсула с маленьким шаром помощника: касание — помощник слушает.
-/// Подпись не меняется; после сохранения на пару секунд на шаре — зелёная галочка.
-struct StudioVoiceCapsule: View {
-    var saved = false
-    /// Только шар в кнопке 48 (рядом стоит «2D | 3D | Снаружи»).
-    var compact = false
-    @ObservedObject private var bus = AssistantBus.shared
-    @ObservedObject private var voice = HumanVoice.shared
-
-    var body: some View {
-        Button(action: listen) {
-            HStack(spacing: 9) {
-                VoiceOrb(size: compact ? 34 : 26, listening: bus.assistantListening || voice.isSpeaking,
-                         level: bus.assistantListening ? bus.assistantLevel : voice.level)
-                    .frame(width: compact ? 36 : 28, height: compact ? 36 : 28)
-                    .overlay(alignment: .bottomTrailing) {
-                        if saved {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(Theme.success)
-                                .background(Circle().fill(Theme.panel).padding(1))
-                                .offset(x: 4, y: 3)
-                                .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                if !compact {
-                    Text("Скажите, что сделать")
-                        .foregroundStyle(Theme.onBar)
-                        .maketFont(14.5, .bold, relativeTo: .subheadline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-            }
-            .padding(.leading, compact ? 0 : 9)
-            .padding(.trailing, compact ? 0 : 16)
-            .frame(width: compact ? StudioChromeMetrics.button : nil, height: StudioChromeMetrics.button)
-            .background(Theme.bar, in: MaketPlate())
-            .contentShape(MaketPlate())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.96))
-        // Пока капсула на экране, плавающий шар помощника не нужен.
-        .background { AssistantOrbProbe() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(Text("Ника"))
-        .accessibilityValue(saved ? Text("Сохранено") : Text(verbatim: ""))
-        .accessibilityHint(Text("Нажмите и скажите, что сделать"))
-        .accessibilityAction { listen() }
-    }
-
-    /// Как касание шара: панель закрыта — слушать (`VoiceAssistantModel.listen()`); слушает — закончить фразу.
-    private func listen() {
-        VoiceOrbButton.openVoice()
-    }
-}
-
 // MARK: - «2D | 3D | Снаружи» в верхней строке
 
 /// Графитовая плашка режимов в верхней строке студии (всегда на виду, и над рендером): выбранный — жёлтый. Ширина каждого —

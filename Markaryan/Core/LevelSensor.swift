@@ -39,7 +39,8 @@ import UIKit
 }
 
 /// Звук уровня: щелчки тем чаще, чем ближе к ровному; ровно — тихий непрерывный тон. Его включает сам человек (на
-/// стремянке экрана не видно), поэтому слышно и при выключенном звонке; музыка с телефона не прерывается.
+/// стремянке экрана не видно), поэтому слышно и при выключенном звонке; музыка с телефона не прерывается. Говорит или слушает
+/// Ника — щелчки звучат рядом с ней: режим звука телефона уровень сам не меняет (`VoiceSession`).
 @MainActor final class LevelSound {
     private var tick: AVAudioPlayer?
     private var steady: AVAudioPlayer?
@@ -82,14 +83,10 @@ import UIKit
     func stop() {
         pause()
         steady?.stop()
-        VoiceSession.shared.end(.level)
+        VoiceSession.shared.end(.tool)
     }
 
-    /// Пока говорит или слушает Ника, звуком распоряжается она: щелчки идут через её сессию.
-    private func open() {
-        guard VoiceSession.shared.current == nil else { return }
-        try? VoiceSession.shared.begin(.level)
-    }
+    private func open() { try? VoiceSession.shared.begin(.tool) }
 
     private func hum(_ on: Bool) {
         isSteady = on

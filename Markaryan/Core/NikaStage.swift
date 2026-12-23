@@ -86,6 +86,8 @@ struct NikaStage: Equatable, Sendable {
         case notForMe, unclear
         /// Просьба начала открывать экран — Ника уже маленькая, экран ещё едет.
         case opening(String)
+        /// Смотрит на снимок: дольше обычного ответа, и он уже оплачен — «Связь слабая» и отказ приходят на минуту позже.
+        case looking(String)
         /// `show` — есть где посмотреть: «Показать» рядом с «Отменить».
         case did(Did, String, detail: String, undo: Bool, show: Bool = false)
         case question(NikaCall.State)
@@ -140,6 +142,8 @@ struct NikaStage: Equatable, Sendable {
     static let noteGap: TimeInterval = 60
     /// Экран едет дольше — «Открываю приёмку»; раньше подпись мигала бы.
     static let openingSeconds: TimeInterval = 0.6
+    /// Ответа по снимку ждём настолько дольше.
+    static let lookingSeconds: TimeInterval = 60
 
     // MARK: Состояние
 
@@ -308,6 +312,11 @@ struct NikaStage: Equatable, Sendable {
             if busy == .thinking { busySince = now }
             news = News(state: .opening(what), at: now)
             return resize(.pill)
+        case .looking(let what):
+            guard busy == .thinking else { return [] }
+            busySince = now + Self.lookingSeconds
+            news = News(state: .opening(what), at: now, until: busySince)
+            return []
         case .did(let did, let text, let detail, let undo, let show):
             if busy == .thinking { busySince = now }
             var keep = Self.shownSeconds
@@ -420,6 +429,8 @@ struct NikaStage: Equatable, Sendable {
         lastAt = now
         ignored = 0
         ask?.spokenUntil = now + NikaCall.spokenYesSeconds
+        // «Открываю…», «Смотрю на снимок» — пока делается; дальше на плашке итог или «Слушаю».
+        if case .opening? = news?.state { news = nil }
         if let until = news?.until { news?.until = max(until, now + Self.shownSeconds) }
         if leaving { leaving = false; return mute(.rest, now) }
         return goOn()

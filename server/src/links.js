@@ -45,6 +45,9 @@ function catalog() {
 /** Метка ссылки для списка: по ней саму ссылку не открыть. */
 const label = (key) => crypto.createHash('sha256').update(`link:${key}`).digest('base64url').slice(0, 12);
 
+/** Метка только что сделанной ссылки: по ней приложение закроет её само, если человек передумал отправлять. */
+export const keyOf = (kind, id) => label(`${kind}/${id}`);
+
 /** Люди общего объекта; доступ закрыт или сменился — null: свои ссылки человек видит и закрывает всё равно. */
 function insiders(installId, code, object) {
   try { return code ? objectSync.insiders(installId, code, object) : null; } catch (error) {

@@ -58,6 +58,11 @@ import UIKit
         }
     }
 
+    /// Новое название вещи: записалось — список перечитается сразу.
+    func rename(_ entry: FileEntry, to name: String) {
+        if FilesLibrary.rename(entry, to: name) { refresh(after: 0) }
+    }
+
     /// Перечитать. Изменения идут пачками (рендер ложится сразу в три места) — ждём, пока улягутся.
     func refresh(after delay: Double = 0.4) {
         guard let store else { return }
@@ -88,39 +93,91 @@ import UIKit
 
     // MARK: Удалить
 
-    /// Удалить вещь отовсюду: оплаченная уходит в «Оплаченные». Связи «В объект» и записи фото — тоже.
-    func delete(_ entry: FileEntry) {
+    /// Удалить вещь отовсюду: пропадает сразу, «Отменить» возвращает её вместе с копиями, связями «В объект» и записью фото;
+    /// время вышло — оплаченное остаётся в «Оплаченных», остальное стирается.
+    func remove(_ entry: FileEntry) {
         entries.removeAll { $0.id == entry.id }
-        FilesLibrary.delete(entry, title: Self.archiveTitle(entry), projectName: store?.objectName(entry.objects.first))
-        forget(entry.data, entry.key)
-        for copy in entry.copies { forget(copy.data, copy.key) }
-        DataDeletionCenter.announce()
-    }
-
-    /// Новое имя прогулки, панорамы или модели (`entry.canRename`).
-    func rename(_ entry: FileEntry, to name: String) {
-        guard FilesLibrary.rename(entry, to: name) else { return }
-        refresh(after: 0)
-    }
-
-    /// Файлов уже нет — убрать записи о них.
-    private func forget(_ data: UserDataKind, _ key: String) {
-        switch data {
-        case .projectPhoto: store?.deleteProjectPhoto(file: key)
-        case .objectPicture: ObjectLinks.shared.unlink(.picture, id: key)
-        case .photoScan: ObjectLinks.shared.unlink(.photoScan, id: key)
-        // Модель ещё держит в памяти студия: вещи с ней дальше рисуются обычной мебелью.
-        case .importedModel: ImportedModels.remove(key)
-        case .docEstimate: DocEstimateCenter.shared.delete(key)
-        case .presentation: if let proposal = UUID(uuidString: key) { store?.forgetPresentation(proposal) }
+        guard let store else { return }
+        switch entry.data {
+        case .docEstimate: DocEstimateCenter.shared.deleteWithUndo(entry.key); return
+        case .projectPhoto where entry.copies.isEmpty: if let photo = entry.photo { store.deletePhoto(photo) }; return
         default: break
+        }
+        let target = DeletionTarget(kind: entry.data, key: entry.key, title: Self.archiveTitle(entry))
+        // Черновик без ответа ИИ в «Оплаченные» не уходит — и обещать это не нужно.
+        let kept = !UserDataPaths.paidFiles(entry.data, key: entry.key).isEmpty
+        var files = [UndoTrash.put(target, projectName: store.objectName(entry.objects.first))]
+        for copy in entry.copies { files.append(UndoTrash.put(files: copy.files)) }
+        guard files.contains(where: { $0 != nil }) else {
+            // Перенести не вышло (на диске нет места) — удаляем сразу, без «Отменить».
+            FilesLibrary.delete(entry, title: target.title, projectName: store.objectName(entry.objects.first))
+            _ = forget(entry, store)
+            DataDeletionCenter.announce()
+            return
+        }
+        let back = forget(entry, store)
+        DataDeletionCenter.announce()
+        let copies = entry.copies
+        UndoCenter.shared.deleted(String(format: "«%@» удалено".tr, entry.title), note: kept ? "Осталось в «Оплаченных»".tr : nil, files: files, gone: {
+            // Рендер студии — один из файлов папки: остальные её рендеры остаются за концепцией.
+            for copy in copies where copy.data != .studioRender { DataLedger.forget(copy.data, key: copy.key) }
+        }) {
+            back.forEach { $0() }
+            DataDeletionCenter.announce()
+        }
+    }
+
+    /// Файлов уже нет — убрать записи о них; вернуть — тем, что отдали.
+    private func forget(_ entry: FileEntry, _ store: AppStore) -> [() -> Void] {
+        let all = [(entry.data, entry.key)] + entry.copies.map { ($0.data, $0.key) }
+        return all.compactMap { data, key in
+            switch data {
+            case .projectPhoto: return store.takePhoto(file: key)
+            case .objectPicture: return Self.unlink(.picture, key)
+            case .photoScan: return Self.unlink(.photoScan, key)
+            // Модель ещё держит в памяти студия: вещи с ней дальше рисуются обычной мебелью.
+            case .importedModel: ImportedModels.remove(key); return nil
+            case .presentation: return UUID(uuidString: key).flatMap { store.takePresentation($0) }
+            default: return nil
+            }
+        }
+    }
+
+    private static func unlink(_ kind: ObjectLinks.Kind, _ key: String) -> (() -> Void)? {
+        ObjectLinks.shared.take(kind, id: key).map { taken in { ObjectLinks.shared.putBack(taken) } }
+    }
+
+    /// Вещь добавили «В объект» — её можно и убрать оттуда: сама она остаётся. Рендер комнаты из объекта не убирают: он её.
+    static func isLinked(_ entry: FileEntry) -> Bool { entry.room == nil && !links(entry).isEmpty }
+
+    private static func links(_ entry: FileEntry) -> [(kind: ObjectLinks.Kind, key: String)] {
+        let all = [(entry.data, entry.key)] + entry.copies.map { ($0.data, $0.key) }
+        return all.compactMap { data, key in
+            // Картинка, у которой кроме этой копии ничего нет, без объекта потерялась бы: её только удаляют.
+            let kind: ObjectLinks.Kind? = data == .photoScan ? .photoScan : data == .objectPicture && entry.data != .objectPicture ? .picture : nil
+            guard let kind, ObjectLinks.shared.object(of: kind, id: key) != nil else { return nil }
+            return (kind, key)
+        }
+    }
+
+    /// «Убрать из объекта»: вещь остаётся в «Моих файлах» без объекта; «Отменить» вернёт на место.
+    func takeOut(_ entry: FileEntry) {
+        let taken = Self.links(entry).map { ObjectLinks.shared.take($0.kind, id: $0.key) }
+        guard !taken.isEmpty else { return }
+        let owner = DataLedger.project(of: entry.data, key: entry.key)
+        DataLedger.forget(entry.data, key: entry.key)
+        refresh(after: 0)
+        UndoCenter.shared.offer("Убрано из объекта") { [weak self] in
+            if let owner { DataLedger.record(entry.data, key: entry.key, project: owner, at: entry.date) }
+            taken.reversed().forEach { ObjectLinks.shared.putBack($0) }
+            self?.refresh(after: 0)
         }
     }
 
     /// «Проверка сметы · ООО Ремонт»: в «Оплаченных» полок нет — вид пишем словом.
     static func archiveTitle(_ entry: FileEntry) -> String {
         if entry.data == .presentation { return "Презентация".tr + " · " + entry.title }
-        if entry.data == .marketEstimate { return "Смета по рынку".tr + " · " + entry.title }
+        if entry.data == .marketEstimate { return "Цена этого дизайна".tr + " · " + entry.title }
         guard entry.data == .savedResult, let kind = SavedResultKind(key: entry.key), entry.title != kind.title.tr else { return entry.title }
         return kind.title.tr + " · " + entry.title
     }
@@ -138,7 +195,7 @@ import UIKit
                 rooms: plans.map { FilesInput.Room(id: $0.id, name: $0.name.tr, proposals: $0.proposals.map(\.id)) },
                 photos: photos.map { photo in
                     FilesInput.Photo(id: photo.id, file: photo.filename, caption: photo.caption, date: photo.date, room: photo.roomID,
-                                     hidden: photo.hidden == true, ai: ObjectMediaView.isAI(photo))
+                                     hidden: photo.hidden == true, ai: photo.madeByAI)
                 })
         }
         input.links = ObjectLinks.shared.links.map { FilesInput.Link(kind: $0.kind, id: $0.itemID, object: $0.object, title: $0.title, date: $0.addedAt) }
@@ -190,8 +247,77 @@ extension PhotoDate {
 }
 
 extension ProjectPhoto {
+    /// Картинка ИИ, сохранённая в объект: приложение подписывает её само — на языке, который тогда стоял.
+    var madeByAI: Bool {
+        ["Визуализация", "Дизайн по фото", "Рендер", "Картинка 3D", "Черновик", "Фасад и участок", "Примерка отделки"].contains {
+            caption.hasPrefix($0) || caption.hasPrefix($0.tr)
+        }
+    }
+
     /// «снято 14 дек. 2026 г.»; когда снято — неизвестно, тогда «добавлено …»: одинаково в просмотре, отчёте и акте.
     var dateText: String { String(format: (takenAt == nil ? "добавлено %@" : "снято %@").tr, date.formatted(date: .abbreviated, time: .omitted)) }
+}
+
+extension AppStore {
+    /// Фото и чьё оно. `object` nil — рабочее место без объектов.
+    struct FoundPhoto {
+        var photo: ProjectPhoto
+        var object: UUID?
+        var name: String
+    }
+
+    /// Фото всех объектов: «Мои файлы» и просмотр показывают их вместе. Открытый объект — живой, остальные — из сохранённых.
+    var photosEverywhere: [FoundPhoto] {
+        let mine = projectPhotos.map { FoundPhoto(photo: $0, object: activeProjectID, name: objectName(activeProjectID) ?? "Без объекта".tr) }
+        let others = projectWorkspaces.filter { $0.id != activeProjectID }.flatMap { workspace -> [FoundPhoto] in
+            let name = objectName(workspace.id) ?? "Без объекта".tr
+            return workspace.projectPhotos.map { FoundPhoto(photo: $0, object: workspace.id, name: name) }
+        }
+        return mine + others
+    }
+
+    /// Удалить фото любого объекта: пропадает сразу, «Отменить» возвращает снимок на место — с подписью, комнатой и датой.
+    func deletePhoto(_ id: UUID) {
+        guard let found = photosEverywhere.first(where: { $0.photo.id == id }), let object = found.object ?? activeProjectID else { return }
+        let photo = found.photo, title = photo.caption.isEmpty ? "Фото".tr : photo.caption
+        let files = UndoTrash.put(DeletionTarget(kind: .projectPhoto, key: photo.filename, title: title))
+        var index = 0
+        updatePhotos(of: object) { list in
+            index = list.firstIndex { $0.id == id } ?? 0
+            list.removeAll { $0.id == id }
+        }
+        UndoCenter.shared.deleted("Фото удалено".tr, files: [files]) { [self] in updatePhotos(of: object) { $0.putBack(photo, at: index) } }
+    }
+}
+
+extension AppStore {
+    /// Запись фото — из списка своего объекта; то, что отдали, кладёт её обратно на то же место.
+    func takePhoto(file: String) -> (() -> Void)? {
+        guard let found = photosEverywhere.first(where: { $0.photo.filename == file }), let object = found.object ?? activeProjectID else { return nil }
+        var index = 0
+        updatePhotos(of: object) { list in
+            index = list.firstIndex { $0.id == found.photo.id } ?? 0
+            list.removeAll { $0.id == found.photo.id }
+        }
+        return { [self] in updatePhotos(of: object) { $0.putBack(found.photo, at: index) } }
+    }
+
+    /// То же с презентацией варианта дизайна.
+    func takePresentation(_ proposal: UUID) -> (() -> Void)? {
+        let saved = planWithProposal(proposal)?.proposals.first { $0.id == proposal }?.presentation
+        guard let saved else { return nil }
+        forgetPresentation(proposal)
+        return { [self] in
+            guard var plan = planWithProposal(proposal), let index = plan.proposals.firstIndex(where: { $0.id == proposal }) else { return }
+            plan.proposals[index].presentation = saved
+            updatePlanInAnyObject(plan)
+        }
+    }
+
+    private func planWithProposal(_ proposal: UUID) -> FloorPlan? {
+        let plans = floorPlans + projectWorkspaces.filter { $0.id != activeProjectID }.flatMap(\.floorPlans)
+        return plans.first { plan in plan.proposals.contains { $0.id == proposal } }
+    }
 }
 
 // MARK: - Отпечатки картинок

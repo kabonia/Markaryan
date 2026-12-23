@@ -8,7 +8,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
     // Дизайн
     case photoDesign, facade, roomDesign, render, photo360, house360, walkVideo
     // Обмер
-    case planPhoto, roomSize, houseOutside, scanDetails
+    case planPhoto, roomSize, houseOutside, scanDetails, parcel
     // Деньги
     case smeta, quoteCheck, materialPrices, receipt, photoCount
     // Работы и материалы
@@ -32,6 +32,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .roomSize: return "Размеры по фото"
         case .houseOutside: return "Дом снаружи"
         case .scanDetails: return "Детали комнаты по скану"
+        case .parcel: return "Выписка на участок"
         case .smeta: return "Смета по документам"
         case .quoteCheck: return "Проверить смету мастера"
         case .materialPrices: return "Цены материалов"
@@ -59,6 +60,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .roomSize: return "длина, ширина и высота по снимку"
         case .houseOutside: return "макет с размерами стен и крыши"
         case .scanDetails: return "плинтусы, трубы и розетки со снимков"
+        case .parcel: return "площадь, вид использования и углы с фото выписки"
         case .smeta: return "цена по числу позиций — покажем до запуска"
         case .quoteCheck: return "каждая строка — с ценой рынка"
         case .materialPrices: return "до 25 позиций со ссылками"
@@ -86,6 +88,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .roomSize: return "ruler.fill"
         case .houseOutside: return "house.lodge.fill"
         case .scanDetails: return "viewfinder"
+        case .parcel: return "map.fill"
         case .smeta: return "doc.text.fill"
         case .quoteCheck: return "doc.text.magnifyingglass"
         case .materialPrices: return "tag.fill"
@@ -119,7 +122,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case .photo360: return .frames(Self.photo360Frames)
         case .house360, .walkVideo: return .atLaunch
         case .roomDesign, .planPhoto: return .kinds(["json"])
-        case .roomSize, .receipt, .photoCount, .defects, .scanDetails, .photoQuestion: return .kinds(["vision"])
+        case .roomSize, .receipt, .photoCount, .defects, .scanDetails, .parcel, .photoQuestion: return .kinds(["vision"])
         case .houseOutside: return .kinds(["houseScan"])
         case .smeta: return .kinds(["smeta"])
         case .quoteCheck: return .kinds(["vision", "priceEstimate25"])
@@ -134,7 +137,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
 
     /// Что показывать в списке цен экрана «Кредиты» и в каком порядке: сначала то, с чего начинают. Служебное (детали скана,
     /// картинка по словам, вопрос с фото) — на своих экранах, не в списке.
-    static let priceList: [AIWork] = [.photoDesign, .planPhoto, .roomDesign, .render, .photo360, .walkVideo, .facade, .houseOutside,
+    static let priceList: [AIWork] = [.photoDesign, .planPhoto, .roomDesign, .render, .photo360, .walkVideo, .facade, .houseOutside, .parcel,
                                       .smeta, .quoteCheck, .materialPrices, .receipt, .photoCount, .roomSize, .defects, .ownMaterial, .question]
 
     // MARK: Узнать работу по запросу и по истории
@@ -149,6 +152,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case "quote": self = .quoteCheck
         case "room_size": self = .roomSize
         case "defects": self = .defects
+        case "land_plot": self = .parcel
         default: return nil
         }
     }
@@ -166,6 +170,7 @@ enum AIWork: String, CaseIterable, Codable, Identifiable, Sendable {
         case "quote": self = .quoteCheck
         case "count": self = .photoCount
         case "sizes": self = .roomSize
+        case "parcel": self = .parcel
         case "prices": self = .materialPrices
         default: return nil
         }

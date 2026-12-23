@@ -36,7 +36,19 @@ export function openedNow(meta, agent, now = Date.now()) {
  * Страница сама сообщает, что её видит человек: превью мессенджеров скриптов не выполняют. Хозяин, который смотрит свою
  * ссылку из приложения (адрес с «#own»), не считается.
  */
-export const seenScript = (address) => `<script>(function(){var d=document,sent=0;function go(){if(sent||d.visibilityState!=='visible'||location.hash==='#own')return;sent=1;try{navigator.sendBeacon('${address}/open')}catch(e){}}setTimeout(go,900);d.addEventListener('visibilitychange',function(){setTimeout(go,900)})})()</script>`;
+export const seenScript = (address, nonce = '') => `<script${nonce ? ` nonce="${nonce}"` : ''}>(function(){var d=document,sent=0;function go(){if(sent||d.visibilityState!=='visible'||location.hash==='#own')return;sent=1;try{navigator.sendBeacon('${address}/open')}catch(e){}}setTimeout(go,900);d.addEventListener('visibilitychange',function(){setTimeout(go,900)})})()</script>`;
+
+// ---------- заголовки страниц ----------
+
+/**
+ * Страница со своими скриптами: исполняется и грузится только своё (`nonce` — у каждого ответа новый), в чужую рамку не
+ * встаёт, адрес с ключом другим сайтам не уходит.
+ */
+export const pageHeaders = (nonce) => ({
+  'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+});
+export const newNonce = () => crypto.randomBytes(16).toString('base64url');
 
 // ---------- ссылки, у которых своя папка (/s, /w, /m) ----------
 
@@ -63,6 +75,12 @@ export function folderLinks({ dir, file, days }) {
     ids() { try { return fs.readdirSync(dir()).filter(validId); } catch { return []; } },
     raw,
     alive,
+    /** Дописать к живой ссылке; закрытую не оживляет. */
+    update(id, patch) {
+      const meta = alive(id);
+      if (meta) save(id, { ...meta, ...patch });
+      return Boolean(meta);
+    },
     closed: (id) => Boolean(raw(id)?.closedAt),
     until: (meta) => new Date(Date.parse(meta.createdAt) + days * 86_400_000).toISOString(),
     opened(id, agent) {

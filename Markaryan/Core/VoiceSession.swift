@@ -6,6 +6,7 @@ import AVFoundation
 // глушил звонок с Никой: диктовка переводила звук в «только запись», обход дома его выключал. Теперь её трогают только здесь.
 // Звонок держит один и тот же режим от первой секунды до последней — свёрнут он или на весь экран, — поэтому голос Ники в нём
 // не меняет тембр и громкость. Диктовка или видео со звуком берут звук на время: звонок замирает и потом продолжается сам.
+// Щелчки инструмента (уровень) звучат в режиме того, кто держит звук, а в своём — только пока звук свободен.
 
 @MainActor final class VoiceSession {
     static let shared = VoiceSession()
@@ -19,13 +20,15 @@ import AVFoundation
         case dictation
         /// Видео со звуком.
         case video
-        /// Щелчки уровня: слышны при выключенном звонке, чужая музыка играет дальше.
-        case level
+        /// Щелчки уровня: поверх музыки, никого не приглушают и ни у кого звук не отнимают.
+        case tool
     }
 
     private(set) var current: Use?
     /// Звонок уступил звук и ждёт его обратно.
     private var borrowed = false
+    /// На экране инструмент со своими щелчками: освободился звук — играет он.
+    private var tool = false
     /// Звонку: отдать звук (true) или забрать (false).
     var onBorrow: ((Bool) -> Void)?
     /// Остановка движка и возврат звука другим приложениям занимают до полусекунды — не на главном потоке: закрытие видно сразу.
@@ -34,9 +37,16 @@ import AVFoundation
 
     /// `processing` — для звонка: эхоподавление включилось. Без него режим звонка только убавляет громкость (так пишет Apple).
     func begin(_ use: Use, processing: Bool = true) throws {
+        if use == .tool {
+            tool = true
+            guard current == nil else { return }
+            current = .tool
+            queue.async { try? Self.open(.tool, processing: false) }
+            return
+        }
         // Идёт звонок: речь звучит в нём, остальные берут звук на время.
         if current == .call, use != .call {
-            if use == .speech || use == .level { return }
+            if use == .speech { return }
             borrowed = true
             onBorrow?(true)
         }
@@ -65,7 +75,7 @@ import AVFoundation
             try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
         case .video:
             try session.setCategory(.playback, mode: .moviePlayback, options: [])
-        case .level:
+        case .tool:
             try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         }
         try session.setActive(true)
@@ -73,15 +83,24 @@ import AVFoundation
 
     /// Больше не нужен: остановить движок и отпустить звук. Чужой звук не выключает: кто не держит — тот и не отпускает.
     func end(_ use: Use, stopping engine: AVAudioEngine? = nil) {
+        if use == .tool { tool = false }
         let mine = current == use
         guard mine || engine != nil else { return }
-        if mine { current = nil }
+        // Инструмент ещё на экране: звук не гаснет, а переходит к нему.
+        let next: Use? = tool ? .tool : nil
+        if mine { current = next }
         let back = mine && borrowed && use != .call
         if back { borrowed = false }
         nonisolated(unsafe) let engine = engine
         queue.async {
             engine?.stop()
-            if mine { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+            if mine {
+                if next != nil {
+                    try? Self.open(.tool, processing: false)
+                } else {
+                    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                }
+            }
             guard back else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { VoiceSession.shared.onBorrow?(false) } }
         }

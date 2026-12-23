@@ -52,6 +52,8 @@ enum NikaCall {
         /// Не вышло: причина в трёх‑четырёх словах.
         case failed(String)
         case micDenied, micBusy
+        /// Просили снимок к вопросу, а камера запрещена в «Настройках».
+        case cameraDenied
         /// Голос не прозвучал или выключен: слова ответа — в чате, `why` — почему.
         case silent(String)
     }
@@ -63,6 +65,7 @@ enum NikaCall {
         case pick(Int, String)
         /// «Не надо»; у вопроса о кредите за ответ — «Не сейчас».
         case no(String)
+        /// `allowMic` — «Разрешить»: микрофон или камера, раздел приложения в «Настройках» один.
         case undo, show, topUp, turnOnAI, again, write, allowMic, read
 
         /// Слово на кнопке — на языке приложения.
@@ -162,6 +165,7 @@ enum NikaCall {
         case .failed(let reason): return Line(title: "Не получилось", detail: reason, buttons: [.again])
         case .micDenied: return Line(title: "Микрофон закрыт", buttons: [.allowMic, .write])
         case .micBusy: return Line(title: "Микрофон занят", detail: "идёт звонок", buttons: [.write])
+        case .cameraDenied: return Line(title: "Камера закрыта", detail: "или возьмите фото из галереи", buttons: [.allowMic])
         case .silent(let why): return Line(title: "Ответ — в чате", detail: why, buttons: [.read])
         }
     }

@@ -27,4 +27,24 @@ for (name, plans) in [("дом", villa.rooms), ("первый этаж", villa.o
         }
     }
 }
+// Схемы ещё нет — смета считает точки и светильники тем же правилом: «В смету» не должна резко менять сумму.
+func typical(_ area: Double) -> [FloorPlan] { RepairQuote.rooms(.flat, area: area).map { room in var plan = room.plan; plan.proposals = [room.design]; return plan } }
+for (name, plans) in [("дом", villa.rooms), ("квартира 38 м²", typical(38)), ("квартира 54 м²", typical(54)), ("квартира 92 м²", typical(92))] {
+    let money = EngineeringMoney(Engineering.plan(EngineeringInput(plans: plans, kind: name == "дом" ? .house : .apartment)))
+    var settings = ObjectPriceSettings()
+    func options(_ settings: ObjectPriceSettings) -> StudioEstimate.Options {
+        StudioEstimate.Options(settings: RepairQuote.turnkey(settings, tier: .standard), regionName: nil, city: "Москва", floor: 1, roomWorks: { _ in nil },
+                               electrics: { plan, design in ElectricPlanner.workQuantities(plan: plan, proposal: design, room: RoomKind.detect(plan: plan, proposal: design)) })
+    }
+    let rooms = plans.map { RepairQuote.room($0, works: nil) }
+    func sums(_ quote: RepairQuote) -> (Double, Double) {
+        (quote.groups.first { $0.group == "Электрика" }?.total ?? 0, quote.groups.first { $0.group == "Сантехника" }?.total ?? 0)
+    }
+    let before = sums(RepairQuote.make(rooms, options: options(settings)))
+    settings.take(money.takeoff)
+    let after = sums(RepairQuote.make(rooms, options: options(settings)))
+    print("  \(name): без схемы \(Int(before.0)) + \(Int(before.1)), по схеме \(Int(after.0)) + \(Int(after.1))")
+    let was = before.0 + before.1, now = after.0 + after.1
+    check(abs(was - now) <= now * 0.1, "\(name): «В смету» меняет сумму не больше чем на 10 %")
+}
 print("Сети и цена ремонта: \(passed) проверок прошли")

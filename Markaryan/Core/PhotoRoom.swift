@@ -160,12 +160,12 @@ extension PhotoSizes {
     func makeRoom(_ id: UUID, store: AppStore) -> FloorPlan? {
         guard let record = record(id), var plan = record.plan() else { return nil }
         if let made = record.proposal(for: plan) { plan.proposals = [made] }
-        // Размеры — оценка по фото: в «Обмере» комната ждёт проверки рулеткой.
-        MaketMeasureLog.set(.photo, for: plan.id)
         if let after = record.after.flatMap({ SavedResults.image($0, .sizes, id) }) {
             RoomLookStore.save(after, for: plan.id)
             if let before = record.photos.first.flatMap({ SavedResults.image($0, .sizes, id) }) { RoomLookStore.saveBase(before, for: plan.id) }
         }
+        // Размеры — оценка по фото: комната ждёт проверки рулеткой.
+        plan = plan.measured(.photo)
         store.floorPlans.append(plan)
         store.track("photo_room_created")
         finish(id)

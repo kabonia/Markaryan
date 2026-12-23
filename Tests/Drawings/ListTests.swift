@@ -170,4 +170,18 @@ private func settingsTests() {
     let power = DrawingIndex(sheets, levels: 2).entries.first { $0.kind == "eom-power" }!
     check(DrawingFileName.sheet(power, object: "Дом: сосны") == "План розеток, 1 этаж — Дом- сосны", "one sheet: \(DrawingFileName.sheet(power, object: "Дом: сосны"))")
     check(DrawingAudience.allCases.allSatisfy { !DrawingFileName.set(object: "Дом", audience: $0).contains("/") }, "names are safe for files")
+
+    // «Настроить листы»: разделы набора, порядок сборки, последний раздел не выключить.
+    var options = DrawingSheetOptions()
+    check(options.chosen(.electrician) == [.electric] && options.order(.full, first: nil) == ["AR", "EOM", "VK", "OV"], "all sections of the set by default")
+    check(options.order(.full, first: .water) == ["VK", "AR", "EOM", "OV"], "the section on screen is built first")
+    check(options.order(.electrician, first: .water) == ["EOM"], "a section outside the set is not built")
+    check(options.toggle(.architecture, in: .full) && options.sections == ["EOM", "VK", "OV"], "section switched off")
+    check(options.toggle(.architecture, in: .full) && options.sections == nil, "all on again — nothing to remember")
+    check(!options.toggle(.electric, in: .electrician) && options.chosen(.electrician) == [.electric], "the last section stays on")
+    options.sections = DrawingSection.networks
+    check(options.chosen(.foreman) == [.electric, .water, .heating], "drawings of wiring and pipes only")
+    check(options.chosen(.tiler) == [.architecture], "a tiler still gets his sheets, not an empty set")
+    options.hidden = [.furniture, .axes]
+    check(options.hiddenLayers == [.furniture, .kitchen, .equipment, .axis, .axisBubble], "hidden layers of both groups")
 }

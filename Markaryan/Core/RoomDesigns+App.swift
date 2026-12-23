@@ -202,7 +202,13 @@ extension AppStore {
         return room.id
     }
 
-    /// «Тип комнаты» в «Переименовать» — то же, что в 3D‑студии: название и тип у всех вариантов дизайна.
+    /// «Переименовать»: название и, если выбрали, тип комнаты — одной правкой.
+    func renameRoom(_ planID: FloorPlan.ID, to name: String, kind: RoomKind? = nil) {
+        guard let plan = planInAnyObject(planID) else { return }
+        updatePlanInAnyObject(plan.renamed(name, kind: kind))
+    }
+
+    /// Тип комнаты из 3D‑студии: название и тип у всех вариантов дизайна.
     func setRoomKind(_ kind: RoomKind, planID: FloorPlan.ID) {
         guard let plan = planInAnyObject(planID) else { return }
         updatePlanInAnyObject(plan.retyped(kind, among: floorPlans))
@@ -329,6 +335,8 @@ enum DesignText {
         var simple = false
         /// Почему не вышло и вернулись ли кредиты; nil — ещё делается.
         var failure: String?
+        /// Запуск с ценой кнопки. Связь оборвалась — «Сделать ещё раз» идёт им же: готовый ответ сервер отдаёт без второй оплаты.
+        var launch: AILaunch?
         /// Не хватило кредитов: вместо «Сделать ещё раз» — «Пополнить».
         var needsCredits = false
         var isRunning: Bool { failure == nil }
@@ -392,6 +400,9 @@ enum DesignText {
     @discardableResult
     func start(_ request: Request, plan: FloorPlan, image: UIImage?, store: AppStore, open: (@MainActor () -> Void)? = nil) -> Bool {
         guard !isRunning(plan.id) else { return false }
+        let before = jobs[plan.id].flatMap { $0.request == request ? $0.launch : nil }
+        let place = AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID)
+        let launch = before ?? AILaunch(.roomDesign, price: BillingCenter.shared.price(.roomDesign), place: place)
         jobs[plan.id] = Job(request: request, startedAt: Date())
         let task = "roomdesign-" + plan.id.uuidString, action = "Дизайн комнаты"
         let again: @MainActor () -> Void = { [weak self] in _ = self?.start(request, plan: plan, image: image, store: store, open: open) }
@@ -399,8 +410,10 @@ enum DesignText {
                                   place: plan.name.tr, expected: Self.expected, open: open, retry: again)
         Task {
             do {
-                let result = try await store.generateDesign(for: plan, planImage: image, style: request.style, purpose: request.purpose,
-                                                            wishes: request.wishes, allowOffline: false)
+                let result = try await launch.run {
+                    try await store.generateDesign(for: plan, planImage: image, style: request.style, purpose: request.purpose,
+                                                   wishes: request.wishes, allowOffline: false)
+                }
                 jobs[plan.id] = nil
                 guard store.addDesign(result, planID: plan.id) else {
                     LiveProgress.shared.finish(task, stage: "Комнату удалили — дизайн не применён".tr, failed: true)
@@ -415,6 +428,7 @@ enum DesignText {
                     if error is AIConsentDeclined { HelperCenter.shared.failed(error, action: action, task: task, retry: again) }
                     return
                 }
+                jobs[plan.id]?.launch = error is URLError ? launch : nil
                 jobs[plan.id]?.needsCredits = (error as? ClaudeError)?.needsTopUp == true
                 jobs[plan.id]?.failure = error.localizedDescription
                 LiveProgress.shared.finish(task, stage: "Дизайн не получился".tr, failed: true)
@@ -451,7 +465,7 @@ extension DataDeletionCenter {
         let title = before.name
         var targets = [DeletionTarget(kind: .studioRender, key: design.id.uuidString, title: "Рендеры · " + title),
                        DeletionTarget(kind: .presentation, key: design.id.uuidString, title: "Презентация · " + title),
-                       DeletionTarget(kind: .marketEstimate, key: design.id.uuidString, title: "Смета по рынку · " + title)]
+                       DeletionTarget(kind: .marketEstimate, key: design.id.uuidString, title: "Цена этого дизайна · " + title)]
         targets += walkTargets(before, variants: [design.id], keeping: after)
         remove(targets, projectName: projectName)
     }

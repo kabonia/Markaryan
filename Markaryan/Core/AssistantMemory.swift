@@ -82,9 +82,12 @@ import Combine
     static func defaultName(voice: String) -> String { (voice == "male" ? "Макс" : "Ника").tr }
 
     /// Как помощника зовут сейчас.
-    var name: String {
+    var name: String { name(voice: HumanVoice.voiceSetting) }
+
+    /// Имя, которым представится этот голос: своё имя человека или «Ника» / «Макс».
+    func name(voice: String) -> String {
         let own = customName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return own.isEmpty ? Self.defaultName(voice: HumanVoice.voiceSetting) : String(own.prefix(24))
+        return own.isEmpty ? Self.defaultName(voice: voice) : String(own.prefix(24))
     }
 
     /// Имя для «Спросить Нику»: своё имя не склоняем.

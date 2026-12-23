@@ -63,7 +63,7 @@ struct FileEntry: Identifiable, Hashable, Sendable {
         /// Прогулка (её рендеры и ролик) и видео; отдельный рендер прогулки или 360° — среди рендеров.
         case walk, video, frame
         case panorama, model
-        /// Проверка сметы, счёт и размеры по фото, цены материалов, «Смета по рынку» дизайна, смета по документам.
+        /// Проверка сметы, счёт и размеры по фото, цены материалов, «Цена этого дизайна» дизайна, смета по документам.
         case quote, count, sizes, prices, market, estimate
 
         var shelf: FileShelf {
@@ -713,7 +713,7 @@ private struct Scanner {
                     let url = base.appendingPathComponent("market-estimates/\(proposal.uuidString).json")
                     guard let found = decode(MarketEstimate.self, url) else { continue }
                     out.append(FileEntry(kind: .market, data: .marketEstimate, key: proposal.uuidString, title: room.name,
-                                         note: tr("Смета по рынку") + " · " + found.city, date: modified(url), objects: [object.id], room: room.id))
+                                         note: tr("Цена этого дизайна") + " · " + found.city, date: modified(url), objects: [object.id], room: room.id))
                 }
             }
         }

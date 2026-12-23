@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def parse():
-    """Блоки run.sh: общее начало до первой сборки, сами блоки и присваивания, которыми пользуются соседи."""
+    """Блоки run.sh: общее начало до первой сборки, сами блоки, присваивания и готовые файлы, которыми пользуются соседи."""
     head, blocks, cur, depth, started = [], [], [], 0, False
 
     def finish():
@@ -29,12 +29,14 @@ def parse():
         if depth == 0 and (re.match(r'\s*"\$OUT/[\w.-]+"', line) or re.match(r'\s*sh Tests/', line)): finish()
     if any(x.strip() and not x.startswith('#') for x in cur): blocks.append(('хвост', '\n'.join(cur)))
     assign = [l for _, b in blocks for l in b.split('\n') if re.match(r'^(\w+=|\. |for \w+ in .*done$)', l)]
-    return '\n'.join(l for l in head if not l.startswith('#!') and 'cd "$(dirname' not in l), blocks, assign
+    # Файлы, которые один блок готовит, а берут и соседи: их делаем в каждой папке заранее.
+    ready = [l for _, b in blocks for l in b.split('\n') if re.match(r'^(sed|awk|mkdir) .*"\$OUT/|^\{ .*\} > "\$OUT/', l)]
+    return '\n'.join(l for l in head if not l.startswith('#!') and 'cd "$(dirname' not in l), blocks, assign, ready
 
 
 def main():
     jobs = int(sys.argv[1]) if len(sys.argv) > 1 else os.cpu_count()
-    head, blocks, assign = parse()
+    head, blocks, assign, ready = parse()
     if sys.argv[2:]: blocks = [b for b in blocks if b[0] in sys.argv[2:]]
     todo, red, lock = queue.Queue(), [], threading.Lock()
     for b in blocks: todo.put(b)
@@ -42,6 +44,7 @@ def main():
     def work():
         out = tempfile.mkdtemp(prefix='check-')
         env = dict(os.environ, TMPDIR=out)
+        subprocess.run(['bash', '-c', f'cd "{ROOT}"\n{head}\nset +e\n' + '\n'.join(assign + ready)], cwd=ROOT, env=env, capture_output=True)
         while True:
             try: name, body = todo.get_nowait()
             except queue.Empty: break

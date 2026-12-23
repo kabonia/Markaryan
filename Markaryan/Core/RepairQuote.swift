@@ -127,7 +127,7 @@ struct RepairQuote: Equatable {
     /// Комната объекта. Есть дизайн — считаем его (`design` — выбранный вариант, иначе последний), нет — обычную отделку
     /// по виду комнаты; `works` — работы, которые человек уже выбрал в этой комнате (плитка, обои).
     static func room(_ plan: FloorPlan, design: DesignProposal? = nil, works: RoomWorks? = nil) -> Room {
-        if let chosen = design ?? plan.proposals.last { return Room(plan: plan, design: chosen.placed(in: plan), isPlain: false) }
+        if let chosen = design ?? plan.chosenProposal { return Room(plan: plan, design: chosen.placed(in: plan), isPlain: false) }
         return Room(plan: plan, design: typicalDesign(for: plan, works: works), isPlain: true)
     }
 

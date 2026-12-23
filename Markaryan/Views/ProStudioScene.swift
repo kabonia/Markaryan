@@ -321,7 +321,7 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var houseChoice: StudioHouseChoice = .own
     /// Свой дом пришёл, когда студия уже открыта (обмер лежал на сервере).
     func attachHouse(_ house: TwinSceneController) {
-        house.setAround(dark ? .evening : .day)
+        house.setStudioEvening(dark)
         house.showNorth(outTool == .sun)
         twin = house
         twinIsSample = false
@@ -347,7 +347,7 @@ final class ProStudioController: NSObject, ObservableObject {
             guard dark != oldValue else { return }
             refreshBackdrop()
             refreshMarkers()
-            twin?.setAround(dark ? .evening : .day)
+            twin?.setStudioEvening(dark)
         }
     }
     /// «Рендер» открыт: где стояла камера до него и куда её поставила рамка кадра (`StudioRenderFraming.swift`).
@@ -467,7 +467,7 @@ final class ProStudioController: NSObject, ObservableObject {
         buildRooms()
         frameCamera(top: false)
         // Вокруг дома — тот же бетон, что вокруг комнат; «Север» — только на вкладке «Солнце».
-        twin?.setAround(.day)
+        twin?.setStudioEvening(false)
         twin?.showNorth(false)
         applySun()
         refreshDerived()

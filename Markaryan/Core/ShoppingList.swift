@@ -1352,14 +1352,19 @@ struct ShoppingList: Codable, Equatable, Sendable {
     }
 
     /// Список по очереди — так он открывается: «В корзине», «Сейчас» (`currentStage`), «Позже», «Куплено». Пустых групп нет.
-    func queue() -> [ShoppingGroup] {
+    /// `stage` — только этот вид работ, `hideBought` — без «Куплено».
+    func queue(stage: ShoppingStage? = nil, hideBought: Bool = false) -> [ShoppingGroup] {
         let now = currentStage, r = reserve
-        let later = Self.workOrder.flatMap { stage in items.filter { $0.status == .needed && $0.stage == stage && stage != now } }
+        let visible = stage == nil ? items : items.filter { $0.stage == stage }
+        let needed = visible.filter { $0.status == .needed }
+        // Выбрали один вид работ — делить его на «сейчас» и «позже» незачем.
+        let first = stage ?? now
+        let later = Self.workOrder.flatMap { part in needed.filter { $0.stage == part && part != first } }
         let parts: [(String, String, String, [ShoppingItem])] = [
-            ("cart", "В корзине", "cart.fill", items.filter { $0.status == .inCart }),
-            ("now", "Сейчас", now?.symbol ?? "bag", items.filter { $0.status == .needed && $0.stage == now }),
+            ("cart", "В корзине", "cart.fill", visible.filter { $0.status == .inCart }),
+            ("now", stage == nil ? "Сейчас" : "Нужно", first?.symbol ?? "bag", needed.filter { $0.stage == first }),
             ("later", "Позже", "calendar", later),
-            ("bought", "Куплено", "checkmark.circle", items.filter(\.isBought))
+            ("bought", "Куплено", "checkmark.circle", hideBought ? [] : visible.filter(\.isBought))
         ]
         return parts.compactMap { id, title, symbol, list in
             guard !list.isEmpty else { return nil }
