@@ -339,8 +339,8 @@ private struct PlaceEditSheet: View {
     /// nil — человек не дал согласия на ИИ.
     static func apply(to current: UIImage, at mark: CGPoint, text: String, reference: PhotoItem?, planID: UUID, proposalID: UUID, fov known: Double?,
                       store: AppStore) async throws -> Result? {
-        let fov = known ?? FurnitureEditorView.estimatedFOV(current)
-        let marked = FurnitureEditorView.marked(current, at: mark)
+        let fov = known ?? Self.estimatedFOV(current)
+        let marked = Self.marked(current, at: mark)
         let plan = store.floorPlans.first { $0.id == planID }
         let concept = plan?.proposals.first { $0.id == proposalID }
         // Согласие — до перевода запроса: окно называет то, что уйдёт нейросети, — фото рендера.
@@ -406,7 +406,7 @@ private struct PlaceEditSheet: View {
                 // Совмещение и вклейка по пикселям — не на главном потоке (большой рендер иначе подвешивает экран).
                 let result = rendered.image
                 let check = await Task.detached(priority: .userInitiated) {
-                    FurnitureEditorView.editComposite(original: current, result: result, mark: mark)
+                    Self.editComposite(original: current, result: result, mark: mark)
                 }.value
                 let score = check.recall - 5 * check.red
                 if score > (best?.score ?? -.infinity) { best = (check.image, score) }
@@ -435,6 +435,89 @@ private struct PlaceEditSheet: View {
             HelperCenter.shared.offerTopUp(error)
             LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
             throw error
+        }
+    }
+
+    // MARK: Метка и вклейка
+
+    /// Угол обзора кадра без записанного угла (рендеры прошлых версий, кадры презентации): камера комнаты по умолчанию —
+    /// 72° по вертикали (`Room3DBuilder`), пересчитанные в горизонтальный угол по пропорции самого кадра.
+    static func estimatedFOV(_ image: UIImage) -> Double {
+        let aspect = Double(image.size.width / max(1, image.size.height))
+        let half = tan(72 * Double.pi / 360) * max(0.01, aspect)
+        return 2 * atan(half) * 180 / Double.pi
+    }
+
+    /// Ответ ИИ на правку → кадр, где изменено только место в круге.
+    /// recall — доля линий исходника вне 1,3 r, которые нашлись в ответе после совмещения (кадр не сдвинут и не увеличен);
+    /// red — доля красных точек на кольце 0,85–1,15 r (ИИ не стёр круг‑метку).
+    nonisolated static func editComposite(original: UIImage, result: UIImage, mark: CGPoint) -> (image: UIImage, recall: Double, red: Double) {
+        let size = CGSize(width: original.size.width * original.scale, height: original.size.height * original.scale)
+        let fitted = LockedShots.filled(result, size: size)
+        let radius = size.width * 0.09
+        var recall = 0.0, dx = 0.0, dy = 0.0, scale = 1.0
+        if let reference = RenderSketch.gray(original), let candidate = RenderSketch.gray(fitted) {
+            let edges = RenderVerifier.edges(reference)
+            // Внутри круга ИИ и должен был всё поменять: считаются только линии дальше 1,3 r от центра.
+            var outside = GrayMap(width: reference.width, height: reference.height, fill: 0)
+            let k = Double(reference.width) / Double(max(1, size.width))
+            let cx = Double(mark.x) * Double(reference.width), cy = Double(mark.y) * Double(reference.height)
+            let limit = Double(radius) * k * 1.3
+            for y in 0..<outside.height {
+                for x in 0..<outside.width {
+                    let ox = Double(x) + 0.5 - cx, oy = Double(y) + 0.5 - cy
+                    if ox * ox + oy * oy > limit * limit { outside.values[y * outside.width + x] = 1 }
+                }
+            }
+            let fit = RenderVerifier.register(reference: edges, candidate: candidate, mask: outside)
+            recall = fit.recall
+            dx = fit.dx
+            dy = fit.dy
+            scale = fit.scale
+        }
+        let registered = RenderSketch.register(fitted, to: size, dx: dx, dy: dy, scale: scale)
+        let center = CGPoint(x: mark.x * size.width, y: mark.y * size.height)
+        let disk = RenderSketch.diskMask(size: size, center: center, radius: radius * 1.12, feather: radius * 0.25)
+        let composite = RenderSketch.composite(base: original, over: registered, mask: disk, matchGain: false)
+        return (composite, recall, redShare(registered, mark: mark))
+    }
+
+    /// Доля «красной метки» на кольце 0,85–1,15 r вокруг отмеченного места (r = 0,09 ширины, как у `marked`).
+    nonisolated static func redShare(_ image: UIImage, mark: CGPoint) -> Double {
+        let width = 512
+        let height = max(1, Int((Double(width) * Double(image.size.height / max(1, image.size.width))).rounded()))
+        guard let pixels = RenderSketch.rgba(image, width: width, height: height), pixels.count >= width * height * 4 else { return 0 }
+        let r = Double(width) * 0.09
+        let cx = Double(mark.x) * Double(width), cy = Double(mark.y) * Double(height)
+        var ring = 0, red = 0
+        let y0 = max(0, Int(cy - r * 1.15) - 1), y1 = min(height - 1, Int(cy + r * 1.15) + 1)
+        let x0 = max(0, Int(cx - r * 1.15) - 1), x1 = min(width - 1, Int(cx + r * 1.15) + 1)
+        guard y0 <= y1, x0 <= x1 else { return 0 }
+        for y in y0...y1 {
+            for x in x0...x1 {
+                let d = hypot(Double(x) + 0.5 - cx, Double(y) + 0.5 - cy)
+                guard d >= r * 0.85, d <= r * 1.15 else { continue }
+                ring += 1
+                let i = (y * width + x) * 4
+                let R = Double(pixels[i]) / 255, G = Double(pixels[i + 1]) / 255, B = Double(pixels[i + 2]) / 255
+                if R > 0.6, G < 0.35, B < 0.35, R - max(G, B) > 0.3 { red += 1 }
+            }
+        }
+        return ring > 0 ? Double(red) / Double(ring) : 0
+    }
+
+    /// Красный круг в отмеченном месте (для ИИ: «менять здесь»).
+    static func marked(_ image: UIImage, at point: CGPoint) -> UIImage {
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            image.draw(in: CGRect(origin: .zero, size: size))
+            let radius = size.width * 0.09
+            let center = CGPoint(x: point.x * size.width, y: point.y * size.height)
+            context.cgContext.setStrokeColor(UIColor.red.cgColor)
+            context.cgContext.setLineWidth(max(4, size.width * 0.006))
+            context.cgContext.strokeEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
         }
     }
 }
