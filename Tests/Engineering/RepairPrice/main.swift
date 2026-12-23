@@ -20,7 +20,6 @@ for (name, plans) in [("дом", villa.rooms), ("первый этаж", villa.o
             }
             let rooms = plans.map { RepairQuote.room($0, works: nil) }
             func group(_ quote: RepairQuote, _ title: String) -> Double { quote.groups.first { $0.group == title }?.total ?? 0 }
-            let guess = RepairQuote.make(rooms, options: options(settings))
             settings.take(money.takeoff)
             let quote = RepairQuote.make(rooms, options: options(settings)), sum = money.total(options(settings), itemized: itemized)
             let shown = group(quote, "Электрика") + group(quote, "Сантехника"), scheme = sum.work + sum.materials
