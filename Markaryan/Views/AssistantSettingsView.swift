@@ -33,6 +33,7 @@ struct NikaSettingsView: View {
             .screenBackground()
             .toolbar(.hidden, for: .navigationBar)
             .hidesFloatingTabBar()
+            .helperScreen("Голос Ники", details: "Здесь выбирают голос, темп речи, имя помощника и что он помнит и видит.")
             .navigationDestination(isPresented: $showsSkills) { VoiceSkillsView() }
             .confirmationDialog(String(format: "Стереть всё, что помнит %@?".tr, memory.name), isPresented: $confirmForget, titleVisibility: .visible) {
                 Button("Стереть всё", role: .destructive) {

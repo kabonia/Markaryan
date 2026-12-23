@@ -24,37 +24,12 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
         case .back(let why): news.append("back \(why)")
         }
     }
-    /// Уведомление iOS — не с главного потока: слух получает его на главном сам.
-    func post(_ name: Notification.Name, _ info: [String: UInt] = [:], from object: Any? = nil) async {
-        nonisolated(unsafe) let object = object
-        await Task.detached { NotificationCenter.default.post(name: name, object: object, userInfo: info) }.value
-    }
     func take() -> [String] { defer { news = [] }; return news }
     func same(_ want: [String], _ name: String) { let got = take(); check(got == want, "\(name)\n   got  \(got)\n   want \(want)") }
-    /// Дать главному потоку и сторожу фразы сделать своё.
-    func settle(_ ms: Int = 24) async { for _ in 0..<3 { try? await Task.sleep(for: .milliseconds(ms / 3)) } }
-    /// Задачи, уже вставшие в очередь главного потока.
-    func turn() async { for _ in 0..<4 { await Task.yield() } }
-    /// Микрофон слышит `level` столько секунд (часы идут).
-    func hear(_ level: Double, _ seconds: Double, frames: UInt32 = 2_400) async {
-        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000, channels: Phone.channels, interleaved: false)!
-        for _ in 0..<Int((seconds / 0.05).rounded()) {
-            // Чуть больше 0,05 с: иначе округление съедает каждый второй замер громкости.
-            clock += 0.050_001
-            guard Phone.listens, let block = Phone.engine?.inputNode.block else { continue }
-            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
-            buffer.frameLength = frames
-            let loud = Float(pow(10, (40 * level - 50) / 20))
-            for i in 0..<Int(frames) { buffer.floatChannelData![0][i] = loud }
-            block(buffer, 0)
-            await turn()
-        }
-        // Сторож конца фразы ходит по настоящим часам.
-        await settle()
-    }
-    var heardBy: SFSpeechRecognitionTask { SFSpeechRecognizer.last }
-    func say(_ text: String, final: Bool = false) async { heardBy.say(text, final: final); await settle() }
-    func on() async { ear.start(); await settle(); ear.listen() }
+    /// Включить; ответ — одна новость.
+    func start() async { let was = news.count; ear.start(); await until { news.count > was } }
+    func on() async { await start(); ear.listen() }
+    func off() async { ear.stop(); await until { Phone.engine?.isRunning != true && !AVAudioSession.sharedInstance().active } }
 
     // Включили и сразу закрыли, пока iPhone спрашивает разрешение: микрофон не остаётся.
     Phone.asking = true
@@ -69,10 +44,9 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     // Включился: одно «on», повтор — ничего; режим звонка.
     Phone.microphone = .granted
     ear.start()
+    await start()
     ear.start()
-    await settle()
-    ear.start()
-    await settle()
+    await settle(60)
     same(["on"], "one start, one answer")
     check(Phone.listens && AVAudioSession.sharedInstance().mode == .voiceChat && voice.call === Phone.engine, "the microphone and the voice share one engine")
     check(SFSpeechRecognizer.tasks.isEmpty && !bus.assistantListening, "not listening until asked")
@@ -266,20 +240,20 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     }
     same(["failed unavailable"], "five quick failures")
     check(!Phone.listens && Phone.engine?.isRunning == true, "the microphone is off, the engine is alive for the «error» sound")
-    await settle(700)
+    await off()
     check(Phone.engine?.isRunning == false && !AVAudioSession.sharedInstance().active, "and then the sound is given back")
 
     // Отказы.
     Phone.speech = .denied
-    ear.start(); await settle()
+    await start()
     Phone.speech = .authorized; Phone.microphone = .denied
-    ear.start(); await settle()
+    await start()
     Phone.microphone = .granted; Phone.busy = true
-    ear.start(); await settle()
+    await start()
     Phone.busy = false; SFSpeechRecognizer.available = false
-    ear.start(); await settle()
+    await start()
     NWPathMonitor.last?.pathUpdateHandler?(NWPath(status: .unsatisfied)); await settle()
-    ear.start(); await settle()
+    await start()
     NWPathMonitor.last?.pathUpdateHandler?(NWPath(status: .satisfied)); SFSpeechRecognizer.available = true; await settle()
     same(["failed denied", "failed denied", "failed busy", "failed unavailable", "failed noNetwork"], "every refusal has its reason")
     check(!Phone.listens, "a refusal leaves no microphone")
@@ -315,7 +289,7 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     await reroute()
     same(["failed unavailable"], "the route keeps jumping: stop and say so")
     clock += 20
-    await settle(700)
+    await off()
 
     // Звук забрали: телефон, диктовка. Микрофон отпущен, о возвращении сказано.
     await on()
@@ -363,8 +337,7 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     await post(AVAudioSession.interruptionNotification, ["type": 1, "why": 4])
     await settle()
     check(Phone.listens && take() == ["on"], "an interruption by lost headphones is not a phone call: the voice tells about it")
-    ear.stop()
-    await settle(700)
+    await off()
     // Микрофон ещё включается: маршрут звука меняется сам — это не «наушники вынули».
     Phone.microphone = .undetermined
     Phone.asking = true
@@ -372,15 +345,14 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     await settle()
     voice.pullHeadphones()
     Phone.asking = false
-    await settle(60)
+    await until { !news.isEmpty }
     same(["on"], "the route changes while the microphone opens: not a loss")
-    ear.stop()
-    await settle(700)
+    await off()
 
     // iOS не сказала о конце звонка: приложение снова на экране — пробуем продолжить, второй раз не повторяем.
     await post(AVAudioSession.interruptionNotification, ["type": 1])
     await post(UIApplication.didBecomeActiveNotification)
-    await settle(900)
+    await until { news.count == 2 }
     await post(AVAudioSession.interruptionNotification, ["type": 0])
     await settle()
     same(["away phone", "back phone"], "the call ended without a word from iOS")
@@ -390,11 +362,11 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     ear.stop()
     check(Phone.engine?.isRunning == true && !Phone.listens && voice.callEnding != nil, "closed: deaf at once, the engine plays the last sound")
     ear.start()
-    await settle(600)
+    await settle(700)
     check(Phone.listens && voice.callEnding == nil, "opened again at once: nothing closes it later")
     ear.stop()
     voice.callEnding?()
-    await settle()
+    await until(1) { !AVAudioSession.sharedInstance().active }
     check(Phone.engine?.isRunning == false && !AVAudioSession.sharedInstance().active, "she speaks right after: the engine is off before that")
     same(["on", "on"], "no other news")
 
@@ -404,7 +376,7 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     ear.stop()
     ear.stop()
     late.say("поздно")
-    await settle(700)
+    await off()
     same(["on"], "after stop — nothing")
     check(!Phone.listens && !bus.assistantListening && !AVAudioSession.sharedInstance().active, "after stop — no microphone")
 
@@ -412,9 +384,10 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     // Эхоподавление включается один раз на движок: новый движок — после сброса звука системой.
     await on()
     await post(AVAudioSession.mediaServicesWereResetNotification)
-    await settle(900)
+    await until { news.count == 3 }
     same(["on", "away sound", "back sound"], "the system restarted the sound")
     let first = Phone.engine
+    _ = voice.take()
     Phone.echoCancels = false
     Phone.channels = 3
     for phones in [false, true] {
@@ -426,8 +399,7 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
         let did = voice.take()
         check(did == (phones ? ["hush"] : []), "no echo cancellation, headphones \(phones): \(did)")
         check(Phone.engine !== first && AVAudioSession.sharedInstance().mode == .default, "a new engine, the plain mode")
-        ear.stop()
-        await settle(700)
+        await off()
         _ = (take(), voice.take())
     }
 
@@ -439,5 +411,6 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     check(!EarWords.foreign("打开", to: "我打开预算") && EarWords.foreign("停下", to: "我打开预算"), "Chinese")
 }
 await run()
+await talks()
 print("passed \(passed)")
 if failures > 0 { print("failed \(failures)"); exit(1) }

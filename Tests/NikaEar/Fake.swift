@@ -5,9 +5,6 @@ import Foundation
 
 nonisolated(unsafe) var clock: TimeInterval = 1_000
 
-/// Полный — Core/NikaStage.swift, его проверка — Tests/NikaStage.
-enum NikaStage { enum Away: Sendable { case camera, keyboard, system, background, phone, headphones, sound } }
-
 // MARK: Звук
 
 typealias AVAudioFrameCount = UInt32
@@ -62,7 +59,7 @@ final class AVAudioSession: @unchecked Sendable {
     enum Mode: String { case `default`, spokenAudio, voiceChat, measurement, moviePlayback }
     struct CategoryOptions: OptionSet {
         let rawValue: Int
-        static let duckOthers = CategoryOptions(rawValue: 1), defaultToSpeaker = CategoryOptions(rawValue: 2), allowBluetooth = CategoryOptions(rawValue: 4)
+        static let mixWithOthers = CategoryOptions(rawValue: 8), duckOthers = CategoryOptions(rawValue: 1), defaultToSpeaker = CategoryOptions(rawValue: 2), allowBluetooth = CategoryOptions(rawValue: 4)
     }
     struct SetActiveOptions: OptionSet { let rawValue: Int; static let notifyOthersOnDeactivation = SetActiveOptions(rawValue: 1) }
     enum InterruptionType: UInt { case began = 1, ended = 0 }
@@ -178,3 +175,40 @@ enum UIApplication { static let didBecomeActiveNotification = Notification.Name(
 @MainActor final class AssistantMemory { static let shared = AssistantMemory(); var name = "Ника" }
 enum AppLanguage { static let code = "ru", isRussian = true }
 extension String { var tr: String { self } }
+
+// MARK: Сценарий: время, звук и слова даёт тест
+
+/// Уведомление iOS — не с главного потока: слух получает его на главном сам.
+@MainActor func post(_ name: Notification.Name, _ info: [String: UInt] = [:], from object: Any? = nil) async {
+    nonisolated(unsafe) let object = object
+    await Task.detached { NotificationCenter.default.post(name: name, object: object, userInfo: info) }.value
+}
+/// Дать главному потоку и сторожу фразы сделать своё.
+@MainActor func settle(_ ms: Int = 24) async { for _ in 0..<3 { try? await Task.sleep(for: .milliseconds(ms / 3)) } }
+/// Дождаться события, а не времени: машина бывает занята.
+@MainActor func until(_ seconds: Double = 5, _ done: () -> Bool) async {
+    let end = Date().addingTimeInterval(seconds)
+    while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(3)) }
+    await settle()
+}
+/// Задачи, уже вставшие в очередь главного потока.
+@MainActor func turn() async { for _ in 0..<4 { await Task.yield() } }
+/// Микрофон слышит `level` столько секунд (часы идут).
+@MainActor func hear(_ level: Double, _ seconds: Double, frames: UInt32 = 2_400) async {
+    let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000, channels: Phone.channels, interleaved: false)!
+    for _ in 0..<Int((seconds / 0.05).rounded()) {
+        // Чуть больше 0,05 с: иначе округление съедает каждый второй замер громкости.
+        clock += 0.050_001
+        guard Phone.listens, let block = Phone.engine?.inputNode.block else { continue }
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+        buffer.frameLength = frames
+        let loud = Float(pow(10, (40 * level - 50) / 20))
+        for i in 0..<Int(frames) { buffer.floatChannelData![0][i] = loud }
+        block(buffer, 0)
+        await turn()
+    }
+    // Сторож конца фразы ходит по настоящим часам.
+    await settle()
+}
+@MainActor var heardBy: SFSpeechRecognitionTask { SFSpeechRecognizer.last }
+@MainActor func say(_ text: String, final: Bool = false) async { heardBy.say(text, final: final); await settle() }
