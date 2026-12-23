@@ -784,7 +784,7 @@ enum AssistantToolCatalog {
 
     /// Вкладки и «Мои объекты» — с именами, как на экране.
     private static func tabs(_ names: [String: String]) -> String {
-        let notes: [AssistantTab: String] = [.home: ": мой объект, комнаты", .objects: ": переключить, новый, архив"]
+        let notes: [AssistantTab: String] = [.home: ": мой объект, комнаты", .objects: ": переключить"]
         return "string — " + AssistantTab.allCases.map { tab in
             "\(tab.rawValue) (\(names[AppGuide.tabID(tab)] ?? AppGuide.name(tab).ru)\(notes[tab] ?? ""))"
         }.joined(separator: ", ")
@@ -793,7 +793,7 @@ enum AssistantToolCatalog {
     /// Места, у которых есть свой инструмент (скан, студия, пример, магазины, поддержка), в списках не повторяем.
     static let ownTools: Set<String> = ["scan", "ar", "house", "photoScan", "example", "studio", "stores", "support", "helper"]
 
-    /// «Открыть в разделе «Деньги»: Смета; Закупка; …» — по инструменту на вкладку. Список делится между описанием и аргументом:
+    /// «Открыть в «Деньги»: Смета; Закупка; …» — по инструменту на вкладку. Список делится между описанием и аргументом:
     /// в одном поле он обрезался бы, и обрезанных мест Ника открыть не сможет.
     private static func places(_ context: AssistantContext) -> [AssistantTool] {
         let names = context.features
@@ -805,12 +805,12 @@ enum AssistantToolCatalog {
             }.map { names[$0.id] ?? (context.english ? $0.en : $0.ru) }
             guard !list.isEmpty else { return nil }
             let titles = group.tabs.map { "«\(names[AppGuide.tabID($0)] ?? AppGuide.name($0).ru)»" }.joined(separator: ", ")
-            var text = "Открыть в разделе \(titles):"
+            var text = "Открыть в \(titles):"
             var tail: [String] = []
             for name in list {
                 if tail.isEmpty, text.count + name.count + 2 <= AssistantLimits.toolDescription { text += " \(name);" } else { tail.append(name) }
             }
-            let place = "string — название" + (tail.isEmpty ? " из списка" : "; ещё есть: " + tail.joined(separator: "; "))
+            let place = "string — название" + (tail.isEmpty ? " из списка" : "; ещё: " + tail.joined(separator: "; "))
             return AssistantTool(group.tool, String(text.dropLast()), args: ["place": place])
         }
     }
@@ -827,7 +827,7 @@ enum AssistantToolCatalog {
             AssistantTool("global.openStudio", "Открыть 3D‑студию («Открыть в 3D»): мебель, стены, отделка",
                           args: ["project": "string? — комната; нет — текущая", "mode": "string? — plan (план), inside (3D внутри), outside (вид снаружи)"]),
             AssistantTool("global.scan", "Снять камерой",
-                          args: ["kind": "string — room (комната), house (дом снаружи: обход), ar (рулетка: длина и площадь), photo (3D‑копия предмета, кучи, двора)"]),
+                          args: ["kind": "string — room (комната), house (дом снаружи: обход), ar (рулетка), photo (предмет, куча или двор в 3D)"]),
             AssistantTool("global.calculator", "Открыть калькулятор и подставить названные величины",
                           args: ["kind": "string — \(calculators)",
                                  "area": "number? — площадь, м²", "length": "number? — длина, м",
