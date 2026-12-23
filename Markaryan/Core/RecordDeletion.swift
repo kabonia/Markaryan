@@ -15,11 +15,10 @@ extension AppStore {
     func deleteReport(_ id: UUID) { deleteWork(id, \.reports, .report) }
     func deleteWorkItem(_ id: UUID) { deleteWork(id, \.schedule, .work) }
 
+    /// Замечание; найденное ИИ и пункт чек‑листа, по которым оно заведено, уходят и возвращаются вместе с ним.
     func deleteRemark(_ id: UUID) {
-        // Пока замечания не было, его номер могло занять новое: вернувшееся получает следующий.
-        deleteWork(id, \.remarks, .remark) { item, works in
-            if works.remarks.contains(where: { $0.number == item.number }) { item.number = works.nextRemarkNumber }
-        }
+        guard let object = activeProjectID, let removed = removeRemark(id) else { return }
+        UndoCenter.shared.deleted(.remark) { [self] in editWorks(of: object) { $0.restore(removed) } }
     }
 
     /// Акт, на котором уже есть подпись, — сначала вопрос. `done` — когда правда удалили: закрыть экран акта.
@@ -33,18 +32,16 @@ extension AppStore {
         if let question = DeletedRecord.act.question(signed: signed) { AskFirst.ask(question, run) } else { run() }
     }
 
-    private func deleteWork<Item: Identifiable>(_ id: UUID, _ list: WritableKeyPath<ObjectWorks, [Item]>, _ record: DeletedRecord,
-                                                fix: @escaping (inout Item, ObjectWorks) -> Void = { _, _ in }) where Item.ID == UUID {
+    private func deleteWork<Item: Identifiable>(_ id: UUID, _ list: WritableKeyPath<ObjectWorks, [Item]>, _ record: DeletedRecord) where Item.ID == UUID {
         guard let object = activeProjectID, let index = objectWorks[keyPath: list].firstIndex(where: { $0.id == id }) else { return }
         let item = objectWorks[keyPath: list][index]
-        updateBooks(of: object) { works, _ in works[keyPath: list].removeAll { $0.id == id } }
-        UndoCenter.shared.deleted(record) { [self] in
-            updateBooks(of: object) { works, _ in
-                var back = item
-                fix(&back, works)
-                works[keyPath: list].putBack(back, at: index)
-            }
-        }
+        updateWorks { $0[keyPath: list].removeAll { $0.id == id } }
+        UndoCenter.shared.deleted(record) { [self] in editWorks(of: object) { $0[keyPath: list].putBack(item, at: index) } }
+    }
+
+    /// «Отменить» возвращает запись в её объект, даже если человек уже открыл другой.
+    private func editWorks(of object: UUID, _ change: (inout ObjectWorks) -> Void) {
+        if object == activeProjectID { updateWorks(change) } else { updateBooks(of: object) { works, _ in change(&works) } }
     }
 
     /// Задача команды. Напоминание о ней снимает и возвращает сам список задач.
@@ -79,35 +76,15 @@ extension AppStore {
 
     // MARK: Приёмка
 
-    /// Проверка приёмки и её фото. Список лежит в настройках по объекту, открытый экран перечитывает его сам.
+    /// Проверка приёмки. Замечание по ней, которое ещё никому не отправляли, уходит и возвращается вместе с ней; снимок остаётся
+    /// в фото объекта.
     func deleteCheck(_ id: UUID) {
-        let object = inObject ? activeProjectID : nil
-        guard let index = AcceptanceList.read(object).firstIndex(where: { $0.id == id }) else { return }
-        let check = AcceptanceList.read(object)[index]
-        AcceptanceList.edit(object) { $0.removeAll { $0.id == id } }
-        let photo = check.imageFile.map { UserDataPaths.base.appendingPathComponent("Acceptance/" + $0) }
-        let files = UndoTrash.put(files: [photo].compactMap { $0 })
-        let reload: () -> Void = { [self] in AcceptanceStore.shared.load(object: inObject ? activeProjectID : nil) }
-        reload()
-        UndoCenter.shared.deleted(.check, files: [files]) {
-            AcceptanceList.edit(object) { $0.putBack(check, at: index) }
-            reload()
+        guard let object = activeProjectID, let removed = removeCheck(id) else { return }
+        AcceptanceStore.shared.load(object: object)
+        UndoCenter.shared.deleted(.check) { [self] in
+            editWorks(of: object) { $0.restore(removed) }
+            AcceptanceStore.shared.load(object: object)
         }
-    }
-}
-
-/// Проверки приёмки на диске — те же, что читает AcceptanceStore.
-private enum AcceptanceList {
-    private static func key(_ object: UUID?) -> String { "acceptance." + (object?.uuidString ?? "loose") }
-
-    static func read(_ object: UUID?) -> [AcceptanceCheck] {
-        UserDefaults.standard.data(forKey: key(object)).flatMap { try? JSONDecoder().decode([AcceptanceCheck].self, from: $0) } ?? []
-    }
-
-    static func edit(_ object: UUID?, _ change: (inout [AcceptanceCheck]) -> Void) {
-        var list = read(object)
-        change(&list)
-        if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: key(object)) }
     }
 }
 
