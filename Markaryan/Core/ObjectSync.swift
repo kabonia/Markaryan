@@ -348,7 +348,11 @@ enum MemberName {
         }
         Task { @MainActor in
             await ObjectAccessCenter.shared.finish()
-            for id in waiting { await refresh(store, object: id, force: true) }
+            for id in waiting {
+                // Обмен этого объекта ещё идёт и последней правки мог не захватить — дождаться его и отправить следом.
+                for _ in 0..<40 where busy.contains(id) { try? await Task.sleep(for: .milliseconds(500)) }
+                await refresh(store, object: id, force: true)
+            }
             if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         }
     }
