@@ -13,9 +13,9 @@ enum ScopeState: String, Codable, CaseIterable, Identifiable {
     /// Подпись (ключ каталога строк: в экранах — `.tr`).
     var title: String {
         switch self {
-        case .included: return "В смете"
-        case .optional: return "Опция"
-        case .excluded: return "Не входит"
+        case .included: return "Считаем"
+        case .optional: return "По желанию, отдельной ценой"
+        case .excluded: return "Не считаем"
         }
     }
 
@@ -117,6 +117,7 @@ struct ScopeAmount: Equatable {
 
     static func + (a: ScopeAmount, b: ScopeAmount) -> ScopeAmount { ScopeAmount(low: a.low + b.low, typical: a.typical + b.typical, high: a.high + b.high) }
     static func += (a: inout ScopeAmount, b: ScopeAmount) { a = a + b }
+    static func - (a: ScopeAmount, b: ScopeAmount) -> ScopeAmount { ScopeAmount(low: a.low - b.low, typical: a.typical - b.typical, high: a.high - b.high) }
     /// Вычитание без ухода в минус.
     func minus(_ b: ScopeAmount) -> ScopeAmount { ScopeAmount(low: max(low - b.low, 0), typical: max(typical - b.typical, 0), high: max(high - b.high, 0)) }
 }
@@ -211,6 +212,30 @@ struct ScopeSectionSums: Equatable {
     var machines = ScopeAmount()
 }
 
+/// На сколько изменились прямые расходы сметы: убрали позицию — минус, добавили свою строку — плюс, другая цена — разница.
+struct ScopeShift: Equatable {
+    var works = ScopeAmount()
+    /// Материалы по розничной цене.
+    var materials = ScopeAmount()
+    var machines = ScopeAmount()
+    /// Рейсы доставки строками.
+    var trips = ScopeAmount()
+
+    static let zero = ScopeShift()
+
+    /// Работа, аренда или рейс: сумма строки стала другой.
+    mutating func add(_ sum: ScopeAmount, _ kind: ScopeItem.Kind) {
+        switch kind {
+        case .work: works += sum
+        case .rental: machines += sum
+        case .delivery: trips += sum
+        }
+    }
+
+    /// То же с обратным знаком.
+    var negated: ScopeShift { ScopeShift(works: .zero - works, materials: .zero - materials, machines: .zero - machines, trips: .zero - trips) }
+}
+
 /// Что получилось после выбора.
 struct ScopeOutcome: Equatable {
     struct Add: Equatable {
@@ -254,33 +279,46 @@ enum EstimateScopeMath {
         return (band(.typical, base, items, out, newTax), band(.low, base, items, out, newTax), band(.high, base, items, out, newTax))
     }
 
+    /// Итоги, когда прямые расходы изменились на `change`: своя строка в смете, своя цена работы или материала. Налог — тот же.
+    static func totals(base: ScopeBase, items: [ScopeItem], change: ScopeShift) -> (typical: ScopeTotals, low: ScopeTotals, high: ScopeTotals) {
+        func band(_ b: ScopeBand) -> ScopeTotals { moved(b, base, change, trips: trips(items, b), base.tax) }
+        return (band(.typical), band(.low), band(.high))
+    }
+
+    private static func trips(_ items: [ScopeItem], _ b: ScopeBand) -> Double {
+        items.reduce(0) { $0 + ($1.kind == .delivery ? $1.labor[b] : 0) }
+    }
+
     private static func band(_ b: ScopeBand, _ base: ScopeBase, _ items: [ScopeItem], _ out: Set<String>, _ tax: ScopeTax) -> ScopeTotals {
-        let t0 = base[b]
-        var removedWorks = 0.0, removedMaterials = 0.0, removedMachines = 0.0, removedTrips = 0.0, trips = 0.0
-        for item in items {
-            if item.kind == .delivery { trips += item.labor[b] }
-            guard out.contains(item.key) else { continue }
-            switch item.kind {
-            case .work: removedWorks += item.labor[b]
-            case .rental: removedMachines += item.labor[b]
-            case .delivery: removedTrips += item.labor[b]
-            }
-            removedMaterials += item.materials[b]
-            removedMachines += item.machines[b]
+        var removed = ScopeShift()
+        for item in items where out.contains(item.key) {
+            removed.add(item.labor, item.kind)
+            removed.materials += item.materials
+            removed.machines += item.machines
         }
+        return moved(b, base, removed.negated, trips: trips(items, b), tax)
+    }
+
+    /// Итоги сервера, когда прямые расходы изменились на `change`. `trips` — рейсы доставки строками, как их посчитал сервер.
+    private static func moved(_ b: ScopeBand, _ base: ScopeBase, _ change: ScopeShift, trips: Double, _ tax: ScopeTax) -> ScopeTotals {
+        let t0 = base[b]
         let changed = tax != base.tax
         // Материалы по рознице — до и после; в итогах при НДС 22 % сверху они без НДС розницы.
         let retail0 = base.tax.netMaterials ? base.materialsRetail[b] : t0.materials
-        let retail = max(retail0 - removedMaterials, 0)
+        let retail = max(retail0 + change.materials[b], 0)
         let share = retail0 > 0.5 ? retail / retail0 : 1
-        let materials = changed ? retail * tax.netFactor : t0.materials * share
-        let works = max(t0.works - removedWorks, 0)
-        let machines = max(t0.machines - removedMachines, 0)
+        let materials: Double
+        if changed { materials = retail * tax.netFactor }
+        else if retail0 > 0.5 { materials = t0.materials * share }
+        // Материалов в смете не было, а теперь есть (вписали цену той строке, где её не нашли): доля не поможет.
+        else { materials = t0.materials + max(change.materials[b], 0) * tax.netFactor }
+        let works = max(t0.works + change.works[b], 0)
+        let machines = max(t0.machines + change.machines[b], 0)
         // Доставка: рейсы строками и процент от материалов (процент — от материалов в итогах, без НДС розницы).
         let trips0 = min(trips, t0.delivery)
         let percent0 = t0.delivery - trips0
         let percent = percent0 * share * (changed ? tax.netFactor / base.tax.netFactor : 1)
-        let delivery = max(trips0 - removedTrips, 0) + percent
+        let delivery = max(trips0 + change.trips[b], 0) + percent
         let parts0 = t0.works + t0.materials + t0.machines + t0.delivery
         let parts = works + materials + machines + delivery
         let contingency = parts0 > 0.5 ? t0.contingency * parts / parts0 : t0.contingency

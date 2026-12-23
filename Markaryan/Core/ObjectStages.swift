@@ -114,7 +114,7 @@ struct ObjectStagePath: Equatable {
     enum Status: Equatable {
         /// Пройден по данным объекта.
         case done
-        /// Человек отметил «Уже сделано».
+        /// Человек отметил «Уже сделано» — здесь или вехой старого «Плана стройки».
         case marked
         /// Человек отметил «Не нужно».
         case skipped
@@ -142,7 +142,6 @@ struct ObjectStagePath: Equatable {
 
     /// Сделано по данным — без отметок человека.
     func isDoneByFacts(_ stage: ObjectStage) -> Bool {
-        if let milestone = stage.milestone, facts.milestones.contains(milestone) { return true }
         switch stage {
         case .measure: return facts.rooms > 0
         case .design: return facts.designs > 0
@@ -153,8 +152,11 @@ struct ObjectStagePath: Equatable {
         }
     }
 
+    /// Отметил старой вехой «Плана стройки». Это слова человека, а не данные: такую отметку тоже можно вернуть.
+    private func isTicked(_ stage: ObjectStage) -> Bool { stage.milestone.map(facts.milestones.contains) ?? false }
+
     private func isBehind(_ stage: ObjectStage) -> Bool {
-        func passed(_ stage: ObjectStage) -> Bool { mark(stage) != nil || isDoneByFacts(stage) }
+        func passed(_ stage: ObjectStage) -> Bool { mark(stage) != nil || isTicked(stage) || isDoneByFacts(stage) }
         if passed(stage) || passed(.acceptance) { return true }
         // Ремонт идёт — обмер, дизайн, смету и закупку уже не ждём: раньше такой объект навсегда оставался «на дизайне».
         return stage.index < ObjectStage.works.index && (facts.worksStarted || passed(.works))
@@ -170,6 +172,7 @@ struct ObjectStagePath: Equatable {
         case .skipped: return .skipped
         case nil: break
         }
+        if isTicked(stage) { return .marked }
         if isBehind(stage) { return .passed }
         return stage == current ? .now : .ahead
     }
@@ -200,14 +203,47 @@ struct ObjectStagePath: Equatable {
         return String(format: "Этап %lld из %lld · %@".tr, current.number, ObjectStage.allCases.count, current.title.tr)
     }
 
-    /// Что предложить на экране этапа. «Уже сделано» — пока этап не пройден сам; «Не нужно» — где это бывает;
-    /// «Вернуть» — когда позади он только из‑за отметки человека.
-    enum Offer: Equatable { case done, skip, undo }
+    /// Что предложить у этапа. «Уже сделано» — пока он не пройден сам; «Не нужно» — где это бывает; у будущего — «Мы уже
+    /// здесь»; «Вернуть» — когда позади он только из‑за отметки человека.
+    enum Offer: Equatable {
+        case done, skip, here, undo
+
+        /// Русский ключ.
+        var title: String {
+            switch self {
+            case .done: return "Уже сделано"
+            case .skip: return "Не нужно"
+            case .here: return "Мы уже здесь"
+            case .undo: return "Вернуть этап"
+            }
+        }
+    }
 
     func offers(_ stage: ObjectStage) -> [Offer] {
-        if isDoneByFacts(stage) { return [] }
-        if mark(stage) != nil { return [.undo] }
-        return stage.skipTitle == nil ? [.done] : [.done, .skip]
+        switch status(stage) {
+        case .done: return []
+        case .marked, .skipped: return [.undo]
+        case .passed: return [.done]
+        case .now: return stage.skipTitle == nil ? [.done] : [.done, .skip]
+        case .ahead: return [.here]
+        }
+    }
+
+    /// «Мы уже здесь»: чем отметить всё, что до этого этапа ещё не позади. Ремонт перед «Приёмкой» — сделан, остальное
+    /// в приложении просто не вели.
+    func marks(before stage: ObjectStage) -> [StageMark] {
+        ObjectStage.allCases.filter { $0.index < stage.index && !isBehind($0) }.map { StageMark(stage: $0, state: $0 == .works ? .done : .skipped) }
+    }
+
+    /// Состояние этапа словами (русский ключ); nil — ничего не писать.
+    func note(_ stage: ObjectStage) -> String? {
+        switch status(stage) {
+        case .done: return "готово"
+        case .marked: return "отметили сами"
+        case .skipped, .passed: return "этап пропущен"
+        case .now: return "сейчас"
+        case .ahead: return nil
+        }
     }
 }
 

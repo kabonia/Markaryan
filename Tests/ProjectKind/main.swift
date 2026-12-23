@@ -132,6 +132,12 @@ check(ObjectSetting.ordinal(1) == "1st" && ObjectSetting.ordinal(12) == "12th" &
 check(ObjectSetting(kind: .apartment).floorNumber == 5, "этаж по умолчанию")
 check(ProjectKind.house.groupName(2, levels: 2) == "Этаж 2" && ProjectKind.apartment.groupName(3) == "Квартира 3", "имена групп")
 check(ProjectKind.apartment.stages(keeping: "Фундамент").first == "Фундамент", "этап сохраняется")
+// Знакомство: «Что у вас?» — «Квартира» (FirstRun.Home.kind). Ни в этапах, ни в статьях — ничего от стройки дома.
+let answered = ProjectKind(rawValue: "apartment")!
+for foreign in ["Фундамент", "Коробка", "Кровля", "Фасад"] { check(!answered.stages.contains(foreign) && !answered.budgetTitles.contains(foreign), "у квартиры нет: \(foreign)") }
+check(ProjectKind(rawValue: "house")!.stages.contains("Фундамент"), "у дома — есть")
+check(answered.replaces(ProjectKind.house.budgetTitles) && !answered.replaces(answered.budgetTitles), "список дома у квартиры меняем, свой — нет")
+check(!answered.replaces(["Фундамент", "Моя статья"]) && !answered.replaces([]), "статьи, которые человек правил сам, не трогаем")
 
 // Чтение: без новых полей и с неизвестными значениями не падает.
 struct Passport: Codable { var name = ""; var kind: ProjectKind? = nil; var kindSource: ProjectKindSource? = nil; var outlook: WindowOutlook? = nil; var floor: Int? = nil }
