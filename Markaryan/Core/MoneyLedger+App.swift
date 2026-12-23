@@ -219,9 +219,19 @@ struct MoneyUndo {
         return list.purchase(ids) { book.article(for: $0.name, stage: $0.stage) ?? PurchaseArticle.other }
     }
 
-    /// Чек этой покупки уже записан из «Чеков» (сняли раньше, чем нажали «Оплатил»): спросить «Это та же покупка?».
+    /// Эта покупка уже записана — чеком из «Чеков» (сняли раньше, чем нажали «Оплатил») или руками: спросить «Это та же покупка?».
     func savedReceipt(for draft: PurchaseDraft, date: Date = Date()) -> SpendPurchase? {
-        SpendBook.twin(.byReceipt, total: draft.total, date: date, in: objectMoney.linkedSpends)
+        let spends = objectMoney.linkedSpends
+        return SpendBook.twin(.byReceipt, total: draft.total, date: date, in: spends) ?? SpendBook.twin(.byHand, total: draft.total, date: date, in: spends)
+    }
+
+    /// Такую же сумму уже записали в этот день — руками, голосом или чеком: предупредить, но не мешать.
+    func similarSpend(_ amount: Double, date: Date?) -> SpendPurchase? {
+        guard amount > 0, let date else { return nil }
+        return SpendBook.purchases(objectMoney.linkedSpends).first { purchase in
+            guard let day = purchase.date, Calendar.current.isDate(day, inSameDayAs: date) else { return false }
+            return abs(purchase.total - amount) < 1
+        }
     }
 
     /// Одно ближайшее дело вкладки «Деньги» — жёлтая кнопка под «Потрачено».

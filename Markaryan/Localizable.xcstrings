@@ -388595,6 +388595,52 @@
           }
         }
       }
+    },
+    "Эта покупка уже записана?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already recorded this purchase?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Esta compra ya está anotada?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这笔购买已经记录了吗？"
+          }
+        }
+      }
+    },
+    "Такая сумма за этот день уже записана: %@. Другая покупка — записывайте.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same amount is already recorded for this day: %@. If it’s a different purchase, go ahead."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ese importe ya está anotado para este día: %@. Si es otra compra, anótela."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当天已记录过相同金额：%@。如果是另一笔购买，请继续记录。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

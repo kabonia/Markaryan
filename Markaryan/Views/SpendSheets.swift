@@ -131,6 +131,11 @@ struct SpendForm: View {
         VStack(alignment: .leading, spacing: 0) {
             MoneySumField(text: $sum, isRefund: isRefund)
             if isRefund { Text("Возврат: сумма вычитается из статьи.").captionStyle().padding(.bottom, 8) }
+            if line == nil, let amount, let twin = store.similarSpend(amount, date: date) {
+                let name = [twin.what, twin.payee].first { !$0.isEmpty } ?? CalculationEngine.money(twin.total)
+                Text(verbatim: String(format: "Такая сумма за этот день уже записана: %@. Другая покупка — записывайте.".tr, name))
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
+            }
         }
         .padding(.horizontal, 16).padding(.vertical, 4).softCard()
         VStack(alignment: .leading, spacing: 0) {

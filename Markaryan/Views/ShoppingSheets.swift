@@ -97,9 +97,9 @@ struct PurchaseSheet: View {
     }
 
     private func same(_ twin: SpendPurchase) -> some View {
-        let words = [twin.date?.moneyDay ?? "", twin.payee, CalculationEngine.money(twin.total)].filter { !$0.isEmpty }.joined(separator: " · ")
+        let words = [twin.date?.moneyDay ?? "", twin.payee.isEmpty ? twin.what : twin.payee, CalculationEngine.money(twin.total)].filter { !$0.isEmpty }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Чек этой покупки уже записан?").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+            Text(twin.receiptID == nil ? "Эта покупка уже записана?" : "Чек этой покупки уже записан?").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
             Text(verbatim: words).font(.body).foregroundStyle(Theme.muted)
             PrimaryButton(title: "Да, та же покупка", icon: "checkmark") {
                 store.claimReceipt(twin, for: draft, list: $list)
