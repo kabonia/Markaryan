@@ -31,6 +31,7 @@ if [ "$mode" = check ]; then
   # Для проверки кода настоящий адрес сервера не нужен.
   if [ ! -f "$PLIST" ]; then cp Markaryan/AIServer.example.plist "$PLIST"; made_plist=1; fi
 else
+  [ -f "$PLIST" ] || bash tools/mac-server-file.sh || true
   [ -f "$PLIST" ] || stop "нет $PLIST. Скопируйте его из прежней папки проекта или заполните по образцу Markaryan/AIServer.example.plist."
   plutil -lint -s "$PLIST" || stop "$PLIST повреждён."
   value() { /usr/libexec/PlistBuddy -c "Print :$1" "$PLIST" 2>/dev/null || true; }
@@ -41,8 +42,8 @@ else
   case "$(value OPENROUTER_API_KEY)" in sk-*) stop "в $PLIST лежит ключ OpenRouter. Очистите это поле: ключ хранится только на сервере." ;; esac
 fi
 
-echo "Xcode $version · ветка $(git branch --show-current) · коммит $(git rev-parse --short HEAD) · режим $mode"
-[ -z "$(git status --porcelain --untracked-files=no)" ] || echo "Внимание: есть незакоммиченные правки, в сборку попадут и они."
+echo "Xcode $version · ветка $(git branch --show-current 2>/dev/null) · коммит $(git rev-parse --short HEAD 2>/dev/null || echo архив) · режим $mode"
+[ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ] || echo "Внимание: есть незакоммиченные правки, в сборку попадут и они."
 
 # Не засыпать, пока идёт сборка; журнал — в файл, на экран — только ошибки.
 run() {
@@ -65,11 +66,10 @@ if [ "$mode" = check ]; then
   exit 0
 fi
 
-# Номер сборки: число коммитов, но не меньше следующего после прошлой загрузки с этого Mac. В App Store Connect уже есть 295.
-[ "$(git rev-parse --is-shallow-repository)" = false ] || stop "неполная копия репозитория. Выполните: git fetch --unshallow"
+# Номер сборки — из проекта, но всегда больше прошлой загрузки с этого Mac. В App Store Connect уже есть 295.
 last_file="$HOME/.stroyplan-build-number"
 last=$(cat "$last_file" 2>/dev/null || echo 295)
-number="${BUILD_NUMBER:-$(git rev-list --count HEAD)}"
+number="${BUILD_NUMBER:-$(sed -n 's/.*CURRENT_PROJECT_VERSION = \([0-9]*\);.*/\1/p' Markaryan.xcodeproj/project.pbxproj | head -1)}"
 if [ "$number" -le "$last" ]; then number=$((last + 1)); fi
 
 rm -rf "$OUT/Markaryan.xcarchive" "$OUT/export"
