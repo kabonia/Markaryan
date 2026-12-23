@@ -9,6 +9,7 @@
 """
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -25,6 +26,13 @@ for contents in APP.glob("Assets.xcassets/**/*.imageset/Contents.json"):
     files = [item["filename"] for item in json.loads(contents.read_text())["images"] if item.get("filename")]
     if not files or any(not (contents.parent / file).exists() for file in files):
         problems.append(f"{contents.relative_to(ROOT)}: у картинки нет файла")
+# Первый кадр приложения: размеры картинки — как в LaunchMark (Core/FoldingRuler.swift), иначе она сдвинется от системной.
+mark = dict(re.findall(r"static let (\w+) = ([0-9.]+)$", (APP / "Core/FoldingRuler.swift").read_text().split("enum LaunchMark")[1], re.M))
+for path in APP.glob("Assets.xcassets/LaunchMark.imageset/*.png"):
+    scale = int(path.stem[-2]) * (300 / 212 if "-ipad" in path.stem else 1)
+    size = struct.unpack(">II", path.read_bytes()[16:24])
+    if any(abs(real - float(mark[key]) * scale) > scale for real, key in zip(size, ("width", "height"))):
+        problems.append(f"{path.relative_to(ROOT)}: {size[0]}×{size[1]} — не по размерам LaunchMark")
 clips = {path.stem for path in APP.glob("DemoRenders/*.mp4")}
 renders = {path.stem for path in APP.glob("DemoRenders/*.*")}
 

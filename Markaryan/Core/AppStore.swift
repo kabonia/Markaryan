@@ -141,6 +141,8 @@ extension SmetaProBackup {
         return store
     }
     private static var mainInstance: AppStore?
+    /// Уже открытое хранилище (Siri подняла приложение раньше экрана); nil — данные ещё не читали.
+    static var opened: AppStore? { mainInstance }
 
     static let productionServerURL = "https://pastura.2-26-100-30.sslip.io"
     @Published var tab = 0 { didSet { if tab != oldValue { QAPerf.step("tab \(tab)") } } }

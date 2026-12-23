@@ -3,21 +3,20 @@ import UIKit
 
 // MARK: - Экран запуска: складной метр складывается в дом
 
-/// Экран запуска «СтройПлан 3D» под значок «Складной метр». Системный экран — ровный фон `LaunchBackground` (жёлтый, при
-/// тёмной теме iPhone — графит, как тёмный значок); первый кадр здесь точно такой же, затем появляется сложенный метр и
-/// за 1,45 с складывается в дом: звенья поворачиваются в шарнирах. Под ним название и линейка загрузки. Ролик — раз в
-/// день (`SplashDay`); в остальные запуски и при «Уменьшении движения» — сразу готовый дом, без ожидания.
+/// Экран запуска «СтройПлан 3D» под значок «Складной метр». Системный экран (Info.plist, UILaunchScreen) показывает
+/// картинку `LaunchMark` — дом из метра, название и пустую линейку — на фоне `LaunchBackground` (жёлтый, при тёмной теме
+/// iPhone — графит). Первый кадр здесь — та же картинка на том же месте, поэтому пустого экрана не бывает и подмены не
+/// видно. Раз в день (`SplashDay`) дом разбирается в метр и складывается снова; в остальные запуски и при «Уменьшении
+/// движения» он просто стоит. Линейка заполняется, пока приложение загружается.
 struct SplashView: View {
-    /// Метр и название на экране; до этого виден один фон.
-    let revealed: Bool
-    /// Сразу готовый дом, без ролика.
-    var still = false
-    /// Сколько уже загружено, 0…1 — линейка под названием.
-    @State private var progress: Double = 0
+    /// Живая заставка в этот запуск.
+    var plays = false
+    /// Первый кадр уже на экране — можно двигаться.
+    var started = true
 
-    /// Длина складывания, с.
-    static let foldLength: Double = 1.45
-    /// Сколько показывать живую заставку до перехода в приложение: складывание и миг готового дома.
+    /// Длина ролика, с.
+    static let foldLength: Double = 1.6
+    /// Сколько показывать живую заставку до перехода в приложение: ролик и миг готового дома.
     static let playTime: Duration = .milliseconds(1750)
 
     private static let lastKey = "splash.lastPlayed"
@@ -39,114 +38,169 @@ struct SplashView: View {
         return traits.userInterfaceStyle == .dark
     }
 
+    /// Картинка на iPad крупнее — так же нарисована и сама картинка каталога.
+    private static var zoom: CGFloat { UIDevice.current.userInterfaceIdiom == .pad ? CGFloat(LaunchMark.pad) : 1 }
+
+    private var folds: Bool { plays && started }
+
     var body: some View {
         let dark = Self.systemIsDark
-        GeometryReader { geo in
-            // Ширина дома: крупно на iPhone, на iPad и в альбоме — в меру.
-            let base = min(geo.size.width * 0.564, geo.size.height * 0.27, 300)
-            ZStack {
-                Color("LaunchBackground")
-                column(base: base, dark: dark)
-                    .opacity(revealed ? 1 : 0)
-                    .position(x: geo.size.width / 2, y: geo.size.height * 0.47)
-            }
+        ZStack {
+            Color("LaunchBackground")
+            mark(dark: dark, zoom: Self.zoom)
         }
         .ignoresSafeArea()
         .environment(\.colorScheme, dark ? .dark : .light)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Brand.name)
         .onAppear { QAPerf.firstFrame("splash") }
-        .onChange(of: revealed) { _, shown in
-            guard shown, !still else { return }
-            withAnimation(.linear(duration: Self.foldLength)) { progress = 1 }
+    }
+
+    private func mark(dark: Bool, zoom: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            picture(zoom: zoom)
+            if folds { house(dark: dark, zoom: zoom) }
+            track(dark: dark, zoom: zoom)
+        }
+        .frame(width: LaunchMark.width * zoom, height: LaunchMark.height * zoom, alignment: .topLeading)
+    }
+
+    /// Сама картинка; пока дом складывается, от неё видны только название и линейка.
+    private func picture(zoom: CGFloat) -> some View {
+        let hidden = folds ? LaunchMark.titleTop * zoom : 0
+        return Image("LaunchMark").mask { Rectangle().padding(.top, hidden) }
+    }
+
+    private func house(dark: Bool, zoom: CGFloat) -> some View {
+        let width = LaunchMark.base * (1 + FoldingRuler.width) * zoom
+        let height = LaunchMark.houseHeight * zoom
+        return RulerHouse(dark: dark)
+            .frame(width: width, height: height)
+            .offset(x: (LaunchMark.width * zoom - width) / 2, y: LaunchMark.houseTop * zoom)
+    }
+
+    private func track(dark: Bool, zoom: CGFloat) -> some View {
+        let width = LaunchMark.trackWidth * zoom
+        return SplashTrack(dark: dark, plays: plays)
+            .frame(width: width, height: LaunchMark.trackHeight * zoom)
+            .offset(x: (LaunchMark.width * zoom - width) / 2, y: LaunchMark.trackTop * zoom)
+    }
+}
+
+/// Дождаться, что кадр действительно на экране. Работа, начатая сразу в `onAppear` или `.task`, встаёт перед первым
+/// кадром: главный поток занят ею, и человек всё это время видит системный экран запуска.
+@MainActor final class ScreenFrame: NSObject {
+    private var link: CADisplayLink?
+    private var left = 2
+    private var done: (() -> Void)?
+
+    /// Экрана нет (приложение поднято в фоне) — часы экрана стоят: дольше полсекунды не ждём.
+    static func shown() async {
+        let frame = ScreenFrame()
+        await withCheckedContinuation { (next: CheckedContinuation<Void, Never>) in
+            frame.wait { next.resume() }
         }
     }
 
-    private func column(base: CGFloat, dark: Bool) -> some View {
-        VStack(spacing: 0) {
-            RulerHouse(dark: dark, plays: !still, started: revealed)
-                .frame(width: base * (1 + FoldingRuler.width), height: base * (FoldingRuler.rise + FoldingRuler.width))
-            title(dark: dark).padding(.top, 30)
-            SplashRuler(progress: still ? 1 : progress, dark: dark).frame(width: 210, height: 23).padding(.top, 18)
+    private func wait(_ done: @escaping () -> Void) {
+        self.done = done
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            self.finish()
         }
     }
 
-    /// Название: на жёлтом — графитом целиком, на графите «3D» жёлтое.
-    private func title(dark: Bool) -> some View {
-        let name = Text(Brand.wordmark).foregroundStyle(SplashPalette.ink(dark))
-        let mark = Text(verbatim: " 3D").foregroundStyle(SplashPalette.action(dark))
-        return (name + mark)
-            .font(.system(size: 40, weight: .black)).tracking(-1.6)
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .padding(.horizontal, 24)
+    /// Первый такт — перед отправкой кадра, второй — уже после неё.
+    @objc private func tick() {
+        left -= 1
+        if left <= 0 { finish() }
+    }
+
+    private func finish() {
+        link?.invalidate()
+        link = nil
+        let ready = done
+        done = nil
+        ready?()
+    }
+}
+
+/// Полоса загрузки: на жёлтом фоне графитовая, на графите — жёлтая. Движение отдано системе анимации целиком: полоса идёт,
+/// даже пока главный поток собирает первый экран.
+private struct SplashTrack: UIViewRepresentable {
+    let dark: Bool
+    let plays: Bool
+
+    func makeUIView(context: Context) -> SplashTrackView {
+        SplashTrackView(color: UIColor(SplashPalette.action(dark)), plays: plays)
+    }
+
+    func updateUIView(_ view: SplashTrackView, context: Context) {}
+}
+
+final class SplashTrackView: UIView {
+    private let fill = CALayer()
+    private let plays: Bool
+    private var running = false
+
+    init(color: UIColor, plays: Bool) {
+        self.plays = plays
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        fill.backgroundColor = color.cgColor
+        fill.anchorPoint = .zero
+        layer.addSublayer(fill)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 0, !running else { return }
+        running = true
+        // Сколько осталось, заранее не знаем: без ролика полоса быстро трогается и замедляется, не доходя до конца.
+        let end = plays ? bounds.width : bounds.width * 0.92
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fill.position = .zero
+        fill.bounds = CGRect(x: 0, y: 0, width: end, height: bounds.height)
+        CATransaction.commit()
+        let motion = CABasicAnimation(keyPath: "bounds.size.width")
+        motion.fromValue = 0
+        motion.toValue = end
+        motion.duration = plays ? SplashView.foldLength : 3
+        motion.timingFunction = plays ? CAMediaTimingFunction(name: .linear) : CAMediaTimingFunction(controlPoints: 0.1, 0.7, 0.3, 1)
+        fill.add(motion, forKey: "load")
     }
 }
 
 /// Цвета экрана запуска. Они не зависят от темы приложения: фон — как у системного экрана запуска.
 enum SplashPalette {
     private static let graphite = Color(red: 0.090, green: 0.094, blue: 0.102)   // #17181A
-    private static let light = Color(red: 0.961, green: 0.961, blue: 0.949)      // #F5F5F2
     private static let signal = Color(red: 1, green: 0.769, blue: 0)             // #FFC400
 
-    static func ink(_ dark: Bool) -> Color { dark ? light : graphite }
     static func action(_ dark: Bool) -> Color { dark ? signal : graphite }
-}
-
-/// Линейка загрузки: деления сверху, полоса снизу. На жёлтом фоне полоса графитовая, на графите — жёлтая.
-struct SplashRuler: View, Animatable {
-    var progress: Double
-    var dark = false
-    var animatableData: Double { get { progress } set { progress = newValue } }
-
-    var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            ZStack(alignment: .bottomLeading) {
-                SplashTicks().fill(SplashPalette.ink(dark))
-                Rectangle().fill(SplashPalette.ink(dark).opacity(0.18)).frame(height: 7)
-                Rectangle().fill(SplashPalette.action(dark)).frame(width: width * progress, height: 7)
-            }
-        }
-    }
-}
-
-/// Десять делений, крайние и среднее — длиннее.
-private struct SplashTicks: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let step = (rect.width - 2) / 10
-        for index in 0...10 {
-            let tall: CGFloat = index % 5 == 0 ? 13 : 8
-            path.addRect(CGRect(x: rect.minX + CGFloat(index) * step, y: rect.minY, width: 2, height: tall))
-        }
-        return path
-    }
 }
 
 // MARK: - Метр
 
+/// Дом, который разбирается в метр и складывается снова; ролик начинается, как только вид получил размер.
 private struct RulerHouse: UIViewRepresentable {
     let dark: Bool
-    /// Начать со сложенного метра (ролик) или сразу с готового дома.
-    let plays: Bool
-    let started: Bool
 
-    func makeUIView(context: Context) -> RulerHouseView { RulerHouseView(dark: dark, folded: plays) }
-
-    func updateUIView(_ view: RulerHouseView, context: Context) {
-        if started { view.fold() }
-    }
+    func makeUIView(context: Context) -> RulerHouseView { RulerHouseView(dark: dark) }
+    func updateUIView(_ view: RulerHouseView, context: Context) {}
 }
 
 /// Метр нарисован слоями, а движение отдано системе анимации целиком: она крутит звенья сама, и ролик не дёргается,
 /// пока приложение в это время загружается.
 final class RulerHouseView: UIView {
-    private enum Phase { case folded, house }
-
     private let dark: Bool
-    private var phase: Phase
-    /// Складывание попросили раньше, чем у вида появился размер.
-    private var waits = false
+    private var played = false
     private var links: [CALayer] = []
     private var shadows: [CALayer] = []
     /// Шарниры по номеру конца звена (см. `FoldingRuler.Pose.joints`).
@@ -156,9 +210,8 @@ final class RulerHouseView: UIView {
     /// Кто выше: левая стена, правая стена, правый скат, левый скат, пол — как у настоящего складного метра.
     private static let order: [(link: Int, rivets: [Int])] = [(0, []), (3, []), (2, [3]), (1, [2, 1]), (4, [4, 5])]
 
-    init(dark: Bool, folded: Bool) {
+    init(dark: Bool) {
         self.dark = dark
-        phase = folded ? .folded : .house
         super.init(frame: .zero)
         backgroundColor = .clear
         isUserInteractionEnabled = false
@@ -173,25 +226,10 @@ final class RulerHouseView: UIView {
         guard bounds.width > 0, bounds.size != builtSize else { return }
         builtSize = bounds.size
         build()
-        if waits {
-            waits = false
-            fold()
+        if !played {
+            played = true
+            animate()
         }
-    }
-
-    /// Сложить метр в дом (один раз).
-    func fold() {
-        guard phase == .folded else { return }
-        guard !links.isEmpty else {
-            waits = true
-            return
-        }
-        phase = .house
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        place(FoldingRuler.pose(at: 1))
-        CATransaction.commit()
-        animate()
     }
 
     // MARK: Рисунок
@@ -220,7 +258,7 @@ final class RulerHouseView: UIView {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        place(FoldingRuler.pose(at: phase == .folded ? 0 : 1))
+        place(FoldingRuler.pose(at: 1))
         CATransaction.commit()
     }
 
@@ -350,8 +388,8 @@ final class RulerHouseView: UIView {
     }
 
     private func animate() {
-        let steps = 96
-        let poses = (0...steps).map { FoldingRuler.pose(at: Double($0) / Double(steps)) }
+        let steps = 120
+        let poses = (0...steps).map { FoldingRuler.pose(at: FoldingRuler.replay(at: Double($0) / Double(steps))) }
         for index in links.indices {
             let turns: [CGFloat] = poses.map { turn($0.angles[index]) }
             run("transform.rotation.z", turns, on: links[index])
