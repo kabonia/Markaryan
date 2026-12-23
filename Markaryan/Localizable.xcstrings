@@ -354141,6 +354141,29 @@
           }
         }
       }
+    },
+    "Голос всегда один и тот же. Нет связи или он не успел — ответ придёт текстом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice is always the same one. No connection, or it's too slow — the answer comes as text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voz es siempre la misma. Si no hay conexión o tarda demasiado, la respuesta llega por escrito."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音始终是同一个。没有网络或语音来不及时，会以文字回答。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
