@@ -456,7 +456,7 @@ struct WallMaterialApplySheet: View {
             }
         }
         .presentationDetents([.large])
-        .confirmationDialog(question?.title ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { ask in
+        .confirmationDialog(Text(verbatim: question?.title ?? ""), isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { ask in
             Button(ask.button(.add)) { apply(.add) }
             Button(ask.button(.replace)) { apply(.replace) }
         }
