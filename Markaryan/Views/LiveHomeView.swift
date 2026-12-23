@@ -200,7 +200,7 @@ struct LiveHomeView: View {
         .navigationDestination(isPresented: $showSearch) { AppSearchView() }
         .navigationDestination(isPresented: $showDemo) { MaketDemoObjectView() }
         .navigationDestination(isPresented: $showMedia) { ObjectMediaView() }
-        .navigationDestination(isPresented: $showDocs) { MaketObjectDocsView() }
+        .navigationDestination(isPresented: $showDocs) { DocumentsView() }
         .navigationDestination(isPresented: $showRenders) { MaketObjectRendersView() }
         .navigationDestination(isPresented: $showVariants) { MaketObjectVariantsView() }
         .navigationDestination(isPresented: $showTeam) { MaketRouteScreen(route: .team) }

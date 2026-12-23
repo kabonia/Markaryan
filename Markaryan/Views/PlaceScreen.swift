@@ -40,7 +40,7 @@ struct PlaceScreen: View {
         case .stage(let number): return AnyView(StageScreenView(stage: MaketStage(rawValue: number - 1) ?? .obmer))
         case .files: return AnyView(ObjectMediaView())
         case .file: return AnyView(MyFilesView())
-        case .documents: return AnyView(MaketObjectDocsView())
+        case .documents: return AnyView(DocumentsView())
         case .contracts: return AnyView(ContractsPlace(id: nil))
         case .contract(let id): return AnyView(ContractsPlace(id: id).id(id))
         case .passport: return AnyView(PassportPage())

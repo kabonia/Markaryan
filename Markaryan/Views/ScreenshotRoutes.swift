@@ -1006,7 +1006,7 @@ private struct MaketA2Route: View {
             } else {
                 switch route {
                 case "3d": MaketHome3DView(walk: {}, studio: { _ in })
-                case "docs": NavigationStack { MaketObjectDocsView() }
+                case "docs": NavigationStack { DocumentsView() }
                 case "renders": NavigationStack { MaketObjectRendersView() }
                 case "variants": NavigationStack { MaketObjectVariantsView() }
                 case "room": if let room = store.floorPlans.first { PlaceRoute(place: .room(room.id, .design)) }
