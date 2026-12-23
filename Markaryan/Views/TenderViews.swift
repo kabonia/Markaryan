@@ -216,7 +216,7 @@ struct PriceRequestSheet: View {
                 Image(systemName: item.on ? "checkmark.square.fill" : "square").font(.title3).foregroundStyle(item.on ? Theme.ink : Theme.faint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: item.line.name.tr).font(.body.weight(.semibold)).foregroundStyle(item.on ? Theme.ink : Theme.muted)
-                    Text(verbatim: HouseTakeoff.fmt(item.line.quantity, 1) + " " + item.line.unit.tr).captionStyle()
+                    Text(verbatim: HouseTakeoff.fmt(item.line.quantity, 1) + " " + item.line.unit.trUnit(item.line.quantity)).captionStyle()
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
@@ -865,7 +865,7 @@ struct TenderDetailView: View {
     }
 
     private func lineRow(_ tender: Tender, _ line: TenderLine, _ position: Int) -> some View {
-        let amount = HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.tr
+        let amount = HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.trUnit(line.quantity)
         let market = line.market.map { String(format: "по смете %@ за единицу".tr, CalculationEngine.money($0)) }
         let detail = [amount, market].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 8) {

@@ -4,6 +4,9 @@ import SwiftUI
 // Localizable.xcstrings; нет перевода — показываем как есть. Язык — по настройке iPhone.
 extension String {
     var tr: String { Bundle.main.localizedString(forKey: self, value: self, table: nil) }
+
+    /// Единица после числа: «5 коробок», «47 точек»; на других языках — обычный перевод.
+    func trUnit(_ count: Double) -> String { AppLanguage.isRussian ? UnitWords.after(count, self) : tr }
 }
 
 extension String {

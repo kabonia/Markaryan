@@ -479,7 +479,7 @@ struct SmetaIncludedView: View {
         let price = (rate?.typical ?? work.labor ?? 0) + (work.material ?? 0)
         let place = work.room.flatMap { id in store.floorPlans.first { $0.id == id }?.name.tr } ?? "Весь объект".tr
         return HStack(spacing: 0) {
-            PriceRow(work.title, detail: place + " · " + CalculationEngine.format(work.quantity) + " " + work.unit.tr, sum: price * work.quantity, separator: false)
+            PriceRow(work.title, detail: place + " · " + CalculationEngine.format(work.quantity) + " " + work.unit.trUnit(work.quantity), sum: price * work.quantity, separator: false)
             Button {
                 withAnimation(.snappy) { store.removeOwnWork(work.id) }
                 UndoCenter.shared.deleted("Работа убрана из сметы".tr) { store.putOwnWork(work) }

@@ -552,7 +552,7 @@ struct CalculatorView: View {
     /// Что купить — главным числом: «Упаковки к покупке: 20 шт.»; покупать нечего — первая величина расчёта.
     static func headline(_ result: CalculationResult, kind: CalculationKind) -> String {
         guard let line = result.purchasableLines(for: kind).first ?? result.lines.first else { return "" }
-        return line.label.tr + ": " + CalculationEngine.format(line.value) + " " + line.unit.tr
+        return line.label.tr + ": " + CalculationEngine.format(line.value) + " " + line.unit.trUnit(line.value)
     }
 
     private func save() {
@@ -590,7 +590,7 @@ struct CalculationResultPanel: View {
                 VStack(spacing: 0) {
                     let rest = Array(result.lines.dropFirst())
                     ForEach(Array(rest.enumerated()), id: \.element.id) { index, line in
-                        PriceRow(line.label, text: CalculationEngine.format(line.value) + " " + line.unit.tr, separator: index < rest.count - 1)
+                        PriceRow(line.label, text: CalculationEngine.format(line.value) + " " + line.unit.trUnit(line.value), separator: index < rest.count - 1)
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 4).softCard()

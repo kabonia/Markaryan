@@ -1311,7 +1311,7 @@ private struct OpeningPriceLineRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(line.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                Text("\(CalculationEngine.format((line.quantity * 100).rounded() / 100)) \(line.unit.tr) × \(CalculationEngine.money(line.materialRate + line.laborRate))")
+                Text("\(CalculationEngine.format((line.quantity * 100).rounded() / 100)) \(line.unit.trUnit(line.quantity)) × \(CalculationEngine.money(line.materialRate + line.laborRate))")
                     .font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
             }
             Spacer(minLength: 8)

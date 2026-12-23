@@ -106,7 +106,7 @@ struct PaymentView: View {
         let state = PaymentMoments.state(due: stage.due, remind: stage.remind, allowed: allowed, isKindOn: NotifyPrefs.isOn(.payments))
         return VStack(alignment: .leading, spacing: 0) {
             Button { Haptics.tap(); sheet = .when } label: {
-                PriceRow("Когда платить", detail: stage.termsText, text: day ?? "указать".tr, chevron: true, separator: line.isOpen)
+                PriceRow("Когда платить", detail: stage.termsText, text: day ?? "указать".tr, chevron: true, separator: line.isOpen, stacked: day != nil)
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
             if !line.isPaid {

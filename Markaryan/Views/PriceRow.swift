@@ -55,6 +55,7 @@ struct PriceRow: View {
     private let mark: PriceMark?
     private let chevron: Bool
     private let separator: Bool
+    private let stacked: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// `title`, `detail` — русские ключи (или уже переведённое).
@@ -62,18 +63,20 @@ struct PriceRow: View {
         self.init(title, detail: detail, text: MoneyText.short(sum), mark: mark, chevron: chevron, separator: separator)
     }
 
-    init(_ title: String, detail: String = "", text: String, mark: PriceMark? = nil, chevron: Bool = false, separator: Bool = true) {
+    /// `stacked` — длинное значение («среда, 23 декабря») под словами: рядом оно зажимает пояснение в узкую колонку.
+    init(_ title: String, detail: String = "", text: String, mark: PriceMark? = nil, chevron: Bool = false, separator: Bool = true, stacked: Bool = false) {
         self.title = title
         self.detail = detail
         self.sum = text
         self.mark = mark
         self.chevron = chevron
         self.separator = separator
+        self.stacked = stacked
     }
 
     var body: some View {
         HStack(spacing: 10) {
-            if typeSize.isAccessibilitySize {
+            if stacked || typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 6) { words; money }.frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 words.frame(maxWidth: .infinity, alignment: .leading)

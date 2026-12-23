@@ -22,6 +22,9 @@ enum ShoppingText {
 
     static func t(_ key: String) -> String { localize(key) }
 
+    /// «5 коробок»: единица после числа; на других языках — перевод как есть.
+    static func unit(_ unit: String, after count: Double) -> String { isRussian ? UnitWords.after(count, unit) : t(unit) }
+
     /// Русское множественное: 1 мешок, 2 мешка, 5 мешков, 11 мешков, 21 мешок.
     static func plural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
         let hundred = abs(n) % 100
@@ -67,6 +70,22 @@ enum ShoppingText {
 }
 
 // MARK: - Единицы
+
+/// Единица после числа по‑русски: «5 коробок», «2,5 рулона», «47 точек». Сокращения («м²», «шт») не меняются.
+enum UnitWords {
+    private static let others: [String: (few: String, many: String)] = [
+        "точка": ("точки", "точек"), "рейс": ("рейса", "рейсов"), "смена": ("смены", "смен"), "пара": ("пары", "пар"),
+        "пачка": ("пачки", "пачек"), "набор": ("набора", "наборов")
+    ]
+
+    static func after(_ count: Double, _ unit: String) -> String {
+        let forms = others[unit] ?? ShoppingPackKind.allCases.first { $0.forms.one == unit }.map { ($0.forms.few, $0.forms.many) }
+        guard let forms, count.isFinite else { return unit }
+        // Дробное — «2,5 коробки».
+        guard let whole = Int(exactly: (count * 100).rounded() / 100) else { return forms.few }
+        return ShoppingText.plural(whole, unit, forms.few, forms.many)
+    }
+}
 
 enum ShoppingUnits {
     private static let aliases: [String: String] = [
@@ -775,13 +794,13 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         if fixedPacks != nil, let label = packLabel, !label.isEmpty, let n = whole {
             return "\(n) × " + ShoppingText.t(label)
         }
-        return ShoppingText.quantity(count) + " " + ShoppingText.t(unit)
+        return ShoppingText.quantity(count) + " " + ShoppingText.unit(unit, after: count)
     }
 
     /// «нужно 226 кг» — когда покупаем упаковками (иначе совпадает с количеством покупки).
     var needText: String? {
         guard package != nil || fixedPacks != nil, quantity > 1e-9 else { return nil }
-        return ShoppingText.t("нужно") + " " + ShoppingText.quantity(quantity) + " " + ShoppingText.t(unit)
+        return ShoppingText.t("нужно") + " " + ShoppingText.quantity(quantity) + " " + ShoppingText.unit(unit, after: quantity)
     }
 
     /// Откуда количество: «нужно 7,3 м² + запас 10 %» (общий запас списка) или «нужно 226 кг, запас уже учтён»
@@ -790,7 +809,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         // Свойство `needText` (без запаса) — явным типом, чтобы не спутать с этим методом.
         let plain: String? = self.needText
         guard manualCount == nil, !custom, quantity > 1e-9 else { return plain }
-        let need = ShoppingText.quantity(quantity) + " " + ShoppingText.t(unit)
+        let need = ShoppingText.quantity(quantity) + " " + ShoppingText.unit(unit, after: quantity)
         if reserveIncluded == true {
             return plain == nil ? nil : String(format: ShoppingText.t("нужно %@, запас уже учтён"), need)
         }

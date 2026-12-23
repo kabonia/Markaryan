@@ -35,8 +35,13 @@ struct ContractSheetPage: Equatable {
     let ratio: CGFloat
     let words: String
 
+    /// Не открылся по месту — читаем сам файл.
+    private static func open(_ url: URL) -> PDFDocument? {
+        PDFDocument(url: url) ?? (try? Data(contentsOf: url)).flatMap { PDFDocument(data: $0) }
+    }
+
     static func read(_ url: URL) -> [ContractSheetPage] {
-        guard let document = PDFDocument(url: url), !document.isLocked else { return [] }
+        guard let document = open(url), !document.isLocked else { return [] }
         return (0..<document.pageCount).compactMap { index in
             guard let page = document.page(at: index) else { return nil }
             let size = page.bounds(for: .mediaBox).size
@@ -50,7 +55,7 @@ struct ContractSheetPage: Equatable {
     static func image(_ url: URL, index: Int, width: CGFloat) async -> UIImage? {
         await Task.detached(priority: .userInitiated) {
             autoreleasepool {
-                guard let page = PDFDocument(url: url)?.page(at: index) else { return nil }
+                guard let page = open(url)?.page(at: index) else { return nil }
                 let size = page.bounds(for: .mediaBox).size
                 let isTurned = page.rotation % 180 != 0
                 let ratio = isTurned ? size.width / max(size.height, 1) : size.height / max(size.width, 1)

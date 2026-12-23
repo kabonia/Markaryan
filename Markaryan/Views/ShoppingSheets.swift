@@ -390,8 +390,8 @@ struct ShoppingItemEditor: View {
     }
 
     private var unitWord: String {
-        if let package = item.package { return package.kind.title.tr }
-        return item.fixedPacks != nil ? "уп".tr : item.unit.tr
+        if let package = item.package { return package.kind.title.trUnit(manualOrAuto) }
+        return item.fixedPacks != nil ? "уп".tr : item.unit.trUnit(manualOrAuto)
     }
 
     private var previewTotal: Double? {

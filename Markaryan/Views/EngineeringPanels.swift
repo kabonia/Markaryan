@@ -223,7 +223,7 @@ enum EngText {
 
     static func quantity(_ line: EngSpecLine) -> String {
         let value = ["шт", "секц.", "компл."].contains(line.unit) ? String(Int(line.quantity.rounded())) : CalculationEngine.format(line.quantity)
-        return value + " " + line.unit.tr
+        return value + " " + line.unit.trUnit(line.quantity)
     }
 }
 
