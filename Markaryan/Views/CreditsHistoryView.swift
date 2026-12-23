@@ -252,7 +252,7 @@ struct CreditsHistoryView: View {
             // Комната записана при запуске, но её больше нет.
             guard let id = op.place?.planID else { return .open }
             return store.planInAnyObject(id) == nil ? .missing : .open
-        case .helper, .receipts, .estimates, .quotes, .remarks: return .open
+        case .helper, .receipts, .estimates, .quotes, .remarks, .parcel: return .open
         case .none: return .none
         }
     }
