@@ -537,6 +537,7 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C10C929F4299FFDDB5C3D9AF /* Markaryan/Views/EngineeringCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20C929F4299FFDDB5C3D9AF /* Markaryan/Views/EngineeringCanvas.swift */; };
 		C192DD47FA27E9E224C82FF9 /* Markaryan/Views/DrawingSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C292DD47FA27E9E224C82FF9 /* Markaryan/Views/DrawingSheets.swift */; };
 		D4A15E0C7B2F4A61903C5E30 /* Markaryan/Views/DocumentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4A15E0C7B2F4A61903C5E31 /* Markaryan/Views/DocumentsView.swift */; };
 		D4A15E0C7B2F4A61903C5E20 /* Markaryan/Views/SendPrograms.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4A15E0C7B2F4A61903C5E21 /* Markaryan/Views/SendPrograms.swift */; };
@@ -1075,6 +1076,7 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C20C929F4299FFDDB5C3D9AF /* Markaryan/Views/EngineeringCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/EngineeringCanvas.swift; sourceTree = "<group>"; };
 		C292DD47FA27E9E224C82FF9 /* Markaryan/Views/DrawingSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DrawingSheets.swift; sourceTree = "<group>"; };
 		D4A15E0C7B2F4A61903C5E31 /* Markaryan/Views/DocumentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DocumentsView.swift; sourceTree = "<group>"; };
 		D4A15E0C7B2F4A61903C5E21 /* Markaryan/Views/SendPrograms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SendPrograms.swift; sourceTree = "<group>"; };
@@ -1688,6 +1690,7 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C20C929F4299FFDDB5C3D9AF /* Markaryan/Views/EngineeringCanvas.swift */,
 				C292DD47FA27E9E224C82FF9 /* Markaryan/Views/DrawingSheets.swift */,
 				D4A15E0C7B2F4A61903C5E31 /* Markaryan/Views/DocumentsView.swift */,
 				D4A15E0C7B2F4A61903C5E21 /* Markaryan/Views/SendPrograms.swift */,
@@ -2682,6 +2685,7 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C10C929F4299FFDDB5C3D9AF /* Markaryan/Views/EngineeringCanvas.swift in Sources */,
 				C192DD47FA27E9E224C82FF9 /* Markaryan/Views/DrawingSheets.swift in Sources */,
 				D4A15E0C7B2F4A61903C5E30 /* Markaryan/Views/DocumentsView.swift in Sources */,
 				D4A15E0C7B2F4A61903C5E20 /* Markaryan/Views/SendPrograms.swift in Sources */,

@@ -1,25 +1,30 @@
 import SwiftUI
 import UIKit
 
-// MARK: - «Инженерные сети»: карточка точки и трассы, слои, щиток (однолинейная схема), проверка по нормам,
-// материалы и деньги, настройки схемы, справка по нормам. Всё — из готового `EngineeringPlan`, без расчётов в `body`
-// сверх подписей и сумм.
+// MARK: - «Электрика и трубы»: карточка точки, трубы, замечания и стены; слои, щиток (однолинейная схема), проверка,
+// материалы и деньги, «Уточните», настройки схемы, справка по нормам. Всё — из готового `EngineeringReady`, без расчётов
+// в `body` сверх подписей.
 
 // MARK: Карточка
 
-/// Что показать в карточке выбранной точки, трассы или замечания.
+/// Что показать в карточке выбранного: две главные цифры — сразу, остальное и нормы — под «Подробнее».
 struct EngCardModel {
     var title = ""
     var subtitle = ""
     var color: Color = Theme.accent
+    /// Главное крупно: (подпись, значение) — уже переведено.
+    var main: [(String, String)] = []
+    /// Что сделать — у замечания; уже переведено.
+    var action = ""
     /// (ключ каталога строк, значение без перевода)
     var rows: [(String, String)] = []
     var norms: [EngNorm] = []
-    var wall: EngWallRoute?
+    var wall: EngWall?
     var reset: String?
     var note: String?
 
-    init(plan: EngineeringPlan, selection: EngSelection) {
+    init(ready: EngineeringReady, selection: EngSelection) {
+        let plan = ready.plan
         switch selection {
         case .device(let id):
             guard let device = plan.device(id) else { return }
@@ -27,9 +32,11 @@ struct EngCardModel {
         case .run(let id):
             guard let run = plan.run(id) else { return }
             self.run(run, plan: plan)
-        case .issue(let id):
-            guard let issue = plan.issues.first(where: { $0.id == id }) else { return }
-            self.issue(issue, plan: plan)
+        case .issue(let id, _):
+            guard let group = ready.group(id), let issue = ready.issue(selection) else { return }
+            self.issue(issue, group: group, plan: plan)
+        case .wall:
+            return
         }
         // Нормы — из набора страны схемы (у замечаний — уже из него).
         norms = norms.compactMap { EngNorms.localized($0, plan.standard) }
@@ -39,13 +46,22 @@ struct EngCardModel {
         }
     }
 
+    /// Чем мерить на стройке: от угла и от пола, а у света на потолке — от стен.
+    private mutating func place(_ device: EngDevice, plan: EngineeringPlan) {
+        if let spot = plan.spot(device) {
+            main.append((spot.cornerTitle.tr, Units.length(spot.fromCorner)))
+            if spot.fromFloor > 0 { main.append(("От пола".tr, Units.length(spot.fromFloor))) }
+        } else if let gaps = plan.ceilingGaps(device) {
+            main.append(("От стен".tr, String(format: "%@ и %@".tr, Units.length(gaps.first), Units.length(gaps.second))))
+        }
+    }
+
     private mutating func device(_ device: EngDevice, plan: EngineeringPlan) {
         let room = plan.room(device.roomID)
         title = device.kind.title.tr
         subtitle = [room?.name.tr, device.purpose.isEmpty ? nil : device.purpose.tr].compactMap { $0 }.joined(separator: " · ")
         color = EngPalette.color(device.layer)
-        let point = ![.sewerRiser, .waterRiser, .heatingRiser, .gasRiser, .floorHeating, .cableRiser].contains(device.kind)
-        if point { rows.append(("Высота от чистого пола", Units.length(device.height))) }
+        place(device, plan: plan)
         if let circuit = plan.circuit(device.circuit) { group(circuit) }
         switch device.kind {
         case .radiator:
@@ -84,8 +100,7 @@ struct EngCardModel {
         title = run.layer.title.tr
         subtitle = [run.target.tr, room?.name.tr].compactMap { $0 }.joined(separator: " · ")
         color = EngPalette.color(run.layer)
-        rows.append((run.diameter == nil ? "Кабель" : "Труба", run.size))
-        rows.append(("Длина", run.paired ? Units.length(run.length) + " × 2" : Units.length(run.length)))
+        main = [((run.diameter == nil ? "Кабель" : "Труба").tr, run.size), ("Длина".tr, run.paired ? Units.length(run.length) + " × 2" : Units.length(run.length))]
         if let slope = run.slope { rows.append(("Уклон", EngText.slope(slope))) }
         if run.inFloor { rows.append(("Прокладка", "в стяжке пола, без соединений".tr)) }
         if let circuit = plan.circuit(run.circuit) { group(circuit) }
@@ -101,11 +116,13 @@ struct EngCardModel {
         if let last = run.nodes.last { wall = EngCardModel.wall(last.plan, room: room) }
     }
 
-    private mutating func issue(_ issue: EngIssue, plan: EngineeringPlan) {
-        title = issue.message.tr
+    /// Замечание обычными словами: что не так и что сделать; слова инженера и норма — под «Подробнее».
+    private mutating func issue(_ issue: EngIssue, group: EngIssueGroup, plan: EngineeringPlan) {
+        title = group.advice.title.tr
+        action = group.advice.action.tr
         subtitle = EngText.place(issue, plan: plan)
         color = issue.severity == .error ? Theme.danger : (issue.severity == .warning ? Theme.warning : Theme.muted)
-        rows.append(("Важность", (issue.severity == .error ? "ошибка" : (issue.severity == .warning ? "предупреждение" : "подсказка")).tr))
+        note = issue.message.tr
         if let value = issue.value {
             switch issue.code {
             case "slopeLow": rows.append(("Уклон", EngText.slope(value)))
@@ -124,12 +141,12 @@ struct EngCardModel {
         rows.append(("Кабель группы", circuit.cable))
     }
 
-    /// Стена комнаты, у которой стоит точка (для «Стены под плиткой»).
-    static func wall(_ p: PlanPoint, room: EngRoom?) -> EngWallRoute? {
+    /// Стена комнаты, у которой стоит точка: её страница — «Стена и фото».
+    static func wall(_ p: PlanPoint, room: EngRoom?) -> EngWall? {
         guard let room, room.outline.count >= 3 else { return nil }
         let hit = MEPGeometry.project(p, on: room.outline)
         guard hit.point.distance(to: p) < 0.25 else { return nil }
-        return EngWallRoute(planID: room.id, wall: hit.side)
+        return EngWall(room: room.id, side: hit.side)
     }
 
     static func norms(_ device: EngDevice, wet: Bool) -> [EngNorm] {
@@ -231,63 +248,126 @@ struct EngNormRow: View {
     }
 }
 
+/// Низкая карточка над планом: шторка и кнопки режимов под ней спрятаны, план виден.
 struct EngineeringCard: View {
-    let plan: EngineeringPlan
+    let ready: EngineeringReady
     let selection: EngSelection
-    let store: AppStore
+    /// Что идёт по выбранной стене; nil — считаем.
+    let guide: WallGuide?
     let demo: Bool
+    let photos: (EngWall) -> Int
     let onClose: () -> Void
-    let onWall: (EngWallRoute) -> Void
+    let onWall: (EngWall) -> Void
     let onReset: (String) -> Void
+    /// «Дальше»: следующее место того же замечания.
+    let onNext: (EngSelection) -> Void
+
+    @State private var more = false
 
     var body: some View {
-        let model = EngCardModel(plan: plan, selection: selection)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                Circle().fill(model.color).frame(width: 12, height: 12).padding(.top, 5)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.title).font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    if !model.subtitle.isEmpty {
-                        Text(model.subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
-                    }
-                }
-                Spacer(minLength: 4)
-                Button(action: onClose) {
-                    Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 36, height: 36).quietPlate(in: Circle())
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.92))
-                .accessibilityLabel(Text("Закрыть"))
+        VStack(alignment: .leading, spacing: 12) {
+            if case .wall(let wall) = selection { wallFace(wall) } else { face(EngCardModel(ready: ready, selection: selection)) }
+        }
+        .padding(16)
+        .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous), raised: true)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .onChange(of: selection) { _, _ in more = false }
+    }
+
+    private func header(_ title: String, _ subtitle: String, color: Color?) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            if let color { Circle().fill(color).frame(width: 12, height: 12).padding(.top, 6).accessibilityHidden(true) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                if !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2) }
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(model.rows.indices, id: \.self) { index in
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(model.rows[index].0.tr).font(.subheadline).foregroundStyle(Theme.muted)
-                            Spacer(minLength: 8)
-                            Text(verbatim: model.rows[index].1).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                .multilineTextAlignment(.trailing)
-                        }
-                    }
-                    if let note = model.note {
-                        Label(note, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.warning)
-                    }
-                    ForEach(model.norms, id: \.id) { norm in EngNormRow(norm: norm) }
-                }
-            }
-            .frame(maxHeight: 230)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            CircleGlassButton("xmark", label: "Закрыть", action: onClose)
+        }
+    }
+
+    // MARK: Точка, труба, замечание
+
+    @ViewBuilder private func face(_ model: EngCardModel) -> some View {
+        header(model.title, model.subtitle, color: model.color)
+        if !model.main.isEmpty { numbers(model.main) }
+        if !model.action.isEmpty { Text(model.action).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+        if case .issue(let id, let index) = selection, let count = ready.group(id)?.count, count > 1 { steps(id, index, count) }
+        if more { details(model) }
+        if !model.rows.isEmpty || !model.norms.isEmpty || model.note != nil {
+            Button(more ? "Свернуть" : "Подробнее") { withAnimation(.snappy) { more.toggle() } }
+                .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+        }
+        if (model.wall != nil && !demo) || model.reset != nil {
             MaketButtonRow {
                 if let wall = model.wall, !demo {
-                    let count = store.projectPhotos.filter { $0.roomID == wall.planID && $0.wall == wall.wall }.count
-                    MaketButton(title: count > 0 ? "Стена и фото" : "Стена: снять до штукатурки", icon: "camera", primary: false) { onWall(wall) }
+                    MaketButton(title: photos(wall) > 0 ? "Стена и фото" : "Открыть стену", icon: "square.split.2x1", primary: false) { onWall(wall) }
                 }
                 if let reset = model.reset {
                     MaketButton(title: "Вернуть на место", icon: "arrow.uturn.backward", primary: false) { onReset(reset) }
                 }
             }
         }
-        .padding(14)
-        .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous), raised: true)
+    }
+
+    private func numbers(_ items: [(String, String)]) -> some View {
+        HStack(alignment: .top, spacing: 18) {
+            ForEach(items.indices, id: \.self) { index in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: items[index].1).maketFont(24, .black, relativeTo: .title2, digits: true).foregroundStyle(Theme.ink)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text(verbatim: items[index].0).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// «Место 2 из 7» и «Дальше» — по кругу.
+    private func steps(_ id: String, _ index: Int, _ count: Int) -> some View {
+        HStack {
+            Text(String(format: "место %@ из %@".tr, String(index + 1), String(count))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            Spacer(minLength: 8)
+            Button("Дальше") { onNext(.issue(group: id, index: (index + 1) % count)) }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+        }
+    }
+
+    private func details(_ model: EngCardModel) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(model.rows.indices, id: \.self) { index in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(model.rows[index].0.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                        Spacer(minLength: 8)
+                        Text(verbatim: model.rows[index].1).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                if let note = model.note {
+                    Label(note, systemImage: "info.circle").font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(model.norms, id: \.id) { norm in EngNormRow(norm: norm) }
+            }
+        }
+        .frame(maxHeight: 220)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    // MARK: Стена
+
+    @ViewBuilder private func wallFace(_ wall: EngWall) -> some View {
+        let room = ready.plan.room(wall.room)?.name.tr ?? ""
+        header(MaketWalls.title(wall.side) + (room.isEmpty ? "" : " · " + room), "", color: nil)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(WallGuide.title(guide)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+            if let drops = guide?.dropsText { Text(drops).font(.subheadline).foregroundStyle(Theme.muted) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        if !demo {
+            PrimaryButton(title: "Стена и фото", icon: "camera") { onWall(wall) }
+        }
     }
 }
 
@@ -302,19 +382,14 @@ struct EngineeringLayersPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Нажмите розетку, трубу или щиток на плане — покажем, что это и почему здесь.")
-                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            if let onSettings {
-                MaketActionGroup {
-                    MaketActionRow(symbol: "slider.horizontal.3", title: "Что учесть в схеме",
-                                   detail: "тёплый пол, кондиционеры, сигнализация, мощность", palette: .slate, action: onSettings)
-                }
-            }
+            Text("Нажмите розетку, трубу или щиток на плане — покажем, что это и сколько до угла и пола.")
+                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            legend
             ForEach(EngSection.allCases, id: \.self) { section in
                 let layers = section.layers.filter { plan.layers.contains($0) }
                 if !layers.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(verbatim: section.code + " · " + section.title.tr).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
+                        Text(verbatim: section.label(plan.standard)).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
                         VStack(spacing: 0) {
                             ForEach(layers) { layer in row(layer) }
                         }
@@ -323,17 +398,47 @@ struct EngineeringLayersPane: View {
                     }
                 }
             }
-            if !plan.assumptions.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Уточнить на месте").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
-                    ForEach(Array(Set(plan.assumptions.map(\.message))).sorted(), id: \.self) { message in
-                        Label(message.tr, systemImage: "questionmark.circle").font(.footnote).foregroundStyle(Theme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+            if let onSettings {
+                MaketActionGroup {
+                    MaketActionRow(symbol: "slider.horizontal.3", title: "Что учесть в схеме",
+                                   detail: "газ, тёплый пол, кондиционеры, мощность", action: onSettings)
                 }
             }
             Text(plan.disclaimer.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// «Что на плане»: знак и слово — только те, что видно сейчас.
+    @ViewBuilder private var legend: some View {
+        let signs = EngLegend.signs(plan, level: level, layers: visible)
+        if !signs.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Что на плане").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 10) {
+                    ForEach(signs) { sign in sample(sign) }
+                }
+                if EngLegend.hasAssumed(plan, level: level, layers: visible) {
+                    Text("? — место примерное").font(.subheadline).foregroundStyle(Theme.warning)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .softCard(radius: 18)
+        }
+    }
+
+    private func sample(_ sign: EngSign) -> some View {
+        let device = EngDevice(id: sign.id, kind: sign.sample, roomID: nil, level: level, position: PlanPoint(x: 0, y: 0), height: 0, facing: nil, purpose: "")
+        let color = EngPalette.color(device.layer)
+        return HStack(spacing: 8) {
+            Canvas { context, size in
+                EngGlyph.draw(context, device, at: CGPoint(x: size.width / 2, y: size.height / 2), size: 15, color: color)
+            }
+            .frame(width: 34, height: 28)
+            .accessibilityHidden(true)
+            Text(sign.title.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func row(_ layer: EngLayer) -> some View {
@@ -348,14 +453,13 @@ struct EngineeringLayersPane: View {
             HStack(spacing: 10) {
                 MaketPlate().fill(EngPalette.color(layer)).frame(width: 22, height: 6)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: layer.mark + " · " + layer.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(verbatim: layer.label(plan.standard)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     if !detail.isEmpty {
                         Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
         }
-        .tint(Theme.accent)
         .padding(.vertical, 8)
     }
 }
@@ -364,8 +468,6 @@ struct EngineeringLayersPane: View {
 
 struct EngineeringPanelPane: View {
     let plan: EngineeringPlan
-    /// «Отправить электрику»: схема текстом и таблицы; nil — кнопки нет.
-    var onShare: (() -> Void)? = nil
 
     var body: some View {
         if let panel = plan.panel {
@@ -389,12 +491,7 @@ struct EngineeringPanelPane: View {
 
     /// Что это за схема и что с ней делать — до автоматов и сечений.
     private var intro: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            MWNote(text: "Схема щитка для электрика: какие автоматы поставить и каким кабелем вести линии. Вам достаточно отправить её мастеру.".tr)
-            if let onShare {
-                MaketButton(title: "Отправить электрику", icon: "paperplane", primary: false, fill: true, action: onShare)
-            }
-        }
+        MWNote(text: "Схема щитка для электрика: какие автоматы поставить и каким кабелем вести линии. Вам достаточно отправить ему чертежи — схема в них есть.".tr)
     }
 
     /// Нормы щита — из набора страны схемы.
@@ -563,7 +660,10 @@ struct EngineeringPanelPane: View {
 
 struct EngineeringLintPane: View {
     let plan: EngineeringPlan
-    let onSelect: (EngIssue) -> Void
+    let review: EngReview
+    let demo: Bool
+    let onShow: (EngIssueGroup) -> Void
+    let onSend: (EngAdvice.Who) -> Void
 
     /// Что проверяем — по набору норм схемы.
     private var checks: String {
@@ -578,41 +678,52 @@ struct EngineeringLintPane: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if plan.issues.isEmpty && !plan.isEmpty {
-                Label("Замечаний нет: трассы, зоны ванной, УЗО, автоматы и уклоны — по правилам", systemImage: "checkmark.seal.fill")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+        VStack(alignment: .leading, spacing: 18) {
+            if review.groups.isEmpty && !plan.isEmpty {
+                Label("Замечаний нет: схему можно отдавать мастерам", systemImage: "checkmark.seal.fill")
+                    .font(.headline).foregroundStyle(Theme.success)
             }
-            ForEach([MEPSeverity.error, .warning, .note], id: \.self) { severity in
-                let list = plan.issues.filter { $0.severity == severity }
-                if !list.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(verbatim: title(severity) + " · \(list.count)").font(.subheadline.weight(.heavy)).foregroundStyle(color(severity))
-                        VStack(spacing: 0) {
-                            ForEach(list) { issue in
-                                Button { Haptics.selection(); onSelect(issue) } label: { row(issue) }
-                                    .buttonStyle(.plain)
-                                if issue.id != list.last?.id { Divider() }
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .softCard(radius: 18)
-                    }
-                }
+            if !review.yours.isEmpty {
+                section("Решить вам", review.yours, note: nil)
+            }
+            if !review.masters.isEmpty {
+                section("Учтёт мастер", review.masters, note: "уже есть в листах мастеру")
+                if !demo { sendButtons }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Что проверяем").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
-                Text(verbatim: checks.tr)
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Схема по строительным нормам").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(plan.standard.title.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                Text("Что проверяем").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted).padding(.top, 6)
+                Text(verbatim: checks.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private func title(_ severity: MEPSeverity) -> String {
-        switch severity {
-        case .error: return "Ошибки".tr
-        case .warning: return "Предупреждения".tr
-        case .note: return "Подсказки".tr
+    private func section(_ title: String, _ groups: [EngIssueGroup], note: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title.tr).font(.title3.weight(.black)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                if let note { Text(note.tr).font(.subheadline).foregroundStyle(Theme.muted) }
+            }
+            VStack(spacing: 0) {
+                ForEach(groups) { group in
+                    Button { Haptics.selection(); onShow(group) } label: { row(group) }
+                        .buttonStyle(PressScaleStyle(scale: 0.98))
+                        .disabled(group.issues.first?.at == nil)
+                    if group.id != groups.last?.id { MWDivider() }
+                }
+            }
+            .padding(.horizontal, 12)
+            .softCard(radius: 18)
+        }
+    }
+
+    /// Чьи листы отправить: электрику, сантехнику, по отоплению — кого касаются замечания.
+    private var sendButtons: some View {
+        VStack(spacing: 8) {
+            ForEach(review.toSend, id: \.self) { who in
+                MaketButton(title: SendRecipient(who).button, icon: "paperplane", primary: false, fill: true) { onSend(who) }
+            }
         }
     }
 
@@ -624,33 +735,38 @@ struct EngineeringLintPane: View {
         }
     }
 
-    private func row(_ issue: EngIssue) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: issue.severity == .error ? "exclamationmark.octagon.fill" : (issue.severity == .warning ? "exclamationmark.triangle.fill" : "info.circle.fill"))
-                .font(.subheadline).foregroundStyle(color(issue.severity)).frame(width: 22)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(issue.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                let place = EngText.place(issue, plan: plan)
-                if !place.isEmpty { Text(verbatim: place).font(.footnote).foregroundStyle(Theme.muted) }
-                if let norm = issue.norm {
-                    Text(verbatim: (norm.status == .norm ? "норма".tr : "рекомендация".tr) + " · " + EngText.source(norm))
-                        .font(.footnote.weight(.bold)).foregroundStyle(norm.status == .norm ? Theme.accentDeep : Theme.warning)
-                }
-            }
-            Spacer(minLength: 0)
-            // Нажатие показывает место на плане — говорим это словами, не только значком.
-            HStack(spacing: 3) {
-                Image(systemName: "scope").accessibilityHidden(true)
-                Text("на плане").lineLimit(1)
-            }
-            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Theme.accentTint, in: MaketPlate())
-            .fixedSize()
+    private func symbol(_ severity: MEPSeverity) -> String {
+        switch severity {
+        case .error: return "exclamationmark.octagon.fill"
+        case .warning: return "exclamationmark.triangle.fill"
+        case .note: return "info.circle.fill"
         }
-        .padding(.vertical, 10)
+    }
+
+    /// Что не так и сколько мест, что сделать, в каких комнатах.
+    private func row(_ group: EngIssueGroup) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol(group.severity)).font(.headline).foregroundStyle(color(group.severity)).frame(width: 24)
+                .accessibilityLabel(Text(group.severity == .error ? "ошибка" : (group.severity == .warning ? "предупреждение" : "подсказка")))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(group.heading).font(.headline).foregroundStyle(Theme.ink)
+                Text(group.advice.action.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                let rooms = group.rooms(plan)
+                if !rooms.isEmpty { Text(verbatim: rooms).font(.footnote).foregroundStyle(Theme.muted) }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if group.issues.first?.at != nil {
+                Text("на плане").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Theme.accentTint, in: MaketPlate())
+                    .fixedSize()
+            }
+        }
+        .padding(.vertical, 12)
         .contentShape(Rectangle())
-        .accessibilityHint(Text("Показать на плане"))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -658,16 +774,23 @@ struct EngineeringLintPane: View {
 
 struct EngineeringSpecPane: View {
     @EnvironmentObject private var store: AppStore
-    let plan: EngineeringPlan
+    let ready: EngineeringReady
     let demo: Bool
+    let computing: Bool
+    let onSettings: () -> Void
     let onShopping: () -> Void
+    /// «В смету» и «Обновить в смете».
     let onEstimate: () -> Void
-    /// «Отправить электрику»: текст схемы и таблицы щита и материалов.
-    let onShare: () -> Void
-    /// «Выгрузка» — общий лист выгрузки объекта (чертежи, смета, модель).
-    let onExport: () -> Void
-    /// Листы с трассами сетей — просмотр чертежей объекта.
-    @State private var drawings: DrawingRequest? = nil
+    let onOpenEstimate: () -> Void
+    /// Листы с проводкой и трубами.
+    let onDrawings: () -> Void
+    /// Текст схемы и таблицы щита и материалов.
+    let onTables: () -> Void
+
+    /// Электрика и сантехника комнат без дизайна — в смете они есть, в схеме их точек ещё нет.
+    @State private var rest: Double?
+
+    private var plan: EngineeringPlan { ready.plan }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -675,113 +798,201 @@ struct EngineeringSpecPane: View {
             actions
             ForEach(EngSection.allCases, id: \.self) { section in
                 let lines = plan.spec.filter { $0.section == section }
-                if !lines.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(verbatim: section.code + " · " + section.title.tr).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
-                        VStack(spacing: 0) {
-                            ForEach(lines) { line in
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(verbatim: line.name.tr + (line.variant.isEmpty ? "" : " " + line.variant)).font(.subheadline).foregroundStyle(Theme.ink)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        if !line.note.isEmpty { Text(line.note.tr).font(.footnote).foregroundStyle(Theme.muted) }
-                                    }
-                                    Spacer(minLength: 6)
-                                    Text(verbatim: EngText.quantity(line)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
-                                }
-                                .padding(.vertical, 7)
-                                if line.id != lines.last?.id { Divider() }
-                            }
+                if !lines.isEmpty { list(section, lines) }
+            }
+            Text("Количество — по схеме с запасом: кабель 15 %, трубы 10 %. Точные марки и цены — в списке покупок и у мастера.")
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .task(id: demo ? 0 : store.quoteKey) { rest = demo ? nil : store.networksRest(ready.money) }
+    }
+
+    private func list(_ section: EngSection, _ lines: [EngSpecLine]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: section.label(plan.standard)).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
+            VStack(spacing: 0) {
+                ForEach(lines) { line in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: line.name.tr + (line.variant.isEmpty ? "" : " " + line.variant)).font(.subheadline).foregroundStyle(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if !line.note.isEmpty { Text(line.note.tr).font(.footnote).foregroundStyle(Theme.muted) }
                         }
-                        .padding(.horizontal, 12)
-                        .softCard(radius: 18)
+                        Spacer(minLength: 6)
+                        Text(verbatim: EngText.quantity(line)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
                     }
+                    .padding(.vertical, 8)
+                    if line.id != lines.last?.id { MWDivider() }
                 }
             }
-            Text("Количество — по трассам схемы с запасом (кабель 15 %, трубы 10 %). Точные марки и цены — в закупке и у мастера.")
-                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-        }
-        .fullScreenCover(item: $drawings) { request in
-            DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering,
-                           audience: .foreman)
+            .padding(.horizontal, 12)
+            .softCard(radius: 18)
         }
     }
 
-    /// Что сделать с расчётом: у каждого действия — строка, что будет после нажатия.
-    private var actions: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                MaketButton(title: "В список покупок", icon: "cart.badge.plus", fill: true, action: onShopping)
-                    .disabled(demo)
-                Text("материалы схемы с запасом добавятся в список покупок")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-            }
-            MaketActionGroup {
-                MaketActionRow(symbol: "doc.text", title: "В смету", detail: "работы по электрике и сантехнике войдут в смету",
-                               enabled: !demo, palette: .amber, separator: true, action: onEstimate)
-                MaketActionRow(symbol: "doc.text.magnifyingglass", title: "Чертежи сетей",
-                               detail: "листы с трассами — посмотреть, распечатать, отправить",
-                               enabled: !demo, disabledReason: drawingsReason, palette: .teal, separator: true) {
-                    drawings = DrawingRequest.forObject(store)
-                }
-                MaketActionRow(symbol: "arrow.down.doc", title: "Выгрузка", detail: "чертежи, смета, 3D‑модель, акт — себе или мастеру",
-                               enabled: !demo, palette: .blue, separator: true, action: onExport)
-                MaketActionRow(symbol: "paperplane", title: "Отправить электрику", detail: "схема текстом и таблицы щита и материалов",
-                               palette: .green, action: onShare)
-            }
-            if demo {
-                Text("Это пример. Список покупок, смета и чертежи — для вашего объекта.").font(.footnote).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
+    // MARK: Сумма и «В смету»
 
-    /// Почему чертежи сетей не открыть (русский ключ); nil — можно.
-    private var drawingsReason: String? {
-        guard !demo, store.floorPlans.isEmpty else { return nil }
-        return "Чертежи появятся, когда в объекте будет хотя бы одна комната"
-    }
-
-    /// Ориентир по ценам сметы: работы по точкам и материалы из прайса работ (коэффициент региона объекта).
+    /// Одно число с группами «Электрика» и «Сантехника» сметы объекта.
     private var money: some View {
-        let region = store.userRegion
-        let labor = store.objectPriceSettings.laborFactor(regionName: region?.region, city: region?.city)
-        let materials = RegionPriceFactor.materials(regionName: region?.region, city: region?.city)
-        let devices = plan.devices
-        let small: Set<EngDevice.Kind> = [.rj45, .tvOutlet, .intercom]
-        let water: Set<EngDevice.Kind> = [.coldOutlet, .hotOutlet, .drainOutlet]
-        var points = 0
-        var fixtureKeys = Set<String>()
-        var floor = 0.0
-        for device in devices {
-            let kind = device.kind
-            if (kind.isSocket && kind != .powerSocket) || kind.isSwitch || kind.isLight || small.contains(kind) { points += 1 }
-            if water.contains(kind) { fixtureKeys.insert((device.roomID?.uuidString ?? "") + "|" + device.purpose) }
-            if kind == .floorHeating { floor += (device.value ?? 0) / 150 }
+        let total = store.networksTotal(ready.money)
+        let sum = CalculationEngine.money(total.work + total.materials)
+        let details = "работы %@ · материалы %@ · электроточек %lld, сантехточек %lld"
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(String(format: "Электрика и сантехника — примерно %@".tr, sum)).font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+            Text(String(format: details.tr, CalculationEngine.money(total.work), CalculationEngine.money(total.materials), ready.money.points, ready.money.waterPoints))
+                .font(.subheadline).foregroundStyle(Theme.muted)
+            if let missing = ready.money.missingText { Text(missing).font(.subheadline).foregroundStyle(Theme.warning) }
+            if let note = ready.money.floorHeatingNote { floorHeating(note) }
+            estimate(sum)
         }
-        let fixtures = fixtureKeys.count
-        let quantities: [(String, Double)] = [("el.point", Double(points)), ("el.power32", Double(devices.filter { $0.kind == .powerSocket }.count)),
-                                              ("el.panel", plan.panel == nil ? 0 : 1), ("el.floorHeating", floor),
-                                              ("pl.point", Double(fixtures)), ("pl.collector", devices.contains { $0.kind == .collector } ? 1 : 0)]
-        var work = 0.0, stuff = 0.0
-        for (code, quantity) in quantities where quantity > 0 {
-            work += WorksPriceBook.price(code, factor: labor).value * quantity
-            stuff += (WorksPriceBook.rate(code)?.material ?? 0) * materials * quantity
-        }
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("Ориентир по ценам сметы").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.muted)
-            HStack(alignment: .firstTextBaseline) {
-                Text(CalculationEngine.money(work + stuff)).font(.title2.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                Spacer(minLength: 4)
-            }
-            Text(String(format: "работы %@ · материалы %@ · электроточек %lld, сантехточек %lld".tr,
-                        CalculationEngine.money(work), CalculationEngine.money(stuff), points, fixtures))
-                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .softCard(radius: 18)
+    }
+
+    private func floorHeating(_ note: String) -> some View {
+        HStack(spacing: 8) {
+            Text(note.tr).font(.subheadline).foregroundStyle(Theme.muted)
+            Button("изменить", action: onSettings).font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+        }
+    }
+
+    @ViewBuilder private func estimate(_ sum: String) -> some View {
+        let state: EngineeringMoney.InEstimate = demo ? .absent : store.networksInEstimate(ready.money)
+        if let button = state.button {
+            PrimaryButton(title: button, icon: "doc.text") { onEstimate() }
+                .maketDisabled(reason, dims: false)
+        } else {
+            Button(action: onOpenEstimate) {
+                HStack(spacing: 10) {
+                    MaketCheckMark(on: true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(String(format: "в смете: %@".tr, sum)).font(.headline).foregroundStyle(Theme.ink)
+                        if let rest {
+                            Text(String(format: "ещё %@ — примерно, в комнатах без дизайна".tr, CalculationEngine.money(rest))).font(.footnote).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                }
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+    }
+
+    private var reason: String? {
+        if demo { return "Это пример. Смета — у вашего объекта." }
+        if computing { return "Считаем схему…" }
+        return store.activeProjectID == nil ? "Сначала создайте объект — смета хранится в нём" : nil
+    }
+
+    /// Что ещё сделать с расчётом: у каждой строки — что будет после нажатия.
+    private var actions: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "cart", title: "В список покупок", detail: "материалы схемы с запасом", disabledReason: demo ? "Это пример" : nil, separator: true,
+                           clip: "cart", action: onShopping)
+            MaketActionRow(symbol: "doc.on.doc", title: "Чертежи сетей", detail: "листы с проводкой и трубами — посмотреть и распечатать", disabledReason: demo ? "Это пример" : nil,
+                           separator: true, clip: "draw", action: onDrawings)
+            MaketActionRow(symbol: "tablecells", title: "Таблицы для Excel", detail: "щиток, материалы и список линий", action: onTables)
+        }
+    }
+}
+
+// MARK: - «Уточните 3 места»
+
+/// Что приложение поставило само: «Да, верно» или показать на плане и передвинуть. Ответили — вопрос исчезает.
+struct EngineeringClarifySheet: View {
+    let ready: EngineeringReady?
+    let computing: Bool
+    /// Вопрос и какое из его мест.
+    let onShow: (EngQuestion, Int) -> Void
+    let onConfirm: (EngQuestion) -> Void
+    let onPower: (Double) -> Void
+    let onFix: (EngQuestion.Place) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var questions: [EngQuestion] { ready?.questions ?? [] }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                WindowHeader(title: "Уточните места")
+                Text("Эти места приложение поставило само. Проверьте — и провода с трубами посчитаются точнее.").font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if questions.isEmpty {
+                    MaketEmptyState(symbol: "checkmark.circle", title: "Всё уточнили", text: "Схема посчитана по вашим местам.", button: "Готово") { dismiss() }
+                }
+                ForEach(questions) { question in card(question) }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 24)
+            .readableWidth()
+            .disabled(computing)
+        }
+        .scrollIndicators(.hidden)
+        .screenBackground()
+        .overlay(alignment: .top) { if computing { ProgressView().padding(.top, 70) } }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func card(_ question: EngQuestion) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(question.heading).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                if let plan = ready?.plan { Text(question.text(plan)).font(.subheadline).foregroundStyle(Theme.muted) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            buttons(question)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+    }
+
+    @ViewBuilder private func buttons(_ question: EngQuestion) -> some View {
+        switch question.action {
+        case .fixPlan:
+            ForEach(question.places.indices, id: \.self) { index in
+                MaketButton(title: room(question.places[index]).map { "«" + $0 + "» — " + "открыть комнату".tr } ?? "Открыть комнату", icon: "square.dashed", primary: false, fill: true) {
+                    onFix(question.places[index])
+                }
+            }
+        case .enterPower:
+            MaketButtonRow {
+                Menu {
+                    ForEach(EngineeringSettingsSheet.powers, id: \.self) { value in
+                        Button(String(format: "%.0f кВт".tr, value)) { onPower(value) }
+                    }
+                } label: { MaketButtonFace(title: "Выбрать мощность", kind: .second) }
+                MaketButton(title: "Да, верно", icon: "checkmark", primary: false) { onConfirm(question) }
+            }
+        case .move:
+            if question.devices.count > 1 { rooms(question) }
+            MaketButtonRow {
+                if question.devices.count == 1 { MaketButton(title: "Показать на плане", icon: "scope", primary: false) { onShow(question, 0) } }
+                MaketButton(title: "Да, верно", icon: "checkmark", primary: false) { onConfirm(question) }
+            }
+        }
+    }
+
+    /// Несколько стояков — каждый своей кнопкой с именем комнаты.
+    private func rooms(_ question: EngQuestion) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(question.devices.indices, id: \.self) { index in
+                    let name = ready?.plan.device(question.devices[index]).flatMap { ready?.plan.room($0.roomID)?.name.tr }
+                    GlassChip(name ?? String(index + 1), icon: "scope") { onShow(question, index) }
+                }
+            }
+        }
+    }
+
+    private func room(_ place: EngQuestion.Place) -> String? {
+        guard let at = place.at else { return nil }
+        return ready?.plan.rooms(level: place.level).first { $0.contains(at) }?.name.tr
     }
 }
 
@@ -803,7 +1014,7 @@ struct EngineeringSettingsSheet: View {
         self.onSave = onSave
     }
 
-    private let powers: [Double] = [5, 7, 10, 12, 15, 20, 24, 48]
+    static let powers: [Double] = [5, 7, 10, 12, 15, 20, 24, 48]
 
     var body: some View {
         NavigationStack {
@@ -819,16 +1030,21 @@ struct EngineeringSettingsSheet: View {
                     Text("Группы, автоматы, сечения, защита от утечки, зоны ванной и расстановка розеток — по нормам выбранной страны.")
                 }
                 Section {
+                    Picker("Есть газ?", selection: $options.gas) {
+                        Text("Не знаю").tag(Bool?.none)
+                        Text("Газ есть").tag(Bool?.some(true))
+                        Text("Газа нет").tag(Bool?.some(false))
+                    }
                     Toggle("Тёплый пол в санузлах", isOn: $options.floorHeating)
                     Toggle("Подготовка под кондиционеры", isOn: $options.airConditioners)
                     Toggle("Сигнализация: датчик в прихожей и на двери", isOn: $options.alarm)
                 } footer: {
-                    Text("Розетки, выключатели и свет — по дизайну комнат; трассы и группы щита пересчитаются сразу.")
+                    Text("Розетки, выключатели и свет — по дизайну комнат; провода, трубы и щиток пересчитаются сразу.")
                 }
                 Section {
                     Picker("Разрешённая мощность", selection: $options.allowedPower) {
                         Text("Типовая").tag(Double?.none)
-                        ForEach(powers, id: \.self) { value in
+                        ForEach(Self.powers, id: \.self) { value in
                             Text(String(format: "%.0f кВт".tr, value)).tag(Double?.some(value))
                         }
                     }
@@ -843,9 +1059,6 @@ struct EngineeringSettingsSheet: View {
                     }
                 }
             }
-            .tint(Theme.accent)
-            .scrollContentBackground(.hidden)
-            .background { MeshBackground(intensity: 0.6, drifting: false) }
             .navigationTitle(Text("Настройки схемы"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -889,7 +1102,7 @@ struct EngineeringNormsSheet: View {
                 .padding(20)
                 .readableWidth()
             }
-            .background { MeshBackground(intensity: 0.6, drifting: false) }
+            .screenBackground()
             .navigationTitle(Text("Нормы и как считаем"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -899,14 +1112,13 @@ struct EngineeringNormsSheet: View {
     }
 }
 
-// MARK: - «Отправить электрику»
+// MARK: - «Таблицы для Excel»
 
-/// Схема текстом и таблицы CSV (через общую выгрузку `CSVTable`): щит с группами и материалы. Листы чертежей — в
-/// «Чертежах сетей» и «Выгрузке».
+/// Схема текстом и таблицы CSV (`CSVTable`): щит с группами и материалы. Листы мастеру — «Отправить» и «Чертежи сетей».
 enum EngineeringShare {
-    /// «Инженерные сети — Квартира на Лесной. Нормы: … Щит: … Группы: … Замечания: …» — на языке приложения.
+    /// «Электрика и трубы — Квартира на Лесной. Нормы: … Щит: … Группы: … Замечания: …» — на языке приложения.
     static func text(_ plan: EngineeringPlan, title: String) -> String {
-        var lines: [String] = [String(format: "Инженерные сети — %@".tr, title), String(format: "Нормы: %@".tr, plan.standard.title.tr)]
+        var lines: [String] = [String(format: "Электрика и трубы — %@".tr, title), String(format: "Нормы: %@".tr, plan.standard.title.tr)]
         if let panel = plan.panel {
             let size = panel.standard == .us ? "Щит на %ld мест · занято %ld" : "Щит на %ld модулей · занято %ld"
             lines.append(String(format: size.tr, panel.enclosure, panel.modules))
