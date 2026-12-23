@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 OUT="${TMPDIR:-/tmp}"
 CORE=Markaryan/Core
-PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swift $CORE/DesignProposal.swift $CORE/RoomKind.swift $CORE/FloorPlan.swift $CORE/PlanFeatures.swift $CORE/LayoutCheck.swift $CORE/DesignBrief.swift $CORE/LayoutEngine.swift $CORE/OfflineDesigner.swift $CORE/PlanFlow.swift $CORE/PlanEditor.swift $CORE/FurnitureEditor.swift $CORE/WallBody.swift $CORE/ElectricPlan.swift $CORE/TileLayout.swift $CORE/PlanDXF.swift $CORE/Apartment.swift $CORE/AIModels.swift $CORE/RoomMaterials.swift"
+PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swift $CORE/DesignProposal.swift $CORE/RoomKind.swift $CORE/FloorPlan.swift $CORE/PlanFeatures.swift $CORE/LayoutCheck.swift $CORE/DesignBrief.swift $CORE/LayoutEngine.swift $CORE/OfflineDesigner.swift $CORE/PlanEditor.swift $CORE/FurnitureEditor.swift $CORE/WallBody.swift $CORE/ElectricPlan.swift $CORE/TileLayout.swift $CORE/PlanDXF.swift $CORE/Apartment.swift $CORE/AIModels.swift $CORE/RoomMaterials.swift"
 # Объект целиком (комнаты, работы, деньги, закупка): модели — из ProjectModels.swift и CommercialProposal.swift без экранной части.
 { echo 'import Foundation'; sed -e '/^import SwiftUI$/d' -e '/^import Combine$/d' -e '/^import UIKit$/d' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanProjectModels.swift"
 { echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanPaymentStage.swift"
@@ -63,7 +63,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/PlanSketch.swift" Tests/PlanSketch
 # сводка квартиры, трубы и провода в стене. Задача объекта и отметка правки комнаты — из ProjectModels.swift без экранной части.
 { echo 'import Foundation'; awk '/^enum ProjectTaskStatus/,/^}/; /^struct ProjectTask:/,/^}/; /^enum LossyDecoding/,/^}/; /^extension ProjectTask /,/^}/; /^enum PlanChange/,/^}/' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanTaskModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMaketFaces.swift" "$CORE/RoomRetake.swift" "$CORE/ApartmentSummary.swift" "$CORE/WallScheme.swift" "$CORE/FurnitureShop.swift" "$CORE/PaidArchive.swift" "$CORE/DesignArchive.swift" "$CORE/RoomTaste.swift" "$OUT/MarkaryanTaskModels.swift" Tests/Room/main.swift -o "$OUT/markaryan-room-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMaketFaces.swift" "$CORE/RoomRetake.swift" "$CORE/ApartmentSummary.swift" "$CORE/WallTiling.swift" "$CORE/FurnitureShop.swift" "$CORE/PaidArchive.swift" "$CORE/DesignArchive.swift" "$CORE/RoomTaste.swift" "$OUT/MarkaryanTaskModels.swift" Tests/Room/main.swift -o "$OUT/markaryan-room-tests"
 "$OUT/markaryan-room-tests"
 # Комната у двоих: слияние объекта с двух телефонов (ProjectModels.swift без импортов экрана, график платежей — из
 # CommercialProposal.swift): оплаченный вариант дизайна и рендеры не пропадают, удалённый вариант не возвращается.
