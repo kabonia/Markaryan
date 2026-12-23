@@ -327606,7 +327606,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh prices"
+            "value": "Update prices"
           }
         },
         "es": {
@@ -336105,7 +336105,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要花多少钱？"
+            "value": "这项多少钱？"
           }
         }
       }
@@ -336967,7 +336967,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Where prices come from"
+            "value": "Where the prices come from"
           }
         },
         "es": {
@@ -336979,7 +336979,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "价格来源"
+            "value": "价格从哪里来"
           }
         }
       }
@@ -347300,13 +347300,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "En qué se gastó"
+            "value": "En qué se ha gastado"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "钱花在哪了"
+            "value": "钱花在哪里"
           }
         }
       }
@@ -348444,7 +348444,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What the renovation costs"
+            "value": "What a renovation costs"
           }
         },
         "es": {
@@ -348559,19 +348559,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compare tradesmen's prices"
+            "value": "Compare contractors’ prices"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparar precios de profesionales"
+            "value": "Comparar precios de los profesionales"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "比较师傅的报价"
+            "value": "比较师傅报价"
           }
         }
       }
@@ -351250,19 +351250,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Client proposal"
+            "value": "Quote for the client"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Propuesta para el cliente"
+            "value": "Oferta para el cliente"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "给客户的报价书"
+            "value": "给客户的报价"
           }
         }
       }
@@ -352044,7 +352044,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "复制一份"
+            "value": "创建副本"
           }
         }
       }
@@ -353412,19 +353412,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add details"
+            "value": "Fine-tune"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir detalles"
+            "value": "Ajustar"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "补充细节"
+            "value": "细化"
           }
         }
       }
@@ -353809,13 +353809,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Techado, nave, valla"
+            "value": "Porche, nave, valla"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "雨棚、机库、围栏"
+            "value": "雨棚、库房、围栏"
           }
         }
       }
@@ -364504,13 +364504,128 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "no disponible por ahora"
+            "value": "temporalmente no disponible"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "暂时不可用"
+          }
+        }
+      }
+    },
+    "Количество, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantity, %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantidad, %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数量，%@"
+          }
+        }
+      }
+    },
+    "Взять следующий": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the next one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar el siguiente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用下一个"
+          }
+        }
+      }
+    },
+    "цены города": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "city prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precios de la ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本市价格"
+          }
+        }
+      }
+    },
+    "план расходов в «Деньгах»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spending plan in “Money”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plan de gastos en «Dinero»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“资金”中的支出计划"
+          }
+        }
+      }
+    },
+    "Считаем…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculating…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculando…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在计算…"
           }
         }
       }
@@ -366626,7 +366741,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这套设计的价格"
+            "value": "此设计的价格"
           }
         }
       }
@@ -372456,19 +372571,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "if you're a contractor"
+            "value": "if you are the contractor"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "si eres profesional"
+            "value": "si eres el profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "如果你是师傅"
+            "value": "如果您是师傅"
           }
         }
       }
@@ -373083,13 +373198,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Por documentos"
+            "value": "Según documentos"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按文件"
+            "value": "按图纸文件"
           }
         }
       }
@@ -373123,7 +373238,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What are we estimating?"
+            "value": "What are we pricing?"
           }
         },
         "es": {
@@ -373146,19 +373261,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From which estimate?"
+            "value": "Which estimate is it based on?"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿De qué presupuesto?"
+            "value": "¿A partir de qué presupuesto?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用哪份预算？"
+            "value": "根据哪份预算？"
           }
         }
       }
@@ -373227,7 +373342,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已发出"
+            "value": "已出具"
           }
         }
       }
@@ -376567,6 +376682,1248 @@
         }
       }
     },
+    "бесплатный расчёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "free estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cálculo gratuito"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费估算"
+          }
+        }
+      }
+    },
+    "от фундамента до крыши": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from foundation to roof"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de los cimientos al tejado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从地基到屋顶"
+          }
+        }
+      }
+    },
+    "чертежи или ТЗ, считает ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "drawings or a brief, priced by AI"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "planos o encargo, lo calcula la IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图纸或任务书，由 AI 计算"
+          }
+        }
+      }
+    },
+    "от": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从"
+          }
+        }
+      }
+    },
+    "до": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到"
+          }
+        }
+      }
+    },
+    "Под ключ: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turnkey: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llave en mano: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全包：%@"
+          }
+        }
+      }
+    },
+    "Комнаты взяты обычные — точнее будет по скану": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typical rooms are assumed. A scan will be more accurate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se han tomado habitaciones típicas. Con un escaneo será más exacto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按常见房间估算，扫描后更准确"
+          }
+        }
+      }
+    },
+    "Без дизайна: %lld — посчитана обычная отделка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without a design: %lld. Standard finishes are assumed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin diseño: %lld. Se han calculado acabados estándar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无设计：%lld 间，按标准装修计算"
+          }
+        }
+      }
+    },
+    "Что вошло": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s included"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué incluye"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含内容"
+          }
+        }
+      }
+    },
+    "По комнатам сейчас: ≈ %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By rooms now: ≈ %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por habitaciones, ahora: ≈ %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前按房间计算：≈ %@"
+          }
+        }
+      }
+    },
+    "Щит, подъём, вывоз мусора": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electrical panel, carrying up, waste removal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuadro eléctrico, subida de material y retirada de escombros"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配电箱、材料上楼、垃圾清运"
+          }
+        }
+      }
+    },
+    "Сохранено в «Мои сметы»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to “My estimates”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en «Mis presupuestos»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存到“我的预算”"
+          }
+        }
+      }
+    },
+    "Смета не сохранилась: на iPhone нет места": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The estimate was not saved: the iPhone is out of space"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto no se ha guardado: no queda espacio en el iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算未保存：iPhone 存储空间不足"
+          }
+        }
+      }
+    },
+    "Уточнить по дизайну": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refine with a design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precisar con un diseño"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按设计细化"
+          }
+        }
+      }
+    },
+    "Положить в объект": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to the project"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir al proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放入项目"
+          }
+        }
+      }
+    },
+    "Посчитать ещё": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate something else"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcular otra cosa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再算一项"
+          }
+        }
+      }
+    },
+    "Забытые работы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forgotten work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trabajos olvidados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "遗漏的工作"
+          }
+        }
+      }
+    },
+    "Нужны две сметы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You need two estimates"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacen falta dos presupuestos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要两份预算"
+          }
+        }
+      }
+    },
+    "В график работ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To the work schedule"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al calendario de obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入施工进度"
+          }
+        }
+      }
+    },
+    "Дом по размерам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A house by its dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una casa según sus medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按尺寸算房屋"
+          }
+        }
+      }
+    },
+    "Смета дома по размерам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House estimate from dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presupuesto de una casa según sus medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按尺寸计算房屋预算"
+          }
+        }
+      }
+    },
+    "изменить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "change"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cambiar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改"
+          }
+        }
+      }
+    },
+    "Посчитать без города": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculate without a city"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calcular sin ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不选城市直接计算"
+          }
+        }
+      }
+    },
+    "выберите, что строим, и впишите размеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "choose what you are building and enter the dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "elige qué construyes e indica las medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择要建什么，并填写尺寸"
+          }
+        }
+      }
+    },
+    "Для сметчика — можно не трогать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For estimators. You can leave this as is"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para el presupuestista. Puedes dejarlo como está"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "供造价员使用，可以不改"
+          }
+        }
+      }
+    },
+    "Что значат сокращения": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the abbreviations mean"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué significan las abreviaturas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缩写是什么意思"
+          }
+        }
+      }
+    },
+    "Загрузите файлы ещё раз. Прочитанные листы второй раз не считаем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upload the files again. Sheets already read are not charged twice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a subir los archivos. Las hojas ya leídas no se cobran otra vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重新上传文件。已读取的图纸不会重复收费。"
+          }
+        }
+      }
+    },
+    "Источники": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuentes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源"
+          }
+        }
+      }
+    },
+    "Вернуть цену сметы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore the estimate’s price"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al precio del presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复预算价格"
+          }
+        }
+      }
+    },
+    "Цена за %@, ₽": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price per %@, ₽"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio por %@, ₽"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每%@价格，₽"
+          }
+        }
+      }
+    },
+    "Скажите или напишите: окна не надо": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Say or type: no windows needed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Di o escribe: sin ventanas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说出或输入：不要窗户"
+          }
+        }
+      }
+    },
+    "На что обратить внимание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to look out for"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En qué fijarse"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要留意"
+          }
+        }
+      }
+    },
+    "Предложение заказчику — если вы мастер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quote for the client, if you are the contractor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oferta para el cliente, si eres el profesional"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给客户的报价（如果您是师傅）"
+          }
+        }
+      }
+    },
+    "В план работ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To the work plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al plan de obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入施工计划"
+          }
+        }
+      }
+    },
+    "Ещё — для мастера": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More, for the contractor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más, para el profesional"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多（供师傅使用）"
+          }
+        }
+      }
+    },
+    "Ремонт по комнатам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovation by room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reforma por habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按房间装修"
+          }
+        }
+      }
+    },
+    "Сделать PDF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a PDF"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacer un PDF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作 PDF"
+          }
+        }
+      }
+    },
+    "Взять из обмера": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use my measurements"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar mis medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用测量数据"
+          }
+        }
+      }
+    },
+    "Взять из обмера: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use my measurements: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar mis medidas: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用测量数据：%@"
+          }
+        }
+      }
+    },
+    "Впишите свои размеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter your dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe tus medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填写您的尺寸"
+          }
+        }
+      }
+    },
+    "Пример для %@ — впишите свои размеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example for %@. Enter your dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ejemplo para %@. Escribe tus medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以 %@ 为例，请填写您的尺寸"
+          }
+        }
+      }
+    },
+    "Диагональ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagonal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En diagonal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斜铺"
+          }
+        }
+      }
+    },
+    "Что подорожало": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What got more expensive"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué ha subido de precio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "哪些涨价了"
+          }
+        }
+      }
+    },
+    "Своя поправка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own adjustment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu propio ajuste"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定调整"
+          }
+        }
+      }
+    },
+    "Работы в вашем городе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labor in your city"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mano de obra en tu ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您所在城市的人工"
+          }
+        }
+      }
+    },
+    "Цены подняты на %lld %%": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prices raised by %lld%%"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios subidos un %lld %%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格已上调 %lld%%"
+          }
+        }
+      }
+    },
+    "Цены работ изменены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labor prices changed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios de mano de obra cambiados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人工价格已更改"
+          }
+        }
+      }
+    },
+    "Цены города: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "City prices: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios de la ciudad: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地价格：%@"
+          }
+        }
+      }
+    },
+    "Материалы, которые покупаете вы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials you buy yourself"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materiales que compras tú"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由您购买的材料"
+          }
+        }
+      }
+    },
+    "Покупаете вы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You buy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras tú"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由您购买"
+          }
+        }
+      }
+    },
+    "Материалы, которые покупаете вы, в оплату подрядчику не входят: она меньше вместе с доставкой, запасом и налогом на них.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials you buy yourself are not in the contractor’s payment. It goes down together with their delivery, reserve and tax."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los materiales que compras tú no entran en el pago al contratista: baja junto con su transporte, reserva e impuestos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由您购买的材料不计入承包商付款，相应的运输、余量和税费也一并减少。"
+          }
+        }
+      }
+    },
+    "Объёмы сняты с документов. Спорные листы перечитал другой ИИ, общий список проверил ИИ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantities were taken from the documents. Another AI re-read the doubtful sheets, and the combined list was checked by AI."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las mediciones se han sacado de los documentos. Otra IA releyó las hojas dudosas y la lista completa la revisó la IA."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程量取自文件。有疑问的图纸由另一个 AI 复读，汇总清单由 AI 检查。"
+          }
+        }
+      }
+    },
+    "по вашим комнатам или по площади": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from your rooms or by area"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "según tus habitaciones o por superficie"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按您的房间或按面积"
+          }
+        }
+      }
+    },
+    "по обмеру будет точнее": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "measurements make it more accurate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con medidas será más exacto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按实测更准确"
+          }
+        }
+      }
+    },
     "Фото удалено": {
       "extractionState": "manual",
       "localizations": {
@@ -377637,13 +378994,289 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Despiece para el taller"
+            "value": "Lista de corte para el taller"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "车间下料单"
+          }
+        }
+      }
+    },
+    "есть цены города": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "city prices available"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hay precios de la ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有本地价格"
+          }
+        }
+      }
+    },
+    "Добавить свою работу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add your own work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir un trabajo propio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加自己的工作"
+          }
+        }
+      }
+    },
+    "По вашему обмеру, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From your measurements, %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Según tu medición, %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据您的测量，%@"
+          }
+        }
+      }
+    },
+    "Ваши прежние цены: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your earlier prices: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus precios anteriores: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您之前的价格：%lld"
+          }
+        }
+      }
+    },
+    "Добавлено в смету": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to the estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadido al presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加入预算"
+          }
+        }
+      }
+    },
+    "Из прайса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From your price list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De tu lista de precios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自价目表"
+          }
+        }
+      }
+    },
+    "по вашей схеме": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from your diagram"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "según tu esquema"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据您的布线图"
+          }
+        }
+      }
+    },
+    "примерно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "approximate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "aproximado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大约"
+          }
+        }
+      }
+    },
+    "Правки сохранены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your changes are saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambios guardados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改已保存"
+          }
+        }
+      }
+    },
+    "Правки строк, которых сейчас нет в смете: %lld — вернутся вместе с ними": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes to lines not in the estimate now: %lld — they return together with the lines"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambios en líneas que ahora no están en el presupuesto: %lld — volverán con ellas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对当前不在预算中的条目的修改：%lld — 条目恢复后修改也会恢复"
+          }
+        }
+      }
+    },
+    "Такой номер уже выдан — прежнее предложение заменится": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This number is already used — the earlier proposal will be replaced"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ese número ya se usó: la propuesta anterior se reemplazará"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该编号已使用 — 之前的报价将被替换"
+          }
+        }
+      }
+    },
+    "Изменить и выдать новое": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit and issue a new one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar y emitir una nueva"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改并重新出具"
           }
         }
       }

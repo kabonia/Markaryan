@@ -340,7 +340,7 @@ enum ScreenshotRoute {
         } else if route == "market-estimate", let sample = Room3DDemoRoute.sample("") { NavigationStack { MarketEstimateView(plan: sample.plan, proposal: sample.proposal) }
         } else if route == "acceptance-check" { NavigationStack { AcceptanceView() }
         } else if route == "tenders" { NavigationStack { TendersListView() }
-        } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview)
+        } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview, key: "demo")
         } else if route == "docs-nav" { NavigationStack { DocEstimateHubView() }
         } else if route == "estimate-nav" { NavigationStack { HouseEstimateParamsView() }
         } else if route == "design-gallery" { NavigationStack { DesignGalleryDemoRoute() }

@@ -1151,7 +1151,7 @@ struct StudioEstimatePanel: View {
                 .padding(.bottom, 24)
             }
         }
-        .sheet(isPresented: $proposalOpen) { ProposalExportSheet(result: proposalResult) }
+        .sheet(isPresented: $proposalOpen) { ProposalExportSheet(result: proposalResult, key: proposalKey) }
         .sheet(isPresented: $scheduleOpen) {
             NavigationStack { WorkScheduleView(estimate: estimate, title: studio.title, savesSettings: isObject, showsClose: true) }
         }
@@ -1249,6 +1249,12 @@ struct StudioEstimatePanel: View {
     private var proposalResult: DocEstimateResult {
         estimate.proposal(title: studio.title, city: store.projectCity,
                           rooms: studio.rooms.map { (plan: $0.plan, proposal: $0.proposal?.placed(in: $0.plan)) })
+    }
+
+    /// Имя черновика предложения: вся квартира — объект, одна комната — комната.
+    private var proposalKey: String {
+        if isObject, let id = store.activeProjectID { return ProposalDraftStore.object(id) }
+        return studio.rooms.first.map { ProposalDraftStore.room($0.plan.id) } ?? studio.title
     }
 
     /// Чистая площадь комнат, что есть в смете, — для «≈ … за м²».
@@ -1805,6 +1811,8 @@ struct TierCompareCard: View {
     let rooms: [(plan: FloorPlan, proposal: DesignProposal?)]
     /// Растёт, когда «Сравнить три варианта ↓» просит раскрыть карточку.
     var expandRequest: Int = 0
+    /// На своей странице («Смета» → «Сравнить варианты») — сразу раскрыта.
+    var startsOpen = false
     @State private var open = false
     @State private var tiers: [TierSummary] = []
     /// «Срок ремонта по смете» варианта: этапы, даты и .ics.
@@ -1837,6 +1845,7 @@ struct TierCompareCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .softCard(radius: 22)
+        .onAppear { if startsOpen, !open { recompute(); open = true } }
         .onChange(of: store.objectPriceSettings) { _, _ in if open { recompute() } }
         .onChange(of: expandRequest) { _, _ in
             guard !open else { return }
