@@ -229,6 +229,8 @@ enum ScreenshotRoute {
             NavigationStack { FurnitureDemoRoute(finishes: true) }
         } else if route.hasPrefix("room3d") {
             NavigationStack { Room3DDemoRoute(finish: String(route.dropFirst(6).drop { $0 == "-" })) }
+        } else if route.hasPrefix("dz-") {
+            NavigationStack { DesignShotRoute(name: String(route.dropFirst(3))) }
         } else if route == "manualroom" {
             NavigationStack { ManualRoomView() }
         } else if route == "planimage" {
@@ -664,6 +666,44 @@ struct HomeProgressDemoRoute: View {
             }
     }
 }
+
+/// Снимки «Дизайна» с содержимым: готовый дизайн по фото, стили, примерка на стене, прогулка ссылкой, окна мест.
+private struct DesignShotRoute: View {
+    let name: String
+    @EnvironmentObject private var store: AppStore
+    @State private var record: UUID?
+    @State private var room: FloorPlan? = DemoContent.apartment().rooms.first
+
+    var body: some View {
+        switch name {
+        case "result": if let record { PhotoDesignView(open: record) } else { Color.clear.onAppear(perform: seed) }
+        case "styles": DesignRequestSheet(suggested: .living, plan: room) { _, _, _ in }
+        case "try": TryFinishPage()
+        case "wall": if let room { WallMaterialView(planID: room.id, wall: 0).onAppear { if !store.floorPlans.contains(where: { $0.id == room.id }) { store.floorPlans.append(room) } } }
+        case "apply": if let room { WallMaterialApplySheet(material: WallMaterialCatalog.all[0], plan: room, wall: 0, zone: .wall) }
+        case "link": if let demo = DemoRenders.apartment { WalkLinkSheet(source: .place(demo.map, bodies: nil, setting: nil), title: "Дом в соснах") }
+        case "zoom": RenderResultView(image: DemoRenders.image("demo-apt-1") ?? UIImage(), title: "Кухня‑гостиная", origin: .photo)
+        case "furniture": PlaceView(.furniture)
+        case "movie": PlaceView(.movie)
+        case "panorama": PlaceView(.panorama)
+        default: PlaceView(.designPhoto)
+        }
+    }
+
+    /// Дизайн по фото с двумя вариантами — из картинок примера.
+    private func seed() {
+        let id = UUID(uuidString: "D0000000-0000-0000-0000-00000000D517")!
+        let item = PhotoDesignRecord(id: id, date: .now, room: "bedroom", mode: "redesign", style: "scandi", wishes: "", versions: [])
+        guard let before = DemoRenders.image("finish-demo-before"), let after = DemoRenders.image("finish-demo-after") else { return }
+        if PhotoDesignLibrary.record(id) == nil {
+            try? PhotoDesignLibrary.begin(item, source: before)
+            try? PhotoDesignLibrary.add(after, model: "", style: "scandi", to: id)
+            try? PhotoDesignLibrary.add(after, model: "", style: "scandi", to: id)
+        }
+        record = id
+    }
+}
+
 /// Образцы «своих материалов» для проверочных кадров: шахматная плитка 30 × 30 (пол) и полосатые обои 53 см (стены).
 @MainActor enum UserMaterialDemo {
     @discardableResult static func seed() -> (floor: String, wall: String) {
