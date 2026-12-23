@@ -464,6 +464,9 @@ final class ProStudioController: NSObject, ObservableObject {
         setupScene()
         buildRooms()
         frameCamera(top: false)
+        // Вокруг дома — тот же бетон, что вокруг комнат; «Север» — только на вкладке «Солнце».
+        twin?.setAround(.day)
+        twin?.showNorth(false)
         applySun()
         refreshDerived()
         // «Снаружи» — только если есть дом снаружи (у квартиры его нет).

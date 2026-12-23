@@ -963,7 +963,7 @@ extension ProStudioView {
                     StudioModeSegment(items: modeSegmentItems, selected: modeSegmentSelected) { pickModeSegment($0) }
                         .frame(maxWidth: segmentMaxWidth)
                 }
-                // Шар голоса студии (и галочка «Сохранено»); шар Ники — внизу справа (`NikaCapsule`).
+                // Шар голоса студии (и галочка «Сохранено»): пока он на экране, плавающего шара Ники нет.
                 StudioVoiceCapsule(saved: savedShown, compact: true)
                     .studioCoachTarget(3)
                 if !showsModeSegment || wideLayout { Spacer(minLength: 0) }
