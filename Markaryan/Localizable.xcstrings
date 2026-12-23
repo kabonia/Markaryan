@@ -384985,29 +384985,6 @@
         }
       }
     },
-    "имя, роль, телефон, заметка": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "name, role, phone, note"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "nombre, rol, teléfono, nota"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "姓名、角色、电话、备注"
-          }
-        }
-      }
-    },
     "его работы и замечания останутся": {
       "extractionState": "manual",
       "localizations": {
@@ -385445,29 +385422,6 @@
         }
       }
     },
-    "Сначала добавьте мастера в «Команду».": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "First add a tradesman to the team."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Primero añade un profesional al equipo."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请先在“团队”中添加师傅。"
-          }
-        }
-      }
-    },
     "Ссылка: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -385855,29 +385809,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "来自“比较师傅的报价” · %@"
-          }
-        }
-      }
-    },
-    "имя, телефон, специальность, ИНН": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "name, phone, trade, tax ID"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "nombre, teléfono, oficio, NIF"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "姓名、电话、工种、税号"
           }
         }
       }
@@ -386798,29 +386729,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "从团队中选择后即可致电"
-          }
-        }
-      }
-    },
-    "Telegram — текст скопируем": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Telegram: the text will be copied"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Telegram: copiaremos el texto"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Telegram：文字将自动复制"
           }
         }
       }
@@ -390409,6 +390317,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "请先添加师傅：链接会显示他的工作和问题。"
+          }
+        }
+      }
+    },
+    "Впишите имя или телефон": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name or phone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe el nombre o el teléfono"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请填写姓名或电话"
           }
         }
       }

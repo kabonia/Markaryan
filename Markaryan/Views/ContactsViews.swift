@@ -654,12 +654,14 @@ struct ContactEditorView: View {
     @State private var contact: CraftContact
     let isNew: Bool
     var onSaved: ((UUID) -> Void)? = nil
+    private let start: CraftContact
     @State private var duplicate: CraftContact?
     @State private var askMerge = false
 
     init(contact: CraftContact, isNew: Bool, onSaved: ((UUID) -> Void)? = nil) {
         CraftUI.prepare()
         _contact = State(initialValue: contact)
+        start = contact
         self.isNew = isNew
         self.onSaved = onSaved
     }
@@ -668,6 +670,7 @@ struct ContactEditorView: View {
         Binding(get: { contact[keyPath: key] ?? "" }, set: { contact[keyPath: key] = $0 })
     }
 
+    private var changed: Bool { contact != start }
     private var canSave: Bool {
         !contact.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !(contact.phone ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -696,12 +699,13 @@ struct ContactEditorView: View {
             }
             .navigationTitle((isNew ? "Новый контакт" : "Изменить контакт").tr)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить") { save() }.fontWeight(.semibold).disabled(!canSave)
-                }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .maketPinned {
+                PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }.disabled(!canSave)
+                if !canSave { MaketDisabledReason("Впишите имя или телефон") }
             }
+            .holdsScreen(changed)
+            .interactiveDismissDisabled(changed)
             .confirmationDialog("Такой номер уже есть — объединить?", isPresented: $askMerge, titleVisibility: .visible) {
                 Button("Объединить") { finishMerge() }
                 Button("Сохранить отдельно") { finishSeparately() }
