@@ -458,6 +458,8 @@ check(flat.sheetInlet.hasPrefix("1ф 230 В") && flat.sheetInlet.contains("ре�
 check(EngSheetSystem(.coldWater).code == "В1" && EngSheetSystem(.sewer).code == "К1" && EngSheetPointKind(.thermostat) == .switchOne, "Sheet: codes and kinds")
 check(usFlat.sheetCircuits().contains { $0.rcd == "AFCI/GFCI" } && usFlat.sheetInlet.hasPrefix("120/240 В"), "Sheet: US protection and inlet")
 
+guideTests()
+
 if !failures.isEmpty {
     print("Engineering tests: \(failures.count) failed, \(passed) passed")
     exit(1)

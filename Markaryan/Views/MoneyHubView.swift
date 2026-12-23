@@ -189,6 +189,7 @@ struct MoneyHubView: View {
                 PlaceRow(.price, "house", "Сколько стоит ремонт", "квартира, дом, навес, по документам", clip: "apartment")
                 PlaceRow(.quoteCheck, "checkmark.shield", "Проверить смету мастера", "где завышено и что забыли", clip: "quotecheck", price: "vision")
                 PlaceRow(.comparePrices, "person.2", "Сравнить цены мастеров", "разошлём и сведём в таблицу", clip: "crew")
+                PlaceRow(.compareShops, "bag", "Сравнить магазины", "где список выйдет дешевле", clip: "bag")
                 PlaceRow(.calculators, "function", "Калькуляторы", "плитка, краска, бетон", clip: "calc")
                 PlaceRow(.countPhoto, "camera.viewfinder", "Посчитать штуки", "по фото: трубы, доски, арматура", clip: "count", price: "vision", last: true)
             }

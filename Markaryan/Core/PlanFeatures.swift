@@ -445,9 +445,10 @@ extension PlanFeature.Group {
 // MARK: - Деталь: подписи и место на плане
 
 extension PlanFeature {
-    /// Своё название, иначе название вида — в переводе.
+    /// Своё название, иначе название вида. Название, которое дало приложение («Газовый стояк» — по нему стояк узнаёт
+    /// схема сетей), хранится русским ключом и переводится; своё, набранное человеком, остаётся как есть.
     var displayTitle: String {
-        if let own = title?.trimmingCharacters(in: .whitespacesAndNewlines), !own.isEmpty { return own }
+        if let own = title?.trimmingCharacters(in: .whitespacesAndNewlines), !own.isEmpty { return FeatureText.tr(own) }
         return FeatureText.tr(kind.title)
     }
 

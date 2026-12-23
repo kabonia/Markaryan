@@ -49,6 +49,8 @@ struct WorkItemDetailView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(16).softCard(radius: 24)
+                // Мастер сдал работу по ссылке: «Принять» или «Ещё не готово»; сдавать нечего — места не занимает.
+                CrewDoneCard(id: item.id, titled: false)
                 MWGroupHeader(title: "Состояние".tr)
                 MWChips(selection: Binding(get: { item.status }, set: { status in
                     update { $0.status = status; if status == .done { $0.progress = 1 } }
@@ -247,7 +249,12 @@ struct WorksTeamMaketView: View {
                 }
                 ObjectTeamCard()
                 if let object = store.activeProjectID {
-                    MaketActionGroup { WhoSeesRow(object: object) { open(.whoSees) } }
+                    MaketActionGroup {
+                        ForEach(store.masters) { member in
+                            PlaceRow(.crewLink(member.id), "link", "Ссылка мастеру", member.name + " · " + store.crewLine(for: member.id), clip: "send")
+                        }
+                        WhoSeesRow(object: object) { open(.whoSees) }
+                    }
                 }
                 // Код объекта: сюда ведёт приглашение «Работы → Команда → «Открыть объект по коду»».
                 ObjectShareCard()
