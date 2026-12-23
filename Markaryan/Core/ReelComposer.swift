@@ -396,8 +396,9 @@ struct ReelFrameRenderer {
         y += markSize + 48 * u
 
         let a = ReelEase.appear(local, start: 0.2, length: 0.55)
+        let drop = CGFloat(1 - a) * 30 * u
         withShadow(c, blur: 16 * u, alpha: 0.25) {
-            draw(headline, in: CGRect(x: (w - width) / 2, y: y + (1 - a) * 30 * u, width: width, height: headlineHeight + 4 * u), alpha: a, c)
+            draw(headline, in: CGRect(x: (w - width) / 2, y: y + drop, width: width, height: headlineHeight + 4 * u), alpha: a, c)
         }
         y += headlineHeight
         guard !lines.isEmpty else { return }
