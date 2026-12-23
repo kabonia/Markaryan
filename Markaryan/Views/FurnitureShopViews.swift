@@ -568,7 +568,7 @@ struct FurnitureShoppingListView: View {
     private let persist: Bool
     private let update: ((UUID, Int, DesignFurniture) -> Void)?
     @State private var editing: Target?
-    @State private var budgetDone = false
+    @State private var question: BudgetQuestion?
 
     private struct Target: Identifiable {
         let id = UUID()
@@ -710,10 +710,13 @@ struct FurnitureShoppingListView: View {
     private var actions: some View {
         Section {
             if persist {
-                Button { toBudget() } label: {
-                    Label((budgetDone ? "Обновить в бюджете" : "Добавить в бюджет").tr, systemImage: "chart.pie")
-                }
-                .disabled(total <= 0)
+                let button = store.budgetButton(transfer)
+                Button { toBudget() } label: { Label(button.text, systemImage: button.isDone ? "checkmark" : "chart.pie") }
+                    .disabled(total <= 0 || button.isDone)
+                    .confirmationDialog(question?.title ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { ask in
+                        Button(ask.button(.add)) { put(.add) }
+                        Button(ask.button(.replace)) { put(.replace) }
+                    }
                 NavigationLink {
                     ShoppingListView(importing: .estimate(key: key, title: title, lines: shoppingLines))
                 } label: {
@@ -725,9 +728,7 @@ struct FurnitureShoppingListView: View {
             }
         } footer: {
             if persist {
-                if budgetDone {
-                    Text(String(format: "В бюджете объекта — строка «%@»: %@".tr, title, CalculationEngine.money(total.rounded())))
-                } else if !store.inObject {
+                if !store.inObject {
                     Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.")
                 }
             }
@@ -758,19 +759,18 @@ struct FurnitureShoppingListView: View {
 
     // MARK: Бюджет, покупки, отправка
 
-    /// Одна строка бюджета объекта; повторное нажатие обновляет сумму, а не дублирует.
+    /// Мебель каждой комнаты заменяет в плане мебель сметы; повтор обновляет сумму, а не прибавляет.
+    private var transfer: BudgetTransfer {
+        let sums = rooms.map { room in (room: room.id, sum: room.furniture.reduce(0) { $0 + ($1.product?.price ?? 0) }) }
+        return store.furnitureTransfer(key: key, rooms: sums)
+    }
+
     private func toBudget() {
-        let id = key
-        let planned = total.rounded()
-        if let index = store.budgetItems.firstIndex(where: { $0.id == id }) {
-            store.budgetItems[index].planned = planned
-            store.budgetItems[index].included = true
-        } else {
-            var line = ProjectBudgetItem(id: id, title: title)
-            line.planned = planned
-            store.budgetItems.append(line)
-        }
-        budgetDone = true
+        if let ask = store.budgetQuestion(transfer) { question = ask } else { put(nil) }
+    }
+
+    private func put(_ answer: BudgetAnswer?) {
+        store.putToBudget(transfer, answer: answer)
         Haptics.success()
     }
 

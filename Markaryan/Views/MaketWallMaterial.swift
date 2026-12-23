@@ -156,54 +156,55 @@ enum WallMaterialArea: String, CaseIterable, Identifiable {
     }
 
     /// Что добавилось — для «Добавлено: …» и «Отменить».
-    struct Done: Equatable {
-        /// Насколько вырос бюджет, ₽.
-        let budget: Double
+    struct Done {
+        /// Сколько стоят упаковки, ₽: столько в смете комнаты и в бюджете.
+        let sum: Double
         let packs: Int
+        let money: MoneyUndo
+        /// Прежняя строка сметы этой стены и прежний список закупки.
+        let work: ObjectOwnWork?
+        let list: ShoppingList?
     }
 
-    @discardableResult
-    static func run(_ material: WallMaterial, area: Double, price: Double, plan: FloorPlan, wall: Int, store: AppStore) -> Done {
-        let key = sourceKey(planID: plan.id, wall: wall)
+    /// Работа по этому материалу в прайсе.
+    private static func code(_ material: WallMaterial) -> String { material.kind == .paint ? "finish.paint" : "finish.tile.wall" }
+
+    private static func rowInEstimate(_ plan: FloorPlan, _ wall: Int, _ store: AppStore) -> ObjectOwnWork? {
+        store.ownWorks.first { $0.source == ObjectOwnWork.wallSource(plan.id, wall) }
+    }
+
+    static func transfer(_ material: WallMaterial, area: Double, price: Double, plan: FloorPlan, wall: Int, store: AppStore) -> BudgetTransfer {
+        store.wallTransfer(plan, wall: wall, area: area, sum: (Double(material.packs(for: area)) * price).rounded())
+    }
+
+    /// Смета, бюджет и закупка — разом; повтор на той же стене заменяет прежнее.
+    static func run(_ material: WallMaterial, area: Double, price: Double, plan: FloorPlan, wall: Int, store: AppStore, answer: BudgetAnswer?) -> Done {
+        let packs = material.packs(for: area), sum = (Double(packs) * price).rounded()
+        let io = ShoppingListStore(), key = sourceKey(planID: plan.id, wall: wall)
         let projectKey = (store.activeProjectID ?? AppStore.looseWorkID).uuidString
-        let io = ShoppingListStore()
-        var list = io.load(projectKey) ?? ShoppingList(projectKey: projectKey, title: store.projectDisplayName, reservePercent: 0)
-        let title = plan.name.tr + " · " + MaketWalls.title(wall)
-        list.merge(lines(material, area: area, price: price), from: ShoppingImportSource(key: key, title: title))
+        let before = io.load(projectKey)
+        var list = before ?? ShoppingList(projectKey: projectKey, title: store.projectDisplayName, reservePercent: 0)
+        list.merge(lines(material, area: area, price: price), from: ShoppingImportSource(key: key, title: plan.name.tr + " · " + MaketWalls.title(wall)))
         try? io.save(list)
 
-        let packs = material.packs(for: area)
-        let delta = budget((Double(packs) * price).rounded(), key: key, store: store)
+        let work = rowInEstimate(plan, wall, store)
+        store.putOwnWork(.wall(wall, of: plan, title: material.name, area: area, cost: sum, code: code(material)))
+
+        let ledger = store.ledger, move = transfer(material, area: area, price: price, plan: plan, wall: wall, store: store)
+        store.changeMoney { $0.put(move, answer: answer) }
         store.track("wall_material_applied")
-        return Done(budget: delta, packs: packs)
+        return Done(sum: sum, packs: packs, money: MoneyUndo(object: store.activeProjectID, before: ledger, after: store.ledger), work: work, list: before)
     }
 
-    /// «Отменить»: эта стена уходит из закупки, её сумма — из бюджета.
-    static func undo(plan: FloorPlan, wall: Int, store: AppStore) {
-        let key = sourceKey(planID: plan.id, wall: wall), io = ShoppingListStore()
-        if var list = io.load((store.activeProjectID ?? AppStore.looseWorkID).uuidString) {
+    /// «Отменить»: смета, бюджет и закупка — как были.
+    static func undo(_ done: Done, plan: FloorPlan, wall: Int, store: AppStore) {
+        guard store.undoMoney(done.money) else { return }
+        if let work = done.work { store.putOwnWork(work) } else if let row = rowInEstimate(plan, wall, store) { store.removeOwnWork(row.id) }
+        let io = ShoppingListStore(), key = sourceKey(planID: plan.id, wall: wall)
+        if let list = done.list { try? io.save(list) } else if var list = io.load((store.activeProjectID ?? AppStore.looseWorkID).uuidString) {
             list.merge([], from: ShoppingImportSource(key: key, title: plan.name.tr + " · " + MaketWalls.title(wall)))
             try? io.save(list)
         }
-        _ = budget(0, key: key, store: store)
-    }
-
-    /// Сумма этой стены в бюджете: повтор заменяет прежнюю. Возвращает, насколько изменился бюджет.
-    private static func budget(_ total: Double, key: String, store: AppStore) -> Double {
-        let memory = "maket.wallMaterial.budget." + key
-        let before = UserDefaults.standard.double(forKey: memory)
-        let delta = total - before
-        if abs(delta) > 0.5 {
-            if let index = store.budgetItems.firstIndex(where: { $0.title == "Отделка" }) {
-                store.budgetItems[index].planned = max(0, store.budgetItems[index].planned + delta)
-            } else if delta > 0 {
-                var item = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: "Отделка")
-                item.planned = delta
-                store.budgetItems.append(item)
-            }
-        }
-        UserDefaults.standard.set(total, forKey: memory)
-        return delta
     }
 }
 
@@ -365,6 +366,8 @@ struct WallMaterialApplySheet: View {
     @State private var priceText = ""
     @State private var areaSheet = false
     @State private var done: WallMaterialApply.Done?
+    /// В плане уже есть вписанное руками: заменить или прибавить.
+    @State private var question: BudgetQuestion?
     @Environment(\.openPlace) private var open
 
     private var area: Double { customArea ?? WallMaterialArea.area(plan, wall: wall, zone: zone) }
@@ -443,9 +446,9 @@ struct WallMaterialApplySheet: View {
         .screenBackground()
         .maketPinned {
             if done == nil {
-                PrimaryButton(title: "В бюджет и закупку", icon: "cart.badge.plus") {
-                    done = WallMaterialApply.run(material, area: area, price: price, plan: plan, wall: wall, store: store)
-                    Haptics.success()
+                PrimaryButton(title: "В смету, бюджет и закупку", icon: "cart.badge.plus") {
+                    let move = WallMaterialApply.transfer(material, area: area, price: price, plan: plan, wall: wall, store: store)
+                    if let ask = store.budgetQuestion(move) { question = ask } else { apply(nil) }
                 }
                 .maketDisabled(packs == 0 ? "Укажите площадь." : nil, dims: false)
             } else {
@@ -453,6 +456,10 @@ struct WallMaterialApplySheet: View {
             }
         }
         .presentationDetents([.large])
+        .confirmationDialog(question?.title ?? "", isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { ask in
+            Button(ask.button(.add)) { apply(.add) }
+            Button(ask.button(.replace)) { apply(.replace) }
+        }
         .onAppear { if priceText.isEmpty, material.packPrice > 0 { priceText = String(Int(material.packPrice)) } }
         .sheet(isPresented: $areaSheet) {
             MaketNumberSheet(title: "Площадь".tr, hint: "сколько закрыть материалом", initial: area, unit: "м²") { value in
@@ -463,15 +470,19 @@ struct WallMaterialApplySheet: View {
         }
     }
 
+    private func apply(_ answer: BudgetAnswer?) {
+        done = WallMaterialApply.run(material, area: area, price: price, plan: plan, wall: wall, store: store, answer: answer)
+        Haptics.success()
+    }
+
     /// Что именно добавилось и куда — и сразу «Отменить».
     private func added(_ done: WallMaterialApply.Done) -> some View {
-        let sum = (done.budget < 0 ? "− " : "+ ") + CalculationEngine.money(abs(done.budget))
-        return VStack(alignment: .leading, spacing: 10) {
-            Label(String(format: "Добавлено: бюджет %@, закупка — %lld упак.".tr, sum, done.packs), systemImage: "checkmark.circle.fill")
+        VStack(alignment: .leading, spacing: 10) {
+            Label(String(format: "Добавлено: %@ — в смету и бюджет, %lld упак. — в закупку.".tr, CalculationEngine.money(done.sum), done.packs), systemImage: "checkmark.circle.fill")
                 .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Button { Haptics.tap(); dismiss(); open(.shopping) } label: { MaketButtonFace(title: "Открыть закупку", icon: nil, kind: .second) }
-                Button { Haptics.tap(); WallMaterialApply.undo(plan: plan, wall: wall, store: store); self.done = nil } label: {
+                Button { Haptics.tap(); WallMaterialApply.undo(done, plan: plan, wall: wall, store: store); self.done = nil } label: {
                     MaketButtonFace(title: "Отменить", icon: nil, kind: .second)
                 }
             }

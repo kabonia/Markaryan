@@ -337627,6 +337627,52 @@
           }
         }
       }
+    },
+    "В смету, бюджет и закупку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to estimate, budget and shopping"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al presupuesto, al plan y a la compra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入报价、预算和采购"
+          }
+        }
+      }
+    },
+    "Добавлено: %@ — в смету и бюджет, %lld упак. — в закупку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added: %@ to the estimate and budget, %lld packs to the shopping list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadido: %@ al presupuesto y al plan, %lld paq. a la compra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加：%@ 计入报价和预算，%lld 包加入采购。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
