@@ -337,7 +337,7 @@ enum EngElectric {
             var counters: [String: Int] = [:]
             let prefix = room.id.uuidString
             for point in electric.points {
-                // Сетка споточников через 1,2 м — заготовка экрана комнаты; общий свет схемы — свой, ниже.
+                // Общий свет ставится ниже: в координатах дома и со своими номерами.
                 if point.kind == .ceilingLight && point.purpose == "общий свет" { continue }
                 var kind = EngDevice.Kind(rawValue: point.kind.rawValue) ?? .socket
                 let title = electric.circuits.first { $0.number == point.circuit }?.title ?? ""
@@ -442,40 +442,11 @@ enum EngElectric {
         return devices.first { $0.id == matID && $0.kind == .floorHeating }?.roomID ?? device.roomID
     }
 
-    /// Общий свет комнаты по назначению и площади (рекомендация; освещённость — СП 52.13330, EN 12464‑1, IES, GB 50034):
-    /// жилая комната до 16 м² — одна люстра, до 30 м² — два светильника, до 45 м² — четыре, больше — шесть; санузел —
-    /// 1, 2 или 4; прихожая и коридор — один на ~8 м²; гараж, кладовая, техпомещение — один на ~12 м². Ряды — вдоль
-    /// длинной стороны, точки — внутри контура (в Г‑образной комнате лишние отбрасываются).
+    /// Общий свет комнаты — то же правило, что у чертежа и сметы (`ElectricPlanner.generalLights`).
     static func generalLights(room: EngRoom) -> [PlanPoint] {
-        let outline = room.outline
-        guard outline.count >= 3 else { return [] }
-        let area = room.plan.area
-        guard area > 0.5 else { return [] }
-        var count: Int
-        switch room.kind {
-        case .bathroom: count = area <= 6 ? 1 : (area <= 12 ? 2 : 4)
-        case .hall: count = Int((area / 8).rounded(.up))
-        case .garage, .warehouse, .other, .shop: count = Int((area / 12).rounded(.up))
-        default: count = area <= 16 ? 1 : (area <= 30 ? 2 : (area <= 45 ? 4 : 6))
-        }
-        count = min(6, max(1, count))
-        if count == 5 { count = 4 }
-        let xs = outline.map(\.x), ys = outline.map(\.y)
-        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return [] }
-        let wide = maxX - minX >= maxY - minY
-        let rows = count >= 4 ? 2 : 1
-        let cols = count / rows
-        var out: [PlanPoint] = []
-        for r in 0..<rows {
-            for c in 0..<cols {
-                let u = (Double(c) + 0.5) / Double(cols), v = (Double(r) + 0.5) / Double(rows)
-                let p = wide ? PlanPoint(x: minX + (maxX - minX) * u, y: minY + (maxY - minY) * v)
-                             : PlanPoint(x: minX + (maxX - minX) * v, y: minY + (maxY - minY) * u)
-                let gap = MEPGeometry.project(p, on: outline).point.distance(to: p)
-                if room.contains(p) && gap >= 0.4 { out.append(p) }
-            }
-        }
-        return out.isEmpty ? [room.label] : out
+        guard room.outline.count >= 3, room.plan.area > 0.5 else { return [] }
+        let points = ElectricPlanner.generalLights(outline: room.outline, area: room.plan.area, room: room.kind)
+        return points.isEmpty ? [room.label] : points
     }
 
     /// Высота горизонтальных трасс этажа: 150 мм под потолком (`below` — отступ от потолка); если верх двери или окна

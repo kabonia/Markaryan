@@ -87,13 +87,14 @@ struct PlaceScreen: View {
 
     private func moneyScreen(_ place: AppPlace) -> AnyView? {
         switch place {
-        case .spending: return AnyView(SmetaMaketView(mode: .positions))
-        case .estimate: return AnyView(SmetaMaketView(mode: .estimates))
+        case .spending: return AnyView(SmetaMaketView())
+        case .estimate: return AnyView(SmetaView())
+        case .estimateNetworks: return AnyView(SmetaIncludedView(networks: true))
         case .savedEstimate(let id): return AnyView(DocEstimateResultLoader(id: id))
-        case .estimateDocs: return AnyView(DocEstimateHubView())
+        case .estimateDocs: return AnyView(DocEstimateNewView())
         case .houseEstimate: return AnyView(HouseEstimateParamsView())
         case .metalEstimate: return AnyView(MetalEstimateParamsView())
-        case .price: return AnyView(PriceQuestionPage())
+        case .price: return AnyView(RepairPriceView())
         case .comparePrices: return AnyView(TendersListView())
         case .priceRequest(let id): return AnyView(TenderDetailView(tenderID: id))
         case .quoteCheck: return AnyView(QuoteCheckView())
@@ -112,17 +113,17 @@ struct PlaceScreen: View {
         case .myCalculations: return AnyView(CalculationHistoryView())
         case .calculation(let id): return AnyView(SavedCalculationPage(id: id))
         case .countPhoto: return AnyView(PhotoCountView())
-        case .priceSources: return AnyView(PriceRegionExplainer(embedded: true))
+        case .priceSources: return AnyView(PriceSourcesView())
         case .priceList: return AnyView(WorksPriceListView())
         case .proposal: return AnyView(ProposalPage())
         default: return nil
         }
     }
 
-    /// Плитка — калькулятор по обмеру комнаты; незнакомый вид (старая ссылка) — весь список.
+    /// Незнакомый вид (старая ссылка) — весь список.
     private func calculator(_ raw: String) -> AnyView {
         guard let kind = CalculationKind(rawValue: raw) else { return AnyView(CalculatorsView()) }
-        return kind == .tiles ? AnyView(MaketTileCalcView()) : AnyView(CalculatorView(kind: kind))
+        return AnyView(CalculatorView(kind: kind))
     }
 
     // MARK: Работы

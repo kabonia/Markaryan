@@ -36,7 +36,7 @@ struct RoomPricePage: View {
     @Environment(\.openPlace) private var open
 
     var body: some View {
-        if let plan = store.floorPlans.first(where: { $0.id == id }), let design = plan.proposals.last {
+        if let plan = store.floorPlans.first(where: { $0.id == id }), let design = plan.chosenProposal {
             MarketEstimateView(plan: plan, proposal: design)
         } else {
             MaketEmptyState(clip: "dphoto", title: "Сначала сделайте дизайн этой комнаты", text: "Цена считается по его материалам и мебели.",
@@ -221,63 +221,6 @@ struct DrawingsPage: View {
 
 // MARK: Деньги
 
-/// «Сколько стоит ремонт»: один вопрос «Что считаем?» и четыре ответа, первым — подходящий объекту. Хозяин — смета.
-struct PriceQuestionPage: View {
-    @EnvironmentObject private var store: AppStore
-
-    private struct Answer: Identifiable {
-        let id: String
-        let symbol: String
-        let title: String
-        let detail: String
-        let place: AppPlace?
-        var priceKind: String? = nil
-    }
-
-    private var answers: [Answer] {
-        let flat = Answer(id: "flat", symbol: "sofa.fill", title: "Квартира или комната", detail: "отделка и мебель по вашим комнатам", place: nil)
-        let house = Answer(id: "house", symbol: "house.fill", title: "Дом", detail: "фундамент, коробка, кровля, инженерия", place: .houseEstimate)
-        let metal = Answer(id: "metal", symbol: "square.stack.3d.up.fill", title: "Навес, ангар, забор", detail: "металл, монтаж и доставка", place: .metalEstimate)
-        let docs = Answer(id: "docs", symbol: "doc.text.magnifyingglass", title: "По документам", detail: "чертежи, задание или готовая смета",
-                          place: .estimateDocs, priceKind: "smeta")
-        return store.objectKind == .house ? [house, flat, metal, docs] : [flat, house, metal, docs]
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Что считаем?").screenTitleStyle()
-                    Text(String(format: "Цены: %@ · материалы, работы и техника".tr, store.projectCity)).captionStyle()
-                }
-                MaketActionGroup {
-                    ForEach(answers) { answer in link(answer) }
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Сколько стоит ремонт")
-        .navigationBarTitleDisplayMode(.inline)
-        .helperScreen("Сколько стоит ремонт")
-    }
-
-    /// «Квартира или комната» — шаг этого же экрана, у остальных ответов есть своё место.
-    @ViewBuilder private func link(_ answer: Answer) -> some View {
-        if let place = answer.place {
-            PlaceLink(place: place) { row(answer) }.buttonStyle(PressScaleStyle(scale: 0.98))
-        } else {
-            NavigationLink { ApartmentEstimateHubView() } label: { row(answer) }.buttonStyle(PressScaleStyle(scale: 0.98))
-        }
-    }
-
-    private func row(_ answer: Answer) -> some View {
-        MaketActionRowLabel(symbol: answer.symbol, title: answer.title, detail: answer.detail, priceKind: answer.priceKind,
-                            separator: answer.id != answers.last?.id)
-    }
-}
-
 /// Сохранённый расчёт по номеру. Хозяин — смета.
 struct SavedCalculationPage: View {
     let id: UUID
@@ -288,59 +231,6 @@ struct SavedCalculationPage: View {
             SavedCalculationView(item: item)
         } else {
             MaketEmptyState(symbol: "trash", title: "Расчёт удалён", page: true)
-        }
-    }
-}
-
-/// «Предложение заказчику»: из какой сметы и что уже выдано. Хозяин — смета.
-struct ProposalPage: View {
-    @ObservedObject private var docs = DocEstimateCenter.shared
-    @ObservedObject private var history = ProposalHistoryStore.shared
-    @Environment(\.openPlace) private var open
-    @State private var making: Making?
-
-    private struct Making: Identifiable {
-        let id: String
-        let result: DocEstimateResult
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionHeader("Из какой сметы?")
-                if docs.saved.isEmpty {
-                    MaketEmptyState(clip: "smeta", title: "Смет пока нет", text: "Посчитайте смету — предложение соберётся из неё.",
-                                    button: "Посчитать") { open(.price) }
-                } else {
-                    estimates
-                }
-                if !history.records.isEmpty {
-                    NavigationLink { ProposalHistoryView() } label: {
-                        MaketActionRowLabel(symbol: "tray.full", title: "Выданные", detail: "\(history.records.count)")
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                    .padding(.horizontal, 14)
-                    .softCard()
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Предложение заказчику")
-        .navigationBarTitleDisplayMode(.inline)
-        .helperScreen("Предложение заказчику")
-        .sheet(item: $making) { ProposalExportSheet(result: $0.result) }
-    }
-
-    private var estimates: some View {
-        MaketActionGroup {
-            ForEach(docs.saved) { item in
-                MaketActionRow(symbol: "doc.text", title: item.title, detail: CalculationEngine.money(item.total),
-                               separator: item.id != docs.saved.last?.id) {
-                    if let result = docs.result(item.id) { making = Making(id: item.id, result: result) }
-                }
-            }
         }
     }
 }

@@ -571,7 +571,7 @@ struct FloorPlanDetailView: View {
     private func estimateLink(_ plan: FloorPlan, proposal: DesignProposal) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             NavigationLink { MarketEstimateView(plan: plan, proposal: proposal) } label: {
-                SecondaryActionLabel(title: "Смета этого дизайна", icon: "rublesign.circle.fill")
+                SecondaryActionLabel(title: "Цена этого дизайна", icon: "rublesign.circle.fill")
             }
             .buttonStyle(PremiumPressStyle())
             Text("Каждый материал и работа: цена в вашем городе, пример и источники")

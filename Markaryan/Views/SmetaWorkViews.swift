@@ -41,9 +41,9 @@ final class SmetaWorkspaceModel: ObservableObject {
         return model
     }
 
-    /// Состав сметы сейчас: из открытой модели (правка ещё не записана), иначе — с диска. Новую модель не создаёт.
-    static func currentScope(id: String) -> EstimateScope {
-        live[id]?.model?.workspace.scope ?? SmetaWorkspaceStore.load(id: id, folder: folder).scope
+    /// Правки сметы сейчас: из открытой модели (ещё не записаны), иначе — с диска. Новую модель не создаёт.
+    static func current(id: String) -> SmetaWorkspace {
+        live[id]?.model?.workspace ?? SmetaWorkspaceStore.load(id: id, folder: folder)
     }
 
     init(id: String?) {
@@ -349,7 +349,7 @@ struct DocDecoderView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Расшифровка документа".tr)
+        .navigationTitle("Что значат сокращения")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: text) {
             let text = self.text
@@ -385,7 +385,6 @@ struct SupplyPanel: View {
         let tax = SmetaWorkspaceModel.tax(result)
         let totals = SupplySplit.totals(estimateTotal: result.totals.typical.total, lines: lines, tax: tax)
         VStack(alignment: .leading, spacing: 10) {
-            if model.id == nil { InfoNote(text: SmetaWorkspaceModel.unsavedNote) }
             totalsCard(totals, deliveryInPercent: tax.deliveryPct > 0)
             rulesCard
             ForEach(lines) { line in row(line) }
@@ -398,18 +397,18 @@ struct SupplyPanel: View {
     private func totalsCard(_ totals: SupplyTotals, deliveryInPercent: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                GradientIconTile("person.2.fill", palette: .teal, size: 38)
+                GradientIconTile("person.2.fill", size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Кто что покупает").font(.cardTitle).foregroundStyle(Theme.ink)
                     Text(deliveryInPercent
-                         ? "Давальческое платит заказчик напрямую — оно уходит из оплаты подрядчику вместе с доставкой, запасом и налогом на него.".tr
-                         : "Давальческое платит заказчик напрямую — оно уходит из оплаты подрядчику вместе с запасом и налогом на него; доставка рейсами остаётся в оплате подрядчику.".tr)
+                         ? "Материалы, которые покупаете вы, в оплату подрядчику не входят: она меньше вместе с доставкой, запасом и налогом на них.".tr
+                         : "Материалы, которые покупаете вы, в оплату подрядчику не входят. Доставка рейсами остаётся в его оплате.".tr)
                         .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             figure("К оплате подрядчику", totals.contractorPay, Theme.ink)
-            figure("Давальческое (платит заказчик)", totals.clientMaterials, Theme.sky)
-            figure("Полная стоимость для заказчика", totals.full, Theme.accent)
+            figure("Покупаете вы", totals.clientMaterials, Theme.sky)
+            figure("Всего вы заплатите", totals.full, Theme.accent)
             if totals.undecided > 0 {
                 Text(String(format: "Не решено на %@ — пока в оплате подрядчику".tr, CalculationEngine.money(totals.undecided)))
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
@@ -501,6 +500,9 @@ struct SupplyPanel: View {
                     partyMenu(line.party) { model.workspace.overrides[line.input.key] = $0 }
                 }
             }
+            if let item {
+                OwnPriceEditor(unit: item.unit, price: item.price, own: $model.workspace.ownPrices, key: SmetaPriceKey.material(name: item.name, unit: item.unit))
+            }
             DocSourcesRow(price: item?.price)
         }
         .padding(14).softCard(radius: 18)
@@ -523,8 +525,11 @@ struct SupplyPanel: View {
         .padding(14).softCard(radius: 18)
     }
 
-    /// Цена аудитора без рыночного предложения — помечаем, как в прежнем списке закупки.
-    private static func expert(_ price: DocPrice?) -> String { price?.estimated == true ? " · " + "экспертная цена".tr : "" }
+    /// Чья цена: своя или обычная, без предложений города.
+    private static func expert(_ price: DocPrice?) -> String {
+        if price?.own == true { return " · " + "ваша цена".tr }
+        return price?.estimated == true ? " · " + "ориентир".tr : ""
+    }
 
     @ViewBuilder private func clientListCard(_ lines: [SupplyLine]) -> some View {
         let text = SupplySplit.clientList(title: result.title.tr, lines: lines, format: { CalculationEngine.format($0) },
@@ -533,7 +538,7 @@ struct SupplyPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     GradientIconTile("list.bullet.clipboard.fill", palette: .blue, size: 36)
-                    Text("Список покупок заказчику").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                    Text("Материалы, которые покупаете вы").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 }
                 Text(text).font(.footnote).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 MaketButtonRow {
@@ -541,7 +546,7 @@ struct SupplyPanel: View {
                     ShareLink(item: text) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
                 }
                 .buttonStyle(PremiumPressStyle())
-                Text("Сроки поставок давальческого внесите в «График и риски»: так видно, не сдвигают ли они срок договора.")
+                Text("Когда привезут — впишите в «График и риски»: будет видно, не сдвинет ли это срок.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
