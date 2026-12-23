@@ -90,7 +90,7 @@ struct HelpGuideView: View {
                 ForEach(Array(item.steps.enumerated()), id: \.offset) { index, step in stepRow(index + 1, step) }
                 Text(item.why.tr).font(.body).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .screenBackground()

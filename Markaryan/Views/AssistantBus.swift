@@ -137,7 +137,7 @@ extension AssistantBus {
         present(detents: [.large()]) { close in
             NavigationStack {
                 CalculatorView(kind: kind, initialValues: values, measurementNote: note)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { close() } } }
+                    .windowBar { close() }
             }
         }
     }

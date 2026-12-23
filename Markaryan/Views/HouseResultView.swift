@@ -160,8 +160,7 @@ struct HouseAsScanned: View {
                 }
             }
             .navigationTitle("Как снято, в 3D")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .windowBar { dismiss() }
         }
         .task { await load() }
     }

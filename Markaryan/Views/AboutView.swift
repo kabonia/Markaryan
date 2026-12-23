@@ -43,12 +43,12 @@ struct AboutAppView: View {
                 .buttonStyle(PressScaleStyle(scale: 0.98))
                 if developerTools { tools }
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .screenBackground()
         .navigationTitle(Text("О приложении"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("О приложении")
     }
 

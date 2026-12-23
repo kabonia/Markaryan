@@ -21,13 +21,13 @@ struct MaketProfileView: View {
                 ProfileCreditsCard().maketAppear(1)
                 rows.maketAppear(2)
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .scrollIndicators(.hidden)
         .screenBackground()
         .navigationTitle(Text("Профиль"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Профиль")
         .task { await support.refresh() }
         .task { files.load(store) }

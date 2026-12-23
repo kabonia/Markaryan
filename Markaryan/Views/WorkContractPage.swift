@@ -36,15 +36,17 @@ struct ContractPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                MaketTopBar(title: contract.title, subtitle: contract.master.name, back: close) { menu }
                 ContractHero(contract: contract)
                 notices
                 actions
                 payments
                 ContractPaper(document: editor.document, edit: contract.isSigned ? nil : edit)
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 28)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: contract.title, subtitle: contract.master.name, back: close) { menu }
         }
         .contractBar { primary }
         .overlay { MaketSuccess(isPresented: $success) }
@@ -548,7 +550,7 @@ struct ContractPDFPage: View {
     var body: some View {
         VStack(spacing: 8) {
             MaketTopBar(title: file.title, subtitle: "", trailingCaption: "Отправить", trailingAction: { ContractShare.present(file.url) { _ in } }, back: { dismiss() }) { EmptyView() }
-                .padding(.horizontal, 16).padding(.top, 4)
+                .padding(.horizontal, 16)
                 .readableWidth()
             ContractPDFView(url: file.url).ignoresSafeArea(edges: .bottom)
         }
@@ -590,12 +592,14 @@ struct ContractSampleView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                MaketTopBar(title: "Образец".tr, subtitle: "люди и адрес вымышлены".tr, trailingCaption: "Листы", trailingAction: open, back: { dismiss() }) { EmptyView() }
                 ContractNotice(symbol: "exclamationmark.bubble", text: WorkContract.warning.tr, kind: .attention)
                 ContractPaper(document: document)
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 28)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Образец".tr, subtitle: "люди и адрес вымышлены".tr, trailingCaption: "Листы", trailingAction: open, back: { dismiss() }) { EmptyView() }
         }
         .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
@@ -681,15 +685,7 @@ struct ContractSigningSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(editor.contract.isSigned ? "Приложить подписанный" : "Договор подписан").screenTitleStyle().accessibilityAddTraits(.isHeader)
-                        Text("Копия с подписями будет в этом договоре. Хранится только на этом iPhone.").captionStyle()
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-                }
+                WindowHeader(title: editor.contract.isSigned ? "Приложить подписанный" : "Договор подписан", note: "Копия с подписями будет в этом договоре. Хранится только на этом iPhone.")
                 DatePicker(selection: $day, in: ...Date(), displayedComponents: .date) { Text("День подписания").font(.cardTitle).foregroundStyle(Theme.ink) }
                     .padding(.horizontal, 16).frame(minHeight: 60).softCard()
                 if working {
@@ -712,7 +708,7 @@ struct ContractSigningSheet: View {
                     Text("Копию можно приложить потом.").captionStyle().frame(maxWidth: .infinity)
                 }
             }
-            .padding(16).padding(.bottom, 12)
+            .padding(.horizontal, 20).padding(.bottom, 28)
             .readableWidth()
         }
         .screenBackground()

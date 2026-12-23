@@ -308,7 +308,7 @@ struct AIConsentSettingsView: View {
         .screenBackground()
         .modifier(AIConsentGiveBar(shown: !consent.isGranted) { consent.grant(); Haptics.success() })
         .navigationTitle(Text("Согласие на ИИ"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Согласие на ИИ")
         .confirmationDialog("Отозвать согласие?", isPresented: $confirmRevoke, titleVisibility: .visible) {
             Button("Отозвать", role: .destructive) {

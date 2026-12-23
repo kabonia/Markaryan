@@ -156,8 +156,6 @@ struct RemarksListView: View {
         let left = all.count - closed.count
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Замечания".tr, subtitle: all.isEmpty ? store.projectDisplayName : String(format: "Открыто: %lld из %lld".tr, left, all.count),
-                            back: { dismiss() }) { menu(all.filter { !$0.isClosed }) }
                 if all.isEmpty {
                     MaketEmptyState(clip: "remarks", title: "Замечаний нет", text: "Сфотографируйте, что не так: замечание получит номер, мастера и срок.")
                 } else {
@@ -175,6 +173,10 @@ struct RemarksListView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Замечания".tr, subtitle: all.isEmpty ? store.projectDisplayName : String(format: "Открыто: %lld из %lld".tr, left, all.count),
+                        back: { dismiss() }) { menu(all.filter { !$0.isClosed }) }
         }
         .screenBackground()
         .maketPinned { PrimaryButton(title: "Снять замечание", icon: "camera.fill") { open(.newRemark(nil)) } }
@@ -353,8 +355,7 @@ struct RemarkEditor: View {
             .screenBackground()
             .maketPinned { buttons }
             .navigationTitle(Text(isNew ? "Новое замечание" : "Изменить замечание"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } } }
+            .windowBar("Отмена", shown: !embedded) { dismiss() }
             .onAppear(perform: load)
             .onDisappear { voice.stop() }
             // Уже что‑то ввели или сняли — ссылка или голос замечание не закроют.
@@ -622,7 +623,6 @@ struct RemarkDetailView: View {
     private func content(_ remark: Remark) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: String(format: "Замечание %lld".tr, remark.number), subtitle: remark.stateTitle.tr, back: { dismiss() }) { menu(remark) }
                 RemarkCompare(remark: remark)
                 if remark.beforePhoto == nil && !remark.isClosed { addBefore(remark) }
                 details(remark)
@@ -631,6 +631,9 @@ struct RemarkDetailView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: String(format: "Замечание %lld".tr, remark.number), subtitle: remark.stateTitle.tr, back: { dismiss() }) { menu(remark) }
         }
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()

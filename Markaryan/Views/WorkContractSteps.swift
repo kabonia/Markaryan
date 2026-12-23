@@ -359,11 +359,7 @@ struct ContractPapersSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 12) {
-                    Text("Паспортные данные").screenTitleStyle().fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    CircleGlassButton("xmark", label: "Закрыть") { close() }
-                }
+                WindowHeader(title: "Паспортные данные") { close() }
                 VStack(alignment: .leading, spacing: 10) {
                     fact("hand.raised", "Вписывать не обязательно. С паспортом мастера проще найти, если дойдёт до спора.")
                     fact("iphone", "Хранятся только на этом iPhone: второй участник объекта их не увидит, на сервер они не уходят.")
@@ -377,7 +373,7 @@ struct ContractPapersSheet: View {
                         .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
-            .padding(16).padding(.bottom, 20)
+            .padding(.horizontal, 20).padding(.bottom, 36)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
@@ -711,11 +707,7 @@ struct ContractWorkSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 12) {
-                    Text("Работа в договоре").screenTitleStyle().fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-                }
+                WindowHeader(title: "Работа в договоре")
                 ContractField(title: "Что сделать", prompt: "перенести розетку", text: $title)
                 VStack(alignment: .leading, spacing: 8) {
                     ContractField(title: "Где", prompt: "санузел, кухня", text: $work.place)
@@ -741,7 +733,7 @@ struct ContractWorkSheet: View {
                 Button(role: .destructive) { remove() } label: { MaketButtonFace(title: "Убрать из договора", icon: "trash", kind: .danger) }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
             }
-            .padding(16).padding(.bottom, 20)
+            .padding(.horizontal, 20).padding(.bottom, 36)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
@@ -994,11 +986,7 @@ struct ContractPaymentSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 12) {
-                    Text("Платёж").screenTitleStyle().accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-                }
+                WindowHeader(title: "Платёж")
                 ContractField(title: "За что", prompt: "Аванс", text: $title)
                 VStack(alignment: .leading, spacing: 8) {
                     ContractField(title: "Когда платить", prompt: "после приёмки этапа", text: $condition)
@@ -1017,7 +1005,7 @@ struct ContractPaymentSheet: View {
                         .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
-            .padding(16).padding(.bottom, 20)
+            .padding(.horizontal, 20).padding(.bottom, 36)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)

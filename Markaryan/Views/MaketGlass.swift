@@ -198,10 +198,10 @@ struct MaketClipShelf: View {
             MaketShelfClipTile(name: item.icon, badge: item.badge, playing: playing)
             VStack(spacing: 1) {
                 Text(item.title.tr).maketFont(titleSize, .heavy, relativeTo: .subheadline).tracking(-0.4).foregroundStyle(Theme.ink)
-                    .lineLimit(2).minimumScaleFactor(0.85)
+                    .lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.85)
                 if !item.note.isEmpty {
                     Text(item.note.tr).font(.footnote.weight(.medium)).foregroundStyle(item.alarm ? Theme.danger : Theme.muted)
-                        .lineLimit(2).minimumScaleFactor(0.85)
+                        .lineLimit(item.note.tr.wordLines).minimumScaleFactor(0.85)
                 }
                 if let cost = price(item.id) {
                     Text(cost).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)

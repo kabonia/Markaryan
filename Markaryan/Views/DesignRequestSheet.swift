@@ -58,8 +58,7 @@ struct DesignRequestSheet: View {
         .screenBackground()
         .maketPinned { bottom }
         .navigationTitle("Сделать дизайн").helperScreen("Сделать дизайн")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+        .windowBar { dismiss() }
         .fullScreenCover(item: $viewing) { item in RenderResultView(image: item.image, title: style?.title ?? "Рендер") }
         .holdsScreen(styleName != nil || !wishes.isEmpty)
         .onAppear {

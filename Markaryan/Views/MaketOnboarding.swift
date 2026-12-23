@@ -56,7 +56,7 @@ struct MaketOnboardingView: View {
                 .buttonStyle(PressScaleStyle(scale: 0.96))
                 .accessibilityHint(Text("Закрыть знакомство и открыть «Дом»"))
         }
-        .padding(.horizontal, 18).padding(.vertical, 8)
+        .padding(.horizontal, 20).padding(.vertical, 8)
         .readableWidth(720)
     }
 
@@ -78,7 +78,7 @@ struct MaketOnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 content()
             }
-            .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 20)
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20)
             .readableWidth(720)
         }
         .scrollIndicators(.hidden)

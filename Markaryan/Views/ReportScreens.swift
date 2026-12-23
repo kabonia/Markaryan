@@ -17,7 +17,6 @@ struct DailyReportsView: View {
         let reports = store.objectWorks.reports.sorted { ($0.date, $0.createdAt) > ($1.date, $1.createdAt) }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Отчёты".tr, subtitle: store.projectDisplayName, trailingCaption: "Ещё", back: { dismiss() }) { menu }
                 if reports.isEmpty {
                     MaketEmptyState(clip: "photo", title: "Отчётов пока нет",
                                     text: "Что сделали за день, сколько людей, фото и план на завтра. Мастер может прислать отчёт сам — по своей ссылке.")
@@ -37,6 +36,9 @@ struct DailyReportsView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Отчёты".tr, subtitle: store.projectDisplayName, trailingCaption: "Ещё", back: { dismiss() }) { menu }
         }
         .screenBackground()
         .maketPinned { PrimaryButton(title: "Отчёт за день", icon: "plus") { creating = true } }
@@ -109,8 +111,6 @@ struct DailyReportView: View {
     private func content(_ report: DailyReport) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: String(format: "Отчёт за %@".tr, WorksWaiting.day(report.date)),
-                            subtitle: report.isOwn ? "Свой отчёт".tr + " · " + report.author : report.author, back: { dismiss() }) { menu(report) }
                 if !report.needs.isEmpty { needs(report) }
                 if !report.lines.isEmpty || !report.hours.isEmpty { done(report) }
                 if !report.photos.isEmpty {
@@ -127,6 +127,10 @@ struct DailyReportView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: String(format: "Отчёт за %@".tr, WorksWaiting.day(report.date)),
+                        subtitle: report.isOwn ? "Свой отчёт".tr + " · " + report.author : report.author, back: { dismiss() }) { menu(report) }
         }
         .screenBackground()
         .maketPinned { footer(report) }
@@ -289,8 +293,7 @@ struct DailyReportEditor: View {
                 if empty { MaketDisabledReason("Добавьте работу, фото или пару слов") }
             }
             .navigationTitle(Text(isNew ? "Отчёт за день" : "Изменить отчёт"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .windowBar("Отмена") { dismiss() }
             .holdsScreen(report != start)
             .interactiveDismissDisabled(report != start)
         }

@@ -16,13 +16,7 @@ struct MaketMaterialEntry: View {
         let plans = store.floorPlans.sorted { $0.createdAt < $1.createdAt }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if embedded {
-                    if !plans.isEmpty { Text("Выберите стену — покажем на ней плитку, обои или краску.").captionStyle() }
-                } else {
-                    MaketTopBar(title: "Примерка на стене".tr, subtitle: "выберите стену".tr, back: { dismiss() }) {
-                        Button { dismiss() } label: { Label("Закрыть", systemImage: "xmark") }
-                    }
-                }
+                if embedded, !plans.isEmpty { Text("Выберите стену — покажем на ней плитку, обои или краску.").captionStyle() }
                 if plans.isEmpty {
                     MaketEmptyState(clip: "scan", title: "Сначала нужна комната", text: "Снимите её камерой, введите размеры или возьмите план по фото.",
                                     button: "Добавить комнату", icon: "plus") { open(.addRoom) }
@@ -45,7 +39,10 @@ struct MaketMaterialEntry: View {
                     }
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 30)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 30)
+        }
+        .maketHeader {
+            if !embedded { MaketTopBar(title: "Примерка на стене".tr, subtitle: "выберите стену".tr, back: { dismiss() }) { EmptyView() } }
         }
         .screenBackground()
         .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)

@@ -76,12 +76,14 @@ struct FilesView: View {
         let list = FilesLibrary.list(files.entries, scope: scope, shelf: shelf, room: room, search: search)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                header(list)
                 if files.loaded { chips(counts) }
                 content(list)
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            header(list)
         }
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()

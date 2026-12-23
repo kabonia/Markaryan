@@ -50,7 +50,7 @@ struct ParcelBuildingSheet: View {
                         .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.bottom, 24)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
@@ -65,16 +65,7 @@ struct ParcelBuildingSheet: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(building.kind.title.tr).screenTitleStyle().accessibilityAddTraits(.isHeader)
-                Text(isNew ? "Место найдём сами — потом подвинете пальцем." : "Поменяйте размеры или посмотрите расстояния.").captionStyle()
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-        }
-        .padding(.top, 18)
+        WindowHeader(title: building.kind.title, note: isNew ? "Место найдём сами — потом подвинете пальцем." : "Поменяйте размеры или посмотрите расстояния.")
     }
 
     private var known: some View {

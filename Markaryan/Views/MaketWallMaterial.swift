@@ -250,9 +250,6 @@ struct WallMaterialView: View {
         let area = plan.map { WallMaterialArea.area($0, wall: wall, zone: zone) } ?? 0
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: MaketWalls.title(wall) + " · " + Units.area(area, digits: 1), subtitle: (plan?.name.tr ?? "") + " · " + "материал".tr,
-                            trailingSymbol: "magnifyingglass", trailingCaption: "Поиск", trailingAction: { withAnimation(.snappy) { searching.toggle(); if !searching { search = "" } } },
-                            back: { dismiss() }) { EmptyView() }
                 // Где материал — вся стена или фартук: оба варианта видны сразу, не в меню.
                 MaketSegments(selection: $zone, items: WallMaterialArea.allCases.map { item -> (WallMaterialArea, String, String?) in (item, item.title, nil) })
                     .frame(maxWidth: .infinity)
@@ -284,6 +281,11 @@ struct WallMaterialView: View {
                 }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 20)
+        }
+        .maketHeader {
+            MaketTopBar(title: MaketWalls.title(wall) + " · " + Units.area(area, digits: 1), subtitle: (plan?.name.tr ?? "") + " · " + "материал".tr,
+                        trailingSymbol: "magnifyingglass", trailingCaption: "Поиск", trailingAction: { withAnimation(.snappy) { searching.toggle(); if !searching { search = "" } } },
+                        back: { dismiss() }) { EmptyView() }
         }
         .scrollIndicators(.hidden)
         .screenBackground()

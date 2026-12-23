@@ -50,9 +50,8 @@ struct ProcessDetailView: View {
             }
             .screenBackground()
             .navigationTitle("Что сейчас происходит")
-            .navigationBarTitleDisplayMode(.inline)
             // Не «Готово»: рядом с идущей задачей это слово читалось бы как её итог.
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .windowBar { dismiss() }
             .modifier(StopTaskConfirmation(item: $stopping))
             .onAppear { pick(items.map(\.id)) }
             .onChange(of: items.map(\.id)) { _, ids in if !ids.contains(selection) { selection = ids.first ?? "" } }

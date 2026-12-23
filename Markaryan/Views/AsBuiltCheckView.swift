@@ -67,12 +67,14 @@ struct AsBuiltCheckView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    MaketTopBar(title: "Сравнить с планом".tr, subtitle: isSample ? "Пример".tr : design.name.tr, back: { (back ?? { dismiss() })() }) { menu }
                     if let room { strip(room) }
                     if let report, asBuilt != nil { result(report, proxy: proxy) } else { sourceChooser }
                 }
                 .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
                 .readableWidth()
+            }
+            .maketHeader {
+                MaketTopBar(title: "Сравнить с планом".tr, subtitle: isSample ? "Пример".tr : design.name.tr, back: { (back ?? { dismiss() })() }) { menu }
             }
         }
         .screenBackground()
@@ -658,8 +660,7 @@ private struct AsBuiltToleranceSheet: View {
                 }
             }
             .navigationTitle("Допуски")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .windowBar { dismiss() }
         }
     }
 
@@ -704,8 +705,7 @@ private struct AsBuiltPlanPicker: View {
                 }
             }
             .navigationTitle("Скан готовой комнаты")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .windowBar("Отмена") { dismiss() }
         }
     }
 }

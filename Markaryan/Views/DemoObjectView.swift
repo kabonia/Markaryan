@@ -239,8 +239,8 @@ struct PinesEstimateSheet: View {
                 .padding(20)
             }
             .screenBackground()
-            .navigationTitle("Смета примера").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .navigationTitle("Смета примера")
+            .windowBar { dismiss() }
             .onAppear { withAnimation(.spring(response: 0.9, dampingFraction: 0.9).delay(0.2)) { shown = true } }
         }
         .presentationDetents([.large])

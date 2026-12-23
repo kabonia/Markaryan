@@ -421,10 +421,8 @@ struct ManualMeasureSheet: View {
             PrimaryButton(title: "Записать", icon: "checkmark") { save() }.disabled(deviation == nil)
             if deviation == nil { MaketDisabledReason("Впишите, сколько намерили") }
         }
-        .navigationTitle("Вписать замер".tr).navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Отмена".tr) { dismiss() } }
-        }
+        .navigationTitle("Вписать замер".tr)
+        .windowBar("Отмена") { dismiss() }
         .holdsScreen(!value.isEmpty)
     }
 

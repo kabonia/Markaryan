@@ -53,8 +53,8 @@ struct OpeningsListView: View {
                 .padding(20)
             }
             .background(Theme.background)
-            .navigationTitle("Окна и двери").navigationBarTitleDisplayMode(.inline)
-            .toolbar { if !embedded { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } } }
+            .navigationTitle("Окна и двери")
+            .windowBar(shown: !embedded) { dismiss() }
             .sheet(item: $editing) { target in
                 OpeningTypeSheet(plan: binding(target), segmentID: target.segmentID, onTwin: { other in writeTwin(other) })
             }

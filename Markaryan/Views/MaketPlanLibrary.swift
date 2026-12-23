@@ -288,7 +288,7 @@ struct MaketPlanLibraryView: View {
         .screenBackground()
         .helperScreen("Все комнаты")
         .navigationTitle(Text("Все комнаты"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar {
             if !plans.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {

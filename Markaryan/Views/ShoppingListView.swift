@@ -1066,8 +1066,7 @@ private struct WhereToBuyQuerySheet: View {
             }
             .screenBackground(mesh: false)
             .navigationTitle("Где купить")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) } }
+            .windowBar { dismiss() }
         }
         .presentationDetents([.medium, .large])
     }
@@ -1098,8 +1097,7 @@ struct ShoppingWhereToBuySheet: View {
             }
             .screenBackground(mesh: false)
             .navigationTitle("Где купить")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) } }
+            .windowBar { dismiss() }
         }
         .presentationDetents([.medium, .large])
     }
@@ -1256,8 +1254,7 @@ private struct StoreRequestSheet: View {
                 sendSection
             }
             .navigationTitle("Заявка в магазин")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .windowBar { dismiss() }
             .sheet(isPresented: $sharing) { ActivityShareSheet(items: shareItems) }
             .onAppear(perform: prepare)
         }

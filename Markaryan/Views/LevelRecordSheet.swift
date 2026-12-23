@@ -86,15 +86,7 @@ struct LevelRecordSheet: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Записать в приёмку").font(.title2.weight(.black)).tracking(-0.6).foregroundStyle(Theme.ink)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(summary).font(.headline.weight(.bold)).foregroundStyle(Theme.muted)
-                    }
-                    Spacer(minLength: 8)
-                    CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-                }
+                WindowHeader(title: "Записать в приёмку", note: summary)
                 SectionHeader("Что меряли")
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -117,7 +109,7 @@ struct LevelRecordSheet: View {
                 }
                 .padding(14).softCard()
             }
-            .padding(20)
+            .padding(.horizontal, 20).padding(.bottom, 20)
             .readableWidth(620)
         }
         .maketPinned {

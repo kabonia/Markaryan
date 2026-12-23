@@ -472,7 +472,7 @@ struct RoomScan3DViewer: View {
                     controls
                 }
             }
-            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 10)
+            .padding(.horizontal, 16).padding(.bottom, 10)
         }
         .hidesAssistantOrb()
         .task { await model.load(plan.scan3D?.folder ?? "") }
@@ -487,11 +487,7 @@ struct RoomScan3DViewer: View {
                         trailingAction: { send() }, back: { dismiss() }) { EmptyView() }
         } else {
             // Модели ещё нет — отправлять нечего.
-            HStack(spacing: 10) {
-                CircleGlassButton("chevron.left", label: "Назад", size: 52) { dismiss() }
-                Text("Как снято, в 3D").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-            }
+            MaketTopBar(title: "Как снято, в 3D".tr, subtitle: "", back: { dismiss() }) { EmptyView() }
         }
     }
 
@@ -633,8 +629,7 @@ struct RoomScan3DItemsSheet: View {
                 }
             }
             .navigationTitle("Предметы")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .windowBar { dismiss() }
         }
         .presentationDetents([.medium, .large])
     }

@@ -156,18 +156,18 @@ private struct HouseScanWalkView: View {
     /// Шапка светлых шагов: крестик слева, название, «?» справа.
     private var header: some View {
         HStack(spacing: 10) {
-            CircleGlassButton("xmark", label: "Закрыть", size: 52) { close() }
+            CircleGlassButton("xmark", label: "Закрыть") { close() }
             Text(title.tr).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
             // Памятка — про обход с камерой: там, где снять нельзя, она ни к чему.
             if phase == .intro, canWalk {
-                CircleGlassButton("questionmark", label: "Как пользоваться", size: 52) { showIntro = true }
+                CircleGlassButton("questionmark", label: "Как пользоваться") { showIntro = true }
             } else {
-                Color.clear.frame(width: 52, height: 52)
+                Color.clear.frame(width: 44, height: 44)
             }
         }
-        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
+        .padding(.horizontal, 16).padding(.bottom, 8)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
@@ -200,7 +200,7 @@ private struct HouseScanWalkView: View {
         }
         .padding(20)
         .softCard()
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
         .readableWidth(560)
     }
 

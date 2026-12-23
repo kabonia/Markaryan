@@ -145,16 +145,7 @@ struct ParcelFactsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Данные из выписки").screenTitleStyle().accessibilityAddTraits(.isHeader)
-                        Text("Они есть в выписке ЕГРН или в договоре на участок.").captionStyle()
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    CircleGlassButton("xmark", label: "Закрыть") { if changed { asksLeave = true } else { dismiss() } }
-                }
-                .padding(.top, 18)
+                WindowHeader(title: "Данные из выписки", note: "Они есть в выписке ЕГРН или в договоре на участок.") { if changed { asksLeave = true } else { dismiss() } }
                 ParcelFactsFields(form: $form)
                 if parcel.layout != nil {
                     VStack(alignment: .leading, spacing: 6) {
@@ -167,7 +158,7 @@ struct ParcelFactsView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.bottom, 24)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)

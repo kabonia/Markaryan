@@ -51,6 +51,16 @@ check(near(squeezed.x, 52) && near(squeezed.width, 335 - 52 - 70), "очень �
 let none = HeaderRow.title(ideal: 200, total: 80, left: 44, right: 62, gap: 8)
 check(none.width >= 0, "тесно — без отрицательной ширины")
 
+// MARK: Сегменты
+
+let tabs: [CGFloat] = [74, 65, 60, 65, 48] // «Размеры · Дизайн · Смета · Работы · Фото» при 15
+let shared = SegmentWidths.split(tabs, total: 344)
+check(zip(shared, tabs).allSatisfy { $0 >= $1 }, "пять вкладок: каждое слово помещается целиком")
+check(abs(shared.reduce(0, +) - 344) < 0.01, "вся ширина занята")
+check(SegmentWidths.split([80, 30], total: 300) == [150, 150], "два слова — поровну")
+check(abs(SegmentWidths.split(tabs, total: 200).reduce(0, +) - 200) < 0.01, "не помещаются — не вылезают")
+check(SegmentWidths.split([], total: 100).isEmpty, "пусто — пусто")
+
 // MARK: Высота листа
 
 check(SheetFit.height(content: CGSize(width: 0, height: 900), now: nil) == nil, "ширины ещё нет — не верим высоте")

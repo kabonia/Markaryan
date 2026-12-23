@@ -111,7 +111,7 @@ struct AIGateBox: View {
         let title = running ? busyVerb.tr : gate.button(verb)
         let face = MaketButtonFace(title: title, icon: running ? nil : icon(gate), kind: secondary && missing == nil ? .second : .primary)
         if let missing, !overScene, !running {
-            NavigationLink { BillingView(missing: missing) } label: { face }
+            NavigationLink { BillingView(missing: missing).environment(\.windowTop, false) } label: { face }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         } else {
             Button { press(gate) } label: { face }

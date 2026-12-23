@@ -2157,7 +2157,7 @@ struct StudioCoachOverlay: View {
     private func gesture(_ icon: String, _ title: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.accent)
-            Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+            Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, minHeight: 70)
         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))

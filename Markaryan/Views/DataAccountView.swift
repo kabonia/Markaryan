@@ -35,12 +35,12 @@ struct MaketDataAccountView: View {
                 notes
                 deletion
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .screenBackground()
         .navigationTitle(Text("Данные и аккаунт"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Данные и аккаунт")
         .holdsScreen(export.working || erasing || server.state == .deleting)
         .task { size = await Task.detached(priority: .utility) { AccountData.size() }.value }
@@ -225,7 +225,7 @@ struct ServerEraseView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) { content }
-                .padding(16)
+                .padding(.horizontal, 20).padding(.vertical, 16)
                 .readableWidth(720)
         }
         .screenBackground()
@@ -330,7 +330,7 @@ struct DataFactsView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 2)
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .screenBackground()

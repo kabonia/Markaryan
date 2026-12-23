@@ -834,9 +834,8 @@ struct AssistantConversationsView: View {
                 }
             }
             .navigationTitle("Разговоры")
-            .navigationBarTitleDisplayMode(.inline)
+            .windowBar(close: close)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть", action: close) }
                 ToolbarItem(placement: .destructiveAction) {
                     Button("Удалить все", role: .destructive) { askDeleteAll = true }
                         .tint(Theme.danger)

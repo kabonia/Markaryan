@@ -378,12 +378,24 @@ private enum IntroIcon {
     }
 }
 
+private struct OpenIntroKey: EnvironmentKey { static let defaultValue: (() -> Void)? = nil }
+
+extension EnvironmentValues {
+    /// Открыть памятку этого экрана; nil — памятки нет.
+    var openIntro: (() -> Void)? {
+        get { self[OpenIntroKey.self] }
+        set { self[OpenIntroKey.self] = newValue }
+    }
+}
+
 private struct FeatureIntroModifier: ViewModifier {
     let intro: FeatureIntro
     @State private var shown = false
 
     func body(content: Content) -> some View {
         content
+            // У экрана со своей шапкой системной полосы нет: памятка — строкой в его «Ещё» (`MaketTopBar`).
+            .environment(\.openIntro, { shown = true })
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     // Подписанная кнопка, а не безымянный «?»: сразу видно, что за ней памятка по экрану.

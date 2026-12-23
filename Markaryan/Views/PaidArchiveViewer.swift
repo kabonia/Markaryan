@@ -18,9 +18,8 @@ struct PaidArchiveViewer: View {
         NavigationStack {
             content
                 .navigationTitle(item.title.tr)
-                .navigationBarTitleDisplayMode(.inline)
+                .windowBar { dismiss() }
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
                     ToolbarItem(placement: .primaryAction) {
                         ShareLink(items: urls) { Image(systemName: "square.and.arrow.up") }
                             .accessibilityLabel(Text("Отправить"))
@@ -89,7 +88,7 @@ private struct ArchivedDesign: View {
                     ArchiveLines(lines: finishes(design))
                 }
             }
-            .padding(16).readableWidth(720)
+            .padding(.horizontal, 20).padding(.vertical, 16).readableWidth(720)
         }
         .screenBackground()
         .maketPinned { PrimaryButton(title: "Вернуть комнату", icon: "arrow.uturn.backward", action: giveBack) }
@@ -117,7 +116,7 @@ private struct ArchivedResult: View {
                 ArchiveLines(lines: lines)
                 ArchivePictures(images: images)
             }
-            .padding(16).readableWidth(720)
+            .padding(.horizontal, 20).padding(.vertical, 16).readableWidth(720)
         }
         .screenBackground()
     }

@@ -738,7 +738,7 @@ struct ReelMakerView: View {
                 HStack(spacing: 8) {
                     Text(hint.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     if fillsProfile {
-                        NavigationLink { ProposalProfileView() } label: {
+                        NavigationLink { ProposalProfileView().environment(\.windowTop, false) } label: {
                             Text("Заполнить").font(.subheadline.weight(.semibold))
                         }
                         .buttonStyle(.quiet)

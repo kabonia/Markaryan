@@ -22,16 +22,11 @@ struct MoneyPage<Menu: View, Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) { content }
-                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 40)
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 40)
                 .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            MaketTopBar(title: title.tr, subtitle: subtitle, back: { dismiss() }) { menu }
-                .padding(.horizontal, 16).padding(.bottom, 4)
-                .readableWidth()
-                .background { Theme.background.ignoresSafeArea(edges: .top) }
-        }
+        .maketHeader { MaketTopBar(title: title.tr, subtitle: subtitle, back: { dismiss() }) { menu } }
         .screenBackground()
         .navigationTitle(title.tr)
         .toolbar(.hidden, for: .navigationBar)

@@ -165,8 +165,8 @@ struct ModelImportSheet: View {
         .scrollIndicators(.hidden)
         .modifier(HousePinned(bar: source == nil ? nil : AnyView(PrimaryButton(title: use.button, icon: use.icon) { save() }.disabled(saving))))
         .screenBackground()
-        .navigationTitle("Модель из файла").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+        .navigationTitle("Модель из файла")
+        .windowBar("Отмена") { dismiss() }
         .onChange(of: unit) { _, _ in rebuild() }
         .task { await load() }
     }

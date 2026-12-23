@@ -224,8 +224,8 @@ private struct PhotoDateSheet: View {
                         .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
-            .navigationTitle("Когда снято").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .navigationTitle("Когда снято")
+            .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.large])
         .onAppear { date = photo.date }
@@ -249,8 +249,8 @@ private struct PhotoPlaceSheet: View {
                         dismiss()
                     }
                 }
-                .navigationTitle("Где снято").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+                .navigationTitle("Где снято")
+                .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.medium, .large])
         .onAppear {

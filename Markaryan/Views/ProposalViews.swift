@@ -108,7 +108,7 @@ struct ProposalProfileView: View {
         .navigationTitle(Text("Имя и реквизиты"))
         .helperScreen("Имя и реквизиты")
         .onDisappear { ownName = UserName.clean(ownName) }
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .onChange(of: logoItem) { _, item in
             guard let item else { return }
             Task {
@@ -191,8 +191,7 @@ struct ProposalExportSheet: View {
             .background { MeshBackground() }
             .tint(Theme.accent)
             .navigationTitle("Предложение заказчику")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .windowBar { dismiss() }
             .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
             .task(id: form) {
                 try? await Task.sleep(for: .milliseconds(500))
@@ -383,7 +382,7 @@ struct ProposalExportSheet: View {
 
     private var executorSection: some View {
         Section {
-            NavigationLink { ProposalProfileView() } label: {
+            NavigationLink { ProposalProfileView().environment(\.windowTop, false) } label: {
                 HStack(spacing: 12) {
                     GradientIconTile("building.2.fill", palette: store.profile.isFilled ? .green : .slate, size: 34)
                     Text(store.profile.isFilled ? store.profile.company : "Указать свои реквизиты".tr).foregroundStyle(Theme.ink)
@@ -804,7 +803,7 @@ struct PaymentStagesEditor: View {
         .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle("Этапы оплаты")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .toolbar { if !stages.isEmpty { EditButton() } }
     }
 

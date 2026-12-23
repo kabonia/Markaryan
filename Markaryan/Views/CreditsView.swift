@@ -74,7 +74,7 @@ private struct CreditsScreen: View {
         }
         .screenBackground()
         .navigationTitle(Text("Кредиты"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Кредиты")
         .featureIntro(.billing)
         .holdsScreen(billing.busy)
@@ -106,7 +106,7 @@ private struct CreditsScreen: View {
                 rows
                 footer
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
             .animation(.snappy, value: billing.outcome)
         }

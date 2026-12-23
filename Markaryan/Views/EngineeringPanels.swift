@@ -1104,10 +1104,7 @@ struct EngineeringNormsSheet: View {
             }
             .screenBackground()
             .navigationTitle(Text("Нормы и как считаем"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } }
-            }
+            .windowBar { dismiss() }
         }
     }
 }

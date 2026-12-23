@@ -50,9 +50,7 @@ struct NearbyStoresSheet: View {
     var body: some View {
         SheetStack(on: !embedded) {
             NearbyStoresView(query: query, shareText: shareText)
-                .toolbar {
-                    if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
-                }
+                .windowBar(shown: !embedded) { dismiss() }
         }
         .tint(Theme.accent)
         .presentationDetents([.large])
@@ -254,7 +252,7 @@ struct NearbyStoresView: View {
                 Text(String(format: "Данные Apple Карт. %@ не проверяет организации.".tr, Brand.name))
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             .readableWidth(720)
         }
         .screenBackground(mesh: false)

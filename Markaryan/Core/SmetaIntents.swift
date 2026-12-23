@@ -876,7 +876,7 @@ struct SmetaSiriGuideView: View {
         }
         .screenBackground()
         .navigationTitle(Text("Siri и виджеты"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Siri и виджеты")
     }
 

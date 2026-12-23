@@ -45,7 +45,7 @@ struct VoiceSkillsView: View {
         }
         .screenBackground()
         .navigationTitle("Что можно сказать")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
     }
 
@@ -227,8 +227,7 @@ struct VoiceStoresSheet: View {
             }
             .screenBackground(mesh: false)
             .navigationTitle("Магазины рядом")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { close() } } }
+            .windowBar { close() }
             .task { await StoreSearchCatalog.shared.refresh(city: store.projectCityOrNil ?? "") }
         }
     }

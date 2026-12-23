@@ -57,9 +57,9 @@ struct OwnWorkSheet: View {
                 }
             }
             .screenBackground()
-            .navigationTitle("Добавить свою работу").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Добавить свою работу")
+            .windowBar { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } }
             }
         }
@@ -215,9 +215,9 @@ struct OwnLineSheet: View {
                     .maketDisabled(problem, dims: false)
             }
             .screenBackground()
-            .navigationTitle(isNew ? "Добавить в смету" : "Своя работа").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(isNew ? "Добавить в смету" : "Своя работа")
+            .windowBar { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } }
             }
             .onAppear { if isNew { focused = "sum" } }

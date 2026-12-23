@@ -50,7 +50,7 @@ struct ParcelExtractView: View {
                 header
                 content
             }
-            .padding(.horizontal, 16).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.bottom, 24)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
@@ -85,16 +85,7 @@ struct ParcelExtractView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(isFound ? "Проверьте выписку" : "Из выписки").screenTitleStyle().accessibilityAddTraits(.isHeader)
-                Text(isFound ? "Сверьте с бумагой: поправить можно любое поле." : "Площадь, вид использования и углы участка.").captionStyle()
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-        }
-        .padding(.top, 18)
+        WindowHeader(title: isFound ? "Проверьте выписку" : "Из выписки", note: isFound ? "Сверьте с бумагой: поправить можно любое поле." : "Площадь, вид использования и углы участка.")
     }
 
     private var isFound: Bool { if case .ready = state { return true } else { return false } }

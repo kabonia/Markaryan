@@ -39,6 +39,24 @@ enum HeaderRow {
     }
 }
 
+// MARK: - Сегменты во всю ширину
+
+/// Как делить место между вкладками переключателя. Поровну — пока помещается самое длинное слово; иначе каждому по слову,
+/// а лишнее раздаётся поровну: одно слово не выходит мельче остальных.
+enum SegmentWidths {
+    static func split(_ ideals: [CGFloat], total: CGFloat) -> [CGFloat] {
+        guard !ideals.isEmpty else { return [] }
+        let count = CGFloat(ideals.count)
+        let room = max(0, total)
+        let even = room / count
+        guard let widest = ideals.max(), widest > even else { return ideals.map { _ in even } }
+        let wanted = ideals.reduce(0, +)
+        guard wanted > room else { return ideals.map { $0 + (room - wanted) / count } }
+        // Не помещаются и так — ужимаются все одинаково.
+        return ideals.map { $0 * room / max(wanted, 1) }
+    }
+}
+
 // MARK: - Высота листа по содержимому
 
 /// Лист снизу открывается ровно по содержимому. Мерить один раз, при появлении, нельзя: в первый проход у листа ещё нет своей

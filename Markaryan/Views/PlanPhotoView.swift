@@ -33,7 +33,7 @@ struct PlanFromImageView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) { content }
-                .padding(16)
+                .padding(.horizontal, 20).padding(.vertical, 16)
                 .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)

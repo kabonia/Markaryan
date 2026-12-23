@@ -252,7 +252,7 @@ struct NewObjectPage: View {
             }
         }
         .navigationTitle("Новый объект").helperScreen("Новый объект")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .onAppear {
             if kind == nil, let saved = ProjectKind(rawValue: lastKind) { kind = saved }
             naming = true

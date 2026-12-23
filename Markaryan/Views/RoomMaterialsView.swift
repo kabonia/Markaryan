@@ -62,11 +62,13 @@ struct RoomMaterialsView: View {
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    header
                     panel(groups, fit)
                 }
-                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
                 .readableWidth()
+            }
+            .maketHeader {
+                header
             }
             .screenBackground()
             .toolbar(.hidden, for: .navigationBar)
@@ -232,7 +234,7 @@ struct RoomMaterialsView: View {
         Button { Haptics.selection(); withAnimation(.snappy) { choose() } } label: {
             VStack(spacing: 6) {
                 if let clip { MaketShelfClipIcon(name: clip, size: 52, playing: on) } else { GradientIconTile("minus", size: 52) }
-                Text(title.tr).font(.footnote.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+                Text(title.tr).font(.footnote.weight(.bold)).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center)
             }
             .padding(.vertical, 10).padding(.horizontal, 4)
             .frame(maxWidth: .infinity, minHeight: 100)

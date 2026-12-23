@@ -23,10 +23,10 @@ struct HouseSectionGrid: View {
                 } label: {
                     VStack(spacing: 5) {
                         Image(systemName: item.symbol).font(.system(size: 20, weight: .semibold)).frame(height: 24)
-                        Text(item.title.tr).font(.footnote.weight(.bold)).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
+                        Text(item.title.tr).font(.footnote.weight(.bold)).lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.85).multilineTextAlignment(.center)
                     }
                     .padding(.horizontal, 4).padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, minHeight: 74)
+                    .frame(maxWidth: .infinity, minHeight: 80)
                     .maketChoice(on)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
@@ -170,7 +170,7 @@ struct HouseSwatches: View {
                     HStack(spacing: 8) {
                         Circle().fill(Color(colors[index].1)).frame(width: 26, height: 26)
                             .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 1))
-                        Text(colors[index].0.tr).font(.footnote.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8)
+                        Text(colors[index].0.tr).font(.footnote.weight(.bold)).lineLimit(colors[index].0.tr.wordLines).minimumScaleFactor(0.8)
                             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.horizontal, 8).frame(minHeight: 48)

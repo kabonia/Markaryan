@@ -16,19 +16,10 @@ struct ParcelSendView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("План участка").screenTitleStyle().accessibilityAddTraits(.isHeader)
-                        Text("Границы, постройки и расстояния на одном листе.").captionStyle()
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-                }
-                .padding(.top, 18)
+                WindowHeader(title: "План участка", note: "Границы, постройки и расстояния на одном листе.")
                 preview
             }
-            .padding(.horizontal, 16).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.bottom, 24)
             .readableWidth()
         }
         .screenBackground()

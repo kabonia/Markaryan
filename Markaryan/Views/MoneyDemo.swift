@@ -5,6 +5,8 @@ import SwiftUI
 // `-screenshotRoute money-spending` и другие: пример кладётся один раз, экраны — настоящие.
 
 struct MoneyDemoRoute: View {
+    /// Окна и листы — без корня приложения вокруг.
+    static let windows: Set<String> = ["receipt", "spend", "article", "limit", "record", "item", "plan", "when"]
     let route: String
     @EnvironmentObject private var store: AppStore
     @State private var ready = false

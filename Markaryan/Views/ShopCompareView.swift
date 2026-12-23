@@ -93,7 +93,6 @@ struct ShopCompareView: View {
     private var scroll: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                header
                 if !loaded {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
                 } else if table.rows.isEmpty {
@@ -108,8 +107,11 @@ struct ShopCompareView: View {
                     footer
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
+        }
+        .maketHeader {
+            header
         }
         .screenBackground()
     }

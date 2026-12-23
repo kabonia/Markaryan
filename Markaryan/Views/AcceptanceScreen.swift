@@ -42,7 +42,6 @@ struct AcceptanceScreen: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    MaketTopBar(title: "Приёмка".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu(state) }
                     PlaceStrip(selection: $placeID, renewed: renewedRaw)
                     title(state)
                     if store.floorPlans.isEmpty { noRooms }
@@ -59,6 +58,9 @@ struct AcceptanceScreen: View {
                 }
                 .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
                 .readableWidth()
+            }
+            .maketHeader {
+                MaketTopBar(title: "Приёмка".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu(state) }
             }
             .onAppear { start(proxy) }
         }
@@ -306,9 +308,6 @@ struct AcceptanceChecklist: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    MaketTopBar(title: "Чек‑лист".tr, subtitle: place.name, back: { dismiss() }) {
-                        Button { looked() } label: { Label("Осмотрел сам, замечаний нет", systemImage: "eye") }
-                    }
                     VStack(alignment: .leading, spacing: 8) {
                         Text(String(format: "Готово: %lld из %lld".tr, state.pointsDone, state.points.count)).font(.cardTitle).foregroundStyle(Theme.ink)
                         MaketRuler(progress: Double(state.pointsDone) / Double(max(1, state.points.count)))
@@ -323,6 +322,11 @@ struct AcceptanceChecklist: View {
                 }
                 .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
                 .readableWidth()
+            }
+            .maketHeader {
+                MaketTopBar(title: "Чек‑лист".tr, subtitle: place.name, back: { dismiss() }) {
+                    Button { looked() } label: { Label("Осмотрел сам, замечаний нет", systemImage: "eye") }
+                }
             }
         }
         .screenBackground()
@@ -418,13 +422,15 @@ struct AcceptanceChecks: View {
         let checks = store.objectWorks.checks(in: place).filter { $0.kind != .point }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Проверки".tr, subtitle: place.name, trailingCaption: "Отправить",
-                            trailingAction: { DefectListPDF.share(checks: checks, remarks: [], store: store) }, back: { dismiss() }) { EmptyView() }
                 if checks.isEmpty { MaketEmptyState(clip: "shield", title: "Проверок пока нет", text: "Замеры и проверки по фото появятся здесь.") }
                 ForEach(checks) { check in card(check) }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Проверки".tr, subtitle: place.name, trailingCaption: "Отправить",
+                        trailingAction: { DefectListPDF.share(checks: checks, remarks: [], store: store) }, back: { dismiss() }) { EmptyView() }
         }
         .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
@@ -698,7 +704,6 @@ struct WallFlatnessScreen: View {
         let checks = store.objectWorks.checks(in: place).filter { $0.kind == .flatness }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Ровность стен".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu }
                 if !store.floorPlans.isEmpty { PlaceStrip(selection: $room) }
                 if !last.isEmpty { result(place) }
                 VStack(alignment: .leading, spacing: 8) {
@@ -724,6 +729,9 @@ struct WallFlatnessScreen: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Ровность стен".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu }
         }
         .screenBackground()
         .maketPinned {

@@ -179,8 +179,7 @@ struct DrawingOptionsSheet: View {
                 stamp
             }
             .navigationTitle(Text("Настроить листы"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .windowBar { dismiss() }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)

@@ -89,12 +89,14 @@ struct ParcelView: View {
     private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                header
                 readingCard
                 if let parcel, let plan { ready(parcel, plan) } else { start }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
+        }
+        .maketHeader {
+            header
         }
         .screenBackground()
         .maketPinned { mainButton }

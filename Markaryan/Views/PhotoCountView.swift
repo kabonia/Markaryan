@@ -52,7 +52,7 @@ private struct CountScreen: View {
                 if !pending.isEmpty || checking { queue }
                 if session.parts.isEmpty { if pending.isEmpty { start } } else { result }
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)

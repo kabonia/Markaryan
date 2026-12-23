@@ -187,7 +187,7 @@ struct WorksPriceListView: View {
                         Divider()
                         Button(role: .destructive) { confirmReset = true } label: { Label("Сбросить все мои цены", systemImage: "arrow.counterclockwise") }
                     }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: { MaketMoreLabel() }
                 .accessibilityLabel(Text("Действия с прайсом"))
             }
         }
@@ -525,9 +525,9 @@ struct NewPriceWorkSheet: View {
                 }
                 .maketDisabled(problem, dims: false)
             }
-            .navigationTitle("Своя работа").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Своя работа")
+            .windowBar { dismiss() }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } }
             }
             .onAppear { focused = "title" }

@@ -67,7 +67,7 @@ private struct HelpScreen: View {
                         SupportTicketsCard()
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 20).padding(.vertical, 16)
                 .readableWidth(720)
             }
         }
@@ -78,7 +78,7 @@ private struct HelpScreen: View {
             Text(HelpContent.operatorHours.tr).font(.footnote).foregroundStyle(Theme.muted)
         }
         .navigationTitle(Text("Помощь"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Помощь")
         .featureIntro(.support)
         .refreshable { await support.refresh() }
@@ -150,10 +150,10 @@ private struct HelpScreen: View {
                             .accessibilityLabel(Text(String(format: "Видеоурок: %@".tr, item.name.tr)))
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 20)
             }
             .scrollIndicators(.hidden)
-            .padding(.horizontal, -16)
+            .padding(.horizontal, -20)
         }
     }
 
@@ -332,7 +332,7 @@ struct SupportTicketsView: View {
                 }
                 SupportTicketsCard()
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .screenBackground()
@@ -445,7 +445,7 @@ struct SupportAssistantChat: View {
                 .disabled(helper.isThinking)
             }
         } label: {
-            Label("Ещё", systemImage: "ellipsis.circle").labelStyle(.titleAndIcon)
+            MaketMoreLabel()
         }
         .accessibilityLabel(Text("Ещё"))
     }
@@ -567,13 +567,8 @@ struct SupportComposeView: View {
         .tint(Theme.accent)
         .maketPinned { bar }
         .navigationTitle(Text("Написать нам"))
-        .navigationBarTitleDisplayMode(.inline)
+        .windowBar("Отмена", shown: sheet) { if hasDraft { confirmDiscard = true } else { dismiss() } }
         .helperScreen("Написать нам")
-        .toolbar {
-            if sheet {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { if hasDraft { confirmDiscard = true } else { dismiss() } } }
-            }
-        }
         .onChange(of: pickerItem) { _, item in
             Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data) } }
         }
@@ -689,7 +684,7 @@ struct SupportTicketView: View {
         .screenBackground()
         .hidesFloatingTabBar()
         .navigationTitle(ticket.map { Text(verbatim: String(format: "Обращение №%lld".tr, $0.number)) } ?? Text("Обращение"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Написать нам")
         .holdsScreen(sending)
         .onChange(of: pickerItem) { _, item in
@@ -737,7 +732,7 @@ struct SupportTicketView: View {
                         Text(HelpContent.operatorHours.tr).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 20).padding(.vertical, 16)
                 .readableWidth(720)
             }
             .onChange(of: ticket.messages.count) { _, _ in

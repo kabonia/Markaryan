@@ -223,8 +223,8 @@ struct PaymentPlanSheet: View {
         NavigationStack {
             form(stages())
                 .maketPinned { MoneySaveBar(reason: sum == nil ? "Впишите сумму договора" : nil) { save() } }
-                .navigationTitle(current.isEmpty ? "Составить график" : "Изменить график").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+                .navigationTitle(current.isEmpty ? "Составить график" : "Изменить график")
+                .windowBar("Отмена") { dismiss() }
         }
         .presentationDragIndicator(.visible)
     }
@@ -302,7 +302,7 @@ struct PaymentStagesSheet: View {
         NavigationStack {
             PaymentStagesEditor(stages: $stages, isProposal: false)
                 .maketPinned { MoneySaveBar(reason: reason) { save() } }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+                .windowBar("Отмена") { dismiss() }
         }
         .presentationDragIndicator(.visible)
     }

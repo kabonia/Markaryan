@@ -84,7 +84,7 @@ struct ContactsBookSheet: View {
     var body: some View {
         NavigationStack {
             ContactsBookView()
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+                .windowBar { dismiss() }
         }
         .tint(Theme.accent)
     }
@@ -138,7 +138,7 @@ private struct ContactsBookPage: View {
         }
         .screenBackground()
         .navigationTitle("Мои мастера и магазины")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Мои мастера и магазины")
         .confirmationDialog("Откуда добавить?", isPresented: $adding, titleVisibility: .visible) {
             Button("Из Контактов iPhone") { ContactImporter.pick { editing = ContactDraft(contact: $0, isNew: true) } }
@@ -303,8 +303,6 @@ struct ContactCardView: View {
     private func content(_ contact: CraftContact) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: contact.name.isEmpty ? "Без имени".tr : contact.name, subtitle: contact.role.title.tr,
-                            trailingCaption: "Изменить", trailingAction: { edit(contact) }, back: { dismiss() }) { EmptyView() }
                 head(contact)
                 deals(contact)
                 quotes(contact)
@@ -319,6 +317,10 @@ struct ContactCardView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: contact.name.isEmpty ? "Без имени".tr : contact.name, subtitle: contact.role.title.tr,
+                        trailingCaption: "Изменить", trailingAction: { edit(contact) }, back: { dismiss() }) { EmptyView() }
         }
         .screenBackground()
         .maketPinned { footer(contact) }
@@ -562,8 +564,7 @@ struct QuoteSheet: View {
                 if sum == nil { MaketDisabledReason("Впишите сумму") }
             }
             .navigationTitle(draft.index == nil ? "Цена мастера" : "Изменить цену")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .windowBar("Отмена") { dismiss() }
             .onAppear { if draft.index == nil { typing = true } }
         }
         .presentationDragIndicator(.visible)

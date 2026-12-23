@@ -116,8 +116,6 @@ struct RoomFinishView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                MaketTopBar(title: "Проверьте комнату".tr, subtitle: old.map { String(format: "снимаем заново: %@".tr, $0.name.tr) } ?? "остался один шаг".tr,
-                            trailingCaption: "Углы", trailingAction: back, back: back) { EmptyView() }
                 if old == nil {
                     VStack(alignment: .leading, spacing: 10) {
                         SectionHeader("Что за комната?")
@@ -129,6 +127,10 @@ struct RoomFinishView: View {
             }
             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Проверьте комнату".tr, subtitle: old.map { String(format: "снимаем заново: %@".tr, $0.name.tr) } ?? "остался один шаг".tr,
+                        trailingCaption: "Углы", trailingAction: back, back: back) { EmptyView() }
         }
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()

@@ -31,7 +31,7 @@ struct QuoteCheckView: View {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if let record { saved(record) } else { start }
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth()
         }
         .screenBackground()

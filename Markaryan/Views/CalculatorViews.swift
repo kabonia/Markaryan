@@ -113,6 +113,7 @@ struct CalculatorTile: View {
                 }
             }
             Text(kind.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                .lineLimit(kind.title.tr.wordLines == 1 ? 1 : nil).minimumScaleFactor(0.8)
             Text(kind.summary.tr).font(.subheadline).foregroundStyle(Theme.muted)
         }
         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -245,8 +246,9 @@ struct CalculatorView: View {
                 HStack(spacing: 14) {
                     GradientIconTile(kind.icon, size: 64, clip: kind.clip)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(kind.title.tr).screenTitleStyle().fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                        Text(isExample ? "Впишите свои размеры" : "считает сразу, бесплатно").captionStyle()
+                        // Название — в шапке: второй раз под ней не пишем.
+                        Text(isExample ? "Впишите свои размеры" : "считает сразу, бесплатно").font(.headline)
+                            .foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if let measurementNote { InfoNote(text: measurementNote) }
@@ -269,7 +271,7 @@ struct CalculatorView: View {
         .scrollDismissesKeyboard(.interactively)
         .maketPinned { bar }
         .screenBackground()
-        .navigationTitle(kind.title.tr).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(kind.title.tr).pageTitleMode()
         .helperScreen("Калькулятор: \(kind.title)", details: kind.note).featureIntro(.calculator)
         .assistantScreen("calculator", title: kind.title.tr, tools: assistantTools, details: { assistantDetails }, handle: { action in voiceHandle(action) })
         .toolbar {
@@ -278,7 +280,7 @@ struct CalculatorView: View {
                 Menu {
                     Button { Haptics.tap(); AssistantBus.shared.listen() } label: { Label("Вписать голосом", systemImage: "waveform") }
                     Button { resetToDefaults() } label: { Label("Сбросить к примеру", systemImage: "arrow.counterclockwise") }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: { MaketMoreLabel() }
                 .accessibilityLabel(Text("Ещё"))
             }
         }
@@ -764,8 +766,9 @@ struct SavedCalculationView: View {
                 HStack(spacing: 14) {
                     GradientIconTile(item.kind.icon, size: 64, clip: item.kind.clip)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.kind.title.tr).screenTitleStyle().accessibilityAddTraits(.isHeader)
-                        Text([item.object, item.date.formatted(date: .abbreviated, time: .shortened)].joined(separator: " · ")).captionStyle()
+                        // Название — в шапке: под ней — чей это расчёт и когда.
+                        if !item.object.isEmpty { Text(item.object).font(.cardTitle).foregroundStyle(Theme.ink) }
+                        Text(item.date.formatted(date: .abbreviated, time: .shortened)).captionStyle()
                     }
                 }
                 CalculationResultPanel(result: item.result)
