@@ -445,7 +445,12 @@ enum SiriText {
         store.track("deeplink_" + link.name)
         let nav = AppNavigator.shared
         switch link {
-        case .voice: AssistantBus.shared.listen()
+        case .voice:
+            // Приложение могло только что запуститься: окну Ники и микрофону нужен миг после первого кадра.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                AssistantBus.shared.listen()
+            }
         case .scan(.room): nav.go(.scanRoom)
         case .scan(.house): nav.go(.houseOutside)
         case .scan(.ar): nav.go(.ruler)
@@ -457,7 +462,7 @@ enum SiriText {
             guard let id, store.projectWorkspaces.contains(where: { $0.id == id }) else { nav.go(.objects); return }
             if id != store.activeProjectID { store.selectProject(id) }
             nav.go(.tab(.home))
-        case .demo: AssistantBus.shared.openStudio(demo: true)
+        case .demo: nav.watchDemo(.demoStudio, mode: nil)
         case .shopping: nav.go(.shopping)
         case .feature(let id): nav.go(.feature(id))
         case .receipt: nav.go(.scanReceipt)

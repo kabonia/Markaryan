@@ -69,8 +69,8 @@ import UIKit
     private let rails = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, PlaceRail()) })
     private var job: Task<Void, Never>?
     private var holds: Set<UUID> = []
-    /// Просьба, пришедшая, пока экран был занят; `jump` — снаружи (ссылка, голос), а не касанием.
-    private var waiting: (place: AppPlace, jump: Bool)?
+    /// Просьба, пришедшая, пока экран был занят: исполним, как только он освободится. Ждёт одна — последняя.
+    private var waiting: (() -> Void)?
     private var store: AppStore? { HelperCenter.shared.store }
 
     /// Страница на экране.
@@ -248,15 +248,18 @@ import UIKit
         }
     }
 
-    /// «Смотреть пример» после пояснения (LauncherNoteSheet).
-    func watchDemo(_ kind: LauncherNote) {
+    /// «Смотреть пример» после пояснения (LauncherNoteSheet) и «Дом в соснах» по ссылке, из Siri или с виджета.
+    func watchDemo(_ kind: LauncherNote, mode: AssistantStudioMode? = .inside) {
         note = nil
         run { [self] in
-            guard await closeWindows() else { return }
+            guard await closeWindows() else {
+                if busy { waiting = { [self] in watchDemo(kind, mode: mode) } }
+                return
+            }
             if kind == .demoWalk {
                 walk = HomeLiveWalk(apartment: DemoContent.villa(), plan: nil, isDemo: true)
             } else {
-                AssistantBus.shared.openStudio(demo: true, mode: .inside)
+                AssistantBus.shared.openStudio(demo: true, mode: mode)
             }
             await settle { covered }
         }
@@ -320,7 +323,7 @@ import UIKit
     /// страницу и вкладку всё равно открываем под ним: ждать нечего, `hold` о таком окне не скажет.
     private func clear(for place: AppPlace, jump: Bool) async -> Bool {
         if await closeWindows() { return true }
-        if busy { waiting = (place, jump); return false }
+        if busy { waiting = { [self] in if jump { go(place) } else { open(place) } }; return false }
         return place.shape == .page || place.shape == .tab
     }
 
@@ -329,7 +332,7 @@ import UIKit
         if on { holds.insert(id) } else { holds.remove(id) }
         guard holds.isEmpty, let asked = waiting else { return }
         waiting = nil
-        if asked.jump { go(asked.place) } else { open(asked.place) }
+        asked()
     }
 
     /// Сменили объект: спрятанные вкладки — с начала; на видимой закрываем только страницы вещей, которых в нём нет.
