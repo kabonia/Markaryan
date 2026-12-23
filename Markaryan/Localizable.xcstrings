@@ -316284,29 +316284,6 @@
         }
       }
     },
-    "Ровность стен": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wall flatness"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Planitud de las paredes"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "墙面平整度"
-          }
-        }
-      }
-    },
     "Горбы, ямы и отклонение стены — камерой, для приёмки": {
       "extractionState": "manual",
       "localizations": {
