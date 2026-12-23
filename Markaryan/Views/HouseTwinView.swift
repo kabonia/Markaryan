@@ -205,6 +205,7 @@ struct HouseOutsideView: View {
             HouseSection.keep(now, house: twin.shapeKey)
             if now != .finish, scene.live360Current != nil { scene.exitLive360() }
             if now != .around { scene.movingObject = nil }
+            scene.showNorth(now == .sun)
         }
         .onChange(of: pricesKey, initial: true) { _, key in prices.load(key) }
         // Рендер, запущенный с прошлого открытия экрана, закончился — готовое сразу у макета, «Перерисовать» только неточное.
@@ -221,6 +222,8 @@ struct HouseOutsideView: View {
         // Ночью дом не разглядеть — открываем на 13:00 того же дня.
         if TwinSun.position(date: Date(), latitude: latitude, longitude: longitude).elevation < 5 { hour = 13 }
         updateSun()
+        // Где север, важно только у солнца: на остальных разделах красный треугольник у дома ничего не объяснял.
+        scene.showNorth(section == .sun)
         if let page { ObjectLinks.shared.autoLink(.houseScan, id: page.scan.id, title: "Дом снаружи".tr, subtitle: linkNote, store: store) }
     }
 

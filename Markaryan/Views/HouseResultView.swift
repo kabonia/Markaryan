@@ -227,8 +227,14 @@ struct HouseSizesSection: View {
         let floors = twin.map { $0.attic ? String(format: "%lld + мансарда".tr, $0.floors) : "\($0.floors)" }
         var list = [(value: (house.footprintArea ?? twin?.footprintArea).map { Units.area($0, digits: 0) } ?? "—", label: "застройка".tr),
                     (value: (house.roofArea ?? twin?.roofArea).map { Units.area($0, digits: 0) } ?? "—", label: "крыша".tr)]
-        if let floors { list.append((value: floors, label: "этажей".tr)) }
+        if let floors, let twin { list.append((value: floors, label: Self.floorsWord(twin))) }
         return list
+    }
+
+    /// «1 этаж», «2 этажа», «2 + мансарда — этажи».
+    private static func floorsWord(_ twin: HouseTwin) -> String {
+        guard AppLanguage.isRussian else { return "этажей".tr }
+        return twin.attic ? "этажи" : ShoppingText.plural(twin.floors, "этаж", "этажа", "этажей")
     }
 
     /// Дом открыт с плашки задач: обмера под рукой нет, цифры — из самого макета.
