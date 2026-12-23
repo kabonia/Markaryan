@@ -90,7 +90,8 @@ function erase(id) {
 const sizeOf = (link) => [...Object.values(link.photos), ...Object.values(link.pictures)].reduce((sum, file) => sum + (file.bytes || 0), 0);
 const note = (link) => ({
   owner: link.owner, object: link.object, master: link.master, touchedAt: Date.parse(link.touchedAt), closed: Boolean(link.closedAt),
-  bytes: sizeOf(link), last: link.last, waiting: link.events.filter((e) => !e.got).length,
+  bytes: sizeOf(link), title: [link.content.name, link.content.title].filter(Boolean).join(' · '),
+  waiting: link.events.filter((e) => !e.got && e.kind !== 'undo').length, cameAt: link.cameAt || '',
 });
 
 /** Указатель ссылок: чья и сколько занимает. С диска собирается один раз, дальше меняется вместе с записями. */
@@ -354,10 +355,14 @@ export function sync(installId, body, now = Date.now()) {
   return { links: out, others: ownIds(owner, now).filter((id) => !asked.has(id)).map((id) => load(id)).filter(Boolean).map(summary) };
 }
 
-/** Сколько ответов ждёт приложение, по ссылкам — для общего «что нового»: из указателя, без чтения с диска. */
-export function fresh(installId) {
+/**
+ * Для общего «что нового»: ссылки этой установки, по которым мастер прислал новое после `since` (мс) и приложение его ещё
+ * не забрало. Из указателя, без чтения с диска; сами ответы приложение возьмёт через sync.
+ */
+export function news(installId, since = 0) {
   const owner = ownerOf(installId);
-  return [...known()].filter(([, n]) => n.owner === owner && n.waiting).map(([id, n]) => ({ id, object: n.object, master: n.master, count: n.waiting, last: n.last }));
+  return [...known()].filter(([, n]) => n.owner === owner && n.waiting && Date.parse(n.cameAt) > since)
+    .map(([id, n]) => ({ kind: 'crew', id, title: n.title, at: n.cameAt, count: n.waiting, object: n.object }));
 }
 
 /** Фото мастера для приложения. */
@@ -385,11 +390,11 @@ export function close(installId, id, through, now = Date.now()) {
   return { ok: true, closed: true };
 }
 
-/** Всё, что ссылки хранят по этой установке (удаление данных): возвращает, сколько ссылок удалено. */
-export function forget(installId) {
+/** «Удалить данные»: всё, что ссылки хранят по этой установке. Возвращает, сколько ссылок; `dry` — только посчитать. */
+export function forgetInstall(installId, { dry = false } = {}) {
   const owner = ownerOf(installId);
   const mine = [...known()].filter(([, n]) => n.owner === owner).map(([id]) => id);
-  mine.forEach(erase);
+  if (!dry) mine.forEach(erase);
   return mine.length;
 }
 
@@ -528,6 +533,7 @@ function send(link, body, now) {
   // сколько прошло, а не который час.
   event.at = iso(now - Math.min(Math.max(0, Number(body.ago) || 0), 7 * DAY));
   link.last += 1;
+  link.cameAt = iso(now);
   event.n = link.last;
   for (const p of event.photos) link.photos[p].n = event.n;
   link.events.push(event);

@@ -229,10 +229,12 @@ test('ссылка мастеру: удаление данных установ�
   // Данные сервера вернули из старой копии: приложение видело больше, чем он помнит, — новые номера идут дальше.
   crew.sync(OWNER, { links: [{ id, after: 40 }] });
   assert.equal((await post(id, 'send', { id: uuid(), kind: 'report', text: 'после отката' })).json.n, 41);
-  assert.equal(crew.forget(OWNER), 1);
+  assert.equal(crew.forgetInstall(OWNER, { dry: true }), 1, 'только посчитать — ничего не удаляет');
+  assert.equal(crew.links.ids().length, 2);
+  assert.equal(crew.forgetInstall(OWNER), 1);
   assert.equal((await web('GET', `/b/${id}`)).status, 404);
   assert.equal((await web('GET', `/b/${foreign}`)).status, 200);
-  assert.equal(crew.forget(STRANGER), 1);
+  assert.equal(crew.forgetInstall(STRANGER), 1);
 });
 
 test('ссылка мастеру: слова забраны в фоне, фото — позже; до этого сервер их бережёт', async () => {
@@ -243,12 +245,13 @@ test('ссылка мастеру: слова забраны в фоне, фот
   await post(id, 'send', { id: uuid(), kind: 'report', text: 'Первое', photos: [first] });
   await post(id, 'send', { id: uuid(), kind: 'done', job: tile, photos: [second] });
   await post(id, 'send', { id: uuid(), kind: 'report', text: 'Третье' });
-  assert.deepEqual(crew.fresh(OWNER), [{ id, object: 'object-1', master: 'master-1', count: 3, last: 3 }]);
-  assert.deepEqual(crew.fresh(STRANGER), []);
+  const [item] = crew.news(OWNER);
+  assert.deepEqual([item.kind, item.id, item.title, item.count, item.object], ['crew', id, 'Иван · Квартира на Лесной', 3, 'object-1']);
+  assert.deepEqual([crew.news(STRANGER), crew.news(OWNER, Date.parse(item.at)), crew.news(OWNER, Date.parse(item.at) - 1).length], [[], [], 1], 'только своё и только новое');
   assert.equal(crew.sync(OWNER, { links: [{ id, after: 0 }] }).links[0].events.length, 3);
   // Приложение в фоне записало все три ответа, а фото ещё не качало.
   let mine = crew.sync(OWNER, { links: [{ id, after: 3, got: 0 }] }).links[0];
-  assert.deepEqual([mine.events.length, mine.saved, crew.fresh(OWNER)[0].count], [0, 0, 3], 'второй раз не приходят, но и доставленными не считаются');
+  assert.deepEqual([mine.events.length, mine.saved, crew.news(OWNER)[0].count], [0, 0, 3], 'второй раз не приходят, но и доставленными не считаются');
   const levels = async () => (await post(id, 'hello', {})).json.state.sent.map((e) => e.level);
   assert.deepEqual(await levels(), [0, 0, 0]);
   const now = Date.now();
@@ -256,7 +259,7 @@ test('ссылка мастеру: слова забраны в фоне, фот
   assert.ok(crew.photo(OWNER, id, first), 'незабранное фото ждёт дольше обычного срока');
   // Открыли приложение: фото первого ответа скачаны, второго — нет.
   mine = crew.sync(OWNER, { links: [{ id, after: 3, got: 1 }] }).links[0];
-  assert.deepEqual([mine.saved, crew.fresh(OWNER)[0].count], [1, 2]);
+  assert.deepEqual([mine.saved, crew.news(OWNER)[0].count], [1, 2]);
   assert.deepEqual(await levels(), [0, 0, 1]);
   // Ссылку закрыли из общего списка: незабранное фото приложение ещё получит, и только потом всё удаляется.
   crew.links.close(id);
@@ -267,7 +270,7 @@ test('ссылка мастеру: слова забраны в фоне, фот
   assert.deepEqual(crew.sync(OWNER, { links: [{ id, after: 2, got: 9 }] }).links[0].events.map((e) => e.n), [3]);
   assert.deepEqual(crew.sync(OWNER, { links: [{ id, after: 3, got: 3 }] }).links, [{ id, closed: true }]);
   assert.equal(crew.photo(OWNER, id, second), null);
-  assert.deepEqual([crew.fresh(OWNER), crew.links.ids()], [[], []]);
+  assert.deepEqual([crew.news(OWNER), crew.links.ids()], [[], []]);
 });
 
 test('ссылка мастеру: закрыли из общего списка, а мастер успел прислать — последнее доходит', async () => {
