@@ -1310,12 +1310,17 @@ extension ProStudioView {
 
     /// Сколько стоит дизайн комнаты; nil — оплата выключена или цена ещё не пришла.
     private var designCredits: Int? {
-        guard billing.me?.enabled == true, let credits = billing.credits(for: "json"), credits > 0 else { return nil }
-        return credits
+        billing.price(.roomDesign).credits
     }
 
     private func priced(_ title: String) -> String {
         designCredits.map { title.tr + " · " + CreditsText.count($0) } ?? title.tr
+    }
+
+    /// Запуск платной работы: цена с кнопки — потолок, комната — в «На что ушли кредиты».
+    private func paidLaunch(_ work: AIWork, price: AIPrice, room: FloorPlan?, key: String? = nil) -> AILaunch {
+        let place = AIPlace(title: room?.name ?? studio.title, planID: room?.id, objectID: openedProject)
+        return AILaunch(work, price: price, place: place, key: key ?? UUID().uuidString)
     }
 
     private func closeEmptyCard() {
@@ -2141,16 +2146,18 @@ extension ProStudioView {
     }
 
     /// Новая концепция ИИ‑дизайнера (как в карточке плана) — сразу в студии: один шаг «Отменить», сохраняется с планом.
-    private func generateDesign(_ plan: FloorPlan, style: String, purpose: String, wishes: String) {
+    /// `price` — цена, которую человек видел на кнопке; `key` — ключ прошлого запуска (сервер назвал цену выше — ничего не списано).
+    private func generateDesign(_ plan: FloorPlan, style: String, purpose: String, wishes: String, price: AIPrice? = nil, key: String? = nil) {
         guard !designBusy else { return }
         // Пока ИИ работает — плашка «ИИ‑дизайнер работает · около минуты» и «Готовит…» на рельсе.
         designBusy = true
         designDone = false
         plainDesign = nil
         studio.problem = nil
-        let again: () -> Void = {
+        let launch = paidLaunch(.roomDesign, price: price ?? billing.price(.roomDesign), room: plan, key: key)
+        let again: (AIPayNeeded?) -> Void = { need in
             guard let now = studio.rooms.first(where: { $0.id == plan.id })?.plan else { return }
-            generateDesign(now, style: style, purpose: purpose, wishes: wishes)
+            generateDesign(now, style: style, purpose: purpose, wishes: wishes, price: need.map { .credits($0.price) }, key: need == nil ? nil : launch.key)
         }
         let image = Self.designPlanImage(plan)
         // Экран не гаснет, пока ИИ работает.
@@ -2161,7 +2168,9 @@ extension ProStudioView {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
             do {
-                let result = try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes)
+                let result = try await launch.run {
+                    try await store.generateDesign(for: plan, planImage: image, style: style, purpose: purpose, wishes: wishes)
+                }
                 // Студию закрыли, пока ИИ работал: дизайн — к нынешнему плану комнаты, а не к копии закрытой студии
                 // (она затёрла бы более новые правки или попала в другой открытый объект).
                 if studio.closed, persist {
@@ -2194,13 +2203,13 @@ extension ProStudioView {
                 Haptics.success()
                 // Что изменилось и как вернуть; следующий шаг — плашка «Дизайн готов · Сделать рендер».
                 if result.designModel == nil {
-                    withAnimation(.snappy) { plainDesign = StudioDesignRetry(run: again) }
+                    withAnimation(.snappy) { plainDesign = StudioDesignRetry(run: { again(nil) }) }
                 } else {
                     studio.toast = "Мебель и отделка обновлены. Не понравилось — «Отменить»".tr
                     showDesignDone()
                 }
             } catch {
-                explain(error, action: "Дизайн от ИИ", price: designCredits, retry: again)
+                explain(error, action: "Дизайн от ИИ", price: designCredits) { again(error as? AIPayNeeded) }
             }
         }
     }
@@ -2260,27 +2269,46 @@ extension ProStudioView {
         renderBusy = true
         studio.problem = nil
         let aspect = renderAspect
+        let launch = paidLaunch(.render, price: StudioRenderPricing.hd().launch, room: focusRoom?.plan)
         renderTask = Task { @MainActor in
             defer { finishRenderTask() }
             guard let run = await StudioRenderRun.capture(studio: studio, aspect: aspect) else {
                 studio.fail("Не удалось снять 3D для рендера.".tr) { startHD() }
                 return
             }
-            renderRunning = run
-            renderJobShown = run.job
-            do {
-                let result = try await StudioRenderRun.render(run, store: store)
-                renderRun = run
-                renderBefore = run.exact
-                renderKind = result.fallback ? .fallback : .hd
-                renderRefunded = result.refundedCredits
-                renderCharged = result.chargedCredits
-                renderSeconds = result.seconds
-                HelperCenter.shared.worked("Рендер")
-                presentRender(result.image)
-            } catch {
-                renderFailed(error, price: renderCredits) { startHD() }
-            }
+            await draw(run, launch: launch)
+        }
+    }
+
+    /// «Повторить» после ошибки: тот же снятый кадр и тот же ключ — дорисованный за время обрыва сервер отдаёт без второй оплаты.
+    private func drawAgain(_ run: StudioRenderRun, launch: AILaunch) {
+        guard !renderBusy else { return }
+        renderBusy = true
+        studio.problem = nil
+        renderTask = Task { @MainActor in
+            defer { finishRenderTask() }
+            await draw(run, launch: launch)
+        }
+    }
+
+    private func draw(_ run: StudioRenderRun, launch: AILaunch) async {
+        renderRunning = run
+        renderJobShown = run.job
+        do {
+            let result = try await launch.run { try await StudioRenderRun.render(run, store: store) }
+            renderRun = run
+            renderBefore = run.exact
+            renderKind = result.fallback ? .fallback : .hd
+            renderRefunded = result.refundedCredits
+            renderCharged = result.chargedCredits
+            renderSeconds = result.seconds
+            HelperCenter.shared.worked("Рендер")
+            presentRender(result.image)
+        } catch {
+            // Цена вышла выше, чем на кнопке: ничего не списано, повтор — по названной.
+            let need = error as? AIPayNeeded
+            let next = need.map { AILaunch(.render, price: .credits($0.price), place: launch.place, key: launch.key) } ?? launch
+            renderFailed(error, price: renderCredits) { drawAgain(run, launch: next) }
         }
     }
 
@@ -2293,7 +2321,7 @@ extension ProStudioView {
             renderRunning = run
             renderJobShown = run.job
             do {
-                let result = try await StudioRedraw.run(run, job: run.job, store: store)
+                let result = try await paidLaunch(.render, price: .free, room: focusRoom?.plan).run { try await StudioRedraw.run(run, job: run.job, store: store) }
                 renderKind = result.fallback ? .fallback : .hd
                 renderRefunded = result.refundedCredits
                 renderCharged = result.chargedCredits
@@ -2337,7 +2365,7 @@ extension ProStudioView {
             return
         }
         HelperCenter.shared.noted(error, action: action)
-        studio.fail(error.localizedDescription, price: price, retry: retry)
+        studio.fail(error.localizedDescription, price: (error as? AIPayNeeded)?.price ?? price, retry: retry)
     }
 
     private func finishRenderTask() {
@@ -3881,8 +3909,10 @@ extension ProStudioView {
     // MARK: По фото и из файла
 
     /// `use` — фото снимали для стен или пола («Отделка»); nil — «Мебель по фото».
-    private func recognize(_ image: UIImage, use: UserMaterial.Use?) {
+    private func recognize(_ image: UIImage, use: UserMaterial.Use?, again: AILaunch? = nil) {
         guard let room = focusRoom else { return }
+        let shown: AIPrice = MaketPrice.credits(.ownMaterial).map { .credits($0) } ?? .free
+        let launch = again ?? paidLaunch(.ownMaterial, price: shown, room: room.plan)
         if sheetDetent == .full { collapseSheet() }
         studio.problem = nil
         recognizeTask?.cancel()
@@ -3891,7 +3921,7 @@ extension ProStudioView {
             // Отменённый запрос карточку не трогает: её уже убрала «Отмена», а новый запрос мог начаться.
             defer { if !Task.isCancelled { recognizing = false; recognizeTask = nil } }
             do {
-                let item = try await MaterialRecognizer.identifyItem(image, room: room.plan.name)
+                let item = try await launch.run { try await MaterialRecognizer.identifyItem(image, room: room.plan.name) }
                 // Нажали «Отмена» — поздний ответ в комнату не ставим.
                 guard !Task.isCancelled else { return }
                 if item.isFinish || use != nil {
@@ -3908,7 +3938,12 @@ extension ProStudioView {
             } catch {
                 // «Отмена» обрывает запрос (URLError.cancelled) — это не ошибка для человека.
                 guard !Task.isCancelled else { return }
-                explain(error, action: use == nil ? "Мебель по фото" : "Свой материал", price: MaketPrice.credits(.ownMaterial)) { recognize(image, use: use) }
+                // Тот же запуск: ответ, дошедший до сервера, второй раз не оплачивается.
+                let need = error as? AIPayNeeded
+                let next = need.map { AILaunch(.ownMaterial, price: .credits($0.price), place: launch.place, key: launch.key) } ?? launch
+                explain(error, action: use == nil ? "Мебель по фото" : "Свой материал", price: MaketPrice.credits(.ownMaterial)) {
+                    recognize(image, use: use, again: next)
+                }
             }
         }
     }

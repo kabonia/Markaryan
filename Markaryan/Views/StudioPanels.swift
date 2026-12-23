@@ -728,6 +728,8 @@ struct StudioEstimatePanel: View {
     @State private var live: StudioEstimate?
     /// «Добавить» у подсказок про окна и двери: список проёмов.
     @State private var openingsOpen = false
+    /// В плане уже есть суммы — заменить или прибавить.
+    @State private var budgetAsk: BudgetQuestion?
     /// «Срок ремонта по смете»: этапы по смете, сроки и .ics для календаря.
     @State private var scheduleOpen = false
     /// «Сравнить три варианта ↓» в «Как считаем»: раскрыть сравнение уровней внизу панели.
@@ -763,6 +765,7 @@ struct StudioEstimatePanel: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let close { StudioPanelHeader(title: "Смета дизайна", close: close) }
                     StudioEstimateTotalCard(estimate: estimate, area: pricedArea)
+                    missingRow
                     PillSegmented(selection: $split, segments: [PillSegment("Комнаты", value: Split.rooms), PillSegment("Этапы", value: Split.stages),
                                                                  PillSegment("Работы", value: Split.works), PillSegment("Закупка", value: Split.purchase)], style: .neutral)
                     list
@@ -792,6 +795,14 @@ struct StudioEstimatePanel: View {
                 guard let index = studio.rooms.firstIndex(where: { $0.id == plan.id }) else { return }
                 studio.replaceTwinPlan(room: index, with: plan)
             })
+        }
+        .confirmationDialog(Text(verbatim: budgetAsk?.title ?? ""), isPresented: Binding(get: { budgetAsk != nil }, set: { if !$0 { budgetAsk = nil } }),
+                            titleVisibility: .visible) {
+            if let ask = budgetAsk {
+                Button(ask.button(.replace)) { putToBudget(.replace) }
+                Button(ask.button(.add)) { putToBudget(.add) }
+            }
+            Button("Оставить как есть", role: .cancel) {}
         }
         .onAppear { if isObject { recompute() } }
         .onChange(of: studio.estimate) { _, _ in live = nil }
@@ -868,7 +879,7 @@ struct StudioEstimatePanel: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader("Дальше")
             if canApplyToBudget {
-                documentLink("Перенести в бюджет объекта", detail: "Суммы по этапам станут планом трат", icon: "chart.bar.doc.horizontal") { applyToBudget() }
+                documentLink(store.budgetButton(store.budgetTransfer(estimate)).text, detail: "Суммы по этапам станут планом трат", icon: "chart.bar.doc.horizontal") { applyToBudget() }
             }
             if !estimate.lines.isEmpty { documentLinks }
             if let furniture {
@@ -941,11 +952,34 @@ struct StudioEstimatePanel: View {
     private var canApplyToBudget: Bool { estimate.total > 0 && isObject }
 
     /// Суммы по этапам ремонта — плановые суммы статей бюджета (у дома и помещения — их статьи).
+    /// Повтор той же сметы заменяет прежнюю; вписанное руками и другую смету — только после вопроса. «План обновлён · Отменить»
+    /// показывает общий центр.
     private func applyToBudget() {
-        let count = store.applyStudioEstimateToBudget(estimate)
-        guard count > 0 else { return }
-        Haptics.success()
-        studio.toast = String(format: "Бюджет обновлён, статей: %lld".tr, count)
+        if let ask = store.budgetQuestion(store.budgetTransfer(estimate)) { budgetAsk = ask } else { putToBudget(nil) }
+    }
+
+    private func putToBudget(_ answer: BudgetAnswer?) {
+        if store.putToBudget(store.budgetTransfer(estimate), answer: answer) > 0 { Haptics.success() }
+    }
+
+    /// «Не вошло: электрика, вывоз мусора · Добавить» — чтобы сумму не приняли за полную.
+    @ViewBuilder private var missingRow: some View {
+        let missing = RepairQuote.missing(in: store.objectPriceSettings)
+        if isObject, !estimate.lines.isEmpty, let text = RepairQuote.missingText(missing) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(text).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Button("Добавить") {
+                    Haptics.tap()
+                    var settings = store.objectPriceSettings
+                    RepairQuote.include(missing, in: &settings)
+                    store.objectPriceSettings = settings
+                }
+                .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+            }
+            .padding(.horizontal, 4)
+        }
     }
 
     private struct Row: Identifiable {
