@@ -538,7 +538,7 @@ struct FloorPlanDetailView: View {
         if let proposal {
             estimateLink(plan, proposal: proposal)
             Button { Haptics.tap(); showWalk = true } label: {
-                WalkthroughHeroCard(subtitle: "Видеоролик прогулки: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная прогулка по 3D‑модели днём и вечером.")
+                WalkthroughHeroCard()
             }
             .buttonStyle(PremiumCardPressStyle())
             Button { Haptics.tap(); showFinish = true } label: { FinishTryOnPromo() }

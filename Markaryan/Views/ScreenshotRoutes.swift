@@ -389,7 +389,7 @@ enum ScreenshotRoute {
         } else if route == "renderresult" { NavigationStack { RenderResultView(image: UIImage(named: "DemoPinesHero") ?? UIImage(), title: "Дом в соснах") }
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route == "myfiles" { NavigationStack { MyFilesView() }
-        } else if route == "walkhero" { ScrollView { WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.").padding(20) }.screenBackground()
+        } else if route == "walkhero" { ScrollView { WalkthroughHeroCard().padding(20) }.screenBackground()
         } else if route == "siri" {
             SmetaSiriGuideView()
         } else if route == "siriSnippets" {

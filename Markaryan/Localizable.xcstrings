@@ -335672,6 +335672,52 @@
           }
         }
       }
+    },
+    "Пройдитесь по комнатам с новым дизайном.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walk through the rooms with the new design."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorra las habitaciones con el nuevo diseño."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新设计的房间中漫步。"
+          }
+        }
+      }
+    },
+    "Ходить — бесплатно. Фото 360° и видеоролик рисует ИИ, цена — перед стартом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walking is free. 360° photos and the video are drawn by AI; the price is shown before you start."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caminar es gratis. Las fotos 360° y el vídeo los dibuja la IA; el precio, antes de empezar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行走免费。360° 照片和视频由 AI 绘制，开始前显示价格。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

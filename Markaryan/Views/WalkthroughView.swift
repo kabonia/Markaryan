@@ -2236,6 +2236,7 @@ final class WalkSCNView: SCNView {
 }
 
 struct WalkJoystick: View {
+    var tone: GlassTone = .light
     let onChange: (CGVector) -> Void
     @State private var knob = CGSize.zero
     private let radius: CGFloat = 52
@@ -2244,7 +2245,7 @@ struct WalkJoystick: View {
             Circle().fill(Color.clear).glassSurface(in: Circle(), tone: tone)
             Circle().strokeBorder(Theme.stroke, style: StrokeStyle(lineWidth: 1, dash: [3, 5])).padding(14)
             // Подпись внутри круга, под ручкой: раскладка не меняется, при движении ручки подпись гаснет.
-            Text("Идти").font(.footnote.weight(.bold)).foregroundStyle(Theme.inkSecondary)
+            Text("Идти").font(.footnote.weight(.bold)).foregroundStyle(tone == .light ? Theme.ink : Theme.onScene)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: 70, maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 16)
@@ -2829,7 +2830,7 @@ struct WalkthroughView: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 10) {
                     if !controlsAway { tourPill.transition(.opacity) }
-                    WalkJoystick { vector in
+                    WalkJoystick(tone: glassTone) { vector in
                         model.stick = vector
                         lookChanged(vector != .zero)
                         if vector != .zero, !joystickUsed { joystickUsed = true }
@@ -3777,34 +3778,27 @@ extension WalkthroughView {
     }
 }
 
+/// Вход в прогулку: живая картинка, одна фраза и что платно.
 struct WalkthroughHeroCard: View {
-    var subtitle: String
+    var subtitle = "Пройдитесь по комнатам с новым дизайном."
     var body: some View {
         HStack(spacing: 14) {
-            GradientIconTile("figure.walk", palette: .green, size: 54)
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Прогулка").font(.system(.title3, design: .default, weight: .heavy)).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                // Что бесплатно, а что рисует ИИ за кредиты — видно до входа.
-                VStack(alignment: .leading, spacing: 4) { chip("Гулять по 3D — бесплатно"); chip("Фото 360° и видеоролик — ИИ") }
+            MaketClipPicture(clip: "tour").frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Прогулка").font(.cardTitle).foregroundStyle(Theme.ink)
+                Text(subtitle.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text("Ходить — бесплатно. Фото 360° и видеоролик рисует ИИ, цена — перед стартом.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            // Стрелка, а не «плей»: карточка открывает прогулку, а не запускает видео.
-            Image(systemName: "chevron.right.circle.fill").font(.system(size: 34)).foregroundStyle(Theme.accent)
-                .symbolRenderingMode(.hierarchical)
-                .accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 22)
-    }
-    private func chip(_ text: String) -> some View {
-        Text(text.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-            .lineLimit(1).minimumScaleFactor(0.85)
-            .padding(.horizontal, 8).padding(.vertical, 4).background(Theme.accentTint, in: MaketPlate())
+        .softCard()
     }
 }
-
 
 /// Пояснение над кадрами прогулки, когда видео не собралось: что это за кадры и как получить видео. Закрывается крестиком.
 private struct PhotoTourNoticeBar: View {

@@ -235,7 +235,7 @@ struct ApartmentView: View {
                 }
                 if let next { nextRoomRow(next) }
                 Button { Haptics.tap(); walk = true } label: {
-                    WalkthroughHeroCard(subtitle: "Пройдитесь по всей квартире с новым дизайном — через двери, с мини‑картой. Видео прогулки — для Reels, Stories и объявления.")
+                    WalkthroughHeroCard()
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {

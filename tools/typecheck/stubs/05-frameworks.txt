@@ -186,3 +186,4 @@ let kCIInputBrightnessKey: String
 let kCIInputSaturationKey: String
 let kCIInputContrastKey: String
 let kCIInputSharpnessKey: String
+extension URLSessionConfiguration { var sessionSendsLaunchEvents: Bool { get set } }

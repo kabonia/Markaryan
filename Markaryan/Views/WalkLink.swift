@@ -104,6 +104,7 @@ struct WalkLinkSheet: View {
 
     let source: Source
     let title: String
+    @Environment(\.openPlace) private var open
     @State private var pack: WalkShareLink.Pack?
     @State private var link: URL?
     @State private var busy: String?
@@ -137,7 +138,11 @@ struct WalkLinkSheet: View {
                 if let problem { DesignFailureCard(text: problem, retry: { start() }) }
                 if link != nil {
                     SavedLine(text: "Ссылка готова и скопирована")
-                    Text("Закрыть её раньше можно в «Кто видит объект».").captionStyle()
+                    HStack(spacing: 10) {
+                        Text("Закрыть её раньше можно в «Кто видит объект».").captionStyle().fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 6)
+                        Button("Открыть") { Haptics.tap(); open(.whoSees) }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                    }
                 }
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
