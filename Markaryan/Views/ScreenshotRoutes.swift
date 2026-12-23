@@ -172,7 +172,7 @@ enum ScreenshotRoute {
         } else if route == "kp" || route == "kpco" {
             ProposalPreviewRoute(company: route == "kpco")
         } else if route == "housescans" {
-            ScrollView { HouseScansInline().padding(20) }.screenBackground()
+            HouseStatesDemo()
         } else if route == "parcel" || route.hasPrefix("parcel-") {
             ParcelView(demo: .make(route))
         } else if route == "housescan" {
