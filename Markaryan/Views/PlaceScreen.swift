@@ -24,7 +24,7 @@ struct PlaceScreen: View {
         switch place {
         // `.id` обязателен: «комната ⌄ другая комната» меняет место на той же странице, и @State прошлой комнаты остался бы.
         case .room(let id, let tab): return AnyView(RoomPage(planID: id, tab: tab ?? .dims) { page.place = .room(id, $0) }.id(id))
-        case .wall(let id, let wall): return AnyView(WallUnderTileView(planID: id, wall: wall).id(wall))
+        case .wall(let id, let wall): return AnyView(RoomWallPage(planID: id, wall: wall) { page.place = .wall(id, $0) }.id(id))
         case .materialsRoom(let id): return AnyView(RoomBuyingPage(id: id))
         case .priceRoom(let id): return AnyView(RoomPricePage(id: id))
         case .drawingsRoom(let id): return AnyView(DrawingsPage(roomID: id))

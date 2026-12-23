@@ -36,13 +36,6 @@ struct ObjectMediaView: View {
         let id: UUID
         let image: UIImage
     }
-    @State private var openedWall: WallRef?
-
-    struct WallRef: Identifiable, Hashable {
-        let plan: UUID
-        let wall: Int
-        var id: String { plan.uuidString + "-\(wall)" }
-    }
 
     /// Картинки ИИ: визуализации и дизайн по фото.
     static func isAI(_ photo: ProjectPhoto) -> Bool {
@@ -159,7 +152,6 @@ struct ObjectMediaView: View {
         .fullScreenCover(item: $drawings) { request in
             DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering)
         }
-        .navigationDestination(item: $openedWall) { ref in WallUnderTileView(planID: ref.plan, wall: ref.wall) }
         .task {
             var found: [Look] = []
             for plan in store.floorPlans {
@@ -406,7 +398,7 @@ struct ObjectMediaView: View {
                                 Text("трубы и кабель — пока их видно").font(.footnote).foregroundStyle(Theme.muted)
                             }
                             Spacer(minLength: 4)
-                            Button { if let first = missing.first { openedWall = WallRef(plan: plan.id, wall: first) } } label: {
+                            Button { if let first = missing.first { AppNavigator.shared.open(.wall(plan.id, first)) } } label: {
                                 Text("Снять").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                                     .padding(.horizontal, 14).frame(minHeight: 44)
                                     .background(Theme.fill, in: MaketPlate())
@@ -419,7 +411,7 @@ struct ObjectMediaView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(sides.indices), id: \.self) { index in
                             let wallPhotos = photos.filter { $0.wall == index }
-                            Button { openedWall = WallRef(plan: plan.id, wall: index) } label: {
+                            Button { AppNavigator.shared.open(.wall(plan.id, index)) } label: {
                                 HStack(spacing: 12) {
                                     Text(MaketWalls.letter(index)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                                         .frame(width: 34, height: 34)
