@@ -533,6 +533,8 @@ extension ProStudioView {
     /// насовсем, замыкания контроллера отпущены (иначе закрытая студия вместе со сценой держится в памяти через
     /// `onRoomMenu` и `onDelete`, захватившие этот экран), потом `next` — когда студия уже ушла с экрана.
     private func leave(then next: (() -> Void)? = nil) {
+        // Материал с фото уже оплачен: не выбрали, куда положить, — он остаётся в «Отделке».
+        if let found { closeFound(found) }
         purgeDeletedRooms()
         studio.onRoomMenu = nil
         studio.onDelete = nil
@@ -2123,9 +2125,7 @@ extension ProStudioView {
                     showDesignDone()
                 }
             } catch {
-                // Согласие и пополнение объясняет помощник — со своей кнопкой; остальное — карточка с «Повторить».
-                if error is AIConsentDeclined || (error as? ClaudeError)?.needsTopUp == true { HelperCenter.shared.failed(error); return }
-                studio.fail(error.localizedDescription, retry: again)
+                explain(error, action: "Дизайн от ИИ", retry: again)
             }
         }
     }
@@ -2201,6 +2201,7 @@ extension ProStudioView {
                 renderRefunded = result.refundedCredits
                 renderCharged = result.chargedCredits
                 renderSeconds = result.seconds
+                HelperCenter.shared.worked("Рендер")
                 presentRender(result.image)
             } catch {
                 renderFailed(error) { startHD() }
@@ -2222,6 +2223,7 @@ extension ProStudioView {
                 renderRefunded = result.refundedCredits
                 renderCharged = result.chargedCredits
                 renderSeconds = result.seconds
+                HelperCenter.shared.worked("Рендер")
                 presentRender(result.image)
             } catch {
                 renderFailed(error) { redrawRender() }
@@ -2239,9 +2241,17 @@ extension ProStudioView {
     /// «Повторить» (не исчезает сама).
     private func renderFailed(_ error: Error, retry: @escaping () -> Void) {
         guard !StudioRenderRun.isStop(error) else { return }
-        guard !(error is AIConsentDeclined) else { HelperCenter.shared.failed(error); return }
-        // Кончились кредиты — сообщение помощника: в нём кнопка «Пополнить».
-        if (error as? ClaudeError)?.needsTopUp == true { HelperCenter.shared.failed(error); return }
+        explain(error, action: "Рендер", retry: retry)
+    }
+
+    /// Ошибка ИИ: карточка с «Повторить» в самой студии, а помощник о ней знает (отчёт уходит). Согласие и пополнение
+    /// объясняет он — со своей кнопкой, без второй карточки.
+    private func explain(_ error: Error, action: String, retry: @escaping () -> Void) {
+        if error is AIConsentDeclined || (error as? ClaudeError)?.needsTopUp == true {
+            HelperCenter.shared.failed(error, action: action)
+            return
+        }
+        HelperCenter.shared.noted(error, action: action)
         studio.fail(error.localizedDescription, retry: retry)
     }
 
@@ -3812,8 +3822,7 @@ extension ProStudioView {
             } catch {
                 // «Отмена» обрывает запрос (URLError.cancelled) — это не ошибка для человека.
                 guard !Task.isCancelled else { return }
-                if error is AIConsentDeclined || (error as? ClaudeError)?.needsTopUp == true { HelperCenter.shared.failed(error); return }
-                studio.fail(error.localizedDescription) { recognize(image) }
+                explain(error, action: "Мебель по фото") { recognize(image) }
             }
         }
     }
