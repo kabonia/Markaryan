@@ -151,7 +151,7 @@ struct RepairQuoteView: View {
     private var scopeStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip(store.objectKind.wholeTitle.tr, .whole)
+                chip(store.wholeTitle.tr, .whole)
                 ForEach(store.floorPlans) { plan in chip(plan.name.tr, .room(plan.id)) }
                 chip("По площади".tr, .area)
             }

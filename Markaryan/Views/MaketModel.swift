@@ -4,7 +4,7 @@ import SwiftUI
 // Где стоят комнаты — Core/MaketLayout, что в них видно — Core/MaketScene (оба под тестами). Здесь только рисуем: карточка
 // «Дома», «Мои объекты», «Вся квартира», «Дизайн» и пример дома — один и тот же макет.
 
-/// Бетонный макет квартиры: 3D — изометрия со стенами-«срезом» (видно мебель-места и пол), 2D — план сверху.
+/// Макет квартиры: 3D — изометрия со стенами‑«срезом» (видно мебель и пол), 2D — план сверху.
 /// Ярлыки комнат со статусом; касание комнаты выделяет её. Поворот — ведите пальцем по 3D.
 struct MaketModelView: View {
     let layout: MaketLayout
@@ -15,6 +15,8 @@ struct MaketModelView: View {
     var captions: [UUID: String] = [:]
     var showChips = true
     var compactChips = false
+    /// Номера комнат в ярлыках — те же, что в списке рядом; нет номера — кружок только у комнаты, где что‑то идёт.
+    var numbers: [UUID: Int] = [:]
     /// Ярлыки только у этих комнат (карточка на главной); nil — у всех.
     var chipIDs: Set<UUID>? = nil
     /// false — макет только смотрят (карточка на главной): без касаний и поворота.
@@ -39,10 +41,12 @@ struct MaketModelView: View {
                                width: max(10, proxy.size.width - insets.leading - insets.trailing),
                                height: max(10, proxy.size.height - insets.top - insets.bottom))
             // Место сверху нужно только ярлыкам: без них макет крупнее, а в плитке 58 точек иначе оставалась крошка.
-            let projection = MaketProjection(layout: layout, threeD: threeD, angle: angle, frame: frame, top: showChips || !pins.isEmpty ? 44 : 4)
+            let fit = MaketFit.margins(width: Double(frame.width), height: Double(frame.height))
+            let top = showChips || !pins.isEmpty ? CGFloat(fit.top) : 4
+            let projection = MaketProjection(layout: layout, threeD: threeD, angle: angle, frame: frame, top: top)
             let scene = self.scene
             ZStack {
-                Canvas { context, _ in draw(context, projection, scene) }
+                Canvas { context, _ in draw(context, projection, scene, line: CGFloat(fit.line)) }
                 if showChips {
                     ForEach(visibleChips(projection)) { room in
                         chip(room, at: projection.point(room.label, z: 0))
@@ -104,7 +108,8 @@ struct MaketModelView: View {
             .onEnded { value in turn += Double(value.translation.width) / 180 }
     }
 
-    private func draw(_ context: GraphicsContext, _ p: MaketProjection, _ scene: MaketScene) {
+    /// `thin` — доля обычной толщины линий и тени: в маленькой плитке толстые кромки стен сливались в пятно.
+    private func draw(_ context: GraphicsContext, _ p: MaketProjection, _ scene: MaketScene, line thin: CGFloat) {
         guard threeD else {
             for room in layout.rooms {
                 context.fill(p.floorPath(room), with: .color(room.id == selected ? Theme.Model.floorSelected : Theme.Model.floor))
@@ -115,12 +120,12 @@ struct MaketModelView: View {
         }
         // Мягкая тень по форме пола, а не овал: макет стоит, а не висит.
         context.drawLayer { layer in
-            layer.addFilter(.blur(radius: 9))
-            layer.translateBy(x: 0, y: 12)
+            layer.addFilter(.blur(radius: 9 * thin))
+            layer.translateBy(x: 0, y: 12 * thin)
             for room in layout.rooms { layer.fill(p.floorPath(room), with: .color(Theme.Model.shadow)) }
         }
         for room in scene.faces(turn: angle) {
-            MaketPainter.draw(room.faces, context, selected: room.id == selected) { p.point($0.at, z: $0.z) }
+            MaketPainter.draw(room.faces, context, selected: room.id == selected, line: thin) { p.point($0.at, z: $0.z) }
         }
     }
 
@@ -182,6 +187,25 @@ struct MaketModelView: View {
         rotated.draw(depth, at: .zero)
     }
 
+    private func hasMark(_ room: UUID, _ status: MaketStatus) -> Bool {
+        captions[room] == nil && (numbers[room] != nil || status != .idle)
+    }
+
+    /// Номер комнаты или знак её состояния. Пустой серый кружок ничего не говорил — его нет.
+    @ViewBuilder private func mark(_ number: Int?, _ status: MaketStatus, plain: Bool) -> some View {
+        let size: CGFloat = compactChips ? 20 : 24
+        if plain {
+            EmptyView()
+        } else if let number {
+            Text(verbatim: "\(number)").font(.system(size: size * 0.55, weight: .heavy)).monospacedDigit()
+                .foregroundStyle(status == .idle ? Theme.onScene : status.onFill)
+                .frame(width: size, height: size)
+                .background(status == .idle ? Theme.photoTag : status.fill, in: Circle())
+        } else if status != .idle {
+            MaketStatusDot(status: status, size: size - 2)
+        }
+    }
+
     @ViewBuilder private func chip(_ room: MaketLayout.Room, at point: CGPoint) -> some View {
         let info = rooms.first { $0.id == room.id }
         let on = selected == room.id
@@ -189,7 +213,7 @@ struct MaketModelView: View {
         let status = info?.status ?? .idle
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                if captions[room.id] == nil { MaketStatusDot(status: status, size: compactChips ? 18 : 22) }
+                mark(numbers[room.id], status, plain: captions[room.id] != nil)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(captions[room.id] ?? info?.name ?? room.name.tr)
                         .font((compactChips ? Font.footnote : Font.subheadline).weight(.heavy))
@@ -204,7 +228,7 @@ struct MaketModelView: View {
                     }
                 }
             }
-            .padding(.leading, captions[room.id] == nil ? 5 : 12).padding(.trailing, 12)
+            .padding(.leading, hasMark(room.id, status) ? 5 : 12).padding(.trailing, 12)
             .frame(minHeight: compactChips ? 28 : 34)
             .background(on ? Theme.selectedChip : Color.white, in: MaketPlate(limit: 10))
             .shadow(color: Theme.Model.shadow, radius: 6, x: 0, y: 3)
@@ -306,26 +330,26 @@ struct MaketProjection {
 /// Грани макета своими красками: бетон, жёлтые двери, белая мебель. Те же для одной комнаты и для всего объекта.
 enum MaketPainter {
     static func draw(_ faces: [RoomMaketFace], _ context: GraphicsContext, selected: Bool = false, wall: Int? = nil,
-                     point: (RoomMaketFace.Corner) -> CGPoint) {
+                     line: CGFloat = 1, point: (RoomMaketFace.Corner) -> CGPoint) {
         for face in faces {
             var path = Path()
             path.addLines(face.corners.map(point))
             path.closeSubpath()
             let picked = wall != nil && face.isWall && face.index == wall
             context.fill(path, with: .color(picked ? Theme.Model.floorSelected : fill(face, selected: selected)))
-            if face.kind != .floor && face.kind != .rug { context.stroke(path, with: .color(Theme.Model.edge), lineWidth: 0.6) }
-            if face.kind == .wall || face.kind == .partition { top(face, context, point) }
+            if face.kind != .floor && face.kind != .rug { context.stroke(path, with: .color(Theme.Model.edge), lineWidth: 0.6 * line) }
+            if face.kind == .wall || face.kind == .partition { top(face, context, line, point) }
         }
     }
 
     /// Светлая кромка по верху стены: видно её толщину.
-    private static func top(_ face: RoomMaketFace, _ context: GraphicsContext, _ point: (RoomMaketFace.Corner) -> CGPoint) {
+    private static func top(_ face: RoomMaketFace, _ context: GraphicsContext, _ width: CGFloat, _ point: (RoomMaketFace.Corner) -> CGPoint) {
         guard face.corners.count == 4 else { return }
         var line = Path()
         line.move(to: point(face.corners[3]))
         line.addLine(to: point(face.corners[2]))
-        context.stroke(line, with: .color(Theme.Model.edge), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-        context.stroke(line, with: .color(Theme.Model.wallTop), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        context.stroke(line, with: .color(Theme.Model.edge), style: StrokeStyle(lineWidth: 4 * width, lineCap: .round))
+        context.stroke(line, with: .color(Theme.Model.wallTop), style: StrokeStyle(lineWidth: 3 * width, lineCap: .round))
     }
 
     private static func fill(_ face: RoomMaketFace, selected: Bool) -> Color {

@@ -323,8 +323,6 @@ extension View {
     func appearanceRoot() -> some View { modifier(AppearanceRootModifier()) }
 }
 
-// MARK: - Чип «☀ 12:00 / ☾ 18:40»
-
 // MARK: - Баланс в шапке
 
 /// Плитка кредитов в шапке вкладок: число крупно, слово под ним («21 / кредит»), тихая жёлтая. Пока баланс грузится —

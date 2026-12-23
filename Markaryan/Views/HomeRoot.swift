@@ -95,7 +95,7 @@ private struct HomeStart: View {
                     .padding(.horizontal, 2)
             }
             MaketActionGroup {
-                MaketActionRow(symbol: "square.dashed", title: "Другие способы", detail: "по размерам, готовая комната",
+                MaketActionRow(symbol: "square.dashed", title: "Другие способы", detail: others,
                                separator: true, clip: "template") { open(.addRoom) }
                 MaketActionRow(symbol: "checkmark.shield", title: "Проверить смету мастера", detail: "где завышено и что забыли",
                                value: checkPrice, valueKind: .assistant, separator: true, clip: "quotecheck") { open(.quoteCheck) }
@@ -104,6 +104,11 @@ private struct HomeStart: View {
             }
             HowItWorksCard()
         }
+    }
+
+    /// Только то, чего нет на плитках выше.
+    private var others: String {
+        ways.contains(.roomBySize) ? "готовая комната, размеры по фото, из файла" : "по размерам, готовая комната"
     }
 
     private func tile(_ way: FirstRun.Way) -> some View {
@@ -177,7 +182,7 @@ private struct HomeHero: View {
         VStack(spacing: 0) {
             Button { Haptics.tap(); open(empty ? .addRoom : .objectMap) } label: { model }
                 .buttonStyle(PressScaleStyle(scale: 0.99))
-                .accessibilityLabel(Text(verbatim: (empty ? "Добавить комнату" : store.objectKind.wholeTitle).tr))
+                .accessibilityLabel(Text(verbatim: (empty ? "Добавить комнату" : store.wholeTitle).tr))
             Button { Haptics.tap(); open(.repairPath) } label: { stage }
                 .buttonStyle(PressScaleStyle(scale: 0.99))
                 .accessibilityHint(Text("Путь ремонта"))
@@ -197,7 +202,7 @@ private struct HomeHero: View {
             .frame(height: 206)
             .frame(maxWidth: .infinity)
             .clipped()
-            .overlay(alignment: .topTrailing) { MaketTag(store.objectKind.wholeTitle, kind: .photo).padding(12) }
+            .overlay(alignment: .topTrailing) { MaketTag(store.wholeTitle, kind: .photo).padding(12) }
             .contentShape(Rectangle())
     }
 

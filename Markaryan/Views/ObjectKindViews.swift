@@ -115,10 +115,10 @@ struct ObjectKindPassportSection: View {
 
     var body: some View {
         Section {
-            Picker("Тип объекта", selection: kindBinding) {
-                ForEach(ProjectKind.allCases) { kind in Text(kind.title.tr).tag(kind) }
-            }
-            .pickerStyle(.segmented)
+            MaketSegments(selection: kindBinding, items: ProjectKind.allCases.map { ($0, $0.title, nil) }, fill: true)
+                .listRowInsets(EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text("Тип объекта"))
             if store.objectKind.inBuilding {
                 FloorStepperRow(floor: floorBinding)
                 FloorStepperRow(floor: floorsBinding, title: "Этажей в доме")
@@ -128,7 +128,7 @@ struct ObjectKindPassportSection: View {
                 }
             }
         } header: {
-            Text("Тип объекта")
+            MaketFormHeader("Тип объекта")
         } footer: {
             footer
         }
@@ -179,10 +179,7 @@ struct ObjectKindAskChip: View {
         let leaning = guess.confidence >= 0.45 && !changing
         return VStack(alignment: .leading, spacing: 12) {
             askHeader(guess.kind, leaning: leaning)
-            ScrollView(.horizontal, showsIndicators: false) {
-                askChips(guess.kind, leaning: leaning)
-            }
-            .scrollClipDisabled()
+            askButtons(guess.kind, leaning: leaning)
         }
         .padding(16)
         .softCard()
@@ -202,7 +199,7 @@ struct ObjectKindAskChip: View {
                 Text(leaning ? Self.question(kind).tr : "Это квартира или дом?".tr)
                     .font(.cardTitle)
                     .foregroundStyle(Theme.ink)
-                Text("От этого зависит прогулка: вид из окна с этажа или улица, фасад и участок")
+                Text("От этого зависят советы, рендеры и прогулка")
                     .font(.captionMedium)
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -230,19 +227,48 @@ struct ObjectKindAskChip: View {
         .padding(.trailing, -10)
     }
 
-    @ViewBuilder private func askChips(_ kind: ProjectKind, leaning: Bool) -> some View {
-        let other = Self.otherAnswer(kind)
-        HStack(spacing: 8) {
-            if leaning {
-                GlassChip("Да", icon: "checkmark", palette: kind.palette) { answer(kind) }
-                GlassChip(other.title, icon: other.kind.symbol) { answer(other.kind) }
-                GlassChip("Другое", icon: "ellipsis") { withAnimation { changing = true } }
-            } else {
-                ForEach(ProjectKind.allCases) { item in
-                    GlassChip(item.title, icon: item.symbol, palette: item.palette) { answer(item) }
-                }
-            }
+    private struct Answer: Identifiable {
+        /// Русский ключ.
+        let title: String
+        let icon: String
+        /// nil — «Другое»: показать все три типа.
+        let kind: ProjectKind?
+        var id: String { title }
+    }
+
+    private static func answers(_ kind: ProjectKind, leaning: Bool) -> [Answer] {
+        guard leaning else { return ProjectKind.allCases.map { Answer(title: $0.title, icon: $0.symbol, kind: $0) } }
+        let other = otherAnswer(kind)
+        return [Answer(title: "Да", icon: "checkmark", kind: kind), Answer(title: other.title, icon: other.kind.symbol, kind: other.kind),
+                Answer(title: "Другое", icon: "ellipsis", kind: nil)]
+    }
+
+    /// Ответы — в ширину карточки: со значками, тесно — без них, на крупном шрифте — столбиком.
+    private func askButtons(_ kind: ProjectKind, leaning: Bool) -> some View {
+        let answers = Self.answers(kind, leaning: leaning)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { ForEach(answers) { askButton($0, icon: true) } }
+            HStack(spacing: 8) { ForEach(answers) { askButton($0, icon: false) } }
+            VStack(spacing: 8) { ForEach(answers) { askButton($0, icon: true) } }
         }
+    }
+
+    private func askButton(_ item: Answer, icon: Bool) -> some View {
+        Button {
+            Haptics.selection()
+            if let kind = item.kind { answer(kind) } else { withAnimation { changing = true } }
+        } label: {
+            HStack(spacing: 6) {
+                if icon { Image(systemName: item.icon).font(.footnote.weight(.bold)) }
+                Text(item.title.tr).lineLimit(1).fixedSize()
+            }
+            .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background { MaketChoicePlate(selected: false) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
     }
 
     private static func question(_ kind: ProjectKind) -> String {
@@ -319,7 +345,7 @@ struct ObjectKindFormSection: View {
                 FloorStepperRow(floor: $floor)
             }
         } header: {
-            Text("Что это?")
+            MaketFormHeader("Что это?")
         } footer: {
             Text(kind == nil ? "Не выбрали — определим сами по адресу и скану. Поменять можно в паспорте объекта." : "От типа зависит прогулка и рендеры: у квартиры — вид из окна с этажа, у дома — улица и фасад.")
         }

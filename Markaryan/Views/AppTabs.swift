@@ -74,5 +74,3 @@ final class TaskContactPickerDelegate: NSObject, CNContactPickerDelegate {
         DispatchQueue.main.async { onPick(name, number) }
     }
 }
-
-// MARK: - Карточки, которые используют другие экраны

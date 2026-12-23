@@ -356,5 +356,3 @@ extension MaketPath {
         return min(1, (Double(doneCount) + part) / count)
     }
 }
-
-// MARK: - Метка «Советуем»

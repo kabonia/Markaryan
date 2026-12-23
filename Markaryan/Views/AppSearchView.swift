@@ -277,7 +277,7 @@ struct AppSearchView: View {
     }
 
     private func functionRow(_ item: AppFunction, last: Bool) -> some View {
-        SearchRow(clip: item.clip, symbol: "gearshape", title: item.shownTitle(store.objectKind).tr, detail: item.note.tr, query: topic, last: last) {
+        SearchRow(clip: item.clip, symbol: "gearshape", title: item.shownTitle(whole: store.wholeTitle).tr, detail: item.note.tr, query: topic, last: last) {
             go(SearchTarget(object: nil, open: item.spot))
         }
     }

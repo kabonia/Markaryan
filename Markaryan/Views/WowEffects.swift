@@ -107,8 +107,6 @@ extension View {
     func wowFlySource(_ key: String) -> some View { modifier(WowFlySourceModifier(key: key)) }
 }
 
-// MARK: - Медленный наезд на фото героя
-
 // MARK: - Полёт предмета из каталога на план
 
 /// Полёты миниатюр каталога: откуда (кадр карточки) и куда (точка предмета в 3D или середина сцены).

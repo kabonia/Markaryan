@@ -119,7 +119,7 @@ extension AppStore {
 
     /// «Вся квартира» («Весь дом», «Всё помещение»): квартира по номеру, а без номера — все комнаты открытого объекта.
     func wholeApartment(_ id: UUID? = nil) -> Apartment? {
-        Apartment.whole(id, plans: floorPlans, object: activeProjectID ?? Self.looseWorkID, name: objectKind.wholeTitle.tr)
+        Apartment.whole(id, plans: floorPlans, object: activeProjectID ?? Self.looseWorkID, name: wholeTitle.tr)
     }
 
     /// Сборка 3D‑модели комнаты, 0…1: после «Переснять» она идёт под номером новой съёмки. nil — не собирается.

@@ -175,6 +175,19 @@ struct MaketList<Content: View>: View {
     }
 }
 
+/// Заголовок раздела анкеты — тот же, что над карточками на обычных страницах.
+struct MaketFormHeader: View {
+    private let title: String
+
+    /// Русский ключ.
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink).textCase(nil)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// Цвет строк сразу всем секциям. Днём строки и так белые — оставляем системные: у них видно нажатие.
 private struct MaketFormRows<Content: View>: View {
     let evening: Bool
@@ -1741,10 +1754,6 @@ struct HeroTag: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
-
-// MARK: - Нижний док инструментов
-
-// MARK: - Профиль в шапке
 
 // MARK: - Движение
 

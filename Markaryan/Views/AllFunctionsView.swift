@@ -71,7 +71,7 @@ struct AllFunctionsView: View {
     private func rows(_ items: [AppFunction]) -> some View {
         MaketActionGroup {
             ForEach(items) { item in
-                AllFunctionsRow(item: item, title: item.shownTitle(store.objectKind), needsPro: item.needsPro && !pro, query: asked,
+                AllFunctionsRow(item: item, title: item.shownTitle(whole: store.wholeTitle), needsPro: item.needsPro && !pro, query: asked,
                                 last: item.id == items.last?.id)
             }
         }
@@ -94,7 +94,7 @@ struct AllFunctionsView: View {
 
 extension AppFunction {
     /// «Вся квартира» у дома — «Весь дом»: на строке то же слово, что в заголовке экрана.
-    func shownTitle(_ kind: ProjectKind) -> String { spot == .objectMap ? kind.wholeTitle : title }
+    func shownTitle(whole: String) -> String { spot == .objectMap ? whole : title }
 }
 
 /// Строка каталога: ролик, имя, зачем это, цена и «Пример».

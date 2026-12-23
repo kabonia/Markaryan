@@ -175,7 +175,7 @@ struct RoomChoiceSheet: View {
                 WindowHeader(title: title)
                 MaketActionGroup {
                     if whole {
-                        row(.whole, title: store.objectKind.wholeTitle.tr, note: PlanCounts.rooms(store.floorPlans.count) + " · " + area(store.floorPlans)) {
+                        row(.whole, title: store.wholeTitle.tr, note: PlanCounts.rooms(store.floorPlans.count) + " · " + area(store.floorPlans)) {
                             Image(systemName: "square.split.2x2").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                         }
                     }
