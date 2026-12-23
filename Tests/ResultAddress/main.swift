@@ -48,6 +48,8 @@ check(ResultAddress(.section, id: "smeta").title == "К списку смет" &
 check(ResultAddress.notification(id: "x", link: samples[0].url.absoluteString) == samples[0], "link in the notification")
 check(ResultAddress.notification(id: "task-\(a.uuidString)", link: nil) == ResultAddress(.task, id: a.uuidString), "task reminder")
 check(ResultAddress.notification(id: "maket.nikaHint.\(a.uuidString)", link: nil) == ResultAddress(.task, id: a.uuidString), "Nika hint")
+check(ResultAddress.notification(id: "task-\(a.uuidString)-hour", link: nil) == ResultAddress(.task, id: a.uuidString)
+      && ResultAddress.notification(id: "task-мусор", link: nil) == nil, "the second reminder about a visit opens the same task")
 check(ResultAddress.notification(id: "payment-\(a.uuidString)-\(b.uuidString)-eve", link: nil) == ResultAddress(.payment, id: b.uuidString, object: a), "payment eve")
 check(ResultAddress.notification(id: "payment-\(a.uuidString)-\(b.uuidString)-day", link: nil) == ResultAddress(.payment, id: b.uuidString, object: a), "payment day")
 check(ResultAddress.notification(id: "payment-кривой", link: nil) == nil, "broken payment id")
