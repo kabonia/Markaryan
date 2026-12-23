@@ -302,11 +302,22 @@ struct ServerAIClient: AIEngine {
 
     /// Market prices with sources for every material and work of a design project (the server searches the web).
     func priceEstimate(city: String, items: [MarketEstimateRequestItem], requestKey: String? = nil) async throws -> MarketEstimate {
-        var body: [String: Any] = ["city": city, "items": items.map(\.dictionary)]
-        if let requestKey { body["requestKey"] = requestKey }
+        // Ключ есть всегда: связь оборвалась или приложение закрылось — тот же запрос отдадут без второй оплаты (PaidAnswers).
+        let body: [String: Any] = ["city": city, "items": items.map(\.dictionary), "requestKey": requestKey ?? UUID().uuidString]
         let json = try await post("v1/ai/price-estimate", body, timeout: 280)
         return try JSONDecoder().decode(MarketEstimate.self, from: JSONSerialization.data(withJSONObject: json))
     }
+
+    /// Чья это работа (комната, объект): ответ, который пришёл, когда приложение закрыто, ляжет туда (PaidDelivery).
+    var owner: PaidOwner? = nil
+    func owned(_ owner: PaidOwner) -> ServerAIClient {
+        var client = self
+        client.owner = owner
+        return client
+    }
+
+    /// Забрать ответ на запрос, который ушёл раньше (приложение закрывали): тело и ключ прежние — сервер отдаёт готовое.
+    func again(_ path: String, _ body: [String: Any]) async throws -> [String: Any] { try await post(path, body, timeout: 280) }
 
     /// Name of a long job for the «готово» notification; nil — a quick request that does not need the background session.
     private static func backgroundTitle(_ path: String) -> String? {
@@ -321,7 +332,7 @@ struct ServerAIClient: AIEngine {
 
     /// Запрос в пути, а приложение свернули: iOS даёт ещё немного времени дослать его и получить ответ.
     /// Номер фоновой задачи общий для обработчика истечения и `endBackground`: задача завершается ровно один раз.
-    @MainActor private final class BackgroundTicket {
+    @MainActor final class BackgroundTicket {
         var id = UIBackgroundTaskIdentifier.invalid
         func end() {
             guard id != .invalid else { return }
@@ -330,7 +341,7 @@ struct ServerAIClient: AIEngine {
         }
     }
 
-    @MainActor private static func beginBackground() -> BackgroundTicket {
+    @MainActor static func beginBackground() -> BackgroundTicket {
         let ticket = BackgroundTicket()
         ticket.id = UIApplication.shared.beginBackgroundTask(withName: "smetapro-ai") { ticket.end() }
         return ticket
@@ -364,7 +375,7 @@ struct ServerAIClient: AIEngine {
         let status: Int
         if let title = Self.backgroundTitle(path) {
             // Long jobs survive minimising the app; a notification tells when they are done.
-            let (received, response) = try await BackgroundAI.shared.send(try request(path, body: body, timeout: timeout), title: title)
+            let (received, response) = try await BackgroundAI.shared.send(try request(path, body: body, timeout: timeout), title: title, owner: owner)
             data = received; status = response.statusCode
         } else {
             let background = await Self.beginBackground()

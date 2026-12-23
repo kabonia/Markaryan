@@ -1557,7 +1557,7 @@ struct MaketClarityGallery: View {
                                value: "2 кредита", valueKind: .assistant, palette: .violet, separator: true) {}
                 MaketActionRow(symbol: "cart", title: "Список покупок", disabledReason: "Сначала посчитайте смету.",
                                palette: .amber, separator: true) {}
-                MaketActionRow(symbol: "trash", title: "Удалить комнату", detail: "Вернуть можно в течение 5 секунд.",
+                MaketActionRow(symbol: "trash", title: "Удалить комнату", detail: "Вернуть можно в течение 10 секунд.",
                                destructive: true, chevron: false) {}
             }
         }

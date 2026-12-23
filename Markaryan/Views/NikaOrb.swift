@@ -380,6 +380,10 @@ struct NikaFloatingOrb: View {
     var isOff = false
     /// От низа безопасной зоны до шара, пока его не двигали: над вкладками — 70, без вкладок — 16.
     var defaultBottom: CGFloat = 70
+    /// Закреплённые внизу кнопки экрана: шар встаёт над ними, даже если его туда перетащили (Core/OrbPlacement.swift).
+    var buttons: [CGRect] = []
+    /// Место, которое экран сам оставил шару в ряду этих кнопок (`NikaOrbSlot`): шар стоит на нём, а не над рядом.
+    var slot: CGRect? = nil
     /// Шар начали тащить (спрятать подсказку над ним).
     var onDragStart: (() -> Void)? = nil
     var action: () -> Void
@@ -400,23 +404,26 @@ struct NikaFloatingOrb: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let touch: CGFloat = 60   // зона нажатия
+    static let touch = OrbPlacement.touch   // зона нажатия
     private let orb: CGFloat = 54     // видимый шар
-    static let edge: CGFloat = 12     // отступ от края после прилипания
+    static let edge = OrbPlacement.edge     // отступ от края после прилипания
     private var touch: CGFloat { Self.touch }
 
-    init(isOff: Bool = false, defaultBottom: CGFloat = 70, onDragStart: (() -> Void)? = nil, action: @escaping () -> Void) {
+    init(isOff: Bool = false, defaultBottom: CGFloat = 70, buttons: [CGRect] = [], slot: CGRect? = nil, onDragStart: (() -> Void)? = nil,
+         action: @escaping () -> Void) {
         self.isOff = isOff
         self.defaultBottom = defaultBottom
+        self.buttons = buttons
+        self.slot = slot
         self.onDragStart = onDragStart
         self.action = action
     }
 
     var body: some View {
         GeometryReader { geo in
-            let rest = Self.restPoint(in: geo.size, onLeft: onLeft, storedY: storedY, defaultBottom: defaultBottom)
+            let rest = OrbPlacement.rest(in: geo.size, onLeft: onLeft, storedY: storedY, defaultBottom: defaultBottom, buttons: buttons, slot: slot)
             let point = dragging
-                ? Self.clamped(CGPoint(x: rest.x + drag.width, y: rest.y + drag.height), in: geo.size, edge: 6)
+                ? OrbPlacement.clamped(CGPoint(x: rest.x + drag.width, y: rest.y + drag.height), in: geo.size, edge: 6)
                 : rest
 
             NikaOrb(size: orb, isOff: isOff)
@@ -438,9 +445,9 @@ struct NikaFloatingOrb: View {
                             drag = value.translation
                         }
                         .onEnded { value in
-                            let end = Self.clamped(CGPoint(x: rest.x + value.translation.width,
-                                                           y: rest.y + value.translation.height),
-                                                   in: geo.size, edge: 6)
+                            let end = OrbPlacement.clamped(CGPoint(x: rest.x + value.translation.width,
+                                                                   y: rest.y + value.translation.height),
+                                                           in: geo.size, edge: 6)
                             // сторона — по тому, куда шар летел (учитывает бросок)
                             let landingX = rest.x + value.predictedEndTranslation.width
                             onLeft = landingX < geo.size.width / 2
@@ -470,31 +477,13 @@ struct NikaFloatingOrb: View {
         }
     }
 
-    static func restPoint(in size: CGSize, onLeft: Bool, storedY: Double, defaultBottom: CGFloat) -> CGPoint {
-        let x = onLeft ? edge + touch / 2 : size.width - edge - touch / 2
-        // Ниже своего места шар не опускается: перетащенный раньше к самому низу, он лёг бы на панель вкладок.
-        let lowest = size.height - defaultBottom - touch / 2
-        let y = storedY < 0 ? lowest : min(CGFloat(storedY) * size.height, lowest)
-        return clamped(CGPoint(x: x, y: y), in: size, edge: edge)
-    }
-
-    /// Шар не выходит за безопасную зону: не под строку состояния и не под полоску «домой».
-    static func clamped(_ point: CGPoint, in size: CGSize, edge: CGFloat) -> CGPoint {
-        let half = touch / 2
-        let minX = half + edge
-        let maxX = max(minX, size.width - half - edge)
-        let minY = half + 8
-        let maxY = max(minY, size.height - half - 8)
-        return CGPoint(x: min(max(point.x, minX), maxX), y: min(max(point.y, minY), maxY))
-    }
-
     /// Где шар стоит (зона нажатия) на экране `screen` с безопасными отступами `insets` — для выреза экскурсии.
     static func restFrame(screen: CGSize, insets: UIEdgeInsets, defaultBottom: CGFloat) -> CGRect {
         let defaults = UserDefaults.standard
         let safe = CGSize(width: max(screen.width - insets.left - insets.right, 0),
                           height: max(screen.height - insets.top - insets.bottom, 0))
-        let point = restPoint(in: safe, onLeft: defaults.bool(forKey: onLeftKey),
-                              storedY: defaults.object(forKey: yKey) as? Double ?? -1, defaultBottom: defaultBottom)
+        let point = OrbPlacement.rest(in: safe, onLeft: defaults.bool(forKey: onLeftKey),
+                                      storedY: defaults.object(forKey: yKey) as? Double ?? -1, defaultBottom: defaultBottom)
         return CGRect(x: insets.left + point.x - touch / 2, y: insets.top + point.y - touch / 2, width: touch, height: touch)
     }
 }
