@@ -50,7 +50,7 @@ enum SupportGuide {
     /// Вкладки, шапка и все места по полкам, с id для ⟦open:id⟧.
     static func layout(_ tr: (String) -> String) -> String {
         func q(_ text: String) -> String { "«" + tr(text) + "»" }
-        func t(_ tab: AssistantTab) -> String { q(AppGuide.name(tab).ru) }
+        func t(_ tab: AssistantTab) -> String { "«" + AppGuide.shown(tab, tr) + "»" }
         var lines = [
             "ГДЕ ЧТО. Внизу вкладки \(t(.home)), \(t(.design)), \(t(.money)), \(t(.works)), справа \(t(.search)). Шапка у них одна: слева плитка с буквой — \(t(.profile)), посередине название "
                 + "объекта — касание открывает \(t(.objects)) [objects] (переключить, новый, открыть по коду, архив), справа — \(q("Кредиты")). Вкладок «Объекты» и «Студия» больше нет.",

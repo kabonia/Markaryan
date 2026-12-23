@@ -834,9 +834,11 @@ enum AssistantToolCatalog {
     /// карты приложения (`AppGuide`).
     static func global(context: AssistantContext) -> [AssistantTool] {
         let calculators = AssistantVocabulary.calculatorKinds.joined(separator: ", ")
-        return [
+        var tools: [AssistantTool] = [
             AssistantTool("global.openTab", "Открыть вкладку или окно «Мои объекты»", args: ["tab": tabs(context.features)]),
-        ] + places(context) + [
+        ]
+        tools += places(context)
+        tools += [
             AssistantTool("global.openRoom", "Открыть страницу комнаты или другой объект по названию",
                           args: ["room": "string — название", "part": roomParts]),
             AssistantTool("global.openStudio", "Открыть 3D‑студию («Открыть в 3D»): мебель, стены, отделка",
@@ -854,23 +856,28 @@ enum AssistantToolCatalog {
             AssistantTool("global.budget", "Задать бюджет ремонта", args: ["amount": "number — сумма, рубли"]),
             AssistantTool("global.spend", "Записать трату в бюджет объекта",
                           args: ["amount": "number — сумма, рубли", "item": "string? — на что: плитка, доставка…"]),
-        ] + (context.deeds ? deeds : [
-            AssistantTool("global.task", "Добавить задачу в объект", args: ["text": "string — что сделать"]),
-        ]) + [
+        ]
+        if context.deeds { tools += deeds } else { tools.append(AssistantTool("global.task", "Добавить задачу в объект", args: ["text": "string — что сделать"])) }
+        // Кому: имя и слова — только если приложение умеет дела.
+        let trades = "electrician, plumber, tiler, painter, plasterer, drywall, floorer, carpenter, roofer, mason, concrete, windows, doors, heating, furniture, cleaning, facade, demolition"
+        var contact = ["role": "string? — foreman (прораб), designer, management (УК), supplier, store, brigade, master", "trade": "string? — " + trades,
+                       "message": "bool? — написать, а не позвонить"]
+        if context.deeds {
+            contact["name"] = "string? — имя, как сказали: «Сергею»"
+            contact["text"] = "string? — что написать"
+        }
+        tools += [
             AssistantTool("global.note", "Записать в журнал объекта", args: ["text": "string — текст записи"]),
             AssistantTool("global.objectKind", "Запомнить тип объекта",
                           args: ["kind": "string — apartment, house, premises (помещение)", "floor": "int? — этаж"]),
-            AssistantTool("global.contact", "Позвонить или написать человеку: кнопку нажмёт он сам",
-                          args: ["role": "string? — foreman (прораб), designer, management (УК), supplier, store, brigade, master",
-                                 "trade": "string? — electrician, plumber, tiler, painter, plasterer, drywall, floorer, carpenter, roofer, mason, concrete, windows, doors, heating, furniture, cleaning, facade, demolition",
-                                 "message": "bool? — написать, а не позвонить"]
-                              .merging(context.deeds ? ["name": "string? — имя, как сказали: «Сергею»", "text": "string? — что написать"] : [:]) { a, _ in a }),
+            AssistantTool("global.contact", "Позвонить или написать человеку: кнопку нажмёт он сам", args: contact),
             AssistantTool("global.stores", "Строительные магазины рядом с объектом", args: ["query": "string? — что искать: «магазин плитки»"]),
             AssistantTool("global.support", "Поддержка приложения: чат или живой оператор", args: ["operator": "bool? — позвать оператора"]),
             AssistantTool("global.tour", "Экскурсия по приложению"),
             // «Закройся» и «сверни» — о помощнике. Без этих слов здесь ближайшее по смыслу действие — открыть вкладку.
             AssistantTool("global.cancel", "Замолчать или убрать себя с экрана: «стоп», «сверни», «закройся», «не мешай». Вкладку для этого не открывай"),
         ]
+        return tools
     }
 
     /// Дела (`NikaDeed`) — с любого экрана. Срок — словами человека: дату считает телефон, а не модель. Что именно отметить или
@@ -934,7 +941,7 @@ enum AssistantToolCatalog {
         AssistantTool("studio.listItems", "Назвать, что стоит в комнате", args: ["room": room]),
         AssistantTool("studio.listDetails", "Назвать, что нашёл скан: короба, ниши, радиаторы…", args: ["room": room]),
         AssistantTool("studio.open", "Открыть в студии лист, настройки, отправку, снимок",
-                      args: ["what": "string — estimate (смета), settings (вид и привязки), sheet-furniture (каталог), sheet-rooms, sheet-walls, sheet-finish, sheet-search, sheet-close, share, drawings (чертежи), dxf, share-plan (картинка плана), fit, ai-design, draft, hd, 360, camera-eye, object-size"]),
+                      args: ["what": "string — estimate, settings (вид, привязки), sheet-furniture (каталог), sheet-rooms, sheet-walls, sheet-finish, sheet-search, sheet-close, share, drawings, dxf, share-plan (картинка), fit, ai-design, draft, hd, 360, camera-eye, object-size"]),
         AssistantTool("studio.viewPref", "Вид и привязки: включить или выключить",
                       args: ["pref": "string — snapWalls (привязка к стенам), snapObjects, snapGrid, lockWalls (закрепить стены), hideFurniture, dimsInside (размеры внутри), dimsOutside",
                              "on": "bool — включить"]),
@@ -1396,6 +1403,8 @@ enum AssistantActionMapper {
         let shown = ctx.features.sorted { $0.key < $1.key }
         if let hit = shown.first(where: { plain($0.value) == wanted }) { return hit.key }
         if let place = AppGuide.place(named: text) { return place.id }
+        // Имя досталось вкладке, а просят функцию: «DESIGN» — «Дизайн по фото».
+        if let place = AppGuide.places.first(where: { $0.id.lowercased() == wanted }) { return place.id }
         guard wanted.count >= 4 else { return nil }
         // Назвали не целиком: ближе то, что с этого начинается, и более короткое — «план» это «План по фото», а не «Сравнить с планом».
         var names: [(id: String, name: String)] = shown.map { (id: $0.key, name: plain($0.value)) }

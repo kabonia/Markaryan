@@ -87,7 +87,7 @@ check(AppGuide.title("estimate", english: false) == "Открываю «Смет
 check(AppGuide.accusative("Готовая комната") == "Готовую комнату" && AppGuide.accusative("3D‑студия") == "3D‑студию" && AppGuide.accusative("Откуда цены") == "Откуда цены"
       && AppGuide.accusative("Кухня‑гостиная") == "Кухню‑гостиную" && AppGuide.accusative("Спальня мастера") == "Спальню мастера" && AppGuide.accusative("Дача") == "Дачу"
       && AppGuide.accusative("Платежи") == "Платежи" && AppGuide.accusative("Проверить смету мастера") == "Проверить смету мастера", "names in the accusative")
-check(AppGuide.title("schedule", english: false) == "Открываю «Работы» — там «График»" && AppGuide.title("schedule", english: true) == "Opening Works — “Schedule” is there"
+check(AppGuide.title("schedule", english: false) == "Открываю «Работы» — там «График»" && AppGuide.title("schedule", english: true) == "Opening Work — “Schedule” is there"
       && AppGuide.title("barcode", english: false) == "Открываю «Закупку» — там «Штрихкод»" && AppGuide.title("bubbleLevel", english: false) == "Открываю «Поиск» — там «Уровень»"
       && AppGuide.title("level", english: false) == "Открываю «Приёмку» — там «Ровность стен»" && AppGuide.title("compareShops", english: false) == "Открываю «Закупку» — там «Сравнить магазины»"
       && AppGuide.title("joinByCode", english: false) == "Открываю «Мои объекты» — там «Открыть по коду»", "no own door yet")
@@ -126,8 +126,14 @@ for language in languages {
     print("\(language): tools \(size)")
 
     let layout = AppGuide.layout(tr)
-    check(layout.count <= 700 && [AssistantTab.home, .design, .money, .works].allSatisfy { layout.contains(tr(AppGuide.name($0).ru)) }, "\(language): layout is \(layout.count)")
+    check(layout.count <= 700 && [AssistantTab.home, .design, .money, .works].allSatisfy { layout.contains(AppGuide.shown($0, tr)) }, "\(language): layout is \(layout.count)")
 }
+// Вкладки у Ники зовутся так же, как подписаны внизу: «Home», а не «House».
+for (language, home, works) in [("ru", "Дом", "Работы"), ("en", "Home", "Work"), ("es", "Inicio", "Obra"), ("zh-Hans", "首页", "施工")] {
+    let names = AppGuide.names(translate(language))
+    check(names["tab.home"] == home && names["tab.works"] == works && AppGuide.layout(translate(language)).contains("«\(home)»"), "\(language): tabs \(names["tab.home"] ?? ""), \(names["tab.works"] ?? "")")
+}
+check(opened(.openTab(.works), "en") == "Opened: Work" && opened(.openTab(.home), "es")?.contains("Inicio") == true && opened(.openTab(.works)) == "Открыла работы", "done: a tab by its own name")
 let layout = AppGuide.layout { $0 }
 check(layout.contains("«Дом», «Дизайн», «Деньги», «Работы»") && layout.contains("вкладок «Объекты» и «Студия» нет") && layout.contains("«Мои объекты»"), "layout: \(layout)")
 

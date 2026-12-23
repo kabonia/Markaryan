@@ -222,11 +222,11 @@ enum NikaTongues {
     /// Имя места на экране или как ещё его зовут → id. Слово самой студии («материалы», «смета») в открытой студии — о ней.
     fileprivate static func place(_ key: String, _ scene: Scene, also: [(String, String)], fold: (String) -> String) -> String? {
         guard !key.isEmpty else { return nil }
-        let named = scene.context.features.filter { fold($0.value) == key }.map(\.key).sorted { a, b in
-            // «Vídeo» — и ролик‑прогулка, и слово из других имён: место раньше вкладки, дальше — порядок карты.
-            (AppGuide.places.firstIndex { $0.id == a } ?? .max) < (AppGuide.places.firstIndex { $0.id == b } ?? .max)
-        }
-        guard let id = named.first ?? also.first(where: { fold($0.0) == key })?.1 else { return nil }
+        // Одно имя у двух мест — раньше то, что раньше в карте; вкладка — после мест.
+        func order(_ id: String) -> Int { AppGuide.places.firstIndex { $0.id == id } ?? Int.max }
+        let named = scene.context.features.filter { fold($0.value) == key }.map(\.key)
+        let hit = named.min { order($0) < order($1) } ?? also.first { fold($0.0) == key }?.1
+        guard let id = hit else { return nil }
         if scene.context.studioOpen, AppGuide.isInStudio(id) || AppGuide.place(id)?.studioWord == true { return nil }
         return id
     }
@@ -254,6 +254,8 @@ extension NikaTongues {
         private func from(_ i: Int) -> Spanish { Spanish(raw: raw[min(i, raw.count)...], words: words[min(i, words.count)...]) }
         private func upTo(_ i: Int) -> Spanish { Spanish(raw: raw[..<max(0, i)], words: words[..<max(0, i)]) }
         var text: String { raw.joined(separator: " ") }
+        /// Кого назвали — без знаков по краям.
+        private var name: String { text.trimmingCharacters(in: .punctuationCharacters) }
 
         /// Сколько слов с начала занято: каждая группа — необязательная или обязательная часть просьбы.
         private func eat(_ from: Int, _ set: Set<String>) -> Int { from < words.count && set.contains(words[from]) ? from + 1 : from }
@@ -381,10 +383,11 @@ extension NikaTongues {
             guard i < words.count, ["a", "al", "con"].contains(words[i]) else { return nil }
             i = eatAll(i + 1, Self.articles)
             // «Escribe al jefe de obra que llegaron los azulejos».
-            if message, let that = words[i...].firstIndex(where: { $0 == "que" }) ?? raw[i...].firstIndex(where: { $0.hasSuffix(":") || $0.hasSuffix(",") }).map({ $0 + 1 }) {
-                return scene.reach(from(i).upTo(that - i).text.trimmingCharacters(in: .punctuationCharacters), message: true, text: from(words[min(that, words.count - 1)] == "que" ? that + 1 : that).text, said: text)
-            }
-            return scene.reach(from(i).text.trimmingCharacters(in: .punctuationCharacters), message: message, said: text)
+            var that: Int? = message ? words[i...].firstIndex(of: "que") : nil
+            if message, that == nil, let mark = raw[i...].firstIndex(where: { $0.hasSuffix(":") || $0.hasSuffix(",") }) { that = mark + 1 }
+            guard let that else { return scene.reach(from(i).name, message: message, said: text) }
+            let tail = from(that)
+            return scene.reach(from(i).upTo(that - i).name, message: true, text: (tail.words.first == "que" ? tail.from(1) : tail).text, said: text)
         }
 
         private func shops(_ scene: Scene) -> Found? {
@@ -393,8 +396,9 @@ extension NikaTongues {
             let search = has(["busca", "encuentra", "buscar", "cerca", "cercana", "cercanas", "donde"])
             guard buy || shop != nil && search, !has(["compara", "comparar", "barata", "barato"]) else { return nil }
             let skip = Self.articles.union(Self.open).union(["busca", "encuentra", "buscar", "cerca", "cercana", "cercanas", "aqui", "mi", "mas", "donde", "comprar", "puedo", "venden", "hay", "para", "tienda", "tiendas", "construccion", "materiales"])
-            let product = zip(raw, words).filter { !skip.contains($0.1) }.map { $0.0.trimmingCharacters(in: .punctuationCharacters) }.joined(separator: " ")
-            let query = product.isEmpty ? nil : has(["ferreteria", "ferreterias"]) ? "ferretería" : "tienda de \(product.lowercased())"
+            let product = dropping(skip).raw.map { $0.trimmingCharacters(in: .punctuationCharacters) }.joined(separator: " ")
+            var query: String?
+            if !product.isEmpty { query = has(["ferreteria", "ferreterias"]) ? "ferretería" : "tienda de " + product.lowercased() }
             return Found(.stores(query: query), "Busco: \(query ?? "tiendas de construcción")")
         }
 
@@ -539,7 +543,7 @@ extension NikaTongues {
             ("recepcion de obra", "acceptance"), ("recepcion", "acceptance"), ("tareas", "tasks"), ("pendientes", "tasks"), ("equipo", "team"), ("calendario", "schedule"), ("cronograma", "schedule"),
             ("plazos", "schedule"), ("informes", "reports"), ("diario", "diary"), ("notas", "diary"), ("documentos", "documents"), ("contrato", "contracts"), ("contratos", "contracts"), ("planos", "drawings"),
             ("calculadora", "calculators"), ("calculadoras", "calculators"), ("creditos", "credits"), ("saldo", "credits"), ("suscripcion", "credits"), ("ajustes", "settings"), ("configuracion", "settings"),
-            ("ayuda", "help"), ("mis proyectos", "tab.objects"), ("proyectos", "tab.objects"), ("dinero", "tab.money"), ("obras", "tab.works"), ("trabajos", "tab.works"), ("diseno", "tab.design"),
+            ("ayuda", "help"), ("mis proyectos", "tab.objects"), ("proyectos", "tab.objects"), ("dinero", "tab.money"), ("obra", "tab.works"), ("obras", "tab.works"), ("trabajos", "tab.works"), ("diseno", "tab.design"),
             ("busqueda", "tab.search"), ("inicio", "tab.home"), ("perfil", "tab.profile"), ("tiendas", "stores"), ("electricidad", "engineering"), ("tuberias", "engineering"), ("nivel", "bubbleLevel"),
             ("estudio", "studio"), ("mis renders", "pictures"), ("renders", "pictures"), ("ciudad", "city"), ("notificaciones", "notifications"), ("fotos", "files"), ("archivos", "files"), ("soporte", "support"),
         ]
@@ -768,13 +772,18 @@ extension NikaTongues {
                 }
                 rest = rest.dropFirst(word.count)
             }
-            var out: [String] = [verb].compactMap { $0 }
+            var out: [String] = []
+            if let verb { out.append(verb) }
             if verb == "show" {
-                out += rooms + after + before.map { $0 == "3d" || $0 == "2d" ? "in \($0)" : $0 }
-            } else if text.contains("在"), !after.isEmpty {
-                out += after + (before.isEmpty ? [] : ["on the"] + before) + rooms.map { "in the \($0)" }
+                out += rooms
+                out += after
+                for word in before { out.append(word == "3d" || word == "2d" ? "in " + word : word) }
             } else {
-                out += before + after + rooms.map { "in the \($0)" }
+                let where_ = text.contains("在") && !after.isEmpty && !before.isEmpty
+                if !where_ { out += before }
+                out += after
+                if where_ { out.append("on the"); out += before }
+                for room in rooms { out.append("in the " + room) }
             }
             return scene.english(out.joined(separator: " "), said: raw, room: room)
         }
@@ -797,19 +806,32 @@ extension NikaTongues {
                     let run = text[i...].prefix { $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }
                     let clean = run.trimmingCharacters(in: CharacterSet(charactersIn: ".,"))
                     let parts = clean.split(separator: ",")
-                    current = parts.count > 1 && parts.dropFirst().allSatisfy { $0.count == 3 } ? Double(parts.joined()) : Double(clean.replacingOccurrences(of: ",", with: "."))
+                    let grouped = parts.count > 1 && parts.dropFirst().allSatisfy { $0.count == 3 }
+                    current = Double(grouped ? parts.joined() : clean.replacingOccurrences(of: ",", with: "."))
                     length += clean.count; i = text.index(i, offsetBy: clean.count); last = 1
                     continue
                 }
-                if let digit = digits[ch] { current = digit }
-                else if let scale = scales[ch] {
-                    if scale >= 10_000 { total += (section + (current ?? (section == 0 ? 1 : 0))) * scale; section = 0 } else { section += (current ?? 1) * scale }
+                if let digit = digits[ch] {
+                    current = digit
+                } else if let scale = scales[ch] {
+                    if scale >= 10_000 {
+                        section += current ?? 0
+                        total += (section == 0 ? 1 : section) * scale
+                        section = 0
+                    } else {
+                        section += (current ?? 1) * scale
+                    }
                     current = nil; last = scale
-                } else { break }
+                } else {
+                    break
+                }
                 length += 1; i = text.index(after: i)
             }
             // «两万五» — двадцать пять тысяч: одна цифра после разряда — следующий разряд.
-            if let current { section += last > 10 && text.dropFirst(length - 1).first.map({ digits[$0] != nil }) == true && text.dropFirst(max(0, length - 2)).first != "零" ? current * last / 10 : current }
+            if let current {
+                let tail = Array(text.prefix(length).suffix(2)), next = last > 10 && tail.last.map { digits[$0] != nil } == true && tail.first != "零"
+                section += next ? current * last / 10 : current
+            }
             return length > 0 ? (total + section, length) : nil
         }
 

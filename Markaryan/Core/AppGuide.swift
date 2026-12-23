@@ -60,11 +60,17 @@ enum AppGuide {
         case .home: return ("Дом", "Home")
         case .design: return ("Дизайн", "Design")
         case .money: return ("Деньги", "Money")
-        case .works: return ("Работы", "Works")
+        case .works: return ("Работы", "Work")
         case .search: return ("Поиск", "Search")
         case .profile: return ("Профиль", "Profile")
         case .objects: return ("Мои объекты", "My projects")
         }
+    }
+
+    /// Имя вкладки на языке приложения. У «Дома» и «Работ» свои переводы (Home, Work): в других местах «Дом» — House, «Работы» — Labor.
+    static func shown(_ tab: AssistantTab, _ tr: (String) -> String) -> String {
+        let ru = name(tab).ru, own = "Вкладка «\(ru)»", translated = tr(own)
+        return translated == own ? tr(ru) : translated
     }
 
     /// Как просят открыть вкладку. «Дом» в открытой студии — вид снаружи, а не вкладка (`homeInStudio`).
@@ -598,7 +604,7 @@ extension AppGuide {
     /// - Parameter whole: как на экране зовут весь объект — «Вся квартира», «Весь дом», «Всё помещение» (`ProjectKind.wholeTitle`).
     static func names(whole: String? = nil, _ tr: (String) -> String) -> [String: String] {
         var out = Dictionary(places.map { ($0.id, tr($0.id == "apartment" ? whole ?? $0.ru : $0.ru)) }, uniquingKeysWith: { first, _ in first })
-        for tab in AssistantTab.allCases { out[tabID(tab)] = tr(name(tab).ru) }
+        for tab in AssistantTab.allCases { out[tabID(tab)] = shown(tab, tr) }
         return out
     }
 
@@ -606,7 +612,7 @@ extension AppGuide {
     /// той версии, что у человека в руках.
     static func layout(_ tr: (String) -> String) -> String {
         func q(_ id: String) -> String { "«" + tr(place(id)?.ru ?? id) + "»" }
-        func t(_ tab: AssistantTab) -> String { "«" + tr(name(tab).ru) + "»" }
+        func t(_ tab: AssistantTab) -> String { "«" + shown(tab, tr) + "»" }
         let bar = "Где что в этой версии приложения (верь этому, если выше описано иначе): внизу вкладки \(t(.home)), \(t(.design)), \(t(.money)), \(t(.works)), справа \(t(.search)); "
             + "вкладок «Объекты» и «Студия» нет."
         let top = " Вверху: слева плитка с буквой — \(t(.profile)), название объекта — \(t(.objects)), справа \(q("credits"))."

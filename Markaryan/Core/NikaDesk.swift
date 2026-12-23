@@ -120,9 +120,13 @@ import UIKit
         var list = ShoppingListStore().load(listKey(store)) ?? ShoppingList(projectKey: listKey(store), title: store.projectDisplayName)
         list.dropMissingRooms(existing: Set(store.floorPlans.map(\.id)))
         for payload in ShoppingImportPayload.project(store: store) { list.merge(payload.lines, from: payload.source, automatic: true) }
-        return NikaBook(tasks: store.projectTasks, works: store.objectWorks, list: list,
-                        payments: stages.enumerated().map { i, stage in NikaBook.Payment(id: stage.id, title: stage.title, amount: amounts.indices.contains(i) ? amounts[i] : 0, paid: store.paymentPaid(stage), due: stage.due) },
-                        rooms: store.floorPlans.map { NikaBook.Room(id: $0.id, name: $0.name.tr) })
+        var payments: [NikaBook.Payment] = []
+        for (i, stage) in stages.enumerated() {
+            let amount = i < amounts.count ? amounts[i] : 0
+            payments.append(NikaBook.Payment(id: stage.id, title: stage.title, amount: amount, paid: store.paymentPaid(stage), due: stage.due))
+        }
+        let rooms = store.floorPlans.map { NikaBook.Room(id: $0.id, name: $0.name.tr) }
+        return NikaBook(tasks: store.projectTasks, works: store.objectWorks, list: list, payments: payments, rooms: rooms)
     }
 
     /// Записать только то, что поменялось, и теми же функциями, что у экранов.

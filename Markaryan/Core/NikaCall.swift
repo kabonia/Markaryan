@@ -172,7 +172,9 @@ extension AppGuide {
     static func opened(_ command: AssistantCommand, male: Bool, tr: (String) -> String) -> String? {
         func text(_ ru: String) -> String { opened(ru, male: male, tr: tr) }
         switch command {
-        case .openTab(let tab): return text(name(tab).ru)
+        case .openTab(let tab):
+            let own = shown(tab, tr)
+            return own == name(tab).ru ? text(own) : tr(male ? "Открыл: %@" : "Открыла: %@").replacingOccurrences(of: "%@", with: own)
         case .openFeature(let id): return place(id).map { text(around(id)?.ru ?? $0.ru) }
         case .openRoom(let room, _): return tr("Вот: %@").replacingOccurrences(of: "%@", with: AssistantVocabulary.roomTitle(room) ?? room)
         case .openStudio: return text("3D‑студия")

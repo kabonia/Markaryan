@@ -102,7 +102,8 @@ extension NikaFacts {
                 room.name + (room.area > 0.5 && room.area.isFinite ? " \(Self.area(room.area)) м²" : "") + (room.designed ? " (дизайн готов)" : "")
             }.joined(separator: ", ")
             let total = rooms.map(\.area).filter(\.isFinite).reduce(0, +)
-            lines.append("Планы и комнаты (\(rooms.count)" + (rooms.count > 1 && total > 0.5 ? ", всего \(Self.area(total)) м²" : "") + "): " + list)
+            let whole = rooms.count > 1 && total > 0.5 ? ", всего \(Self.area(total)) м²" : ""
+            lines.append("Планы и комнаты (\(rooms.count)\(whole)): \(list)")
         }
         if self.money { lines += articleLines(money) }
         if !calculations.isEmpty { lines.append("Последние расчёты: " + calculations.joined(separator: "; ")) }
@@ -127,7 +128,8 @@ extension NikaFacts {
     /// «1 день», «3 дня», «12 дней».
     static func days(_ count: Int) -> String {
         let tens = count % 100, ones = count % 10
-        return "\(count) " + ((11...14).contains(tens) ? "дней" : ones == 1 ? "день" : (2...4).contains(ones) ? "дня" : "дней")
+        if ones == 1, tens != 11 { return "\(count) день" }
+        return (2...4).contains(ones) && !(12...14).contains(tens) ? "\(count) дня" : "\(count) дней"
     }
 
     /// «Сегодня вторник, 22 декабря 2026, 18:40» — по часам и поясу телефона, словами на языке приложения. Без этой строки «что на
@@ -161,7 +163,8 @@ extension NikaFacts {
     private func paymentLines(_ money: (Double) -> String, _ day: (Date) -> String) -> [String] {
         guard !payments.isEmpty else { return [] }
         // Ближайшие — по сроку: просроченный четвёртый этап важнее первого без даты.
-        let list = payments.enumerated().sorted { a, b in (a.element.due ?? .distantFuture, a.offset) < (b.element.due ?? .distantFuture, b.offset) }.map(\.element).prefix(3).map { item in
+        let nearest = Self.sorted(payments) { $0.due ?? Date.distantFuture }
+        let list = nearest.prefix(3).map { item -> String in
             let when = item.due.map { (isLate($0) ? "просрочен с " : "до ") + day($0) }
             return ([item.title, item.amount > 0 ? money(item.amount) : nil, when] as [String?]).compactMap { $0 }.joined(separator: ", ")
         }
@@ -172,11 +175,12 @@ extension NikaFacts {
     private func workLines(_ day: (Date) -> String) -> [String] {
         guard !works.isEmpty else { return [] }
         func text(_ item: Work) -> String { item.title + (item.place.isEmpty ? "" : " (\(item.place))") }
-        var lines = [today.isEmpty ? "График: сегодня работ нет" : "График: сегодня " + today.prefix(4).map { text($0) + " до " + day($0.end) }.joined(separator: "; ")]
+        let running = today.prefix(4).map { "\(text($0)) до \(day($0.end))" }.joined(separator: "; ")
+        var lines = [running.isEmpty ? "График: сегодня работ нет" : "График: сегодня " + running]
         let next = works.filter { !$0.done && $0.start > now && !Calendar.current.isDate($0.start, inSameDayAs: now) }.sorted { $0.start < $1.start }
-        if !next.isEmpty { lines.append("Дальше по графику: " + next.prefix(3).map { text($0) + " с " + day($0.start) }.joined(separator: "; ")) }
+        if !next.isEmpty { lines.append("Дальше по графику: " + next.prefix(3).map { "\(text($0)) с \(day($0.start))" }.joined(separator: "; ")) }
         let late = works.filter { !$0.done && isLate($0.end) }
-        if !late.isEmpty { lines.append("Не закончено в срок: " + late.prefix(3).map { text($0) + ", срок был " + day($0.end) }.joined(separator: "; ")) }
+        if !late.isEmpty { lines.append("Не закончено в срок: " + late.prefix(3).map { "\(text($0)), срок был \(day($0.end))" }.joined(separator: "; ")) }
         if let end = works.map(\.end).max() { lines.append("Сдача по графику: " + day(end)) }
         return lines
     }
@@ -199,15 +203,31 @@ extension NikaFacts {
         var lines: [String] = []
         if !remarks.isEmpty {
             let check = remarks.filter(\.fixed).count
-            // Первыми — просроченные, потом ждущие проверки: строка вмещает пять.
-            func rank(_ item: Remark) -> Int { item.fixed ? 1 : isLate(item.due) ? 0 : item.due == nil ? 3 : 2 }
-            let list = remarks.enumerated().sorted { a, b in (rank(a.element), a.element.due ?? .distantFuture, a.offset) < (rank(b.element), b.element.due ?? .distantFuture, b.offset) }.map(\.element).prefix(5).map { item in
-                item.title + (item.place.isEmpty ? "" : " (\(item.place))") + (item.fixed ? " — исправлено, проверить" : item.due.map { isLate($0) ? " — просрочено" : " — до \(day($0))" } ?? "")
+            // Просроченные и сегодняшние, за ними — ждущие проверки, дальше по сроку: строка вмещает пять.
+            func rank(_ item: Remark) -> Double {
+                if item.fixed { return 0 }
+                return item.due?.timeIntervalSince(now) ?? .greatestFiniteMagnitude
             }
-            lines.append("Замечания: открыто \(remarks.count)" + (check > 0 ? ", ждут вашей проверки \(check)" : "") + ": " + list.joined(separator: "; "))
+            func state(_ item: Remark) -> String {
+                if item.fixed { return " — исправлено, проверить" }
+                guard let due = item.due else { return "" }
+                return isLate(due) ? " — просрочено" : " — до \(day(due))"
+            }
+            let list = Self.sorted(remarks, by: rank).prefix(5).map { item -> String in
+                let place = item.place.isEmpty ? "" : " (\(item.place))"
+                return item.title + place + state(item)
+            }
+            let waiting = check > 0 ? ", ждут вашей проверки \(check)" : ""
+            lines.append("Замечания: открыто \(remarks.count)\(waiting): " + list.joined(separator: "; "))
         }
         if actsToSign > 0 { lines.append("Акты приёмки ждут вашей подписи: \(actsToSign)") }
         return lines
+    }
+
+    /// По порядку величины, равные — как были.
+    private static func sorted<Item, Key: Comparable>(_ items: [Item], by key: (Item) -> Key) -> [Item] {
+        let keyed = items.enumerated().map { (index: $0.offset, key: key($0.element), item: $0.element) }
+        return keyed.sorted { a, b in a.key == b.key ? a.index < b.index : a.key < b.key }.map(\.item)
     }
 
     static func area(_ value: Double) -> String {

@@ -359,14 +359,24 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
             case .go(let exact, _)?: steps[index].deed = exact
             default: break
             }
-            let risk = ready.map(NikaDesk.risk) ?? steps[index].command.flatMap(AssistantRisk.of).flatMap { $0.isPaid ? nil : $0 }
+            var risk: AssistantRisk?
+            if let ready {
+                risk = NikaDesk.risk(ready)
+            } else if let command = steps[index].command, let found = AssistantRisk.of(command), !found.isPaid {
+                risk = found
+            }
             guard question != nil || risk != nil else { continue }
             var done: [AssistantResult] = []
             for item in steps[..<index] { if let result = execute(item, store: store) { done.append(result) } }
             if !done.isEmpty { store.flush() }
             let rest = Array(steps[index...])
             held = Held(steps: rest, reply: reply, request: request, options: options)
-            let text = question ?? VoiceAssistantModel.question(for: [risk].compactMap { $0 } + rest.dropFirst().compactMap { $0.deed == nil ? $0.command.flatMap(AssistantRisk.of) : nil }, store: store)
+            var asked: [AssistantRisk] = []
+            if let risk { asked.append(risk) }
+            for step in rest.dropFirst() where step.deed == nil {
+                if let command = step.command, let next = AssistantRisk.of(command) { asked.append(next) }
+            }
+            let text = question ?? VoiceAssistantModel.question(for: asked, store: store)
             remember(said, text)
             return .question(text)
         }

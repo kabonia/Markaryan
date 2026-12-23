@@ -40,14 +40,16 @@ struct NikaBook {
 
     /// Незакрытое: открытые задачи, некупленное, неоплаченное.
     var things: [NikaThing] {
-        tasks.filter { $0.status != .done }.map { NikaThing(id: $0.id, kind: .task, title: $0.title) }
-            + list.items.filter { !$0.isBought }.map { NikaThing(id: $0.id, kind: .purchase, title: $0.name) }
-            + payments.filter { $0.paid == nil }.map { NikaThing(id: $0.id, kind: .payment, title: $0.title, amount: $0.amount) }
+        var out = tasks.filter { $0.status != .done }.map { NikaThing(id: $0.id, kind: .task, title: $0.title) }
+        for item in list.items where !item.isBought { out.append(NikaThing(id: item.id, kind: .purchase, title: item.name)) }
+        for stage in payments where stage.paid == nil { out.append(NikaThing(id: stage.id, kind: .payment, title: stage.title, amount: stage.amount)) }
+        return out
     }
     private var closed: [NikaThing] {
-        tasks.filter { $0.status == .done }.map { NikaThing(id: $0.id, kind: .task, title: $0.title) }
-            + list.items.filter(\.isBought).map { NikaThing(id: $0.id, kind: .purchase, title: $0.name) }
-            + payments.filter { $0.paid != nil }.map { NikaThing(id: $0.id, kind: .payment, title: $0.title) }
+        var out = tasks.filter { $0.status == .done }.map { NikaThing(id: $0.id, kind: .task, title: $0.title) }
+        for item in list.items where item.isBought { out.append(NikaThing(id: item.id, kind: .purchase, title: item.name)) }
+        for stage in payments where stage.paid != nil { out.append(NikaThing(id: stage.id, kind: .payment, title: stage.title)) }
+        return out
     }
 
     func ready(_ deed: NikaDeed, _ words: Words) -> Ready {
