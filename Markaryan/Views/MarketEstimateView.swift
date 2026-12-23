@@ -326,19 +326,70 @@ struct WhoToCallCard: View {
     }
 }
 
+/// Поиск цен дизайна живёт дольше экрана: вышли и вернулись — ждём тот же ответ, а не платим за второй.
+@MainActor final class DesignPrices: ObservableObject {
+    static let shared = DesignPrices()
+
+    /// Найденное: дизайн → цены (на диске — `MarketEstimateCache`).
+    @Published private(set) var found: [UUID: MarketEstimate] = [:]
+    /// Ищем сейчас: дизайн → когда начали.
+    @Published private(set) var searching: [UUID: Date] = [:]
+    @Published private(set) var failures: [UUID: SavedFailure] = [:]
+
+    private init() {}
+
+    /// Готовое — с диска: цены могли купить раньше или удалить в «Файлах».
+    func open(_ design: UUID) {
+        guard searching[design] == nil else { return }
+        found[design] = MarketEstimateCache.load(design)
+    }
+
+    /// Ключ по содержанию: оборвалась связь или закрыли приложение — тот же запрос сервер отдаст без второй оплаты.
+    /// Цены уже есть — «свежие» ищутся новым запросом.
+    private func key(_ design: UUID, city: String, asks: [MarketEstimateRequestItem]) -> String {
+        var parts: [String] = [city, found[design]?.updatedAt ?? ""]
+        for ask in asks { parts.append(ask.name + "|" + ask.unit + "|" + String(ask.quantity)) }
+        return "design-prices-" + design.uuidString + "-" + AILaunch.mark(parts)
+    }
+
+    func search(_ design: UUID, plan: FloorPlan, object: UUID?, city: String, asks: [MarketEstimateRequestItem], price: AIPrice) {
+        guard searching[design] == nil else { return }
+        guard let base = AIServerConfig.marketURL else {
+            failures[design] = SavedFailure("Поиск цен работает через сервер приложения — он не подключён в этой сборке.")
+            return
+        }
+        failures[design] = nil
+        searching[design] = Date()
+        let key = key(design, city: city, asks: asks)
+        let launch = AILaunch(.materialPrices, price: price, place: AIPlace(title: plan.name, planID: plan.id, objectID: object), key: key)
+        Task {
+            do {
+                let result = try await launch.run { try await ServerAIClient(base: base).priceEstimate(city: city, items: asks, requestKey: key) }
+                found[design] = result
+                MarketEstimateCache.save(result, for: design)
+                Haptics.success()
+            } catch {
+                failures[design] = SavedFailure(error)
+                HelperCenter.shared.noted(error, action: "Цена этого дизайна")
+            }
+            searching[design] = nil
+        }
+    }
+}
+
 /// «Цена этого дизайна»: материалы и работы комнаты по предложениям магазинов и мастеров города. Платно, один раз: готовая
 /// цена открывается снова бесплатно.
 struct MarketEstimateView: View {
     @EnvironmentObject private var store: AppStore
-    @Environment(\.openPlace) private var open
+    @Environment(\.dismiss) private var dismiss
     let plan: FloorPlan
     let proposal: DesignProposal
-    @State private var estimate: MarketEstimate?
-    @State private var loading = false
-    @State private var error: String?
+    @ObservedObject private var prices = DesignPrices.shared
     @State private var openShopping = false
-    /// Ключ платного запроса: повтор после обрыва связи вернёт тот же ответ без второго списания.
-    @State private var requestKey = UUID().uuidString
+
+    private var estimate: MarketEstimate? { prices.found[proposal.id] }
+    private var loading: Bool { prices.searching[proposal.id] != nil }
+    private var failure: SavedFailure? { prices.failures[proposal.id] }
 
     private var asks: [MarketEstimateRequestItem] { MarketEstimateRequestItem.items(plan: plan, proposal: proposal) }
     private var own: [MarketEstimateRow] { MarketEstimateRequestItem.ownRows(plan: plan, proposal: proposal) }
@@ -355,7 +406,8 @@ struct MarketEstimateView: View {
                     Text(proposal.title.tr).sectionTitleStyle().fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     Text(roomTitle).captionStyle()
                 }
-                if let estimate { ready(estimate) } else if loading { waiting } else { intro }
+                if let started = prices.searching[proposal.id] { AIWaitCard(.materialPrices, startedAt: started, onHide: { dismiss() }) }
+                if let estimate { ready(estimate) } else if !loading { intro }
             }
             .padding(20)
             .readableWidth()
@@ -366,7 +418,7 @@ struct MarketEstimateView: View {
         .helperScreen("Цена этого дизайна", details: estimate.map { shareText($0) } ?? "").featureIntro(.marketEstimate)
         .navigationDestination(isPresented: $openShopping) { ShoppingListView() }
         // Платный поиск — только по кнопке; готовая цена этого дизайна открывается сразу, без нового списания.
-        .task { if estimate == nil { estimate = MarketEstimateCache.load(proposal.id) } }
+        .task { prices.open(proposal.id) }
     }
 
     /// «Санузел, 4,2 м²» — и заголовок задания мастеру.
@@ -384,20 +436,10 @@ struct MarketEstimateView: View {
     }
 
     @ViewBuilder private var errorLabel: some View {
-        if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
-    }
-
-    private var waiting: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                GradientIconTile("magnifyingglass", size: 48, clip: "magic")
-                Text(String(format: "Ищем цены: %@".tr, store.priceCity.title)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-                Spacer(minLength: 6)
-                ProgressView()
-            }
-            ForEach(AIWait.materialPrices.text(tr: { $0.tr }).lines, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Theme.muted) }
+        if let failure {
+            Label(failure.text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+            if failure.needsTopUp { PlaceLink(place: .credits) { Text("Пополнить").font(.subheadline.weight(.bold)).maketWordLink() }.frame(minHeight: 44) }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
     // MARK: Готово
@@ -417,7 +459,7 @@ struct MarketEstimateView: View {
                                  reference: rows.filter { $0.kind == "work" }.reduce(0) { $0 + $1.total })
         VStack(alignment: .leading, spacing: 8) {
             // Свежие цены — новым платным поиском: сама цена не обновляется.
-            MaketButton(title: loading ? "Ищем цены…" : "Найти свежие цены", icon: "arrow.clockwise", primary: false, fill: true) { Task { await load() } }
+            MaketButton(title: loading ? "Ищем цены…" : "Найти свежие цены", icon: "arrow.clockwise", primary: false, fill: true) { search() }
                 .maketDisabled(loading ? "Обычно до минуты" : store.priceCity.searchBlock)
             PaidNote(kind: "priceEstimate25", items: asks.count)
             errorLabel
@@ -431,7 +473,7 @@ struct MarketEstimateView: View {
         } else if !loading {
             VStack(spacing: 8) {
                 PaidNote(kind: "priceEstimate25", items: asks.count)
-                PrimaryButton(title: "Найти цены", icon: "magnifyingglass") { Task { await load() } }
+                PrimaryButton(title: "Найти цены", icon: "magnifyingglass") { search() }
                     .maketDisabled(store.priceCity.searchBlock, dims: false)
                 if store.priceCity.searchBlock != nil {
                     PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.bold)).maketWordLink() }.frame(minHeight: 44)
@@ -440,23 +482,9 @@ struct MarketEstimateView: View {
         }
     }
 
-    private func load() async {
-        guard let base = AIServerConfig.marketURL else { error = "Поиск цен работает через сервер приложения — он не подключён в этой сборке."; return }
-        guard store.priceCity.isChosen, !loading else { return }
-        loading = true; error = nil
-        defer { loading = false }
-        let city = store.priceCity.city, items = asks, key = requestKey
-        let launch = AILaunch(.materialPrices, price: price, place: AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID), key: key)
-        do {
-            let result = try await launch.run { try await ServerAIClient(base: base).priceEstimate(city: city, items: items, requestKey: key) }
-            estimate = result
-            MarketEstimateCache.save(result, for: proposal.id)
-            requestKey = UUID().uuidString
-            Haptics.success()
-        } catch {
-            self.error = error.localizedDescription
-            HelperCenter.shared.noted(error, action: "Цена этого дизайна")
-        }
+    private func search() {
+        guard store.priceCity.isChosen else { return }
+        prices.search(proposal.id, plan: plan, object: store.activeProjectID, city: store.priceCity.city, asks: asks, price: price)
     }
 
     private func totalCard(_ estimate: MarketEstimate) -> some View {
@@ -479,18 +507,22 @@ struct MarketEstimateView: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(title)
-                ForEach(items) { row in MarketEstimateRowCard(row: row, city: city, scopeTitle: roomTitle) }
+                // Два одинаковых окна — две одинаковые строки: номер по порядку, а не по названию.
+                ForEach(Array(items.enumerated()), id: \.offset) { _, row in MarketEstimateRowCard(row: row, city: city, scopeTitle: roomTitle) }
             }
         }
     }
 
     private func shareText(_ estimate: MarketEstimate) -> String {
-        var lines = ["Цена дизайна · \(plan.name)", "Город: \(estimate.city)", ""]
+        var lines: [String] = ["Цена этого дизайна".tr + " · " + plan.name.tr, String(format: "Цены города: %@".tr, estimate.city), ""]
         for row in rows where row.hasPrice {
-            let volume = CalculationEngine.format(row.quantity ?? 0) + " " + (row.unit ?? "")
-            lines.append("\(row.name): \(volume) × \(CalculationEngine.money(row.typical ?? 0)) = \(CalculationEngine.money(row.total))")
+            let volume = CalculationEngine.format(row.quantity ?? 0) + " " + (row.unit ?? "").tr
+            let unitPrice = CalculationEngine.money(row.typical ?? 0)
+            lines.append(row.name.tr + ": " + volume + " × " + unitPrice + " = " + CalculationEngine.money(row.total))
         }
-        lines += ["", "Итого: \(CalculationEngine.money(total)), \(MoneyText.usual(low, high))", "", Brand.shareFooter]
+        var sum = "Итого".tr + ": " + CalculationEngine.money(total)
+        if high > low { sum += ", " + MoneyText.usual(low, high) }
+        lines += ["", sum, "", Brand.shareFooter]
         return lines.joined(separator: "\n")
     }
 }

@@ -224,13 +224,14 @@ struct DrawingsPage: View {
 /// Сохранённый расчёт по номеру. Хозяин — смета.
 struct SavedCalculationPage: View {
     let id: UUID
+    @Environment(\.openPlace) private var open
     @EnvironmentObject private var store: AppStore
 
     var body: some View {
         if let item = store.calculations.first(where: { $0.id == id }) {
             SavedCalculationView(item: item)
         } else {
-            MaketEmptyState(symbol: "trash", title: "Расчёт удалён", page: true)
+            MaketEmptyState(symbol: "trash", title: "Расчёт удалён", button: "Мои расчёты", page: true) { open(.myCalculations) }
         }
     }
 }
