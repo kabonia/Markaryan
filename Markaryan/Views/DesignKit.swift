@@ -225,6 +225,12 @@ struct DesignBlock<Content: View>: View {
     }
 }
 
+/// Картинка, которую открывают окном или во весь экран.
+struct PhotoSheetItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
+}
+
 // MARK: Дела с готовой картинкой
 
 /// Сохранить в «Фото», положить в объект, отправить: одинаково у всех картинок.

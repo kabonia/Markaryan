@@ -85,7 +85,7 @@ struct FinishTryOnView: View {
     @State private var showGallery = false
     @State private var captured: UIImage?
     @State private var share: SharedFile?
-    @State private var viewing: FloorPlanDetailView.PhotoSheetItem?
+    @State private var viewing: PhotoSheetItem?
     @State private var savedToPhotos = false
     @State private var savedToFiles = false
     /// Проверка фото до примерки: тёмное, пересвеченное, смазанное, маленькое (PhotoQuality).
@@ -261,7 +261,7 @@ struct FinishTryOnView: View {
 
     private func resultCard(before: UIImage, after: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = FloorPlanDetailView.PhotoSheetItem(image: after) }
+            BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = PhotoSheetItem(image: after) }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .id(ObjectIdentifier(after))
             Text(verbatim: applied?.summary ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)

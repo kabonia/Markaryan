@@ -57,7 +57,7 @@ struct FacadeView: View {
     @State private var showFiles = false
     @State private var captured: UIImage?
     @State private var shareFile: SharedFile?
-    @State private var viewing: FloorPlanDetailView.PhotoSheetItem?
+    @State private var viewing: PhotoSheetItem?
     @State private var savedToPhotos = false
     @State private var savedToFiles = false
 
@@ -169,9 +169,9 @@ struct FacadeView: View {
         VStack(alignment: .leading, spacing: 10) {
             Group {
                 if let source {
-                    BeforeAfterSlider(before: source, after: after, opensItself: fresh) { viewing = FloorPlanDetailView.PhotoSheetItem(image: after) }
+                    BeforeAfterSlider(before: source, after: after, opensItself: fresh) { viewing = PhotoSheetItem(image: after) }
                 } else {
-                    Button { viewing = FloorPlanDetailView.PhotoSheetItem(image: after) } label: {
+                    Button { viewing = PhotoSheetItem(image: after) } label: {
                         Image(uiImage: after).resizable().scaledToFit().overlay(alignment: .bottomTrailing) { MadeByAIBadge().padding(10) }
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.99))

@@ -6,7 +6,7 @@ import Photos
 struct EngineComparisonView: View {
     @Environment(\.dismiss) private var dismiss
     let comparison: FloorPlanDetailView.EngineComparison
-    @State private var opened: FloorPlanDetailView.PhotoSheetItem?
+    @State private var opened: PhotoSheetItem?
 
     var body: some View {
         ScrollView {
@@ -22,7 +22,7 @@ struct EngineComparisonView: View {
                         }
                         if let image = result.image {
                             Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .onTapGesture { opened = FloorPlanDetailView.PhotoSheetItem(image: image) }
+                                .onTapGesture { opened = PhotoSheetItem(image: image) }
                         }
                         if let score = result.score {
                             Label("Совпадение со сканом: \(Int((score * 100).rounded())) %", systemImage: score >= GeometryCheck.threshold ? "checkmark.seal.fill" : "xmark.seal")

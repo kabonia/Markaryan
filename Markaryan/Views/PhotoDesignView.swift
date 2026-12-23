@@ -65,7 +65,7 @@ struct PhotoDesignView: View {
     @State private var showGallery = false
     @State private var captured: UIImage?
     @State private var shareFile: SharedFile?
-    @State private var viewing: FloorPlanDetailView.PhotoSheetItem?
+    @State private var viewing: PhotoSheetItem?
     @State private var savedToPhotos = false
     @State private var savedToFiles = false
     @State private var materials: [MaterialReference] = []
@@ -302,12 +302,12 @@ struct PhotoDesignView: View {
 
     private func result(before: UIImage, after: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = FloorPlanDetailView.PhotoSheetItem(image: after) }
+            BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = PhotoSheetItem(image: after) }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .id(shown)
             Text(verbatim: variantTitle).font(.cardTitle).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                Button("Приблизить") { Haptics.tap(); viewing = FloorPlanDetailView.PhotoSheetItem(image: after) }
+                Button("Приблизить") { Haptics.tap(); viewing = PhotoSheetItem(image: after) }
                     .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 Spacer(minLength: 0)
                 AnotherPhotoMenu(onCard: true, camera: { showCamera = true }, gallery: { showGallery = true })

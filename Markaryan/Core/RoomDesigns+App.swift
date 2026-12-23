@@ -202,7 +202,13 @@ extension AppStore {
         return room.id
     }
 
-    /// «Тип комнаты» в «Переименовать» — то же, что в 3D‑студии: название и тип у всех вариантов дизайна.
+    /// «Переименовать»: название и, если выбрали, тип комнаты — одной правкой.
+    func renameRoom(_ planID: FloorPlan.ID, to name: String, kind: RoomKind? = nil) {
+        guard let plan = planInAnyObject(planID) else { return }
+        updatePlanInAnyObject(plan.renamed(name, kind: kind))
+    }
+
+    /// Тип комнаты из 3D‑студии: название и тип у всех вариантов дизайна.
     func setRoomKind(_ kind: RoomKind, planID: FloorPlan.ID) {
         guard let plan = planInAnyObject(planID) else { return }
         updatePlanInAnyObject(plan.retyped(kind, among: floorPlans))
