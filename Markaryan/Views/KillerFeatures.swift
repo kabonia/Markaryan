@@ -5,42 +5,7 @@ import UniformTypeIdentifiers
 
 // MARK: - Проверка сметы подрядчика: фото или PDF чужой сметы → сверка с рынком, переплата, чего не хватает
 
-struct QuoteLine: Codable, Identifiable, Hashable {
-    var name: String
-    var kind: String
-    var unit: String
-    var quantity: Double
-    var price: Double
-    var id: String { name + "|" + unit }
-    var total: Double { quantity * price }
-}
-
-struct QuoteReading: Codable {
-    var contractor: String?
-    var total: Double?
-    var lines: [QuoteLine]
-    var possiblyMissing: [String]?
-    var notes: String?
-}
-
-/// Вердикт по строке: цена подрядчика против рынка города.
-struct QuoteVerdict: Identifiable {
-    enum Level { case over, fair, cheap, unknown }
-    let line: QuoteLine
-    let market: MarketEstimateRow?
-    var id: String { line.id }
-    var marketUnit: Double? { (market?.hasPrice == true) ? market?.typical : nil }
-    var level: Level {
-        guard let typical = marketUnit, typical > 0, line.price > 0 else { return .unknown }
-        let high = market?.high ?? typical * 1.2, low = market?.low ?? typical * 0.85
-        if line.price > high * 1.1 { return .over }
-        if line.price < low * 0.75 { return .cheap }
-        return .fair
-    }
-    /// Сколько переплата по строке против обычной цены рынка.
-    var overpay: Double { level == .over ? max(0, (line.price - (marketUnit ?? line.price)) * line.quantity) : 0 }
-    var percent: Int { guard let m = marketUnit, m > 0 else { return 0 }; return Int(((line.price / m) - 1) * 100) }
-}
+// Прочитанная смета, вердикты и запрос к ИИ — Core/QuoteCheck.swift, найденные цены — Core/FoundPrices.swift.
 
 struct QuoteCheckView: View {
     @EnvironmentObject private var store: AppStore
@@ -52,14 +17,14 @@ struct QuoteCheckView: View {
     @State private var reading: QuoteReading?
     @State private var verdicts: [QuoteVerdict] = []
     /// Прочитанная смета этих страниц: сверка с рынком может не удаться отдельно.
-    @State private var kept: (pages: [UIImage], reading: QuoteReading)?
+    @State private var kept: (pages: [UIImage], record: QuoteCheckRecord)?
     @State private var city = ""
 
     private var quoteTotal: Double { reading?.total ?? verdicts.reduce(0) { $0 + $1.line.total } }
     private var marketTotal: Double { verdicts.reduce(0) { $0 + (($1.marketUnit ?? $1.line.price) * $1.line.quantity) } }
     private var overpay: Double { verdicts.reduce(0) { $0 + $1.overpay } }
     /// Строки, для которых нашлась цена рынка.
-    private var checkedCount: Int { verdicts.filter { $0.level != .unknown }.count }
+    private var checkedCount: Int { verdicts.filter { $0.marketUnit != nil }.count }
 
     private var stepIndex: Int {
         if reading != nil { return 2 }
@@ -203,7 +168,7 @@ struct QuoteCheckView: View {
         case .over: ("+\(v.percent) %", Theme.danger)
         case .fair: ("в рынке", Theme.success)
         case .cheap: ("\(v.percent) %", Theme.gold)
-        case .unknown: ("нет данных", Theme.muted)
+        case .unknown, .skipped, .blank: (v.label(.app), Theme.muted)
         }
         return Text(text.tr).font(.footnote.weight(.bold)).padding(.horizontal, 8).padding(.vertical, 4).background(color.opacity(0.14), in: MaketPlate()).foregroundStyle(color)
     }
@@ -230,66 +195,43 @@ struct QuoteCheckView: View {
     }
 
     private func loadPDF(_ url: URL) {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let document = PDFDocument(url: url) else { error = "Не получилось открыть PDF."; return }
-        var images: [UIImage] = []
-        for index in 0..<min(4, document.pageCount) {
-            guard let page = document.page(at: index) else { continue }
-            let bounds = page.bounds(for: .mediaBox)
-            let scale = 1600 / max(bounds.width, bounds.height)
-            images.append(page.thumbnail(of: CGSize(width: bounds.width * scale, height: bounds.height * scale), for: .mediaBox))
-        }
+        let images = PageImages.read(url, limit: QuoteReading.maxPages)
+        guard !images.isEmpty else { error = "Не получилось открыть PDF."; return }
         pages = Array((pages + images).prefix(4))
     }
 
     private func check() async {
-        guard let base = AIServerConfig.baseURL, let market = AIServerConfig.marketURL else { error = "Проверка работает через сервер приложения."; return }
+        guard let base = AIServerConfig.baseURL else { error = "Проверка работает через сервер приложения."; return }
         error = nil
         city = store.projectCity
         stage = "Читаем смету…".tr
         defer { stage = nil }
-        let schema: [String: Any] = (try? JSONSerialization.jsonObject(with: Data(#"""
-        {"type":"object","properties":{
-          "contractor":{"type":"string"},
-          "total":{"type":"number"},
-          "lines":{"type":"array","items":{"type":"object","properties":{
-            "name":{"type":"string"},"kind":{"type":"string","enum":["work","material"]},
-            "unit":{"type":"string"},"quantity":{"type":"number"},"price":{"type":"number"}},
-            "required":["name","kind","unit","quantity","price"]}},
-          "possiblyMissing":{"type":"array","items":{"type":"string"}},
-          "notes":{"type":"string"}},"required":["lines","possiblyMissing"]}
-        """#.utf8))) as? [String: Any] ?? [:]
-        let system = """
-        Ты — опытный сметчик. На фото — смета или коммерческое предложение подрядчика (ремонт, стройка). Перепиши каждую строку:
-        название работы или материала, вид (work/material), единицу (м², м, шт, м³, т, компл.), количество и цену за единицу в рублях.
-        Если указана только сумма — цена = сумма / количество. Итог сметы — в total, название фирмы — в contractor.
-        В possiblyMissing перечисли 3–8 обычных для такого объёма работ позиций, которых нет в смете (грунтовка, вывоз мусора, расходники, демонтаж…).
-        Ничего не выдумывай: нечитаемую строку пропусти. Ответ — на языке пользователя.
-        """
         do {
             // Чтение оплачено, а сверка цен не удалась — «повторить» сверяет уже прочитанное и второй раз за чтение не платит.
-            let parsed: QuoteReading
+            var record: QuoteCheckRecord
             if let kept, kept.pages == pages {
-                parsed = kept.reading
+                record = kept.record
             } else {
                 var turns = pages.map { ClaudeTurn(role: .user, text: "Страница сметы", image: $0) }
                 turns.append(ClaudeTurn(role: .user, text: "Перепиши смету по схеме."))
-                let data = try await ServerAIClient(base: base).structured(system: system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика", schema: schema, maxTokens: 8000)
-                parsed = try JSONDecoder().decode(QuoteReading.self, from: data)
-                if !parsed.lines.isEmpty { kept = (pages, parsed) }
+                let data = try await ServerAIClient(base: base).structured(system: QuoteReading.system, turns: turns, toolName: "quote", toolDescription: "Строки сметы подрядчика", schema: QuoteReading.schema, maxTokens: 8000)
+                record = QuoteCheckRecord(object: store.activeProjectID, reading: try JSONDecoder().decode(QuoteReading.self, from: data))
+                if !record.lines.isEmpty { kept = (pages, record); SavedResults.save(record) }
             }
-            guard !parsed.lines.isEmpty else { error = "Не нашли строк сметы на фото — снимите ровнее и ближе."; return }
-            let count = parsed.lines.count
-            stage = AppLanguage.isRussian
-                ? "Сверяем \(count) \(ShoppingText.plural(count, "позицию", "позиции", "позиций")) с рынком \(city)…"
-                : String(format: "Сверяем %lld позиций с рынком %@…".tr, count, city)
-            let items = parsed.lines.prefix(40).map { MarketEstimateRequestItem(name: $0.name, kind: $0.kind, unit: $0.unit, quantity: $0.quantity) }
-            let estimate = try await ServerAIClient(base: market).priceEstimate(city: city, items: Array(items))
-            verdicts = parsed.lines.map { line in
-                QuoteVerdict(line: line, market: estimate.items.first { $0.name.lowercased() == line.name.lowercased() } ?? estimate.items.first { $0.name.lowercased().hasPrefix(String(line.name.lowercased().prefix(18))) })
+            guard !record.lines.isEmpty else { error = "Не нашли строк сметы на фото — снимите ровнее и ближе."; return }
+            // Сервер ищет до 40 позиций за раз: первыми — самые дорогие, остальные честно подписаны «не сверяли».
+            let asked = record.nextBatch(city: city)
+            if !asked.isEmpty {
+                stage = AppLanguage.isRussian
+                    ? "Сверяем \(asked.count) \(ShoppingText.plural(asked.count, "позицию", "позиции", "позиций")) с рынком \(city)…"
+                    : String(format: "Сверяем %lld позиций с рынком %@…".tr, asked.count, city)
+                let key = FoundPrices.requestKey(record.readKey, city: city, asks: asked, after: record.prices)
+                record.merge(asked, try await FoundPrices.search(asked, city: city, requestKey: key))
+                kept = (pages, record)
+                SavedResults.save(record)
             }
-            reading = parsed
+            verdicts = record.verdicts
+            reading = record.reading
             Haptics.success()
             store.track("quote_check")
         } catch {
@@ -588,17 +530,6 @@ struct ReceiptScanView: View {
 
 // MARK: - Ремонт по фото: без лидара — размеры комнаты по снимку, дальше материалы, цены и визуализация
 
-struct PhotoRoomReading: Codable {
-    var room: String?
-    var length: Double
-    var width: Double
-    var height: Double
-    var windows: Int?
-    var doors: Int?
-    var confidence: String?
-    var notes: String?
-}
-
 struct PhotoRoomView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -706,9 +637,8 @@ struct PhotoRoomView: View {
         let l = Float(value(length)), w = Float(value(width))
         let points: [SIMD3<Float>] = [SIMD3(0, 0, 0), SIMD3(l, 0, 0), SIMD3(l, 0, w), SIMD3(0, 0, w)]
         guard let plan = FloorPlanBuilder.fromContour(points, name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Комната" : name, ceilingHeight: value(height)) else { return }
-        // Размеры — оценка по фото: в «Обмере» комната ждёт проверки рулеткой.
-        MaketMeasureLog.set(.photo, for: plan.id)
-        store.floorPlans.append(plan)
+        // Размеры — оценка по фото: комната ждёт проверки рулеткой.
+        store.floorPlans.append(plan.measured(.photo))
         store.track("photo_room_created")
         Haptics.success()
         store.planToOpen = plan.id
@@ -719,21 +649,10 @@ struct PhotoRoomView: View {
         guard let base = AIServerConfig.baseURL else { error = "Работает через сервер приложения."; return }
         busy = true; error = nil
         defer { busy = false }
-        let schema: [String: Any] = (try? JSONSerialization.jsonObject(with: Data(#"""
-        {"type":"object","properties":{"room":{"type":"string"},"length":{"type":"number"},"width":{"type":"number"},"height":{"type":"number"},
-          "windows":{"type":"integer"},"doors":{"type":"integer"},"confidence":{"type":"string"},"notes":{"type":"string"}},
-          "required":["length","width","height"]}
-        """#.utf8))) as? [String: Any] ?? [:]
-        let system = """
-        Ты — замерщик. По фото комнаты оцени её размеры в метрах: длину (большая сторона), ширину и высоту потолка.
-        Опоры масштаба: межкомнатная дверь 2,0–2,1 м высотой и 0,8 м шириной, розетка 0,3 м от пола, подоконник 0,8–0,9 м,
-        плитка 60×60 или 30×30 см, ламинат — доска 19–20 см шириной, типовой потолок 2,5–2,8 м. Сосчитай окна и двери.
-        room — тип помещения по‑русски (кухня, санузел, спальня…). confidence — «высокая», «средняя» или «низкая». notes — что мешало, одним предложением.
-        """
         do {
             var turns = photos.map { ClaudeTurn(role: .user, text: "Фото комнаты", image: $0) }
             turns.append(ClaudeTurn(role: .user, text: "Оцени размеры комнаты."))
-            let data = try await ServerAIClient(base: base).structured(system: system, turns: turns, toolName: "room_size", toolDescription: "Размеры комнаты по фото", schema: schema, maxTokens: 2000)
+            let data = try await ServerAIClient(base: base).structured(system: PhotoRoomReading.system, turns: turns, toolName: "room_size", toolDescription: "Размеры комнаты по фото", schema: PhotoRoomReading.schema, maxTokens: 2000)
             let r = try JSONDecoder().decode(PhotoRoomReading.self, from: data)
             reading = r
             length = CalculationEngine.format((r.length * 10).rounded() / 10)

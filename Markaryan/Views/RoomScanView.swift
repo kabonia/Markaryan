@@ -3106,7 +3106,7 @@ struct ScanReviewView: View {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard nameKind != nil, !clean.isEmpty else { return plan }
         var out = plan
-        out.name = RoomNames.unique(clean, among: namesTaken)
+        out.name = MeasuredRoomNames.unique(clean, among: namesTaken)
         return out
     }
 

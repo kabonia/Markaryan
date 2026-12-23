@@ -866,7 +866,7 @@ enum ScanDetailsClient {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.noKey }
         guard !frames.isEmpty else { return ScanDetailsReply(items: []) }
         // Один ключ повтора на разбор: оборвалась связь после списания — повтор вернёт тот же ответ без второго списания.
-        let key = UUID().uuidString
+        let key = AILaunch.current?.requestKey(frames.map(\.id)) ?? UUID().uuidString
         do {
             do {
                 return try await send(base: base, frames: frames, room: room, floorY: floorY, hints: hints, renewed: false, key: key)
@@ -887,6 +887,7 @@ enum ScanDetailsClient {
         var body = ScanDetailsRequest.body(frames: frames, room: room, floorY: floorY, language: AppLanguage.code, hints: hints)
         body["requestKey"] = key
         guard let list = body["frames"] as? [[String: Any]], !list.isEmpty else { return ScanDetailsReply(items: []) }
+        body = AILaunch.current?.signed(body) ?? body
         var request = AIServerConfig.request(base, "v1/ai/scan-details", method: "POST", timeout: 165)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await session.data(for: request)
@@ -897,6 +898,7 @@ enum ScanDetailsClient {
             return try await send(base: base, frames: frames, room: room, floorY: floorY, hints: hints, renewed: true, key: key)
         }
         if status == 413 { throw ScanDetailsTooLarge.frames }
+        if let need = AIPayNeeded(data, status: status) { throw need }
         guard (200...299).contains(status) else { throw ClaudeError.from(data, status: status) }
         return try ScanDetailsAnswer.reply(data)
     }

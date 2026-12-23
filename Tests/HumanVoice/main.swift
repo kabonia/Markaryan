@@ -176,7 +176,8 @@ _ = FileManager.default.createFile(atPath: UserDataPaths.assistantSpeechCache.ap
     try? await Task.sleep(for: .milliseconds(100))
     check(speechCalls.count == w + 2, "warm-up: once per launch")
 
-    // E: кончились лимит или кредиты — новые фразы текстом, готовые — тем же живым голосом.
+    // E: голос на сегодня исчерпан (402 — прежний сервер) — новые фразы текстом, готовые — тем же живым голосом. О кредитах
+    // за голос не говорим: ответ вслух входит в вопрос.
     voice.conversationEnded()
     speechScript = { _ in throw AssistantClientError.server(status: 402, message: "") }
     let e = playedAudio.count, ec = speechCalls.count
@@ -190,7 +191,7 @@ _ = FileManager.default.createFile(atPath: UserDataPaths.assistantSpeechCache.ap
     await voice.say(two)
     check(asked(since: c2).isEmpty && playedAudio.count == p2 + 2, "E: while refused, cached phrases still play by the live voice")
     await voice.say("Отказ: новая фраза.")
-    check(asked(since: c2).isEmpty && voice.notice?.contains("кредит") == true && voice.silentReason == voice.notice,
+    check(asked(since: c2).isEmpty && voice.notice?.contains("исчерпан") == true && voice.notice?.contains("кредит") == false && voice.silentReason == voice.notice,
           "E: new phrases as text; the panel and settings say why")
     // Сервер помощника снова ответил (ответ оплачен — значит, и озвучку есть чем оплатить): живой голос снова.
     speechScript = ok("ccc")

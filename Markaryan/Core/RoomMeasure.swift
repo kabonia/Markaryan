@@ -226,7 +226,7 @@ enum WallCapture {
 // MARK: Название комнаты
 
 /// Названия комнат после обмера: от них зависят дизайн, нормы и набор работ.
-enum RoomNames {
+enum MeasuredRoomNames {
     /// Частые — чипами, русские ключи. У помещения первыми — его комнаты.
     static func common(_ kind: ProjectKind) -> [String] {
         switch kind {

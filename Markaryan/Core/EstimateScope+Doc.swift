@@ -61,11 +61,6 @@ extension DocEstimateResult {
 
     /// Позиции сметы с суммами по трём уровням цен; суммы сходятся с суммами разделов.
     var scopeItems: [ScopeItem] {
-        func amount(_ typical: Double, _ price: DocPrice?) -> ScopeAmount {
-            guard let p = price, p.typical > 0 else { return ScopeAmount(typical) }
-            return ScopeAmount(low: typical * (p.low > 0 ? p.low : p.typical) / p.typical, typical: typical,
-                               high: typical * (p.high > 0 ? p.high : p.typical) / p.typical)
-        }
         func range(_ r: DocRange) -> ScopeAmount { ScopeAmount(low: r.low, typical: r.typical, high: r.high) }
         var items: [ScopeItem] = []
         var sums: [String: ScopeSectionSums] = [:]
@@ -78,9 +73,9 @@ extension DocEstimateResult {
             let logistics = section.title == Self.logisticsTitle
             for w in section.items {
                 var item = ScopeItem(key: Self.scopeKey(w), section: section.title, name: w.name, kind: logistics ? .rental : .work)
-                item.labor = amount(w.laborSum ?? (w.price?.typical ?? 0) * w.quantity, w.price)
-                for m in w.materials { item.materials += amount(m.sum ?? (m.price?.typical ?? 0) * m.quantity, m.price) }
-                for m in w.machines { item.machines += amount(m.sum ?? (m.price?.typical ?? 0) * m.quantity, m.price) }
+                item.labor = ScopeAmount(w.laborSum ?? (w.price?.typical ?? 0) * w.quantity, price: w.price)
+                for m in w.materials { item.materials += m.amount }
+                for m in w.machines { item.machines += m.amount }
                 item.added = w.added == true
                 if logistics {
                     lines.append(items.count)
@@ -182,11 +177,7 @@ extension DocEstimateResult {
         r.machines = kept(machines, "k|")
 
         // Итоги и налог.
-        func totals(_ t: ScopeTotals) -> DocTotals {
-            DocTotals(works: t.works, materials: t.materials, machines: t.machines, delivery: t.delivery, contingency: t.contingency,
-                      subtotal: t.subtotal, vat: t.vat, total: t.total)
-        }
-        r.totals = .init(typical: totals(outcome.typical), low: totals(outcome.low), high: totals(outcome.high))
+        r.totals = .init(typical: DocTotals(outcome.typical), low: DocTotals(outcome.low), high: DocTotals(outcome.high))
         if let mode = TaxMode(parsing: effective.taxMode) {
             var options = r.options ?? .init()
             options.taxMode = mode.rawValue
@@ -251,18 +242,11 @@ extension ScopedEstimate {
     /// Данные книги Excel: смета после выбора, опции и «не вошло» — отдельно.
     func workbookInput(brand: String) -> WorkbookInput {
         func resource(_ m: DocResource) -> WorkbookResource {
-            var note = ""
-            if let norm = m.norm, norm > 0 {
-                note = "норма \(CalculationEngine.format(norm))" + ((m.waste ?? 0) > 0 ? ", отходы \(CalculationEngine.format(m.waste ?? 0)) %" : "")
-            }
-            if m.price?.estimated == true { note += note.isEmpty ? "экспертная цена" : " · экспертная цена" }
-            return WorkbookResource(name: m.name, unit: m.unit, quantity: m.quantity, price: m.price?.typical ?? 0,
-                                    sum: m.sum ?? (m.price?.typical ?? 0) * m.quantity, note: note)
+            WorkbookResource(name: m.name, unit: m.unit, quantity: m.quantity, price: m.price?.typical ?? 0,
+                             sum: m.sum ?? (m.price?.typical ?? 0) * m.quantity, note: m.fileNote)
         }
         func item(_ w: DocWork, section: String) -> WorkbookItem {
-            var note = w.basis ?? ""
-            if w.price?.estimated == true { note += note.isEmpty ? "экспертная цена" : " · экспертная цена" }
-            if w.added == true { note += note.isEmpty ? "добавлено проверкой" : " · добавлено проверкой" }
+            let note = [w.basis ?? "", w.price?.fileNote ?? "", w.added == true ? "добавлено проверкой" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
             return WorkbookItem(number: w.id, name: w.name, unit: w.unit, quantity: w.quantity, price: w.price?.typical ?? 0,
                                 labor: w.laborSum ?? (w.price?.typical ?? 0) * w.quantity, kind: kinds[DocEstimateResult.scopeKey(w)] ?? .work,
                                 materials: w.materials.map(resource), machines: w.machines.map(resource), note: note, section: section)

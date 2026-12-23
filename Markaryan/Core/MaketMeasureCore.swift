@@ -364,52 +364,48 @@ enum MaketMeasureLog {
     static func method(_ plan: FloorPlan) -> MaketMeasureMethod { recorded(plan) ?? .manual }
 }
 
-/// Цены ИИ‑функций на экранах «Макета» — из прайса сервера (`BillingCenter.credits(for:)`). Пока сервер цену не прислал,
-/// показываем цену макета (TODO: убрать, когда сервер отдаёт все виды: planPhoto, photoDesign, photoDesignStyle,
-/// renderHD, cineFrames4, ownMaterial). Оплата выключена — бесплатно (nil).
+/// Цены ИИ‑функций на экранах «Макета» — те же, что везде: названия и цены — AIWork.swift и AIPrices.swift. Новому экрану —
+/// сразу `BillingCenter.price` и `gate`: там есть «загружается», «из пакета» и «не хватает».
 @MainActor enum MaketPrice {
     enum Kind: String {
         case planPhoto, photoDesign, photoDesignStyle, renderHD, cineFrames4, ownMaterial, scan
 
-        /// Цена макета, пока нет серверной.
-        var fallback: Int {
+        /// За какую работу сервер берёт кредиты; скан бесплатный.
+        var work: AIWork? {
             switch self {
-            case .planPhoto: 7
-            case .photoDesign: 4
-            case .photoDesignStyle: 7
-            case .renderHD: 4
-            case .cineFrames4: 1
-            case .ownMaterial: 1
-            case .scan: 0
+            case .planPhoto: return .planPhoto
+            case .photoDesign, .photoDesignStyle: return .photoDesign
+            case .renderHD: return .render
+            case .cineFrames4: return .walkVideo
+            case .ownMaterial: return .ownMaterial
+            case .scan: return nil
             }
         }
 
-        /// Какой вид прайса на самом деле списывает функция — на случай, если отдельной строки на сервере нет.
-        var serverAlias: String? {
+        /// Обычная цена — пока прайс не пришёл: эти экраны «загружается» не показывают.
+        var usual: Int {
             switch self {
-            case .planPhoto: "json"
-            case .photoDesign, .photoDesignStyle, .renderHD: "imageEdit"
-            case .ownMaterial: "vision"
-            case .cineFrames4, .scan: nil
+            case .planPhoto: return 7
+            case .photoDesign, .photoDesignStyle, .renderHD, .cineFrames4: return 4
+            case .ownMaterial: return 1
+            case .scan: return 0
             }
         }
     }
 
     /// Кредиты за одну единицу; nil — бесплатно (скан, оплата выключена).
     static func credits(_ kind: Kind) -> Int? {
-        if kind == .scan { return nil }
-        let billing = BillingCenter.shared
-        if let me = billing.me, !me.enabled { return nil }
-        if billing.me == nil && AIServerConfig.marketURL == nil { return nil }
-        if let exact = billing.credits(for: kind.rawValue) { return exact }
-        if let alias = kind.serverAlias, let price = billing.credits(for: alias) { return price }
-        return kind.fallback
+        guard let work = kind.work else { return nil }
+        guard let me = BillingCenter.shared.me else { return AIServerConfig.marketURL == nil ? nil : kind.usual }
+        guard me.enabled else { return nil }
+        return work == .walkVideo ? me.framesCredits(1)?.top : me.listCredits(work)
     }
 
-    /// Кино‑прогулка: 1 кредит за 4 кадра (по прайсу сервера за 4 кадра).
+    /// Видеоролик прогулки: платят за рендеры, один — на четыре кадра ролика (не меньше одного).
     static func cine(frames: Int) -> Int? {
-        guard let per4 = credits(.cineFrames4) else { return nil }
-        return max(1, Int((Double(frames) / 4).rounded(.up)) * per4)
+        let shots = max(1, (frames + 3) / 4)
+        guard let one = credits(.cineFrames4) else { return nil }
+        return BillingCenter.shared.me?.framesCredits(shots)?.top ?? one * shots
     }
 
     /// Остаток кредитов (nil — оплата выключена или ещё не пришла).

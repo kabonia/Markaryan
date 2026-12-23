@@ -398,7 +398,7 @@ struct MaketManualRoomView: View {
 
     private var roomName: String {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return RoomNames.unique(clean.isEmpty ? "Комната".tr : clean, among: store.floorPlans.map(\.name))
+        return MeasuredRoomNames.unique(clean.isEmpty ? "Комната".tr : clean, among: store.floorPlans.map(\.name))
     }
 
     private var plan: FloorPlan? {
@@ -668,8 +668,8 @@ struct RoomNamePicker: View {
                 .padding(.horizontal, 14).frame(minHeight: 52)
                 .fieldSurface(14)
             FlowLayout(spacing: 8) {
-                ForEach(RoomNames.common(kind), id: \.self) { key in
-                    let on = RoomNames.matches(name, key.tr)
+                ForEach(MeasuredRoomNames.common(kind), id: \.self) { key in
+                    let on = MeasuredRoomNames.matches(name, key.tr)
                     Button { Haptics.selection(); name = key.tr } label: {
                         Text(key.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 14).frame(minHeight: 44).maketChoice(on)
                     }

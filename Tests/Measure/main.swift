@@ -196,9 +196,9 @@ do {
 }
 
 // MARK: Названия
-check(RoomNames.unique("Спальня", among: ["Кухня"]) == "Спальня", "первая спальня")
-check(RoomNames.unique("Спальня", among: ["Спальня", "Спальня 2"]) == "Спальня 3", "третья спальня")
-check(RoomNames.matches("Спальня 2", "Спальня") && !RoomNames.matches("Спальня родителей", "Спальня"), "чип выбран")
+check(MeasuredRoomNames.unique("Спальня", among: ["Кухня"]) == "Спальня", "первая спальня")
+check(MeasuredRoomNames.unique("Спальня", among: ["Спальня", "Спальня 2"]) == "Спальня 3", "третья спальня")
+check(MeasuredRoomNames.matches("Спальня 2", "Спальня") && !MeasuredRoomNames.matches("Спальня родителей", "Спальня"), "чип выбран")
 
 // MARK: Вернулись из «Настроек»
 do {

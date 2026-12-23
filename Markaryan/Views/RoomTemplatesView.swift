@@ -94,7 +94,7 @@ struct RoomTemplatesView: View {
         let floor = FinishNames.floors[template.floor]
         guard var plan = template.make(floorHex: floor?.hex ?? "#9B7B5E", floorEnglish: floor?.english ?? "wood plank floor") else { return }
         plan.name = template.title.tr
-        plan.name = RoomNames.unique(plan.name, among: store.floorPlans.map(\.name))
+        plan.name = MeasuredRoomNames.unique(plan.name, among: store.floorPlans.map(\.name))
         store.floorPlans.append(plan.measured(.sketch))
         store.track("room_template_opened")
         Haptics.success()

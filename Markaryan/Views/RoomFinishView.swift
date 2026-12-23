@@ -156,7 +156,7 @@ struct RoomFinishView: View {
     private func commit() {
         var ready = plan
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        ready.name = RoomNames.unique(clean.isEmpty ? "Комната".tr : clean, among: store.floorPlans.map(\.name))
+        ready.name = MeasuredRoomNames.unique(clean.isEmpty ? "Комната".tr : clean, among: store.floorPlans.map(\.name))
         plan = ready
         if old != nil {
             // Вопрос — после того как закроется предыдущий.

@@ -1,0 +1,160 @@
+{
+ "enabled": true,
+ "code": "SP-0000-0001",
+ "credits": 10,
+ "plan": null,
+ "autopay": null,
+ "packs": {},
+ "prices": {
+  "helper": 1,
+  "tts": 1,
+  "assistant": 1,
+  "chat": 2,
+  "material": 1,
+  "priceEstimate25": 7,
+  "imageEdit": 4,
+  "image": 4,
+  "vision": 3,
+  "json": 7,
+  "smeta": 18,
+  "smetaPage": 8,
+  "houseRoof": 1,
+  "houseScan": 7,
+  "photo3d": 6,
+  "walk4": 1,
+  "enhance": 1,
+  "finish": 1
+ },
+ "helperFreePerDay": 20,
+ "freePerDay": {
+  "helper": 20
+ },
+ "smetaMaxPages": 100,
+ "textPerPage": 6000,
+ "welcomePending": false,
+ "freeUsed": {},
+ "trial": {
+  "days": 7,
+  "credits": 20
+ },
+ "products": [
+  {
+   "id": "credits_100",
+   "title": "100 кредитов",
+   "titleEn": "100 credits",
+   "plan": null,
+   "credits": 100,
+   "rub": 1190,
+   "usd": 14.99,
+   "apple": "smetapro.v2.credits.100",
+   "days": null,
+   "grants": null,
+   "includes": null
+  },
+  {
+   "id": "credits_500",
+   "title": "500 кредитов",
+   "titleEn": "500 credits",
+   "plan": null,
+   "credits": 500,
+   "rub": 5490,
+   "usd": 69.99,
+   "apple": "smetapro.v2.credits.500",
+   "days": null,
+   "grants": null,
+   "includes": null
+  },
+  {
+   "id": "pack_smeta",
+   "title": "Смета по проекту",
+   "titleEn": "Project estimate",
+   "plan": null,
+   "credits": 0,
+   "rub": 990,
+   "usd": 13.99,
+   "apple": "smetapro.v2.pack.smeta",
+   "days": null,
+   "grants": {
+    "smeta": 1,
+    "smetaPage": 8,
+    "priceEstimateItem": 40
+   },
+   "includes": "1 смета по документам до 420 позиций, цены рынка на 40 позиций"
+  }
+ ],
+ "payUrl": null,
+ "pricing": {
+  "version": 3,
+  "defaultEngine": "openrouter:google/gemini-nano-banana-3",
+  "frames": {
+   "openrouter:google/gemini-nano-banana-3": {
+    "1K": 3,
+    "2K": 4,
+    "4K": 9
+   }
+  },
+  "framesExact": {
+   "openrouter:google/gemini-nano-banana-3": {
+    "1K": 2.6,
+    "2K": 3.4,
+    "4K": 8.7
+   }
+  },
+  "redrawsFree": true,
+  "userRedraw": true,
+  "userRedrawHours": 3,
+  "defaultModel": "anthropic/claude-sonnet-5.5",
+  "json": {
+   "anthropic/claude-opus-5.5": 10,
+   "anthropic/claude-sonnet-5.5": 7
+  },
+  "vision": 3,
+  "chat": 2,
+  "priceEstimate25": 7,
+  "priceEstimateBy": [
+   0,
+   2,
+   2,
+   2,
+   2,
+   3,
+   3,
+   3,
+   3,
+   4,
+   4,
+   4,
+   4,
+   5,
+   5,
+   5,
+   5,
+   6,
+   6,
+   6,
+   6,
+   7,
+   7,
+   7,
+   7,
+   7,
+   8,
+   8,
+   8,
+   8,
+   9,
+   9,
+   9,
+   9,
+   10,
+   10,
+   10,
+   10,
+   11,
+   11,
+   11
+  ],
+  "smetaFrom": 9,
+  "smetaQuote": true
+ }
+}

@@ -20,8 +20,9 @@ struct BarcodeSession: Equatable {
     private(set) var asking: String?
     /// Что отметили за этот заход, последнее первым.
     private(set) var marked: [String] = []
+    /// Когда какой код видели последний раз. Не один последний: на упаковке бывает два кода, и камера видит их по очереди.
+    private var seen: [String: Date] = [:]
     private var last = ""
-    private var lastAt = Date.distantPast
 
     /// Камера видит один код много раз в секунду: тот же товар ещё раз — только через столько секунд.
     static let pause: TimeInterval = 3
@@ -32,13 +33,12 @@ struct BarcodeSession: Equatable {
     mutating func accept(_ code: String, now: Date = Date()) -> String? {
         let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !code.isEmpty, asking == nil else { return nil }
-        if code == last, now.timeIntervalSince(lastAt) < Self.pause {
-            // Пока код в кадре, отсчёт идёт заново: иначе товар на полке отметился бы дважды.
-            lastAt = now
-            return nil
-        }
+        let before = seen[code]
+        // Пока код в кадре, отсчёт идёт заново: иначе товар на полке отметился бы дважды.
+        seen = seen.filter { now.timeIntervalSince($0.value) < Self.pause }
+        seen[code] = now
+        if let before, now.timeIntervalSince(before) < Self.pause { return nil }
         last = code
-        lastAt = now
         return code
     }
 
@@ -46,7 +46,7 @@ struct BarcodeSession: Equatable {
     mutating func mark(_ name: String, now: Date = Date()) {
         marked.insert(name, at: 0)
         asking = nil
-        lastAt = now
+        seen[last] = now
     }
 
     /// Код незнаком — спросить, не закрывая камеру.
@@ -55,7 +55,7 @@ struct BarcodeSession: Equatable {
     /// «Пропустить»: ждём следующий код.
     mutating func skip(now: Date = Date()) {
         asking = nil
-        lastAt = now
+        seen[last] = now
     }
 
     /// Что внизу камеры (уже переведено). Первый раз — как это работает.

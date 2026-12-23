@@ -136,6 +136,12 @@ struct UserRegion: Codable, Hashable, Identifiable {
         Task { @MainActor in self.finish(nil) }
     }
 
+    /// Point of a city typed in by hand — not in the list, so without coordinates. nil — not found or offline.
+    static func point(of region: UserRegion) async -> CLLocationCoordinate2D? {
+        let found = try? await CLGeocoder().geocodeAddressString(region.title, in: nil, preferredLocale: Locale(identifier: "ru_RU"))
+        return found?.first?.location?.coordinate
+    }
+
     /// City and region of a point, in Russian.
     static func region(for location: CLLocation) async -> UserRegion? {
         guard let placemark = try? await CLGeocoder().reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "ru_RU")).first else { return nil }

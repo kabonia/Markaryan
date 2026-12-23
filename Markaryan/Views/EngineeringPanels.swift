@@ -746,8 +746,8 @@ struct EngineeringSpecPane: View {
     /// Ориентир по ценам сметы: работы по точкам и материалы из прайса работ (коэффициент региона объекта).
     private var money: some View {
         let region = store.userRegion
-        let labor = store.objectPriceSettings.laborFactor(regionName: region?.region, city: region?.city ?? store.projectCity)
-        let materials = RegionPriceFactor.materials(regionName: region?.region, city: region?.city ?? store.projectCity)
+        let labor = store.objectPriceSettings.laborFactor(regionName: region?.region, city: region?.city)
+        let materials = RegionPriceFactor.materials(regionName: region?.region, city: region?.city)
         let devices = plan.devices
         let small: Set<EngDevice.Kind> = [.rj45, .tvOutlet, .intercom]
         let water: Set<EngDevice.Kind> = [.coldOutlet, .hotOutlet, .drainOutlet]

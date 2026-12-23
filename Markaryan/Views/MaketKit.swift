@@ -431,242 +431,34 @@ struct MaketStageDots: View {
     }
 }
 
-// MARK: - Этапы объекта
-
-enum MaketStage: Int, CaseIterable, Identifiable, Hashable {
-    case obmer, dizain, smeta, zakupka, remont, priemka
-
-    var id: Int { rawValue }
-    var number: Int { rawValue + 1 }
-
-    /// Русский ключ.
-    var title: String {
-        switch self {
-        case .obmer: return "Обмер"
-        case .dizain: return "Дизайн"
-        case .smeta: return "Смета"
-        case .zakupka: return "Закупка"
-        case .remont: return "Ремонт"
-        case .priemka: return "Приёмка"
-        }
-    }
-
-    var asset: String {
-        switch self {
-        case .obmer: return "i3d_tape"
-        case .dizain: return "i3d_finish"
-        case .smeta: return "i3d_estimate"
-        case .zakupka: return "i3d_cart"
-        case .remont: return "i3d_roller"
-        case .priemka: return "i3d_acceptance"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .obmer: return "ruler"
-        case .dizain: return "sofa"
-        case .smeta: return "doc.text"
-        case .zakupka: return "cart"
-        case .remont: return "paintroller"
-        case .priemka: return "checkmark.shield"
-        }
-    }
-}
-
-/// Путь объекта из шести этапов — по тому, что реально лежит в объекте.
-struct MaketPath: Equatable {
-    var rooms = 0
-    var area: Double = 0
-    var designs = 0
-    var planned: Double = 0
-    var spent: Double = 0
-    var itemsPlanned = 0
-    var itemsBought = 0
-    var tasks = 0
-    var tasksDone = 0
-    var milestonesDone: Set<String> = []
-    /// Смета посчитана другим способом (документы, расчёты) — этап «Смета» пройден.
-    var smetaElsewhere = false
-    var designElsewhere = false
-
-    init() {}
-
-    init(plans: [FloorPlan], tasks list: [ProjectTask], milestones: [ProjectMilestone], budget: [ProjectBudgetItem]) {
-        rooms = plans.count
-        area = plans.reduce(0) { $0 + $1.area }
-        designs = plans.filter { !$0.proposals.isEmpty }.count
-        let included = budget.filter(\.included)
-        planned = included.reduce(0) { $0 + $1.planned }
-        spent = included.reduce(0) { $0 + $1.actual }
-        itemsPlanned = included.filter { $0.planned > 0 }.count
-        itemsBought = included.filter { $0.planned > 0 && $0.actual > 0 }.count
-        tasks = list.count
-        tasksDone = list.filter { $0.status == .done }.count
-        milestonesDone = Set(milestones.filter(\.completed).map(\.id))
-    }
-
-    init(workspace: ProjectWorkspace) {
-        self.init(plans: workspace.floorPlans, tasks: workspace.tasks, milestones: workspace.milestones, budget: workspace.budgetItems)
-    }
-
-    @MainActor static func active(_ store: AppStore) -> MaketPath {
-        var path = MaketPath(plans: store.floorPlans, tasks: store.projectTasks, milestones: store.milestones, budget: store.budgetItems)
-        let done = ProjectPath.done(store: store, links: ObjectLinks.shared, smeta: DocEstimateCenter.shared)
-        path.smetaElsewhere = done.contains(.smeta)
-        path.designElsewhere = done.contains(.design)
-        return path
-    }
-
-    func isDone(_ stage: MaketStage) -> Bool {
-        switch stage {
-        case .obmer: return rooms > 0
-        case .dizain: return designs > 0 || designElsewhere
-        case .smeta: return planned > 0 || smetaElsewhere || milestonesDone.contains("estimate")
-        case .zakupka:
-            return milestonesDone.contains("contract") || (itemsPlanned > 0 && itemsBought >= itemsPlanned)
-        case .remont:
-            return milestonesDone.contains("work") || (tasks > 0 && tasksDone == tasks && milestonesDone.contains("acceptance"))
-        case .priemka: return milestonesDone.contains("acceptance")
-        }
-    }
-
-    /// Первый непройденный этап; nil — пройдены все.
-    var current: MaketStage? { MaketStage.allCases.first { !isDone($0) } }
-
-    /// Сколько этапов пройдено подряд с начала.
-    var doneCount: Int { current?.rawValue ?? MaketStage.allCases.count }
-
-    /// Доля этапа 0…1 (для полосок).
-    func progress(_ stage: MaketStage) -> Double {
-        if isDone(stage) { return 1 }
-        switch stage {
-        case .zakupka: return itemsPlanned > 0 ? Double(itemsBought) / Double(itemsPlanned) : 0
-        case .remont: return tasks > 0 ? Double(tasksDone) / Double(tasks) : 0
-        default: return 0
-        }
-    }
-
-    var isEmpty: Bool { rooms == 0 && tasks == 0 && planned <= 0 && spent <= 0 && milestonesDone.isEmpty }
-
-    /// Строка под названием этапа (уже переведённая).
-    func detail(_ stage: MaketStage) -> String {
-        switch stage {
-        case .obmer:
-            guard rooms > 0 else { return "Снимите комнаты камерой".tr }
-            return String(format: "Комнат: %lld · %@".tr, rooms, Units.area(area, digits: 0))
-        case .dizain:
-            return designs > 0 ? String(format: "Дизайн готов в комнатах: %lld".tr, designs) : "Подберите стиль для комнат".tr
-        case .smeta:
-            return planned > 0 ? LiveHomeMoney.short(planned) : "Посчитайте по комнатам".tr
-        case .zakupka:
-            guard itemsPlanned > 0 else { return "Список покупок из сметы".tr }
-            return String(format: "Куплено: %lld из %lld".tr, itemsBought, itemsPlanned)
-        case .remont:
-            guard tasks > 0 else { return "Задачи мастерам и фото работ".tr }
-            return String(format: "%lld %% · задач готово: %lld из %lld".tr, Int((progress(.remont) * 100).rounded()), tasksDone, tasks)
-        case .priemka:
-            return isDone(.priemka) ? "Объект принят".tr : "Проверка по нормам и акт".tr
-        }
-    }
-
-    /// «Ремонт · этап 5 из 6» (переведено).
-    var stepLine: String {
-        guard let current else { return "Все этапы пройдены".tr }
-        return String(format: "%@ · этап %lld из %lld".tr, current.title.tr, current.number, MaketStage.allCases.count)
-    }
-}
-
 // MARK: - Комнаты на макете
 
-/// Статус комнаты на макете — из задач (как на прежнем герое): готово, в работе, снять трассы, не начато.
+/// Статус комнаты на макете — из задач, графика и актов (Core/RoomWorkState.swift): не начато, в работе, готово, принята.
 struct MaketRoomInfo: Identifiable, Equatable {
     let id: UUID
     /// Переведённое название.
     let name: String
     let area: Double
     let status: MaketStatus
-    /// Русский ключ статуса: «готово», «в работе», «снять трассы», «не начато».
+    /// Русский ключ статуса: «готово», «в работе», «не начато», «принята».
     let statusTitle: String
 
-    @MainActor static func all(plans: [FloorPlan], tasks: [ProjectTask]) -> [MaketRoomInfo] {
-        let rooms = plans.sorted { $0.createdAt < $1.createdAt }
-        let bases = rooms.map { LiveHomeRooms.firstWord($0.name) }
-        var counts: [String: Int] = [:]
-        for base in bases where !base.isEmpty { counts[base, default: 0] += 1 }
-        let texts = tasks.map { LiveHomeTaskText($0) }
-        return rooms.enumerated().map { index, plan -> MaketRoomInfo in
-            let base = bases[index]
-            let full = plan.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-            let unique = !base.isEmpty && counts[base] == 1
-            let matched = texts.filter { unique ? $0.mentions(base) : (full.count >= 3 && $0.text.contains(full)) }.map(\.task)
-            let status = LiveHomeRooms.status(plan, tasks: matched)
-            let pair: (MaketStatus, String)
-            switch status {
-            case .done: pair = (.done, "готово")
-            case .inProgress: pair = (.progress, "в работе")
-            case .needsScan: pair = (.problem, "снять трассы")
-            case nil: pair = (.idle, "не начато")
-            }
-            return MaketRoomInfo(id: plan.id, name: plan.name.tr, area: plan.area, status: pair.0, statusTitle: pair.1)
+    @MainActor static func all(plans: [FloorPlan], tasks: [ProjectTask], works: ObjectWorks? = nil) -> [MaketRoomInfo] {
+        let states = RoomWorkState.all(plans: plans, tasks: tasks, works: works)
+        return plans.sorted { $0.createdAt < $1.createdAt }.map { plan -> MaketRoomInfo in
+            let state = states[plan.id] ?? .notStarted
+            return MaketRoomInfo(id: plan.id, name: plan.name.tr, area: plan.area, status: MaketStatus(state), statusTitle: state.title)
         }
     }
 }
 
-/// Комнаты объекта в общих координатах: квартира со скана — как стоят на самом деле; отдельные комнаты — в ряд.
-struct MaketLayout {
-    struct Room: Identifiable {
-        let id: UUID
-        let name: String
-        let outline: [PlanPoint]
-        let label: PlanPoint
-        let height: Double
-    }
-
-    let rooms: [Room]
-
-    init(rooms: [Room]) { self.rooms = rooms }
-
-    init(plans: [FloorPlan]) {
-        var out: [Room] = []
-        var placed = Set<UUID>()
-        if let apartment = Apartment.group(plans).max(by: { $0.rooms.count < $1.rooms.count }), apartment.rooms.count > 1 {
-            let level = apartment.levels.first ?? 0
-            let layout = ApartmentLayout(apartment, level: level)
-            for room in layout.rooms where room.plan.outline.count >= 3 {
-                out.append(Room(id: room.id, name: room.name, outline: room.plan.outline, label: room.labelPoint,
-                                height: room.plan.ceilingHeight))
-                placed.insert(room.id)
-            }
-            // Другие этажи этого дома в ряд не выкладываем: макет — план одного этажа (первого), как на доске.
-            for room in apartment.rooms { placed.insert(room.id) }
+extension MaketStatus {
+    init(_ state: RoomWorkState) {
+        switch state {
+        case .notStarted: self = .idle
+        case .inProgress: self = .progress
+        case .done, .accepted: self = .done
         }
-        // Остальные комнаты — в ряд справа, с зазором.
-        var cursor = out.flatMap(\.outline).map(\.x).max().map { $0 + 0.8 } ?? 0
-        for plan in plans.sorted(by: { $0.createdAt < $1.createdAt }) where !placed.contains(plan.id) {
-            let b = plan.bounds
-            guard b.maxX - b.minX > 0.3, b.maxY - b.minY > 0.3 else { continue }
-            let shift = PlanPoint(x: cursor - b.minX, y: -b.minY)
-            let outline = plan.outline.map { $0 + shift }
-            guard outline.count >= 3 else { continue }
-            let center = PlanPoint(x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2) + shift
-            out.append(Room(id: plan.id, name: plan.name, outline: outline, label: center, height: plan.ceilingHeight))
-            cursor += (b.maxX - b.minX) + 0.8
-        }
-        rooms = out
-    }
-
-    var isEmpty: Bool { rooms.isEmpty }
-
-    /// Площадь контура, м².
-    static func area(_ outline: [PlanPoint]) -> Double {
-        guard outline.count >= 3 else { return 0 }
-        var total = 0.0
-        for i in outline.indices {
-            let a = outline[i], b = outline[(i + 1) % outline.count]
-            total += a.x * b.y - b.x * a.y
-        }
-        return abs(total) / 2
     }
 }
 
@@ -1055,17 +847,7 @@ enum MaketWalls {
 extension MaketRoomInfo {
     /// Задачи комнаты: в тексте задачи упомянута комната (как у статусов на макете).
     static func tasks(of planID: UUID, plans: [FloorPlan], tasks: [ProjectTask]) -> [ProjectTask] {
-        let rooms = plans.sorted { $0.createdAt < $1.createdAt }
-        guard let plan = rooms.first(where: { $0.id == planID }) else { return [] }
-        let bases = rooms.map { LiveHomeRooms.firstWord($0.name) }
-        var counts: [String: Int] = [:]
-        for base in bases where !base.isEmpty { counts[base, default: 0] += 1 }
-        let base = LiveHomeRooms.firstWord(plan.name)
-        let full = plan.name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let unique = !base.isEmpty && counts[base] == 1
-        return tasks.map { LiveHomeTaskText($0) }
-            .filter { unique ? $0.mentions(base) : (full.count >= 3 && $0.text.contains(full)) }
-            .map(\.task)
+        RoomNames.tasks(of: planID, plans: plans, tasks: tasks)
     }
 }
 
