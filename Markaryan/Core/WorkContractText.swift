@@ -248,6 +248,7 @@ extension ContractDocument {
         add("Расторжение договора", nil, ending(format, say: say))
         add("Прочие условия", .terms, other(contract, say: say))
 
+        let stop = format.language.hasPrefix("zh") ? "。" : "."
         return ContractDocument(
             title: String(format: "Договор подряда № %lld".tr, contract.number),
             subtitle: "на ремонтные и строительные работы".tr,
@@ -258,7 +259,7 @@ extension ContractDocument {
             sections: sections,
             parties: [party("Заказчик", contract.owner, phone: contract.ownerPhone, passport: papers.owner),
                       party("Подрядчик", contract.master, phone: masterPhone, passport: papers.master)],
-            signature: "Подпись".tr, signDate: "Дата".tr, warning: WorkContract.warning.tr + ".",
+            signature: "Подпись".tr, signDate: "Дата".tr, warning: WorkContract.warning.tr + stop,
             maker: String(format: "Подготовлено в приложении «%@»".tr, format.app))
     }
 
