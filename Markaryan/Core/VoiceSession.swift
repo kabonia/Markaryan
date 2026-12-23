@@ -96,7 +96,8 @@ import AVFoundation
         guard mine || engine != nil else { return }
         let next = below
         if mine { current = next }
-        let back = mine && borrowed && use != .call
+        // Ролик ещё на экране — звонку рано.
+        let back = mine && borrowed && use != .call && next != .video
         if back { borrowed = false }
         nonisolated(unsafe) let engine = engine
         queue.async {
