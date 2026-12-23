@@ -178,6 +178,16 @@
 		C1455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg */; };
 		C14E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C24E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg */; };
 		C1E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg */; };
+		8BC221345BB961C16ABD7D95 /* Markaryan/DemoRenders/style-scandi.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A698C7E9C948008D9EA01465 /* Markaryan/DemoRenders/style-scandi.jpg */; };
+		B668EBACF15C1A3798345860 /* Markaryan/DemoRenders/style-neoclassic.jpg in Resources */ = {isa = PBXBuildFile; fileRef = A8D77491ADED29781D90DEDA /* Markaryan/DemoRenders/style-neoclassic.jpg */; };
+		D43087C0C9CAC54809EF5508 /* Markaryan/DemoRenders/style-modern.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 77783C3A153E5238129BDC3F /* Markaryan/DemoRenders/style-modern.jpg */; };
+		B64D0B0A39295D3D79EE8282 /* Markaryan/DemoRenders/style-minimal.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 6A75983A76C24669AF95CCB9 /* Markaryan/DemoRenders/style-minimal.jpg */; };
+		6557B2D8CFCF116E49DB3225 /* Markaryan/DemoRenders/style-mediterranean.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 77D24F378F8FCD5C116CE327 /* Markaryan/DemoRenders/style-mediterranean.jpg */; };
+		2E87BEC6CB2849573A6BD2FA /* Markaryan/DemoRenders/style-loft.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 0BF2EE04D161C62463DA4957 /* Markaryan/DemoRenders/style-loft.jpg */; };
+		2C3D711DE4FF6BD686DED73B /* Markaryan/DemoRenders/style-japandi.jpg in Resources */ = {isa = PBXBuildFile; fileRef = D57A90F14407FE87FD6E9355 /* Markaryan/DemoRenders/style-japandi.jpg */; };
+		4D25B173860CBA03DB8C5795 /* Markaryan/DemoRenders/style-eco.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 5529F3278425A69DC33C15B8 /* Markaryan/DemoRenders/style-eco.jpg */; };
+		8DD8231C029A4ABB07526A96 /* Markaryan/DemoRenders/style-contemporary.jpg in Resources */ = {isa = PBXBuildFile; fileRef = AF0BF7600D8D83707033E470 /* Markaryan/DemoRenders/style-contemporary.jpg */; };
+		80783ACA5F483E05629B69BB /* Markaryan/DemoRenders/style-artdeco.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 8EFDBFAABA2F86D4A6DD90BE /* Markaryan/DemoRenders/style-artdeco.jpg */; };
 		C1B55B54D1F6CB38E20EF071 /* Markaryan/DemoRenders/carousel-design-before.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C2B55B54D1F6CB38E20EF071 /* Markaryan/DemoRenders/carousel-design-before.jpg */; };
 		C152486704B1015ADAEF54B5 /* Markaryan/DemoRenders/carousel-design-after.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C252486704B1015ADAEF54B5 /* Markaryan/DemoRenders/carousel-design-after.jpg */; };
 		C3C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C4C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg */; };
@@ -437,6 +447,13 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		8D4DB5A4C8BCFA505E94C043 /* Markaryan/Core/UserFurniture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34E8B064632FFD806C38E4A2 /* Markaryan/Core/UserFurniture.swift */; };
+		C270A42DE7B248D4A244E81F /* Markaryan/Views/FacadeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED839250CBC1BBECF432BFC7 /* Markaryan/Views/FacadeView.swift */; };
+		99B96F78A637C952B8200FCA /* Markaryan/Views/RenderResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5107B3C937E648EE08583BDF /* Markaryan/Views/RenderResultView.swift */; };
+		93796654C82906D0DBA74038 /* Markaryan/Views/DesignKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACB95C8956AD5621E4F6845C /* Markaryan/Views/DesignKit.swift */; };
+		303EFC276711C82B63A47CE3 /* Markaryan/Core/PhotoDesignFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C34950B1BBAC961C24C6D32 /* Markaryan/Core/PhotoDesignFlow.swift */; };
+		0A8D278981C9EBDB99ED718E /* Markaryan/Core/FrameCourier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BFA94AA2C57DE42267234FF /* Markaryan/Core/FrameCourier.swift */; };
+		9A288BAA7AA489BA16B34CEE /* Markaryan/Core/FrameQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7BC22E3A7525D23EA72C99F /* Markaryan/Core/FrameQueue.swift */; };
 		C190CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */; };
 		C17229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift */; };
 		C14BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift */; };
@@ -825,6 +842,13 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		34E8B064632FFD806C38E4A2 /* Markaryan/Core/UserFurniture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/UserFurniture.swift; sourceTree = "<group>"; };
+		ED839250CBC1BBECF432BFC7 /* Markaryan/Views/FacadeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FacadeView.swift; sourceTree = "<group>"; };
+		5107B3C937E648EE08583BDF /* Markaryan/Views/RenderResultView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RenderResultView.swift; sourceTree = "<group>"; };
+		ACB95C8956AD5621E4F6845C /* Markaryan/Views/DesignKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DesignKit.swift; sourceTree = "<group>"; };
+		4C34950B1BBAC961C24C6D32 /* Markaryan/Core/PhotoDesignFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PhotoDesignFlow.swift; sourceTree = "<group>"; };
+		8BFA94AA2C57DE42267234FF /* Markaryan/Core/FrameCourier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FrameCourier.swift; sourceTree = "<group>"; };
+		B7BC22E3A7525D23EA72C99F /* Markaryan/Core/FrameQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FrameQueue.swift; sourceTree = "<group>"; };
 		C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppTour.swift; sourceTree = "<group>"; };
 		C27229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DesignRoot.swift; sourceTree = "<group>"; };
 		C24BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeRoot.swift; sourceTree = "<group>"; };
@@ -999,6 +1023,16 @@
 		C2455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-ui-estimate.jpg; sourceTree = "<group>"; };
 		C24E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-pile.jpg; sourceTree = "<group>"; };
 		C2E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-docs.jpg; sourceTree = "<group>"; };
+		A698C7E9C948008D9EA01465 /* Markaryan/DemoRenders/style-scandi.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-scandi.jpg; sourceTree = "<group>"; };
+		A8D77491ADED29781D90DEDA /* Markaryan/DemoRenders/style-neoclassic.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-neoclassic.jpg; sourceTree = "<group>"; };
+		77783C3A153E5238129BDC3F /* Markaryan/DemoRenders/style-modern.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-modern.jpg; sourceTree = "<group>"; };
+		6A75983A76C24669AF95CCB9 /* Markaryan/DemoRenders/style-minimal.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-minimal.jpg; sourceTree = "<group>"; };
+		77D24F378F8FCD5C116CE327 /* Markaryan/DemoRenders/style-mediterranean.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-mediterranean.jpg; sourceTree = "<group>"; };
+		0BF2EE04D161C62463DA4957 /* Markaryan/DemoRenders/style-loft.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-loft.jpg; sourceTree = "<group>"; };
+		D57A90F14407FE87FD6E9355 /* Markaryan/DemoRenders/style-japandi.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-japandi.jpg; sourceTree = "<group>"; };
+		5529F3278425A69DC33C15B8 /* Markaryan/DemoRenders/style-eco.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-eco.jpg; sourceTree = "<group>"; };
+		AF0BF7600D8D83707033E470 /* Markaryan/DemoRenders/style-contemporary.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-contemporary.jpg; sourceTree = "<group>"; };
+		8EFDBFAABA2F86D4A6DD90BE /* Markaryan/DemoRenders/style-artdeco.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/style-artdeco.jpg; sourceTree = "<group>"; };
 		C2B55B54D1F6CB38E20EF071 /* Markaryan/DemoRenders/carousel-design-before.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-design-before.jpg; sourceTree = "<group>"; };
 		C252486704B1015ADAEF54B5 /* Markaryan/DemoRenders/carousel-design-after.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Markaryan/DemoRenders/carousel-design-after.jpg; sourceTree = "<group>"; };
 		C4C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-house-0.jpg; sourceTree = "<group>"; };
@@ -1296,6 +1330,13 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				34E8B064632FFD806C38E4A2 /* Markaryan/Core/UserFurniture.swift */,
+				ED839250CBC1BBECF432BFC7 /* Markaryan/Views/FacadeView.swift */,
+				5107B3C937E648EE08583BDF /* Markaryan/Views/RenderResultView.swift */,
+				ACB95C8956AD5621E4F6845C /* Markaryan/Views/DesignKit.swift */,
+				4C34950B1BBAC961C24C6D32 /* Markaryan/Core/PhotoDesignFlow.swift */,
+				8BFA94AA2C57DE42267234FF /* Markaryan/Core/FrameCourier.swift */,
+				B7BC22E3A7525D23EA72C99F /* Markaryan/Core/FrameQueue.swift */,
 				C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */,
 				C27229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift */,
 				C24BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift */,
@@ -1526,6 +1567,16 @@
 				C2455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg */,
 				C24E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg */,
 				C2E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg */,
+				A698C7E9C948008D9EA01465 /* Markaryan/DemoRenders/style-scandi.jpg */,
+				A8D77491ADED29781D90DEDA /* Markaryan/DemoRenders/style-neoclassic.jpg */,
+				77783C3A153E5238129BDC3F /* Markaryan/DemoRenders/style-modern.jpg */,
+				6A75983A76C24669AF95CCB9 /* Markaryan/DemoRenders/style-minimal.jpg */,
+				77D24F378F8FCD5C116CE327 /* Markaryan/DemoRenders/style-mediterranean.jpg */,
+				0BF2EE04D161C62463DA4957 /* Markaryan/DemoRenders/style-loft.jpg */,
+				D57A90F14407FE87FD6E9355 /* Markaryan/DemoRenders/style-japandi.jpg */,
+				5529F3278425A69DC33C15B8 /* Markaryan/DemoRenders/style-eco.jpg */,
+				AF0BF7600D8D83707033E470 /* Markaryan/DemoRenders/style-contemporary.jpg */,
+				8EFDBFAABA2F86D4A6DD90BE /* Markaryan/DemoRenders/style-artdeco.jpg */,
 				C2B55B54D1F6CB38E20EF071 /* Markaryan/DemoRenders/carousel-design-before.jpg */,
 				C252486704B1015ADAEF54B5 /* Markaryan/DemoRenders/carousel-design-after.jpg */,
 				C4C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg */,
@@ -1772,6 +1823,16 @@
 				C1455D583E333AEBEC84150B /* Markaryan/DemoRenders/carousel-ui-estimate.jpg in Resources */,
 				C14E6467569785432169B01E /* Markaryan/DemoRenders/carousel-pile.jpg in Resources */,
 				C1E1E8CF730A474CFB83474B /* Markaryan/DemoRenders/carousel-docs.jpg in Resources */,
+				8BC221345BB961C16ABD7D95 /* Markaryan/DemoRenders/style-scandi.jpg in Resources */,
+				B668EBACF15C1A3798345860 /* Markaryan/DemoRenders/style-neoclassic.jpg in Resources */,
+				D43087C0C9CAC54809EF5508 /* Markaryan/DemoRenders/style-modern.jpg in Resources */,
+				B64D0B0A39295D3D79EE8282 /* Markaryan/DemoRenders/style-minimal.jpg in Resources */,
+				6557B2D8CFCF116E49DB3225 /* Markaryan/DemoRenders/style-mediterranean.jpg in Resources */,
+				2E87BEC6CB2849573A6BD2FA /* Markaryan/DemoRenders/style-loft.jpg in Resources */,
+				2C3D711DE4FF6BD686DED73B /* Markaryan/DemoRenders/style-japandi.jpg in Resources */,
+				4D25B173860CBA03DB8C5795 /* Markaryan/DemoRenders/style-eco.jpg in Resources */,
+				8DD8231C029A4ABB07526A96 /* Markaryan/DemoRenders/style-contemporary.jpg in Resources */,
+				80783ACA5F483E05629B69BB /* Markaryan/DemoRenders/style-artdeco.jpg in Resources */,
 				C1B55B54D1F6CB38E20EF071 /* Markaryan/DemoRenders/carousel-design-before.jpg in Resources */,
 				C152486704B1015ADAEF54B5 /* Markaryan/DemoRenders/carousel-design-after.jpg in Resources */,
 				C3C60472F885CC4BC4920D09 /* Markaryan/DemoRenders/demo-house-0.jpg in Resources */,
@@ -2133,6 +2194,13 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				8D4DB5A4C8BCFA505E94C043 /* Markaryan/Core/UserFurniture.swift in Sources */,
+				C270A42DE7B248D4A244E81F /* Markaryan/Views/FacadeView.swift in Sources */,
+				99B96F78A637C952B8200FCA /* Markaryan/Views/RenderResultView.swift in Sources */,
+				93796654C82906D0DBA74038 /* Markaryan/Views/DesignKit.swift in Sources */,
+				303EFC276711C82B63A47CE3 /* Markaryan/Core/PhotoDesignFlow.swift in Sources */,
+				0A8D278981C9EBDB99ED718E /* Markaryan/Core/FrameCourier.swift in Sources */,
+				9A288BAA7AA489BA16B34CEE /* Markaryan/Core/FrameQueue.swift in Sources */,
 				C190CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift in Sources */,
 				C17229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift in Sources */,
 				C14BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift in Sources */,

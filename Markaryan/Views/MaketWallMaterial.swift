@@ -31,7 +31,7 @@ struct WallMaterial: Identifiable, Equatable {
     /// Текстура из FinishSwatches (texture-…​.jpg).
     var texture: String? = nil
     var hex: String? = nil
-    /// Своё фото (Application Support/WallMaterials/<id>.jpg).
+    /// Свой материал из «Материалов» (`UserMaterial.key`).
     var custom = false
     /// Запас на подрезку и бой: у плитки 10 %, у краски и покрытий 5 %.
     var reserve: Double { kind == .tile ? 0.10 : 0.05 }
@@ -42,7 +42,7 @@ struct WallMaterial: Identifiable, Equatable {
     }
 
     var image: UIImage? {
-        if custom { return WallMaterialFiles.image(id) }
+        if custom { return UserMaterialFiles.image(id) }
         guard let texture, let url = Bundle.main.url(forResource: texture, withExtension: "jpg") else { return nil }
         return UIImage(contentsOfFile: url.path)
     }
@@ -94,21 +94,15 @@ enum WallMaterialCatalog {
     ]
 }
 
-/// Фото своих материалов: Application Support/WallMaterials/<id>.jpg.
-enum WallMaterialFiles {
-    static var folder: URL {
-        let base = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)) ?? FileManager.default.temporaryDirectory
-        let url = base.appendingPathComponent("WallMaterials", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
+extension WallMaterial {
+    /// Свой материал — тот же, что в «Материалах».
+    init(_ own: UserMaterial) {
+        let paint = own.paint == true
+        let pack = own.packM2 ?? (paint ? 18 : 1)
+        self.init(id: own.key, kind: paint ? .paint : .tile, name: own.name, detail: paint ? "краска".tr : own.sizeText, packCoverage: pack,
+                  packTitle: paint ? "банка".tr : String(format: "упаковка %@ м²".tr, UserMaterial.format(pack)),
+                  packPrice: own.packPrice ?? (own.pricePerM2 ?? 0) * pack, custom: true)
     }
-
-    static func save(_ image: UIImage, id: String) {
-        guard let data = image.jpegData(compressionQuality: 0.85) else { return }
-        try? data.write(to: folder.appendingPathComponent(id + ".jpg"), options: [.atomic, .completeFileProtection])
-    }
-
-    static func image(_ id: String) -> UIImage? { UIImage(contentsOfFile: folder.appendingPathComponent(id + ".jpg").path) }
 }
 
 /// Площадь под материал на стене: вся стена без окон и дверей или фартук 0,6 м.
@@ -134,7 +128,7 @@ enum WallMaterialArea: String, CaseIterable, Identifiable {
     }
 }
 
-/// «Смета и закупка одним шагом»: строки в список покупок объекта (источник — эта стена, повтор не задваивает)
+/// «В бюджет и закупку» одним шагом: строки в закупку объекта (источник — эта стена, повтор не задваивает)
 /// и сумма в бюджет, статья «Отделка» (повтор заменяет прежнюю сумму этой стены).
 @MainActor enum WallMaterialApply {
     static func sourceKey(planID: UUID, wall: Int) -> String { "wall-\(planID.uuidString)-\(wall)" }
@@ -161,7 +155,15 @@ enum WallMaterialArea: String, CaseIterable, Identifiable {
         }
     }
 
-    static func run(_ material: WallMaterial, area: Double, price: Double, plan: FloorPlan, wall: Int, store: AppStore) {
+    /// Что добавилось — для «Добавлено: …» и «Отменить».
+    struct Done: Equatable {
+        /// Насколько вырос бюджет, ₽.
+        let budget: Double
+        let packs: Int
+    }
+
+    @discardableResult
+    static func run(_ material: WallMaterial, area: Double, price: Double, plan: FloorPlan, wall: Int, store: AppStore) -> Done {
         let key = sourceKey(planID: plan.id, wall: wall)
         let projectKey = (store.activeProjectID ?? AppStore.looseWorkID).uuidString
         let io = ShoppingListStore()
@@ -170,7 +172,24 @@ enum WallMaterialArea: String, CaseIterable, Identifiable {
         list.merge(lines(material, area: area, price: price), from: ShoppingImportSource(key: key, title: title))
         try? io.save(list)
 
-        let total = (Double(material.packs(for: area)) * price).rounded()
+        let packs = material.packs(for: area)
+        let delta = budget((Double(packs) * price).rounded(), key: key, store: store)
+        store.track("wall_material_applied")
+        return Done(budget: delta, packs: packs)
+    }
+
+    /// «Отменить»: эта стена уходит из закупки, её сумма — из бюджета.
+    static func undo(plan: FloorPlan, wall: Int, store: AppStore) {
+        let key = sourceKey(planID: plan.id, wall: wall), io = ShoppingListStore()
+        if var list = io.load((store.activeProjectID ?? AppStore.looseWorkID).uuidString) {
+            list.merge([], from: ShoppingImportSource(key: key, title: plan.name.tr + " · " + MaketWalls.title(wall)))
+            try? io.save(list)
+        }
+        _ = budget(0, key: key, store: store)
+    }
+
+    /// Сумма этой стены в бюджете: повтор заменяет прежнюю. Возвращает, насколько изменился бюджет.
+    private static func budget(_ total: Double, key: String, store: AppStore) -> Double {
         let memory = "maket.wallMaterial.budget." + key
         let before = UserDefaults.standard.double(forKey: memory)
         let delta = total - before
@@ -184,7 +203,7 @@ enum WallMaterialArea: String, CaseIterable, Identifiable {
             }
         }
         UserDefaults.standard.set(total, forKey: memory)
-        store.track("wall_material_applied")
+        return delta
     }
 }
 
@@ -198,7 +217,9 @@ struct WallMaterialView: View {
 
     @State private var kind: WallMaterial.Kind = .tile
     @State private var own = false
-    @State private var custom: [WallMaterial] = []
+    @ObservedObject private var mine = UserMaterialStore.shared
+    @State private var adding = false
+    private var custom: [WallMaterial] { mine.items(for: .wall).map(WallMaterial.init) }
     @State private var selected: WallMaterial?
     @State private var applying: WallMaterial?
     @State private var zone: WallMaterialArea = .wall
@@ -235,13 +256,12 @@ struct WallMaterialView: View {
                         ForEach(WallMaterial.Kind.allCases) { item in
                             chip(item.title, on: !own && kind == item) { own = false; kind = item }
                         }
-                        chip("Своё фото", on: own) { own = true }
+                        chip("Свои", on: own) { own = true }
                     }
                 }
                 if own {
-                    WallOwnMaterialCard(room: plan?.name ?? "") { material in
-                        custom.insert(material, at: 0)
-                        selected = material
+                    MaketActionGroup {
+                        MaketActionRow(symbol: "plus", title: "Добавить свой материал", detail: "сфотографируйте плитку, обои или краску", clip: "mats") { adding = true }
                     }
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -253,21 +273,16 @@ struct WallMaterialView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 20)
         }
         .scrollIndicators(.hidden)
-        .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 10) {
-                MaketButton(title: "Примерить", icon: "checkmark", fill: true) {
-                    applying = selected ?? items.first
-                }
-                .disabled(items.isEmpty && selected == nil)
-                MaketButton(title: "Свой", icon: "camera", primary: false) { own = true }
-                NikaOrbButton()
-            }
-            .padding(.horizontal, 16).padding(.bottom, 8)
+        .screenBackground()
+        .maketPinned {
+            PrimaryButton(title: "Примерить", icon: "checkmark") { applying = selected }
+                .maketDisabled(selected == nil ? "Выберите материал." : nil, dims: false)
         }
+        .onAppear { mine.adoptWallPhotos() }
+        .sheet(isPresented: $adding) { UserMaterialEditor(use: .wall) { material in selected = WallMaterial(material) } }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .sheet(item: $applying) { material in
@@ -336,82 +351,10 @@ struct WallMaterialCard: View {
     }
 }
 
-/// «Своё фото»: ИИ узнаёт материал по фото (цена до запуска), упаковку и цену можно поправить.
-@MainActor struct WallOwnMaterialCard: View {
-    let room: String
-    let added: (WallMaterial) -> Void
-
-    @State private var item: PhotosPickerItem?
-    @State private var busy = false
-    @State private var error: String?
-
-    var body: some View {
-        let price = MaketPrice.credits(.ownMaterial)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "camera.viewfinder").font(.title3).foregroundStyle(Theme.assistant)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Свой материал по фото").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    Text("ИИ узнает плитку или краску и её размер").font(.footnote).foregroundStyle(Theme.muted)
-                }
-                Spacer()
-                Text(MaketPrice.label(price)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.assistant)
-            }
-            if let error { Text(error.tr).font(.footnote).foregroundStyle(Theme.danger) }
-            PhotosPicker(selection: $item, matching: .images) {
-                HStack {
-                    if busy { ProgressView().tint(Theme.onAccent) }
-                    Text((busy ? "Узнаём материал…" : "Выбрать фото").tr).font(.subheadline.weight(.bold))
-                }
-                .foregroundStyle(Theme.onAccent)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Theme.accentGradient, in: MaketPlate())
-            }
-            .disabled(busy)
-        }
-        .padding(14)
-        .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .onChange(of: item) { _, picked in
-            guard let picked else { return }
-            Task { await recognize(picked) }
-        }
-    }
-
-    private func recognize(_ picked: PhotosPickerItem) async {
-        busy = true
-        error = nil
-        defer { busy = false; item = nil }
-        guard let data = try? await picked.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
-            error = "Не удалось открыть фото."
-            return
-        }
-        let id = "own-" + UUID().uuidString
-        WallMaterialFiles.save(image, id: id)
-        var material = WallMaterial(id: id, kind: .tile, name: "Свой материал".tr, detail: "", packCoverage: 1,
-                                    packTitle: "упаковка 1 м²", packPrice: 0, custom: true)
-        do {
-            let found = try await MaterialRecognizer.identifyItem(image, room: room)
-            material.name = found.title
-            let tile = String(format: "%.0f×%.0f см", found.tileWidthCM, found.tileHeightCM)
-            material.detail = found.kind == "paint" ? "краска".tr : tile
-            if found.kind == "paint" { material.kind = .paint; material.packCoverage = 18; material.packTitle = "банка 2,7 л" }
-        } catch is AIConsentDeclined {
-            material.detail = "без распознавания".tr
-        } catch {
-            self.error = error.localizedDescription
-            material.detail = "без распознавания".tr
-        }
-        Haptics.success()
-        added(material)
-    }
-}
-
 // MARK: «Примерка»: площадь, запас, упаковки — и в смету и закупку одним шагом
 
 struct WallMaterialApplySheet: View {
-    /// «В смету и закупку» прошло — галочка и конфетти поверх листа.
-    @State private var celebrate = false
-    @EnvironmentObject private var store: AppStore
+        @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let material: WallMaterial
     let plan: FloorPlan
@@ -421,7 +364,8 @@ struct WallMaterialApplySheet: View {
     @State private var customArea: Double?
     @State private var priceText = ""
     @State private var areaSheet = false
-    @State private var done = false
+    @State private var done: WallMaterialApply.Done?
+    @Environment(\.openPlace) private var open
 
     private var area: Double { customArea ?? WallMaterialArea.area(plan, wall: wall, zone: zone) }
     private var price: Double { CalculationEngine.parse(priceText) ?? material.packPrice }
@@ -461,7 +405,7 @@ struct WallMaterialApplySheet: View {
                     HStack {
                         Text("Купить").foregroundStyle(Theme.ink)
                         Spacer()
-                        Text(String(format: "%lld упак.".tr, packs)).font(.body.weight(.bold)).foregroundStyle(Theme.accent)
+                        Text(String(format: "%lld упак.".tr, packs)).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
                     }
                     .padding(.vertical, 12)
                     Divider().overlay(Theme.hairline)
@@ -492,29 +436,22 @@ struct WallMaterialApplySheet: View {
                 }
                 Text("Цена — ориентир, поправьте под свой магазин. Повторное добавление этой стены заменит прежнее, а не задвоит.")
                     .font(.footnote).foregroundStyle(Theme.muted)
-                if done {
-                    Label("Добавлено в смету и закупку", systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
+                if let done { added(done) }
             }
             .padding(20)
-            .padding(.bottom, 80)
         }
-        .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 10) {
-                MaketButton(title: "В смету и закупку", icon: "cart.badge.plus", fill: true) {
-                    WallMaterialApply.run(material, area: area, price: price, plan: plan, wall: wall, store: store)
-                    done = true
-                    celebrate = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { dismiss() }
+        .screenBackground()
+        .maketPinned {
+            if done == nil {
+                PrimaryButton(title: "В бюджет и закупку", icon: "cart.badge.plus") {
+                    done = WallMaterialApply.run(material, area: area, price: price, plan: plan, wall: wall, store: store)
+                    Haptics.success()
                 }
-                .disabled(packs == 0)
-                MaketButton(title: "Отменить", primary: false) { dismiss() }
+                .maketDisabled(packs == 0 ? "Укажите площадь." : nil, dims: false)
+            } else {
+                PrimaryButton(title: "Готово", icon: "checkmark") { dismiss() }
             }
-            .padding(.horizontal, 16).padding(.bottom, 8)
         }
-        .overlay { MaketSuccess(isPresented: $celebrate) }
         .presentationDetents([.large])
         .onAppear { if priceText.isEmpty, material.packPrice > 0 { priceText = String(Int(material.packPrice)) } }
         .sheet(isPresented: $areaSheet) {
@@ -524,6 +461,24 @@ struct WallMaterialApplySheet: View {
                 return true
             }
         }
+    }
+
+    /// Что именно добавилось и куда — и сразу «Отменить».
+    private func added(_ done: WallMaterialApply.Done) -> some View {
+        let sum = (done.budget < 0 ? "− " : "+ ") + CalculationEngine.money(abs(done.budget))
+        return VStack(alignment: .leading, spacing: 10) {
+            Label(String(format: "Добавлено: бюджет %@, закупка — %lld упак.".tr, sum, done.packs), systemImage: "checkmark.circle.fill")
+                .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button { Haptics.tap(); dismiss(); open(.shopping) } label: { MaketButtonFace(title: "Открыть закупку", icon: nil, kind: .second) }
+                Button { Haptics.tap(); WallMaterialApply.undo(plan: plan, wall: wall, store: store); self.done = nil } label: {
+                    MaketButtonFace(title: "Отменить", icon: nil, kind: .second)
+                }
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.97))
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.successTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 
     private func row(_ title: String, _ value: String, action: (() -> Void)? = nil) -> some View {

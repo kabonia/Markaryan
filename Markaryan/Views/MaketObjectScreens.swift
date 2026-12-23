@@ -90,7 +90,7 @@ struct MaketObjectRendersView: View {
         .helperScreen("Рендер объекта")
         .navigationDestination(item: $room) { PlaceView(.room($0, .design)) }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
-        .sheet(item: $opened) { shot in MaketImageViewer(image: shot.image, title: shot.caption) }
+        .sheet(item: $opened) { shot in RenderResultView(image: shot.image, title: shot.caption) }
         .task(id: store.activeProjectID) { await load() }
     }
 
@@ -408,37 +408,5 @@ struct MaketObjectRoomRow: View {
             .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-}
-
-/// Картинка на весь экран: увеличение щипком, «Поделиться» и «Закрыть».
-struct MaketImageViewer: View {
-    let image: UIImage
-    let title: String
-    @Environment(\.dismiss) private var dismiss
-    @State private var zoom: CGFloat = 1
-    @GestureState private var pinch: CGFloat = 1
-
-    var body: some View {
-        NavigationStack {
-            Image(uiImage: image).resizable().scaledToFit()
-                .scaleEffect(max(1, zoom * pinch))
-                .gesture(MagnificationGesture().updating($pinch) { value, state, _ in state = value }
-                    .onEnded { zoom = min(4, max(1, zoom * $0)) })
-                .onTapGesture(count: 2) { withAnimation(.snappy) { zoom = zoom > 1 ? 1 : 2 } }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.black)
-                .navigationTitle(Text(verbatim: title))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
-                    ToolbarItem(placement: .primaryAction) {
-                        ShareLink(item: Image(uiImage: image), preview: SharePreview(Text(verbatim: title), image: Image(uiImage: image))) {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                        .accessibilityLabel(Text("Поделиться"))
-                    }
-                }
-        }
     }
 }

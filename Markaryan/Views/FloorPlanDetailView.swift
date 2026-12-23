@@ -143,7 +143,7 @@ struct FloorPlanDetailView: View {
         }
         .sheet(item: $openedPhoto) { item in
             NavigationStack {
-                RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Интерьер")
+                RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Рендер", editing: proposal.map { .init(planID: planID, proposalID: $0.id) })
                     .toolbar {
                         if proposal != nil {
                             ToolbarItem(placement: .primaryAction) {
@@ -155,7 +155,7 @@ struct FloorPlanDetailView: View {
         }
         .sheet(item: $comparison) { item in NavigationStack { EngineComparisonView(comparison: item) } }
         .sheet(isPresented: $showOpenings) { if let plan { OpeningsListView(plans: [plan]) } }
-        .navigationDestination(isPresented: $showFinish) { FinishTryOnView(title: plan?.name ?? "Примерка отделки") }
+        .navigationDestination(isPresented: $showFinish) { FinishTryOnView(planID: planID) }
         .fullScreenCover(isPresented: $show3D) {
             if let plan {
                 NavigationStack {

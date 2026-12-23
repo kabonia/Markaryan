@@ -2314,6 +2314,8 @@ struct WalkthroughView: View {
     /// Есть ли готовые кадры фотореалистичной прогулки и сколько ракурсов — для подписи на кнопке.
     @State private var tourInfo: (ready: Bool, count: Int)?
     @State private var live360Progress: (done: Int, total: Int)?
+    /// Виды всех точек сняты: приложение можно свернуть, фото дорисуются без него (Core/FrameCourier.swift).
+    @State private var prepared360 = false
     /// Номер задачи «Живой рендер 360°» — её ход крупно внизу прогулки.
     @State private var live360TaskID: String?
     /// Номера задач, что идут сейчас (плашка задач): рендер 360° и кино‑прогулка этого дома живут дольше экрана —
@@ -2652,7 +2654,7 @@ struct WalkthroughView: View {
                 guard Date().timeIntervalSince(lastUpdate) > 1 || status.done == status.total else { return }
                 lastUpdate = Date()
                 let progress = Double(status.done) / Double(max(1, status.total))
-                let filming = status.title == "Камера проходит по комнатам".tr
+                let filming = status.filming
                 let text = filming ? status.title + " · \(Int(progress * 100)) %"
                     : String(format: "Готово кадров: %lld из %lld".tr, status.done, status.total) + (status.title.isEmpty ? "" : " · " + status.title)
                 let remaining: Double
@@ -2692,7 +2694,7 @@ struct WalkthroughView: View {
     }
 
     private func photoTourOverlay(_ status: CineWalkPipeline.Status) -> some View {
-        let filming = status.title == "Камера проходит по комнатам".tr
+        let filming = status.filming
         let progress = Double(status.done) / Double(max(1, status.total))
         return Group {
             if filming {
@@ -3172,7 +3174,11 @@ struct WalkthroughView: View {
         let liveID = live360IDs[streetOnly ? 1 : 0]
         live360TaskID = liveID
         live360Progress = (0, total)
-        defer { live360Progress = nil }
+        prepared360 = false
+        defer {
+            live360Progress = nil
+            FrameCourier.shared.stop(key)
+        }
         let title = (streetOnly ? "Фото 360° улицы" : "Фото 360° комнат").tr
         // Точки идут по 2–3 сразу (шесть граней каждой — параллельно), не быстрее темпа сервера: средняя доля точки.
         let perPoint = RenderSpeed.seconds360(points: total, fast: store.renderFast,
@@ -3264,12 +3270,47 @@ struct WalkthroughView: View {
         // точкой): снимок шести граней (на главном потоке — только SceneKit, по одному), затем ИИ по ним, пока следующая
         // точка уже снимается и рисуется. Пока у дома нет «образца манеры», первая точка идёт одна (`RenderSpeed.lanes`).
         // Эскизы граней отпускаются по мере проверки, готовый куб — из файлов (JPEG), а не полными картинками склейки.
-        func renderPoints(_ points: [CapturePoint], feature: RenderFeature) async {
+        // `last` — за этими точками других нет: сняты они — приложение можно свернуть.
+        func recipe360(_ feature: RenderFeature, _ point: Live360Point) -> RenderRecipe {
+            var recipe = RenderRecipe(feature: feature, view: point.view)
+            recipe.light = .day
+            recipe.outside = .sketch
+            return recipe
+        }
+        func renderPoints(_ points: [CapturePoint], feature: RenderFeature, last: Bool) async {
             let lanes = RenderSpeed.pointsInFlight(availableMemory: Live360V2.availableMemory())
             let anchored = points.first.map { job.anchor(model.live360Point($0).view) != nil } ?? true
             var finished = 0
             var queue = points.indices[...]
             var halted = false
+            // Точки, до которых очередь ещё не дошла, снимаются заранее и ждут запросами на диске: свернут приложение — уйдут все.
+            // Первую точку без «образца манеры» ждём: иначе остальные вышли бы в другой манере.
+            var started = Set<Int>()
+            let prepare = Task { @MainActor in
+                while !anchored, finished == 0 {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    if Task.isCancelled { return }
+                }
+                for index in points.indices where !started.contains(index) {
+                    // Шесть видов 2K — сотни мегабайт: на iPhone, где памяти мало, снимаем, когда идущая точка её отпустит.
+                    while Live360V2.availableMemory() < RenderSpeed.memoryReserve + RenderSpeed.pointMemory {
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        if Task.isCancelled { return }
+                    }
+                    if started.contains(index) { continue }
+                    let p = points[index], point = model.live360Point(points[index])
+                    let sketches = await Live360V2.captureSketches(point, scene: stage.scene, rig: rig, hidden: [], size: Live360V2.captureSize) { body in
+                        stage.withCaptureState(room: p.room, eye: point.eye) { body() }
+                    }
+                    if Task.isCancelled { return }
+                    guard let sketches, !started.contains(index) else { continue }
+                    let inside = !p.exterior
+                    await Live360V2.enlist(point, sketches: sketches, key: key, title: title, job: job, app: store, recipe: recipe360(feature, point),
+                                           composeOutside: inside && stage.outsideReady, outsidePlates: inside ? stage.plateFaces : nil, nonce: nonce)
+                }
+                if last { prepared360 = true }
+            }
+            defer { prepare.cancel() }
             // Готовые кубы — в коробке на главном потоке: результат задачи группы — только номер точки и ошибка (Sendable).
             let cubes = Live360CubeBox()
             await withTaskGroup(of: (Int, Error?).self) { group in
@@ -3280,6 +3321,7 @@ struct WalkthroughView: View {
                                                availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.pointMemory) {
                         guard !RenderJobs.isStopped(key), !Task.isCancelled, !unanswered else { halted = true; break }
                         queue.removeFirst()
+                        started.insert(index)
                         let p = points[index]
                         let point = model.live360Point(p)
                         let sketches = await Live360V2.captureSketches(point, scene: stage.scene, rig: rig, hidden: [], size: Live360V2.captureSize) { body in
@@ -3290,13 +3332,10 @@ struct WalkthroughView: View {
                             progressed(point.title, force: true)
                             continue
                         }
-                        var recipe = RenderRecipe(feature: feature, view: point.view)
-                        recipe.light = .day
-                        recipe.outside = .sketch
                         let inside = !p.exterior
                         let compose = inside && stage.outsideReady
                         let plates = inside ? stage.plateFaces : nil
-                        let sent = recipe
+                        let sent = recipe360(feature, point)
                         group.addTask { @MainActor in
                             do {
                                 let cube = try await Live360V2.render(point, sketches: sketches, key: key, job: job, app: store, recipe: sent,
@@ -3335,7 +3374,7 @@ struct WalkthroughView: View {
 
         // 2. Дом: кольцо улицы — потом его фото ложится на фасад и двор за окнами комнат.
         if !missing.ring.isEmpty {
-            await renderPoints(missing.ring, feature: .street360)
+            await renderPoints(missing.ring, feature: .street360, last: missing.rooms.isEmpty)
             let ring = await WalkthroughModel.loadCubes(graph.points.filter(\.exterior).map(\.id), key: key)
             if !ring.isEmpty { await stage.setStreet(ring) }
         }
@@ -3345,7 +3384,7 @@ struct WalkthroughView: View {
             if !upper.isEmpty { await stage.setStreet(upper) }
         }
         // 3. Комнаты — по ходу тура.
-        if !missing.rooms.isEmpty, !RenderJobs.isStopped(key) { await renderPoints(missing.rooms, feature: .live360) }
+        if !missing.rooms.isEmpty, !RenderJobs.isStopped(key) { await renderPoints(missing.rooms, feature: .live360, last: true) }
 
         if done == total {
             Haptics.success()

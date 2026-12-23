@@ -966,111 +966,24 @@ struct FurnitureEditorView: View {
     /// Сдвинул кадр или оставил след круга — до 3 попыток с точной поправкой; иначе лучший вариант с пометкой.
     private func applyRenderEdit() {
         guard renders.indices.contains(renderIndex), let mark = renderMark else { return }
-        let current = renders[renderIndex]
-        let fov = renderFOV[ObjectIdentifier(current)] ?? Self.estimatedFOV(current)
-        let marked = Self.marked(current, at: mark)
-        let text = editText
-        let reference = editReference
-        let plan = store.floorPlans.first { $0.id == planID }
-        let concept = plan?.proposals.first { $0.id == proposalID }
+        let current = renders[renderIndex], text = editText, reference = editReference
+        let fov = renderFOV[ObjectIdentifier(current)]
         renderEdit = false
         renderBusy = true
         Task {
             defer { renderBusy = false }
-            // Согласие — до перевода запроса: окно называет то, что уйдёт нейросети, — фото рендера.
-            guard await AIConsent.require(.photo) else { return }
-            var instruction = await store.englishPrompt(text)
-            var references: [MaterialReference] = []
-            if let reference {
-                references = [reference.reference(placement: MaterialChoice(ru: "в отмеченное место", en: "inside the red circle"))]
-                if instruction.isEmpty { instruction = "put the product from reference image 2 here" }
-            }
-            let lead = "Image 1 is a finished photorealistic photo of this room; the red circle marks the only area to change."
-            let facts = plan.map { lead + " " + Room3DBuilder.facts(plan: $0, proposal: concept) } ?? lead
-            let liveID = "render-\(proposalID.uuidString)"
-            LiveProgress.shared.start(liveID, kind: "render", title: "Правка рендера".tr, symbol: "wand.and.stars", stage: "Меняем отмеченное место…".tr,
-                                      place: plan?.name, expected: 45)
-            let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
-            let edits = references
-            let job = RenderJobState.shared("plan-" + proposalID.uuidString)
-            var recipe = RenderRecipe(feature: .roomEdit, view: .interior, fov: fov, aspect: LockedShots.aspect(of: current))
-            recipe.outside = .sketch
-            recipe.allowDecor = false
-            recipe.edit = instruction
-            // Попыток не больше, чем в цене на кнопке: кадр и запас перерисовок задачи на один кадр.
-            // Свой запуск: рендер комнаты того же дизайна, начатый рядом, не тратит и не пополняет запас этой правки.
-            let editRun = job.begin(frames: 1)
-            let maxAttempts = 1 + GeometryLockedRender.retryBudget(frames: 1)
-            var best: (image: UIImage, score: Double)?
-            var accepted: UIImage?
             do {
-                // Закреплённый движок дома отверг запрос или временно недоступен — та же попытка движками сервера по порядку.
-                var useAuto = false
-                var engineRetried = false
-                var attempt = 1
-                attempts: while attempt <= maxAttempts {
-                    try Task.checkCancellation()
-                    recipe.attempt = attempt
-                    let asked = recipe
-                    let key = requestKey + ":a\(attempt)"
-                    let engine = useAuto ? nil : job.engine
-                    let seed = (job.seed + attempt - 1) % 2_147_483_648
-                    let rendered: RenderedImage
-                    do {
-                        rendered = try await RenderRetry.run {
-                            try await store.recipeRender(marked, recipe: asked, facts: facts, products: edits, engine: engine,
-                                                         seed: seed, requestKey: key)
-                        }
-                    } catch {
-                        if error is CancellationError { throw error }
-                        if let rejected = error as? RenderEngineRejected, engine != nil, !engineRetried {
-                            // Движка нет на сервере — закрепление дома снимается; временный сбой — только эта правка идёт с подстраховкой.
-                            if !rejected.transient { job.unpin() }
-                            useAuto = true
-                            engineRetried = true
-                            continue attempts
-                        }
-                        // Уже есть вариант — показываем его; нет ни одного — это ошибка правки.
-                        if best == nil { throw error }
-                        break attempts
-                    }
-                    PerfTrack.answer(requestKey: key, engine: rendered.title, credits: rendered.chargedCredits)
-                    // Совмещение и вклейка по пикселям — не на главном потоке (большой рендер иначе подвешивает экран).
-                    let result = rendered.image
-                    let check = await Task.detached(priority: .userInitiated) {
-                        Self.editComposite(original: current, result: result, mark: mark)
-                    }.value
-                    let score = check.recall - 5 * check.red
-                    if score > (best?.score ?? -.infinity) { best = (check.image, score) }
-                    if check.recall >= 0.85 && check.red <= 0.02 {
-                        accepted = check.image
-                        break attempts
-                    }
-                    var fixes: [String] = []
-                    if check.recall < 0.85 { fixes.append("Keep everything outside the red circle exactly as in image 1; no shift, no zoom.") }
-                    if check.red > 0.02 { fixes.append("Remove the red circle completely.") }
-                    recipe.fix = fixes.joined(separator: " ")
-                    guard attempt < maxAttempts, editRun.useRetry() else { break attempts }
-                    attempt += 1
-                }
-                guard let picture = accepted ?? best?.image else { throw ClaudeError.badResponse }
-                // Правка не легла точно — в журнале скорости итог «лучший вариант».
-                if accepted == nil { PerfTrack.answer(requestKey: requestKey, engine: nil, credits: nil, attempts: 0, outcome: .best) }
+                guard let result = try await RoomPictureEdit.apply(to: current, at: mark, text: text, reference: reference, planID: planID,
+                                                                   proposalID: proposalID, fov: fov, store: store) else { return }
                 renderUndo.append(current)
-                renders[renderIndex] = picture
-                renderFOV[ObjectIdentifier(picture)] = fov
-                StudioRenders.save(picture, proposal: proposalID, fov: fov)
-                let title = "Визуализация".tr
-                Task.detached(priority: .utility) { _ = MyFiles.add(picture, to: .renders, title: title) }
+                renders[renderIndex] = result.image
+                renderFOV[ObjectIdentifier(result.image)] = result.fov
                 editText = ""
                 editReference = nil
                 renderMark = nil
-                if accepted == nil { notice = "Правка легла неточно — показан лучший вариант. Не нравится — «Отменить правку»." }
-                LiveProgress.shared.finish(liveID, stage: "Рендер изменён".tr, action: "Смотреть".tr)
+                if !result.exact { notice = RoomPictureEdit.inexact }
             } catch {
                 notice = error.localizedDescription
-                HelperCenter.shared.offerTopUp(error)
-                LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
             }
         }
     }

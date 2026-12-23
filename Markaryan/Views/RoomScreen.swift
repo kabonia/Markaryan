@@ -64,7 +64,7 @@ struct RoomScreenView: View {
                         ScrollView { RoomPhotoGrid(planID: plan.id).padding(.horizontal, 16) }
                             .padding(.top, 140).padding(.bottom, sheetHeight)
                     case .after:
-                        MaketAfterInline(plan: plan, openDesign: { openAll() }, tryStyle: { open(.designPhoto) })
+                        MaketAfterInline(plan: plan, openDesign: { openAll() }, tryStyle: { PhotoDesignView.next.room = plan.id; open(.designPhoto) })
                             .padding(.horizontal, 16).padding(.top, 140).padding(.bottom, sheetHeight + 20)
                     }
                 }

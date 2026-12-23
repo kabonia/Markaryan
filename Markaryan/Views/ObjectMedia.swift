@@ -154,7 +154,7 @@ struct ObjectMediaView: View {
         .helperScreen("Фото и файлы")
         .sheet(item: $viewing) { MaketPhotoViewer(photo: $0) }
         .sheet(item: $lookShown) { look in
-            MaketImageViewer(image: look.image, title: store.floorPlans.first(where: { $0.id == look.id })?.name.tr ?? "Как станет".tr)
+            RenderResultView(image: look.image, title: store.floorPlans.first(where: { $0.id == look.id })?.name.tr ?? "Как станет".tr)
         }
         .fullScreenCover(item: $drawings) { request in
             DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering)

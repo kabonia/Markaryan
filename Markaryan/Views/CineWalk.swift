@@ -419,7 +419,7 @@ struct CineWalkScreen: View {
             var filmStarted: Date?
             do {
                 let output = try await CineWalkPipeline.run(stage: live, map: map, lookKey: lookKey, key: key, title: title, store: store) { status in
-                    let filming = status.title == "Камера проходит по комнатам".tr
+                    let filming = status.filming
                     if busy != nil {
                         busy = filming ? status.title + " · \(status.done) %"
                             : String(format: "Готово кадров: %lld из %lld".tr, status.done, status.total)
@@ -690,6 +690,10 @@ struct CineWalkProgressOverlay: View {
         var done: Int
         var total: Int
         var title: String
+        /// Виды всех кадров сняты: приложение можно свернуть, кадры дорисуются без него (Core/FrameCourier.swift).
+        var prepared = false
+        /// Камера уже идёт по комнатам: iPhone собирает ролик.
+        var filming = false
     }
 
     /// Итог съёмки: фото‑тур, видео (nil — не вышло, кадры сохранены), трек камеры; сколько кадров осталось точным 3D
@@ -747,9 +751,12 @@ struct CineWalkProgressOverlay: View {
 
     /// Сколько опорных кадров нарисует следующий запуск: которых нет и где остался запасной точный 3D‑кадр.
     static func redrawCount(map: WalkMap) -> Int {
-        let keys = keyframes(for: map)
-        return toRender(keys, saved: savedRecords(PhotoTourStore.key(map), keys: keys)).count
+        let keys = keyframes(for: map), key = PhotoTourStore.key(map)
+        return toRender(keys, saved: savedRecords(key, keys: keys)).filter { !paid($0.index, key: key) }.count
     }
+
+    /// Кадр дорисовался, пока приложение было закрыто: он уже оплачен и ждёт на диске.
+    static func paid(_ index: Int, key: String) -> Bool { FrameCourier.shared.isAnswered(prefix: "walk:\(key):k\(index)-") }
 
     /// Какие опорные кадры рисовать: которых нет, и те, где в прошлый раз остался запасной точный 3D‑кадр (ИИ исказил
     /// геометрию). Проверенные и мягко принятые кадры не перерисовываются.
@@ -957,19 +964,8 @@ struct CineWalkProgressOverlay: View {
         let analysis = SketchGate()
         // Кредиты кончились — новые кадры не начинаем (каждый получил бы тот же отказ).
         let credits = CreditsFlag()
-        let render: @MainActor (CineKeyframe) async -> Outcome = { k in
-            // Разбор эскиза 2K — вне главного потока и по одному (четыре кадра в полёте не держат вчетверо больше буферов).
-            let passes = await analysis.run { () async -> SketchPasses? in
-                guard !Task.isCancelled else { return nil }
-                return await stage.sketchAsync(k.pose, room: k.room, fov: CinePath.keyFOV, size: Self.keySize, rig: rig, exposure: exposures[k.shot])
-            }
-            if Task.isCancelled {
-                return Outcome(index: k.index, image: nil, exposure: nil, verified: false, fallback: false, score: nil, engine: nil, error: nil)
-            }
-            guard let passes else {
-                return Outcome(index: k.index, image: nil, exposure: nil, verified: false, fallback: false, score: nil, engine: nil,
-                               error: "Не получилось снять 3D‑эскиз кадра.".tr)
-            }
+        // Запрос кадра по его эскизу — один и тот же сейчас и для «свернули приложение».
+        let makeRequest: @MainActor (CineKeyframe, SketchPasses) -> LockedRenderRequest = { k, passes in
             var recipe = RenderRecipe(feature: .walk, view: Self.view(of: k, map: map), fov: CinePath.keyFOV, aspect: "16:9", resolution: "2K")
             recipe.light = .day
             recipe.outside = .sketch
@@ -987,6 +983,22 @@ struct CineWalkProgressOverlay: View {
             request.library = nil
             request.composeOutside = stage.outsideReady
             request.timeBudget = Self.frameBudget
+            return request
+        }
+        let render: @MainActor (CineKeyframe) async -> Outcome = { k in
+            // Разбор эскиза 2K — вне главного потока и по одному (четыре кадра в полёте не держат вчетверо больше буферов).
+            let passes = await analysis.run { () async -> SketchPasses? in
+                guard !Task.isCancelled else { return nil }
+                return await stage.sketchAsync(k.pose, room: k.room, fov: CinePath.keyFOV, size: Self.keySize, rig: rig, exposure: exposures[k.shot])
+            }
+            if Task.isCancelled {
+                return Outcome(index: k.index, image: nil, exposure: nil, verified: false, fallback: false, score: nil, engine: nil, error: nil)
+            }
+            guard let passes else {
+                return Outcome(index: k.index, image: nil, exposure: nil, verified: false, fallback: false, score: nil, engine: nil,
+                               error: "Не получилось снять 3D‑эскиз кадра.".tr)
+            }
+            let request = makeRequest(k, passes)
             do {
                 let result = try await GeometryLockedRender.render(request, job: job, store: store)
                 return Outcome(index: k.index, image: result.image, exposure: passes.exposure, verified: result.verified,
@@ -1008,11 +1020,37 @@ struct CineWalkProgressOverlay: View {
         // рисуется без образца и выходит в разной манере. Память меряется перед каждым кадром (`RenderSpeed.canStart`).
         let anchored = missing.first.map { job.anchor(Self.view(of: $0, map: map)) != nil } ?? true
         var running = 0, completed = 0
+        // Виды кадров, до которых очередь ещё не дошла, снимаются заранее и ждут запросами на диске: свернут приложение —
+        // уйдут все разом. Пока у дома нет «образца манеры», ждём первый кадр, иначе остальные вышли бы в другой манере.
+        var prepared = missing.count <= 1
+        var started = Set<Int>()
+        let prepare = Task { @MainActor in
+            while !anchored, completed == 0 {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                if Task.isCancelled { return }
+            }
+            for k in missing where !started.contains(k.index) {
+                let passes = await analysis.run { () async -> SketchPasses? in
+                    guard !Task.isCancelled, !started.contains(k.index) else { return nil }
+                    return await stage.sketchAsync(k.pose, room: k.room, fov: CinePath.keyFOV, size: Self.keySize, rig: rig, exposure: exposures[k.shot])
+                }
+                if Task.isCancelled { return }
+                guard let passes else { continue }
+                await GeometryLockedRender.enlist(makeRequest(k, passes), title: "Видеоролик прогулки".tr, job: job, store: store)
+            }
+            prepared = true
+            progress(Status(done: finished, total: keys.count, title: "", prepared: true))
+        }
+        defer {
+            prepare.cancel()
+            FrameCourier.shared.stop(key)
+        }
         await withTaskGroup(of: Outcome.self) { group in
             while let k = pending.first,
                   RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
                                        availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.walkFrameMemory) {
                 pending.removeFirst()
+                started.insert(k.index)
                 group.addTask { await render(k) }
                 running += 1
             }
@@ -1038,7 +1076,7 @@ struct CineWalkProgressOverlay: View {
                     if failure == nil { failure = error }
                     failedInRow += 1
                 }
-                progress(Status(done: finished, total: keys.count, title: roomName(k.room)))
+                progress(Status(done: finished, total: keys.count, title: roomName(k.room), prepared: prepared))
                 // Сервер не отвечает (целая волна кадров подряд без единого готового) или кредиты кончились — новые кадры
                 // не начинаем: каждый ждал бы тот же срок впустую. Готовые сохранены, повторный запуск продолжит с недостающих.
                 let serverDown = credits.out || failedInRow >= lanes
@@ -1046,6 +1084,7 @@ struct CineWalkProgressOverlay: View {
                       RenderSpeed.canStart(running: running, lanes: RenderSpeed.lanes(lanes, anchored: anchored, finished: completed),
                                            availableMemory: Live360V2.availableMemory(), perItem: RenderSpeed.walkFrameMemory) {
                     pending.removeFirst()
+                    started.insert(next.index)
                     group.addTask { await render(next) }
                     running += 1
                 }
@@ -1082,13 +1121,14 @@ struct CineWalkProgressOverlay: View {
         let trackFile = folder.appendingPathComponent("track.json")
         try? FileManager.default.removeItem(at: trackFile)
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("walk-4k.mp4"))
-        progress(Status(done: 0, total: 100, title: "Камера проходит по комнатам".tr))
+        prepare.cancel()
+        progress(Status(done: 0, total: 100, title: "Камера проходит по комнатам".tr, filming: true))
         let projector = CineProjector(stage: stage, device: device)
         let path = CineProjector.Path(map: map, shots: shots, keys: keys, frameOf: frameOf,
                                       source: source(stage: stage, rig: rig, key: key, keys: keys, records: records))
         do {
             let track = try await projector.film(path, size: videoSize, overlays: false, title: title, to: video) { value in
-                progress(Status(done: Int((value * 100).rounded()), total: 100, title: "Камера проходит по комнатам".tr))
+                progress(Status(done: Int((value * 100).rounded()), total: 100, title: "Камера проходит по комнатам".tr, filming: true))
             }
             if let data = try? JSONEncoder().encode(track) { try? data.write(to: trackFile, options: .atomic) }
             return Output(frames: frames, video: video, track: track, exact: exact, failure: failure)
