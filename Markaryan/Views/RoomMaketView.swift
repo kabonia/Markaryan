@@ -12,6 +12,8 @@ struct RoomMaketView: View {
     /// Подписи и касания. В полосе над вкладками макет маленький: только рисунок.
     var detailed = true
     var openWall: (Int) -> Void = { _ in }
+    /// Касание полосы: вернуться к крупному макету.
+    var expand: () -> Void = {}
     var openPin: (UUID) -> Void = { _ in }
 
     struct Pin: Identifiable {
@@ -71,7 +73,7 @@ struct RoomMaketView: View {
 
     /// Стена, которой коснулись, загорается и открывается: видно, что нажалось.
     private func tap(_ at: CGPoint, _ frame: Frame) {
-        guard detailed else { openWall(-1); return }
+        guard detailed else { Haptics.tap(); expand(); return }
         guard let wall = RoomMaket.wall(atX: Double(at.x), y: Double(at.y), faces: frame.faces, in: frame.projection) else { return }
         open(wall)
     }
@@ -152,7 +154,7 @@ struct RoomMaketView: View {
                 }
             }
         } else {
-            Button { openWall(-1) } label: { Text("Макет комнаты") }
+            Button { expand() } label: { Text("Макет комнаты") }
         }
     }
 }
@@ -183,7 +185,7 @@ enum RoomWallText {
 
 // MARK: - Рисунок
 
-/// Грани макета, залитые цветами «Площадки». Без подписей и касаний — его же ставят плитки.
+/// Грани макета теми же красками, что у макета всего объекта (`MaketPainter`). Без подписей и касаний — его же ставят плитки.
 struct RoomMaketDrawing: View {
     let faces: [RoomMaketFace]
     let projection: RoomMaketProjection
@@ -193,53 +195,26 @@ struct RoomMaketDrawing: View {
     var body: some View {
         Canvas { context, _ in
             shadow(context)
-            for face in faces {
-                let path = path(face)
-                context.fill(path, with: .color(color(face)))
-                context.stroke(path, with: .color(Theme.Model.edge), lineWidth: 0.7)
-            }
+            MaketPainter.draw(faces, context, wall: selected) { point($0) }
         }
         .accessibilityHidden(true)
     }
 
-    private func path(_ face: RoomMaketFace) -> Path {
-        var path = Path()
-        path.addLines(face.corners.map { corner -> CGPoint in
-            let at = projection.screen(corner.at, z: corner.z)
-            return CGPoint(x: at.x, y: at.y)
-        })
-        path.closeSubpath()
-        return path
+    private func point(_ corner: RoomMaketFace.Corner) -> CGPoint {
+        let at = projection.screen(corner.at, z: corner.z)
+        return CGPoint(x: at.x, y: at.y)
     }
 
     /// Мягкая тень под полом: макет стоит, а не висит.
     private func shadow(_ context: GraphicsContext) {
         guard let floor = faces.first(where: { $0.kind == .floor }) else { return }
+        var path = Path()
+        path.addLines(floor.corners.map(point))
+        path.closeSubpath()
         var soft = context
         soft.addFilter(.blur(radius: 9))
-        soft.fill(path(floor).offsetBy(dx: 0, dy: 10), with: .color(Theme.Model.shadow))
+        soft.fill(path.offsetBy(dx: 0, dy: 10), with: .color(Theme.Model.shadow))
     }
-
-    private func color(_ face: RoomMaketFace) -> Color {
-        if face.isWall, face.index == selected { return Theme.Model.floorSelected }
-        switch face.kind {
-        case .floor: return Theme.Model.floor
-        case .rug: return Self.rug
-        case .wall, .partition, .column: return face.lit ? Theme.Model.wallLit : Theme.Model.wallShade
-        case .rim: return Theme.Model.wallTop
-        case .window: return Self.glass
-        case .door: return Theme.Day.fill
-        case .gap: return Theme.Model.floor
-        case .side: return face.lit ? Self.side : Self.sideShade
-        case .top: return Self.top
-        }
-    }
-
-    private static let rug = Theme.rgb(0xD6D3CB)
-    private static let glass = Theme.rgb(0xBFD9E6)
-    private static let side = Theme.rgb(0xB4B1A9)
-    private static let sideShade = Theme.rgb(0x9A978F)
-    private static let top = Theme.rgb(0xCBC8C0)
 }
 
 // MARK: - Картинка комнаты
