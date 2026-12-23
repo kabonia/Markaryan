@@ -88,7 +88,7 @@ struct MaketOnboardingView: View {
 
     private var film: some View {
         column("Весь ремонт — в телефоне", "Снимите комнату — получите план, дизайн и смету. Деньги, сроки и мастера — здесь же.") {
-            HowItWorksCard { _ in turn(to: .home) }
+            HowItWorksCard(tries: false)
         }
         .maketPinned { PrimaryButton(title: "Дальше", icon: "arrow.right") { turn(to: .home) } }
     }
