@@ -149,7 +149,7 @@ struct EstimateToObjectRows: View {
         }
         store.projectTasks += added
         let ids = Set(added.map(\.id))
-        UndoCenter.shared.deleted(String(format: "Добавлено задач: %lld".tr, added.count)) { store.projectTasks.removeAll { ids.contains($0.id) } }
+        UndoCenter.shared.offer(String(format: "Добавлено задач: %lld".tr, added.count)) { store.projectTasks.removeAll { ids.contains($0.id) } }
     }
 }
 

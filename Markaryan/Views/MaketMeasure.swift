@@ -265,7 +265,9 @@ enum MaketMeasureText {
         Haptics.tap()
         switch key {
         case "⌫": if !text.isEmpty { text.removeLast() }
-        case ",": if !text.contains(where: { $0 == "," || $0 == "." }) { text += text.isEmpty ? "0," : "," }
+        case ",":
+            if untouched { text = "0,"; break }
+            if !text.contains(where: { $0 == "," || $0 == "." }) { text += text.isEmpty ? "0," : "," }
         default:
             if untouched { text = key; break }
             if let comma = text.firstIndex(where: { $0 == "," || $0 == "." }), text.distance(from: comma, to: text.endIndex) > 2 { return }

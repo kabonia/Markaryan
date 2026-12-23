@@ -1744,7 +1744,6 @@ struct PlanEditorView: View {
     }
 
     private func openingRows(_ plan: FloorPlan) -> [OpeningRow] {
-        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city)
         return plan.segments.filter { $0.kind != .wall }.compactMap { segment in
             guard let spec = PlanEditor.spec(of: segment.id, in: plan) else { return nil }
             let title = segment.kind == .window ? "Окно" : (segment.kind == .door ? "Дверь" : "Проём")
@@ -1753,17 +1752,20 @@ struct PlanEditorView: View {
             detail += "\n" + String(format: "Ширина %@ · высота %@ м".tr, PlanEditor.meters(spec.width), PlanEditor.meters(spec.height))
             if segment.kind == .window { detail += String(format: " · от пола %@ м".tr, PlanEditor.meters(spec.sill)) }
             return OpeningRow(id: segment.id, title: title, detail: detail, icon: segment.kind == .window ? "window.vertical.closed" : (segment.kind == .door ? "door.left.hand.open" : "rectangle.portrait.dashed"), spec: spec,
-                              typeLine: Self.typeLine(segment, factor: factor))
+                              typeLine: Self.typeLine(segment, lines: store.openingLines(segment).lines))
         }
     }
 
     /// Тип и цена проёма одной строкой; у проёма без двери — nil.
-    static func typeLine(_ segment: PlanSegment, factor: Double) -> String? {
+    /// `lines` — те же строки, что в «Окнах и дверях» и в смете; без них — ориентир по региону.
+    static func typeLine(_ segment: PlanSegment, factor: Double = 1, lines: [OpeningPriceLine]? = nil) -> String? {
         guard segment.kind == .window || segment.kind == .door else { return nil }
         guard let label = OpeningLabels.typeLabel(segment, localized: true) else { return "Тип не выбран".tr }
-        let total = OpeningCatalog.lines(for: segment, wallThickness: 0, factor: factor).reduce(0) { $0 + $1.total }
+        let priced = lines ?? OpeningCatalog.lines(for: segment, wallThickness: 0, factor: factor)
+        let total = priced.reduce(0) { $0 + $1.total }
         guard total > 0 else { return label }
-        // Цена не с сервера — с пометкой «ориентир 2026» (подробно — в листе «Тип и цена»).
+        // Своя цена по счёту — без «примерно».
+        if lines != nil, segment.ownPrice != nil { return label + " · " + CalculationEngine.money(total) }
         let guide: String = "примерно".tr
         return label + " · ≈ " + CalculationEngine.money(total) + ", " + guide
     }

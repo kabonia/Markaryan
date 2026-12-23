@@ -10,27 +10,41 @@ private let docTermsText = "АР — архитектурные решения: 
 struct DocEstimateProgressCard: View {
     @ObservedObject private var center = DocEstimateCenter.shared
     let job: DocEstimateCenter.Running
-    private let stages: [(String, String)] = [("read", "Читаем листы"), ("merge", "Собираем список работ"), ("norms", "Считаем материалы и технику"), ("prices", "Ищем цены в вашем городе"), ("audit", "Проверяем, что не забыли"), ("additions", "Добавляем забытое"), ("verify", "Перепроверяем крупные цены")]
 
     var body: some View {
         if let error = job.error {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     GradientIconTile("exclamationmark.triangle.fill", size: 44)
-                    Text(job.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 6)
+                    name
                 }
                 failed(error)
             }
             .padding(16).softCard()
         } else {
-            VStack(spacing: 10) {
-                AIWaitCard(.smeta, stage: job.title, startedAt: job.startedAt, progress: job.progress > 0 ? job.progress : nil)
-                VStack(alignment: .leading, spacing: 10) { steps }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            VStack(alignment: .leading, spacing: 8) {
+                name
+                AIWaitCard(.smeta, stage: stage, startedAt: job.startedAt)
             }
         }
     }
+
+    private var name: some View {
+        Text(job.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// «Ищем цены в вашем городе · 42 %».
+    private var stage: String {
+        // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
+        let key = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
+        let text = Self.stages[key]?.tr ?? DocEstimateCenter.stageText(job.stage, server: job.stageTitle)
+        guard job.progress > 0, job.progress < 1 else { return text }
+        return text + " · \(Int(job.progress * 100)) %"
+    }
+
+    private static let stages: [String: String] = ["read": "Читаем листы", "merge": "Собираем список работ", "norms": "Считаем материалы и технику", "prices": "Ищем цены в вашем городе",
+                                                   "audit": "Проверяем, что не забыли", "additions": "Добавляем забытое", "verify": "Перепроверяем крупные цены"]
 
     /// «Повторить» открывает анкету с теми же файлами: загружать их заново не нужно, прочитанные листы сервер помнит.
     @ViewBuilder private func failed(_ error: String) -> some View {
@@ -38,23 +52,6 @@ struct DocEstimateProgressCard: View {
         MaketButtonRow {
             NavigationLink { DocEstimateNewView(job: job.id) } label: { MaketButtonFace(title: "Повторить", icon: "arrow.clockwise", kind: .second, wide: false) }
             MaketButton(title: "Убрать", icon: "xmark", primary: false) { center.deleteWithUndo(job.id) }
-        }
-    }
-
-    @ViewBuilder private var steps: some View {
-        // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
-        let key = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
-        let current = stages.firstIndex { $0.0 == key } ?? -1
-        ForEach(Array(stages.enumerated()), id: \.offset) { index, stage in
-            if stage.0 != "additions" || job.stage == "additions" {
-                HStack(spacing: 10) {
-                    Image(systemName: index < current ? "checkmark.circle.fill" : index == current ? "circle.dotted" : "circle")
-                        .foregroundStyle(index <= current ? Theme.accent : Theme.faint)
-                    Text(index == current ? DocEstimateCenter.stageText(job.stage, server: job.stageTitle) : stage.1.tr).font(.subheadline.weight(index == current ? .semibold : .regular))
-                        .foregroundStyle(index <= current ? Theme.ink : Theme.muted)
-                    Spacer(minLength: 6)
-                }
-            }
         }
     }
 }
@@ -445,10 +442,13 @@ struct DocEstimateNewView: View {
     private func count() async {
         counting = true; error = nil; needsTopUp = false
         defer { counting = false }
+        let asked = quoteInputs
         do {
             let answer = try await DocEstimateCenter.shared.quote(title: title.trimmingCharacters(in: .whitespaces), city: store.priceCity.city, text: text, docs: docs, options: options)
             switch answer {
             case .quoted(let id, let found):
+                // Пока считали, документы или настройки поменяли: цена — уже не для них.
+                guard asked == quoteInputs else { error = "Вы поменяли документы или настройки. Посчитайте ещё раз — это бесплатно."; return }
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { quote = found; quoteID = id }
                 // Номер — в черновик сразу, до «Сделать смету»: по нему смета найдёт свои документы.
                 saveDraft()

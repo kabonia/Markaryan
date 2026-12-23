@@ -195,6 +195,7 @@ struct FacadeView: View {
                 }
             }
             SavedLine(text: "Сохранено в «Моих рендерах»") { open(.pictures) }
+            AnotherPhotoMenu(onCard: true, camera: { showCamera = true }, gallery: { showGallery = true })
         }
         .padding(12).softCard()
     }
@@ -266,7 +267,7 @@ struct FacadeView: View {
     private func add(_ image: UIImage) {
         results.append(image)
         shown = results.count - 1
-        made = signature
+        if made == nil { made = signature }
         fresh = true
         problem = nil
         clearSaved()
@@ -278,6 +279,8 @@ struct FacadeView: View {
     private func draw() {
         guard missing == nil, center.run == nil else { return }
         problem = nil
+        // С этим выбором и рисуем: поменяют, пока ждут, — кнопка предложит нарисовать по‑новому.
+        made = signature
         center.start(FacadeCenter.Ask(source: source, yard: subject == .yard, look: look?.id, english: look?.english ?? "", wishes: clean), store: store)
     }
 

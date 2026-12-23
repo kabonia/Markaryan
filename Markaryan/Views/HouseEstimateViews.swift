@@ -474,14 +474,14 @@ struct HeightRow: View {
             HStack {
                 Text(title).font(.subheadline)
                 Spacer()
-                Button { set(value - 0.1) } label: { Image(systemName: "minus.circle.fill") }.disabled(value <= range.lowerBound + 0.001)
+                Button { set(value - 0.1) } label: { Image(systemName: "minus.circle.fill").font(.title2).frame(width: 44, height: 44).contentShape(Rectangle()) }.disabled(value <= range.lowerBound + 0.001)
                     .accessibilityLabel(Text(String(format: "Уменьшить: %@".tr, title)))
                 Text(Units.length(value, digits: 1)).font(.subheadline.weight(.semibold)).monospacedDigit().frame(minWidth: 56)
                     .accessibilityHidden(true)
-                Button { set(value + 0.1) } label: { Image(systemName: "plus.circle.fill") }.disabled(value >= range.upperBound - 0.001)
+                Button { set(value + 0.1) } label: { Image(systemName: "plus.circle.fill").font(.title2).frame(width: 44, height: 44).contentShape(Rectangle()) }.disabled(value >= range.upperBound - 0.001)
                     .accessibilityLabel(Text(String(format: "Увеличить: %@".tr, title)))
             }
-            .buttonStyle(.plain).foregroundStyle(Theme.orange)
+            .buttonStyle(.plain).foregroundStyle(Theme.accent)
             Slider(value: Binding(get: { value }, set: { set($0) }), in: range, step: 0.1).tint(Theme.fill)
                 .accessibilityLabel(title).accessibilityValue(Units.length(value, digits: 1))
                 .accessibilityAdjustableAction { direction in
@@ -515,7 +515,7 @@ struct MultiOptionChips: View {
                     }
                     .padding(.horizontal, 14).frame(minHeight: 44)
                     .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                    .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                    .background(on ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
                     .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                 }
                 .buttonStyle(.plain)
@@ -594,7 +594,7 @@ struct OptionChips: View {
                         Text(option.1.tr).font(.subheadline.weight(on ? .semibold : .regular))
                             .padding(.horizontal, 14).frame(minHeight: 44)
                             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                            .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
+                            .background(on ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(Theme.panelRaised), in: MaketPlate())
                             .shadow(color: Theme.cardShadow, radius: 6, x: 0, y: 3)
                     }
                     .buttonStyle(.plain)

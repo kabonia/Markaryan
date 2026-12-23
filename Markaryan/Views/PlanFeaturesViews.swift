@@ -32,7 +32,7 @@ enum PlanFeatureText {
 
     static func source(_ source: PlanFeature.Source) -> String {
         switch source {
-        case .lidar: return "лидар".tr
+        case .lidar: return "скан".tr
         case .photo: return "по фото".tr
         case .manual: return "вручную".tr
         }
@@ -102,9 +102,9 @@ enum PlanFeatureText {
     }
 
     /// Подпись строки: «стена 2 · 40 × 30 см · × 6 · 0,2 м³» (объём — если известна высота потолка `ceiling`).
-    static func subtitle(_ f: PlanFeature, ceiling: Double? = nil) -> String {
+    static func subtitle(_ f: PlanFeature, ceiling: Double? = nil, names: WallNames? = nil) -> String {
         var parts: [String] = []
-        if let wall = f.wall { parts.append(String(format: "стена %lld".tr, wall)) }
+        if let wall = f.wall { parts.append(names?.name(wall) ?? String(format: "стена %lld".tr, wall)) }
         let sizes = sizes(f)
         if !sizes.isEmpty { parts.append(sizes) }
         if f.count > 1 { parts.append("× \(f.count)") }
@@ -271,6 +271,8 @@ struct PlanFeaturesList: View {
     @State private var selected: UUID?
 
     private var walls: [WallSide] { PlanWalls.numbered(plan) }
+    /// Стены — буквами, как на чертеже этого же экрана.
+    private var names: WallNames { WallNames(plan) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -336,7 +338,7 @@ struct PlanFeaturesList: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(feature.displayTitle).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            let sub = PlanFeatureText.subtitle(feature, ceiling: plan.ceilingHeight)
+                            let sub = PlanFeatureText.subtitle(feature, ceiling: plan.ceilingHeight, names: names)
                             if !sub.isEmpty {
                                 Text(sub).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -457,7 +459,7 @@ struct PlanFeaturesList: View {
     private func wallPicker(_ f: PlanFeature) -> some View {
         Menu {
             ForEach(walls, id: \.number) { wall in
-                Button(String(format: "Стена %lld · %@".tr, wall.number, Units.length(wall.length))) {
+                Button(names.title(wall)) {
                     update(f.id) { feature in
                         feature = PlanFeatureShape.place(feature, on: wall, along: feature.wall == wall.number ? nil : wall.length / 2)
                     }
@@ -466,7 +468,7 @@ struct PlanFeaturesList: View {
             Button("Не у стены") { update(f.id) { $0.wall = nil } }
         } label: {
             HStack {
-                Text(f.wall.map { String(format: "Стена %lld".tr, $0) } ?? "Не у стены".tr)
+                Text(f.wall.map(names.name) ?? "Не у стены".tr)
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Spacer()
                 Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -580,19 +582,34 @@ private struct FeatureSizeRow: View {
 
 // MARK: - Карточка и экран
 
+extension RoomSurvey {
+    /// Строки сводки; стены — теми же буквами, что на чертеже комнаты.
+    func lines(in plan: FloorPlan) -> [Line] {
+        let names = WallNames(plan)
+        return lines().map { line in
+            guard line.id.hasPrefix("wall"), let number = Int(line.id.dropFirst(4)) else { return line }
+            var named = line
+            named.title = names.name(number)
+            return named
+        }
+    }
+}
+
 /// Карточка на странице комнаты: что нашли («2 короба, балка, арка, ступень 12 см…») и «Все детали (N)».
 struct PlanFeaturesCard: View {
     let features: [PlanFeature]
     /// Геометрия помещения по лидару — строкой под деталями (неровности, завал, углы).
     var survey: RoomSurvey? = nil
+    /// План комнаты — чтобы стены в строке назвать буквами.
+    var plan: FloorPlan? = nil
 
     /// «Пол: перепад 12 мм · Стена 2: завал 9 мм» — что заметно неровно (до двух пунктов), или «всё ровно».
     private var surveyText: String? {
         guard let survey else { return nil }
-        let lines = survey.lines().filter { $0.id != "height" }
+        let lines = (plan.map { survey.lines(in: $0) } ?? survey.lines()).filter { $0.id != "height" }
         guard !lines.isEmpty else { return nil }
         let rough = lines.filter { $0.grade != .good }.sorted { $0.grade > $1.grade }
-        if rough.isEmpty { return "Лидар: пол, стены и углы ровные".tr }
+        if rough.isEmpty { return "Скан: пол, стены и углы ровные".tr }
         return rough.prefix(2).map { $0.title + ": " + $0.value }.joined(separator: " · ")
     }
 
@@ -637,7 +654,7 @@ struct PlanFeaturesScreen: View {
             if let plan {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        FloorPlanCanvas(plan: plan, wallNumbers: true)
+                        FloorPlanCanvas(plan: plan, wallLetters: true)
                             .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
                             .frame(maxWidth: .infinity)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -718,23 +735,25 @@ struct RoomSurveySection: View {
         var out: [Map] = []
         if let grid = survey.floor?.grid { out.append(Map(id: "floor", title: "Пол".tr, grid: grid, wall: false)) }
         if let grid = survey.ceiling?.grid { out.append(Map(id: "ceiling", title: "Потолок".tr, grid: grid, wall: false)) }
+        let names = WallNames(plan)
         for wall in survey.walls {
-            if let grid = wall.grid { out.append(Map(id: "wall\(wall.number)", title: String(format: "Стена %lld".tr, wall.number), grid: grid, wall: true)) }
+            if let grid = wall.grid { out.append(Map(id: "wall\(wall.number)", title: names.name(wall.number), grid: grid, wall: true)) }
         }
         return out
     }
+
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 GradientIconTile("ruler", palette: .blue, size: 42)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Геометрия по лидару").font(.cardTitleSmall).foregroundStyle(Theme.ink)
+                    Text("Ровность по скану").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                     Text(String(format: "Объём воздуха %@".tr, PlanFeatureText.cubic(plan.airVolume)))
                         .font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                 }
             }
-            ForEach(survey.lines()) { line in
+            ForEach(survey.lines(in: plan)) { line in
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(line.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)

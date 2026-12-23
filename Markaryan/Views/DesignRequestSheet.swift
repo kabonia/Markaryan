@@ -161,6 +161,8 @@ struct DesignRequestSheet: View {
     /// Когда начали, по «<комната>-style-<стиль>».
     @Published private(set) var runs: [String: Date] = [:]
     @Published private(set) var failures: [String: String] = [:]
+    /// Ключ пробы, ответ на которую не дошёл (связь, срок): «Повторить» забирает ту же картинку без второй оплаты.
+    private var pending: [String: String] = [:]
     /// Комната, у которой появилась картинка.
     let saved = PassthroughSubject<UUID, Never>()
 
@@ -183,6 +185,8 @@ struct DesignRequestSheet: View {
         guard runs[id] == nil else { return }
         runs[id] = Date()
         failures[id] = nil
+        let nonce = pending[id] ?? String(UUID().uuidString.prefix(8))
+        pending[id] = nonce
         Task {
             defer { runs[id] = nil }
             let styled = DesignRequestSheet.styledProposal(item, plan: plan)
@@ -200,10 +204,10 @@ struct DesignRequestSheet: View {
             let job = RenderJobState.shared("style-\(plan.id)-\(item.id)")
             job.begin(frames: 1)
             do {
-                // Свой ключ на нажатие: повтор после обрыва получает ту же картинку без второй оплаты.
                 let result = try await LockedShots.render(sketch, recipe: recipe, facts: Room3DBuilder.facts(plan: plan, proposal: styled),
-                                                          requestKey: "render:style-\(plan.id)-\(item.id):\(UUID().uuidString.prefix(8))",
+                                                          requestKey: "render:style-\(plan.id)-\(item.id):\(nonce)",
                                                           library: .renders, useAnchor: false, job: job, store: store)
+                pending[id] = nil
                 guard !result.fallback else {
                     // ИИ исказил комнату: её точный 3D‑вид за «комнату в этом стиле» не выдаём, кредиты сервер вернул.
                     failures[id] = result.fallbackMessage(" ")
@@ -214,6 +218,7 @@ struct DesignRequestSheet: View {
                 Haptics.success()
                 saved.send(plan.id)
             } catch {
+                if error is ClaudeError { pending[id] = nil }
                 failures[id] = error.localizedDescription
                 HelperCenter.shared.offerTopUp(error)
             }
@@ -273,15 +278,10 @@ struct FlowChips: View {
         FlowLayout(spacing: 8) {
             ForEach(items, id: \.self) { item in
                 Button { Haptics.tap(); selection = item } label: {
-                    Text(item.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).padding(.vertical, 10)
-                        .background {
-                            if selection == item { MaketPlate().fill(Theme.accentGradient) } else { MaketPlate().fill(Theme.panel) }
-                        }
-                        .overlay(MaketPlate().strokeBorder(selection == item ? Color.clear : Theme.stroke, lineWidth: 1))
-                        .foregroundStyle(selection == item ? Theme.onAccent : Theme.ink)
-                        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selection == item)
+                    Text(item.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(selection == item)
                 }
                 .buttonStyle(.pressScale)
+                .accessibilityAddTraits(selection == item ? .isSelected : [])
             }
         }
     }
