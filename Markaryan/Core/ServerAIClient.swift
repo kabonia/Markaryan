@@ -269,6 +269,9 @@ struct ServerAIClient: AIEngine {
     let base: URL
     /// The model the user picked for the design (OpenRouter id): the server tries it first. Nil — the server's order.
     var designModel: String? = nil
+    /// Свой ключ платного разбора (`structured`): повтор с ним — и после закрытия приложения — сервер отдаёт без второй
+    /// оплаты. nil — новый на каждый вызов.
+    var requestKey: String? = nil
     /// "helper": the server answers with its cheap, fast model (the in-app helper).
     var tier: String? = nil
     /// Вопросы помощнику (`tier`): что делать, когда бесплатные кончились, — спросить согласие на кредит или обойтись.
@@ -276,9 +279,8 @@ struct ServerAIClient: AIEngine {
     /// Служебная просьба помощнику, а не вопрос человека: "prompt" — перевод пожеланий к картинке, часть рендера. Новый сервер в
     /// вопросы дня её не считает.
     var purpose: String? = nil
-    /// Дизайн: свой ключ запроса и ключ оплаченного, за которым идёт второй заход (в первом не вышло ни одного предмета), —
-    /// он за счёт сервера или никакой.
-    var requestKey: String? = nil
+    /// Дизайн: ключ оплаченного запроса, за которым идёт второй заход (в первом не вышло ни одного предмета), — он за счёт
+    /// сервера или никакой. Свой ключ у второго захода — `requestKey`.
     var redoOf: String? = nil
     /// Ключ вопроса помощнику: поток оборвался — тихий повтор тем же ключом отдаёт тот же ответ, а не второй вопрос.
     private let questionKey = UUID().uuidString
@@ -507,7 +509,8 @@ struct ServerAIClient: AIEngine {
         if let designModel { body["model"] = designModel }
         // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания. Внутри запуска
         // (`AILaunch`) ключ — от него и от содержания: «Повторить» на экране — тоже повтор, а не новая покупка.
-        body["requestKey"] = requestKey ?? AILaunch.current?.requestKey([toolName, designModel ?? "", system] + Self.content(messages)) ?? UUID().uuidString
+        let content: [String] = [toolName, designModel ?? "", system] + Self.content(messages)
+        body["requestKey"] = AILaunch.current?.requestKey(content) ?? UUID().uuidString
         if let redoOf {
             body["parentKey"] = redoOf
             body["maxCredits"] = 0
@@ -516,6 +519,7 @@ struct ServerAIClient: AIEngine {
             guard let result = json["json"] else { throw ClaudeError.badResponse }
             return (try JSONSerialization.data(withJSONObject: result), json["model"] as? String)
         }
+        if let requestKey { body["requestKey"] = requestKey }
         do {
             return try answer(try await post("v1/ai/json", body))
         } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
