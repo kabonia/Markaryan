@@ -162,10 +162,10 @@ struct OwnWorkSheet: View {
     private func save() {
         focused = nil
         failed = false
-        guard let rate = chosen ?? store.addPriceWork(title, unit: unit, price: price), add(rate, count, room) else {
-            failed = true
-            return
-        }
+        guard let rate = chosen ?? store.addPriceWork(title, unit: unit, price: price) else { failed = true; return }
+        // Новая работа уже в прайсе: не добавилась в смету — повтор возьмёт её же, а не заведёт вторую.
+        chosen = rate
+        guard add(rate, count, room) else { failed = true; return }
         Haptics.success()
         dismiss()
     }

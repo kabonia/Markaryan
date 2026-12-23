@@ -151,9 +151,6 @@ extension View {
 
     /// Меню «Удалить» по долгому нажатию + подтверждение (карточки «Недавних», плитки). nil — без меню.
     func deleteMenu(_ item: DeletableItem?, title: String) -> some View { modifier(DeleteMenuModifier(item: item, title: title)) }
-
-    /// Плашка теперь общая (`UndoCenter`): своей экран не рисует. Осталось для списков на `UndoDeleteQueue`.
-    func undoDeleteToast(_ queue: UndoDeleteQueue) -> some View { self }
 }
 
 // MARK: Карточка: «Удалить» в меню
@@ -173,7 +170,7 @@ private struct DeleteMenuModifier: ViewModifier {
                 }
                 .confirmationDialog(String(format: "Удалить «%@»?".tr, title), isPresented: $asking, titleVisibility: .visible) {
                     Button("Удалить", role: .destructive) {
-                        withAnimation(reduceMotion ? nil : .snappy) { DataDeletionCenter.delete(item, store: store) }
+                        withAnimation(reduceMotion ? nil : .snappy) { UndoCenter.shared.delete(item, title: title, store: store) }
                         Haptics.success()
                     }
                     Button("Отмена", role: .cancel) {}
@@ -182,25 +179,6 @@ private struct DeleteMenuModifier: ViewModifier {
                 }
         } else {
             content
-        }
-    }
-}
-
-// MARK: Списки с отложенным удалением
-
-/// Отложенное удаление: элемент сразу пропадает из списка, а стирается, когда ушла общая плашка «Удалено · Отменить»
-/// (10 секунд). Плашка живёт дольше экрана: ушли из списка — «Отменить» ещё работает.
-/// Новым спискам — `UndoCenter.shared.delete(.myFile(url), title:, store:) { перечитать }`.
-@MainActor final class UndoDeleteQueue: ObservableObject {
-    /// Что не показывать в списке (удаляется или уже удалено).
-    @Published private(set) var hidden: Set<String> = []
-    /// «Уменьшение движения» — без анимации.
-    private var motion: Animation? { UIAccessibility.isReduceMotionEnabled ? nil : .snappy }
-
-    func delete(id: String, title: String, commit: @escaping () -> Void) {
-        withAnimation(motion) { _ = hidden.insert(id) }
-        UndoCenter.shared.deleted(String(format: "«%@» удалено".tr, title), gone: commit) { [self] in
-            withAnimation(motion) { _ = hidden.remove(id) }
         }
     }
 }

@@ -778,7 +778,7 @@ extension CraftContact {
 }
 
 /// Строка в сравнении цен: названная по телефону или присланная в ответ на запрос.
-struct PriceRow: Identifiable, Equatable {
+struct MasterPrice: Identifiable, Equatable {
     enum Source: Equatable {
         /// Карточка в «Моих мастерах» и место цены в ней.
         case call(contact: UUID, index: Int)
@@ -808,17 +808,17 @@ struct PriceRow: Identifiable, Equatable {
 struct PriceGroup: Identifiable, Equatable {
     /// nil — специальность не указана.
     var trade: Trade?
-    var rows: [PriceRow]
+    var rows: [MasterPrice]
     var id: String { trade?.rawValue ?? "other" }
 }
 
 enum PriceBoard {
     /// Все цены, названные мастерами из книги.
-    static func calls(_ contacts: [CraftContact]) -> [PriceRow] {
+    static func calls(_ contacts: [CraftContact]) -> [MasterPrice] {
         contacts.flatMap { contact in
-            (contact.quotes ?? []).enumerated().compactMap { index, quote -> PriceRow? in
+            (contact.quotes ?? []).enumerated().compactMap { index, quote -> MasterPrice? in
                 guard quote.amount > 0, quote.amount.isFinite else { return nil }
-                return PriceRow(source: .call(contact: contact.id, index: index), name: contact.name, phone: contact.phone, amount: quote.amount,
+                return MasterPrice(source: .call(contact: contact.id, index: index), name: contact.name, phone: contact.phone, amount: quote.amount,
                                 scope: quote.scope, days: quote.days, date: quote.date, trades: (quote.trade ?? contact.mainTrade).map { [$0] } ?? [])
             }
         }
@@ -826,12 +826,12 @@ enum PriceBoard {
 
     /// По специальностям в порядке работ; строка с двумя специальностями — в обеих. Присланное по ссылке и сохранённое потом
     /// в карточку мастера — одна строка: человек, сумма и работа те же.
-    static func groups(_ rows: [PriceRow]) -> [PriceGroup] {
-        func same(_ a: PriceRow, _ b: PriceRow) -> Bool {
+    static func groups(_ rows: [MasterPrice]) -> [PriceGroup] {
+        func same(_ a: MasterPrice, _ b: MasterPrice) -> Bool {
             guard let phone = a.phone.flatMap(PhoneRU.normalize), phone == b.phone.flatMap(PhoneRU.normalize) else { return false }
             return a.amount == b.amount && CraftText.normalized(a.scope) == CraftText.normalized(b.scope)
         }
-        var unique: [PriceRow] = []
+        var unique: [MasterPrice] = []
         for row in rows {
             if let at = unique.firstIndex(where: { same($0, row) }) {
                 // Из двух записей об одном и том же оставляем живую — ту, что по ссылке.
@@ -840,7 +840,7 @@ enum PriceBoard {
                 unique.append(row)
             }
         }
-        func sorted(_ list: [PriceRow]) -> [PriceRow] {
+        func sorted(_ list: [MasterPrice]) -> [MasterPrice] {
             list.enumerated().sorted { a, b in
                 if a.element.amount != b.element.amount { return a.element.amount < b.element.amount }
                 let x = a.element.date ?? .distantPast, y = b.element.date ?? .distantPast

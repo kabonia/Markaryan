@@ -338,7 +338,7 @@ struct ConstructionDiaryView: View {
         let object = store.activeProjectID
         let removed = store.diary[index]
         withAnimation(.snappy) { _ = store.diary.remove(at: index) }
-        UndoCenter.shared.offer("Запись удалена".tr) {
+        UndoCenter.shared.deleted("Запись удалена".tr) {
             guard store.activeProjectID == object, !store.diary.contains(where: { $0.id == removed.id }) else { return }
             withAnimation(.snappy) { store.diary.insert(removed, at: min(index, store.diary.count)) }
         }

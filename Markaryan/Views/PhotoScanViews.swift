@@ -490,11 +490,8 @@ struct PhotoScanHubView: View {
         switch model {
         case .scanned(let item): UndoCenter.shared.deleteModel(item) { withAnimation { reload() } }
         case .file(let meta):
-            guard let files = UndoTrash.put(files: [ImportedModels.directory(meta.key)]) else { problem = "Не получилось удалить модель. Попробуйте ещё раз."; return }
-            ImportedModels.remove(meta.key)
-            withAnimation { reload() }
             Haptics.tap()
-            UndoCenter.shared.deleted(.model, files: [files]) { withAnimation { reload() } }
+            UndoCenter.shared.deleteOwnModel(meta) { withAnimation { reload() } }
         }
     }
 

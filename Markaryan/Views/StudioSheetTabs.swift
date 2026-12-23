@@ -2015,12 +2015,13 @@ private struct StudioFurnitureTab: View {
     }
 
     private func deleteModel(_ meta: ImportedModels.Meta) {
-        ImportedModels.remove(meta.key)
-        memory.reloadLibrary()
-        // Комнаты, где она стояла, перерисовать: без файла предмет рисуется простым.
-        for index in studio.rooms.indices where studio.rooms[index].furniture.contains(where: { $0.asset == meta.key }) { studio.rebuildRoom(index) }
+        let studio = studio, memory = memory
+        UndoCenter.shared.deleteOwnModel(meta) {
+            memory.reloadLibrary()
+            // Комнаты, где она стояла, перерисовать: без файла предмет рисуется простым, вернули — снова ею.
+            for index in studio.rooms.indices where studio.rooms[index].furniture.contains(where: { $0.asset == meta.key }) { studio.rebuildRoom(index) }
+        }
         Haptics.success()
-        studio.toast = String(format: "Модель «%@» удалена".tr, meta.name)
     }
 
     /// «ИИ · 1 кредит» — цена распознавания до нажатия; оплата выключена — «ИИ узнает предмет».

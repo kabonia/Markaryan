@@ -57,6 +57,8 @@ enum ScreenshotRoute {
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
         if route == "root" {
             RootView()
+        } else if route.hasPrefix("notices-") {
+            NoticesShots(route: route)
         } else if route == "nav-selftest" {
             NavSelfTestRoute()
         } else if route == "drw-viewer" {

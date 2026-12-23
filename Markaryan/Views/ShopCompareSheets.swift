@@ -55,7 +55,6 @@ struct ShopItemSheet: View {
     @State private var draft: ShopDraft?
     /// Чей сайт открыли: вернутся — спросим, почём там.
     @State private var visited: Shop?
-    @State private var removed: ShopPrice?
 
     init(row: ShopTable.Row, item: ShoppingItem?, shops: [Shop], entering: Bool = false, choose: @escaping (ShopOffer) -> Void,
          put: @escaping (ShopPrice) -> Void, remove: @escaping (ShopPrice) -> Void, restore: @escaping (ShopPrice) -> Void) {
@@ -115,15 +114,6 @@ struct ShopItemSheet: View {
                     if offer.id != row.offers.first?.id { MWDivider() }
                     line(offer)
                 }
-                if let removed {
-                    MWDivider()
-                    HStack {
-                        Text(verbatim: String(format: "Цена убрана: %@".tr, removed.shop.title)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Button("Вернуть цену") { Haptics.tap(); restore(removed); self.removed = nil }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-                    }
-                    .padding(.vertical, 10)
-                }
             }
             .padding(.horizontal, 16).padding(.vertical, 2)
             .softCard()
@@ -162,7 +152,7 @@ struct ShopItemSheet: View {
             Button { begin(offer.shop, from: offer) } label: { Label("Вписать другую цену", systemImage: "pencil") }
             // Цена, которая стоит в самой закупке, правится там.
             if offer.price.source != .list {
-                Button(role: .destructive) { remove(offer.price); withAnimation(.snappy) { removed = offer.price } } label: { Label("Убрать цену", systemImage: "trash") }
+                Button(role: .destructive) { drop(offer.price) } label: { Label("Убрать цену", systemImage: "trash") }
             }
         } label: {
             Image(systemName: "ellipsis").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).frame(width: 40, height: 40).quietPlate().tapArea(2)
@@ -200,9 +190,15 @@ struct ShopItemSheet: View {
         ShopNames.shop(link.title, url: "https://" + link.domain, known: shops) ?? Shop(id: link.id, title: link.title)
     }
 
+    /// Убрать цену — с общим «Отменить»: вернётся, даже если лист уже закрыли.
+    private func drop(_ price: ShopPrice) {
+        let restore = restore
+        withAnimation(.snappy) { remove(price) }
+        UndoCenter.shared.deleted(String(format: "Цена убрана: %@".tr, price.shop.title)) { restore(price) }
+    }
+
     private func begin(_ shop: Shop?, from offer: ShopOffer? = nil) {
         withAnimation(.snappy) {
-            removed = nil
             draft = ShopDraft(shop: shop, size: offer.map { $0.package?.size ?? 1 } ?? need.pack?.size ?? 1)
         }
     }

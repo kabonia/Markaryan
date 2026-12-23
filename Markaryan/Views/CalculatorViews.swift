@@ -143,8 +143,8 @@ struct CalculatorView: View {
     @State private var didLoad = false
     @State private var refineOpen = false
     @State private var shopping = false
-    /// Размер плитки: «60×60»; пусто — другой.
-    @State private var tile = "60×60"
+    /// «Сбросить к примеру»: на экране снова пример, хотя прошлые размеры записаны.
+    @State private var isReset = false
     @ObservedObject private var prices = MaterialPrices.shared
     @FocusState private var focusedField: String?
     init(kind: CalculationKind, initialValues: [String: String] = [:], measurementNote: String? = nil) {
@@ -236,7 +236,7 @@ struct CalculatorView: View {
     // MARK: Что на экране
 
     /// Своих размеров ещё нет: ответ — пример.
-    private var isExample: Bool { initialValues.isEmpty && store.lastInputs[kind.rawValue] == nil && kind.isExample(values) }
+    private var isExample: Bool { initialValues.isEmpty && (isReset || store.lastInputs[kind.rawValue] == nil) && kind.isExample(values) }
     private var refined: [FieldSpec] { kind.fields.filter { kind.refineFields.contains($0.id) } }
 
     var body: some View {
@@ -299,6 +299,7 @@ struct CalculatorView: View {
         // Последние сохранённые размеры этого калькулятора — если их не передали из обмера или истории.
         if initialValues.isEmpty, let remembered = store.lastInputs[kind.rawValue] {
             for field in kind.fields { if let value = remembered[field.id] { values[field.id] = value } }
+            if let size = remembered[TileCalc.key] { values[TileCalc.key] = size }
         }
         // «Цена работы» — из прайса работ, если её ещё не вводили.
         if initialValues["labor"] == nil, store.lastInputs[kind.rawValue]?["labor"] == nil,
@@ -410,14 +411,15 @@ struct CalculatorView: View {
 
     // MARK: Плитка
 
-    private var tileSize: TileCalc.Size? { TileCalc.sizes.first { $0.title == tile } }
+    /// Размер лежит рядом с полями расчёта — вернулись к нему, и он тот же; «Другой» — nil.
+    private var tileSize: TileCalc.Size? { TileCalc.size(values) }
     private var reserve: Double { CalculationEngine.parse(values["reserve"] ?? "") ?? TileCalc.straight }
 
     private var tileCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Размер плитки, см").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            MaketSegments(selection: Binding(get: { tile }, set: { pick($0) }), items: TileCalc.sizes.map { ($0.title, $0.title, nil) } + [("", "Другой", nil)], fill: true)
-            if tile.isEmpty { Text("Сколько метров в упаковке — впишите в «Уточнить».").font(.subheadline).foregroundStyle(Theme.muted) }
+            MaketSegments(selection: Binding(get: { tileSize?.title ?? "" }, set: { pick($0) }), items: TileCalc.sizes.map { ($0.title, $0.title, nil) } + [("", "Другой", nil)], fill: true)
+            if tileSize == nil { Text("Сколько метров в упаковке — впишите в «Уточнить».").font(.subheadline).foregroundStyle(Theme.muted) }
             Toggle(isOn: Binding(get: { reserve >= TileCalc.diagonal }, set: { on in update("reserve", CalculationEngine.inputText(on ? TileCalc.diagonal : TileCalc.straight)) })) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Диагональ").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
@@ -430,7 +432,7 @@ struct CalculatorView: View {
     }
 
     private func pick(_ title: String) {
-        tile = title
+        values[TileCalc.key] = title
         if let size = tileSize { update("package", CalculationEngine.inputText(size.pack)) } else { refineOpen = true }
     }
 
@@ -453,8 +455,8 @@ struct CalculatorView: View {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader("Цены города", note: fit?.rows.isEmpty == false ? fit?.city : nil, inCard: true)
                 if let fit, !fit.rows.isEmpty { foundPrices(fit) }
-                if prices.searching[owner] != nil {
-                    AIWaitCard(.materialPrices, stage: "Ищем цены…", place: .kept)
+                if let since = prices.searching[owner] {
+                    AIWaitCard(.materialPrices, stage: "Ищем цены…", startedAt: since, place: .kept)
                 } else if fit == nil || fit?.missing.isEmpty == false { searchRow(result, owner: owner, count: fit?.missing.count ?? result.purchasableLines(for: kind).count) }
                 if let failure = prices.failures[owner] {
                     Label(failure.text, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
@@ -563,7 +565,7 @@ struct CalculatorView: View {
     private func resetToDefaults() {
         values = Dictionary(kind.fields.map { ($0.id, $0.initial) }, uniquingKeysWith: { first, _ in first })
         result = try? CalculationEngine.calculate(kind, values: values)
-        error = nil; saved = false; tile = "60×60"
+        error = nil; saved = false; isReset = true
     }
 
     private func exportPDF(_ result: CalculationResult) {
@@ -718,7 +720,7 @@ struct CalculationHistoryView: View {
         let removedLinks = ObjectLinks.shared.links.filter { $0.kind == ObjectLinks.Kind.calculation.rawValue && keys.contains($0.itemID) }
         for key in keys { ObjectLinks.shared.unlink(.calculation, id: key) }
         withAnimation(.snappy) { store.calculations.removeAll { ids.contains($0.id) } }
-        UndoCenter.shared.offer((removed.count == 1 ? "Расчёт удалён" : "Расчёты удалены").tr) {
+        UndoCenter.shared.deleted((removed.count == 1 ? "Расчёт удалён" : "Расчёты удалены").tr) {
             var list = store.calculations
             for entry in removed where !list.contains(where: { $0.id == entry.item.id }) {
                 list.insert(entry.item, at: min(entry.index, list.count))

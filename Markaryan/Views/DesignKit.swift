@@ -151,19 +151,29 @@ struct SourcePhotoCard: View {
             .frame(maxWidth: .infinity).frame(height: 230).clipped()
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .overlay(alignment: .topLeading) { MaketTag(tag, kind: .photo).padding(12) }
-            .overlay(alignment: .bottomTrailing) { another.padding(12) }
+            .overlay(alignment: .bottomTrailing) { AnotherPhotoMenu(camera: camera, gallery: gallery).padding(12) }
             .accessibilityElement(children: .contain)
     }
+}
 
-    private var another: some View {
+/// «Другое фото»: снять новое или взять из галереи. На картинке — тёмной плашкой, под картинкой (`onCard`) — тихой кнопкой.
+struct AnotherPhotoMenu: View {
+    var onCard = false
+    let camera: () -> Void
+    let gallery: () -> Void
+
+    var body: some View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { camera() } label: { Label("Снять новое", systemImage: "camera") } }
             Button { gallery() } label: { Label("Из галереи", systemImage: "photo") }
         } label: {
-            Label("Другое фото", systemImage: "arrow.triangle.2.circlepath").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
-                .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.darkGlass, in: MaketPlate())
-                .contentShape(MaketPlate())
+            if onCard { face.foregroundStyle(Theme.ink).quietPlate() } else { face.foregroundStyle(Theme.onScene).background(Theme.darkGlass, in: MaketPlate()) }
         }
+    }
+
+    private var face: some View {
+        Label("Другое фото", systemImage: "arrow.triangle.2.circlepath").font(.subheadline.weight(.bold))
+            .padding(.horizontal, 14).frame(minHeight: 44).contentShape(MaketPlate())
     }
 }
 
@@ -213,6 +223,12 @@ struct DesignBlock<Content: View>: View {
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
+}
+
+/// Картинка, которую открывают окном или во весь экран.
+struct PhotoSheetItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
 }
 
 // MARK: Дела с готовой картинкой

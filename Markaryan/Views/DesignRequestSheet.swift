@@ -5,36 +5,50 @@ import Combine
 struct DesignRequestSheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var network = AppNetwork.shared
     @ObservedObject private var previews = StylePreviews.shared
     /// Тип по скану, названию или прошлому варианту.
     var suggested: RoomKind? = nil
     var reason: String? = nil
     /// Комната: по её 3D‑макету рисуется проба стиля.
     var plan: FloorPlan? = nil
+    /// Простой вариант — мебель ставит сам iPhone, бесплатно: предлагаем, когда ИИ не ответит или не хватает кредитов.
+    /// nil — экран умеет только ИИ.
+    var onSimple: ((String, String, String) -> Void)? = nil
     let onSubmit: (String, String, String) -> Void
     /// За человека не выбрано ничего: ИИ начнёт, только когда выбран стиль и нажата кнопка.
     @State private var style: DesignStyle?
     @State private var purpose = ""
     @State private var wishes = ""
     @State private var own: [String: UIImage] = [:]
-    @State private var viewing: FloorPlanDetailView.PhotoSheetItem?
+    @State private var viewing: PhotoSheetItem?
+    // «Как в гостиной» и вкусы из памяти Ники
+    @State private var examples: [RoomExample] = []
+    @State private var example: RoomExample?
+    @State private var tastes: [String] = []
+    @State private var skipped: Set<String> = []
 
     private let purposes = ["Санузел", "Кухня", "Кухня‑гостиная", "Гостиная", "Спальня", "Детская", "Кабинет", "Прихожая", "Студия", "Терраса"]
     private var chosen: RoomKind? { RoomKind.keyword(purpose) }
+    /// Стиль образца, даже если ИИ назвал его по‑своему и плитки с ним нет.
+    private var styleName: String? { style?.title ?? example?.style }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !examples.isEmpty { exampleBlock }
                 purposeBlock
-                DesignBlock(title: "Стиль", asks: style == nil) {
-                    StyleStrip(selection: $style, previews: own)
+                DesignBlock(title: "Стиль", asks: styleName == nil) {
+                    StyleStrip(selection: Binding(get: { style }, set: { style = $0; example = nil }), previews: own)
                     if let style, plan != nil, store.photorealAvailable { myRoom(style) }
                 }
                 DesignBlock(title: "Пожелания", value: "по желанию") {
                     TextField((chosen == .bathroom ? "Например: душ вместо ванны, место под стиральную машину" : "Например: рабочее место у окна, кровать 180 см").tr,
                               text: $wishes, axis: .vertical)
                         .lineLimit(2...6).padding(14).fieldSurface()
+                    if !tastes.isEmpty { tasteChips }
                 }
             }
             .padding(20)
@@ -42,20 +56,16 @@ struct DesignRequestSheet: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
-        .maketPinned {
-            PrimaryButton(title: submitTitle, icon: "wand.and.stars") { submit() }
-                .maketDisabled(submitReason, dims: false)
-            if submitReason == nil {
-                Text("Расстановка мебели, отделка и материалы. Обычно 1–2 минуты.").captionStyle().multilineTextAlignment(.center)
-            }
-        }
+        .maketPinned { bottom }
         .navigationTitle("Сделать дизайн").helperScreen("Сделать дизайн")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
         .fullScreenCover(item: $viewing) { item in RenderResultView(image: item.image, title: style?.title ?? "Рендер") }
+        .holdsScreen(styleName != nil || !wishes.isEmpty)
         .onAppear {
-            if purpose.isEmpty, let suggested { purpose = suggested.purposeTitle }
+            if purpose.isEmpty, let kind = guess?.kind ?? suggested { purpose = kind.purposeTitle }
             loadOwn()
+            loadHints()
         }
         .onReceive(previews.saved) { id in if id == plan?.id { withAnimation(.snappy) { loadOwn() } } }
     }
@@ -65,22 +75,100 @@ struct DesignRequestSheet: View {
         own = StylePreviews.all(plan.id)
     }
 
+    private func loadHints() {
+        guard examples.isEmpty, tastes.isEmpty else { return }
+        let hints = store.designHints(plan?.id)
+        examples = hints.examples
+        tastes = hints.tastes
+    }
+
+    // MARK: Как в другой комнате
+
+    /// Одна комната — последняя с дизайном; остальные — «Другая комната».
+    private var exampleBlock: some View {
+        let shown = example ?? examples[0], on = example != nil
+        return DesignBlock(title: "Повторить стиль другой комнаты") {
+            Button { pick(on ? nil : shown) } label: {
+                HStack(spacing: 14) {
+                    MaketRoomPicture(planID: shown.id).frame(width: 92, height: 68)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: String(format: "Как в комнате «%@»".tr, shown.name.tr)).font(.headline).foregroundStyle(Theme.ink)
+                        Text(verbatim: shown.style.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(on ? Theme.accent : Theme.faint)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .accessibilityAddTraits(on ? .isSelected : [])
+            if examples.count > 1 {
+                Menu {
+                    ForEach(examples) { item in Button { pick(item) } label: { Text(verbatim: item.name.tr + " · " + item.style.tr) } }
+                } label: {
+                    Text("Другая комната").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).frame(minHeight: 44).contentShape(Rectangle())
+                }
+            }
+        }
+    }
+
+    private func pick(_ item: RoomExample?) {
+        Haptics.selection()
+        withAnimation(.snappy) {
+            example = item
+            style = item.flatMap { picked in DesignStyle.all.first { $0.title == picked.style } }
+        }
+    }
+
+    // MARK: Вкусы
+
+    private var tasteChips: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Ника помнит ваши вкусы. Лишнее снимите касанием.").captionStyle().fixedSize(horizontal: false, vertical: true)
+            FlowLayout(spacing: 8) {
+                ForEach(tastes, id: \.self) { taste in
+                    let on = !skipped.contains(taste)
+                    Button { Haptics.selection(); if on { skipped.insert(taste) } else { skipped.remove(taste) } } label: {
+                        Text(verbatim: taste).font(.subheadline.weight(.bold)).padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44).maketChoice(on)
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.96))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+    }
+
     // MARK: Назначение
+
+    private var guess: RoomKind.Guess? { plan.flatMap { RoomKind.guess($0) } }
 
     private var purposeBlock: some View {
         DesignBlock(title: "Какая это комната?", asks: purpose.isEmpty) {
-            if let suggested, let line = suggestion(suggested) { Text(verbatim: line).captionStyle().fixedSize(horizontal: false, vertical: true) }
+            if let line = suggestion { Text(verbatim: line).captionStyle().fixedSize(horizontal: false, vertical: true) }
             FlowChips(items: purposes, selection: $purpose)
-            if let suggested, let chosen, suggested != chosen {
-                Label(String(format: "Похоже на другое: %@. Проверьте, пожалуйста.".tr, suggested.russianName.tr), systemImage: "exclamationmark.triangle.fill")
+            if let kind = guess?.kind ?? suggested, let chosen, kind != chosen {
+                Label(String(format: "Похоже на другое: %@. Проверьте, пожалуйста.".tr, kind.russianName.tr), systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    /// «Похоже, это кухня — в скане есть плита».
-    private func suggestion(_ kind: RoomKind) -> String? {
-        String(format: "Похоже, это %@".tr, kind.russianName.tr) + (reason.map { " — \($0.tr)" } ?? "")
+    /// «Похоже, это кухня — по названию», «Похоже, это кухня: камера увидела — плита». Тип выбрал сам человек — не гадаем.
+    private var suggestion: String? {
+        guard let guess else {
+            return suggested.map { String(format: "Похоже, это %@".tr, $0.russianName.tr) + (reason.map { " — \($0.tr)" } ?? "") }
+        }
+        let kind = guess.kind.russianName.tr
+        switch guess.reason {
+        case .chosen: return nil
+        case .name: return String(format: guess.format.tr, kind)
+        case .objects(let seen):
+            guard !seen.isEmpty else { return String(format: "Похоже, это %@".tr, kind) }
+            return String(format: guess.format.tr, kind, seen.map { $0.tr.lowercased() }.joined(separator: ", "))
+        }
     }
 
     // MARK: Своя комната в этом стиле
@@ -90,7 +178,7 @@ struct DesignRequestSheet: View {
         if let run = previews.runs[id] {
             AIWaitCard(.stylePreview, startedAt: run, picture: StylePicture.image(style.id))
         } else if let image = own[style.id] {
-            Button { Haptics.tap(); viewing = FloorPlanDetailView.PhotoSheetItem(image: image) } label: {
+            Button { Haptics.tap(); viewing = PhotoSheetItem(image: image) } label: {
                 Image(uiImage: image).resizable().scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
                     .overlay(alignment: .topLeading) { MaketTag("Ваша комната", kind: .photo).padding(10) }
@@ -119,23 +207,57 @@ struct DesignRequestSheet: View {
 
     // MARK: Главная кнопка
 
-    private var submitTitle: String {
-        guard let style else { return "Сделать дизайн" }
-        let name = String(format: "Сделать дизайн «%@»".tr, style.title.tr)
-        guard let credits = billing.credits(for: "json"), billing.me?.enabled == true else { return name }
-        return name + " · " + (billing.isEstimate("json") ? "около".tr + " " : "") + CreditsText.count(credits)
+    /// ИИ сейчас не ответит: на кнопке не цена, а то, что iPhone сделает сам.
+    private var onlySimple: Bool { onSimple != nil && RoomDesignJobs.onlySimple(store) }
+    private var gate: AIGate { billing.gate(.roomDesign, online: network.online) }
+
+    @ViewBuilder private var bottom: some View {
+        let gate = self.gate, wait = submitReason
+        if onlySimple {
+            PrimaryButton(title: "Простой вариант · бесплатно", icon: "wand.and.stars") { submit(simple: true) }.maketDisabled(wait, dims: false)
+            Text(network.online ? "ИИ сейчас недоступен — мебель расставит сам iPhone." : "Нет связи — мебель расставит сам iPhone.")
+                .captionStyle().multilineTextAlignment(.center)
+        } else {
+            PrimaryButton(title: gate.button("Сделать дизайн"), icon: gate.missing == nil ? "wand.and.stars" : "plus") { press(gate) }
+                .maketDisabled(wait ?? (gate.enabled ? nil : gate.note), dims: false)
+            if gate.missing != nil, let note = gate.note { Text(verbatim: note).captionStyle().multilineTextAlignment(.center) }
+            if gate.missing != nil, wait == nil, onSimple != nil {
+                MaketButton(title: "Простой вариант · бесплатно", icon: "iphone", primary: false, fill: true) { submit(simple: true) }
+            } else if let path {
+                Text(verbatim: path).captionStyle().multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    /// Во что обойдётся весь путь: «Дизайн — 7 кредитов, потом рендеры — до 16 кредитов».
+    private var path: String? {
+        let design = billing.price(.roomDesign), renders = billing.price(.render, frames: RoomRenderJobs.limit)
+        guard plan != nil, store.photorealAvailable, design.credits != nil, renders.credits != nil else {
+            return "Расстановка мебели, отделка и материалы. Обычно 1–2 минуты.".tr
+        }
+        return String(format: "Дизайн — %@, потом рендеры — %@".tr, design.text, renders.text)
     }
 
     /// Почему кнопка недоступна. Русский ключ; nil — всё выбрано.
     private var submitReason: String? {
         if purpose.isEmpty { return "Выберите, какая это комната." }
-        if style == nil { return "Выберите стиль." }
+        if styleName == nil { return "Выберите стиль." }
         return nil
     }
 
-    private func submit() {
-        guard submitReason == nil, let style else { return }
-        onSubmit(style.title, purpose, wishes.trimmingCharacters(in: .whitespacesAndNewlines))
+    private func press(_ gate: AIGate) {
+        switch gate.action {
+        case .topUp: open(.credits)
+        case .retry: Task { await billing.refreshBalance() }
+        case .wait: break
+        case .run: submit(simple: false)
+        }
+    }
+
+    private func submit(simple: Bool) {
+        guard submitReason == nil, let styleName else { return }
+        let wanted = DesignTastes.wishes(wishes, example: example, tastes: tastes.filter { !skipped.contains($0) })
+        if simple { onSimple?(styleName, purpose, wanted) } else { onSubmit(styleName, purpose, wanted) }
         dismiss()
     }
 
@@ -161,6 +283,8 @@ struct DesignRequestSheet: View {
     /// Когда начали, по «<комната>-style-<стиль>».
     @Published private(set) var runs: [String: Date] = [:]
     @Published private(set) var failures: [String: String] = [:]
+    /// Ключ пробы, ответ на которую не дошёл (связь, срок): «Повторить» забирает ту же картинку без второй оплаты.
+    private var pending: [String: String] = [:]
     /// Комната, у которой появилась картинка.
     let saved = PassthroughSubject<UUID, Never>()
 
@@ -183,6 +307,8 @@ struct DesignRequestSheet: View {
         guard runs[id] == nil else { return }
         runs[id] = Date()
         failures[id] = nil
+        let nonce = pending[id] ?? String(UUID().uuidString.prefix(8))
+        pending[id] = nonce
         Task {
             defer { runs[id] = nil }
             let styled = DesignRequestSheet.styledProposal(item, plan: plan)
@@ -200,10 +326,10 @@ struct DesignRequestSheet: View {
             let job = RenderJobState.shared("style-\(plan.id)-\(item.id)")
             job.begin(frames: 1)
             do {
-                // Свой ключ на нажатие: повтор после обрыва получает ту же картинку без второй оплаты.
                 let result = try await LockedShots.render(sketch, recipe: recipe, facts: Room3DBuilder.facts(plan: plan, proposal: styled),
-                                                          requestKey: "render:style-\(plan.id)-\(item.id):\(UUID().uuidString.prefix(8))",
+                                                          requestKey: "render:style-\(plan.id)-\(item.id):\(nonce)",
                                                           library: .renders, useAnchor: false, job: job, store: store)
+                pending[id] = nil
                 guard !result.fallback else {
                     // ИИ исказил комнату: её точный 3D‑вид за «комнату в этом стиле» не выдаём, кредиты сервер вернул.
                     failures[id] = result.fallbackMessage(" ")
@@ -214,6 +340,7 @@ struct DesignRequestSheet: View {
                 Haptics.success()
                 saved.send(plan.id)
             } catch {
+                if error is ClaudeError { pending[id] = nil }
                 failures[id] = error.localizedDescription
                 HelperCenter.shared.offerTopUp(error)
             }
@@ -273,15 +400,10 @@ struct FlowChips: View {
         FlowLayout(spacing: 8) {
             ForEach(items, id: \.self) { item in
                 Button { Haptics.tap(); selection = item } label: {
-                    Text(item.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).padding(.vertical, 10)
-                        .background {
-                            if selection == item { MaketPlate().fill(Theme.accentGradient) } else { MaketPlate().fill(Theme.panel) }
-                        }
-                        .overlay(MaketPlate().strokeBorder(selection == item ? Color.clear : Theme.stroke, lineWidth: 1))
-                        .foregroundStyle(selection == item ? Theme.onAccent : Theme.ink)
-                        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selection == item)
+                    Text(item.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(selection == item)
                 }
                 .buttonStyle(.pressScale)
+                .accessibilityAddTraits(selection == item ? .isSelected : [])
             }
         }
     }

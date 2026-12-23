@@ -419,33 +419,6 @@ enum MediaSaver {
     }
 }
 
-/// «Сохранено в Фото» — понятно, куда делся файл; рядом — отправить сразу.
-struct SavedNotice: Equatable {
-    var text: String
-    var files: [URL] = []
-}
-
-/// Прежняя плашка экрана — теперь это общая плашка внизу (`UndoCenter.saved`): тот же вид, что у «Удалено · Отменить», поверх
-/// любого экрана. Сама ничего не рисует. Новым экранам — сразу `UndoCenter.shared.saved("…") { отправить }`.
-struct SavedNoticeBar: View {
-    let notice: SavedNotice
-    var onShare: (() -> Void)?
-    var onClose: () -> Void
-
-    var body: some View {
-        Color.clear.frame(height: 0).accessibilityHidden(true)
-            .onAppear(perform: tell)
-            .onChange(of: notice) { _, _ in tell() }
-    }
-
-    private func tell() {
-        let share = notice.files.isEmpty ? nil : onShare
-        UndoCenter.shared.saved(notice.text, button: "Отправить", action: share)
-        // Экран своё сообщение отдал: то же самое в следующий раз снова покажется.
-        Task { onClose() }
-    }
-}
-
 struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }

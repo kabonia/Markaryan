@@ -93,6 +93,8 @@ struct UserMaterialEditor: View {
         return list.filter { seen.insert($0).inserted }
     }
 
+    private static let thing = "Это предмет, а не отделка: %@. Он уже сохранён в «Мебель и модели» — поставьте его в комнату оттуда."
+
     private func number(_ text: String) -> Double? { Double(text.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) }) }
 
     var body: some View {
@@ -247,6 +249,11 @@ struct UserMaterialEditor: View {
     /// ИИ узнаёт материал — и он сразу в «Материалах»: закроют лист, а оплаченное останется.
     private func recognize() async {
         guard let image, recognizing == nil else { return }
+        // Это фото уже узнали как предмет — он в «Мебель и модели», второй раз не платим.
+        if let mark, let known = UserFurnitureStore.shared.found(mark) {
+            problem = String(format: Self.thing.tr, known.name.tr)
+            return
+        }
         recognizing = Date()
         problem = nil
         defer { recognizing = nil }
@@ -254,7 +261,7 @@ struct UserMaterialEditor: View {
             let found = try await MaterialRecognizer.identifyItem(image, room: "")
             guard found.isFinish || found.finish == "paint" else {
                 UserFurnitureStore.shared.add(found, source: mark ?? UUID().uuidString)
-                problem = String(format: "Это предмет, а не отделка: %@. Он уже сохранён в «Мебель и модели» — поставьте его в комнату оттуда.".tr, found.title.tr)
+                problem = String(format: Self.thing.tr, found.title.tr)
                 return
             }
             let order: [UserMaterial.Use] = found.use == "both" ? [.wall, .floor] : [found.use == "floor" ? .floor : .wall]
@@ -373,7 +380,7 @@ struct UserMaterialsView: View {
         .sheet(item: $placing) { item in RoomForPieceSheet(piece: item.piece) { plan in open(.studioRoom(plan)) } }
         .confirmationDialog("Удалить модель? В комнатах на её месте будет обычный предмет.", isPresented: Binding(get: { confirmModel != nil }, set: { if !$0 { confirmModel = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
-                if let meta = confirmModel { ImportedModels.remove(meta.key); models = ImportedModels.all() }
+                if let meta = confirmModel { UndoCenter.shared.deleteOwnModel(meta) { withAnimation(.snappy) { models = ImportedModels.all() } } }
                 confirmModel = nil
             }
         }

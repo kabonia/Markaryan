@@ -139,6 +139,8 @@ struct ProposalExportSheet: View {
     @State private var shareFile: SharedFile?
     @State private var failed = false
     @State private var generating = false
+    /// Сбросили правки — поля с числами строятся заново, иначе в них остались бы старые.
+    @State private var fieldsID = UUID()
 
     /// `key` — номер сметы; у сметы объекта — `ProposalDraftStore.object`, у цены дизайна — `.room`: под ним лежит черновик.
     init(result: DocEstimateResult, key: String) { self.init(form: ProposalForm.open(result, key: key)) }
@@ -230,11 +232,24 @@ struct ProposalExportSheet: View {
         }
     }
 
+    private func resetEdits() {
+        let old = form.edits
+        form.edits = ProposalEdits()
+        fieldsID = UUID()
+        UndoCenter.shared.deleted("Правки предложения сброшены".tr) {
+            form.edits = old
+            fieldsID = UUID()
+            form.save()
+        }
+    }
+
     private func startOver() {
         let old = form
         form.restart()
+        fieldsID = UUID()
         UndoCenter.shared.deleted("Правки предложения сброшены".tr) {
             form = old
+            fieldsID = UUID()
             form.save()
         }
     }
@@ -285,8 +300,11 @@ struct ProposalExportSheet: View {
                 LabeledContent("Позиции и цены", value: edits.items.isEmpty ? "Как в смете".tr : String(format: "Исправлено: %lld".tr, edits.editedCount))
             }
             LabeledContent("Наценка, %") {
-                TextField("0", value: $form.edits.markup, format: .number.precision(.fractionLength(0...1)))
-                    .keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing).monospacedDigit()
+                // Число принимается сразу, пока пишут: «Сделать PDF» внизу не ждёт, когда закроют клавиатуру.
+                ProposalNumberField(placeholder: "0", value: Binding(get: { form.edits.markup == 0 ? nil : form.edits.markup },
+                                                                    set: { form.edits.markup = min(1000, max(-100, $0 ?? 0)) }),
+                                    keyboard: .numbersAndPunctuation)
+                    .id(fieldsID)
             }
             let unpriced = current.proposalUnpricedCount
             if unpriced > 0 {
@@ -294,7 +312,7 @@ struct ProposalExportSheet: View {
                     .font(.footnote).foregroundStyle(Theme.danger)
             }
             if edits != ProposalEdits() {
-                Button("Сбросить правки", role: .destructive) { form.edits = ProposalEdits() }
+                Button("Сбросить правки", role: .destructive) { resetEdits() }
             }
         } header: {
             Text("Цены")
@@ -544,16 +562,18 @@ private struct ProposalNumberField: View {
     let placeholder: String
     @Binding var value: Double?
     @State private var text: String
+    private let keyboard: UIKeyboardType
 
-    init(placeholder: String, value: Binding<Double?>) {
+    init(placeholder: String, value: Binding<Double?>, keyboard: UIKeyboardType = .decimalPad) {
         self.placeholder = placeholder
+        self.keyboard = keyboard
         _value = value
         _text = State(initialValue: value.wrappedValue.map { CalculationEngine.inputText($0) } ?? "")
     }
 
     var body: some View {
         TextField(placeholder, text: $text)
-            .keyboardType(.decimalPad)
+            .keyboardType(keyboard)
             .multilineTextAlignment(.trailing)
             .monospacedDigit()
             .onChange(of: text) { _, new in

@@ -630,7 +630,7 @@ private struct ContractRiskPickerView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if center.saved.isEmpty {
                     InfoNote(text: "Смет по документам пока нет. Посчитайте смету — график и риски появятся по ней.")
-                    PlaceLink(place: .estimateDocs) label: {
+                    PlaceLink(place: .estimateDocs) {
                         SecondaryActionLabel(title: "Смета по документам", icon: "doc.text.magnifyingglass")
                     }
                     .buttonStyle(PremiumPressStyle())

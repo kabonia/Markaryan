@@ -92,6 +92,9 @@ struct SmetaView: View {
                 QuoteSumCard(quote: quote)
                 missingRow(quote)
                 RoomSumsCard(quote: quote, priced: priced)
+            } else if quote != nil {
+                MaketEmptyState(clip: "blank", title: "У комнат нет размеров", text: "Обмерьте комнату или впишите размеры — и сумма появится здесь.",
+                                button: "Добавить комнату") { open(.addRoom) }
             } else {
                 HStack(spacing: 10) { ProgressView(); Text("Считаем…").font(.body).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity, minHeight: 120)
             }
@@ -141,7 +144,7 @@ struct SmetaView: View {
                     RepairQuote.include(items, in: &settings)
                     store.objectPriceSettings = settings
                     Haptics.success()
-                    UndoCenter.shared.deleted("Добавлено в смету".tr) { store.objectPriceSettings = before }
+                    UndoCenter.shared.offer("Добавлено в смету") { store.objectPriceSettings = before }
                 } label: { Text("Добавить").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).padding(.horizontal, 16).frame(minHeight: 44).quietPlate() }
                     .buttonStyle(PressScaleStyle(scale: 0.96))
             }
@@ -262,10 +265,16 @@ struct SmetaView: View {
             VStack(spacing: 8) {
                 if saveFailed { Text("Смета не сохранилась: на iPhone нет места").font(.subheadline).foregroundStyle(Theme.danger) }
                 PrimaryButton(title: "Сохранить в объект", icon: "square.and.arrow.down") { if let quote { save(quote) } }
-                    .maketDisabled(quote?.isEmpty == false ? nil : "Считаем…".tr, dims: false)
+                    .maketDisabled(blocked, dims: false)
             }
         case .ask: EmptyView()
         }
+    }
+
+    /// Почему сохранять нечего.
+    private var blocked: String? {
+        guard let quote else { return "Считаем…".tr }
+        return quote.isEmpty ? "У комнат нет размеров".tr : nil
     }
 
     private func save(_ quote: RepairQuote) {
@@ -490,7 +499,7 @@ struct AddOwnWorkSheet: View {
         OwnWorkSheet(rooms: store.floorPlans, rate: rate) { rate, count, room in
             let work = ObjectOwnWork.priced(rate, quantity: count, room: room)
             guard store.putOwnWork(work) else { return false }
-            UndoCenter.shared.deleted("Добавлено в смету".tr) { store.removeOwnWork(work.id) }
+            UndoCenter.shared.offer("Добавлено в смету") { store.removeOwnWork(work.id) }
             return true
         }
     }

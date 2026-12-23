@@ -91,11 +91,10 @@ struct RoomScanView: View {
     @StateObject private var live = RoomScanLive()
     /// «Отметить деталь»: крестик в центре и выбор вида (или колонна); 8 с без выбора — закрывается.
     @State private var aiming = false
-    @State private var aimToken = 0
     /// Подпись на камере, которой коснулись: «Верно / Убрать / Выбрать другое»; `repicking` — выбор другого вида.
     @State private var picked: UUID?
     @State private var repicking = false
-    /// «Отмечено: арка» с «Отменить» — 4 с.
+    /// «Отмечено: арка» с «Отменить» — 10 с, как у общей плашки.
     @State private var marked: RoomScanMarkToast?
     /// «Закрыть» во время скана, сборки или проверки: текущая комната ещё не сохранена — спросить.
     @State private var confirmClose = false
@@ -342,12 +341,14 @@ struct RoomScanView: View {
                 guard on, !AIConsent.shared.isGranted else { return }
                 Task { if !(await AIConsent.require(.photo, askAgain: true)) { aiDetails = false } }
             }
-            HStack(spacing: 6) {
-                Text("До 2 разборов на комнату, каждый:").font(.footnote).foregroundStyle(Theme.muted)
-                PaidNote(kind: "vision")
-            }
+            if let aiRoomPrice { Text(aiRoomPrice).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink) }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    /// «За комнату — до 8 кредитов»: кадры уходят в два захода — во время съёмки и после неё.
+    private var aiRoomPrice: String? {
+        BillingCenter.shared.credits(for: "vision").map { String(format: "За комнату — %@".tr, CreditsText.upTo($0 * 2)) }
     }
 
     // MARK: Другие способы получить комнату
@@ -607,9 +608,9 @@ struct RoomScanView: View {
 
     /// Пояснение в вопросе про ИИ: цена и что без ИИ; без согласия на ИИ — где его включить.
     private var aiChoiceMessage: String {
-        let price = "Платно: до 2 разборов на комнату. Без ИИ скан бесплатный — план и размеры получатся.".tr
+        let price = "Без ИИ скан бесплатный — план и размеры получатся.".tr
         // Цена разбора — до включения, как на первом экране.
-            + (BillingCenter.shared.credits(for: "vision").map { "\n" + String(format: "Один разбор — %@".tr, CreditsText.count($0)) } ?? "")
+            + (aiRoomPrice.map { "\n" + $0 } ?? "")
         guard !aiOn, !AIConsent.shared.isGranted else { return price }
         return price + "\n" + "ИИ включается на первом экране скана — до «Начать скан».".tr
     }
@@ -638,7 +639,6 @@ struct RoomScanView: View {
     private func startAim() {
         picked = nil
         repicking = false
-        aimToken += 1
         aiming = true
         store.track("room_scan_detail_aim")
     }
@@ -677,16 +677,9 @@ struct RoomScanView: View {
                 ScanHUDButton(title: "Колонна", icon: "rectangle.portrait") { markColumn() }
                 ScanHUDButton(title: "Отмена", icon: "xmark") { aiming = false }
             }
-            Text("Без выбора панель закроется сама через 8 секунд")
-                .font(.footnote).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .glassCard(radius: 24, tone: .dark)
-        // 8 с без выбора — крестик закрывается сам (новое нажатие «Отметить деталь» начинает отсчёт заново).
-        .task(id: aimToken) {
-            try? await Task.sleep(for: .seconds(8))
-            if !Task.isCancelled { aiming = false }
-        }
     }
 
     private func kindGrid(_ choose: @escaping (PlanFeature.Kind, String) -> Void) -> some View {
@@ -765,7 +758,7 @@ struct RoomScanView: View {
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
         .glassSurface(in: MaketPlate(), tone: .dark)
         .task(id: toast.id) {
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(10))
             if !Task.isCancelled, marked?.id == toast.id { marked = nil }
         }
     }
@@ -2062,7 +2055,8 @@ final class RoomScanPhotoBatches: @unchecked Sendable {
 
     /// С главного потока (таймер скана). `lidar` — находки лидара сейчас (координаты скана). `deliver` — с фона:
     /// решения ИИ по находкам лидара и новые детали (уже на местах, координаты скана).
-    func consider(_ keyframes: RoomScanKeyframes, snapshot: RoomScanLiveSnapshot?, lidar: [PlanFeature],
+    /// `launch` — цена с первого экрана: дороже сервер не спишет.
+    func consider(_ keyframes: RoomScanKeyframes, snapshot: RoomScanLiveSnapshot?, lidar: [PlanFeature], launch: AILaunch,
                   deliver: @escaping @Sendable ([UUID: ScanPairVerdict], [PlanFeature]) -> Void) {
         guard let snapshot else { return }
         let batch: [ScanKeyframe]? = lock.withLock {
@@ -2084,7 +2078,9 @@ final class RoomScanPhotoBatches: @unchecked Sendable {
         let task = Task.detached(priority: .utility) { [self] in
             let hints = ScanPairing.hints(found.list, frames: batch, floorY: floorY, ceiling: box.plan.ceilingHeight)
             do {
-                let reply = try await ScanDetailsClient.analyze(frames: batch, room: room, floorY: floorY, hints: hints)
+                let reply = try await launch.run {
+                    try await ScanDetailsClient.analyze(frames: batch, room: room, floorY: floorY, hints: hints)
+                }
                 let paired = ScanPairing.verdicts(reply, hints: hints)
                 lock.withLock {
                     items += paired.unpaired
@@ -2128,7 +2124,8 @@ extension RoomScanLive {
         ticks += 1
         // Без согласия на ИИ кадры во время скана не уходят (окно посреди скана мешает); остаток спросит после скана.
         if let keyframes, UserDefaults.standard.bool(forKey: Self.detailsKey), AIConsent.shared.isGranted {
-            photos.consider(keyframes, snapshot: snapshot, lidar: lidar) { [weak self] judged, found in
+            let launch = AILaunch(.scanDetails, price: BillingCenter.shared.price(.scanDetails))
+            photos.consider(keyframes, snapshot: snapshot, lidar: lidar, launch: launch) { [weak self] judged, found in
                 guard let self else { return }
                 Task { @MainActor in self.apply(verdicts: judged, photo: found) }
             }
@@ -2740,6 +2737,8 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
                      seed: (@Sendable (FloorPlan) -> [PlanFeature])?, chunks: @escaping () -> [LidarChunk]) {
         let raw = raw
         let title = title
+        // Цена с первого экрана скана — потолок; комната — для «На что ушли кредиты».
+        let launch = AILaunch(.scanDetails, price: BillingCenter.shared.price(.scanDetails), place: AIPlace(title: title, planID: raw.id))
         Task.detached(priority: .userInitiated) { [self] in
             let cleaned = PlanCleanup.clean(raw)
             await MainActor.run {
@@ -2785,7 +2784,9 @@ private struct ScanPlanBox: @unchecked Sendable { let plan: FloorPlan }
                 let chunk = Array(rest[start..<min(rest.count, start + size)])
                 let hints = ScanPairing.hints(inScan, frames: chunk, floorY: Double(floorY), ceiling: snapshot.ceilingHeight)
                 do {
-                    let reply = try await ScanDetailsClient.analyze(frames: chunk, room: room, floorY: Double(floorY), hints: hints)
+                    let reply = try await launch.run {
+                        try await ScanDetailsClient.analyze(frames: chunk, room: room, floorY: Double(floorY), hints: hints)
+                    }
                     let paired = ScanPairing.verdicts(reply, hints: hints)
                     photo.items += paired.unpaired
                     photo.verdicts.merge(paired.verdicts) { _, new in new }

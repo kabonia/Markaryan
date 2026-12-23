@@ -353,7 +353,9 @@ struct RoomPhotosTab: View {
                     Button { Haptics.tap(); shown = render } label: { RoomRenderTile(render: render) }.buttonStyle(PressScaleStyle(scale: 0.97))
                 }
             }
-            .fullScreenCover(item: $shown) { RoomRenderViewer(plan: plan, render: $0) }
+            .fullScreenCover(item: $shown) { render in
+                RoomRenderViewer(plan: plan, render: render) { store.floorPlans.first { $0.id == plan.id }.map { RoomRender.all($0, store) } ?? [] }
+            }
         }
     }
 }

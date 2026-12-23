@@ -10,27 +10,41 @@ private let docTermsText = "АР — архитектурные решения: 
 struct DocEstimateProgressCard: View {
     @ObservedObject private var center = DocEstimateCenter.shared
     let job: DocEstimateCenter.Running
-    private let stages: [(String, String)] = [("read", "Читаем листы"), ("merge", "Собираем список работ"), ("norms", "Считаем материалы и технику"), ("prices", "Ищем цены в вашем городе"), ("audit", "Проверяем, что не забыли"), ("additions", "Добавляем забытое"), ("verify", "Перепроверяем крупные цены")]
 
     var body: some View {
         if let error = job.error {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     GradientIconTile("exclamationmark.triangle.fill", size: 44)
-                    Text(job.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 6)
+                    name
                 }
                 failed(error)
             }
             .padding(16).softCard()
         } else {
-            VStack(spacing: 10) {
-                AIWaitCard(.smeta, stage: job.title, startedAt: job.startedAt, progress: job.progress > 0 ? job.progress : nil)
-                VStack(alignment: .leading, spacing: 10) { steps }
-                    .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            VStack(alignment: .leading, spacing: 8) {
+                name
+                AIWaitCard(.smeta, stage: stage, startedAt: job.startedAt)
             }
         }
     }
+
+    private var name: some View {
+        Text(job.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// «Ищем цены в вашем городе · 42 %».
+    private var stage: String {
+        // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
+        let key = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
+        let text = Self.stages[key]?.tr ?? DocEstimateCenter.stageText(job.stage, server: job.stageTitle)
+        guard job.progress > 0, job.progress < 1 else { return text }
+        return text + " · \(Int(job.progress * 100)) %"
+    }
+
+    private static let stages: [String: String] = ["read": "Читаем листы", "merge": "Собираем список работ", "norms": "Считаем материалы и технику", "prices": "Ищем цены в вашем городе",
+                                                   "audit": "Проверяем, что не забыли", "additions": "Добавляем забытое", "verify": "Перепроверяем крупные цены"]
 
     /// «Повторить» открывает анкету с теми же файлами: загружать их заново не нужно, прочитанные листы сервер помнит.
     @ViewBuilder private func failed(_ error: String) -> some View {
@@ -38,23 +52,6 @@ struct DocEstimateProgressCard: View {
         MaketButtonRow {
             NavigationLink { DocEstimateNewView(job: job.id) } label: { MaketButtonFace(title: "Повторить", icon: "arrow.clockwise", kind: .second, wide: false) }
             MaketButton(title: "Убрать", icon: "xmark", primary: false) { center.deleteWithUndo(job.id) }
-        }
-    }
-
-    @ViewBuilder private var steps: some View {
-        // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
-        let key = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
-        let current = stages.firstIndex { $0.0 == key } ?? -1
-        ForEach(Array(stages.enumerated()), id: \.offset) { index, stage in
-            if stage.0 != "additions" || job.stage == "additions" {
-                HStack(spacing: 10) {
-                    Image(systemName: index < current ? "checkmark.circle.fill" : index == current ? "circle.dotted" : "circle")
-                        .foregroundStyle(index <= current ? Theme.accent : Theme.faint)
-                    Text(index == current ? DocEstimateCenter.stageText(job.stage, server: job.stageTitle) : stage.1.tr).font(.subheadline.weight(index == current ? .semibold : .regular))
-                        .foregroundStyle(index <= current ? Theme.ink : Theme.muted)
-                    Spacer(minLength: 6)
-                }
-            }
         }
     }
 }
@@ -80,6 +77,8 @@ struct DocEstimateNewView: View {
     @State private var deliveryPercent = false
     @State private var contingency = 5.0
     @State private var importing = false
+    @State private var camera = false
+    @State private var shot: UIImage?
     @State private var photos: [PhotosPickerItem] = []
     @State private var busy = false
     @State private var error: String?
@@ -123,10 +122,13 @@ struct DocEstimateNewView: View {
         .screenBackground()
         .navigationTitle("По документам").navigationBarTitleDisplayMode(.inline).featureIntro(.docEstimate)
         .helperScreen("Новая смета по документам", details: "Документов: \(docs.count), листов: \(pages)")
+        .showsResult(launched.map { ResultAddress(.estimate, id: $0) })
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: docs.count)
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.fileTypes, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await add(urls) } }
         }
+        .fullScreenCover(isPresented: $camera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
+        .onChange(of: shot) { _, image in if let image { shot = nil; Task { await addShot(image) } } }
         .onChange(of: photos) { _, items in Task { await addPhotos(items) } }
         // Цена — для этих документов и настроек: что‑то поменяли — посчитать заново.
         .onChange(of: quoteInputs) { _, _ in quote = nil; quoteID = nil; needsTopUp = false }
@@ -230,7 +232,8 @@ struct DocEstimateNewView: View {
             ForEach(rows: $docs) { $doc in documentRow($doc) }
             MaketButtonRow {
                 MaketButton(title: "Файл", icon: "doc.badge.plus", primary: false) { importing = true }
-                PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { MaketButtonFace(title: "Фото листов", icon: "photo.on.rectangle", kind: .second, wide: false) }
+                if Self.hasCamera { MaketButton(title: "Снять лист", icon: "camera", primary: false) { shoot() } }
+                PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { MaketButtonFace(title: "Из галереи", icon: "photo.on.rectangle", kind: .second, wide: false) }
                     .buttonStyle(PressScaleStyle(scale: 0.97))
             }
             if busy, launched == nil, quote == nil { HStack(spacing: 10) { ProgressView(); Text("Читаем файлы…").font(.subheadline).foregroundStyle(Theme.muted) } }
@@ -418,19 +421,44 @@ struct DocEstimateNewView: View {
         }
     }
 
+    private static let hasCamera = UIImagePickerController.isSourceTypeAvailable(.camera)
+
+    private static var tooMany: String { String(format: "Больше %lld листов за раз не прочитать — уберите лишние.".tr, DocAttachment.maxPages) }
+
+    /// Бумажный чертёж — прямо с объекта, лист за листом.
+    private func shoot() {
+        if pages >= DocAttachment.maxPages {
+            error = Self.tooMany
+        } else if MaketCamera.blocked {
+            error = "Камера выключена. Разрешите её в «Настройках» iPhone или возьмите фото из галереи."
+        } else {
+            error = nil
+            camera = true
+        }
+    }
+
+    private func addShot(_ image: UIImage) async {
+        busy = true; defer { busy = false }
+        await addSheet(image, kind: docs.last?.kind ?? .ar)
+    }
+
+    /// Уменьшение фото — вне главного потока.
+    private func addSheet(_ image: UIImage, kind: DocKind) async {
+        let name = String(format: "Фото листа %lld".tr, docs.count + 1)
+        let parsed = await Task.detached(priority: .userInitiated) { DocAttachment.fromImage(image, name: name, kind: kind) }.value
+        if let parsed { docs.append(parsed) } else { error = "Фото не открылось. Снимите лист ещё раз." }
+    }
+
     private func addPhotos(_ items: [PhotosPickerItem]) async {
         guard !items.isEmpty else { return }
         busy = true; defer { busy = false; photos = [] }
-        for (index, item) in items.enumerated() where pages < DocAttachment.maxPages {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-            let name = String(format: "Фото листа %lld".tr, docs.count + 1)
-            let kind: DocKind = index == 0 ? .ar : (docs.last?.kind ?? .ar)
-            // Уменьшение фото — вне главного потока.
-            let parsed = await Task.detached(priority: .userInitiated) { () -> DocAttachment? in
-                guard let image = UIImage(data: data) else { return nil }
-                return DocAttachment.fromImage(image, name: name, kind: kind)
-            }.value
-            if let doc = parsed { docs.append(doc) }
+        for (index, item) in items.enumerated() {
+            guard pages < DocAttachment.maxPages else { error = Self.tooMany; return }
+            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+                error = "Фото не открылось. Снимите лист ещё раз."
+                continue
+            }
+            await addSheet(image, kind: index == 0 ? .ar : (docs.last?.kind ?? .ar))
         }
     }
 
@@ -445,10 +473,13 @@ struct DocEstimateNewView: View {
     private func count() async {
         counting = true; error = nil; needsTopUp = false
         defer { counting = false }
+        let asked = quoteInputs
         do {
             let answer = try await DocEstimateCenter.shared.quote(title: title.trimmingCharacters(in: .whitespaces), city: store.priceCity.city, text: text, docs: docs, options: options)
             switch answer {
             case .quoted(let id, let found):
+                // Пока считали, документы или настройки поменяли: цена — уже не для них.
+                guard asked == quoteInputs else { error = "Вы поменяли документы или настройки. Посчитайте ещё раз — это бесплатно."; return }
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { quote = found; quoteID = id }
                 // Номер — в черновик сразу, до «Сделать смету»: по нему смета найдёт свои документы.
                 saveDraft()
@@ -695,8 +726,9 @@ struct DocEstimateCompareView: View {
         var delta: Double { (new ?? 0) - (old ?? 0) }
     }
 
-    private var first: DocEstimateResult? { center.chosenResult(firstID) }
-    private var second: DocEstimateResult? { center.chosenResult(secondID) }
+    /// Прочитанные сметы: файлы большие, при каждой перерисовке их не открываем.
+    @State private var first: DocEstimateResult?
+    @State private var second: DocEstimateResult?
 
     private func rows(_ a: DocEstimateResult, _ b: DocEstimateResult) -> [Row] {
         var order: [String] = []
@@ -712,64 +744,68 @@ struct DocEstimateCompareView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                StepsBar(steps: ["Выберите сметы", "Разница"], current: first != nil && second != nil && firstID != secondID ? 1 : 0,
-                         hint: "выберите две сметы — покажем разницу по итогу и по каждому разделу")
+            VStack(alignment: .leading, spacing: 14) {
                 VStack(spacing: 0) {
                     picker("Было", selection: $firstID)
-                    Divider().padding(.leading, 16)
+                    Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 16)
                     picker("Стало", selection: $secondID)
                 }
-                .panelCard(20)
+                .softCard()
                 if firstID == secondID {
                     InfoNote(text: "Выберите две разные сметы.")
                 } else if let a = first, let b = second {
                     summary(a, b)
                     sections(a, b)
-                    ShareLink(item: report(a, b)) { SecondaryActionLabel(title: "Отправить сравнение", icon: "square.and.arrow.up") }
-                        .buttonStyle(PremiumPressStyle())
                 }
             }
             .padding(20)
             .readableWidth()
         }
-        .screenBackground(mesh: false)
+        .maketPinned { bar }
+        .screenBackground()
         .navigationTitle("Сравнение смет").navigationBarTitleDisplayMode(.inline)
+        .helperScreen("Сравнение смет")
         .onAppear {
             guard firstID.isEmpty, center.saved.count >= 2 else { return }
             // По умолчанию: предыдущая → последняя.
             firstID = center.saved[1].id
             secondID = center.saved[0].id
         }
+        .onChange(of: firstID) { _, id in first = center.chosenResult(id) }
+        .onChange(of: secondID) { _, id in second = center.chosenResult(id) }
+    }
+
+    @ViewBuilder private var bar: some View {
+        if firstID != secondID, let a = first, let b = second {
+            ShareLink(item: report(a, b)) { MaketButtonFace(title: "Отправить сравнение", icon: "paperplane.fill") }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+        }
     }
 
     private func picker(_ title: String, selection: Binding<String>) -> some View {
         HStack {
-            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(title.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
             Spacer(minLength: 12)
             Picker(title.tr, selection: selection) {
                 ForEach(center.saved) { item in
-                    Text("\(item.title) · \(item.date.formatted(date: .abbreviated, time: .omitted))").tag(item.id)
+                    Text(item.title.tr + " · " + item.date.formatted(date: .abbreviated, time: .omitted)).tag(item.id)
                 }
             }
-            .labelsHidden().tint(Theme.orange)
+            .labelsHidden().tint(Theme.accent)
         }
-        .padding(.horizontal, 16).padding(.vertical, 8)
+        .padding(.horizontal, 16).frame(minHeight: 56)
     }
 
+    /// «+184 000 ₽ (+12 %)» — главное; ниже — было и стало.
     private func summary(_ a: DocEstimateResult, _ b: DocEstimateResult) -> some View {
         let old = a.totals.typical.total, new = b.totals.typical.total
-        let delta = new - old
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Итог").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-            HStack(alignment: .firstTextBaseline) {
-                Text(CalculationEngine.money(new)).maketFont(30, .heavy, relativeTo: .title).tracking(-0.8).monospacedDigit().foregroundStyle(Theme.ink)
-                Spacer()
-                deltaLabel(delta, base: old).font(.headline)
-            }
-            Text(String(format: "Было %@".tr, CalculationEngine.money(old))).font(.subheadline).foregroundStyle(Theme.muted)
+        return VStack(alignment: .leading, spacing: 8) {
+            deltaLabel(new - old, base: old).maketFont(30, .black, relativeTo: .title, digits: true).minimumScaleFactor(0.7)
+            Text(String(format: "Было %@".tr, MoneyText.full(old))).font(.body).foregroundStyle(Theme.muted)
+            Text(String(format: "Стало %@".tr, MoneyText.full(new))).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading).panelCard(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .maketHero()
     }
 
     private func sections(_ a: DocEstimateResult, _ b: DocEstimateResult) -> some View {
@@ -778,18 +814,18 @@ struct DocEstimateCompareView: View {
             ForEach(Array(list.enumerated()), id: \.element.id) { index, row in
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(row.id.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(row.id.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(note(row)).font(.footnote).foregroundStyle(Theme.muted)
+                        Text(note(row)).font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 8)
                     deltaLabel(row.delta, base: row.old ?? 0).font(.subheadline.weight(.semibold))
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
-                if index < list.count - 1 { Divider().padding(.leading, 16) }
+                if index < list.count - 1 { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 16) }
             }
         }
-        .panelCard(20)
+        .softCard()
     }
 
     private func note(_ row: Row) -> String {
@@ -806,7 +842,6 @@ struct DocEstimateCompareView: View {
         let text = abs(delta) < 1 ? "без изменений".tr : "\(delta > 0 ? "+" : "−")\(CalculationEngine.money(abs(delta)))\(percent)"
         return Text(text).monospacedDigit()
             .foregroundStyle(abs(delta) < 1 ? Theme.muted : (delta > 0 ? Theme.danger : Theme.success))
-            .multilineTextAlignment(.trailing)
     }
 
     private func report(_ a: DocEstimateResult, _ b: DocEstimateResult) -> String {
@@ -814,7 +849,7 @@ struct DocEstimateCompareView: View {
         let old = a.totals.typical.total, new = b.totals.typical.total
         out.append("\("Итог".tr): \(CalculationEngine.money(old)) → \(CalculationEngine.money(new)) (\(new >= old ? "+" : "−")\(CalculationEngine.money(abs(new - old))))")
         for row in rows(a, b) where abs(row.delta) >= 1 {
-            out.append("• \(row.id): \(row.delta > 0 ? "+" : "−")\(CalculationEngine.money(abs(row.delta)))")
+            out.append("• \(row.id.tr): \(row.delta > 0 ? "+" : "−")\(CalculationEngine.money(abs(row.delta)))")
         }
         return out.joined(separator: "\n")
     }

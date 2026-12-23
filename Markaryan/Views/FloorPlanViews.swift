@@ -13,6 +13,8 @@ struct FloorPlanCanvas: View {
     var compact = false
     /// Wall numbers in circles (the picture sent to the AI: «стена 2» in its answer is the wall marked 2 here).
     var wallNumbers = false
+    /// Буквы стен — для человека: те же, что на чертеже обмера. Номера остаются картинкам для ИИ.
+    var wallLetters = false
 
     // Светлая палитра плана: белая бумага, тёплый светлый пол, графитовые стены #34373C, подписи цвета ink, размеры — muted.
     private let paper = Color(red: 0.984, green: 0.984, blue: 0.988)
@@ -146,11 +148,17 @@ struct FloorPlanCanvas: View {
                     }
                 }
             }
-            if wallNumbers && !compact {
+            if (wallNumbers || wallLetters) && !compact {
+                let names = wallLetters ? WallNames(plan) : nil
                 for wall in PlanWalls.numbered(plan) {
+                    var mark = String(wall.number)
+                    if let names {
+                        guard let side = names.side(wall.number) else { continue }
+                        mark = MaketWalls.letter(side)
+                    }
                     let center = p(wall.point(wall.length / 2, offset: 0.32))
                     context.fill(Path(ellipseIn: CGRect(x: center.x - 10, y: center.y - 10, width: 20, height: 20)), with: .color(self.wall))
-                    context.draw(Text("\(wall.number)").font(.system(size: 11, weight: .bold)).foregroundColor(paper), at: center)
+                    context.draw(Text(verbatim: mark).font(.system(size: 13, weight: .bold)).foregroundColor(paper), at: center)
                 }
             }
         }
@@ -226,7 +234,7 @@ struct PlanMeasurementsView: View {
     var body: some View {
         let rows = PlanMeasurements.list(plan)
         let groups = rows.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
-        let walls = PlanMeasurements.walls(plan)
+        let walls = Self.walls(plan)
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
@@ -240,7 +248,7 @@ struct PlanMeasurementsView: View {
                 if !walls.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("ПО СТЕНАМ").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-                        FloorPlanCanvas(plan: plan, wallNumbers: true)
+                        FloorPlanCanvas(plan: plan, wallLetters: true)
                             .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
@@ -263,6 +271,20 @@ struct PlanMeasurementsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    /// Стены теми же буквами, что на чертеже; одинаковых имён (перегородок) может быть несколько.
+    private static func walls(_ plan: FloorPlan) -> [PlanMeasurement] {
+        let names = WallNames(plan)
+        var partitions = 0
+        return PlanWalls.numbered(plan).map { wall in
+            var title = names.name(wall.number)
+            if names.side(wall.number) == nil {
+                partitions += 1
+                if partitions > 1 { title += " \(partitions)" }
+            }
+            return PlanMeasurement(group: "По стенам", title: title, value: wall.length, unit: "м")
+        }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
     static func text(_ row: PlanMeasurement) -> String {
         let digits = row.unit == "кг" ? 1 : 100.0
         return "\(CalculationEngine.format((row.value * digits).rounded() / digits)) \(row.unit)"
@@ -271,7 +293,7 @@ struct PlanMeasurementsView: View {
     static func shareText(_ plan: FloorPlan) -> String {
         var lines = ["ОБМЕРЫ".tr + " · " + plan.name.tr]
         var group = ""
-        for row in PlanMeasurements.list(plan) + PlanMeasurements.walls(plan) {
+        for row in PlanMeasurements.list(plan) + walls(plan) {
             if row.group != group { group = row.group; lines += ["", group.tr.uppercased()] }
             lines.append("\(row.title.tr): \(text(row))")
         }

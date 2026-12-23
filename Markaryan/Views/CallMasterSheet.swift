@@ -28,7 +28,7 @@ struct CallMasterButton: View {
     var body: some View {
         Button { Haptics.tap(); open = true } label: { label }
             .buttonStyle(PremiumPressStyle())
-            .sheet(isPresented: $open) { CallMasterSheet(scope: scope) }
+            .nextStep(isPresented: $open) { inside in CallMasterSheet(scope: scope, embedded: inside) }
             .accessibilityHint(Text("Сообщение мастеру с объёмами работ, без цены рынка"))
     }
 
@@ -116,6 +116,8 @@ struct CallMasterSheet: View {
     @ObservedObject private var book = ContactsBook.shared
     @Environment(\.dismiss) private var dismiss
     let scope: WorkScope
+    /// Открыт шагом внутри другого окна: стек и «Назад» — его.
+    private var embedded = false
 
     @State private var selected: MasterRecipient?
     @State private var useNew = false
@@ -139,8 +141,9 @@ struct CallMasterSheet: View {
     @State private var savedNew = false
     @State private var addedToTeam = false
 
-    init(scope: WorkScope) {
+    init(scope: WorkScope, embedded: Bool = false) {
         self.init(scope: scope, recipient: nil)
+        self.embedded = embedded
     }
 
     /// Запрос конкретному человеку из книги (карточка контакта).
@@ -192,7 +195,7 @@ struct CallMasterSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
@@ -212,7 +215,7 @@ struct CallMasterSheet: View {
             .navigationTitle("Вызвать мастера")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
+                if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
             }
             .task { await locateArea() }
         }

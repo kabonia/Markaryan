@@ -57,7 +57,7 @@ struct FacadeView: View {
     @State private var showFiles = false
     @State private var captured: UIImage?
     @State private var shareFile: SharedFile?
-    @State private var viewing: FloorPlanDetailView.PhotoSheetItem?
+    @State private var viewing: PhotoSheetItem?
     @State private var savedToPhotos = false
     @State private var savedToFiles = false
 
@@ -169,9 +169,9 @@ struct FacadeView: View {
         VStack(alignment: .leading, spacing: 10) {
             Group {
                 if let source {
-                    BeforeAfterSlider(before: source, after: after, opensItself: fresh) { viewing = FloorPlanDetailView.PhotoSheetItem(image: after) }
+                    BeforeAfterSlider(before: source, after: after, opensItself: fresh) { viewing = PhotoSheetItem(image: after) }
                 } else {
-                    Button { viewing = FloorPlanDetailView.PhotoSheetItem(image: after) } label: {
+                    Button { viewing = PhotoSheetItem(image: after) } label: {
                         Image(uiImage: after).resizable().scaledToFit().overlay(alignment: .bottomTrailing) { MadeByAIBadge().padding(10) }
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.99))
@@ -195,6 +195,7 @@ struct FacadeView: View {
                 }
             }
             SavedLine(text: "Сохранено в «Моих рендерах»") { open(.pictures) }
+            AnotherPhotoMenu(onCard: true, camera: { showCamera = true }, gallery: { showGallery = true })
         }
         .padding(12).softCard()
     }
@@ -266,7 +267,7 @@ struct FacadeView: View {
     private func add(_ image: UIImage) {
         results.append(image)
         shown = results.count - 1
-        made = signature
+        if made == nil { made = signature }
         fresh = true
         problem = nil
         clearSaved()
@@ -278,6 +279,8 @@ struct FacadeView: View {
     private func draw() {
         guard missing == nil, center.run == nil else { return }
         problem = nil
+        // С этим выбором и рисуем: поменяют, пока ждут, — кнопка предложит нарисовать по‑новому.
+        made = signature
         center.start(FacadeCenter.Ask(source: source, yard: subject == .yard, look: look?.id, english: look?.english ?? "", wishes: clean), store: store)
     }
 
@@ -380,7 +383,7 @@ struct FacadeView: View {
                 store.registerMeaningfulAction()
                 HelperCenter.shared.worked("Фасад дома")
                 if watching == 0 {
-                    UndoCenter.shared.saved("Фасад дома нарисован", button: "Открыть") { AppNavigator.shared.go(.facade) }
+                    UndoCenter.shared.ready("Фасад дома нарисован") { AppNavigator.shared.go(.facade) }
                 }
             } catch {
                 if error is ClaudeError { pending = nil }

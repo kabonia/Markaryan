@@ -85,7 +85,7 @@ struct FinishTryOnView: View {
     @State private var showGallery = false
     @State private var captured: UIImage?
     @State private var share: SharedFile?
-    @State private var viewing: FloorPlanDetailView.PhotoSheetItem?
+    @State private var viewing: PhotoSheetItem?
     @State private var savedToPhotos = false
     @State private var savedToFiles = false
     /// Проверка фото до примерки: тёмное, пересвеченное, смазанное, маленькое (PhotoQuality).
@@ -101,6 +101,9 @@ struct FinishTryOnView: View {
         var floor: FinishFloor?
         var ceiling: FinishSwatch?
         var isEmpty: Bool { wall == nil && floor == nil && ceiling == nil }
+
+        /// Краска и пол — в смету новой комнаты. Имена русские: по ним каталог находит цену.
+        var wish: RoomWish { RoomWish(wall: wall?.name ?? "", wallColor: wall?.hex ?? "", floor: floor?.name ?? "") }
 
         /// «Стены: Шалфей · Пол: Орех».
         var summary: String {
@@ -258,14 +261,11 @@ struct FinishTryOnView: View {
 
     private func resultCard(before: UIImage, after: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = FloorPlanDetailView.PhotoSheetItem(image: after) }
+            BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = PhotoSheetItem(image: after) }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .id(ObjectIdentifier(after))
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: applied?.summary ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Button("Другое фото") { Haptics.tap(); showGallery = true }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-            }
+            Text(verbatim: applied?.summary ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            AnotherPhotoMenu(onCard: true, camera: { showCamera = true }, gallery: { showGallery = true })
         }
         .padding(12).softCard()
     }
@@ -279,7 +279,7 @@ struct FinishTryOnView: View {
                 PlaceRow(.calculator(CalculationKind.paint.rawValue), "paintbrush.fill", "Посчитать краску", "сколько банок на стены", clip: "roller")
             }
             if tiled { PlaceRow(.calculator(CalculationKind.tiles.rawValue), "square.grid.3x3.fill", "Посчитать плитку", "сколько пачек на пол", clip: "tiles") }
-            NavigationLink { DesignEstimate.screen(before: before, after: after, style: applied?.summary, wishes: "", planID: planID) } label: {
+            NavigationLink { DesignEstimate.screen(before: before, after: after, wish: applied?.wish ?? RoomWish(), planID: planID) } label: {
                 MaketActionRowLabel(symbol: "list.bullet.rectangle", title: "Посчитать смету", detail: "сколько стоит такой ремонт",
                                     priceKind: planID == nil ? "vision" : nil, separator: true, clip: "smeta")
             }

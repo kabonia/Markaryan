@@ -161,7 +161,6 @@ struct PhotoTourScreen: View {
     @State private var share: SharedFile?
     @State private var shareImages: [URL]?
     @State private var note: String?
-    @State private var saved: SavedNotice?
 
     var body: some View {
         GeometryReader { geo in
@@ -291,10 +290,6 @@ struct PhotoTourScreen: View {
             }
             Spacer()
             if let note { sceneNote(note) }
-            if let saved {
-                SavedNoticeBar(notice: saved, onShare: { share = saved.files.first.map { SharedFile(url: $0) } }, onClose: { withAnimation { self.saved = nil } })
-                    .padding(.horizontal, -16)
-            }
             if frames.count > 1 { walker }
             HStack(spacing: 10) {
                 Menu { sendItems } label: { MaketButtonFace(title: "Отправить", icon: "square.and.arrow.up") }
@@ -369,7 +364,7 @@ struct PhotoTourScreen: View {
             store.registerMeaningfulAction()
             MyFiles.add(file: url, to: .videos, title: title)
             if await MediaSaver.save(videos: [url]) {
-                withAnimation { saved = SavedNotice(text: "Сохранено в «Фото» и в «Фото и файлы».".tr, files: [url]) }
+                UndoCenter.shared.saved("Сохранено в «Фото» и в «Фото и файлы».") { share = SharedFile(url: url) }
             } else {
                 note = "Нет доступа к «Фото». Видео сохранено в «Фото и файлы»."
                 share = SharedFile(url: url)
@@ -384,7 +379,7 @@ struct PhotoTourScreen: View {
     private func saveFrames() async {
         if await MediaSaver.save(images: frames.map(\.image)) {
             Haptics.success()
-            withAnimation { saved = SavedNotice(text: String(format: "Кадров сохранено в «Фото»: %lld.".tr, frames.count)) }
+            UndoCenter.shared.saved(String(format: "Кадров сохранено в «Фото»: %lld.".tr, frames.count))
         } else {
             note = "Нет доступа к «Фото». Разрешите в Настройках iPhone или отправьте кадры себе."
         }

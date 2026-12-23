@@ -199,6 +199,9 @@ struct HouseOutsideView: View {
             if let p = houseProgress { waiting(String(format: "Рисуем дом: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, wait: .housePhotos) }
         }
         .onAppear { appeared() }
+        // Кадры и 360° этого дома открываются здесь сами: плашка «Готово» поверх них не нужна.
+        .showsResult(ResultAddress(.house, id: houseKey))
+        .showsResult(ResultAddress(.house, id: live360Key))
         .onChange(of: section) { _, now in
             HouseSection.keep(now, house: twin.shapeKey)
             if now != .finish, scene.live360Current != nil { scene.exitLive360() }

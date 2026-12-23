@@ -6,11 +6,12 @@ import SwiftUI
 
 struct DocEstimateResultLoader: View {
     let id: String
+    @Environment(\.openPlace) private var open
     var body: some View {
         if let result = DocEstimateCenter.shared.result(id) {
             DocEstimateResultView(result: result, saveID: id)
         } else {
-            MaketEmptyState(symbol: "doc.questionmark", title: "Смета не найдена", page: true)
+            MaketEmptyState(symbol: "doc.questionmark", title: "Смета не найдена", text: "Её удалили или она на другом iPhone.", button: "Мои сметы", page: true) { open(.estimate) }
         }
     }
 }
@@ -113,6 +114,7 @@ struct DocEstimateResultView: View {
         .screenBackground()
         .navigationTitle("Смета").navigationBarTitleDisplayMode(.inline)
         .helperScreen("Смета: \(result.title)", details: helperDetails)
+        .showsResult(saveID.map { ResultAddress(.estimate, id: $0) })
         .navigationDestination(item: $page) { pageView($0) }
         .sheet(item: $sheet) { sheetView($0) }
         .onChange(of: workspace.workspace) { _, _ in rescope() }
