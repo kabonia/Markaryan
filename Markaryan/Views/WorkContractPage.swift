@@ -50,7 +50,12 @@ struct ContractPage: View {
         }
         .contractBar { primary }
         .overlay { MaketSuccess(isPresented: $success) }
-        .navigationDestination(item: $viewer) { file in ContractPDFPage(file: file) }
+        .navigationDestination(item: $viewer) { file in
+            ContractPDFPage(file: file) {
+                editor.commit { $0.markSent() }
+                Haptics.success()
+            }
+        }
         .navigationDestination(item: $copied) { item in WorkContractView(.contract(item.id), openPayments: openPayments) }
         .sheet(isPresented: $signing) { ContractSigningSheet(editor: editor) { success = true } }
         .sheet(isPresented: $showPapers) { ContractPapersSheet(editor: editor) }
@@ -240,7 +245,7 @@ struct ContractPage: View {
         if contract.isSigned, kind == .sending, let signed = signedURL, let named = ContractShare.named(signed, contract.documentTitle) { return named }
         guard let url = await editor.file() else {
             Haptics.warning()
-            problem = "Файл не записался: на iPhone почти нет места. Освободите немного и повторите.".tr
+            problem = "Файл не собрался. Проверьте свободное место и попробуйте ещё раз.".tr
             return nil
         }
         return url
@@ -545,11 +550,13 @@ struct ContractFile: Identifiable, Hashable {
 /// Договор листами, как на бумаге: увеличить двумя пальцами, отправить.
 struct ContractPDFPage: View {
     let file: ContractFile
+    /// Лист ушёл мастеру — договор отмечает это так же, как кнопка на его странице. У образца пусто.
+    var onSent: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 8) {
-            MaketTopBar(title: file.title, subtitle: "", trailingCaption: "Отправить", trailingAction: { ContractShare.present(file.url) { _ in } }, back: { dismiss() }) { EmptyView() }
+            MaketTopBar(title: file.title, subtitle: "", trailingCaption: "Отправить", trailingAction: { ContractShare.present(file.url) { sent in if sent { onSent?() } } }, back: { dismiss() }) { EmptyView() }
                 .padding(.horizontal, 16)
                 .readableWidth()
             ContractPDFView(url: file.url).ignoresSafeArea(edges: .bottom)
