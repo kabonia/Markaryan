@@ -28,7 +28,10 @@ struct SendProgress: Equatable {
     /// Сколько уже готово.
     var done = 0
 
-    init(steps: [SendStep]) { self.steps = steps }
+    init(steps: [SendStep], done: Int = 0) {
+        self.steps = steps
+        self.done = done
+    }
 
     /// Сначала файлы, потом ссылки — в этом порядке и собираем.
     init(_ formats: Set<SendFormat>, links: Set<SendLink>) {
