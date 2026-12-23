@@ -1520,6 +1520,8 @@ extension SmetaProBackup {
             list.renameIDs(rooms)
             try? ShoppingListStore().save(list)
         }
+        // Паспорта и подписанные договоры лежат отдельно, только на этом iPhone.
+        if let old = source.works?.contracts, let new = copy.works?.contracts { ContractFiles(object: id).carry(old, to: ContractFiles(object: copy.id), new) }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         selectProject(copy.id)
         let copyID = copy.id
@@ -1554,6 +1556,7 @@ extension SmetaProBackup {
         }
         for key in DataDeletion.defaultsKeys(project: copyID) { UserDefaults.standard.removeObject(forKey: key) }
         ShoppingListStore().delete(copyID.uuidString)
+        ContractFiles(object: copyID).removeAll()
         projectWorkspaces.removeAll { $0.id == copyID }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         flush()

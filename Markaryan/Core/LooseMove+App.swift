@@ -148,6 +148,8 @@ extension AppStore {
     }
 
     private func settle(_ move: LooseMove, from old: UUID, to new: UUID) {
+        // Паспорта и подписанные бумаги лежат в папке объекта — едут за своими договорами.
+        for contract in workspaceSnapshot(new)?.works?.contracts ?? [] { ContractFiles(object: old).hand(contract.id, to: ContractFiles(object: new)) }
         if move.movesPayments { syncAllPaymentReminders() }
         if move.parts.contains(.money) { Self.syncShoppingReminders([old, new]) }
         Task { await PurchaseFacts.shared.refresh(self) }

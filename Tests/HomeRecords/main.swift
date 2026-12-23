@@ -294,10 +294,15 @@ var crewWorks = ProjectWorkspace()
 crewWorks.works = ObjectWorks()
 crewWorks.works!.schedule = [WorkItem(title: "Стяжка", start: day(1), end: day(2), assignee: "Сергей")]
 crewWorks.works!.remarks = [Remark(number: 4, title: "Плинтус", room: "Кладовка", detail: "отошёл от стены")]
+var deal = WorkContract(number: 3, date: day(-2))
+deal.master = .init(name: "Аркадий Петров")
+deal.works = [.init(title: "Плитка на стены", place: "Санузел")]
+crewWorks.works!.contracts = [deal]
 var worksIndex = RecordSearch()
 worksIndex.add(RecordSearch.Place(workspace: crewWorks, name: "А", isOpen: true))
 same(worksIndex.find("Сергею").records.map(\.title), ["Стяжка"], "работа — по мастеру")
 same(worksIndex.find("отошёл кладовка").records.map(\.title), ["Плинтус"], "замечание — по комнате и описанию")
+check(worksIndex.find("договор").records.map(\.kind) == [.contract] && worksIndex.find("Аркадий").records.first?.open == .contract(deal.id), "договор — по слову и по мастеру")
 // Человек из книги мастеров второй раз из команды не показывается.
 var booked = RecordSearch()
 var member = oleg

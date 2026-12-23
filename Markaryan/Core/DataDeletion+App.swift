@@ -66,8 +66,9 @@ struct ProjectDeletionPreview: Identifiable {
         // Общий доступ: код и ссылки удалённого объекта закрываются; нет связи — закроются, когда появится.
         ObjectSync.closeDeleted(workspace.id, name: name)
 
-        // Настройки объекта и его комнат, закупки, фото приёмки.
+        // Настройки объекта и его комнат, закупки, фото приёмки, паспорта и подписанные договоры.
         removeAcceptancePhotos(workspace.id)
+        ContractFiles(object: workspace.id).removeAll()
         for key in DataDeletion.defaultsKeys(project: workspace.id) { UserDefaults.standard.removeObject(forKey: key) }
         for plan in workspace.floorPlans {
             for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }

@@ -5,7 +5,7 @@ import Foundation
 // Приёмка комнаты — одни данные на весь путь: проверка → замечания → акт → подписи (RoomAcceptance.swift, RemarkFlow.swift).
 // Кто сегодня на объекте и график — WorksPlan.swift; что ждёт человека — WorksWaiting.swift; этапы объекта —
 // ObjectStages.swift; слияние с соавторами — WorksSync.swift; действия над открытым объектом — AppStore+Works.swift.
-// Ссылки мастерам и то, что мастера по ним сдали, — CrewLink.swift.
+// Ссылки мастерам и то, что мастера по ним сдали, — CrewLink.swift; договоры с мастерами — WorkContract.swift.
 // Только Foundation — проверяется тестами без UIKit (Tests/Works).
 
 struct ObjectWorks: Codable, Equatable {
@@ -23,6 +23,8 @@ struct ObjectWorks: Codable, Equatable {
     var links: [CrewLink] = []
     /// Работы и задачи, которые мастера сдали по ссылке: ждут, пока хозяин примет.
     var handovers: [Handover] = []
+    /// Договоры с мастерами: черновики, отправленные и подписанные (WorkContract.swift). Паспортов в них нет.
+    var contracts: [WorkContract] = []
     /// Самый большой выданный номер замечания: удалили последнее — его номер другому уже не достанется.
     var lastNumber = 0
 
@@ -41,17 +43,18 @@ struct ObjectWorks: Codable, Equatable {
         stages = c.kept(.stages)
         links = c.kept(.links)
         handovers = c.kept(.handovers)
+        contracts = c.kept(.contracts)
         lastNumber = (try? c.decodeIfPresent(Int.self, forKey: .lastNumber)) ?? 0
     }
 
     private enum CodingKeys: String, CodingKey {
         case schedule, remarks, reports, acts, checks, scans, stages, lastNumber
-        case links, handovers
+        case links, handovers, contracts
     }
 
     var isEmpty: Bool {
         schedule.isEmpty && remarks.isEmpty && reports.isEmpty && acts.isEmpty && checks.isEmpty && scans.isEmpty && stages.isEmpty
-            && links.isEmpty && handovers.isEmpty
+            && links.isEmpty && handovers.isEmpty && contracts.isEmpty
     }
 
     /// Следующий номер замечания (номера не переиспользуются: старый номер мог уже уйти мастеру).

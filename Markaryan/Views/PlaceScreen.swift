@@ -40,7 +40,9 @@ struct PlaceScreen: View {
         case .stage(let number): return AnyView(StageScreenView(stage: MaketStage(rawValue: number - 1) ?? .obmer))
         case .files: return AnyView(ObjectMediaView())
         case .file: return AnyView(MyFilesView())
-        case .documents, .contracts, .contract: return AnyView(MaketObjectDocsView())
+        case .documents: return AnyView(MaketObjectDocsView())
+        case .contracts: return AnyView(ContractsPlace(id: nil))
+        case .contract(let id): return AnyView(ContractsPlace(id: id).id(id))
         case .passport: return AnyView(PassportPage())
         case .diary: return AnyView(ConstructionDiaryView())
         case .parcel: return AnyView(ParcelView(embedded: true))
@@ -406,4 +408,18 @@ struct CrewLinkPlace: View {
     @Environment(\.openPlace) private var open
 
     var body: some View { CrewLinkView(member: member, open: { open(AppPlace($0)) }, addMember: { open(.team) }) }
+}
+
+/// «Договор с мастером»: внутренние переходы — местами приложения.
+private struct ContractsPlace: View {
+    let id: UUID?
+    @Environment(\.openPlace) private var open
+
+    var body: some View {
+        if let id {
+            WorkContractView(.contract(id), openPayments: { open(.payments) }, openEstimate: { open(.price) })
+        } else {
+            WorkContractsView(openPayments: { open(.payments) }, openObjects: { open(.objects) }, openEstimate: { open(.price) })
+        }
+    }
 }

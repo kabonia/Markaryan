@@ -358,6 +358,7 @@ import UIKit
         case .work(let id): return store.objectWorks.schedule.contains { $0.id == id }
         case .task(let id): return store.projectTasks.contains { $0.id == id }
         case .crewLink(let id): return store.projectTeam.contains { $0.id == id }
+        case .contract(let id): return store.objectWorks.contract(id) != nil
         default: return true
         }
     }

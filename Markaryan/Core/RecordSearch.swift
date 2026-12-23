@@ -24,7 +24,7 @@ struct FoundRecord: Identifiable, Equatable, Sendable {
             case .act: (ru, en, es, zh) = ("акт, приёмка", "acceptance report, act", "acta, recepción", "验收报告, 验收单")
             case .report: (ru, en, es, zh) = ("отчёт", "report", "informe", "报告")
             case .job: (ru, en, es, zh) = ("работа, график", "job, schedule", "trabajo, calendario", "施工, 进度")
-            case .contract: (ru, en, es, zh) = ("договор", "contract, agreement", "contrato", "合同")
+            case .contract: (ru, en, es, zh) = ("договор, контракт, подряд, соглашение, гарантия, неустойка", "contract, agreement, warranty", "contrato, acuerdo, garantía", "合同, 协议, 保修")
             case .payment: (ru, en, es, zh) = ("платёж, оплата, договор", "payment, contract", "pago, contrato", "付款, 合同")
             case .receipt: (ru, en, es, zh) = ("чек, магазин", "receipt, store", "ticket, recibo, tienda", "收据, 小票, 商店")
             case .article: (ru, en, es, zh) = ("трата, расход, статья, бюджет", "expense, spending, budget", "gasto, presupuesto", "支出, 预算")
@@ -196,6 +196,10 @@ struct RecordSearch {
             for act in book.acts {
                 put(.act, act.id.uuidString, String(format: tr("Акт: %@"), tr(act.room.isEmpty ? (object.passport.kind ?? .house).wholeTitle : act.room)), line(act.executor, tr(act.refused ? "не принято" : act.signedByBoth ? "подписан" : "ждёт подписи")), .act(act.id),
                     date: act.ownerSignedAt ?? act.executorSignedAt, also: [act.works, act.verdict])
+            }
+            for contract in book.contracts {
+                put(.contract, contract.id.uuidString, contract.documentTitle, contract.documentNote(money: { CalculationEngine.money($0) }, day: { NextStep.day($0) }),
+                    .contract(contract.id), date: contract.signedAt ?? contract.createdAt, also: contract.works.flatMap { [$0.title, $0.place] })
             }
             for report in book.reports {
                 put(.report, report.id.uuidString, String(format: tr("Отчёт за %@"), NextStep.day(report.date)), line(report.author, report.lines.first?.title), .report(report.id),

@@ -115,7 +115,10 @@ protocol RoomCaptureSessionDelegate: AnyObject { }
 protocol RoomCaptureViewDelegate: AnyObject { }
 @MainActor @preconcurrency class RoomCaptureView: UIView { init(frame: CGRect, arSession: ARSession? = nil); var captureSession: RoomCaptureSession { get }; var delegate: (any RoomCaptureViewDelegate)?; var isModelEnabled: Bool }
 class RoomBuilder { struct ConfigurationOptions: OptionSet { let rawValue: UInt64; init(rawValue: UInt64); static let beautifyObjects: ConfigurationOptions }; init(options: ConfigurationOptions); func capturedRoom(from: CapturedRoomData) async throws -> CapturedRoom }
-class PDFDocument: NSObject { override init(); init?(data: Data); init?(url: URL); var pageCount: Int { get }; func page(at: Int) -> PDFPage?; func insert(_ page: PDFPage, at index: Int); func write(to: URL) -> Bool; func dataRepresentation() -> Data? }
+@MainActor @preconcurrency class VNDocumentCameraViewController: UIViewController { init(); weak var delegate: (any VNDocumentCameraViewControllerDelegate)?; class var isSupported: Bool { get } }
+class VNDocumentCameraScan: NSObject { var pageCount: Int { get }; var title: String { get }; func imageOfPage(at: Int) -> UIImage }
+@MainActor @preconcurrency protocol VNDocumentCameraViewControllerDelegate: NSObjectProtocol { }
+class PDFDocument: NSObject { override init(); init?(data: Data); init?(url: URL); var isLocked: Bool { get }; var documentURL: URL? { get }; var pageCount: Int { get }; func page(at: Int) -> PDFPage?; func insert(_ page: PDFPage, at index: Int); func write(to: URL) -> Bool; func dataRepresentation() -> Data? }
 class PDFPage: NSObject { func thumbnail(of: CGSize, for: PDFDisplayBox) -> UIImage; func bounds(for: PDFDisplayBox) -> CGRect; func draw(with: PDFDisplayBox, to: CGContext) }
 enum PDFDisplayBox: Int { case mediaBox, cropBox }
 extension PDFDocument { var isLocked: Bool { get } }

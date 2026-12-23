@@ -103,6 +103,17 @@ banners = [p for p, t in SOURCES.items() for _ in re.findall(r"HelperNoticeBanne
 check("Окно сообщений", banners == ["Markaryan/Core/NoticeWindow.swift"] and "NoticeWindow.shared.install()" in SOURCES["Markaryan/MarkaryanApp.swift"],
       f"сообщения должны жить только в своём окне, а стоят в: {', '.join(banners) or 'нигде'}")
 
+# --- «Договор с мастером» ---------------------------------------------------------------------------------------------
+
+deals = bool(anywhere(r"struct WorkContractsView"))
+check("Экран «Договор с мастером»", "ContractsPlace(id: nil)" in SOURCES["Markaryan/Views/PlaceScreen.swift"] and "ContractsPlace(id: id)" in SOURCES["Markaryan/Views/PlaceScreen.swift"],
+      "места .contracts и .contract открывают «Документы», а не договор", when=deals)
+store_text = SOURCES["Markaryan/Core/AppStore.swift"]
+check("Паспорта из договоров", "ContractFiles(object: workspace.id).removeAll()" in purge_object and "ContractFiles(object: copyID).removeAll()" in store_text,
+      "паспорта удалённого объекта или отменённой копии останутся на телефоне", when=deals)
+check("Паспорта при переносе и копии", ".hand(contract.id" in SOURCES.get("Markaryan/Core/LooseMove+App.swift", "") and "ContractFiles(object: id).carry(" in store_text,
+      "у договора в новом объекте пропадут паспорта и подписанная бумага", when=deals)
+
 # --- «Сравнить магазины» ---------------------------------------------------------------------------------------------
 
 shops = bool(anywhere(r"struct ShopCompareView"))
