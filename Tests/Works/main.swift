@@ -416,8 +416,8 @@ week.add(dueRemark, at: t0)
 func markOf(_ n: Int) -> DayMark? { week.mark(on: t0 + Double(n) * day, payments: [t0 + day], tasks: [t0 + 2 * day, t0 + 3 * day], calendar: utc) }
 check([0, 1, 2, 3, 4].map(markOf) == [.acceptance, .payment, .remark, .task, nil], "метка дня — самая важная: \([0, 1, 2, 3, 4].map(markOf))")
 let jobs: [(String, Date?, Bool)] = [("без срока", nil, false), ("потом", t0 + 5 * day, false), ("вчера", t0 - day, false), ("сделано", t0 - day, true), ("сегодня", t0 + 3600, false), ("завтра", t0 + day, false)]
-let groups = TaskGroup.split(jobs, due: { $0.1 }, done: { $0.2 }, now: t0, calendar: utc)
-check(groups.map(\.group) == [.overdue, .today, .later, .done] && groups[2].items.map(\.0) == ["завтра", "потом", "без срока"], "задачи по срокам")
+let byDate = TaskGroup.split(jobs, due: { $0.1 }, done: { $0.2 }, now: t0, calendar: utc)
+check(byDate.map(\.group) == [.overdue, .today, .later, .done] && byDate[2].items.map(\.0) == ["завтра", "потом", "без срока"], "задачи по срокам")
 check(TaskGroup.split([(String, Date?, Bool)](), due: { $0.1 }, done: { $0.2 }).isEmpty, "задач нет — групп нет")
 
 // Даты над диаграммой.
