@@ -377118,6 +377118,98 @@
           }
         }
       }
+    },
+    "Ссылка мастеру: что он прислал": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link for a tradesman: what they sent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace para el profesional: lo que envió"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给师傅的链接：他发来的内容"
+          }
+        }
+      }
+    },
+    "Фото и сообщения забирает ваш iPhone, на сервере фото лежат ещё 7 дней. Закроете ссылку — удалится всё; не откроете приложение 60 дней — закроется сама.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your iPhone collects the photos and messages; the photos stay on the server for 7 more days. Close the link and everything is deleted; if you don’t open the app for 60 days, it closes by itself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu iPhone recoge las fotos y los mensajes; las fotos siguen en el servidor 7 días más. Si cierras el enlace, se borra todo; si no abres la app en 60 días, se cierra solo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片和消息由您的 iPhone 取走，照片在服务器上再保留 7 天。关闭链接后全部删除；60 天不打开应用，链接会自动关闭。"
+          }
+        }
+      }
+    },
+    "Кто открывал объект и ссылки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who opened the project and links"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quién abrió el proyecto y los enlaces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "谁打开过项目和链接"
+          }
+        }
+      }
+    },
+    "Имена вошедших по коду, когда они заходили, и сколько раз открывали ссылки. Кто именно открыл ссылку, сервер не знает.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names of people who joined by code, when they visited, and how many times links were opened. The server doesn’t know who exactly opened a link."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombres de quienes entraron con el código, cuándo entraron y cuántas veces se abrieron los enlaces. El servidor no sabe quién abrió cada enlace."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凭代码加入的人的名字、访问时间，以及链接被打开的次数。服务器不知道具体是谁打开了链接。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
