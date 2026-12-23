@@ -70,6 +70,9 @@ struct ProjectDeletionPreview: Identifiable {
             for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
         }
         ShoppingListStore().delete(workspace.id.uuidString)
+        // Недописанные предложения заказчику; выданные остаются в «Выданных».
+        ProposalDraftStore.clear(ProposalDraftStore.object(workspace.id))
+        for plan in workspace.floorPlans { ProposalDraftStore.clear(ProposalDraftStore.room(plan.id)) }
         // Участок и черновики («План пальцем», «План по картинке») этого объекта.
         ParcelStore.remove(workspace.id)
         SketchDraft.clear(workspace.id)
@@ -104,7 +107,10 @@ struct ProjectDeletionPreview: Identifiable {
         f.live360Keys = keys.live360
         f.links = ObjectLinks.shared.links.filter { $0.object == workspace.id }
             .map { ProjectFootprint.Link(kind: $0.kind, id: $0.itemID, title: $0.title) }
-        f.ledger = DataLedger.entries(project: workspace.id)
+        // Смета сделана здесь, а потом её переложили в другой объект — она уже его, вместе с этим не удаляем.
+        f.ledger = DataLedger.entries(project: workspace.id).filter { entry in
+            entry.kind != .docEstimate || (ObjectLinks.shared.object(of: .docEstimate, id: entry.key) ?? workspace.id) == workspace.id
+        }
         f.tasks = workspace.tasks.count
         f.diary = workspace.diary.count
         f.budget = workspace.budgetItems.filter { $0.actual > 0 }.count
@@ -151,7 +157,9 @@ struct ProjectDeletionPreview: Identifiable {
                                                scanFolder: plan.scan3D?.folder, walks: keys.walks, live360: keys.live360)
         let undo = AppStore.main().roomUndo(plan.id)
         for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
-        guard let undo else { erase(targets, projectName: projectName); return }
+        // Черновик предложения по цене дизайна — вместе с комнатой, но не раньше, чем пройдёт время «Отменить».
+        let draft = ProposalDraftStore.room(plan.id)
+        guard let undo else { ProposalDraftStore.clear(draft); erase(targets, projectName: projectName); return }
         let tasks = tasks(of: plan, keys)
         // Плашка готового вела бы в пустоту.
         for item in TaskCenter.shared.items where item.finished && tasks.contains(item.id) { TaskCenter.shared.dismiss(item.id) }
@@ -159,6 +167,7 @@ struct ProjectDeletionPreview: Identifiable {
         UndoCenter.shared.deleted(.room, files: files, gone: {
             // Возвращать уже не будут: рисовать для неё больше нечего, а что успело прийти за эти секунды — убрать следом.
             for item in TaskCenter.shared.running where item.stoppable && tasks.contains(item.id) { LiveProgress.shared.cancel(item.id) }
+            ProposalDraftStore.clear(draft)
             erase(targets, projectName: projectName)
         }, undo: undo)
     }
@@ -224,7 +233,9 @@ struct ProjectDeletionPreview: Identifiable {
     /// Оплачен ли элемент (подтверждение говорит, что он останется в «Оплаченных»).
     static func isPaid(_ item: DeletableItem) -> Bool {
         switch item {
-        case .plan, .walk, .live360, .photoDesign, .photoScan, .docEstimate, .houseScan: return true
+        case .plan, .walk, .live360, .photoDesign, .photoScan, .houseScan: return true
+        // Смета по размерам и быстрый расчёт бесплатные: их не хранят, а стирают — так и говорим.
+        case .docEstimate(let id, _): return UserDataKind.docEstimate.archiveKind(key: id) != nil
         case .myFile(let url): return UserDataKind.myFile.archiveKind(key: MyFileKey.from(url)) != nil
         case .panorama, .calculation: return false
         }

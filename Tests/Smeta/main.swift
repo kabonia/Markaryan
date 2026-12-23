@@ -275,4 +275,128 @@ check(FileManager.default.fileExists(atPath: SmetaWorkspaceStore.url(id: "a", fo
 check(SmetaWorkspaceStore.folder(documents: URL(fileURLWithPath: "/D")).path == "/D/doc-estimates/smeta", "путь папки")
 try? FileManager.default.removeItem(at: folder.deletingLastPathComponent().deletingLastPathComponent())
 
+// 7. «Добавить» и «Не нужно» у замечаний: своя строка снимает своё замечание, «не нужно» помнится.
+func work(_ name: String, _ section: String = "Квартира", unit: String = "м²") -> EstimateCheckWork {
+    EstimateCheckWork(section: section, name: name, unit: unit, quantity: 10, hasPrice: true)
+}
+let holes = [work("Штукатурка стен"), work("Укладка плитки", "Санузел"), work("Укладка ламината"), work("Покраска стен"), work("Прокладка кабеля", unit: "м"),
+             work("Стяжка пола")]
+let open = EstimateChecks.run(works: holes, materials: [])
+let fixable = open.filter { $0.addition != nil }
+check(fixable.count == 8, "что можно добавить строкой: \(fixable.map { $0.text.render() })")
+for item in fixable {
+    let after = EstimateChecks.run(works: holes + [work(item.addition ?? "", "Добавлено вручную", unit: "компл.")], materials: [])
+    check(!after.contains { $0.id == item.id }, "добавили «\(item.addition ?? "")» — замечание «\(item.text.render())» ушло")
+}
+var closed = SmetaWorkspace()
+closed.dismissedChecks = [open[0].id]
+closed.ownLines = [SmetaOwnLine(name: "Вывоз мусора", sum: 12_000)]
+closed.ownPrices = ["w|1.2|шпаклевка": 500]
+check(closed.open(open).count == open.count - 1 && !closed.open(open).contains(open[0]), "«Не нужно» — больше не показываем")
+if let data = try? JSONEncoder().encode(closed) { check((try? JSONDecoder().decode(SmetaWorkspace.self, from: data)) == closed, "свои строки и «не нужно» сохраняются") }
+let before = try? JSONDecoder().decode(SmetaWorkspace.self, from: Data(#"{"overrides":{"x":"client"},"scope":{"states":{"1.1|a":"optional"}},"deliveriesSeeded":true}"#.utf8))
+check(before?.ownLines.isEmpty == true && before?.ownPrices.isEmpty == true && before?.dismissedChecks.isEmpty == true && before?.scope.states.count == 1 && before?.deliveriesSeeded == true, "настройки прошлой сборки открываются")
+
+// 8. Черновик новой сметы: файлы и настройки переживают выход с экрана, запуск и неудачу.
+let base = FileManager.default.temporaryDirectory.appendingPathComponent("draft-tests-\(UUID().uuidString)")
+let newDraft = DocDraftStore.folder(base: base)
+let plan = DocDraft.Doc(id: UUID(), name: "АР дом", kind: "ar", pages: ["План 1 этажа", ""])
+let table = DocDraft.Doc(id: UUID(), name: "Смета", kind: "smeta", hasTable: true)
+var draft = DocDraft()
+draft.title = "Дом"; draft.text = "лента 400×1200"; draft.docs = [plan, table]; draft.taxMode = "usn5"; draft.deliveryInPercent = true; draft.deliveryPct = 6; draft.contingencyPct = 0
+var asked: [String] = []
+func bytes(_ name: String) -> Data? { asked.append(name); return Data(name.utf8) }
+check(DocDraftStore.load(newDraft) == nil, "черновика ещё нет")
+check(DocDraftStore.save(draft, to: newDraft, data: bytes) && asked.count == 3, "листы и таблица записаны: \(asked.count)")
+check(DocDraftStore.load(newDraft) == draft, "черновик вернулся целиком")
+check(DocDraftStore.data(plan.page(1), in: newDraft) == Data(plan.page(1).utf8) && DocDraftStore.data(table.table, in: newDraft) == Data(table.table.utf8), "файлы на месте")
+asked = []
+draft.title = "Дом 10×12"
+check(DocDraftStore.save(draft, to: newDraft, data: bytes) && asked.isEmpty, "поменяли название — листы второй раз не пишутся")
+draft.docs = [plan]
+check(DocDraftStore.save(draft, to: newDraft, data: bytes), "убрали документ")
+let left = Set((try? FileManager.default.contentsOfDirectory(atPath: newDraft.path)) ?? [])
+check(left == ["draft.json", plan.page(0), plan.page(1)], "файлы убранного документа стёрты: \(left)")
+check(!DocDraftStore.save({ var d = draft; d.docs.append(DocDraft.Doc(id: UUID(), name: "нет", kind: "ar", pages: [""])); return d }(), to: newDraft, data: { _ in nil }), "лист не записался — так и говорим")
+check(DocDraftStore.load(newDraft) == draft, "и прежний черновик цел")
+// Запуск: черновик уходит под номер сметы, чужой номер его не забирает.
+check(DocDraftStore.launched("job-1", base: base) == nil, "цену этой сметы не показывали — черновик остаётся")
+draft.job = "job-1"
+DocDraftStore.save(draft, to: newDraft, data: bytes)
+check(DocDraftStore.launched("job-2", base: base) == nil && DocDraftStore.launched("job-1", base: base) == DocDraftStore.new, "запустили — черновик у своей сметы")
+check(DocDraftStore.load(newDraft) == nil && DocDraftStore.load(DocDraftStore.folder("job-1", base: base)) == draft, "анкета пустая, файлы ждут")
+check(DocDraftStore.save(draft, to: newDraft, data: bytes) && DocDraftStore.load(newDraft) == nil, "опоздавшее сохранение не возвращает в анкету то, что уже ушло в смету")
+DocDraftStore.prune(base: base, jobs: ["job-1"])
+check(DocDraftStore.load(DocDraftStore.folder("job-1", base: base)) == draft, "не посчиталась — «Повторить» с теми же файлами")
+// «Повторить»: та же папка, новый номер — черновик переезжает к новой смете.
+draft.job = "job-3"
+DocDraftStore.save(draft, to: DocDraftStore.folder("job-1", base: base), data: bytes)
+check(DocDraftStore.launched("job-3", base: base) == "job-1" && DocDraftStore.load(DocDraftStore.folder("job-3", base: base)) == draft, "повторный запуск забирает файлы прошлой попытки")
+draft.job = "job-1"
+DocDraftStore.save(draft, to: DocDraftStore.folder("job-3", base: base), data: bytes)
+check(DocDraftStore.launched("job-1", base: base) == "job-3", "и обратно")
+// Пропал лист — документ не возвращаем: половина листов хуже, чем «добавьте ещё раз».
+try? FileManager.default.removeItem(at: DocDraftStore.folder("job-1", base: base).appendingPathComponent(plan.page(1)))
+check(DocDraftStore.load(DocDraftStore.folder("job-1", base: base))?.docs.isEmpty == true && DocDraftStore.load(DocDraftStore.folder("job-1", base: base))?.text == draft.text, "без пропавшего документа, но со списком работ")
+draft.job = nil
+DocDraftStore.save(draft, to: newDraft, data: bytes)
+DocDraftStore.prune(base: base, jobs: [])
+check(DocDraftStore.load(DocDraftStore.folder("job-1", base: base)) == nil && DocDraftStore.load(newDraft) != nil, "смету убрали — её файлы тоже, анкета цела")
+DocDraftStore.save(DocDraft(), to: newDraft, data: bytes)
+check(!FileManager.default.fileExists(atPath: newDraft.path), "всё убрали — папки нет")
+// Черновик другой версии: лишнее не мешает, непонятное — по умолчанию.
+try? FileManager.default.createDirectory(at: newDraft, withIntermediateDirectories: true)
+try! Data(#"{"text":"стяжка 40 м²","deliveryPct":"много","docs":7,"novelty":[1]}"#.utf8).write(to: newDraft.appendingPathComponent("draft.json"))
+let odd = DocDraftStore.load(newDraft)
+check(odd?.text == "стяжка 40 м²" && odd?.deliveryPct == 4 && odd?.docs.isEmpty == true && odd?.job == nil, "черновик другой версии открывается")
+try! Data("мусор".utf8).write(to: newDraft.appendingPathComponent("draft.json"))
+check(DocDraftStore.load(newDraft) == nil, "испорченный черновик — как пустой")
+check(DocDraftStore.folder("../../etc/x", base: base).deletingLastPathComponent().lastPathComponent == "DocDrafts", "номер с сервера не выводит из папки")
+check(DocDraftStore.name("job_1-A") == "job_1-A" && DocDraftStore.name("") == "-" && !DocDraftStore.name("../a").contains("/"), "имя папки — без лишних знаков")
+
+// 9. Черновик на экране: пустая анкета не стирает прежний, пока он читается; после запуска экран больше ничего не пишет.
+func settle(_ done: () -> Bool = { false }) {
+    // Главный поток и очередь черновиков: даём обоим дойти до конца.
+    for _ in 0..<200 where !done() { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    DocDraftStore.queue.sync {}
+}
+try? FileManager.default.removeItem(at: base)
+draft = DocDraft(); draft.text = "стяжка 40 м²"; draft.docs = [plan]
+DocDraftStore.save(draft, to: newDraft, data: bytes)
+let keeper = DocDraftKeeper(base: base)
+keeper.save(DocDraft(), data: bytes)
+keeper.restart()
+var shown: String?, opened = false
+keeper.open({ old, folder in "\(old.text) · \(DocDraftStore.data(old.docs[0].page(0), in: folder)?.count ?? 0)" }, done: { shown = $0; opened = true })
+keeper.save(DocDraft(), data: bytes)
+settle { opened }
+check(opened && shown == "стяжка 40 м² · \(plan.page(0).utf8.count)", "прежний черновик на экране: \(shown ?? "пусто")")
+check(DocDraftStore.load(newDraft) == draft, "пустая анкета его не стёрла")
+draft.text = "стяжка 45 м²"; draft.job = "job-9"
+keeper.save(draft, data: bytes)
+settle { DocDraftStore.load(newDraft) == draft }
+check(DocDraftStore.load(newDraft) == draft, "дальше пишется то, что на экране")
+keeper.launched()
+DocDraftStore.queue.sync { _ = DocDraftStore.launched("job-9", base: base) }
+DocDraftStore.queue.sync { DocDraftStore.clear(DocDraftStore.folder("job-9", base: base)) }
+draft.job = nil
+keeper.save(draft, data: bytes)
+settle()
+check(DocDraftStore.load(newDraft) == nil, "после запуска экран молчит")
+let again = DocDraftKeeper(base: base)
+opened = false
+again.open({ old, _ in old.text }, done: { shown = $0; opened = true })
+settle { opened }
+check(opened && shown == nil, "черновика нет — анкета пустая")
+again.save(draft, data: bytes)
+settle { DocDraftStore.load(newDraft) != nil }
+check(DocDraftStore.load(newDraft) == draft, "новая анкета сохраняется")
+again.restart()
+settle { DocDraftStore.load(newDraft) == nil }
+check(!FileManager.default.fileExists(atPath: newDraft.path), "«Начать заново» — с чистого листа")
+again.save(draft, data: bytes)
+settle { DocDraftStore.load(newDraft) != nil }
+check(DocDraftStore.load(newDraft) == draft, "и дальше пишется как обычно")
+try? FileManager.default.removeItem(at: base)
+
 print("Smeta tests passed: \(passed)")

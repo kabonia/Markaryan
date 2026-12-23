@@ -62,8 +62,8 @@ let voronezh = RegionPriceFactor.factor(regionName: "Воронежская об
 check(voronezh == 0.8, "Воронеж — миллионник 0,8")
 check(RegionPriceFactor.factor(regionName: "Тамбовская область", city: "Тамбов") == 0.7, "остальные — 0,7")
 check(RegionPriceFactor.factor(regionName: nil, city: nil) == 1, "без города — Москва")
-check(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж") == "Цены: Воронеж, ориентир ×0,8", "чип: \(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж"))")
-check(RegionPriceFactor.label(regionName: nil, city: nil) == "Цены: ориентир по Москве, 2026", "чип без города")
+check(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж") == "Цены: Воронеж · работы на 20\u{00A0}% дешевле, чем в Москве", "чип: \(RegionPriceFactor.label(regionName: "Воронежская область", city: "Воронеж"))")
+check(RegionPriceFactor.label(regionName: nil, city: nil) == "Город не выбран — цены по Москве", "чип без города")
 let rooms = [(plan: room, proposal: proposal)]
 let moscowEstimate = StudioEstimate.make(rooms, options: StudioEstimate.Options())
 check(abs(moscowEstimate.total - estimate.total) < 0.01, "коэффициент 1 не меняет итог")

@@ -706,7 +706,7 @@ extension ProjectWorkspace {
     /// Ключи отметок: «task:<id>», «budget:<id>», «plan:<id>», «passport»…
     enum SyncKey {
         static let task = "task:", budget = SpendMerge.itemKey, diary = "diary:", milestone = "milestone:", plan = "plan:"
-        static let check = "check:", team = "team:", works = "works:"
+        static let check = "check:", team = "team:", works = "works:", ownWork = "own:"
         static let passport = "passport", passportKind = "passport.kind", budgetLimit = "budgetLimit", priceSettings = "priceSettings"
         static let payments = "payments", worksBook = "worksBook", shopping = "shopping"
     }
@@ -762,6 +762,7 @@ extension ProjectWorkspace {
         recordList(SyncKey.team, from: old.team ?? [], to: team ?? [], key: { $0.id.uuidString }, at: now)
         if old.budgetLimit != budgetLimit { touch(SyncKey.budgetLimit, at: now) }
         if old.priceSettings != priceSettings { touch(SyncKey.priceSettings, at: now) }
+        recordList(SyncKey.ownWork, from: old.priceSettings?.ownWorks ?? [], to: priceSettings?.ownWorks ?? [], key: { $0.id.uuidString }, at: now)
         if old.paymentStages != paymentStages || old.paymentContractSum != paymentContractSum { touch(SyncKey.payments, at: now) }
         if old.works != works {
             touch(SyncKey.worksBook, at: now)
@@ -945,6 +946,9 @@ extension ProjectWorkspace {
         } else {
             out.priceSettings = remote.priceSettings ?? local.priceSettings
         }
+        // Свои работы — построчно: один добавил строку, другой в это время сменил уровень ремонта — остаётся и то, и другое.
+        let ownWorks = list(SyncKey.ownWork, local.priceSettings?.ownWorks ?? [], remote.priceSettings?.ownWorks ?? [], key: { $0.id.uuidString }) { _, r in r }
+        out.priceSettings?.ownWorks = ObjectOwnWork.onePerWall(ownWorks) { stamps[SyncKey.ownWork + $0.id.uuidString] ?? .distantPast }
         // График платежей и сумма договора — вместе, более поздняя правка (без отметок — версия сервера, если в ней он есть).
         let localPayments = (local.paymentStages, local.paymentContractSum), remotePayments = (remote.paymentStages, remote.paymentContractSum)
         let payments = pick(SyncKey.payments, localPayments, remotePayments) { l, r in r.0 == nil && r.1 == nil ? l : r }
@@ -1025,6 +1029,7 @@ extension ProjectWorkspace {
             for (planID, value) in works { if let next = planIDs[planID] { mapped[next] = value } }
             out.roomWorks = mapped
         }
+        out.priceSettings?.ownWorks = ObjectOwnWork.moved(priceSettings?.ownWorks, to: planIDs)
         out.tasks = tasks.map { task in
             ProjectTask(title: task.title, assignee: task.assignee,
                         dueDate: mode == .restore ? task.dueDate : nil,
