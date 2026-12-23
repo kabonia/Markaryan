@@ -856,8 +856,10 @@ calls.jobs = [.init(id: id(81), title: "Перезвонить: Иван", due: 
 check(WorksWaiting.items(calls, now: t0, calendar: utc, day: dm).first?.subtitle == "17.12, 18:30", "«Перезвонить» — с часом")
 
 // Состояние акта словами и отчёт со снимками.
+var oneRoom = ObjectWorks()
+oneRoom.record(point("water", ok: true, at: t0), in: kitchen)
 check(heldAct.stateTitle == "подписан" && halfDone.stateTitle == "ждём подпись мастера" && no.stateTitle == "не принято" && RoomAcceptanceAct(roomID: nil, room: "").stateTitle == "не подписан", "акт — одним словом")
-check(partly.acceptance(of: kitchen).opensAtSign && !partly.acceptance(of: flatPlace).opensAtSign && !ObjectWorks().acceptance(of: bath).opensAtSign, "проверку начали — «Акт приёмки» открывает подпись")
+check(partly.acceptance(of: kitchen).opensAtSign && !oneRoom.acceptance(of: flatPlace).opensAtSign && !ObjectWorks().acceptance(of: bath).opensAtSign, "проверку начали — «Акт приёмки» открывает подпись")
 var daily = DailyReport(date: t0, author: "Иван", authorID: id(201))
 daily.lines = [.init(title: "Плитка", note: "санузел", share: 0.6), .init(title: "Вынесли мусор", share: nil), .init(title: "Стяжка", share: 7)]
 daily.needs = "затирка"
