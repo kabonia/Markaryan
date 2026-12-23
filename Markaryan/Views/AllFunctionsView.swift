@@ -112,23 +112,41 @@ private struct AllFunctionsRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Button { Haptics.tap(); open(item.spot) } label: { face }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
-            HStack(spacing: 10) {
-                if needsPro { MaketTag("нужен iPhone Pro", kind: .quiet) }
-                FunctionPriceTag(item: item)
-                Spacer(minLength: 0)
-                if let clip = item.showcase {
-                    Button { Haptics.tap(); open(.clips(clip)) } label: {
-                        Label("Пример", systemImage: "play.fill").font(.subheadline.weight(.bold))
-                            .frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.quiet)
-                    .accessibilityLabel(Text(verbatim: "Пример".tr + ": " + title.tr))
-                }
-            }
-            .padding(.leading, 68)
+            foot.padding(.leading, 68)
         }
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+    }
+
+    /// Метки и «Пример» в строку; не помещаются — метки столбиком, с крупным шрифтом столбиком всё: строка не шире карточки.
+    private var foot: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { tags; Spacer(minLength: 0); example }
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) { tags }
+                Spacer(minLength: 0)
+                example
+            }
+            VStack(alignment: .leading, spacing: 6) { tags; example }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var tags: some View {
+        if needsPro { MaketTag("нужен iPhone Pro", kind: .quiet) }
+        FunctionPriceTag(item: item)
+    }
+
+    @ViewBuilder private var example: some View {
+        if let clip = item.showcase {
+            Button { Haptics.tap(); open(.clips(clip)) } label: {
+                Label("Пример", systemImage: "play.fill").font(.subheadline.weight(.bold))
+                    .lineLimit(1).fixedSize()
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.quiet)
+            .accessibilityLabel(Text(verbatim: "Пример".tr + ": " + title.tr))
+        }
     }
 
     private var face: some View {
