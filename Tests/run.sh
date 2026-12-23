@@ -79,7 +79,7 @@ swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$O
 "$OUT/markaryan-reel-tests"
 
 # Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
-NIKA="$CORE/NikaWhen.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift"
+NIKA="$CORE/NikaWhen.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
 
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
@@ -95,6 +95,11 @@ swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands
 
 # Дела: фраза и ответ сервера → что именно записать в объект.
 swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/NikaDeed/main.swift -o "$OUT/markaryan-nikadeed-tests"
+
+# Простые просьбы без сети на испанском и китайском: каждый показанный пример понимается на своём языке.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" Tests/NikaTongues/main.swift -o "$OUT/markaryan-nikatongues-tests"
+"$OUT/markaryan-nikatongues-tests"
+"$OUT/markaryan-nikadeed-tests"
 
 # …и как оно меняет задачи, замечания, закупку и оплаты и как это вернуть. ProjectTask — из самого приложения: в его файле экраны.
 { echo "import Foundation"; sed -n -e '/^enum ProjectTaskStatus/,/^}/p' -e '/^struct ProjectTask:/,/^}/p' "$CORE/ProjectModels.swift"; } > "$OUT/ProjectTask.swift"

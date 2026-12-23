@@ -242,6 +242,16 @@ enum AssistantParser {
     /// студийные шаги при закрытой студии идут после `.openStudio`.
     /// «Сейчас» — для сроков: «завтра», «в пятницу».
     static func parse(_ text: String, context: AssistantContext = AssistantContext(), now: Date = Date(), calendar: Calendar = .current) -> AssistantPlan {
+        // «Abre el presupuesto», «打开预算» — простые просьбы на других двух языках приложения.
+        if var plan = NikaTongues.plan(AssistantText.withoutName(text, context.assistantName), context: context, now: now, calendar: calendar) {
+            plan.said = text
+            return plan
+        }
+        return known(text, context: context, now: now, calendar: calendar)
+    }
+
+    /// Русский и английский.
+    static func known(_ text: String, context: AssistantContext, now: Date, calendar: Calendar) -> AssistantPlan {
         var plan = parseSteps(AssistantText.withoutName(text, context.assistantName), context: context, now: now, calendar: calendar)
         plan.said = text
         // «сири и виджеты» — одна функция, а не два одинаковых шага подряд.
@@ -3334,6 +3344,9 @@ enum AssistantVocabulary {
     }
 
     static func stem(_ word: String) -> String { AssistantText.stem(word) }
+
+    /// «20 000 ₽» — сумма для подписи шага.
+    static func money(_ value: Double) -> String { AssistantText.money(value, en: false) }
 
     /// Схема сетей откроется на том, о чём спросили (`context.said`): «проводка на кухне» — проводка и кухня, «где нельзя сверлить» —
     /// полосы вдоль трасс. О комнате и слое ничего — все сети сразу.
