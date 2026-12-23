@@ -93,6 +93,9 @@ enum ScreenshotRoute {
             WorksTeamMaketView()
         } else if route.hasPrefix("who-sees") {
             WhoSeesRoute(route: route)
+        } else if route.hasPrefix("crew-") {
+            // «Ссылка мастеру»: people, empty, new, first, sent, open, offline, closing, other, old, gone.
+            NavigationStack { CrewLinkShot(state: String(route.dropFirst("crew-".count))) }
         } else if route == "helper" {
             SupportAssistantView()
         } else if route == "tour" {

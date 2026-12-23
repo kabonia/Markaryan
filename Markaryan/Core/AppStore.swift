@@ -311,6 +311,8 @@ extension SmetaProBackup {
         migrateWorkspaceExtras()
         migrateAcceptance()
         exchangeSharedObject()
+        // Ответы мастеров по ссылке забираем сразу, а не когда откроют экран ссылки.
+        CrewInbox.shared.start(self)
         Task { [weak self] in if let self { ContactFollower.start(self) } }
         NotificationCenter.default.addObserver(forName: ShoppingListStore.changed, object: nil, queue: .main) { [weak self] note in
             guard let key = note.object as? String else { return }

@@ -815,6 +815,8 @@ extension ProjectWorkspace {
         recordList(WorksKey.check, from: old.checks, to: new.checks, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.scan, from: old.scans, to: new.scans, key: { $0.id.uuidString }, at: now)
         recordList(WorksKey.stage, from: old.stages, to: new.stages, key: { $0.id }, at: now)
+        recordList(WorksKey.link, from: old.links, to: new.links, key: { $0.id.uuidString }, at: now)
+        recordList(WorksKey.handover, from: old.handovers, to: new.handovers, key: { $0.id.uuidString }, at: now)
     }
 
     /// Паспорт без полей типа (имя, адрес, этап, площадь, заметки, точка на карте).

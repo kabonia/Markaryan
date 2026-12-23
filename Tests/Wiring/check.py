@@ -98,6 +98,18 @@ banners = [p for p, t in SOURCES.items() for _ in re.findall(r"HelperNoticeBanne
 check("Окно сообщений", banners == ["Markaryan/Core/NoticeWindow.swift"] and "NoticeWindow.shared.install()" in SOURCES["Markaryan/MarkaryanApp.swift"],
       f"сообщения должны жить только в своём окне, а стоят в: {', '.join(banners) or 'нигде'}")
 
+# --- «Ссылка мастеру» -------------------------------------------------------------------------------------------------
+
+crew = bool(anywhere(r"class CrewInbox"))
+check("Ответы мастеров", "CrewInbox.shared.start(self)" in SOURCES["Markaryan/Core/AppStore.swift"],
+      "AppStore.init не запускает CrewInbox — ответы мастера придут, только когда откроют экран ссылки", when=crew)
+check("Экран «Ссылка мастеру»", bool(re.search(r"case \.crewLink\(let \w+\): return AnyView\(CrewLinkPlace\(", SOURCES["Markaryan/Views/PlaceScreen.swift"])),
+      "место .crewLink открывает не экран ссылки", when=crew)
+check("Отчёт мастера по ссылке", not anywhere(r'"%@–%@ · людей: %lld"\.tr, report\.from'),
+      "у отчёта по ссылке нет часов и числа людей — писать report.hours, а не «– · людей: 0»", when=crew)
+check("«Кто видит объект»: ссылка мастеру", "crew.links" in open(os.path.join(ROOT, "server/src/links.js"), encoding="utf-8").read(),
+      "сервер не показывает страницу мастера в списке ссылок — её нельзя закрыть", when=crew)
+
 # --- Общий доступ -----------------------------------------------------------------------------------------------------
 
 request = body("ServerAIClient.swift", r"static func request\(_ \w+: URL") or ""

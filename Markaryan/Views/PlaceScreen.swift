@@ -137,7 +137,8 @@ struct PlaceScreen: View {
         case .reports: return AnyView(DailyReportsView())
         case .report(let id): return AnyView(DailyReportView(reportID: id))
         case .team: return AnyView(WorksTeamMaketView())
-        case .invite, .crewLink: return AnyView(InvitePage())
+        case .invite: return AnyView(InvitePage())
+        case .crewLink(let id): return AnyView(CrewLinkPlace(member: id))
         case .whoSees: return AnyView(WhoSeesView())
         case .tasks, .task: return AnyView(ProjectTasksView())
         case .findMaster: return AnyView(ContactsBookView())
@@ -393,4 +394,12 @@ struct WindowHeader: View {
         }
         .padding(.top, 18)
     }
+}
+
+/// «Ссылка мастеру»: внутренние переходы — местами приложения. Без `member` экран сам спросит, кому отправить.
+struct CrewLinkPlace: View {
+    var member: UUID? = nil
+    @Environment(\.openPlace) private var open
+
+    var body: some View { CrewLinkView(member: member, open: { open(AppPlace($0)) }, addMember: { open(.team) }) }
 }
