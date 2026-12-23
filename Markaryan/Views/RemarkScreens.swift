@@ -1127,6 +1127,16 @@ private struct WorksPhotoViewer: ViewModifier {
     static var ready: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) && !MaketCamera.blocked }
 }
 
+/// «Настройки» iPhone: страница приложения (камера, геопозиция) или сразу его уведомления.
+@MainActor enum PhoneSettings {
+    static func app() { open(UIApplication.openSettingsURLString) }
+    static func notifications() { open(UIApplication.openNotificationSettingsURLString) }
+
+    private static func open(_ address: String) {
+        if let url = URL(string: address) { UIApplication.shared.open(url) }
+    }
+}
+
 enum PickedPhoto {
     /// Выбранное из галереи; не открылось — скажем об этом.
     @MainActor static func image(_ item: PhotosPickerItem) async -> UIImage? {
@@ -1154,7 +1164,7 @@ struct PhotoPickMenu<Label: View>: View {
             if CameraAccess.ready {
                 Button { camera = true } label: { SwiftUI.Label("Снять", systemImage: "camera") }
             } else if MaketCamera.blocked {
-                Button { MaketCamera.openSettings() } label: { SwiftUI.Label("Включить камеру в Настройках", systemImage: "camera") }
+                Button { PhoneSettings.app() } label: { SwiftUI.Label("Включить камеру в Настройках", systemImage: "camera") }
             }
             Button { library = true } label: { SwiftUI.Label("Из галереи", systemImage: "photo") }
         } label: { label() }

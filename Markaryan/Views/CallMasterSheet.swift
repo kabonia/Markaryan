@@ -566,22 +566,16 @@ struct CallMasterSheet: View {
     // MARK: Что спросить
 
     private var questionsCard: some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 8) {
+        FoldCard("Что спросить у мастера", note: "до того, как договориться") {
+            VStack(alignment: .leading, spacing: 10) {
                 ForEach(CraftChecklist.items(for: trade), id: \.self) { item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "checkmark.circle").font(.caption).foregroundStyle(Theme.accent).padding(.top, 2)
-                        Text(item.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "checkmark.circle").font(.body).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                        Text(item.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .padding(.top, 8)
-        } label: {
-            Text("Что спросить у мастера").font(.headline).foregroundStyle(Theme.ink)
         }
-        .tint(Theme.accent)
-        .padding(16)
-        .softCard(radius: 20)
     }
 
     // MARK: Действия

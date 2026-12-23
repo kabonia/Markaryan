@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import UIKit
 import Contacts
 import ContactsUI
@@ -512,7 +513,7 @@ private struct CallSummaryHostModifier: ViewModifier {
     }
 }
 
-/// Лист «Разговор с … — записать итог?».
+/// Лист «Разговор с … — записать итог?»: о чём договорились, цена, когда приедет и когда перезвонить.
 struct CallRecapSheet: View {
     let call: PendingCall
     let close: () -> Void
@@ -522,6 +523,8 @@ struct CallRecapSheet: View {
     @State private var visit = CallRecapSheet.tomorrow
     @State private var hasCallBack = false
     @State private var callBack = CallRecapSheet.tomorrow
+    /// Уведомления запрещены в Настройках iPhone: «Напомним» было бы неправдой.
+    @State private var silent = false
     @AppStorage("callRecap.skips") private var skips = 0
     @AppStorage("callRecap.off") private var off = false
 
@@ -537,45 +540,56 @@ struct CallRecapSheet: View {
     }
 
     private var hasObject: Bool { HelperCenter.shared.store?.inObject ?? false }
+    private var amount: Double? { CallRecap.parsePrice(price) }
+    /// Записывать нечего — кнопка серая: пустой «Разговор с Иваном» дневнику не нужен.
+    private var isEmpty: Bool { agreed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && amount == nil && !hasVisit && !hasCallBack }
 
     var body: some View {
         NavigationStack {
             MaketForm {
                 Section {
-                    HStack(spacing: 12) {
-                        GradientIconTile(call.trade?.icon ?? "phone.fill", palette: .teal, size: 44)
-                        Text(verbatim: CallRecap.title(call)).font(.headline).foregroundStyle(Theme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.vertical, 4)
-                }
-                Section("О чём договорились") {
-                    TextField("Например: начнёт после стяжки, нужен аванс на материалы", text: $agreed, axis: .vertical)
-                        .lineLimit(2...5)
-                    TextField("Цена, ₽", text: $price)
-                        .keyboardType(.numbersAndPunctuation)
-                }
-                Section {
-                    Toggle("Приедет или начнёт", isOn: $hasVisit.animation(.snappy))
-                    if hasVisit { DatePicker("Когда", selection: $visit) }
-                    Toggle("Перезвонить", isOn: $hasCallBack.animation(.snappy))
-                    if hasCallBack { DatePicker("Когда перезвонить", selection: $callBack) }
-                } footer: {
-                    Text((hasObject ? "Запись появится в журнале объекта, даты — в задачах с напоминанием." : "Объект не выбран: итог сохранится в заметках контакта.").tr)
+                    TextField("Например: начнёт после стяжки, нужен аванс на материалы", text: $agreed, axis: .vertical).lineLimit(2...6)
+                    TextField("Цена, ₽", text: $price).keyboardType(.numbersAndPunctuation)
+                    if let amount { Text(verbatim: CalculationEngine.money(amount)).foregroundStyle(Theme.muted) }
+                } header: { Text("О чём договорились") }
+                dates
+                Section {} footer: {
+                    Text(hasObject ? "Запись появится в дневнике объекта, цена — в карточке мастера." : "Объект не выбран: итог сохранится в карточке мастера.")
                 }
             }
-            .navigationTitle("Итог разговора")
+            .maketPinned {
+                PrimaryButton(title: "Записать", icon: "checkmark") { save() }.disabled(isEmpty)
+                if isEmpty { MaketDisabledReason("Впишите, о чём договорились, или отметьте срок") }
+            }
+            .navigationTitle(Text(verbatim: call.name))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Не нужно") { skip() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Записать в журнал") { save() }.fontWeight(.semibold)
-                }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Не нужно") { skip() } } }
+            .holdsScreen(!isEmpty)
+            .interactiveDismissDisabled(!isEmpty)
+            .task {
+                let settings = await UNUserNotificationCenter.current().notificationSettings()
+                silent = settings.authorizationStatus == .denied
             }
         }
         .tint(Theme.accent)
+    }
+
+    @ViewBuilder private var dates: some View {
+        Section {
+            Toggle("Приедет или начнёт", isOn: $hasVisit.animation(.snappy))
+            if hasVisit {
+                DatePicker("Когда", selection: $visit, in: Date()...)
+                Label("Напомним накануне и за час", systemImage: "bell").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            Toggle("Перезвонить", isOn: $hasCallBack.animation(.snappy))
+            if hasCallBack {
+                DatePicker("Когда перезвонить", selection: $callBack, in: Date()...)
+                Label("Напомним в это время, в уведомлении будет «Позвонить»", systemImage: "bell").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            if silent, hasVisit || hasCallBack {
+                Button { PhoneSettings.notifications() } label: { Label("Уведомления выключены — включить", systemImage: "bell.slash") }
+            }
+        }
     }
 
     private func skip() {
@@ -586,7 +600,6 @@ struct CallRecapSheet: View {
     }
 
     private func save() {
-        let amount = CallRecap.parsePrice(price)
         let visitDate = hasVisit ? visit : nil
         let callBackDate = hasCallBack ? callBack : nil
         let text = CallRecap.diaryText(call, agreed: agreed, price: amount, visit: visitDate, callBack: callBackDate)
@@ -599,730 +612,39 @@ struct CallRecapSheet: View {
         } else if let id = contactID {
             book.appendNote(text, to: id)
         } else {
-            // Объекта нет и человека нет в книге: итог не теряется в невидимом журнале — карточка с этой заметкой.
-            var c = CraftContact()
-            c.name = call.name
-            c.phone = PhoneRU.normalize(call.phone) ?? call.phone
-            if let trade = call.trade { c.trades = [trade] }
-            c.role = call.trade == nil ? .other : .master
-            c.note = text
-            c.source = "manual"
-            contactID = book.upsert(c)
+            contactID = book.upsert(card(note: text))
         }
-        if let store {
-            let notes = agreed.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let visitDate {
-                store.projectTasks.insert(ProjectTask(title: CallRecap.visitTask(call), assignee: call.name, dueDate: visitDate, notes: notes,
-                                                      assigneePhone: call.phone), at: 0)
-            }
-            if let callBackDate {
-                store.projectTasks.insert(ProjectTask(title: CallRecap.callBackTask(call), assignee: call.name, dueDate: callBackDate, notes: notes,
-                                                      assigneePhone: call.phone), at: 0)
-            }
-        }
-        if let amount, let id = contactID {
+        store?.addCallTasks(call, agreed: agreed, visit: visitDate, callBack: callBackDate)
+        if let amount {
+            // Цену назвал человек, которого в книге ещё нет, — заводим карточку: иначе сравнить её будет не с чем.
+            let id = contactID ?? book.upsert(card(note: nil))
             book.addQuote(CraftQuote(amount: amount, trade: call.trade, scope: agreed.trimmingCharacters(in: .whitespacesAndNewlines), days: nil, date: Date()), to: id)
         }
         skips = 0
         Haptics.success()
         close()
     }
+
+    /// Человека нет в книге — карточка из звонка.
+    private func card(note: String?) -> CraftContact {
+        var card = CraftContact()
+        card.name = call.name
+        card.phone = PhoneRU.normalize(call.phone) ?? call.phone
+        if let trade = call.trade { card.trades = [trade] }
+        card.role = call.trade == nil ? .other : .master
+        card.note = note
+        card.source = "manual"
+        return card
+    }
 }
 
-// MARK: - Книга: экран
+// MARK: - Черновик карточки
 
 /// Черновик для листа редактора.
 struct ContactDraft: Identifiable {
     let id = UUID()
     var contact: CraftContact
     var isNew: Bool
-}
-
-/// «Мои мастера и магазины» для листа: свой стек навигации и «Закрыть».
-struct ContactsBookSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ContactsBookView()
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
-                }
-        }
-        .tint(Theme.accent)
-    }
-}
-
-/// Кнопка «Мои мастера и магазины»: открывает книгу листом.
-struct ContactsBookButton: View {
-    var title = "Мои мастера и магазины"
-    @State private var open = false
-
-    var body: some View {
-        Button { Haptics.tap(); open = true } label: {
-            SecondaryActionLabel(title: title, icon: "person.2.fill")
-        }
-        .buttonStyle(PremiumPressStyle())
-        .sheet(isPresented: $open) { ContactsBookSheet() }
-    }
-}
-
-/// «Мои мастера и магазины»: поиск, разделы, звонок с каждой строки. Экран для перехода внутри NavigationStack
-/// (для листа — `ContactsBookSheet`).
-struct ContactsBookView: View {
-    @ObservedObject private var book = ContactsBook.shared
-    @State private var query = ""
-    @State private var group: ContactGroup?
-    @State private var trade: Trade?
-    @State private var editing: ContactDraft?
-    @State private var showStores = false
-    @State private var confirmDeleteAll = false
-    @AppStorage("callRecap.off") private var recapOff = false
-
-    init() { CraftUI.prepare() }
-
-    private var filtered: [CraftContact] { CraftBook.filter(book.contacts, text: query, trade: trade, group: group) }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                addTiles
-                if !book.contacts.isEmpty { filters }
-                if book.contacts.isEmpty {
-                    emptyState
-                } else if filtered.isEmpty {
-                    Text("Ничего не нашлось").font(.subheadline).foregroundStyle(Theme.muted)
-                        .frame(maxWidth: .infinity).padding(20)
-                } else {
-                    sections
-                }
-                footer
-            }
-            .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 24)
-            .readableWidth(720)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .screenBackground(mesh: false)
-        .searchable(text: $query, prompt: "Имя, специальность или номер")
-        .navigationTitle("Мои мастера и магазины").helperScreen("Мои мастера и магазины")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { addMenu }
-        }
-        .sheet(item: $editing) { draft in ContactEditorView(contact: draft.contact, isNew: draft.isNew) }
-        .sheet(isPresented: $showStores) { NearbyStoresSheet(query: "строительный магазин") }
-        .confirmationDialog("Удалить все контакты?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
-            Button("Удалить все контакты", role: .destructive) { deleteAll() }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Книга мастеров и магазинов будет удалена с этого iPhone.")
-        }
-        .callSummaryHost()
-    }
-
-    /// «Удалить все контакты» — с «Отменить» на 5 секунд.
-    private func deleteAll() {
-        let saved = book.contacts
-        book.removeAll()
-        Haptics.warning()
-        UndoCenter.shared.offer("Контакты удалены") {
-            for contact in saved { _ = ContactsBook.shared.insertSeparately(contact) }
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 14) {
-            GradientIconTile("person.2.fill", palette: .teal, size: 52)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Мастера, бригады, магазины и поставщики — звонок и сообщение в одно касание")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !book.contacts.isEmpty {
-                    Text(String(format: "Контактов: %lld".tr, book.contacts.count)).font(.footnote).foregroundStyle(Theme.muted)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .softCard()
-    }
-
-    private var addTiles: some View {
-        LazyVGrid(columns: AdaptiveGrid.stats, spacing: 10) {
-            IconTileButton("Добавить вручную", symbol: "person.badge.plus", palette: .teal) {
-                editing = ContactDraft(contact: CraftContact(), isNew: true)
-            }
-            IconTileButton("Добавить из Контактов", symbol: "person.crop.circle.badge.plus", palette: .blue) {
-                ContactImporter.pick { picked in editing = ContactDraft(contact: picked, isNew: true) }
-            }
-            IconTileButton("Магазины рядом", symbol: "mappin.and.ellipse", palette: .orange) { showStores = true }
-        }
-    }
-
-    private var addMenu: some View {
-        Menu {
-            Button { editing = ContactDraft(contact: CraftContact(), isNew: true) } label: { Label("Добавить вручную", systemImage: "square.and.pencil") }
-            Button {
-                ContactImporter.pick { picked in editing = ContactDraft(contact: picked, isNew: true) }
-            } label: { Label("Добавить из Контактов", systemImage: "person.crop.circle.badge.plus") }
-            Button { showStores = true } label: { Label("Магазины рядом", systemImage: "mappin.and.ellipse") }
-        } label: {
-            Image(systemName: "plus.circle.fill").font(.title3)
-        }
-        .accessibilityLabel(Text("Добавить контакт"))
-    }
-
-    private var filters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                GlassChip("Все", selected: group == nil && trade == nil) { group = nil; trade = nil }
-                ForEach(ContactGroup.allCases) { g in
-                    if book.contacts.contains(where: { $0.role.group == g }) {
-                        GlassChip(g.title, selected: group == g) { group = group == g ? nil : g }
-                    }
-                }
-                tradeMenu
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
-    private var tradeMenu: some View {
-        let used = Trade.workOrder.filter { t in book.contacts.contains { $0.trades.contains(t) } }
-        return Menu {
-            Button("Любая специальность") { trade = nil }
-            ForEach(used) { t in
-                Button { trade = t } label: { Label(t.title.tr, systemImage: t.icon) }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "line.3.horizontal.decrease.circle")
-                Text(trade.map { $0.title.tr } ?? "Специальность".tr).lineLimit(1)
-            }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(trade == nil ? Theme.ink : Theme.onAccent)
-            .padding(.horizontal, 13).frame(minHeight: 38)
-            .background { trade == nil ? AnyView(Color.clear.glassSurface(in: MaketPlate())) : AnyView(MaketPlate().fill(Theme.accentGradient)) }
-        }
-        .disabled(used.isEmpty)
-    }
-
-    private var sections: some View {
-        let list = filtered
-        return VStack(alignment: .leading, spacing: 16) {
-            ForEach(ContactGroup.allCases) { g in
-                let items = list.filter { $0.role.group == g }
-                if !items.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        SectionHeader(g.title)
-                        VStack(spacing: 0) {
-                            ForEach(items) { c in
-                                ContactRow(contact: c)
-                                if c.id != items.last?.id { Divider().padding(.leading, 66) }
-                            }
-                        }
-                        .padding(.vertical, 4)
-                        .softCard(radius: 20)
-                    }
-                }
-            }
-        }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            GradientIconTile("person.crop.circle.badge.questionmark", palette: .slate, size: 56)
-            Text("Мастеров пока нет").font(.headline).foregroundStyle(Theme.ink)
-            Text("Добавьте своего плиточника, электрика или магазин — из Контактов iPhone, вручную или из Apple Карт. Сохранить можно и подрядчика из тендера.")
-                .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(22)
-        .softCard()
-    }
-
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: Binding(get: { !recapOff }, set: { recapOff = !$0 })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Итог разговора после звонка").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("Вернулись после звонка из приложения — запишем, о чём договорились").font(.footnote).foregroundStyle(Theme.muted)
-                }
-            }
-            .tint(Theme.accent)
-            .padding(14)
-            .softCard(radius: 18)
-            InfoNote(text: "Контакты хранятся только на этом iPhone и никуда не отправляются.")
-            if !book.contacts.isEmpty {
-                Button(role: .destructive) { confirmDeleteAll = true } label: {
-                    Text("Удалить все контакты").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                        .frame(maxWidth: .infinity).frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-/// Строка книги: значок, имя, специальность, номер и кнопка звонка.
-struct ContactRow: View {
-    let contact: CraftContact
-    @ObservedObject private var book = ContactsBook.shared
-
-    var body: some View {
-        HStack(spacing: 12) {
-            NavigationLink { ContactCardView(contactID: contact.id) } label: {
-                HStack(spacing: 12) {
-                    GradientIconTile(CraftUI.icon(contact), palette: CraftUI.palette(contact.role.group), size: 42)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: contact.name.isEmpty ? (contact.phone.map(PhoneRU.display) ?? "Без имени".tr) : contact.name)
-                            .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(verbatim: contact.subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                        if let rating = contact.rating {
-                            Text(String(repeating: "★", count: rating)).font(.footnote).foregroundStyle(Theme.pick)
-                                .accessibilityLabel(Text(String(format: "Моя оценка: %lld из 5".tr, rating)))
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if let phone = contact.phone, !phone.isEmpty {
-                CircleGlassButton("phone.fill", label: "Позвонить", size: 40) {
-                    ContactActions.call(name: contact.name, phone: phone, trade: contact.mainTrade, contactID: contact.id)
-                }
-            } else if let link = ContactActions.telegramURL(handle: contact.telegram, phone: nil) {
-                CircleGlassButton("paperplane.fill", label: "Telegram", size: 40) { ContactActions.open(link) }
-            }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .contextMenu {
-            if let phone = contact.phone, !phone.isEmpty {
-                Button { ContactActions.call(name: contact.name, phone: phone, trade: contact.mainTrade, contactID: contact.id) } label: {
-                    Label("Позвонить", systemImage: "phone.fill")
-                }
-                Button { ContactActions.sms(phone: phone, body: nil) } label: { Label("SMS", systemImage: "message.fill") }
-            }
-            Button(role: .destructive) { ContactRow.delete(contact) } label: { Label("Удалить", systemImage: "trash") }
-        }
-    }
-
-    /// Удаление с «Отменить» на 5 секунд.
-    @MainActor static func delete(_ contact: CraftContact) {
-        ContactsBook.shared.remove(contact.id)
-        Haptics.warning()
-        UndoCenter.shared.offer("Контакт удалён") { _ = ContactsBook.shared.insertSeparately(contact) }
-    }
-}
-
-// MARK: - Карточка контакта
-
-struct ContactCardView: View {
-    @EnvironmentObject private var store: AppStore
-    @ObservedObject private var book = ContactsBook.shared
-    @Environment(\.dismiss) private var dismiss
-    let contactID: UUID
-    @State private var editing: ContactDraft?
-    @State private var callMaster = false
-    @State private var confirmDelete = false
-    @State private var addingQuote = false
-    @State private var quoteAmount = ""
-    @State private var quoteScope = ""
-    @State private var notice: String?
-
-    init(contactID: UUID) {
-        CraftUI.prepare()
-        self.contactID = contactID
-    }
-
-    var body: some View {
-        Group {
-            if let contact = book.contact(contactID) {
-                content(contact)
-            } else {
-                Text("Контакт удалён").font(.subheadline).foregroundStyle(Theme.muted)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .screenBackground(mesh: false)
-        .navigationTitle(book.contact(contactID)?.name ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if let contact = book.contact(contactID) {
-                    Button("Изменить") { editing = ContactDraft(contact: contact, isNew: false) }
-                }
-            }
-        }
-        .sheet(item: $editing) { draft in ContactEditorView(contact: draft.contact, isNew: draft.isNew) }
-        .sheet(isPresented: $callMaster) {
-            if let contact = book.contact(contactID) {
-                CallMasterSheet(scope: WorkScope(trade: contact.mainTrade, title: "", lines: []), recipient: contact)
-            }
-        }
-        .confirmationDialog("Удалить контакт?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) {
-                if let contact = book.contact(contactID) {
-                    dismiss()
-                    ContactRow.delete(contact)
-                }
-            }
-            Button("Отмена", role: .cancel) {}
-        }
-        .alert("Цена мастера", isPresented: $addingQuote) {
-            TextField("Сумма, ₽", text: $quoteAmount).keyboardType(.numbersAndPunctuation)
-            TextField("За что", text: $quoteScope)
-            Button("Сохранить") { saveQuote() }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Цена, которую назвал мастер, — для сравнения предложений")
-        }
-    }
-
-    private func content(_ c: CraftContact) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                headerCard(c)
-                actionsGrid(c)
-                if let notice {
-                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
-                }
-                detailsCard(c)
-                if c.role.isCraft || !c.trades.isEmpty {
-                    CraftChecklistCard(contact: c)
-                }
-                CraftCheckLinks(inn: c.inn) { flash($0) }
-                quotesCard(c)
-                notesCard(c)
-                bottomButtons(c)
-            }
-            .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24)
-            .readableWidth(720)
-        }
-    }
-
-    private func headerCard(_ c: CraftContact) -> some View {
-        HStack(spacing: 14) {
-            GradientIconTile(CraftUI.icon(c), palette: CraftUI.palette(c.role.group), size: 60)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: c.name.isEmpty ? "Без имени".tr : c.name).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                Text(verbatim: c.subtitle).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                if let phone = c.phone, !phone.isEmpty {
-                    Text(verbatim: PhoneRU.display(phone)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.inkSecondary)
-                        .textSelection(.enabled)
-                }
-                RatingStars(rating: c.rating) { value in
-                    var edited = c
-                    edited.rating = value
-                    _ = book.upsert(edited)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .softCard()
-    }
-
-    private func actionsGrid(_ c: CraftContact) -> some View {
-        LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-            if let phone = c.phone, !phone.isEmpty {
-                IconTileButton("Позвонить", symbol: "phone.fill", palette: .green) {
-                    ContactActions.call(name: c.name, phone: phone, trade: c.mainTrade, contactID: c.id)
-                }
-                IconTileButton("SMS", symbol: "message.fill", palette: .blue) { ContactActions.sms(phone: phone, body: nil) }
-            }
-            if let link = ContactActions.telegramURL(handle: c.telegram, phone: nil) {
-                IconTileButton("Telegram", symbol: "paperplane.fill", palette: .teal) { ContactActions.open(link) }
-            }
-            if c.whatsapp == true, let phone = c.phone, let link = PhoneRU.whatsAppURL(phone, text: nil) {
-                IconTileButton("WhatsApp", symbol: "bubble.left.fill", palette: .green) { ContactActions.open(link) }
-            }
-            if let profile = c.maxProfile?.trimmingCharacters(in: .whitespacesAndNewlines), !profile.isEmpty,
-               let link = URL(string: profile.lowercased().hasPrefix("http") ? profile : "https://" + profile) {
-                IconTileButton("MAX", symbol: "bubble.left.and.bubble.right.fill", palette: .violet) { ContactActions.open(link) }
-            }
-            if let email = c.email?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty,
-               let link = URL(string: "mailto:" + (PhoneRU.encode(email)?.replacingOccurrences(of: "%40", with: "@") ?? email)) {
-                IconTileButton("Почта", symbol: "envelope.fill", palette: .slate) { ContactActions.open(link) }
-            }
-            if let site = siteURL(c.site) {
-                IconTileButton("Сайт", symbol: "safari.fill", palette: .slate) { ContactActions.open(site) }
-            }
-            if let route = routeURL(c) {
-                IconTileButton("Маршрут", symbol: "car.fill", palette: .orange) { ContactActions.open(route) }
-            }
-        }
-    }
-
-    private func detailsCard(_ c: CraftContact) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let address = c.address, !address.isEmpty {
-                Label { Text(verbatim: address).textSelection(.enabled) } icon: { Image(systemName: "mappin.and.ellipse") }
-            }
-            if let company = c.company, !company.isEmpty, company != c.name {
-                Label { Text(verbatim: company) } icon: { Image(systemName: "building.2") }
-            }
-            if let price = c.priceNote, !price.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Цены и условия").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-                    Text(verbatim: price).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Text(sourceText(c)).font(.footnote).foregroundStyle(Theme.faint)
-        }
-        .font(.subheadline).foregroundStyle(Theme.inkSecondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .softCard(radius: 20)
-    }
-
-    private func quotesCard(_ c: CraftContact) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader("Названные цены", actionTitle: "Добавить", inCard: true) {
-                quoteAmount = ""
-                quoteScope = ""
-                addingQuote = true
-            }
-            let quotes = (c.quotes ?? []).sorted { $0.date > $1.date }
-            if quotes.isEmpty {
-                Text("Цены из разговоров и предложений появятся здесь").font(.footnote).foregroundStyle(Theme.muted)
-            }
-            ForEach(Array(quotes.enumerated()), id: \.offset) { _, q in
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: q.scope.isEmpty ? (q.trade.map { $0.title.tr } ?? "Цена".tr) : q.scope)
-                            .font(.subheadline).foregroundStyle(Theme.ink)
-                        Text(q.date.formatted(date: .abbreviated, time: .omitted)).font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Text(CalculationEngine.money(q.amount)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
-                }
-            }
-        }
-        .padding(16)
-        .softCard(radius: 20)
-    }
-
-    @ViewBuilder private func notesCard(_ c: CraftContact) -> some View {
-        if let note = c.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Заметки — видите только вы").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-                Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .softCard(radius: 20)
-        }
-    }
-
-    private func bottomButtons(_ c: CraftContact) -> some View {
-        VStack(spacing: 10) {
-            if c.role.isCraft || c.role == .foreman {
-                Button { callMaster = true } label: { SecondaryActionLabel(title: "Отправить задание", icon: "paperplane.fill") }
-                    .buttonStyle(PremiumPressStyle())
-            }
-            if store.inObject, !inTeam(c) {
-                Button { addToTeam(c) } label: { SecondaryActionLabel(title: "В команду объекта", icon: "person.3.fill") }
-                    .buttonStyle(PremiumPressStyle())
-            }
-            Button { ContactVCard.share(c) } label: { SecondaryActionLabel(title: "Поделиться контактом", icon: "square.and.arrow.up") }
-                .buttonStyle(PremiumPressStyle())
-            Button(role: .destructive) { confirmDelete = true } label: {
-                Text("Удалить контакт").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                    .frame(maxWidth: .infinity).frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private func inTeam(_ c: CraftContact) -> Bool {
-        let key = c.phoneKey
-        return store.projectTeam.contains { member in
-            member.contactID == c.id || (key != nil && member.phone.flatMap(PhoneRU.normalize) == key)
-        }
-    }
-
-    private func addToTeam(_ c: CraftContact) {
-        store.projectTeam.append(ObjectTeamMember(name: c.name, role: c.role.rawValue, phone: c.phone, telegram: c.telegram,
-                                                  note: nil, shared: false, contactID: c.id))
-        Haptics.success()
-        flash("Добавлен в команду объекта")
-    }
-
-    private func saveQuote() {
-        guard let amount = CallRecap.parsePrice(quoteAmount), let contact = book.contact(contactID) else { return }
-        book.addQuote(CraftQuote(amount: amount, trade: contact.mainTrade, scope: quoteScope.trimmingCharacters(in: .whitespacesAndNewlines), days: nil, date: Date()),
-                      to: contact.id)
-        Haptics.success()
-    }
-
-    private func flash(_ key: String) {
-        notice = key
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(4))
-            if notice == key { notice = nil }
-        }
-    }
-
-    private func siteURL(_ site: String?) -> URL? {
-        guard let site = site?.trimmingCharacters(in: .whitespacesAndNewlines), !site.isEmpty else { return nil }
-        return URL(string: site.lowercased().hasPrefix("http") ? site : "https://" + site)
-    }
-
-    private func routeURL(_ c: CraftContact) -> URL? {
-        if let lat = c.latitude, let lon = c.longitude { return CraftSearchLinks.yandexRoute(latitude: lat, longitude: lon) }
-        guard let address = c.address?.trimmingCharacters(in: .whitespacesAndNewlines), !address.isEmpty else { return nil }
-        return CraftSearchLinks.yandexMaps(query: address, latitude: nil, longitude: nil)
-    }
-
-    private func sourceText(_ c: CraftContact) -> String {
-        let added = c.createdAt.formatted(date: .abbreviated, time: .omitted)
-        switch c.source ?? "manual" {
-        case "iosContacts": return String(format: "Из Контактов iPhone · %@".tr, added)
-        case "tender": return String(format: "Из тендера · %@".tr, added)
-        case "map": return String(format: "Из Apple Карт · %@".tr, added)
-        case "partner": return String(format: "Партнёр приложения · %@".tr, added)
-        default: return String(format: "Добавлен вручную · %@".tr, added)
-        }
-    }
-}
-
-/// Звёзды личной оценки 1–5; повторное касание той же звезды снимает оценку.
-struct RatingStars: View {
-    let rating: Int?
-    let onChange: (Int?) -> Void
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(1...5, id: \.self) { value in
-                Button {
-                    Haptics.selection()
-                    onChange(rating == value ? nil : value)
-                } label: {
-                    Image(systemName: (rating ?? 0) >= value ? "star.fill" : "star")
-                        .font(.subheadline)
-                        .foregroundStyle((rating ?? 0) >= value ? Theme.pick : Theme.faint)
-                        .frame(width: 30, height: 30)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(String(format: "Моя оценка: %lld из 5".tr, value)))
-                .accessibilityAddTraits((rating ?? 0) == value ? .isSelected : [])
-            }
-        }
-    }
-}
-
-// MARK: - «Что спросить у мастера» и «Проверить по ИНН»
-
-/// Чек‑лист договорённостей с отметками, которые хранятся в контакте.
-struct CraftChecklistCard: View {
-    let contact: CraftContact
-    @State private var expanded = false
-
-    private var items: [String] { CraftChecklist.items(for: contact.mainTrade) }
-    private var done: Set<String> { Set(contact.checked ?? []) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(.snappy) { expanded.toggle() } } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Что спросить у мастера").font(.headline).foregroundStyle(Theme.ink)
-                        Text(String(format: "Договорились: %lld из %lld".tr, items.filter { done.contains($0) }.count, items.count))
-                            .font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if expanded {
-                ForEach(items, id: \.self) { item in
-                    let on = done.contains(item)
-                    Button {
-                        Haptics.selection()
-                        ContactsBook.shared.setChecked(item, !on, for: contact.id)
-                    } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(on ? Theme.success : Theme.faint)
-                            Text(item.tr).font(.subheadline).foregroundStyle(Theme.ink)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-        }
-        .padding(16)
-        .softCard(radius: 20)
-    }
-}
-
-/// Официальные проверки мастера: самозанятый, ЕГРЮЛ/ЕГРИП, долги у приставов. ИНН копируется — формы не заполняются по ссылке.
-struct CraftCheckLinks: View {
-    let inn: String?
-    var onNotice: ((String) -> Void)? = nil
-
-    init(inn: String?, onNotice: ((String) -> Void)? = nil) {
-        self.inn = inn
-        self.onNotice = onNotice
-    }
-
-    private var cleanINN: String? {
-        let value = inn?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return value.isEmpty ? nil : value
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Проверить по ИНН").font(.headline).foregroundStyle(Theme.ink)
-            if let inn = cleanINN {
-                HStack(spacing: 8) {
-                    Text(verbatim: "ИНН".tr + " " + inn).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
-                    if CraftChecks.isValidINN(inn) {
-                        StatusTag("ИНН корректный", kind: .success, icon: "checkmark")
-                    } else {
-                        StatusTag("Проверьте цифры ИНН", kind: .warning, icon: "exclamationmark.triangle.fill")
-                    }
-                }
-            } else {
-                Text("Попросите ИНН — честный мастер даст его для договора").font(.footnote).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(CraftChecks.services) { service in
-                Button {
-                    if let inn = cleanINN {
-                        ContactActions.copy(inn)
-                        onNotice?("ИНН скопирован — вставьте на сайте")
-                    }
-                    if let url = URL(string: service.url) { ContactActions.open(url) }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "checkmark.shield").foregroundStyle(Theme.accent)
-                        Text(service.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Spacer(minLength: 0)
-                        Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .softCard(radius: 20)
-    }
 }
 
 // MARK: - Редактор

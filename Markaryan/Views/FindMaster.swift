@@ -75,10 +75,9 @@ struct FindMasterView: View {
 
     // MARK: Есть мастер
 
-    /// Команда объекта и недавние из книги — по человеку один раз.
     private var recent: [CraftContact] {
-        let craft = book.contacts.filter { $0.role.isCraft || $0.role == .foreman }
-        return Array(craft.sorted { ($0.lastContactAt ?? $0.updatedAt) > ($1.lastContactAt ?? $1.updatedAt) }.prefix(5))
+        // Порядок книги: с кем говорили последним — сверху.
+        Array(CraftBook.filter(book.contacts.filter { $0.role.isCraft || $0.role == .foreman }, text: "").prefix(5))
     }
 
     @ViewBuilder private var own: some View {
@@ -89,7 +88,7 @@ struct FindMasterView: View {
             SectionHeader("Кому отправить")
             MWListCard {
                 ForEach(recent) { contact in
-                    person(contact)
+                    contact.row(hint: "Отправить задание") { task = MasterTask(trade: contact.mainTrade ?? .general, contact: contact) }
                     if contact.id != recent.last?.id { MWDivider() }
                 }
             }
@@ -106,34 +105,6 @@ struct FindMasterView: View {
                 adding = ContactDraft(contact: CraftContact(), isNew: true)
             }
         }
-    }
-
-    private func person(_ contact: CraftContact) -> some View {
-        HStack(spacing: 10) {
-            Button { Haptics.tap(); task = MasterTask(trade: contact.mainTrade ?? .general, contact: contact) } label: {
-                HStack(spacing: 12) {
-                    MWAvatar(name: contact.name, size: 48)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: contact.name.isEmpty ? "Без имени".tr : contact.name).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
-                        Text(verbatim: contact.subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-            .accessibilityElement(children: .combine)
-            .accessibilityHint(Text("Отправить задание"))
-            if let phone = contact.phone, !phone.isEmpty {
-                Button { Haptics.tap(); ContactActions.call(name: contact.name, phone: phone, trade: contact.mainTrade, contactID: contact.id) } label: {
-                    Image(systemName: "phone.fill").font(.headline).foregroundStyle(Theme.ink).frame(width: 52, height: 48).quietPlate()
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.94))
-                .accessibilityLabel(Text(String(format: "Позвонить: %@".tr, contact.name)))
-            }
-        }
-        .padding(.vertical, 11)
     }
 
     // MARK: Нет мастера

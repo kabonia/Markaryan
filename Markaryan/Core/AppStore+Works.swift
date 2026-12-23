@@ -467,6 +467,12 @@ extension AppStore {
         withinObject(of: tender) { putWinner(bid, of: tender, replacing: old, answer: answer) }
     }
 
+    /// О чём спросить до выбора мастера: в плане объекта, для которого собирали цены, уже есть смета. nil — записываем сразу.
+    func winnerQuestion(_ bid: TenderBid, of tender: Tender) -> BudgetQuestion? {
+        let move = bidTransfer(id: "\(tender.id)", name: bid.name, sum: bid.total)
+        return withinObject(of: tender) { budgetQuestion(move) } ?? nil
+    }
+
     /// «Отменить» выбор: строка сметы и команда — как были. Оплаченное не трогаем.
     func undoWinner(_ record: WinnerRecord, of tender: Tender) {
         _ = withinObject(of: tender) {

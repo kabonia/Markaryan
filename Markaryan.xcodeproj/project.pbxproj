@@ -267,6 +267,7 @@
 		C19AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift */; };
 		C10286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift */; };
 		C1DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift */; };
+		22DEE5B167889EE292FE21B0 /* Markaryan/Views/MasterBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C17535C8ACFE41D06A57B8BC /* Markaryan/Views/MasterBook.swift */; };
 		8EA1AEF65996F171F567C2D7 /* Markaryan/Views/FindMaster.swift in Sources */ = {isa = PBXBuildFile; fileRef = DABD2502A04A3320ABECC5A1 /* Markaryan/Views/FindMaster.swift */; };
 		0834EBB24E7C266C14D53F59 /* Markaryan/Views/PassportScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A25CE94FA5D282520B834A7 /* Markaryan/Views/PassportScreens.swift */; };
 		E30DCC55E05870597C258BD0 /* Markaryan/Views/WorkTasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A8C09A10BC17B87F3A6B294 /* Markaryan/Views/WorkTasks.swift */; };
@@ -833,6 +834,7 @@
 		C29AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketMoneyScreens.swift; sourceTree = "<group>"; };
 		C20286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketMoneyWorkKit.swift; sourceTree = "<group>"; };
 		C2DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WorksTab.swift; sourceTree = "<group>"; };
+		C17535C8ACFE41D06A57B8BC /* Markaryan/Views/MasterBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MasterBook.swift; sourceTree = "<group>"; };
 		DABD2502A04A3320ABECC5A1 /* Markaryan/Views/FindMaster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FindMaster.swift; sourceTree = "<group>"; };
 		0A25CE94FA5D282520B834A7 /* Markaryan/Views/PassportScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PassportScreens.swift; sourceTree = "<group>"; };
 		9A8C09A10BC17B87F3A6B294 /* Markaryan/Views/WorkTasks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WorkTasks.swift; sourceTree = "<group>"; };
@@ -1472,6 +1474,7 @@
 				C29AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift */,
 				C20286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift */,
 				C2DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift */,
+				C17535C8ACFE41D06A57B8BC /* Markaryan/Views/MasterBook.swift */,
 				DABD2502A04A3320ABECC5A1 /* Markaryan/Views/FindMaster.swift */,
 				0A25CE94FA5D282520B834A7 /* Markaryan/Views/PassportScreens.swift */,
 				9A8C09A10BC17B87F3A6B294 /* Markaryan/Views/WorkTasks.swift */,
@@ -2496,6 +2499,7 @@
 				C19AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift in Sources */,
 				C10286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift in Sources */,
 				C1DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift in Sources */,
+				22DEE5B167889EE292FE21B0 /* Markaryan/Views/MasterBook.swift in Sources */,
 				8EA1AEF65996F171F567C2D7 /* Markaryan/Views/FindMaster.swift in Sources */,
 				0834EBB24E7C266C14D53F59 /* Markaryan/Views/PassportScreens.swift in Sources */,
 				E30DCC55E05870597C258BD0 /* Markaryan/Views/WorkTasks.swift in Sources */,

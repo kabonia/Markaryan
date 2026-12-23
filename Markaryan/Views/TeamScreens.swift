@@ -57,47 +57,13 @@ struct WorksTeamMaketView: View {
     private var people: some View {
         MWListCard {
             ForEach(store.projectTeam) { member in
-                TeamRow(member: member) { shown = member.id }
+                PersonRow(name: member.name, line: line(member), phone: member.phone, telegram: member.telegram, contactID: member.contactID) { shown = member.id }
                 if member.id != store.projectTeam.last?.id { MWDivider() }
             }
         }
     }
-}
 
-/// Строка человека: касание — карточка, трубка — сразу звонок.
-private struct TeamRow: View {
-    @EnvironmentObject private var store: AppStore
-    let member: ObjectTeamMember
-    let action: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button { Haptics.tap(); action() } label: {
-                HStack(spacing: 12) {
-                    MWAvatar(name: member.name, size: 48)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(member.name).font(.headline).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
-                        Text(line).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-            .accessibilityElement(children: .combine)
-            if let phone = member.phone, !phone.isEmpty {
-                Button { Haptics.tap(); ContactActions.call(name: member.name, phone: phone, contactID: member.contactID) } label: {
-                    Image(systemName: "phone.fill").font(.headline).foregroundStyle(Theme.ink)
-                        .frame(width: 52, height: 48).quietPlate()
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.94))
-                .accessibilityLabel(Text(String(format: "Позвонить: %@".tr, member.name)))
-            }
-        }
-        .padding(.vertical, 11)
-    }
-
-    private var line: String {
+    private func line(_ member: ObjectTeamMember) -> String {
         let duties = store.duties(of: member)
         let count = duties.remarks.count + duties.works.count + duties.tasks.count
         return [TeamWords.role(member), count > 0 ? String(format: "дел: %lld".tr, count) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -114,6 +80,11 @@ struct WriteMenu<Label: View>: View {
     let name: String
     let phone: String?
     let telegram: String?
+    /// Письмо уже готово: в SMS и WhatsApp встаёт само, для Telegram копируется.
+    var text: String? = nil
+    /// Профиль MAX и почта — у людей из книги.
+    var max: URL? = nil
+    var mail: URL? = nil
     @ViewBuilder let label: () -> Label
 
     private var number: String? { phone.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } }
@@ -121,20 +92,36 @@ struct WriteMenu<Label: View>: View {
 
     var body: some View {
         Menu {
-            if let number { Button { ContactActions.sms(phone: number, body: nil) } label: { SwiftUI.Label("Сообщение", systemImage: "message.fill") } }
-            if let chat { Button { ContactActions.telegram(chat, text: nil) } label: { SwiftUI.Label("Telegram", systemImage: "paperplane.fill") } }
-            if let number, let link = PhoneRU.whatsAppURL(number, text: nil) {
+            if let number { Button { ContactActions.sms(phone: number, body: text) } label: { SwiftUI.Label("Сообщение", systemImage: "message.fill") } }
+            if let chat {
+                Button {
+                    ContactActions.telegram(chat, text: text)
+                    if text != nil { UndoCenter.shared.saved("Текст скопирован — вставьте в чат") }
+                } label: { SwiftUI.Label("Telegram", systemImage: "paperplane.fill") }
+            }
+            if let number, let link = PhoneRU.whatsAppURL(number, text: text) {
                 Button { ContactActions.open(link) } label: { SwiftUI.Label("WhatsApp (может не открыться)", systemImage: "bubble.left.fill") }
             }
-            if let number {
+            if let max { Button { ContactActions.open(max) } label: { SwiftUI.Label("MAX", systemImage: "bubble.left.and.bubble.right.fill") } }
+            if let mail { Button { ContactActions.open(mail) } label: { SwiftUI.Label("Почта", systemImage: "envelope.fill") } }
+            if let number, text == nil {
                 Section("Готовые сообщения") {
                     ForEach(["Пришлите, пожалуйста, фотоотчёт за сегодня.", "Когда будете на объекте?", "Перезвоните, пожалуйста, когда сможете."], id: \.self) { text in
                         Button(text.tr) { ContactActions.sms(phone: number, body: text.tr) }
                     }
                 }
             }
+            Section {
+                if let text {
+                    Button { ContactActions.copy(text); UndoCenter.shared.saved("Текст скопирован") } label: { SwiftUI.Label("Скопировать текст", systemImage: "doc.on.doc") }
+                    Button { ContactActions.share([text]) } label: { SwiftUI.Label("Другое приложение", systemImage: "square.and.arrow.up") }
+                }
+                if let number {
+                    Button { ContactActions.copy(PhoneRU.normalize(number) ?? number); UndoCenter.shared.saved("Номер скопирован") } label: { SwiftUI.Label("Скопировать номер", systemImage: "number") }
+                }
+            }
         } label: { label() }
-        .disabled(number == nil && chat == nil)
+        .disabled(number == nil && chat == nil && max == nil && mail == nil)
         .accessibilityLabel(Text(String(format: "Написать: %@".tr, name)))
     }
 }
@@ -148,9 +135,7 @@ struct TeamMemberPage: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPlace) private var open
     @State private var editing = false
-    @State private var contract: ContractStart?
-
-    private struct ContractStart: Identifiable, Hashable { let id = UUID(); let start: WorkContractView.Start }
+    @State private var contract: WorkContractView.Start?
     private var member: ObjectTeamMember? { store.projectTeam.first { $0.id == memberID } }
 
     var body: some View {
@@ -191,7 +176,7 @@ struct TeamMemberPage: View {
         .hidesFloatingTabBar()
         .helperScreen("Команда")
         .sheet(isPresented: $editing) { TeamMemberEditor(member: member, isNew: false) }
-        .navigationDestination(item: $contract) { item in PlaceStep { ContractStep(start: item.start) } }
+        .navigationDestination(item: $contract) { start in PlaceStep { ContractStep(start: start) } }
     }
 
     private func head(_ member: ObjectTeamMember) -> some View {
@@ -215,7 +200,7 @@ struct TeamMemberPage: View {
             PlaceRow(.sendTo(member.id), "paperplane.fill", "Отправить", "чертежи, смету, замечания", clip: "send", last: !craft && member.contactID == nil)
             if craft {
                 PlaceRow(.crewLink(member.id), "link", "Ссылка мастеру", store.crewLine(for: member.id), clip: "crew")
-                ContractMasterRow(memberID: member.id, separator: member.contactID != nil) { contract = ContractStart(start: $0) }
+                ContractMasterRow(memberID: member.id, separator: member.contactID != nil) { contract = $0 }
             }
             if let contact = member.contactID, book.contact(contact) != nil {
                 PlaceRow(.contact(contact), "person.crop.rectangle.stack", "Карточка в «Моих мастерах»", "названные цены, оценка, ИНН", last: true)
@@ -319,7 +304,7 @@ private struct AddMasterFlow: ViewModifier {
                 Button("Отмена", role: .cancel) {}
             }
             .sheet(isPresented: $picking) {
-                TeamContactPicker(taken: Set(store.projectTeam.compactMap(\.contactID))) { contact in
+                MasterPicker(title: "Из моих мастеров", taken: Set(store.projectTeam.compactMap(\.contactID))) { contact in
                     let member = ObjectTeamMember(name: contact.name, role: contact.role.rawValue, phone: contact.phone, telegram: contact.telegram, contactID: contact.id)
                     store.projectTeam.append(member)
                     Haptics.success()
@@ -444,12 +429,14 @@ struct TeamMemberEditor: View {
     }
 }
 
-/// Выбор из «Моих мастеров и магазинов» (кто уже в команде — не показан).
-private struct TeamContactPicker: View {
+/// Выбор из «Моих мастеров и магазинов»: в команду, в замечание, «Кто назвал цену?». `taken` — кого не показывать.
+struct MasterPicker: View {
+    /// Русский ключ.
+    let title: String
+    var taken: Set<UUID> = []
+    let pick: (CraftContact) -> Void
     @ObservedObject private var book = ContactsBook.shared
     @Environment(\.dismiss) private var dismiss
-    let taken: Set<UUID>
-    let pick: (CraftContact) -> Void
     @State private var query = ""
 
     private var available: [CraftContact] { CraftBook.filter(book.contacts, text: query, trade: nil, group: nil).filter { !taken.contains($0.id) } }
@@ -465,20 +452,20 @@ private struct TeamContactPicker: View {
                         HStack(spacing: 12) {
                             MWAvatar(name: contact.name, size: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(contact.name).font(.headline).foregroundStyle(Theme.ink)
-                                Text(contact.subtitle).font(.subheadline).foregroundStyle(Theme.muted)
+                                Text(verbatim: contact.name).font(.headline).foregroundStyle(Theme.ink)
+                                Text(verbatim: contact.subtitle).font(.subheadline).foregroundStyle(Theme.muted)
                             }
                         }
                         .padding(.vertical, 4)
                     }
-                    .accessibilityHint(Text("Добавить в команду объекта"))
                 }
             }
             .searchable(text: $query, prompt: "Имя, специальность или номер")
-            .navigationTitle("Из моих мастеров".tr)
+            .navigationTitle(title.tr)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
         }
+        .tint(Theme.accent)
     }
 }
 

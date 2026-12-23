@@ -347,7 +347,7 @@ struct TaskReminderRow: View {
             if let task {
                 MaketActionGroup {
                     if off {
-                        MaketActionRow(symbol: "bell.slash", title: "Уведомления выключены", detail: "включите, чтобы не забыть о сроках") { MaketCamera.openSettings() }
+                        MaketActionRow(symbol: "bell.slash", title: "Уведомления выключены", detail: "включите, чтобы не забыть о сроках") { PhoneSettings.notifications() }
                     } else {
                         PlaceRow(.task(task.id), "bell", TaskWords.reminder(task), task.title + " · " + TaskWords.due(task), last: true)
                     }
@@ -514,7 +514,7 @@ struct ProjectTaskEditor: View {
                     Text("Другое время").tag(true)
                 }
                 if ownTime { DatePicker("Когда", selection: $remindAt, in: min(remindAt, Date())...) }
-                if remindersOff { Button { MaketCamera.openSettings() } label: { Label("Уведомления выключены — включить", systemImage: "bell.slash") } }
+                if remindersOff { Button { PhoneSettings.notifications() } label: { Label("Уведомления выключены — включить", systemImage: "bell.slash") } }
             }
         } header: { Text("Когда") } footer: { if hasDueDate { Text(TaskWords.reminder(result())) } }
     }
