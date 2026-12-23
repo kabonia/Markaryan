@@ -1817,7 +1817,7 @@ import os
     /// будет сделано. renderCredits — цена рендера в вопросе (0 — из пакета, nil — бесплатно).
     static func question(for risks: [AssistantRisk], store: AppStore?, renderCredits: Int? = nil) -> String {
         if !risks.isEmpty, risks.allSatisfy({ $0 == .render }), let credits = renderCredits {
-            return credits > 0 ? String(format: "Рендер HD — %@. Делаем?".tr, CreditsText.count(credits)) : "Рендер HD — из пакета. Делаем?".tr
+            return credits > 0 ? String(format: "Рендер — %@. Делаем?".tr, CreditsText.count(credits)) : "Рендер — из пакета. Делаем?".tr
         }
         var phrases: [String] = []
         for risk in risks {
@@ -1884,8 +1884,8 @@ import os
         case .resetCalculator:
             return "сбросить поля калькулятора".tr
         case .render:
-            guard let credits = renderCredits else { return "сделать рендер HD".tr }
-            return credits > 0 ? String(format: "сделать рендер HD за %@".tr, CreditsText.count(credits)) : "сделать рендер HD из пакета".tr
+            guard let credits = renderCredits else { return "сделать рендер".tr }
+            return credits > 0 ? String(format: "сделать рендер за %@".tr, CreditsText.count(credits)) : "сделать рендер из пакета".tr
         case .cineTour:
             return "снять видеоролик прогулки".tr
         }

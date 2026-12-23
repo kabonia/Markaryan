@@ -1046,7 +1046,7 @@ one("открой смету", .openFeature("estimate"), closed)
 one("открой настройки", .openFeature("settings"), closed)
 one("открой 360", .openFeature("live360"), closed)
 check(plan("открой смету", open).steps.first?.title == "Открываю смету", "studio estimate title")
-check(plan("открой настройки", open).steps.first?.title == "Открываю «Вид и привязки»", "studio settings title")
+check(plan("открой настройки", open).steps.first?.title == "Открываю «Вид»", "studio settings title")
 check(plan("подними полку на 1,2 м", open).steps.first?.title == "Поднимаю полку на 1.2 м от пола"
       || plan("подними полку на 1,2 м", open).steps.first?.title == "Поднимаю полку на 1,2 м от пола", "elevate title: \(plan("подними полку на 1,2 м", open).steps.first?.title ?? "")")
 check(plan("share", englishOpen).steps.first?.title == "Opening Share", "share title en")

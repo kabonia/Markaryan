@@ -585,7 +585,7 @@ final class ProStudioController: NSObject, ObservableObject {
     // MARK: Угол обзора: сверху — узкий и ровный, у глаз — широкий (видна комната, а не полоска стены)
 
     /// Угол по высоте камеры: опускается к глазам — обзор плавно расширяется, поднимается — снова обычный.
-    private func updateLens() {
+    func updateLens() {
         guard mode == .inside, renderHome == nil, cameraRig.hasPose else { return }
         let far = rooms.isEmpty || (wholeHouse && housePreset == .outside)
         setLens(far ? StudioLens.overview : StudioLens.angle(height: cameraRig.eyeHeightMeters, aspect: Double(viewAspect)), over: 0.12)
