@@ -91,6 +91,8 @@ import AVFoundation
             if phase == .active {
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
+                // Мастера прислали цены — видно в «Ждут вас», даже если сравнение никто не открывал.
+                Task { await TenderCenter.shared.refreshIfNeeded() }
                 // Оплата прошла, а сервер тогда не ответил — дослать покупку сейчас.
                 Task { await BillingCenter.shared.resendUnfinished() }
                 // Возможности сервера ИИ — при каждом возвращении в приложение.
