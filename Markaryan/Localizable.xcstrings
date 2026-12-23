@@ -444393,6 +444393,75 @@
           }
         }
       }
+    },
+    "Добавьте комнаты: камерой или по плану": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add rooms: by camera or from a plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añada las habitaciones: con la cámara o desde un plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加房间：用相机或平面图"
+          }
+        }
+      }
+    },
+    "Виджет: Ника, скан комнаты и смета в одно касание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget: Nika, room scan and estimate in one tap"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widget: Nika, escaneo de habitación y presupuesto con un toque"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小组件：妮卡、房间扫描和预算，一键直达"
+          }
+        }
+      }
+    },
+    "Электрика и проводка, розетки и щиток, трубы воды и канализации, отопление и вентиляция — по всему объекту и по строительным нормам; чертежи PDF и DXF": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electrics and wiring, sockets and panel, water and drain pipes, heating and ventilation — across the whole site, to Russian electrical and building codes; PDF and DXF drawings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Electricidad y cableado, enchufes y cuadro, tuberías de agua y desagüe, calefacción y ventilación en todo el proyecto, según las normas rusas; planos PDF y DXF"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电气与布线、插座与配电箱、给排水管道、供暖与通风——覆盖整个项目，符合俄罗斯电气和建筑规范；PDF和DXF图纸"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

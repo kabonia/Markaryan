@@ -730,8 +730,10 @@ struct HouseScanScene: View {
                 let p = CGPoint(x: c.x + r * cos(angle), y: c.y + r * sin(angle))
                 var beam = Path()
                 beam.move(to: p)
-                beam.addLine(to: CGPoint(x: c.x + (p.x - c.x) * 0.25 - (p.y - c.y) * 0.18, y: c.y + (p.y - c.y) * 0.25 + (p.x - c.x) * 0.18))
-                beam.addLine(to: CGPoint(x: c.x + (p.x - c.x) * 0.25 + (p.y - c.y) * 0.18, y: c.y + (p.y - c.y) * 0.25 - (p.x - c.x) * 0.18))
+                let dx: CGFloat = p.x - c.x, dy: CGFloat = p.y - c.y
+                let near = CGPoint(x: c.x + dx * 0.25, y: c.y + dy * 0.25)
+                beam.addLine(to: CGPoint(x: near.x - dy * 0.18, y: near.y + dx * 0.18))
+                beam.addLine(to: CGPoint(x: near.x + dy * 0.18, y: near.y - dx * 0.18))
                 beam.closeSubpath()
                 ctx.fill(beam, with: .color(Theme.sky.opacity(0.18)))
                 ctx.fill(Path(roundedRect: CGRect(x: p.x - 6, y: p.y - 10, width: 12, height: 20), cornerRadius: 3), with: .color(Theme.ink))

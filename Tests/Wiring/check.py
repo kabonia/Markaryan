@@ -95,6 +95,10 @@ check("Удаление комнаты: прогулки и сканы посл�
 check("Удаление комнаты: оплаченный дизайн", before(purge_plan, "keepDesigns(", "UndoTrash.put("),
       "варианты дизайна нужно положить в «Оплаченные» раньше, чем уедут их картинки", when=bool(anywhere(r"func keepDesigns\(")))
 
+purge_design = body("RoomDesigns+App.swift", r"func purge\(design: DesignProposal") or ""
+check("Удаление варианта дизайна", before(purge_design, "keepDesigns(", "UndoTrash.put(") and "UndoCenter.shared.deleted(" in purge_design,
+      "вариант удаляется без «Отменить» или его картинки уедут раньше, чем оплаченное ляжет в «Оплаченные»")
+
 purge_object = body("DataDeletion+App.swift", r"func purge\(_ \w+: ProjectWorkspace") or ""
 check("Оплаченные файлы для программ", "CADJobCollector.refresh()" in SOURCES["Markaryan/MarkaryanApp.swift"]
       and "CADJobCollector.forget(object:" in purge_object and "CADJobCollector.forget(room:" in purge_plan,
@@ -112,6 +116,14 @@ check("«Позвонить» в уведомлении", before(touch, "TaskRem
 banners = [p for p, t in SOURCES.items() if not p.endswith("NoticesShots.swift") for _ in re.findall(r"HelperNoticeBanner\(\)", t)]
 check("Окно сообщений", banners == ["Markaryan/Core/NoticeWindow.swift"] and "NoticeWindow.shared.install()" in SOURCES["Markaryan/MarkaryanApp.swift"],
       f"сообщения должны жить только в своём окне, а стоят в: {', '.join(banners) or 'нигде'}")
+
+# --- Ника и поиск -----------------------------------------------------------------------------------------------------
+
+nika = SOURCES["Markaryan/Views/VoiceAssistant.swift"]
+check("Ника: «Предмет в 3D»", "case .photo: return .item3D" in nika, "просьба снять предмет или двор открывает другой экран")
+check("Выключенная съёмка дома", "house.isOff" in (body("VoiceAssistant.swift", r"private func open\(_ place: AppPlace") or "")
+      and "item.isOff" in (body("AppSearchView.swift", r"func functionRow\(") or ""),
+      "Ника и поиск ведут к съёмке, которую сервер сейчас не примет")
 
 # --- «Договор с мастером» ---------------------------------------------------------------------------------------------
 
