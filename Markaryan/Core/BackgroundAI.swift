@@ -214,11 +214,10 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    /// Уведомление прямо сейчас; касание ведёт к самой вещи (`result`) — это весь путь для любой новости: макет дома с сервера,
-    /// ответ оператора, мастер прислал фото или назвал цену. `id` — номер события: то же ещё раз заменит прежнее, а не придёт
-    /// вторым. Ночью («Не беспокоить · 22:00–8:00») — без звука; `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
-    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = ResultAddress(.houseScans),
-                       silent: Bool = false) {
+    /// Уведомление прямо сейчас; касание ведёт к самой вещи (`result`, nil — просто откроет приложение) — это весь путь для любой
+    /// новости: ответ оператора, мастер прислал фото или назвал цену. `id` — номер события: то же ещё раз заменит прежнее, а не
+    /// придёт вторым. Ночью («Не беспокоить · 22:00–8:00») — без звука; `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
+    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = nil, silent: Bool = false) {
         let content = UNMutableNotificationContent()
         content.title = title.tr
         content.body = body.tr

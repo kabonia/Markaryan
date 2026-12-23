@@ -311,7 +311,7 @@ private struct LockedVerifyPrep: Sendable {
         let sketch = request.sketch
         // Прошлый раз за этот кадр заплатили, а увидеть не успели (приложение закрыли) — просим его прежним ключом (FrameKeys).
         // Ход на плашке и «Остановить» — всегда по ключу этого запуска.
-        let baseKey = request.requestKey.map { FrameKeys.shared.begin($0, mark: frameMark(request, engine: store.renderPrefer)) }
+        let baseKey = paidKey(request, store: store)
         let jobID = request.requestKey.flatMap { RenderJobKey.job(requestKey: $0) }
         let item = request.requestKey.flatMap { RenderJobKey.item(requestKey: $0) }
         let context = RenderContext(job: jobID, item: item, title: "")
@@ -487,6 +487,12 @@ private struct LockedVerifyPrep: Sendable {
         return LockedRenderResult(image: image, verified: chosen.verdict.strict, fallback: false, score: chosen.verdict.score,
                                   engine: chosen.engine, attempts: made, chargedCredits: chargeUnknown ? nil : charged,
                                   seconds: Date().timeIntervalSince(started))
+    }
+
+    /// С каким ключом кадр уходит на самом деле: за него могли уже заплатить, а увидеть не успеть (FrameKeys). Отправить кадр можно
+    /// по‑разному — сейчас или фоном, когда приложение свёрнуто, — а ключ у него один: с двумя его оплатили бы дважды.
+    static func paidKey(_ request: LockedRenderRequest, store: AppStore) -> String? {
+        request.requestKey.map { FrameKeys.shared.begin($0, mark: frameMark(request, engine: store.renderPrefer)) }
     }
 
     /// Какой это кадр: рецепт, факты сцены, товары и грубый отпечаток эскиза. Включили «Максимум качества» или сменили размер —
