@@ -35,13 +35,14 @@ stage.due = at(25); stage.remind = true; stage.payee = "Иван"; stage.hold = 
 home.paymentStages = [stage]
 home.paymentContractSum = 200_000
 var works = ObjectWorks()
-var remark = Remark(id: id(31), number: 3, title: "Скол на плитке", due: at(24))
+var remark = Remark(number: 3, title: "Скол на плитке", due: at(24), createdAt: at(19))
+remark.id = id(31)
 works.remarks = [remark]
 home.works = works
 func shopping(_ object: UUID, at date: Date?, bought: Bool = false) -> ShoppingList {
     var list = ShoppingList(projectKey: object.uuidString, title: "")
-    list.addOwn(name: "Клей для плитки", quantity: 5, unit: "шт")
-    if bought { for item in list.items { list.toggle(item.id) } }
+    list.addCustom(name: "Клей для плитки", count: 5)
+    if bought { for item in list.items { list.toggleBought(item.id) } }
     list.reminder = date
     return list
 }

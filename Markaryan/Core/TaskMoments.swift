@@ -4,7 +4,7 @@ import Foundation
 //
 // Обычная задача — накануне в 9:00. У «Перезвонить» свой час, у «Приедет» — час приезда: раньше оба терялись, и
 // «перезвонить сегодня в 18:30» не напоминало вовсе. Только Foundation: проверяется тестами (Tests/Works), ставит
-// напоминания TaskReminders (BackgroundAI.swift).
+// напоминания ReminderCenter.
 
 struct TaskMoment: Equatable {
     enum Kind: Equatable {
