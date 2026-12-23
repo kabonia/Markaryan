@@ -204,6 +204,9 @@ struct MaketTopBar<Menu: View>: View {
         if let trailingAction {
             Button { Haptics.tap(); trailingAction() } label: { trailingFace }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
+        } else if Menu.self == EmptyView.self {
+            // Дел справа нет — и пустой кнопки «Ещё» нет.
+            Color.clear.frame(width: 48, height: 48).accessibilityHidden(true)
         } else {
             SwiftUI.Menu { menu() } label: { trailingFace }
         }

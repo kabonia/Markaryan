@@ -166,8 +166,11 @@ private struct RoomPageBody: View {
 
     @ViewBuilder private func bottom(_ facts: RoomFacts) -> some View {
         let first = RoomButton.on(tab, facts)
-        if first.action == .wait {
-            RoomWaitBar(title: first.title, startedAt: startedAt, expected: facts.designing ? RoomDesignJobs.expected : 90) { onTab(.design) }
+        if first.action == .wait, tab == .design {
+            // Ход — на самой вкладке; пока ИИ работает, комнату можно открыть в 3D.
+            MaketButton(title: "Открыть в 3D", icon: "cube", primary: false, fill: true) { open(.studioRoom(plan.id)) }
+        } else if first.action == .wait {
+            RoomWaitBar(title: first.title, work: facts.designing ? .roomDesign : .render, startedAt: startedAt) { onTab(.design) }
         } else if tab == .photos, let second = RoomButton.second(tab, facts) {
             MaketButtonRow {
                 MaketButton(title: first.title, icon: symbol(first.action), fill: true) { press(first) }
@@ -180,11 +183,9 @@ private struct RoomPageBody: View {
 
     private var startedAt: Date? { designs.job(plan.id)?.startedAt ?? design.flatMap { renders.job($0.id)?.startedAt } }
 
-    /// Нераспознанный образец в рендер не попадёт — не даём заплатить без него.
     private func blocked(_ button: RoomButton) -> String? {
-        guard case .makeRenders = button.action, !samples.isEmpty else { return nil }
-        if samples.contains(where: \.recognizing) { return "Подождите: ИИ узнаёт ваш образец." }
-        return samples.contains { $0.failure != nil } ? "Образец не узнали — повторите или уберите его." : nil
+        if case .makeRenders = button.action { return RoomSamples.reason(samples) }
+        return nil
     }
 
     private func symbol(_ action: RoomButton.Action) -> String {
@@ -280,9 +281,9 @@ private struct RoomPageBody: View {
             }
         case .style:
             NavigationStack {
-                DesignRequestSheet(suggested: RoomKind.guess(plan)?.kind ?? design.flatMap { RoomKind.keyword($0.roomPurpose) }, plan: plan) { style, purpose, wishes, simple in
-                    start(RoomDesignJobs.Request(style: style, purpose: purpose, wishes: wishes), simple: simple)
-                }
+                DesignRequestSheet(suggested: design.flatMap { RoomKind.keyword($0.roomPurpose) }, plan: plan,
+                                   onSimple: { start(RoomDesignJobs.Request(style: $0, purpose: $1, wishes: $2), simple: true) },
+                                   onSubmit: { start(RoomDesignJobs.Request(style: $0, purpose: $1, wishes: $2), simple: false) })
             }
             .presentationDetents([.large])
         case .rename: RoomRenameSheet(plan: plan)
@@ -347,6 +348,11 @@ private struct RoomPageBody: View {
 
 // MARK: - Каркас: макет, который сжимается, и вкладки под шапкой
 
+/// Насколько прокрутили страницу. Отдельно от каркаса: за пальцем перерисовывается только макет, а не вся вкладка.
+@MainActor private final class RoomFold: ObservableObject {
+    @Published var scrolled: CGFloat = 0
+}
+
 /// Шапка, макет, вкладки и прокрутка. Крупный макет — на «Размерах»; прокрутили или открыли другую вкладку — он сжимается в
 /// полосу, а вкладки прилипают под шапкой. Макет стоит над прокруткой: поворот пальцем с ней не спорит.
 private struct RoomFrame<Bar: View, Content: View>: View {
@@ -358,38 +364,61 @@ private struct RoomFrame<Bar: View, Content: View>: View {
     let openPin: (UUID) -> Void
     let bar: Bar
     let content: Content
+    @State private var fold = RoomFold()
 
-    /// Насколько прокрутили.
-    @State private var scrolled: CGFloat = 0
-
-    private static var strip: CGFloat { 88 }
     /// Вкладки с полями.
     private static var tabs: CGFloat { 54 + 14 }
+    private enum Place { case top, folded }
 
     var body: some View {
         VStack(spacing: 0) {
             bar.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 2)
             GeometryReader { box in
-                let full = tab == .dims ? Self.tall(box.size.height) : Self.strip
-                let height = min(full, max(Self.strip, full - scrolled))
-                ZStack(alignment: .top) {
-                    scroll(top: full + Self.tabs)
-                    head(height)
+                let full = tab == .dims ? Self.tall(box.size.height) : RoomHead.strip
+                ScrollViewReader { page in
+                    ZStack(alignment: .top) {
+                        scroll(full)
+                        VStack(spacing: 0) {
+                            RoomHead(fold: fold, full: full, width: box.size.width, plan: plan, pins: pins, openWall: openWall, openPin: openPin,
+                                     expand: { expand(page) }, swipe: { up in go(up ? .folded : .top, page) })
+                            segments
+                        }
+                        .background(Theme.background)
+                        .animation(.spring(response: 0.4, dampingFraction: 0.88), value: tab)
+                    }
                 }
             }
         }
-        .onChange(of: tab) { _, _ in scrolled = 0 }
+        .onChange(of: tab) { _, _ in fold.scrolled = 0 }
     }
 
-    /// Около 38 % экрана: крупно, но под вкладками видно цифры.
-    private static func tall(_ height: CGFloat) -> CGFloat { min(420, max(190, height * 0.42)) }
+    /// Половина экрана: крупно, но под вкладками видно цифры.
+    private static func tall(_ height: CGFloat) -> CGFloat { min(420, max(190, height * 0.5)) }
 
-    private func scroll(top: CGFloat) -> some View {
+    private func expand(_ page: ScrollViewProxy) {
+        if tab == .dims { go(.top, page) } else { onTab(.dims) }
+    }
+
+    private func go(_ place: Place, _ page: ScrollViewProxy) {
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { page.scrollTo(place, anchor: .top) }
+    }
+
+    private var segments: some View {
+        MaketSegments(selection: Binding(get: { tab }, set: { onTab($0) }), items: RoomTab.allCases.map { ($0, $0.title, nil) }, fill: true)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 10)
+            .readableWidth()
+    }
+
+    private func scroll(_ full: CGFloat) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) { content }
-                .padding(.horizontal, 20).padding(.top, top).padding(.bottom, 28)
-                .readableWidth()
-                .background(alignment: .top) { ruler }
+            VStack(spacing: 0) {
+                Color.clear.frame(height: max(0, full - RoomHead.strip)).id(Place.top)
+                Color.clear.frame(height: RoomHead.strip + Self.tabs).id(Place.folded)
+                VStack(alignment: .leading, spacing: 14) { content }
+                    .padding(.horizontal, 20).padding(.bottom, 28)
+                    .readableWidth()
+            }
+            .background(alignment: .top) { ruler }
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -400,21 +429,61 @@ private struct RoomFrame<Bar: View, Content: View>: View {
     private var ruler: some View {
         GeometryReader { box in
             let top = -box.frame(in: .named("room")).minY
-            Color.clear.onChange(of: top, initial: true) { _, now in scrolled = now }
+            Color.clear.onChange(of: top, initial: true) { _, now in fold.scrolled = now }
         }
         .accessibilityHidden(true)
     }
+}
 
-    private func head(_ height: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            RoomMaketView(plan: plan, pins: pins, detailed: height > 150, openWall: openWall, expand: { onTab(.dims) }, openPin: openPin)
-                .frame(height: height)
-            MaketSegments(selection: Binding(get: { tab }, set: { onTab($0) }), items: RoomTab.allCases.map { ($0, $0.title, nil) }, fill: true)
-                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 10)
-                .readableWidth()
+/// Макет: крупно или полосой — рядом «Макет и размеры», касание возвращает крупный.
+private struct RoomHead: View {
+    @ObservedObject var fold: RoomFold
+    let full: CGFloat
+    let width: CGFloat
+    let plan: FloorPlan
+    let pins: [RoomMaketView.Pin]
+    let openWall: (Int) -> Void
+    let openPin: (UUID) -> Void
+    let expand: () -> Void
+    /// Провели по макету вверх (true) или вниз: он сжимается и раскрывается, как будто прокрутили страницу.
+    let swipe: (Bool) -> Void
+
+    static let strip: CGFloat = 88
+    /// Ширина макета в полосе.
+    private static let small: CGFloat = 124
+
+    var body: some View {
+        let height = min(full, max(Self.strip, full - max(0, fold.scrolled)))
+        // 0 — полоса, 1 — крупный макет.
+        let open = full > Self.strip ? (height - Self.strip) / (full - Self.strip) : 0
+        let detailed = open > 0.5
+        HStack(spacing: 6) {
+            RoomMaketView(plan: plan, pins: pins, detailed: detailed, openWall: openWall, expand: expand, swipe: swipe, openPin: openPin)
+                .frame(width: Self.small + (max(Self.small, width) - Self.small) * open)
+            if !detailed { caption.opacity(1 - open * 2) }
         }
-        .background(Theme.background)
-        .animation(.spring(response: 0.4, dampingFraction: 0.88), value: tab)
+        .padding(.leading, 16 * (1 - open))
+        .frame(width: width, height: height, alignment: .leading)
+        .clipped()
+    }
+
+    private var caption: some View {
+        let perimeter = RoomWalls.list(plan).reduce(0) { $0 + $1.length }
+        return Button { Haptics.tap(); expand() } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Макет и размеры").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(verbatim: String(format: "стены %@, потолок %@".tr, Units.length(perimeter), Units.length(plan.ceilingHeight)))
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
+            }
+            .padding(.trailing, 20).frame(maxHeight: .infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
@@ -480,12 +549,12 @@ struct RoomPriceButton: View {
     }
 }
 
-/// Пока ИИ работает — вместо платной кнопки: что делается и сколько прошло. Касание ведёт на «Дизайн».
+/// Пока ИИ работает — вместо платной кнопки: что делается, сколько прошло и можно ли уйти. Касание ведёт на «Дизайн».
 struct RoomWaitBar: View {
     /// Русский ключ.
     let title: String
+    let work: AIWait
     let startedAt: Date?
-    let expected: TimeInterval
     let open: () -> Void
 
     var body: some View {
@@ -497,9 +566,11 @@ struct RoomWaitBar: View {
                     if let startedAt { Text(startedAt, style: .timer).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted) }
                 }
                 TimelineView(.periodic(from: startedAt ?? .now, by: 1)) { context in
-                    MaketRuler(progress: AIWait.progress(elapsed: context.date.timeIntervalSince(startedAt ?? context.date), expected: expected), height: 14)
+                    let elapsed = context.date.timeIntervalSince(startedAt ?? context.date)
+                    MaketRuler(progress: AIWait.progress(elapsed: elapsed, expected: work.typical), height: 14)
                 }
-                Text("Можно свернуть — сообщим, когда готово").font(.subheadline).foregroundStyle(Theme.muted)
+                Text(verbatim: work.text { $0.tr }.leave).font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: 60)
             .contentShape(Rectangle())

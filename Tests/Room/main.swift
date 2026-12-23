@@ -201,6 +201,22 @@ same(nursery.retyped(.bedroom, among: [nursery], at: day(9)).name, "Спальн
 same(nursery.retyped(.office, among: [bedroom, nursery]).name, "Кабинет", "Другой тип — другое название")
 bedroom.name = "Мамина"
 same(bedroom.retyped(.bedroom, among: [bedroom]).name, "Спальня", "По своему названию тип не узнать — называем по типу")
+// «Переименовать»: своё название и тип рядом — «Комната Маши» остаётся детской и без дизайна.
+let masha = bedroom.renamed(" Комната Маши ", kind: .kids, at: day(9))
+check(masha.name == "Комната Маши" && RoomKind.fromScan(masha) == .kids && masha.editedAt == day(9), "Тип помнит сама комната")
+same(RoomKind.guess(masha), RoomKind.Guess(kind: .kids, reason: .chosen), "Тип выбрал человек — не гадаем")
+let mashaAgain = masha.renamed("Машина комната", kind: .kids, at: day(12))
+check(mashaAgain.name == "Машина комната" && mashaAgain.editedAt == day(9), "Тип прежний — рендеры не устарели")
+check(study.renamed("Наша", kind: .bedroom, at: day(9)).proposals.allSatisfy { $0.roomKind == "bedroom" }, "Тип — и у вариантов")
+check(study.renamed("Наша", kind: nil, at: day(9)).editedAt == study.editedAt, "Тип не выбирали — только название")
+same(masha.renamed("  ", kind: nil).name, "Комната Маши", "Пустое название не сохраняем")
+let mashaSaved = try! JSONDecoder().decode(FloorPlan.self, from: JSONEncoder().encode(masha))
+check(mashaSaved.kind == "kids" && PlanChange.differs(masha, bedroom) && !PlanChange.sameStorage(masha.renamed("Комната Маши", kind: .hall), masha), "Тип сохраняется и уходит соавтору")
+check(bedroom.renamed("Мамина", kind: nil).joining(masha, mine: bedroom) { _ in true }.kind == "kids", "Прежняя версия приложения тип потеряла — берём с другого телефона")
+// Названия на языках приложения.
+let kinds: [(String, RoomKind)] = [("Kitchen", .kitchen), ("Bedroom 2", .bedroom), ("Living room", .living), ("Baño", .bathroom), ("Dormitorio", .bedroom),
+                                   ("Cocina", .kitchen), ("Salón", .living), ("客厅", .living), ("厨房", .kitchen), ("卧室 2", .bedroom), ("Hallway", .hall), ("Study", .office)]
+for (title, kind) in kinds { check(RoomKind.keyword(title) == kind, "Название «\(title)»: \(kind)") }
 
 // MARK: Правки сходятся, оплаченный дизайн остаётся
 

@@ -14,6 +14,8 @@ struct RoomMaketView: View {
     var openWall: (Int) -> Void = { _ in }
     /// Касание полосы: вернуться к крупному макету.
     var expand: () -> Void = {}
+    /// Провели вверх (true) или вниз: страница прокручивается, макет не вертится.
+    var swipe: (Bool) -> Void = { _ in }
     var openPin: (UUID) -> Void = { _ in }
 
     struct Pin: Identifiable {
@@ -67,8 +69,18 @@ struct RoomMaketView: View {
 
     private var rotate: some Gesture {
         DragGesture(minimumDistance: 10)
-            .updating($drag) { value, state, _ in state = Double(value.translation.width) / 170 }
-            .onEnded { value in turn += Double(value.translation.width) / 170 }
+            .updating($drag) { value, state, _ in state = Self.turn(value) }
+            .onEnded { value in
+                turn += Self.turn(value)
+                let up = value.translation.height
+                if abs(up) > 40, abs(up) > abs(value.translation.width) * 1.2 { swipe(up < 0) }
+            }
+    }
+
+    /// Поворот — от движения вбок; ведут вверх или вниз — макет стоит.
+    private static func turn(_ value: DragGesture.Value) -> Double {
+        let side = value.translation.width, up = value.translation.height
+        return abs(up) > abs(side) * 1.2 ? 0 : Double(side) / 170
     }
 
     /// Стена, которой коснулись, загорается и открывается: видно, что нажалось.
@@ -141,7 +153,7 @@ struct RoomMaketView: View {
 
     // MARK: VoiceOver
 
-    /// Макет словами: каждая стена — кнопка «Стена А, с окном, 4,41 м».
+    /// Макет словами: каждая стена — кнопка «Стена А, с окном, 4,41 м». В полосе рядом есть своя кнопка «Макет и размеры».
     @ViewBuilder private var list: some View {
         if detailed {
             VStack {
@@ -153,8 +165,6 @@ struct RoomMaketView: View {
                     Button { openPin(pin.id) } label: { Text(verbatim: String(format: "Замечание %lld".tr, pin.number) + ", " + pin.title) }
                 }
             }
-        } else {
-            Button { expand() } label: { Text("Макет комнаты") }
         }
     }
 }
