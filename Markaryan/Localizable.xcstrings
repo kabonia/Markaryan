@@ -407685,6 +407685,29 @@
           }
         }
       }
+    },
+    "работы и материалы по видам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "labor and materials by type"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trabajos y materiales por tipo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按类别列出人工和材料"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

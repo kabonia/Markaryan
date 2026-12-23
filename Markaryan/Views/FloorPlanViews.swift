@@ -57,7 +57,9 @@ struct FloorPlanCanvas: View {
                     let color = zoneColors[index % zoneColors.count]
                     context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(color.opacity(0.10)))
                     context.stroke(Path(roundedRect: rect, cornerRadius: 6), with: .color(color.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    if !compact { context.draw(Text(zone.name).font(.system(size: 8, weight: .bold)).foregroundColor(color.opacity(0.9)), at: CGPoint(x: rect.minX + 4, y: rect.minY + 4), anchor: .topLeading) }
+                    if !compact, Self.fits(zone.name, in: rect.size) {
+                        context.draw(Text(verbatim: zone.name).font(Self.label).foregroundColor(color.opacity(0.9)), at: CGPoint(x: rect.minX + 4, y: rect.minY + 3), anchor: .topLeading)
+                    }
                 }
             }
             // Scanned furniture (only when no AI concept is shown)
@@ -66,7 +68,8 @@ struct FloorPlanCanvas: View {
                     let path = rotatedRect(center: p(object.center), width: CGFloat(object.width) * scale, depth: CGFloat(object.depth) * scale, radians: object.rotation)
                     context.fill(path, with: .color(ink.opacity(0.12)))
                     context.stroke(path, with: .color(ink.opacity(0.45)), lineWidth: 0.8)
-                    if !compact { context.draw(Text(object.name.tr).font(.system(size: 7.5)).foregroundColor(ink.opacity(0.7)), at: p(object.center)) }
+                    let size = CGSize(width: CGFloat(object.width) * scale, height: CGFloat(object.depth) * scale)
+                    if !compact, Self.fits(object.name.tr, in: size) { context.draw(Text(object.name.tr).font(Self.label).foregroundColor(ink.opacity(0.7)), at: p(object.center)) }
                 }
             }
             // AI furniture
@@ -77,9 +80,8 @@ struct FloorPlanCanvas: View {
                     context.fill(path, with: .color(color.opacity(0.85)))
                     context.stroke(path, with: .color(ink.opacity(0.55)), lineWidth: 0.8)
                     if item.model == "stairs" { context.stroke(stairs(item, pt: pt, scale: scale), with: .color(ink.opacity(0.7)), lineWidth: 0.7) }
-                    if !compact && min(item.width, item.depth) * Double(scale) > 18 {
-                        context.draw(Text(item.name.tr).font(.system(size: 7.5, weight: .semibold)).foregroundColor(ink), at: pt(item.x, item.y))
-                    }
+                    let size = CGSize(width: CGFloat(item.width) * scale, height: CGFloat(item.depth) * scale)
+                    if !compact, Self.fits(item.name.tr, in: size) { context.draw(Text(item.name.tr).font(Self.label).foregroundColor(ink), at: pt(item.x, item.y)) }
                 }
             }
             // Walls: one closed contour outward from the scanned line, the same as on the drawings and in 3D.
@@ -134,13 +136,16 @@ struct FloorPlanCanvas: View {
                     let outX: CGFloat = (mid.x + normal.x - center.x) * normal.x
                     let outY: CGFloat = (mid.y + normal.y - center.y) * normal.y
                     if outX + outY < 0 { normal = CGPoint(x: -normal.x, y: -normal.y) }
-                    var label = CGPoint(x: mid.x + normal.x * (wallPoints + 9), y: mid.y + normal.y * (wallPoints + 9))
+                    var label = CGPoint(x: mid.x + normal.x * (wallPoints + 11), y: mid.y + normal.y * (wallPoints + 11))
                     // Подпись вдоль стены (как на чертежах): у вертикальной стены — повёрнута и не уходит за край.
                     var angle = atan2(c.y - a.y, c.x - a.x)
                     if angle > .pi / 2 { angle -= .pi } else if angle < -.pi / 2 { angle += .pi }
-                    label.x = min(max(label.x, 7), size.width - 7)
-                    label.y = min(max(label.y, 7), size.height - 7)
-                    let text = Text(Units.length(wall.length)).font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundColor(dim)
+                    label.x = min(max(label.x, 9), size.width - 9)
+                    label.y = min(max(label.y, 9), size.height - 9)
+                    let length = Units.length(wall.length)
+                    // Короткая стена: длина налезла бы на соседние — она есть в списке стен.
+                    guard Self.fits(length, in: CGSize(width: hypot(c.x - a.x, c.y - a.y), height: 20)) else { continue }
+                    let text = Text(verbatim: length).font(Self.label.monospacedDigit()).foregroundColor(dim)
                     context.drawLayer { layer in
                         layer.translateBy(x: label.x, y: label.y)
                         layer.rotate(by: .radians(angle))
@@ -164,6 +169,10 @@ struct FloorPlanCanvas: View {
         }
         .accessibilityLabel("План помещения: площадь \(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) квадратных метров")
     }
+
+    /// Мельче 13 на экране не пишем: имя, которое не помещается целиком, есть в списке рядом с планом.
+    private static let label = Font.system(size: 13, weight: .semibold)
+    private static func fits(_ text: String, in size: CGSize) -> Bool { size.width >= CGFloat(text.count) * 7.4 + 6 && size.height >= 17 }
 
     private func rotatedRect(center: CGPoint, width: CGFloat, depth: CGFloat, radians: Double) -> Path {
         let rect = CGRect(x: -width / 2, y: -depth / 2, width: width, height: depth)
@@ -449,11 +458,11 @@ extension FloorPlanCanvas {
         let points = column.footprint.map { viewport.screen($0) }
         let right = points.map(\.x).max() ?? 0
         let top = points.map(\.y).min() ?? 0
-        let size = 11.0
+        let size = 18.0
         let circle = CGRect(x: right - size / 2, y: top - size / 2, width: size, height: size)
         context.fill(Path(ellipseIn: circle), with: .color(Self.checkAmber))
         context.stroke(Path(ellipseIn: circle), with: .color(paper), lineWidth: 1.2)
-        let mark = Text("?").font(.system(size: 8, weight: .heavy)).foregroundColor(ink)
+        let mark = Text(verbatim: "?").font(.system(size: 13, weight: .heavy)).foregroundColor(ink)
         context.draw(mark, at: CGPoint(x: circle.midX, y: circle.midY))
     }
 

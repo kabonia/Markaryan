@@ -131,11 +131,10 @@ enum RoomOpeningsText {
         return counts.isEmpty ? "без окон и дверей".tr : counts.joined(separator: ", ")
     }
 
-    /// «2 окна, 1 дверь · примерно 106 тыс. ₽ с монтажом»: ориентир для города объекта; города нет — общий.
+    /// «2 окна, 1 дверь · примерно 106 тыс. ₽ с монтажом» — теми же строками цены, что в смете.
     @MainActor static func line(_ plan: FloorPlan, _ store: AppStore) -> String {
         let words = count(windows: plan.windowsOnly.count, doors: plan.doorLeaves.count)
-        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city)
-        let total = OpeningCatalog.lines(for: [plan], factor: factor).reduce(0) { $0 + $1.total }
+        let total = store.openingLines([plan]).reduce(0) { $0 + $1.total }
         guard total > 0 else { return words }
         return words + " · " + String(format: "примерно %@ с монтажом".tr, MoneyText.short(total))
     }
@@ -186,7 +185,12 @@ struct RoomEstimateTab: View {
                 counted = true
             }
         MaketActionGroup {
-            PlaceRow(.price, "list.bullet.rectangle", "Все позиции", "работы и материалы по строкам", clip: "smeta")
+            if let quote, !quote.isEmpty {
+                NavigationLink { RoomItemsPage(planID: plan.id) } label: {
+                    MaketActionRowLabel(symbol: "list.bullet.rectangle", title: "Все позиции", detail: "работы и материалы по видам", separator: true, clip: "smeta")
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
             if plan.chosenProposal != nil {
                 PlaceRow(.priceRoom(plan.id), "rublesign.circle", "Цена этого дизайна", "по магазинам и мастерам вашего города", clip: "mats", price: "priceEstimate25", last: true)
             } else {
@@ -236,6 +240,31 @@ struct RoomEstimateTab: View {
 
     private func part(_ title: String, _ money: MoneyRange) -> some View {
         Text(verbatim: title.tr + " " + MoneyText.short(money.typical)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).fixedSize()
+    }
+}
+
+/// «Все позиции» комнаты: виды работ с обычной ценой — та же сумма, что на вкладке.
+struct RoomItemsPage: View {
+    let planID: UUID
+    @EnvironmentObject private var store: AppStore
+    @State private var quote: RepairQuote?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let quote, !quote.isEmpty {
+                    QuoteGroupsCard(quote: quote, scheme: store.objectPriceSettings.networks != nil)
+                    PriceRow("Итого", text: MoneyText.fromTo(quote.total.low, quote.total.high), separator: false).padding(.horizontal, 16).softCard()
+                    PriceCityRow()
+                }
+            }
+            .padding(20)
+            .readableWidth()
+        }
+        .screenBackground()
+        .navigationTitle("Все позиции").helperScreen("Все позиции")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: store.quoteKey) { quote = store.roomQuote(planID) }
     }
 }
 

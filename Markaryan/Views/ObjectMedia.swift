@@ -619,8 +619,9 @@ struct MaketPhotoTagSheet: View {
     @Environment(\.dismiss) private var dismiss
     let image: UIImage
     @State var room: UUID?
+    /// Снимали со страницы стены — она уже отмечена.
+    @State var wall: Int? = nil
     @State var hidden: Bool
-    @State private var wall: Int?
     @State private var caption = ""
 
     var body: some View {
