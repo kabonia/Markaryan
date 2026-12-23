@@ -329,7 +329,6 @@ import os
         voiceCineAt = nil
         fillerSpeaking = false
         transcript = ""
-        unpaid = nil
         pendingLatency = nil
         writing = ""
         dropHeld()
@@ -841,7 +840,7 @@ import os
             work.agreed = true
             return work
         }
-        await finish(works, reply: waiting.reply, said: waiting.said, request: waiting.request, noted: false, turn: mine)
+        await finish(works, reply: waiting.reply, said: waiting.said, request: waiting.request, noted: true, turn: mine)
     }
 
     /// «Нет»: ничего не трогаем. Кнопкой — молча, голосом — двумя словами.
@@ -896,7 +895,9 @@ import os
 
     private func stop(_ work: Work) -> Stop? {
         let place = work.deed == nil ? work.command.flatMap { self.place(of: $0) } : nil
-        if AppNavigator.shared.busy, place != nil || opensSheet(work) { return .busy }
+        // Пока думала, человек открыл выбор файла, «Поделиться» или камеру: закрыть их ради просьбы нельзя.
+        let occupied = AppNavigator.shared.busy || stage.away.contains(.system) || stage.away.contains(.camera)
+        if occupied, place != nil || opensSheet(work) { return .busy }
         if let place, door.needsRoom(place) { return .room }
         guard !work.agreed else { return nil }
         if let deed = work.deed { return asks(deed) ? .deed(deed) : nil }
@@ -1073,6 +1074,10 @@ import os
             appendAssistant(failed)
             await say(failed)
         } else if words.isEmpty {
+            guard !works.isEmpty else {
+                send(.unclear)
+                return
+            }
             await say(done.said ?? "Готово.".tr)
         }
         if let warning = caution {
@@ -1702,7 +1707,7 @@ import os
 
     /// Баланс вырос, а просьба ждала кредитов: «Продолжим?».
     private func balanceChanged(_ credits: Int?) {
-        guard let credits, let waiting = unpaid, credits > waiting.balance, stage.size != .orb else { return }
+        guard let credits, let waiting = unpaid, credits > waiting.balance else { return }
         unpaid = nil
         resume = waiting
     }
@@ -1715,7 +1720,11 @@ import os
 
     /// Раз в секунду: «Продолжим?» и «Запомнить это?» — когда Ника свободна, а «Отменить» уже ушло.
     private func offerLater() {
-        guard held == nil, stage.busy == .no, stage.news == nil, stage.visible, stage.size != .orb else { return }
+        guard held == nil, stage.busy == .no, stage.visible, stage.size != .orb else { return }
+        // «Кредиты кончились» ещё на плашке, а баланс уже вырос — вопрос встаёт на его место.
+        var short = false
+        if case .credits? = stage.news?.state { short = resume != nil }
+        guard stage.news == nil || short else { return }
         if let asked = resume {
             resume = nil
             offer(NikaCall.State.confirm("Продолжим?", detail: asked.title, yes: "Продолжить"), words: "Продолжим?".tr, act: { asked.act() })
@@ -2632,6 +2641,8 @@ extension VoiceAssistantModel {
         aside = []
         undoSteps = []
         lastPlace = nil
+        unpaid = nil
+        resume = nil
     }
 
     /// «Новый разговор».

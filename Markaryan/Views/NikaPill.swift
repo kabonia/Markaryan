@@ -254,8 +254,10 @@ private struct NikaPill: View {
                 Text(verbatim: words.title)
                     .maketFont(16, .heavy, relativeTo: .headline)
                     .foregroundStyle(Theme.onHero)
-                    .lineLimit(big ? 3 : model.stage.ask == nil ? 1 : 2)
+                    // Вопрос о деньгах и удалении виден целиком, остальное — одной строкой.
+                    .lineLimit(model.stage.ask != nil ? 5 : big ? 3 : 1)
                     .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: model.stage.ask != nil)
                 if !words.detail.isEmpty {
                     Text(verbatim: words.detail)
                         .maketFont(14, .semibold, relativeTo: .subheadline)

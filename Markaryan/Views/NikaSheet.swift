@@ -185,9 +185,9 @@ private struct NikaChatHeader: View {
         Image(systemName: icon)
             .font(.system(size: 17, weight: .bold))
             .foregroundStyle(Theme.ink)
-            .frame(width: 44, height: 44)
-            .background(Theme.panel, in: Circle())
-            .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+            .frame(width: MaketRound.side, height: MaketRound.side)
+            .background(Theme.panel, in: MaketRound())
+            .overlay(MaketRound().strokeBorder(Theme.hairline, lineWidth: 1))
             .frame(width: 48, height: 48)
             .contentShape(Rectangle())
     }
