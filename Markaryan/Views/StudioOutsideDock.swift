@@ -87,7 +87,7 @@ struct StudioOutsideDock: View {
                     .maketChoice(moves)
             }
             .buttonStyle(.pressScale)
-            Button { Haptics.warning(); twin.removeUserObject(object.id) } label: {
+            Button { remove(object, name: name) } label: {
                 Image(systemName: "trash").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.danger)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
@@ -96,6 +96,14 @@ struct StudioOutsideDock: View {
         }
         .frame(minHeight: 56)
         .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+    }
+
+    /// Убирается сразу, а «Отменить» ставит предмет на прежнее место — как на странице дома.
+    private func remove(_ object: TwinObject, name: String) {
+        let twin = twin, state = twin.objectStates[object.id]
+        Haptics.warning()
+        twin.removeUserObject(object.id)
+        UndoCenter.shared.offer(String(format: "Убрали: %@".tr, name)) { twin.restoreUserObject(object, state: state) }
     }
 
     private var moving: some View {
