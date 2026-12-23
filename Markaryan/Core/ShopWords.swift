@@ -97,6 +97,9 @@ struct ShopTicket: Codable, Equatable, Sendable {
     /// Не вышло, и человек это видел: сам поиск больше не начинается — только по кнопке.
     var failed = false
 
+    /// Сколько позиций закупки ищем: одинаковые товары — одним запросом.
+    var items: Int { asks.reduce(0) { $0 + $1.keys.count } }
+
     /// Столько сервер помнит готовый ответ, с запасом на дорогу.
     static let life: TimeInterval = 28 * 60
 

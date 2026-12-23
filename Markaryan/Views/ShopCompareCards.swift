@@ -70,7 +70,6 @@ private struct ShopOption: View {
     /// Выбран ли этот вариант; nil — вариант один, выбирать нечего.
     let on: Bool?
     let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         if let on {
@@ -96,22 +95,23 @@ private struct ShopOption: View {
         .contentShape(Rectangle())
     }
 
-    @ViewBuilder private var figures: some View {
-        if type.isAccessibilitySize {
-            title
-            sum
-        } else {
+    /// Имя и сумма в строку; не помещаются (длинное имя, крупный шрифт, iPhone SE) — друг под другом.
+    private var figures: some View {
+        ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                title
+                title.lineLimit(1)
                 Spacer(minLength: 4)
-                sum.layoutPriority(1)
+                sum
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                title
+                sum
             }
         }
     }
 
     private var title: some View {
         Text(verbatim: name).maketFont(22, .black, relativeTo: .title2).tracking(-0.6).foregroundStyle(Theme.onHero)
-            .lineLimit(2).minimumScaleFactor(0.75)
     }
 
     private var sum: some View {
@@ -386,19 +386,20 @@ struct ShopOfferButton: View {
     /// Этот магазин и эта цена уже стоят в закупке.
     let taken: Bool
     let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Button(action: action) {
             HStack(alignment: .top, spacing: 12) {
                 MaketCheckMark(on: taken, size: 24)
                 VStack(alignment: .leading, spacing: 3) {
-                    if type.isAccessibilitySize {
-                        name
-                        sum
-                    } else {
+                    ViewThatFits(in: .horizontal) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            name.frame(maxWidth: .infinity, alignment: .leading)
+                            name.lineLimit(1)
+                            Spacer(minLength: 4)
+                            sum
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            name
                             sum
                         }
                     }

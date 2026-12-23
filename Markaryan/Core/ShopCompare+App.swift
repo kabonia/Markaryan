@@ -119,7 +119,7 @@ struct ShopPricesNotFound: LocalizedError {
     private func run(_ ticket: ShopTicket, project: String, title: String) {
         Self.setTicket(ticket, project)
         titles[project] = title
-        withAnimation(.snappy) { states[project] = .running(items: ticket.asks.count, since: Date()) }
+        withAnimation(.snappy) { states[project] = .running(items: ticket.items, since: Date()) }
         refreshPlate(project)
         Task {
             do { finish(try await ask(ticket, project), ticket, project) } catch { fail(error, ticket, project) }
@@ -161,7 +161,7 @@ struct ShopPricesNotFound: LocalizedError {
             return fail(ClaudeError.api("Цены нашлись, но на iPhone нет места их записать. Освободите место и нажмите «Повторить» — полчаса это бесплатно."), ticket, project)
         }
         Self.setTicket(nil, project)
-        let result = Found(priced: Set(found.prices.map(\.item)).count, asked: ticket.asks.reduce(0) { $0 + $1.keys.count }, skipped: found.skipped, note: note)
+        let result = Found(priced: Set(found.prices.map(\.item)).count, asked: ticket.items, skipped: found.skipped, note: note)
         withAnimation(.snappy) { states[project] = .found(result) }
         Haptics.success()
         UIAccessibility.post(notification: .announcement, argument: Self.text(result))
@@ -226,6 +226,8 @@ struct ShopPricesNotFound: LocalizedError {
     /// Экран сравнения открыли или закрыли.
     func watch(_ project: String, _ on: Bool) {
         watching[project] = max(0, watching[project, default: 0] + (on ? 1 : -1))
+        // Итог поиска прочитали и ушли — в следующий раз сверху сразу ответ.
+        if !on, watching[project] == 0, case .found = states[project] { states[project] = nil }
         refreshPlate(project)
         if on, !isRunning(project) { TaskCenter.shared.dismiss(Self.plate(project)) }
     }

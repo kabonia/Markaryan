@@ -180,16 +180,16 @@ struct ShopCompareView: View {
         guard canSearch, !table.toFind.isEmpty else { return "Впишите цены сами: коснитесь позиции, откройте магазин и вернитесь с ценой." }
         if city == nil { return "Сначала город: ищем в тех магазинах, где вы покупаете. Цены, которые знаете, можно вписать уже сейчас." }
         if table.toFind.count > ShopRules.searchLimit {
-            return "Найдём цены в 3–5 магазинах города и скажем, где выгоднее. За один раз — 40 позиций, остальные — следующим поиском."
+            return "Поищем цены в магазинах города и скажем, где выгоднее. За один раз — 40 позиций, остальные — следующим поиском."
         }
-        return "Найдём цены в 3–5 магазинах города, приведём к одной фасовке и скажем, где выгоднее. Обычно 1–3 минуты."
+        return "Поищем цены в магазинах города, приведём к одной фасовке и скажем, где выгоднее. Обычно 1–3 минуты."
     }
 
     /// Список изменился — видно, у скольких позиций цен ещё нет; цены устарели — предложить свежие. Одна карточка за раз.
     @ViewBuilder private var more: some View {
         if advice?.gap == nil, canSearch, !isRunning, failure == nil {
             if !table.toFind.isEmpty {
-                ShopNoteCard(title: String(format: "Цен ещё нет: %@".tr, ShopWords.items(table.toFind.count)), text: "Найдём только их, остальное уже есть.") {
+                ShopNoteCard(title: String(format: "Ещё не искали: %@".tr, ShopWords.items(table.toFind.count)), text: "Найдём только их, остальное уже есть.") {
                     findButton("Найти цены", table.toFind, primary: false)
                 }
             } else if canRefresh {
@@ -506,7 +506,7 @@ private struct ShopCompareEvents: ViewModifier {
             .onChange(of: money) { rebuild() }
             .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.received)) { received($0.object as? String) }
             .onReceive(NotificationCenter.default.publisher(for: ShoppingListStore.changed)) { received($0.object as? String) }
-            .task {
+            .task(id: city) {
                 guard live else { return }
                 await StoreSearchCatalog.shared.refresh(city: city ?? "")
                 if BillingCenter.shared.me == nil { await BillingCenter.shared.refresh() }

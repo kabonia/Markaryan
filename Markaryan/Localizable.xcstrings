@@ -318929,75 +318929,6 @@
         }
       }
     },
-    "Найдём цены в 3–5 магазинах города и скажем, где выгоднее. За один раз — 40 позиций, остальные — следующим поиском.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We'll find prices in 3–5 city stores and say where it's best to buy. 40 items at a time, the rest with the next search."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscaremos precios en 3–5 tiendas de la ciudad y diremos dónde conviene. 40 artículos por búsqueda; el resto, en la siguiente."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我们会在本市3–5家商店查找价格，并告诉您哪里更划算。每次40项，其余的下次再搜。"
-          }
-        }
-      }
-    },
-    "Найдём цены в 3–5 магазинах города, приведём к одной фасовке и скажем, где выгоднее. Обычно 1–3 минуты.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "We'll find prices in 3–5 city stores, bring them to one pack size and say where it's best to buy. Usually 1–3 minutes."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscaremos precios en 3–5 tiendas de la ciudad, los pasaremos al mismo envase y diremos dónde conviene. Suele tardar 1–3 minutos."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "我们会在本市3–5家商店查找价格，换算成同一规格，并告诉您哪里更划算。通常需要1–3分钟。"
-          }
-        }
-      }
-    },
-    "Цен ещё нет: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No prices yet: %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún sin precio: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚无价格：%@"
-          }
-        }
-      }
-    },
     "Найдём только их, остальное уже есть.": {
       "extractionState": "manual",
       "localizations": {
@@ -321363,6 +321294,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "在本市商店中没有找到这些项目的价格。请自行填写或选择其他城市。"
+          }
+        }
+      }
+    },
+    "Ещё не искали: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not searched yet: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún sin buscar: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未搜索：%@"
+          }
+        }
+      }
+    },
+    "Поищем цены в магазинах города и скажем, где выгоднее. За один раз — 40 позиций, остальные — следующим поиском.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll look for prices in city stores and say where it's best to buy. 40 items at a time, the rest with the next search."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscaremos precios en tiendas de la ciudad y diremos dónde conviene. 40 artículos por búsqueda; el resto, en la siguiente."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我们会在本市商店查找价格，并告诉您哪里更划算。每次40项，其余的下次再搜。"
+          }
+        }
+      }
+    },
+    "Поищем цены в магазинах города, приведём к одной фасовке и скажем, где выгоднее. Обычно 1–3 минуты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll look for prices in city stores, bring them to one pack size and say where it's best to buy. Usually 1–3 minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscaremos precios en tiendas de la ciudad, los pasaremos al mismo envase y diremos dónde conviene. Suele tardar 1–3 minutos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我们会在本市商店查找价格，换算成同一规格，并告诉您哪里更划算。通常需要1–3分钟。"
           }
         }
       }
