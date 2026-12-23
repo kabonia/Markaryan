@@ -189,3 +189,46 @@ struct PriceAgeCard: View {
         return city.isEmpty ? date : date + " · " + city
     }
 }
+
+#if DEBUG
+/// Готовые записи для снимков экранов (`tools/mac-shots.sh quote-result count-result photo-room-result`).
+@MainActor enum FilesDemo {
+    static func quote() -> UUID {
+        var record = QuoteCheckRecord(object: AppStore.main().activeProjectID)
+        let lines = [
+            QuoteLine(name: "Штукатурка стен по маякам", kind: "work", unit: "м²", quantity: 86, price: 1_150),
+            QuoteLine(name: "Укладка плитки", kind: "work", unit: "м²", quantity: 32, price: 2_600),
+            QuoteLine(name: "Грунтовка", kind: "material", unit: "л", quantity: 20, price: 95),
+            QuoteLine(name: "Вывоз мусора", kind: "work", unit: "рейс", quantity: 2, price: 9_000)
+        ]
+        record.reading = QuoteReading(contractor: "Мастер Олег", total: 202_000, lines: lines, possiblyMissing: ["Защита окон и дверей", "Подъём материалов"])
+        let usual: [Double?] = [780, 2_300, 240, nil]
+        let rows = zip(lines, usual).map { line, price in
+            MarketEstimateRow(name: line.name, kind: line.kind, unit: line.unit, quantity: line.quantity, low: price.map { $0 * 0.85 }, typical: price,
+                              high: price.map { $0 * 1.2 }, example: nil, sources: nil, missing: price == nil ? true : nil)
+        }
+        record.merge(record.nextBatch(), MarketEstimate(city: "Воронеж", updatedAt: "", items: rows))
+        SavedResults.save(record)
+        return record.id
+    }
+
+    static func count() -> UUID {
+        let id = UUID(), part = UUID()
+        var marks: [Double] = []
+        for row in 0..<6 { for column in 0..<9 { marks += [0.1 + Double(column) * 0.1, 0.18 + Double(row) * 0.13] } }
+        if let photo = DemoRenders.image("carousel-pile")?.jpegData(compressionQuality: 0.85) {
+            _ = SavedResults.write(photo, name: CountPart.photoName(part), .count, id)
+        }
+        let saved = PhotoCountRecord.Part(id: part, photo: CountPart.photoName(part), marks: marks, counted: true)
+        SavedResults.save(PhotoCountRecord(id: id, object: AppStore.main().activeProjectID, material: .pipe, detectedName: "Трубы", parts: [saved]))
+        return id
+    }
+
+    static func sizes() -> UUID {
+        var record = RoomSizesRecord(object: AppStore.main().activeProjectID)
+        record.fill(PhotoRoomReading(room: "Гостиная", length: 5.2, width: 3.6, height: 2.7, windows: 1, doors: 1))
+        SavedResults.save(record)
+        return record.id
+    }
+}
+#endif

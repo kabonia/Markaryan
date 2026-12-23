@@ -122,7 +122,12 @@ enum ScreenshotRoute {
         } else if route == "about" {
             AboutAppView()
         } else if route == "photocount" {
-            PhotoCountView()
+            NavigationStack { PhotoCountView() }
+        } else if route == "count-result" { NavigationStack { PhotoCountView(open: FilesDemo.count()) }
+        } else if route == "quote-result" { NavigationStack { QuoteCheckView(open: FilesDemo.quote()) }
+        } else if route == "photo-room-result" { NavigationStack { PhotoRoomView(open: FilesDemo.sizes()) }
+        } else if route == "files" { NavigationStack { FilesView() }
+        } else if route == "plan-file" { NavigationStack { PlanFromImageView(fromFile: true) }
         } else if route == "photodesign" {
             PhotoDesignView()
         } else if route == "docs" {
