@@ -23,6 +23,7 @@ typealias _PP = Publisher
 enum Publishers { struct Merge<A: Publisher, B: Publisher>: _PP { typealias Output = A.Output; typealias Failure = A.Failure; init(_ a: A, _ b: B) } }
 extension NotificationCenter { struct Publisher: _PP { typealias Output = Notification; typealias Failure = Never }; func publisher(for n: Notification.Name, object: AnyObject? = nil) -> Publisher }
 extension Timer { final class TimerPublisher: _PP { typealias Output = Date; typealias Failure = Never }; static func publish(every: TimeInterval, tolerance: TimeInterval? = nil, on: RunLoop, in: RunLoop.Mode) -> TimerPublisher }
+extension URLSession { struct AsyncBytes: AsyncSequence, Sendable { typealias Element = UInt8; struct AsyncIterator: AsyncIteratorProtocol { typealias Element = UInt8; mutating func next() async throws -> UInt8? }; func makeAsyncIterator() -> AsyncIterator; var lines: AsyncThrowingStream<String, Error> { get } }; func bytes(for request: URLRequest, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (AsyncBytes, URLResponse) }
 
 struct CGAffineTransform: Equatable, Sendable { var a: CGFloat; var b: CGFloat; var c: CGFloat; var d: CGFloat; var tx: CGFloat; var ty: CGFloat; init(); init(a: CGFloat, b: CGFloat, c: CGFloat, d: CGFloat, tx: CGFloat, ty: CGFloat); init(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat, _ tx: CGFloat, _ ty: CGFloat); init(translationX: CGFloat, y: CGFloat); init(scaleX: CGFloat, y: CGFloat); init(rotationAngle: CGFloat); static let identity: CGAffineTransform; func translatedBy(x: CGFloat, y: CGFloat) -> CGAffineTransform; func scaledBy(x: CGFloat, y: CGFloat) -> CGAffineTransform; func rotated(by: CGFloat) -> CGAffineTransform; func inverted() -> CGAffineTransform; func concatenating(_ t: CGAffineTransform) -> CGAffineTransform; var isIdentity: Bool { get } }
 extension CGPoint { func applying(_ t: CGAffineTransform) -> CGPoint }
@@ -257,6 +258,9 @@ let kCGImageSourceCreateThumbnailWithTransform: CFString
 let kCGImageSourceCreateThumbnailFromImageAlways: CFString
 let kCGImagePropertyPixelWidth: CFString
 let kCGImagePropertyPixelHeight: CFString
+let kCGImagePropertyExifDictionary: CFString
+let kCGImagePropertyExifDateTimeOriginal: CFString
+let kCGImagePropertyExifOffsetTimeOriginal: CFString
 let kSecClass: CFString
 let kSecClassKey: CFString
 let kSecClassInternetPassword: CFString

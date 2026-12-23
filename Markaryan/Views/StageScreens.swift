@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import Network
 import AVFoundation
 
 // MARK: - Экраны этапов «Макет»
@@ -416,19 +415,8 @@ struct MaketStateView: View {
 
 // MARK: Нет сети
 
-@MainActor final class MaketNetwork: ObservableObject {
-    static let shared = MaketNetwork()
-    @Published private(set) var online = true
-    private let monitor = NWPathMonitor()
-
-    private init() {
-        monitor.pathUpdateHandler = { [weak self] path in
-            let up = path.status == .satisfied
-            Task { @MainActor in if self?.online != up { self?.online = up } }
-        }
-        monitor.start(queue: DispatchQueue(label: "maket.network"))
-    }
-}
+/// Прежнее имя: связь теперь одна на приложение — Core/AppNetwork.swift, там же «вернулась» (`whenBack`).
+typealias MaketNetwork = AppNetwork
 
 /// Полоска «Нет сети»: что работает без интернета.
 struct MaketOfflineBanner: View {

@@ -109,6 +109,9 @@ enum ProjectKind: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Статьи — нетронутый список другого типа: выбрали «Квартира», а в бюджете ещё «Фундамент» и «Кровля».
+    func replaces(_ titles: [String]) -> Bool { titles != budgetTitles && Self.allCases.contains { $0.budgetTitles == titles } }
+
     /// Веха «site»: у дома — выезд на участок, у квартиры — замер и правила УК.
     var siteMilestone: (title: String, subtitle: String) {
         switch self {
@@ -158,9 +161,9 @@ extension ProjectKind {
     var checklist: [ControlChecklistGroup] {
         func item(_ key: String, _ title: String) -> ControlChecklistItem { ControlChecklistItem(key: key, title: title) }
         let acceptance = ControlChecklistGroup(title: "Перед приёмкой", items: [
-            item("finish-1", "Проверить геометрию, уровни и вертикали"),
+            item("finish-1", "Проверить, ровные ли стены, углы и полы"),
             item("finish-2", "Протестировать электрику, воду и канализацию"),
-            item("finish-3", "Собрать исполнительную и гарантийную документацию")
+            item("finish-3", "Собрать схемы проводки и труб, чеки и гарантии")
         ])
         switch self {
         case .house:

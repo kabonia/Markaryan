@@ -67,6 +67,16 @@ enum StoreOffers {
         current == .loading ? .failed : current
     }
 
+    /// Оплата прошла, а сервер о ней ещё не знает: через сколько секунд дослать снова. Человек ждёт на экране — первые две минуты раз в
+    /// 5 секунд, потом ещё десять минут раз в полминуты; дальше nil — до возвращения связи или в приложение.
+    static func resendPause(after attempts: Int) -> TimeInterval? {
+        switch attempts {
+        case ..<24: return 5
+        case ..<44: return 30
+        default: return nil
+        }
+    }
+
     /// Итог «Восстановить покупки». `found` — сколько покупок нашлось у Apple (подписки, пакеты, недоставленные).
     static func restoreResult(sync: StoreSyncOutcome, found: Int, notDelivered: Bool, otherAccount: Bool) -> RestoreResult {
         if found == 0 {

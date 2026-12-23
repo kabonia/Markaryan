@@ -36,7 +36,7 @@ struct RoomMaterialsView: View {
         if let saved = AppStore.legacyRoomWorks(plan.id) {
             _works = State(initialValue: saved)
         } else {
-            _works = State(initialValue: RoomWorks.suggested(for: kind))
+            _works = State(initialValue: RoomWorks.suggested(for: kind, design: plan.proposals.last))
         }
     }
 
@@ -104,7 +104,7 @@ struct RoomMaterialsView: View {
                         GlassChip(kind.purposeTitle, selected: room == kind) {
                             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                                 room = kind
-                                works = RoomWorks.suggested(for: kind)
+                                works = RoomWorks.suggested(for: kind, design: plan.proposals.last)
                             }
                         }
                         .appearStagger(index: index, step: 0.03)
