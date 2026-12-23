@@ -645,6 +645,8 @@ extension View {
  nonisolated func confirmationDialog<A: View, M: View, T>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A, @ViewBuilder message: (T) -> M) -> some View
  @_disfavoredOverload nonisolated func confirmationDialog<S: StringProtocol, A: View, M: View, T>(_ t: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A, @ViewBuilder message: (T) -> M) -> some View
  nonisolated func confirmationDialog<A: View, T>(_ t: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A) -> some View
+ nonisolated func confirmationDialog<A: View, T>(_ t: Text, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A) -> some View
+ @_disfavoredOverload nonisolated func confirmationDialog<S: StringProtocol, A: View, T>(_ t: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting: T?, @ViewBuilder actions: (T) -> A) -> some View
  nonisolated func navigationTitle(_ t: LocalizedStringKey) -> some View
  @_disfavoredOverload nonisolated func navigationTitle<S: StringProtocol>(_ t: S) -> some View
  nonisolated func navigationTitle(_ t: Text) -> some View
