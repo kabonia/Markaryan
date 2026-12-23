@@ -190,3 +190,6 @@ model-link-apple
 model-link-offline
 model-link-half
 evening:model-link-ready
+# Договор с мастером: документ и лист PDF.
+contract-doc
+contract-paper
