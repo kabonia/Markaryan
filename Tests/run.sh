@@ -504,3 +504,18 @@ swiftc -swift-version 5 -O $DRAWING_FILES Tests/Drawings/main.swift Tests/Drawin
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $DRAWING_FILES "$CORE/EngineeringReview.swift" "$CORE/ContractorKit.swift" "$CORE/Craftsmen.swift" "$CORE/SendRecipient.swift" "$CORE/SendKit.swift" "$CORE/SendRunner.swift" "$CORE/ObjectReport.swift" "$CORE/ObjectDocs.swift" Tests/SendKit/main.swift -o "$OUT/markaryan-send-kit-tests"
 "$OUT/markaryan-send-kit-tests"
+
+# Обновление поверх прежней сборки: данные, которые записал код сборки 282 (образцы рядом с тестом), читаются без потерь,
+# переносятся один раз, а непрочитанное не стирается. Типы из файлов с экранами достаёт models.py.
+if command -v python3 >/dev/null 2>&1; then
+  UPGRADE="$OUT/markaryan-upgrade"; mkdir -p "$UPGRADE"
+  # shellcheck disable=SC2046
+  python3 Tests/Upgrade/models.py Markaryan $(cat Tests/Upgrade/types.txt) > "$UPGRADE/Types.swift"
+  python3 Tests/Upgrade/models.py --cases Markaryan > "$UPGRADE/Cases.swift"
+  { echo 'import Foundation'; echo 'extension ProjectWorkspace {'; awk '/^    var isBlank: Bool \{/,/^    \}/' "$CORE/ObjectStart.swift"; echo '}'
+    awk '/^extension ProjectWorkspace \{/,/^}/' "$CORE/AppStore+Works.swift"; } > "$UPGRADE/Moves.swift"
+  UPGRADE_FILES=""; for f in SavedObjects FirstRun Craftsmen ContractorKit DocReading SupplySplit EstimateChecks ContractSchedule EstimateScope SmetaWorkspace PlanSketch Parcel HouseResult HouseTwin HouseAssembly Walkthrough WalkSite DemoVilla CapturePoints CinePath AsBuiltCheck PlanCleanup ColumnFinder RoomModel RoomModelBuilder ScanMirrors LidarMesher OwnEstimate; do UPGRADE_FILES="$UPGRADE_FILES $CORE/$f.swift"; done
+  # shellcheck disable=SC2086
+  swiftc -swift-version 5 -Onone $PLAN_FILES $OBJECT_FILES $CREDIT_FILES $UPGRADE_FILES "$UPGRADE/Types.swift" "$UPGRADE/Cases.swift" "$UPGRADE/Moves.swift" Tests/Upgrade/Stubs.swift Tests/Upgrade/Fill.swift Tests/Upgrade/main.swift -o "$OUT/markaryan-upgrade-tests"
+  "$OUT/markaryan-upgrade-tests" Tests/Upgrade
+fi
