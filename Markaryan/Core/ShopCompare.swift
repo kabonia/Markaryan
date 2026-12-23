@@ -122,7 +122,7 @@ enum ShopNames {
         return secondLevel.contains(two) ? parts.suffix(3).joined(separator: ".") : two
     }
 
-    private static func holds(_ text: String, _ name: String) -> Bool { (" " + text + " ").contains(" " + name + " ") }
+    private static func holds(_ text: String, _ name: String) -> Bool { " \(text) ".contains(" \(name) ") }
 
     private static func withoutBrackets(_ text: String) -> String {
         guard let open = text.firstIndex(of: "("), open > text.startIndex else { return text }
@@ -577,7 +577,9 @@ struct ShopPlan: Equatable, Sendable {
     func total(for ids: Set<UUID>) -> Double {
         let part = picks.filter { ids.contains($0.key) }
         let used = Set(part.values.map(\.shop.id))
-        return part.values.reduce(0) { $0 + $1.total } + parts.filter { used.contains($0.id) }.reduce(0) { $0 + $1.delivery }
+        let goods = part.values.reduce(0.0) { $0 + $1.total }
+        let delivery = parts.filter { used.contains($0.id) }.reduce(0.0) { $0 + $1.delivery }
+        return goods + delivery
     }
 }
 
@@ -830,7 +832,11 @@ struct ShopAsk: Codable, Equatable, Sendable {
     init(_ need: ShopNeed) {
         keys = [need.key]
         name = Self.plain(need.name)
-        pack = need.pack.map { $0.kind.title + " " + Self.number($0.size) + " " + $0.unit } ?? need.packLabel ?? ""
+        if let package = need.pack {
+            pack = [package.kind.title, Self.number(package.size), package.unit].joined(separator: " ")
+        } else {
+            pack = need.packLabel ?? ""
+        }
         unit = need.unit
         quantity = (need.amount * 100).rounded() / 100
     }

@@ -36,7 +36,8 @@ enum ShopWords {
     static func per(_ package: ShoppingPackage?, unit: String) -> String {
         guard ShoppingText.isRussian else { return "/ " + (package?.label ?? t(unit == "уп" ? "упаковка" : unit)) }
         guard let package else { return "за " + (unit == "уп" ? "упаковку" : unit) }
-        return "за " + package.kind.forms.accusative + " " + ShoppingText.number(package.size) + " " + package.unit
+        let words = ["за", package.kind.forms.accusative, ShoppingText.number(package.size), package.unit]
+        return words.joined(separator: " ")
     }
 
     /// «489 ₽ за мешок 25 кг», «98 ₽ за м».
@@ -70,16 +71,26 @@ enum ShopWords {
     static func message(_ list: ShoppingList, _ table: ShopTable, _ plan: ShopPlan) -> String {
         var lines = [String(format: t("Закупка: %@"), list.title)]
         for part in plan.parts {
-            lines += ["", part.shop.title + " — " + items(part.items) + ", " + money(part.total)]
+            let have = items(part.items), sum = money(part.total)
+            lines.append("")
+            lines.append("\(part.shop.title) — \(have), \(sum)")
             for row in table.rows {
                 guard let offer = plan.picks[row.id], offer.shop.id == part.id else { continue }
-                lines.append("• " + t(row.need.name) + " — " + count(offer, row.need) + ", " + money(offer.total))
+                let name = t(row.need.name), take = count(offer, row.need), price = money(offer.total)
+                lines.append("• \(name) — \(take), \(price)")
             }
             if part.delivery > 0 { lines.append("• " + String(format: t("доставка — %@"), money(part.delivery))) }
         }
         let rest = table.rows.filter { plan.picks[$0.id] == nil }
-        if !rest.isEmpty { lines += ["", t("Без цены:")] + rest.map { "• " + t($0.need.name) + " — " + need($0.need) } }
-        if plan.parts.count > 1 { lines += ["", String(format: t("Всего %@"), money(plan.total))] }
+        if !rest.isEmpty {
+            lines.append("")
+            lines.append(t("Без цены:"))
+            for row in rest { lines.append("• \(t(row.need.name)) — \(need(row.need))") }
+        }
+        if plan.parts.count > 1 {
+            lines.append("")
+            lines.append(String(format: t("Всего %@"), money(plan.total)))
+        }
         return lines.joined(separator: "\n")
     }
 }

@@ -133,7 +133,8 @@ struct ShopCompareView: View {
 
     private var subtitle: String {
         let place = city ?? "Город не выбран".tr
-        return table.rows.isEmpty ? place : place + " · " + ShopWords.items(table.rows.count)
+        guard !table.rows.isEmpty else { return place }
+        return [place, ShopWords.items(table.rows.count)].joined(separator: " · ")
     }
 
     private var canRefresh: Bool { canSearch && !isRunning && city != nil && !table.toRefresh().isEmpty }
@@ -419,7 +420,8 @@ struct ShopCompareView: View {
 
     /// «Купить здесь»: позиция уходит в закупку с этим магазином и ценой.
     private func choose(_ offer: ShopOffer, _ row: ShopTable.Row) {
-        take([row.id: offer], "«" + row.need.name.trNumbers + "»: " + offer.shop.title + ", " + ShopWords.money(offer.total))
+        let name = row.need.name.trNumbers, price = ShopWords.money(offer.total)
+        take([row.id: offer], "«\(name)»: \(offer.shop.title), \(price)")
     }
 
     private func apply(_ plan: ShopPlan) {
@@ -463,15 +465,25 @@ struct ShopCompareView: View {
 
     @MainActor private var details: String {
         guard let advice, !table.rows.isEmpty else { return "Сравнение магазинов: покупать нечего." }
-        var lines = ["Сравнение магазинов для закупки «\(list.title)»: \(ShopWords.items(table.rows.count)). Город: \(city ?? "не выбран")."]
-        if let one = advice.one { lines.append("В одном магазине: \(one.shop.title) — \(ShopWords.items(one.plan.items, of: advice.count)), \(ShopWords.money(one.plan.total)).") }
+        let count = ShopWords.items(table.rows.count), place = city ?? "не выбран"
+        var lines = ["Сравнение магазинов для закупки «\(list.title)»: \(count). Город: \(place)."]
+        if let one = advice.one {
+            let have = ShopWords.items(one.plan.items, of: advice.count), sum = ShopWords.money(one.plan.total)
+            lines.append("В одном магазине: \(one.shop.title) — \(have), \(sum).")
+        }
         if let many = advice.many {
-            lines.append("В нескольких — \(ShopWords.money(many.total)): " + many.parts.map { "\($0.shop.title) \(ShopWords.items($0.items)) на \(ShopWords.money($0.total))" }.joined(separator: ", ") + ".")
+            let parts = many.parts.map { (part: ShopPlan.Part) -> String in
+                let have = ShopWords.items(part.items), sum = ShopWords.money(part.total)
+                return "\(part.shop.title) \(have) на \(sum)"
+            }
+            lines.append("В нескольких — \(ShopWords.money(many.total)): \(parts.joined(separator: ", ")).")
         }
         if advice.gap != nil { lines.append("Цен пока мало: советовать рано.") }
         for row in table.rows.prefix(40) {
-            let offers = row.offers.filter { !$0.odd }.prefix(4).map { "\($0.shop.title) \(ShopWords.each($0, row.need))" }.joined(separator: ", ")
-            lines.append("\(row.need.name): " + (offers.isEmpty ? "цен нет" : offers))
+            let good = row.offers.filter { !$0.odd }.prefix(4)
+            let offers = good.map { (offer: ShopOffer) -> String in offer.shop.title + " " + ShopWords.each(offer, row.need) }
+            let known = offers.isEmpty ? "цен нет" : offers.joined(separator: ", ")
+            lines.append("\(row.need.name): \(known)")
         }
         return AssistantScreenText.clip(lines.joined(separator: "\n"))
     }

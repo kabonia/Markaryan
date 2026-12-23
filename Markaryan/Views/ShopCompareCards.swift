@@ -46,7 +46,8 @@ struct ShopAnswerCard: View {
     private var difference: String? {
         guard let same = advice.same else {
             guard advice.one == nil, let many = advice.many else { return nil }
-            return String(format: "В одном магазине — не больше %@.".tr, ShopWords.items(advice.fullest, of: advice.count)) + (many.items < advice.count ? "" : " " + "В нескольких есть всё.".tr)
+            let most = String(format: "В одном магазине — не больше %@.".tr, ShopWords.items(advice.fullest, of: advice.count))
+            return many.items < advice.count ? most : [most, "В нескольких есть всё.".tr].joined(separator: " ")
         }
         let items = ShopWords.items(same.items)
         if same.saving >= 1 { return String(format: "Те же %@ — дешевле на %@".tr, items, ShopWords.money(same.saving)) }
@@ -124,7 +125,9 @@ private struct ShopOption: View {
         var parts = [ShopWords.items(plan.items, of: count)]
         if plan.delivery > 0 { parts.append(String(format: "с доставкой %@".tr, ShopWords.money(plan.delivery))) }
         let line = parts.joined(separator: " · ")
-        return plan.parts.count > 1 ? line + "\n" + plan.parts.map(\.shop.title).joined(separator: ", ") : line
+        guard plan.parts.count > 1 else { return line }
+        let names = plan.parts.map(\.shop.title).joined(separator: ", ")
+        return line + "\n" + names
     }
 }
 
@@ -493,7 +496,8 @@ struct ShopApplyButton: View {
     }
 
     private var note: String {
-        (plan.parts.count > 1 ? ShopWords.shops(plan.parts.count) : plan.parts[0].shop.title) + " · " + ShopWords.items(plan.items)
+        let place = plan.parts.count > 1 ? ShopWords.shops(plan.parts.count) : plan.parts[0].shop.title
+        return place + " · " + ShopWords.items(plan.items)
     }
 }
 

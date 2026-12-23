@@ -280,8 +280,13 @@ struct ShopPriceForm: View {
     /// Фасовки: как в закупке, за единицу и своя (nil).
     private var options: [Double?] {
         if need.packLabel != nil { return [1] }
-        let listed = need.pack.map(\.size), extra = draft.size.flatMap { $0 == 1 || $0 == listed ? nil : $0 }
-        return ([listed, extra].compactMap { $0 } + [1]).map { Optional($0) } + [nil]
+        var sizes: [Double?] = []
+        if let listed = need.pack?.size { sizes.append(listed) }
+        // Цену правят у магазина со своей фасовкой — она тоже в списке.
+        if let own = draft.size, own != 1, own != need.pack?.size { sizes.append(own) }
+        if need.pack?.size != 1 { sizes.append(1) }
+        sizes.append(nil)
+        return sizes
     }
 
     private var packs: some View {

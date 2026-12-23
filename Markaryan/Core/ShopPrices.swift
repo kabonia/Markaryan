@@ -65,7 +65,7 @@ struct ShopPrice: Codable, Equatable, Identifiable, Sendable {
 
     /// Одна цена на товар, магазин и источник: новая заменяет прежнюю.
     var id: String { Self.id(item: item, shop: shop.id, source: source) }
-    static func id(item: String, shop: String, source: Source) -> String { source.rawValue + "|" + shop + "|" + item }
+    static func id(item: String, shop: String, source: Source) -> String { "\(source.rawValue)|\(shop)|\(item)" }
 
     /// Цена за одну единицу позиции: по ней сравнивают разные фасовки.
     var perUnit: Double { price / size }
