@@ -48,6 +48,7 @@ struct ParcelView: View {
     @State private var room: Bool?
     @State private var step: ParcelStep?
     @State private var cover: ParcelCover?
+    @State private var fenceShown = false
     @State private var placing = false
     /// Искали место для этой постройки и не нашли.
     @State private var noPlace: UUID?
@@ -64,6 +65,7 @@ struct ParcelView: View {
             page
                 .toolbar(.hidden, for: .navigationBar)
                 .hidesFloatingTabBar()
+                .navigationDestination(isPresented: $fenceShown) { PlaceView(.metalEstimate) }
         }
         .sheet(item: $step) { sheet($0) }
         .fullScreenCover(item: $cover) { map($0) }
@@ -612,7 +614,8 @@ struct ParcelView: View {
     /// Смета забора — тот же расчёт, что в «Деньгах»: длина уже вписана.
     private func countFence(_ plan: ParcelPlan) {
         ParcelHouse.prepareFence(length: plan.perimeter)
-        openPlace(.metalEstimate)
+        // Листом (перед съёмкой дома) место открылось бы под ним — там идём дальше внутри листа.
+        if embedded { openPlace(.metalEstimate) } else { fenceShown = true }
     }
 
     // MARK: Поместится ли дом
