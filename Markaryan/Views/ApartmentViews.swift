@@ -181,7 +181,7 @@ struct ApartmentView: View {
         .confirmationDialog("Удалить квартиру со всеми комнатами и концепциями?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { store.deleteApartment(apartmentID); dismiss() }
         } message: {
-            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
+            Text(DataDeletion.paidStays.tr)
         }
     }
 

@@ -258,6 +258,7 @@ enum TenderLoadResult { case found, missing, failed }
     func markSeen(_ tender: Tender) {
         guard news(tender) > 0, let mark = TenderNews.mark(tender.bids.map(\.at)) else { return }
         UserDefaults.standard.set(mark, forKey: "tenderSeen.\(tender.id)")
+        NewsCenter.read(ResultAddress(.priceRequest, id: tender.id))
         objectWillChange.send()
     }
 

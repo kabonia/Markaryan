@@ -77,8 +77,8 @@ check(CreditHistory.title(spend("priceEstimate", ref: "quote:7F:1a")) == "Про
       && CreditHistory.title(spend("vision", ref: "count:7F:1:0")) == "Посчитать штуки" && CreditHistory.title(spend("vision", ref: "sizes:7F")) == "Размеры по фото", "saved results: the word from the key")
 check(CreditHistory.title(spend("cadExport")) == "Файл для программ" && CreditHistory.title(spend("cadTruss")) == "Раскрой для цеха", "paid files for other software")
 check(CreditHistory.title(spend("photo3d")) == "Предмет в 3D" && CreditHistory.title(spend("нечто")) == "Дизайн‑концепция", "kinds without a word")
-check(CreditHistory.target(spend("json", feature: "planPhoto")) == .tab(0) && CreditHistory.target(spend("vision", feature: "receipt")) == .tab(1)
-      && CreditHistory.target(spend("vision", feature: "defects")) == .tab(3) && CreditHistory.target(spend("vision", feature: "photoCount")) == .none, "where the result is")
+check(CreditHistory.target(spend("json", feature: "planPhoto")) == .room && CreditHistory.target(spend("vision", feature: "receipt")) == .receipts
+      && CreditHistory.target(spend("vision", feature: "defects")) == .remarks && CreditHistory.target(spend("vision", feature: "photoCount")) == .none, "where the result is")
 let kitchen = AIPlace(title: "Кухня", planID: UUID())
 let launches = [AILaunchEntry(key: "k7", work: "planPhoto", place: kitchen, at: Date()), AILaunchEntry(key: "render:room:9F", work: "render", place: nil, at: Date())]
 let marked = CreditHistory.marked([spend("json", ref: "k7"), spend("json", feature: "roomDesign", ref: "k7"), spend("imageEdit", ref: "render:room:9F:a2"), spend("json", ref: "k70"), ops[6]], launches: launches)
@@ -108,8 +108,10 @@ check(CreditHistory.target(ops[0]) == .file(section: "walks", window: 1200), "ta
 check(CreditHistory.target(ops[1]) == .none, "failed has no result")
 check(CreditHistory.target(ops[2]) == .smeta(id: "job-1"), "target smeta")
 check(CreditHistory.target(ops[4]) == .helper, "target helper")
-check(CreditHistory.target(ops[5]) == .tab(2), "target design")
+check(CreditHistory.target(ops[5]) == .room, "target design")
 check(CreditHistory.target(ops[6]) == .none, "purchase no target")
+check(CreditHistory.target(spend("vision", feature: "quoteCheck")) == .quotes && CreditHistory.target(spend("vision", feature: "scanDetails")) == .room
+      && CreditHistory.target(spend("priceEstimate", feature: "materialPrices")) == .estimates, "проверка сметы, детали комнаты, цены")
 let t0 = ops[0].date
 let files = [CreditLocalFile(id: "early", section: "walks", date: t0 - 600),
              CreditLocalFile(id: "pano", section: "walks", date: t0 + 70),

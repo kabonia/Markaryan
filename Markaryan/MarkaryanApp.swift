@@ -126,9 +126,7 @@ struct LaunchGateView: View {
     @State private var revealsSplash = false
     @State private var opensApp = false
     /// В объектах уже что‑то есть: приложением пользовались, а отметки нет (данные приехали из копии iCloud).
-    private var used: Bool {
-        !store.calculations.isEmpty || store.projectWorkspaces.contains { !$0.floorPlans.isEmpty || !$0.tasks.isEmpty || !$0.projectPhotos.isEmpty }
-    }
+    private var used: Bool { !store.calculations.isEmpty || !store.projectWorkspaces.allSatisfy(\.isBlank) }
     private func finishOnboarding() {
         onboardingCompleted = true
         onboardingVersion = Self.onboardingCurrent

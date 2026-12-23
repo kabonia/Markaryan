@@ -997,7 +997,7 @@ struct MyFileViewer: View {
         .confirmationDialog("Удалить файл из «Мои файлы»?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { MyFiles.delete(item); dismiss() }
         } message: {
-            if item.section != .photos { Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».") }
+            if item.section != .photos { Text(DataDeletion.paidStays.tr) }
         }
     }
 

@@ -398,3 +398,41 @@ enum CreditBalance: Equatable, Sendable {
         }
     }
 }
+
+/// Последний известный остаток: пока сервер молчит, на экране прежнее число с пометкой «нет связи», а не черта и не «0».
+enum LastBalance {
+    static let key = "credits.last"
+
+    static func save(_ credits: Int, defaults: UserDefaults = .standard) {
+        guard read(defaults) != credits else { return }
+        defaults.set(credits, forKey: key)
+    }
+    static func forget(_ defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+    static func read(_ defaults: UserDefaults = .standard) -> Int? { defaults.object(forKey: key) as? Int }
+}
+
+extension BillingMe.Plan {
+    /// «Про до 12 января» — строкой под остатком; сервер прислал непонятную дату — без неё.
+    func line(locale: Locale = .current, now: Date = Date()) -> String {
+        let name = (id == "business" ? "Бизнес" : "Про").tr
+        guard let day = Self.day(until) else { return name }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        let sameYear = calendar.component(.year, from: day) == calendar.component(.year, from: now)
+        var style = Date.FormatStyle(locale: locale, calendar: calendar).day().month(.wide)
+        if !sameYear { style = style.year() }
+        return String(format: "%@ до %@".tr, name, day.formatted(style))
+    }
+
+    /// Первые десять знаков — «2027-01-12», остальное (время, пояс) для подписи не нужно.
+    static func day(_ text: String) -> Date? {
+        let numbers = text.prefix(10).split(separator: "-").compactMap { Int($0) }
+        guard numbers.count == 3 else { return nil }
+        var parts = DateComponents()
+        parts.year = numbers[0]
+        parts.month = numbers[1]
+        parts.day = numbers[2]
+        parts.hour = 12
+        return Calendar(identifier: .gregorian).date(from: parts)
+    }
+}

@@ -2303,10 +2303,7 @@ extension ProStudioView {
                     .preferredColorScheme(.light)
             }
             .background(Color.clear.sheet(isPresented: $billingOpen) {
-                NavigationStack {
-                    BillingView()
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { billingOpen = false } } }
-                }
+                CreditsWindow()
             })
             .background(Color.clear.sheet(item: $designTarget) { target in designSheet(target) })
             .background(Color.clear.sheet(isPresented: $settingsOpen) { StudioSettingsSheet(studio: studio) })

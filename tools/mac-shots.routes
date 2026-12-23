@@ -37,7 +37,10 @@ asbuilt-start
 billing
 calcs
 cinewalk@8
+credits
 credits-history
+data-account
+data-facts
 design-gallery
 design-request
 docs
@@ -63,6 +66,7 @@ floors
 furniture
 help
 helpguide
+join-code
 house-rooms-1
 houseresult
 housescan
@@ -75,9 +79,12 @@ maket-a2-docs
 maket-a2-renders
 maket-a2-variants
 maket-measure
-maket-onboarding-7
+maket-onboarding-0
+maket-onboarding-1
+maket-onboarding-2
 maket-payments
 maket-profile
+notifications
 maket-smeta
 maket-team
 maket-voice
@@ -86,6 +93,7 @@ manualroom
 market-estimate
 myfiles
 pano-intro
+permissions
 photo-room
 photocount
 photodesign
@@ -135,3 +143,9 @@ walk-apartment@9
 walk-cine@9
 walkhero@9
 walkways@9
+settings
+requisites
+write-us
+siri
+about-app
+ai-consent

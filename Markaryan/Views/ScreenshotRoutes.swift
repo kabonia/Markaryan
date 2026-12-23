@@ -49,7 +49,9 @@ enum ScreenshotRoute {
         "maket-objects": .objects, "objects-sheet": .objects, "add-room": .addRoom, "price-question": .price, "acceptance": .acceptance,
         "smeta-object": .estimate, "smeta-parts": .estimateNetworks, "smeta-docs": .estimateDocs, "smeta-house": .houseEstimate, "smeta-metal": .metalEstimate,
         "smeta-proposal": .proposal, "smeta-calcs": .calculators, "smeta-tiles": .calculator("tiles"), "smeta-prices": .priceSources, "smeta-pricelist": .priceList,
-        "maket-profile": .profile, "repair-path": .repairPath, "passport": .passport,
+        "maket-profile": .profile, "credits": .credits, "settings": .settings, "notifications": .notifications, "data-account": .privacy,
+        "requisites": .requisites, "join-code": .joinByCode, "help": .help, "write-us": .support, "siri": .siri, "about-app": .about, "ai-consent": .aiConsent,
+        "repair-path": .repairPath, "passport": .passport,
         "home": .tab(.home), "features": .allFunctions, "showcase": .clips(), "example": .example, "new-object": .newObject, "archive": .archive,
         "loose": .library(AppStore.looseWorkID),
     ]
@@ -85,7 +87,7 @@ enum ScreenshotRoute {
                                   startExpanded: route != "eng-plan")
             }
         } else if route.hasPrefix("maket-onboarding") {
-            MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
+            MaketOnboardingView(initialStep: Int(route.split { $0 == ":" || $0 == "-" }.last ?? "0") ?? 0) {}
         } else if route == "maket-join" {
             MaketJoinByCodeSheet()
         } else if route == "maket-measure" {
@@ -110,7 +112,7 @@ enum ScreenshotRoute {
         } else if route == "design" {
             FloorPlansView()
         } else if route == "profile" {
-            ProfileTabView()
+            MaketProfileView()
         } else if route.hasPrefix("calc:"), let kind = CalculationKind(rawValue: String(route.dropFirst(5))) {
             CalculatorView(kind: kind)
         } else if route == "estimate" {
@@ -189,7 +191,7 @@ enum ScreenshotRoute {
             let _ = (WalkthroughView.startStop = WalkStop(rawValue: String(route.dropFirst(5))))
             WalkHouseView.any(DemoContent.villa())
         } else if route.hasPrefix("onboarding") {
-            OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
+            MaketOnboardingView(initialStep: Int(route.split { $0 == ":" || $0 == "-" }.last ?? "0") ?? 0) {}
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
             PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route.hasPrefix("liveactivity") {
@@ -286,12 +288,10 @@ enum ScreenshotRoute {
             NavigationStack { ReceiptScanView() }
         } else if route == "photo-room" {
             NavigationStack { PhotoRoomView() }
-        } else if route == "help" {
-            HelpCenterView()
         } else if route == "helpguide" {
             HelpGuideView(guide: HelpGuide.all[0])
         } else if route == "support" {
-            SupportView()
+            SupportComposeView(topic: "howto", feature: nil, sheet: false)
         } else if route == "purchase" {
             ShoppingListView(demo: ShoppingList.sample())
         } else if route == "region" {
@@ -361,8 +361,6 @@ enum ScreenshotRoute {
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route == "myfiles" { NavigationStack { MyFilesView() }
         } else if route == "walkhero" { ScrollView { WalkthroughHeroCard().padding(20) }.screenBackground()
-        } else if route == "siri" {
-            SmetaSiriGuideView()
         } else if route == "siriSnippets" {
             SmetaSiriSnippetGallery()
         } else if route == "reel" { NavigationStack { ReelMakerView(demo: true) }
@@ -466,6 +464,10 @@ enum ScreenshotRoute {
             ProjectKindDemoRoute(state: String(route.dropFirst(5)))
         } else if route == "billing" {
             BillingView()
+        } else if route == "data-facts" {
+            NavigationStack { DataFactsView() }
+        } else if route == "permissions" {
+            NavigationStack { MaketPermissionsView() }
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {
             FeatureIntroSheet(intro: intro)
         } else {
