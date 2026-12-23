@@ -154,15 +154,42 @@ test('уборка: прежний код живёт, пока жив объек
   const first = sync.share(OWNER, { workspace: home() }).code;
   sync.get(ANNA, first);
   const second = sync.renew(OWNER, first).code;
-  const file = (code) => path.join(config.dataDir, 'objects', `${code}.json`);
+  const folder = path.join(config.dataDir, 'objects');
+  const object = path.join(folder, `${second}.json`), note = path.join(folder, `${first}.note`);
   const long = new Date(Date.now() - 400 * 86_400_000);
-  fs.utimesSync(file(first), long, long);
+  fs.utimesSync(note, long, long);
   assert.equal(sync.cleanup(), 0);
   assert.equal(sync.get(ANNA, first).code, second);
-  fs.utimesSync(file(second), long, long);
+  fs.utimesSync(object, long, long);
   assert.equal(sync.cleanup(), 1);
   sync.cleanup();
-  assert.ok(!fs.existsSync(file(first)) && !fs.existsSync(file(second)));
+  assert.ok(!fs.existsSync(object) && !fs.existsSync(note));
+  // «Хозяин закрыл доступ» тоже видно год.
+  const closed = sync.share(OWNER, { workspace: home() }).code;
+  sync.leave(OWNER, closed);
+  assert.equal(sync.cleanup(), 0);
+  assert.throws(() => sync.get(ANNA, closed), refused('closed', 410));
+  assert.equal(sync.cleanup(Date.now() + 366 * 86_400_000), 1);
+  assert.throws(() => sync.get(ANNA, closed), refused('not_found', 404));
+});
+
+test('откат на прежнюю версию: в файлах кодов — только целые объекты, отметки лежат отдельно', () => {
+  fresh();
+  const first = sync.share(OWNER, { workspace: home() }).code;
+  sync.get(ANNA, first);
+  const second = sync.renew(OWNER, first).code;
+  const closed = sync.share(ANNA, { workspace: { id: id(55) } }).code;
+  sync.leave(ANNA, closed);
+  // Прежняя версия читает `<код>.json` и ждёт в нём участников, хозяина, номер версии и сам объект; нет файла — «кода нет».
+  const folder = path.join(config.dataDir, 'objects');
+  const codes = fs.readdirSync(folder).filter((name) => /^[A-Z0-9]{8}\.json$/.test(name));
+  assert.deepEqual(codes, [`${second}.json`]);
+  const entry = JSON.parse(fs.readFileSync(path.join(folder, codes[0]), 'utf8'));
+  assert.deepEqual([entry.code, entry.version, entry.owner, entry.members, entry.workspace.id], [second, 1, OWNER, [OWNER, ANNA], HOME]);
+  assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(path.join(folder, 'index.json'), 'utf8'))), [second, second]);
+  // Вернулись на новую — отметки снова в силе.
+  assert.equal(sync.get(ANNA, first).code, second);
+  assert.throws(() => sync.get(OWNER, closed), refused('closed', 410));
 });
 
 test('предел — 10 человек; закрыли доступ одному — место освободилось', () => {

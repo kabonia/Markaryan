@@ -6,10 +6,11 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { config } from '../src/config.js';
 import * as openrouter from '../src/providers/openrouter.js';
+import { freePort } from './with-server.js';
 
 const { strictSchema } = openrouter;
 
-const FAKE = 18_811, PORT = 18_812;
+const FAKE = await freePort(), PORT = await freePort();
 const headers = { 'X-Install-ID': 'fedcba9876543210fedc', 'Content-Type': 'application/json' };
 const seen = [];
 
@@ -67,7 +68,7 @@ test('OpenRouter through the server', async (t) => {
       YANDEX_API_KEY: 'k', YANDEX_FOLDER_ID: 'b1folder', YANDEX_BASE: `http://127.0.0.1:${FAKE}/ya` },
     stdio: 'pipe',
   });
-  t.after(() => { child.kill(); fake.close(); });
+  t.after(() => { child.kill('SIGKILL'); fake.close(); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${PORT}`;
   const post = (path, body) => fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });

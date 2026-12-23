@@ -14,6 +14,11 @@ import { ApiError } from './util.js';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const dir = () => path.join(config.dataDir, 'objects');
 const file = (code) => path.join(dir(), `${code}.json`);
+/**
+ * Отметка вместо объекта: доступ закрыт (`closedAt`) или код сменился (`movedTo`). Лежит под своим именем: версия сервера,
+ * которая отметок не знает, после отката видит «такого кода нет», а не объект без полей.
+ */
+const note = (code) => path.join(dir(), `${code}.note`);
 const valid = (code) => typeof code === 'string' && /^[A-HJ-NP-Z2-9]{8}$/.test(code);
 /** Участников вместе с хозяином. */
 const MAX_PEOPLE = 10;
@@ -27,20 +32,31 @@ const closedForAll = () => new ApiError(410, 'Хозяин закрыл дост
 const closedForYou = () => new ApiError(403, 'Хозяин закрыл вам доступ к этому объекту.', { code: 'removed' });
 const codeChanged = () => new ApiError(403, 'Хозяин сменил код. Попросите у него новый.', { code: 'code_changed' });
 
-/** Файл кода; null — такого нет. Диск не ответил или файл не дописан — «попробуйте позже», а не «доступ закрыт». */
+/** Объект или отметка под этим кодом; null — такого нет. Диск не ответил или файл не дописан — «попробуйте позже», а не «доступ закрыт». */
 function stored(code) {
-  let text;
-  try { text = fs.readFileSync(file(code), 'utf8'); } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw new ApiError(503, 'Объект сейчас не открывается. Попробуйте через минуту.', { retryable: true });
+  for (const place of [file(code), note(code)]) {
+    let text;
+    try { text = fs.readFileSync(place, 'utf8'); } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw new ApiError(503, 'Объект сейчас не открывается. Попробуйте через минуту.', { retryable: true });
+    }
+    try { return JSON.parse(text); } catch { throw new ApiError(503, 'Объект сейчас не открывается. Попробуйте через минуту.', { retryable: true }); }
   }
-  try { return JSON.parse(text); } catch { throw new ApiError(503, 'Объект сейчас не открывается. Попробуйте через минуту.', { retryable: true }); }
+  return null;
 }
 function save(code, value) {
   fs.mkdirSync(dir(), { recursive: true });
   fs.writeFileSync(`${file(code)}.tmp`, JSON.stringify(value));
   fs.renameSync(`${file(code)}.tmp`, file(code));
 }
+/** Отметка на месте объекта: сначала она, потом сам объект уходит. */
+function mark(code, value) {
+  fs.writeFileSync(`${note(code)}.tmp`, JSON.stringify(value));
+  fs.renameSync(`${note(code)}.tmp`, note(code));
+  fs.rmSync(file(code), { force: true });
+}
+/** Код занят: под ним объект или отметка. */
+const occupied = (code) => fs.existsSync(file(code)) || fs.existsSync(note(code));
 
 /**
  * Объект по коду — нынешнему или прежнему (`stale`). `dirty` — участники вошли до того, как сервер стал их вести, и метки
@@ -183,7 +199,7 @@ function view(entry, installId) {
 
 function freshCode() {
   let code;
-  do { code = Array.from(crypto.randomBytes(8), (b) => ALPHABET[b % ALPHABET.length]).join(''); } while (fs.existsSync(file(code)));
+  do { code = Array.from(crypto.randomBytes(8), (b) => ALPHABET[b % ALPHABET.length]).join(''); } while (occupied(code));
   return code;
 }
 
@@ -195,8 +211,8 @@ function changeCode(entry) {
   entry.code = freshCode();
   // Сначала объект под новым кодом, потом указатели: сбой посередине оставит рабочим прежний код, а не пустоту.
   save(entry.code, entry);
-  for (const code of entry.codes) save(code, { movedTo: entry.code });
-  for (const code of codes.slice(0, -OLD_CODES)) fs.rmSync(file(code), { force: true });
+  for (const code of entry.codes) mark(code, { movedTo: entry.code });
+  for (const code of codes.slice(0, -OLD_CODES)) fs.rmSync(note(code), { force: true });
   reindex(from, entry.code);
 }
 
@@ -229,16 +245,14 @@ export function cleanup(now = Date.now()) {
   let names = [];
   try { names = fs.readdirSync(dir()); } catch { return 0; }
   for (const name of names) {
-    if (!/^[A-HJ-NP-Z2-9]{8}\.json$/.test(name)) continue;
+    const [, code, kind] = /^([A-HJ-NP-Z2-9]{8})\.(json|note)$/.exec(name) || [];
+    if (!code) continue;
     const full = path.join(dir(), name);
     try {
-      const stat = fs.statSync(full);
       // Прежний код живёт, пока жив объект: участник, который давно не заходил, найдёт дорогу.
-      if (stat.size < 200) {
-        const to = JSON.parse(fs.readFileSync(full, 'utf8')).movedTo;
-        if (to) { if (!fs.existsSync(file(to))) fs.rmSync(full, { force: true }); continue; }
-      }
-      if (now - stat.mtimeMs > KEEP_DAYS * 86_400_000) { fs.rmSync(full, { force: true }); reindex(name.slice(0, 8)); removed += 1; }
+      const to = kind === 'note' ? JSON.parse(fs.readFileSync(full, 'utf8')).movedTo : null;
+      if (to) { if (!occupied(to)) fs.rmSync(full, { force: true }); continue; }
+      if (now - fs.statSync(full).mtimeMs > KEEP_DAYS * 86_400_000) { fs.rmSync(full, { force: true }); reindex(code); removed += 1; }
     } catch { /* следующий */ }
   }
   return removed;
@@ -331,7 +345,7 @@ export function leave(installId, code) {
   const { entry } = open(code);
   if (entry.owner === installId) {
     // Без данных: только отметка, чтобы остальные увидели «хозяин закрыл доступ», а не «неверный код».
-    save(entry.code, { closedAt: new Date().toISOString() });
+    mark(entry.code, { closedAt: new Date().toISOString() });
     reindex(entry.code);
     return { ok: true, deleted: true };
   }

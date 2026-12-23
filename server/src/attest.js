@@ -3,7 +3,9 @@
 // Приложение аттестует ключ один раз, затем раз в несколько дней подтверждает его подписью — сервер выдаёт
 // сессию на 7 дней (заголовок X-App-Session).
 // ATTEST_MODE: off — не проверять; soft (по умолчанию) — проверять и записывать, но не мешать (старые версии
-// приложения работают); strict — ИИ только с сессией (включать, когда новая версия разошлась).
+// приложения работают); strict — ИИ только с сессией (включать, когда новая версия разошлась). Пора ли — видно по счёту
+// запросов без подтверждения: раз в сутки строкой в журнале и `node scripts/attest-report.mjs`. ATTEST_STRICT_FROM_BUILD —
+// строгий режим только для сборок с этого номера, старым — как раньше.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -33,7 +35,17 @@ const NONCE_OID = Buffer.from([0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x63, 0
 const SESSION_DAYS = 7;
 const CHALLENGE_MS = 5 * 60_000;
 
-export const mode = () => ['off', 'soft', 'strict'].includes(process.env.ATTEST_MODE) ? process.env.ATTEST_MODE : 'soft';
+const MODES = ['off', 'soft', 'strict'];
+const asked = () => String(process.env.ATTEST_MODE || '').trim().toLowerCase();
+export const mode = () => (MODES.includes(asked()) ? asked() : 'soft');
+/** Строгий режим — с этой сборки (0 — для всех): сборки старше App Attest не умеют, им остаётся мягкий режим. */
+const strictFrom = () => Math.max(0, Number(process.env.ATTEST_STRICT_FROM_BUILD) || 0);
+/** Какой режим на деле — строка в журнал при запуске: опечатка в настройке не должна остаться незамеченной. */
+export function startupLine() {
+  const typo = asked() && !MODES.includes(asked()) ? ` ВНИМАНИЕ: ATTEST_MODE=${asked().slice(0, 20)} не понят (бывает off, soft, strict).` : '';
+  const what = { off: 'не проверяется', soft: 'проверяется и считается, никому не мешает', strict: strictFrom() ? `обязательна для сборок с ${strictFrom()}` : 'обязательна' }[mode()];
+  return `[attest] режим ${mode()}: подлинность приложения ${what}.${typo}`;
+}
 
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest();
 const fail = (message) => new ApiError(400, `Проверка приложения не прошла: ${message}.`);
@@ -155,36 +167,56 @@ export function verifyAssertion({ assertion, challenge }, stored, { appId = APP_
 
 const file = () => path.join(config.dataDir, 'attest.json');
 let state = null;
+let stateDir = null;
 function load() {
-  if (state) return state;
+  if (state && stateDir === config.dataDir) return state;
+  stateDir = config.dataDir;
   try { state = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { state = { keys: {}, stats: {} }; }
   state.keys ||= {}; state.stats ||= {};
   return state;
 }
 function persist() {
+  clearTimeout(saveTimer); saveTimer = null;
   fs.mkdirSync(config.dataDir, { recursive: true });
   // Атомарно: обрыв посреди записи не оставит обрезанный файл ключей (все установки пришлось бы проверять заново).
   fs.writeFileSync(`${file()}.tmp`, JSON.stringify(state), { mode: 0o600 });
   fs.renameSync(`${file()}.tmp`, file());
 }
-export function reset() { state = { keys: {}, stats: {} }; challenges.clear(); }
+// Счётчики — одной записью раз в несколько секунд; новый ключ — сразу: без него телефон пришлось бы проверять заново.
+let saveTimer = null;
+function save() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => { try { persist(); } catch (error) { console.error('[attest]', error.message); } }, 5_000);
+  saveTimer.unref();
+}
+process.once('exit', () => { if (saveTimer) try { persist(); } catch { /* диск недоступен */ } });
+export function reset() { state = { keys: {}, stats: {} }; stateDir = config.dataDir; challenges.clear(); seen.day = ''; }
 
+let secretValue = null;
+let secretDir = null;
 function secret() {
   if (process.env.ATTEST_SECRET) return process.env.ATTEST_SECRET;
+  if (secretValue && secretDir === config.dataDir) return secretValue;
   const f = path.join(config.dataDir, 'attest-secret');
-  try { return fs.readFileSync(f, 'utf8').trim(); } catch {
-    const value = crypto.randomBytes(32).toString('base64url');
+  let value = '';
+  try { value = fs.readFileSync(f, 'utf8').trim(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (!value) {
+    value = crypto.randomBytes(32).toString('base64url');
     fs.mkdirSync(config.dataDir, { recursive: true });
     fs.writeFileSync(f, value, { mode: 0o600 });
-    return value;
   }
+  secretValue = value; secretDir = config.dataDir;
+  return value;
 }
 
+/** Вызовы, которые ещё не ответили: не больше MAX_CHALLENGES, старые уходят первыми (они и так живут 5 минут). */
+const MAX_CHALLENGES = 50_000;
 const challenges = new Map();
 export function challenge(installId) {
   const now = Date.now();
-  if (challenges.size > 50_000) for (const [k, v] of challenges) if (v.exp < now) challenges.delete(k);
+  for (const [k, v] of challenges) { if (v.exp >= now && challenges.size < MAX_CHALLENGES) break; challenges.delete(k); }
   const value = crypto.randomBytes(32).toString('base64');
+  challenges.delete(installId);
   challenges.set(installId, { value, exp: now + CHALLENGE_MS });
   return { challenge: value };
 }
@@ -226,18 +258,91 @@ export function assert(installId, body, options) {
   if (!stored || stored.installId !== installId) throw new ApiError(409, 'Ключ не найден — нужна новая проверка приложения.');
   stored.counter = verifyAssertion({ assertion: body?.assertion, challenge: takeChallenge(installId) }, stored, options);
   stored.lastAt = new Date().toISOString();
-  persist();
+  save();
   return session(installId, keyId);
 }
 
-/** Пропустить ли запрос к ИИ. В мягком режиме — всегда да, но считаем, сколько запросов без сессии. */
-export function allow(installId, token) {
+/** Проверяли ли уже подлинность приложения у этой установки. */
+export const knows = (installId) => Object.values(load().keys).some((key) => key.installId === installId);
+/** «Удалить данные» установки (erase.js): её ключей больше нет. */
+export function forgetInstall(installId) {
+  const { keys } = load(), mine = Object.keys(keys).filter((id) => keys[id].installId === installId);
+  challenges.delete(installId);
+  for (const id of mine) delete keys[id];
+  if (mine.length) persist();
+}
+
+// MARK: Счёт: сколько запросов и телефонов без подтверждения, каких сборок — чтобы понять, когда включать строгий режим
+
+/** Установки этих суток, которые уже посчитаны (в памяти, отпечатками не хранятся): в файле — только числа. */
+const seen = { day: '', ok: new Set(), missing: new Set() };
+const KEEP_DAYS = 60;
+const MAX_BUILDS = 60;
+const today = (now) => new Date(now).toISOString().slice(0, 10);
+
+function count(installId, ok, build, now) {
+  const stats = load().stats, day = today(now), kind = ok ? 'ok' : 'missing';
+  if (seen.day !== day) {
+    const yesterday = summary(today(now - 86_400_000));
+    if (seen.day && yesterday) console.log(yesterday);
+    Object.assign(seen, { day, ok: new Set(), missing: new Set() });
+    for (const old of Object.keys(stats)) if (old < today(now - KEEP_DAYS * 86_400_000)) delete stats[old];
+  }
+  const s = (stats[day] ||= { ok: 0, missing: 0 });
+  s[kind] += 1;
+  s.phones ||= { ok: 0, missing: 0 };
+  if (!seen[kind].has(installId) && seen[kind].size < 200_000) { seen[kind].add(installId); s.phones[kind] += 1; }
+  s.builds ||= {};
+  const name = String(build || 'неизвестная');
+  if (!s.builds[name] && Object.keys(s.builds).length < MAX_BUILDS) {
+    s.builds[name] = { ok: 0, missing: 0 };
+  }
+  if (s.builds[name]) {
+    s.builds[name][kind] += 1;
+    // Раз в сутки на сборку: журнал не засыпать.
+    if (!ok && s.builds[name].missing === 1) console.warn(`[attest] сборка ${name}: запрос без подтверждения подлинности (${mode() === 'strict' ? 'строгий режим' : 'пропущен'})`);
+  }
+  save();
+}
+
+/** Доля запросов без подтверждения за день, 0…1; null — запросов не было. */
+const share = (s) => (s && s.ok + s.missing > 0 ? s.missing / (s.ok + s.missing) : null);
+/** Порог и срок: столько дней подряд почти все запросы с подтверждением — строгий режим никому не помешает. */
+export const READY = { share: 0.02, days: 7 };
+/** Сколько последних полных дней подряд доля без подтверждения ниже порога. */
+export function calmDays(stats = load().stats, now = Date.now()) {
+  let days = 0;
+  while (days < 60) {
+    const part = share(stats[today(now - (days + 1) * 86_400_000)]);
+    if (part === null || part >= READY.share) break;
+    days += 1;
+  }
+  return days;
+}
+/** Итог дня одной строкой; null — запросов не было. */
+export function summary(day, stats = load().stats, now = Date.now()) {
+  const s = stats[day], part = share(s);
+  if (part === null) return null;
+  const old = Object.entries(s.builds || {}).filter(([, b]) => b.missing).sort((a, b) => b[1].missing - a[1].missing).slice(0, 5).map(([name, b]) => `${name} — ${b.missing}`);
+  const calm = calmDays(stats, now);
+  const next = mode() !== 'soft' ? '' : calm >= READY.days ? ' Можно включать строгий режим: ATTEST_MODE=strict.' : ` До строгого режима: ${calm} из ${READY.days} спокойных дней.`;
+  return `[attest] ${day}: запросов ${s.ok + s.missing}, без подтверждения ${s.missing} (${(part * 100).toFixed(1).replace('.', ',')} %)${s.phones ? `, телефонов без него ${s.phones.missing} из ${s.phones.ok + s.phones.missing}` : ''}${old.length ? `; сборки: ${old.join(', ')}` : ''}.${next}`;
+}
+
+/** Пропустить ли запрос к ИИ. В мягком режиме — всегда да, но считаем, сколько запросов без сессии и каких сборок. */
+export function allow(installId, token, { build = 0, now = Date.now() } = {}) {
   if (mode() === 'off') return true;
   const ok = validSession(installId, token);
-  const s = load().stats;
-  const day = new Date().toISOString().slice(0, 10);
-  s[day] ||= { ok: 0, missing: 0 };
-  s[day][ok ? 'ok' : 'missing'] += 1;
-  if ((s[day].ok + s[day].missing) % 50 === 1) persist();
-  return ok || mode() === 'soft';
+  count(installId, ok, build, now);
+  return ok || mode() === 'soft' || (strictFrom() > 0 && build < strictFrom());
+}
+
+/** Раз в сутки: ключи, которыми полгода не пользовались (телефон сменили, приложение удалили). Вернётся — создаст новый. */
+const KEY_KEEP_MS = 180 * 86_400_000;
+export function cleanup(now = Date.now()) {
+  const { keys } = load();
+  let removed = 0;
+  for (const [id, k] of Object.entries(keys)) if (now - Date.parse(k.lastAt || k.createdAt) > KEY_KEEP_MS) { delete keys[id]; removed += 1; }
+  if (removed) persist();
+  return removed;
 }

@@ -90,3 +90,20 @@ test('не больше двух сборок одновременно на ус
   delete process.env.GPU_HOST;
   assert.throws(() => photo3d.create('00000000-0000-4000-8000-000000000304'), /недоступна/);
 });
+
+test('задание неделю не дождалось видеокарты: уборка возвращает кредиты и удаляет кадры; свежие и чужие — на месте', async () => {
+  photo3d.setTransport(fakeGPU(), 2);
+  const { id } = photo3d.create(ME);
+  const fresh = photo3d.create(OTHER);
+  const file = path.join(config.dataDir, 'photo3d', id, 'job.json');
+  const old = { ...JSON.parse(fs.readFileSync(file, 'utf8')), status: 'queued', paid: 6, createdAt: new Date(Date.now() - 8 * 86_400_000).toISOString() };
+  fs.writeFileSync(file, JSON.stringify(old));
+  const back = [];
+  photo3d.onFailure((job) => back.push([job.id, job.paid]));
+  photo3d.sweep();
+  photo3d.onFailure(null);
+  photo3d.setTransport(null);
+  assert.deepEqual(back, [[id, 6]]);
+  assert.throws(() => photo3d.status(ME, id), /Нет такого задания/);
+  assert.equal(photo3d.status(OTHER, fresh.id).status, 'uploading');
+});

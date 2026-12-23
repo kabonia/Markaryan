@@ -6,7 +6,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import { unavailable } from './ai-switch.js';
 import * as gpu from './gpu.js';
+import { namesIn, writeWhole } from './files.js';
+import { endings } from './endings.js';
 import { record, billSplit, owner } from './costs.js';
 import { creditsWorthUsd, release } from './billing.js';
 
@@ -21,6 +24,8 @@ const root = () => path.join(config.dataDir, 'photo3d');
 const dir = (id) => path.join(root(), id);
 const queue = [];
 let running = null;
+/** Задание, данные которого человек удалил, пока оно шло: дальше не считается и на диск не пишется. */
+let dropped = null;
 let pollMs = 30_000;
 
 // MARK: Доступ к видеокарте (подменяется в тестах)
@@ -45,9 +50,15 @@ function load(id) {
   try { return JSON.parse(fs.readFileSync(path.join(dir(id), 'job.json'), 'utf8')); } catch { return null; }
 }
 function save(job) {
+  if (dropped === job.id) throw new Error('задание удалено');
   fs.mkdirSync(dir(job.id), { recursive: true });
-  fs.writeFileSync(path.join(dir(job.id), 'job.json'), JSON.stringify(job));
+  writeWhole(path.join(dir(job.id), 'job.json'), job);
+  ended.note(job);
 }
+/** Готовые и неудачные задания для «Что нового» (news.js). */
+const ended = endings(root, () => namesIn(root()).map(load).filter(Boolean), (job) => (job.status === 'done' || job.status === 'failed'
+  ? { kind: 'item3d', title: '', status: job.status, at: job.finishedAt || job.createdAt } : null));
+export const news = ended.since;
 function own(installId, id) {
   const job = ID.test(String(id)) ? load(id) : null;
   if (!job || job.installId !== installId) throw new ApiError(404, 'Нет такого задания.');
@@ -56,7 +67,7 @@ function own(installId, id) {
 
 export function create(installId) {
   if (!INSTALL.test(String(installId))) throw new ApiError(400, 'Обновите приложение.');
-  if (!available()) throw new ApiError(503, 'Сборка на видеокарте сейчас недоступна — модель останется в качестве iPhone.');
+  if (!available()) throw unavailable('photo3d', 'Сборка на видеокарте сейчас недоступна — модель останется в качестве iPhone.');
   const active = fs.existsSync(root()) ? fs.readdirSync(root()).map(load).filter((j) => j && j.installId === installId && ['uploading', 'queued', 'processing'].includes(j.status)) : [];
   if (active.length >= 2) throw new ApiError(429, 'Уже идут две сборки — дождитесь их.');
   const job = { id: crypto.randomUUID(), installId, status: 'uploading', images: 0, createdAt: new Date().toISOString() };
@@ -156,7 +167,8 @@ async function pump() {
     job.status = 'done'; job.stage = 'done'; job.progress = 1; job.finishedAt = new Date().toISOString(); save(job);
     fs.rmSync(images, { recursive: true, force: true });
   } catch (error) {
-    job.status = 'failed'; job.error = humanize(error.message); save(job);
+    job.status = 'failed'; job.error = humanize(error.message); job.finishedAt = new Date().toISOString();
+    if (dropped !== id) save(job);
     console.warn(`[photo3d] ${id} failed: ${error.message}`);
     onFailed?.(job);
   } finally {
@@ -170,24 +182,47 @@ async function pump() {
     billSplit(job.installId, gpuUsd, job.status === 'done' && job.paid > 0 ? creditsWorthUsd(job.paid) : 0);
     release(job.installId, { ref: job.id, kind: 'photo3d' });
     transport.clean(id).catch(() => {});
-    running = null;
+    // Удалено, пока шло: и то, что задание успело дописать.
+    if (dropped === id) fs.rmSync(dir(id), { recursive: true, force: true });
+    running = null; dropped = null;
     setImmediate(pump);
   }
+}
+
+/** «Удалить данные» установки (erase.js): её задания с кадрами и моделями; ждущее уходит из очереди, идущее останавливается. */
+export function forgetInstall(installId, { dry = false } = {}) {
+  const mine = namesIn(root()).map(load).filter((job) => job?.installId === installId);
+  for (const { id } of dry ? [] : mine) {
+    if (queue.includes(id)) queue.splice(queue.indexOf(id), 1);
+    if (running === id) dropped = id;
+    fs.rmSync(dir(id), { recursive: true, force: true });
+    ended.drop(id);
+  }
+  return mine.length;
 }
 
 /** Возврат кредитов при сбое (ставит index.js). */
 let onFailed = null;
 export function onFailure(handler) { onFailed = handler; }
 
+/** Старые задания с кадрами и моделями — удалить (раз в несколько часов и при запуске). */
+export function sweep(now = Date.now()) {
+  for (const name of namesIn(root())) {
+    const job = load(name);
+    if (!job || job.status === 'processing' || !(now - Date.parse(job.createdAt || 0) > KEEP_DAYS * 86_400_000)) continue;
+    // Так и не дождалось видеокарты — кредиты назад.
+    if (job.status === 'queued') { if (queue.includes(name)) queue.splice(queue.indexOf(name), 1); onFailed?.(job); }
+    fs.rmSync(dir(name), { recursive: true, force: true });
+    ended.drop(name);
+  }
+}
+
 /** После перезапуска: незавершённые задания — снова в очередь; старые — удалить. */
 export function resume() {
-  if (!fs.existsSync(root())) return;
-  const now = Date.now();
-  for (const name of fs.readdirSync(root())) {
+  sweep();
+  for (const name of namesIn(root())) {
     const job = load(name);
     if (!job) continue;
-    const age = now - Date.parse(job.createdAt || 0);
-    if (age > KEEP_DAYS * 86_400_000) { fs.rmSync(dir(name), { recursive: true, force: true }); continue; }
     if (job.status === 'queued' || job.status === 'processing') { job.status = 'queued'; save(job); if (!queue.includes(job.id)) queue.push(job.id); }
   }
   setImmediate(pump);

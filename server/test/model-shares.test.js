@@ -9,6 +9,7 @@ import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import * as sample from './glb-sample.mjs';
+import { measure } from '../src/model-page/glb.js';
 
 const { config } = await import('../src/config.js');
 config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'models-'));
@@ -111,6 +112,22 @@ test('GLB: чужой, битый и со ссылками наружу — от
   // Слишком большой виден по заголовку — ничего не пишем.
   const huge = request(glb); huge.headers['content-length'] = String(shares.MAX_MODEL + 1);
   await assert.rejects(shares.glb(made.id, huge, me), (e) => e.status === 413);
+});
+
+test('GLB: чужое описание не занимает сервер — ни повторами частей, ни длинными именами, ни строками вместо чисел', () => {
+  const box = { min: [0, 0, 0], max: [1, 1, 1], count: 36 };
+  const many = (count, make) => Array.from({ length: count }, (_, i) => make(i));
+  const quick = (gltf) => { const from = performance.now(); const size = measure(gltf); assert.ok(performance.now() - from < 20_000, 'размеры считались слишком долго'); return size; };
+  // Одна сетка из 40 тысяч частей на 50 тысячах узлов — два миллиарда частей при файле в мегабайт.
+  assert.equal(quick({ nodes: many(50_000, () => ({ mesh: 0 })), meshes: [{ primitives: many(40_000, () => ({ attributes: { POSITION: 0 } })) }], accessors: [box] }), null);
+  // Узел‑веер: каждый родитель перечисляет одних и тех же детей.
+  assert.equal(quick({ nodes: many(3000, () => ({ children: many(3000, (i) => i) })), meshes: [{}], scenes: [{ nodes: [0] }], accessors: [box] }), null);
+  // Имя и числа строками в миллион знаков на каждом из многих проходов.
+  const long = 'roof ' + 'x'.repeat(1_000_000), digits = '1'.repeat(1_000_000);
+  const same = { name: long, mesh: 0, matrix: many(16, () => digits), translation: [digits, digits, digits] };
+  assert.deepEqual(quick({ nodes: [{ children: many(50_000, () => 1) }, same], scenes: [{ nodes: [0] }], meshes: [{ name: long, primitives: [{ attributes: { POSITION: 0 }, indices: 0 }] }], accessors: [box] })?.max, [1, 1, 1]);
+  // Обычная модель считается как прежде.
+  assert.deepEqual(measure({ nodes: [{ mesh: 0, translation: [2, 0, 0] }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [box] }).min, [2, 0, 0]);
 });
 
 test('сжатая копия — браузеру, который умеет; тот же файл второй раз не качается', async () => {

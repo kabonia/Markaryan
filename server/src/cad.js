@@ -9,8 +9,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import { unavailable } from './ai-switch.js';
 import * as billing from './billing.js';
 import { record, owner } from './costs.js';
+import { endings } from './endings.js';
 
 export const PLAN_VERSIONS = [1];
 export const FORMATS = {
@@ -38,8 +40,13 @@ const root = () => path.join(config.dataDir, 'cad-jobs');
 const dir = (id) => path.join(root(), id);
 const metaPath = (id) => path.join(dir(id), 'job.json');
 const tryLoad = (id) => { try { return JSON.parse(fs.readFileSync(metaPath(id), 'utf8')); } catch { return null; } };
-const save = (meta) => { fs.writeFileSync(`${metaPath(meta.id)}.tmp`, JSON.stringify(meta, null, 1)); fs.renameSync(`${metaPath(meta.id)}.tmp`, metaPath(meta.id)); };
+const save = (meta) => { fs.writeFileSync(`${metaPath(meta.id)}.tmp`, JSON.stringify(meta, null, 1)); fs.renameSync(`${metaPath(meta.id)}.tmp`, metaPath(meta.id)); ended.note(meta); };
 const ids = () => { try { return fs.readdirSync(root()).filter((id) => ID.test(id)); } catch { return []; } };
+
+/** Готовые и неудачные файлы для «Что нового» (news.js). */
+const ended = endings(root, () => ids().map(tryLoad).filter(Boolean), (meta) => (meta.status === 'ready' || meta.status === 'failed'
+  ? { kind: 'file', title: meta.title || '', status: meta.status === 'ready' ? 'done' : 'failed', formats: meta.formats, at: meta.readyAt || meta.finishedAt || meta.createdAt } : null));
+export const news = ended.since;
 
 function load(id, installId) {
   const meta = ID.test(id) ? tryLoad(id) : null;
@@ -256,7 +263,20 @@ export function remove(id, installId) {
     }
   }
   fs.rmSync(dir(id), { recursive: true, force: true });
+  ended.drop(id);
   return { id, deleted: true };
+}
+
+/** «Удалить данные» установки (erase.js): её задачи с планами и файлами; идущая останавливается. */
+export function forgetInstall(installId, { dry = false } = {}) {
+  const mine = ids().map(tryLoad).filter((meta) => meta?.installId === installId);
+  for (const { id } of dry ? [] : mine) {
+    if (queue.includes(id)) queue.splice(queue.indexOf(id), 1);
+    if (running === id) child?.kill('SIGKILL');
+    fs.rmSync(dir(id), { recursive: true, force: true });
+    ended.drop(id);
+  }
+  return mine.length;
 }
 
 /** Уборка: готовые и неудачные — через CAD_KEEP_DAYS (7) дней. */
@@ -264,7 +284,7 @@ export function cleanup(now = Date.now()) {
   for (const id of ids()) {
     const meta = tryLoad(id);
     const age = now - Date.parse(meta?.readyAt || meta?.finishedAt || meta?.createdAt || 0);
-    if (!meta || (['ready', 'failed'].includes(meta.status) && age > KEEP_DAYS() * DAY)) fs.rmSync(dir(id), { recursive: true, force: true });
+    if (!meta || (['ready', 'failed'].includes(meta.status) && age > KEEP_DAYS() * DAY)) { fs.rmSync(dir(id), { recursive: true, force: true }); ended.drop(id); }
   }
 }
 
@@ -293,8 +313,9 @@ export function resume() {
 
 const queue = [];
 let running = null;
+let child = null;
 let onFailure = null; // (meta) => void — возврат кредитов; ставит index.js через setRefund, чтобы не тянуть billing сюда
-let onDone = null;    // (meta) => void — запись себестоимости (costs.record)
+let onDone = null;    // (meta) => void — запись расхода (costs.record)
 
 export const setHooks = ({ refund, done } = {}) => { onFailure = refund || null; onDone = done || null; };
 export const enabled = () => process.env.CAD_WORKER !== 'off' && fs.existsSync(PYTHON());
@@ -303,9 +324,7 @@ export const accepting = () => enabled() || process.env.CAD_JOBS_WITHOUT_WORKER 
 /** Для features в ответе возможностей (как houseScan): без обработчика экспорт, чертёж и навесы не продаются. */
 export const featureFlags = () => (accepting() ? {} : { cadExport: false, cadDrawing: false, cadTruss: false });
 function requireWorker() {
-  if (!accepting()) {
-    throw Object.assign(new ApiError(503, 'Экспорт IFC/STEP сейчас недоступен — попробуйте позже.'), { code: 'feature_disabled', disabled: 'cadExport' });
-  }
+  if (!accepting()) throw unavailable('cadExport', 'Экспорт IFC/STEP сейчас недоступен — попробуйте позже.');
 }
 export const position = (id) => (running === id ? 0 : queue.indexOf(id) + 1);
 
@@ -345,7 +364,7 @@ function next() {
   const started = Date.now();
   update(id, { status: 'processing', progress: 0.05, message: 'Собираем модель', startedAt: new Date().toISOString() });
   const [bin, args] = command(path.join(dir(id), 'plan.json'), out, meta.formats);
-  const child = spawn(bin, args, { cwd: WORKER_DIR(), env: { ...process.env, PYTHONUNBUFFERED: '1', OMP_NUM_THREADS: '1', QT_QPA_PLATFORM: 'offscreen' }, stdio: ['ignore', 'ignore', 'pipe'] });
+  child = spawn(bin, args, { cwd: WORKER_DIR(), env: { ...process.env, PYTHONUNBUFFERED: '1', OMP_NUM_THREADS: '1', QT_QPA_PLATFORM: 'offscreen' }, stdio: ['ignore', 'ignore', 'pipe'] });
   let failure = '';
   let tail = '';
   child.stderr.on('data', (chunk) => {
@@ -367,7 +386,10 @@ function next() {
     let result = null;
     try { result = JSON.parse(fs.readFileSync(path.join(out, 'result.json'), 'utf8')); } catch { /* нет результата */ }
     const files = meta.formats.every((f) => fs.existsSync(path.join(out, FORMATS[f].file)));
-    if (code === 0 && result && files) {
+    if (!tryLoad(id)) {
+      // Задачу удалили, пока она шла: с ней — и то, что обработчик успел записать.
+      fs.rmSync(dir(id), { recursive: true, force: true });
+    } else if (code === 0 && result && files) {
       const done = update(id, { status: 'ready', progress: 1, message: 'Файл готов', result, readyAt: new Date().toISOString(), seconds });
       try { onDone?.(done, true); } catch { /* учёт не ломает выдачу */ }
       console.log(`[cad] ${id} готов за ${seconds} с (CPU ${result.cpuSeconds} с): ${meta.formats.join('+')}`);

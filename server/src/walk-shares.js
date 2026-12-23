@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
-import { folderLinks, linkMeta, newNonce, pageHeaders, seenScript, validId } from './link-kit.js';
+import { folderLinks, linkMeta, newNonce, overflow, pageHeaders, seenScript, validId } from './link-kit.js';
 import { APP, WALK, day, languageOf } from './model-page/texts.js';
 import { jpegSize } from './model-page/picture.js';
 import { esc, inline } from './model-page/kit.js';
@@ -112,7 +112,7 @@ ${slides}
 }
 export const page = (id) => open(id)?.body ?? null;
 
-/** Старые прогулки удаляются первыми, если на диске больше разрешённого; просроченные — всегда. */
+/** Просроченные прогулки удаляются всегда; если на диске больше разрешённого — ещё и лишние (link-kit.overflow). */
 export function enforceCap() {
   if (!fs.existsSync(dir())) return;
   const items = fs.readdirSync(dir()).filter(validId).map((id) => {
@@ -120,14 +120,10 @@ export function enforceCap() {
     const size = fs.readdirSync(folder).reduce((sum, f) => sum + fs.statSync(path.join(folder, f)).size, 0);
     // По дню создания: открывали или закрыли ссылку — срок от этого не меняется.
     const at = Date.parse(links.raw(id)?.createdAt) || fs.statSync(folder).mtimeMs;
-    return { id, folder, size, at, alive: Boolean(links.raw(id)) && Date.now() - at <= DAYS * 86_400_000 };
-  }).sort((a, b) => a.at - b.at);
-  let total = items.reduce((sum, it) => sum + it.size, 0);
-  for (const it of items) {
-    if (it.alive && total <= capBytes()) continue;
-    fs.rmSync(it.folder, { recursive: true, force: true });
-    total -= it.size;
-  }
+    return { folder, size, at, owner: links.raw(id)?.owner ?? id, alive: Boolean(links.raw(id)) && Date.now() - at <= DAYS * 86_400_000 };
+  });
+  const alive = items.filter((it) => it.alive);
+  for (const it of [...items.filter((it) => !it.alive), ...overflow(alive, capBytes())]) fs.rmSync(it.folder, { recursive: true, force: true });
 }
 
 export function reset() { recent.clear(); }

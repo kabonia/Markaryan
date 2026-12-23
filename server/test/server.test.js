@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
-const PORT = 18_765;
+const PORT = await freePort();
 const headers = { 'X-Install-ID': '0123456789abcdef0123', 'Content-Type': 'application/json' };
 
 test('server: health, auth headers, no providers configured', async (t) => {
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: './data-test', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '' }, stdio: 'pipe' });
-  t.after(() => child.kill());
+  t.after(() => child.kill('SIGKILL'));
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${PORT}`;
   assert.equal((await fetch(`${base}/health`)).status, 200);
@@ -30,7 +31,7 @@ test('server: health, auth headers, no providers configured', async (t) => {
 test('server: скан дома частями с докачкой', async (t) => {
   const port = PORT + 3;
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: './data-test', OPENROUTER_API_KEY: '', HOUSE_WORKER: 'off', HOUSE_SCANS_WITHOUT_WORKER: '1' }, stdio: 'pipe' });
-  t.after(() => child.kill());
+  t.after(() => child.kill('SIGKILL'));
   await new Promise((resolve) => child.stdout.once('data', resolve));
   t.after(async () => (await import('node:fs')).rmSync('./data-test/house-scans', { recursive: true, force: true }));
   const base = `http://127.0.0.1:${port}/v1/ai/house/scans`;

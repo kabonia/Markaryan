@@ -44,6 +44,7 @@ export function record(installId, body, now = new Date()) {
     seen.ids.add(id);
     const key = `${kind}:v${version}:${accepted ? 'yes' : 'no'}`;
     const counts = (s.days[day] ||= {});
+    if (!Object.hasOwn(counts, key) && Object.keys(counts).length >= 40) return { ok: true }; // столько видов и версий сразу не бывает
     counts[key] = (counts[key] || 0) + 1;
     for (const old of Object.keys(s.days)) if (Date.parse(day) - Date.parse(old) > KEEP_DAYS * 86_400_000) delete s.days[old];
     save();

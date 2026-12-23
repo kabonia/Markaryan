@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
-const FAKE = 18_841, PORT = 18_842;
+const FAKE = await freePort(), PORT = await freePort();
 const PNG = Buffer.from('fake-image').toString('base64');
 const PAID = '0aa1bb2cc3dd4ee5ff60', EMPTY = '0aa1bb2cc3dd4ee5ff61';
 
@@ -26,7 +27,7 @@ test('paid visualisations ignore the daily limit, credits are charged every time
       OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE}/or`, OPENROUTER_IMAGE_MODELS: 'google/gemini-3-pro-image', IMAGE_ENGINES: 'openrouter' },
     stdio: 'pipe',
   });
-  t.after(() => { child.kill(); fake.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fake.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const post = (install, body) => fetch(`http://127.0.0.1:${PORT}/v1/ai/image-edit`, {
     method: 'POST', headers: { 'X-Install-ID': install, 'Content-Type': 'application/json' }, body: JSON.stringify(body),

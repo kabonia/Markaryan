@@ -1,5 +1,5 @@
 // Аварийный выключатель ИИ-функций: выключенная функция сразу отвечает 503 с code «feature_disabled» (ничего
-// не списывается), а /v1/ai/capabilities сообщает приложению, что выключено, — оно прячет кнопку.
+// не списывается), а /v1/ai/capabilities сообщает приложению, что выключено. Какие кнопки прячутся — docs/deploy/2026-12.md.
 // Где выключить: переменная AI_OFF (или AI_DISABLED) = chat,imageEdit,… или all; либо файл DATA_DIR/ai-off.json
 // (или ai-switch.json) {"disabled": ["imageEdit"]} — файл перечитывается сам за несколько секунд, без перезапуска.
 import fs from 'node:fs';
@@ -7,7 +7,8 @@ import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 
-export const FEATURES = ['chat', 'design', 'priceEstimate', 'assistant', 'tts', 'scanDetails', 'material', 'roof', 'imageEdit', 'image', 'smeta', 'houseScan', 'cadExport'];
+/** photo3d — 3D предмета по фото, media — кино‑прогулка и ролик в 4K (видеокарта), cadExport — IFC, STEP и чертежи. */
+export const FEATURES = ['chat', 'design', 'priceEstimate', 'assistant', 'tts', 'scanDetails', 'material', 'roof', 'imageEdit', 'image', 'smeta', 'houseScan', 'cadExport', 'photo3d', 'media'];
 
 const ROUTES = {
   '/v1/ai/chat': 'chat', '/v1/ai/json': 'design', '/v1/ai/price-estimate': 'priceEstimate', '/v1/ai/assistant': 'assistant',
@@ -45,8 +46,8 @@ export function disabled(now = Date.now()) {
 
 export const off = (feature) => { const list = disabled(); return list.includes('all') || list.includes(feature); };
 
-/** Для /v1/ai/capabilities: { chat: true, imageEdit: false, … }. */
-export const features = () => Object.fromEntries(FEATURES.map((f) => [f, !off(f)]));
+/** Для /v1/ai/capabilities: { chat: true, imageEdit: false, … }. Чертежи и навес — часть выгрузки в CAD. */
+export const features = () => ({ ...Object.fromEntries(FEATURES.map((f) => [f, !off(f)])), ...(off('cadExport') ? { cadDrawing: false, cadTruss: false } : {}) });
 
 /** Какая функция у запроса (null — не ИИ или не платная часть, например чтение готового результата). */
 export function featureOf(method, pathname) {
@@ -56,15 +57,19 @@ export function featureOf(method, pathname) {
   if (pathname === '/v1/ai/house/scans') return 'houseScan';
   // Экспорт в IFC/STEP (FreeCAD на сервере, сессия «CAD»): платная задача — тот же выключатель.
   if (/^\/v1\/(?:ai\/)?cad(?:\/|$)/.test(pathname)) return 'cadExport';
+  if (/^\/v1\/photo3d(?:\/[0-9a-f-]{36}\/start)?$/.test(pathname)) return 'photo3d';
+  if (/^\/v1\/media(?:\/[0-9a-f-]{36}\/start)?$/.test(pathname)) return 'media';
   return null;
+}
+
+/** Отказ «функция сейчас не работает» — один вид у выключенной руками и у той, которой нечем работать (нет обработчика). */
+export function unavailable(feature, message) {
+  // `disabled` — чью кнопку приложению спрятать, не дожидаясь следующего ответа /v1/ai/capabilities.
+  return Object.assign(new ApiError(503, message, { code: 'feature_disabled', retryable: true }), { disabled: feature });
 }
 
 /** Бросает 503 feature_disabled, если функция запроса выключена. */
 export function guard(method, pathname) {
   const feature = featureOf(method, pathname);
-  if (feature && off(feature)) {
-    const error = new ApiError(503, 'Функция временно выключена — мы уже разбираемся. Кредиты не списаны.', { code: 'feature_disabled', retryable: true });
-    error.disabled = feature; // приложение прячет кнопку этого вида сразу
-    throw error;
-  }
+  if (feature && off(feature)) throw unavailable(feature, 'Функция временно выключена — мы уже разбираемся. Кредиты не списаны.');
 }

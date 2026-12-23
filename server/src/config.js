@@ -7,7 +7,7 @@ const int = (name, fallback) => {
 
 export const config = {
   port: int('PORT', 8080),
-  /** Только для Caddy на этом же сервере: снаружи сервер доступен лишь по HTTPS. HOST=0.0.0.0 — открыть наружу (не нужно). */
+  /** Только для Caddy на этом же сервере: снаружи сервер доступен лишь по HTTPS. HOST=0.0.0.0 ставит Dockerfile — для контейнера. */
   host: (env.HOST || '127.0.0.1').trim(),
   /** Optional shared token the app sends in X-App-Token (filters random bots; real protection = limits below). */
   appToken: env.APP_TOKEN || '',
@@ -24,11 +24,10 @@ export const config = {
     /** Размышление голосового помощника: low — быстро (ответ голосом ждут); не зависит от OPENROUTER_EFFORT. */
     assistantEffort: (env.OPENROUTER_ASSISTANT_EFFORT || 'low').trim().toLowerCase(),
     /**
-     * Озвучка ответов помощника (/v1/ai/tts через OpenRouter): модели по порядку, первая отвечает, при сбое — следующая.
-     * Сначала разговорная модель ElevenLabs (живая интонация, русский; голоса — Maisie и Eddie, providers/openrouter.js;
-     * ≈0,15 с на фразу), запасная — MAI‑Voice 2.1 Flash (≈0,4 с). Полная MAI‑Voice 2.1 отвечает ≈1 с на фразу (p90 1,5 с,
-     * замер OpenRouter 17.12) — с ней голос заметно запаздывал. Стандартные голоса ElevenLabs отключаются 31.12.2026,
-     * поэтому заданы ID голосов из библиотеки, а не имена стандартных.
+     * Озвучка ответов помощника (/v1/ai/tts через OpenRouter). Голос один: говорит первая модель списка, следующие — только
+     * если у первой нет голоса нужного пола и языка; при сбое — ещё раз тем же голосом, а не другим. Первая — разговорная
+     * модель ElevenLabs (живая интонация, русский; голоса — Maisie и Eddie, providers/openrouter.js; ≈0,15 с на фразу).
+     * Стандартные голоса ElevenLabs отключаются 31.12.2026, поэтому заданы ID голосов из библиотеки, а не имена стандартных.
      */
     ttsModels: (env.OPENROUTER_TTS_MODELS || 'elevenlabs/eleven-v3-conversational,microsoft/mai-voice-2.1-flash')
       .split(',').map((s) => s.trim()).filter(Boolean),
@@ -119,16 +118,17 @@ export const config = {
 
   /** Озвучка ответов голосового помощника (/v1/ai/tts). */
   tts: {
-    /** Порядок: первый настроенный отвечает, при сбое — следующий. */
+    /** Кто озвучивает: первый настроенный, у кого есть нужный голос. Запасных голосов нет. */
     providers: (env.TTS_PROVIDERS || 'openrouter,yandex').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
-    /** Срок одной попытки и всей озвучки (приложение ждёт 15 с, потом говорит голосом iPhone). */
-    attemptMs: int('TTS_ATTEMPT_MS', 9_000),
-    deadlineMs: int('TTS_DEADLINE_MS', 13_000),
-    /**
-     * Страховка скорости: первая модель OpenRouter молчит дольше стольких мс (обычно отвечает за 1–1,5 с) — следующая
-     * запускается рядом, звучит та, что ответила первой. Без неё медленный ответ ждали до TTS_ATTEMPT_MS. 0 — по очереди.
-     */
-    hedgeMs: Math.max(0, int('TTS_HEDGE_MS', 2_500)),
+    /** Сроки: вся фраза, начало новых попыток, первый звук, пауза между кусками звука. */
+    attemptMs: int('TTS_ATTEMPT_MS', 30_000),
+    deadlineMs: int('TTS_DEADLINE_MS', 10_000),
+    firstMs: int('TTS_FIRST_MS', 4_000),
+    idleMs: int('TTS_IDLE_MS', 5_000),
+    /** Близнец: за столько мс нет первого звука (обычно он приходит через 0,15–0,4 с) — тот же запрос тем же голосом рядом. 0 — нет. */
+    twinMs: Math.max(0, int('TTS_TWIN_MS', 1_200)),
+    /** Отдавать звук по мере готовности (поле `stream` запроса); TTS_STREAM=0 — всем целиком. */
+    stream: env.TTS_STREAM !== '0',
     /** Кэш готовых фраз на диске (DATA_DIR/tts-cache): не больше стольких МБ и дней, старые — первыми. */
     cacheMaxMB: int('TTS_CACHE_MAX_MB', 300),
     cacheDays: int('TTS_CACHE_DAYS', 30),

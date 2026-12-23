@@ -1,14 +1,15 @@
 // Общее у ссылок, которые открываются в браузере без приложения: подрядчику и мастеру (/s), прогулка (/w), 3D‑модель (/m),
 // запрос цен (/t). Чья ссылка и о каком объекте, открывал ли её человек и что он увидит, когда ссылку закрыли.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
+import { ownerTag } from './guard.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const validId = (id) => /^[A-Za-z0-9_-]{12}$/.test(String(id));
 
 /** Хозяин ссылки: сам номер установки в файлах ссылок не хранится. */
-export const ownerTag = (installId) => crypto.createHash('sha256').update(`model-owner:${installId}`).digest('hex').slice(0, 32);
+export { ownerTag };
 /** Номер объекта от приложения (заголовок X-Object-ID); нет или не похож на номер — null. */
 export const objectId = (value) => (UUID.test(String(value ?? '')) ? String(value).toUpperCase() : null);
 
@@ -136,4 +137,25 @@ small{color:var(--muted);font-size:15px;font-weight:600}
 </style></head><body><main>
 <div class="mark" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6"/><path d="M8 10.5V7.4a4 4 0 0 1 8 0v3.1"/></svg></div>
 <h1>${title}</h1><p>${text}</p><div class="rule"></div><small>${t.app}</small></main></body></html>`;
+}
+
+/**
+ * Что удалить, чтобы ссылки уместились в `cap` байт: по одной самой давней — у того, кто занимает больше всех. Одна установка с
+ * десятком больших моделей вытесняет свои прежние ссылки, а не чужие. `items` — [{ owner, size, at }]; последняя остаётся всегда.
+ */
+export function overflow(items, cap) {
+  const owners = new Map(), gone = [];
+  let total = 0;
+  for (const item of [...items].sort((a, b) => a.at - b.at)) {
+    const mine = owners.get(item.owner) || { size: 0, list: [] };
+    mine.size += item.size; mine.list.push(item); owners.set(item.owner, mine);
+    total += item.size;
+  }
+  while (total > cap && gone.length < items.length - 1) {
+    const most = [...owners.values()].reduce((a, b) => (b.size > a.size ? b : a)), item = most.list.shift();
+    if (!most.list.length) owners.delete(item.owner);
+    most.size -= item.size; total -= item.size;
+    gone.push(item);
+  }
+  return gone;
 }

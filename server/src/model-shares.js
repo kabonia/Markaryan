@@ -10,7 +10,8 @@ import zlib from 'node:zlib';
 import { pipeline } from 'node:stream/promises';
 import { config } from './config.js';
 import { ApiError } from './util.js';
-import { folderLinks, linkMeta, newNonce, ownerTag, pageHeaders, seenScript, validId } from './link-kit.js';
+import { folderLinks, linkMeta, newNonce, overflow, ownerTag, pageHeaders, seenScript, validId } from './link-kit.js';
+import { needRoom } from './guard.js';
 import * as modelPage from './model-page/page.js';
 import { describe, measure } from './model-page/glb.js';
 import { jpegSize } from './model-page/picture.js';
@@ -47,6 +48,8 @@ async function receive(req, target) {
         size += chunk.length;
         if (head.length < 4) head = Buffer.concat([head, chunk.subarray(0, 4 - head.length)]);
         if (size > MAX_MODEL) { req.destroy(); fail(new ApiError(413, TOO_BIG)); return; }
+        // Место могло кончиться, пока файл идёт: рядом принимают и другие. Остаток дочитываем впустую, чтобы ответ дошёл.
+        try { needRoom(); } catch (error) { req.removeAllListeners('data'); req.resume(); fail(error); return; }
         if (!out.write(chunk)) req.pause();
       });
       out.on('drain', () => req.resume());
@@ -119,9 +122,11 @@ export async function glb(id, req, installId) {
     const gltf = describe(fresh);
     if (!gltf) throw new ApiError(400, 'Это не модель GLB.');
     own(id, installId); // пока файл шёл, ссылку могли закрыть
+    let box = null;
+    try { box = measure(gltf); } catch { /* размеры — подсказка: без них модель всё равно вертится */ }
     fs.rmSync(at(id, 'model.glb.gz'), { force: true });
     fs.renameSync(fresh, at(id, 'model.glb'));
-    links.update(id, { glb: { size, box: measure(gltf) } });
+    links.update(id, { glb: { size, box } });
   } catch (error) { fs.rmSync(fresh, { force: true }); throw error; }
   enforceCap();
   // Сжатая копия — вдвое быстрее на мобильном интернете; ссылка работает и без неё.
@@ -195,7 +200,7 @@ export function open(id, nonce = newNonce()) {
 }
 export const page = (id) => open(id)?.body ?? null;
 
-/** Убрать просроченные и держать общий объём не больше лимита (старые — первыми). */
+/** Убрать просроченные и держать общий объём не больше лимита (link-kit.overflow). */
 export function enforceCap() {
   let entries = [];
   try {
@@ -204,18 +209,12 @@ export function enforceCap() {
       // Записи ещё нет — модель сейчас загружается: по времени папки, чтобы её не убрали на полпути.
       const createdAt = Date.parse(links.raw(id)?.createdAt) || fs.statSync(folder).mtimeMs;
       const size = fs.readdirSync(folder).reduce((sum, name) => sum + (fs.statSync(path.join(folder, name), { throwIfNoEntry: false })?.size ?? 0), 0);
-      return { folder, createdAt, size };
+      return { folder, at: createdAt, size, owner: links.raw(id)?.owner ?? id };
     });
   } catch { return; }
   const now = Date.now();
-  for (const e of entries) if (now - e.createdAt > DAYS * 86_400_000) fs.rmSync(e.folder, { recursive: true, force: true });
-  entries = entries.filter((e) => now - e.createdAt <= DAYS * 86_400_000).sort((a, b) => a.createdAt - b.createdAt);
-  let total = entries.reduce((s, e) => s + e.size, 0);
-  while (total > capBytes() && entries.length > 1) {
-    const oldest = entries.shift();
-    fs.rmSync(oldest.folder, { recursive: true, force: true });
-    total -= oldest.size;
-  }
+  const old = entries.filter((e) => now - e.at > DAYS * 86_400_000), fresh = entries.filter((e) => now - e.at <= DAYS * 86_400_000);
+  for (const e of [...old, ...overflow(fresh, capBytes())]) fs.rmSync(e.folder, { recursive: true, force: true });
 }
 
 /** Для тестов. */

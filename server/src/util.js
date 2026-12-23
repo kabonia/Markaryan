@@ -120,7 +120,7 @@ export function budgetLeft() {
 
 /**
  * Перед каждым обращением к ИИ: если следующий шаг (оценка `nextUsd`) не помещается в бюджет вызова — дальше не тратим.
- * Бюджет = сколько чистыми принесли кредиты этого вызова, поэтому ни один вызов не обходится дороже своей цены.
+ * Бюджет — от кредитов этого вызова: ни один вызов не обходится дороже своей цены.
  */
 export function checkBudget(nextUsd = 0) {
   const left = budgetLeft();
@@ -197,7 +197,7 @@ export function publicMessage(error) {
 
 /** Тело ответа с ошибкой: текст для человека и `refunded`, если кредиты за этот вызов вернулись целиком. */
 export function errorBody(error) {
-  return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}), ...(error instanceof ApiError && error.code ? { code: error.code } : {}), ...(error instanceof ApiError && error.disabled ? { disabled: error.disabled } : {}),
+  return { error: publicMessage(error), ...(error?.refunded ? { refunded: true } : {}), ...(Number.isFinite(error?.refundedCredits) ? { refundedCredits: error.refundedCredits } : {}), ...(error instanceof ApiError && error.code ? { code: error.code } : {}), ...(error instanceof ApiError && error.disabled ? { disabled: error.disabled } : {}),
     ...(error instanceof ApiError && error.retryable ? { retryable: true } : {}),
     // Не хватает кредитов или нужно согласие на списание: сколько стоит и сколько на балансе (billing.js).
     ...(error instanceof ApiError && Number.isFinite(error.price) ? { price: error.price, balance: error.balance } : {}) };

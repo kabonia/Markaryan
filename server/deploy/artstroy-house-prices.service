@@ -1,0 +1,13 @@
+# Цены для «Сметы дома»: города, где её считают, — поиск реальных предложений (scripts/weekly-prices.mjs). Тратит баланс
+# OpenRouter: не больше PRICE_WEEKLY_BUDGET_USD за запуск ($6). Ставит deploy/update.sh, включает владелец (HOUSE_PRICES_WEEKLY=1).
+[Unit]
+Description=АртСтрой: цены для сметы дома
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/artstroy-ai
+EnvironmentFile=/etc/artstroy-ai.env
+ExecStart=/usr/local/bin/node scripts/weekly-prices.mjs
+TimeoutStartSec=3h

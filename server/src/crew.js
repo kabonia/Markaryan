@@ -154,7 +154,10 @@ function makeRoom(link, bytes, now) {
   if (sizeOf(link) + bytes > LIMITS.linkBytes) return false;
   if (notes.reduce((sum, n) => sum + (n.owner === link.owner ? n.bytes : 0), 0) + bytes > LIMITS.ownerBytes) return false;
   const over = total + bytes - capBytes();
-  if (over > 0 && dropDelivered(over, now) < over) return false;
+  if (over > 0) {
+    const freed = dropDelivered(over, now);
+    if (freed < over && freed + dropLoose(over - freed, now) < over) return false;
+  }
   try {
     fs.mkdirSync(root(), { recursive: true });
     const disk = fs.statfsSync(root());
@@ -188,6 +191,32 @@ function dropDelivered(need, now) {
   if (!freed) nothingToDrop = now;
   if (freed) console.log(`[crew] место: удалено доставленных фото на ${Math.round(freed / 1_048_576)} МБ (${iso(now).slice(0, 10)})`);
   return freed;
+}
+let looseAt = 0;
+/** Места всё ещё нет — убрать фото, которые загрузили, но за час так и не отправили. Возвращает, сколько освободилось. */
+function dropLoose(need, now) {
+  if (now - looseAt < 60_000) return 0;
+  let freed = 0;
+  for (const id of [...known().keys()]) {
+    if (freed >= need) break;
+    const link = load(id), loose = Object.entries(link?.photos || {}).filter(([, p]) => !p.n && now - Date.parse(p.at) > 3_600_000).map(([name]) => name);
+    if (!loose.length) continue;
+    const before = sizeOf(link);
+    forgetPhotos(link, loose);
+    freed += before - sizeOf(link);
+    save(link);
+  }
+  if (!freed) looseAt = now;
+  return freed;
+}
+const volumes = new Map();
+/** Сколько фото за сутки принимаем с одного адреса: место одно на всех, и выдуманные ссылки не должны его занять. */
+function volume(ip, bytes, now) {
+  const w = volumes.get(ip), mine = w && now - w.at < DAY ? w : { at: now, bytes: 0 };
+  if (mine.bytes + bytes > megabytes('CREW_ADDRESS_MB', 1000)) throw new ApiError(429, 'Из этой сети сегодня пришло очень много фото. Попробуйте завтра.', { code: 'limit' });
+  mine.bytes += bytes;
+  if (volumes.size > 20_000) for (const [key, old] of volumes) if (now - old.at >= DAY) volumes.delete(key);
+  volumes.set(ip, mine);
 }
 function forgetPhotos(link, ids) {
   for (const id of ids) {
@@ -580,7 +609,7 @@ export async function route(req, res, url, { ip = '', readBody, readRaw }) {
   }
   const [, id, action = '', name = ''] = /^\/b\/([^/]{1,64})(?:\/(hello|send|p|i)(?:\/([0-9a-zA-Z-]{8,64})(?:\.jpg)?)?)?$/.exec(url.pathname) || [];
   const now = Date.now();
-  // Чужих ссылок перебором не найти (128 бит), но и пробовать без счёта незачем.
+  // Неизвестные ключи — со счётом.
   const link = id && open(id, now);
   if (!link) {
     if (!allow(`miss:${ip}`, 120, 600_000, now)) throw new ApiError(429, 'Слишком много запросов подряд. Подождите минуту.', { code: 'busy' });
@@ -603,6 +632,7 @@ export async function route(req, res, url, { ip = '', readBody, readRaw }) {
       // Слишком большое — говорим сразу, не дожидаясь всего файла.
       if (Number(req.headers['content-length']) > MAX_PHOTO) throw new ApiError(413, 'Слишком большое фото.', { code: 'big' });
       const data = await readRaw(req, MAX_PHOTO);
+      volume(ip, data.length, now);
       return json(res, takePhoto(open(id) || fail(closedError()), name, data, Date.now()));
     }
     if (action === 'send') {
@@ -677,4 +707,4 @@ export function sweep(now = Date.now()) {
 }
 
 /** Для тестов. */
-export function reset() { index = null; indexRoot = null; nothingToDrop = 0; windows.clear(); }
+export function reset() { index = null; indexRoot = null; nothingToDrop = 0; looseAt = 0; windows.clear(); volumes.clear(); }

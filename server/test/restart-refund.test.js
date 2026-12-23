@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
-const FAKE = 18_991, PORT = 18_992;
+const FAKE = await freePort(), PORT = await freePort();
 const ID = '0aa1bb2cc3dd4ee5ff70', PACK = '0aa1bb2cc3dd4ee5ff71', OLD = '0aa1bb2cc3dd4ee5ff72';
 const dir = './data-test-restart-refund';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

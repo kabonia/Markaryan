@@ -296,5 +296,5 @@ export async function analyze(body, { meter } = {}) {
   const ai = parseLooseJSON(text);
   const out = combine(ai, known, photos.map(jpegAspect));
   console.log(`[roof] ${photos.length} фото, ${out.roofType}, уклон ${out.pitchDeg.value}° (${out.pitchDeg.source}), $${cost.toFixed(4)}`);
-  return { ...out, model: result?.model || payload.model, cost: round(cost, 4) };
+  return out;
 }

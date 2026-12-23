@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { Readable } from 'node:stream';
+import { freePort } from './with-server.js';
 
 const { config } = await import('../src/config.js');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'links-'));
@@ -202,11 +203,11 @@ test('старые ссылки: хозяин не записан — дожив
 });
 
 test('сервер: путь целиком — код, имя, ссылка, открытие, закрытие, страница закрытой ссылки', async (t) => {
-  const PORT = 18_893;
+  const PORT = await freePort();
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'links-srv-'));
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: data, PUBLIC_URL: `http://127.0.0.1:${PORT}`,
     APP_TOKEN: '', ATTEST_MODE: 'off', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '' }, stdio: 'pipe' });
-  t.after(() => { child.kill(); fs.rmSync(data, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(data, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${PORT}`;
   const owner = newInstall(), anna = newInstall();
@@ -264,4 +265,14 @@ test('сервер: путь целиком — код, имя, ссылка, о
   assert.deepEqual([gone.closed, gone.left, gone.links], [1, 0, 3]);
   assert.equal((await fetch(summary.url)).status, 410);
   assert.deepEqual([(await call(anna, 'GET', `/v1/objects/${code}`)).code], ['closed']);
+});
+
+test('места не хватает — свои прежние ссылки убирает тот, кто занял больше всех, а не самый давний', async () => {
+  const { overflow } = await import('../src/link-kit.js');
+  const item = (owner, at, size) => ({ owner, at, size });
+  const [old, big1, big2, big3] = [item('старая', 1, 10), item('большая', 2, 80), item('большая', 3, 80), item('большая', 4, 80)];
+  assert.deepEqual(overflow([big3, old, big1, big2], 200), [big1]);
+  assert.deepEqual(overflow([big3, old, big1, big2], 100), [big1, big2]);
+  assert.deepEqual(overflow([old], 1), [], 'единственная остаётся');
+  assert.deepEqual(overflow([], 1), []);
 });

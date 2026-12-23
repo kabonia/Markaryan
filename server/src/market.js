@@ -9,6 +9,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import { cityDemand } from './city-demand.js';
+import { limiter } from './guard.js';
 
 const env = process.env;
 const marketDir = env.MARKET_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../market-prices');
@@ -86,11 +88,12 @@ export function resolveBook({ city, region, lat, lon }) {
   return national ? { book: national, coverage: 'national' } : null;
 }
 
-export function priceBook(url) {
+/** `place` — адрес, с которого просят цены: город без цен попадает в список сбора один раз с адреса в сутки. */
+export function priceBook(url, place = '') {
   const lat = Number.parseFloat(url.searchParams.get('lat') ?? ''), lon = Number.parseFloat(url.searchParams.get('lon') ?? '');
   const found = resolveBook({ city: url.searchParams.get('city'), region: url.searchParams.get('region'), lat, lon });
   if (!found) {
-    noteMissingCity(url.searchParams.get('city'), url.searchParams.get('region'), lat, lon);
+    missing.note(url.searchParams.get('city'), { lat, lon, region: url.searchParams.get('region') }, place);
     throw new ApiError(404, 'Рыночных цен для этого города пока нет. Добавим в ближайшее обновление.');
   }
   const { book, coverage, distanceKm: km } = found;
@@ -98,22 +101,8 @@ export function priceBook(url) {
   return { updatedAt, city: book.city || book.region || 'Россия', coverage, distanceKm: km, method: book.method, lines: book.lines };
 }
 
-/** Cities users asked for without a price book: the daily price collection picks the most requested ones. */
-function noteMissingCity(city, region, lat, lon) {
-  const name = String(city || '').trim().slice(0, 60);
-  if (!name) return;
-  try {
-    const file = path.join(config.dataDir, 'requested-cities.json');
-    const list = readFile(file, {});
-    const key = normalizePlace(name);
-    const item = list[key] ?? { city: name, region: String(region || '').slice(0, 80), count: 0 };
-    item.count += 1;
-    item.lastAt = new Date().toISOString();
-    if (Number.isFinite(lat) && Number.isFinite(lon)) { item.lat = Math.round(lat * 100) / 100; item.lon = Math.round(lon * 100) / 100; }
-    list[key] = item;
-    writeFile(file, list);
-  } catch (error) { console.error('requested-cities:', error.message); }
-}
+/** Cities users asked for without a price book: the weekly price collection picks the most requested ones. */
+const missing = cityDemand('requested-cities.json', { key: normalizePlace, digits: 2 });
 
 // ---------- partners ----------
 
@@ -148,9 +137,11 @@ export function partnersFor({ city, region, category, trade }) {
     .sort((a, b) => b.key - a.key).slice(0, 3).map((x) => publicView(x.p));
 }
 
-export function recordEvent(id, type) {
+const events = limiter({ max: 120, ms: 3_600_000 });
+export function recordEvent(id, type, place = '') {
   if (!['view', 'click_phone', 'click_sms', 'click_telegram', 'click_whatsapp', 'click_site'].includes(type)) throw new ApiError(400, 'Неизвестное событие.');
   if (!readFile(partnersFile(), []).some((p) => p.id === id)) throw new ApiError(404, 'Партнёр не найден.');
+  if (place && !events.take(place)) return { ok: true }; // слишком часто: приложению отвечаем как обычно, но не считаем
   const stats = readFile(statsFile(), {});
   const day = new Date().toISOString().slice(0, 10);
   stats[id] ??= {}; stats[id][day] ??= {};

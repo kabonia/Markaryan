@@ -300,7 +300,7 @@ export async function priceEstimate(body, opts = {}) {
       if (errors.some(isOutOfFunds) && !useHermes) return [];
       try {
         // Потолок задачи: следующий поиск не помещается в бюджет (его принесли кредиты задачи) — дальше не ищем,
-        // в минус не идём; найденное остаётся, остальные строки — без цены.
+        // дальше не ищем; найденное остаётся, остальные строки — без цены.
         if (!useHermes) checkBudget(PRICE_SEARCH_USD);
         return await ask(city, batch, useHermes ? { ...opts, hermes: true } : opts);
       } catch (error) {

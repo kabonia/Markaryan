@@ -133,8 +133,8 @@ test('тендер: смета → предложения подрядчиков
   const a = await t.bid(made.id, form({ name: 'Бригада А', phone: '8 (918) 000-11-22', p0: '500', p1: '800', days: '14' }), '1.1.1.1');
   assert.equal(a.total, 120 * 500 + 22 * 800);
   await t.bid(made.id, form({ name: 'Бригада Б', phone: '+7 918 000-33-44', p0: '430' }), '1.1.1.2');
-  // Тот же телефон (8… и +7…) — обновляет предложение, а не добавляет второе.
-  await t.bid(made.id, form({ name: 'Бригада А', phone: '+79180001122', p0: '480', p1: '800' }), '1.1.1.1');
+  // Тот же мастер (ключ его страницы) отправил ещё раз — обновляет предложение, а не добавляет второе.
+  await t.bid(made.id, form({ name: 'Бригада А', phone: '+79180001122', p0: '480', p1: '800', key: a.key }), '1.1.1.1');
   let view = t.get(OWNER, made.id);
   assert.equal(view.bids.length, 2);
   assert.equal(view.bids.find((b) => b.name === 'Бригада А').total, 120 * 480 + 22 * 800);

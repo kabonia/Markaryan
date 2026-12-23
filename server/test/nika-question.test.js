@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
 const { config } = await import('../src/config.js');
 config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nika-question-'));
@@ -199,7 +200,7 @@ test('запас голоса: у каждого ответа свой, вышл
 });
 
 test('через сервер: вопрос и его голос — одно; согласие, второй круг, повторы и прежние сборки', async (t) => {
-  const FAKE = 18_971, PORT = 18_972, QUIET = 'посторонний разговор';
+  const FAKE = await freePort(), PORT = await freePort(), QUIET = 'посторонний разговор';
   const MP3 = Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0x64]), Buffer.alloc(900, 5)]);
   let asked = 0, spoken = 0, broken = false;
   const fake = http.createServer(async (req, res) => {

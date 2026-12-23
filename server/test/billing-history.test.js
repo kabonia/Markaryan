@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
 const { config } = await import('../src/config.js');
 config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'billing-history-'));
@@ -136,6 +137,30 @@ test('история: вопросы текстом и голосом — одн
   assert.deepEqual([day.count, day.ref, day.feature], [4, undefined, undefined]);
 });
 
+test('история: голос — не операция; строкой остаётся только озвучка прежних версий, за которую платили', () => {
+  fresh();
+  const me = ID(10), day = (n, m = 0) => new Date(Date.parse('2026-11-10T10:00:00Z') + n * 86_400_000 + m * 60_000).toISOString();
+  // Журнал прежнего сервера: рендер, дальше неделя разговоров — каждая фраза своей строкой, две из них за кредит.
+  const lines = [{ at: day(0), type: 'charge', kind: 'imageEdit', credits: -2, balance: 50, op: 'frame' }, { at: day(0, 1), type: 'done', kind: 'imageEdit', op: 'frame' }];
+  for (let i = 0; i < 280; i += 1) lines.push({ at: day(1 + i % 7, i), type: 'free', kind: 'tts', credits: 0, op: `v${i}`, live: true });
+  for (const op of ['p1', 'p2']) lines.push({ at: day(3, 300), type: 'charge', kind: 'tts', credits: -1, balance: 49, op });
+  lines.push({ at: day(4, 300), type: 'free', kind: 'tts', credits: 0, op: 'lost' }, { at: day(4, 301), type: 'refund', kind: 'tts', credits: 0, op: 'lost' });
+  lines.sort((a, b) => a.at.localeCompare(b.at));
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  fs.writeFileSync(ledger(), `${lines.map((l) => JSON.stringify({ installId: me, ...l })).join('\n')}\n`);
+  const seen = [];
+  for (let before, page = 0; page < 9; page += 1) {
+    const answer = billing.operations(me, { limit: 1, before, now: Date.parse('2026-12-23T00:00:00Z') });
+    seen.push(...answer.operations);
+    if (!answer.next) break;
+    before = answer.next;
+  }
+  assert.deepEqual(seen.map((r) => [r.title, r.credits, r.status]), [['Голос Ники', 2, 'done'], ['Рендер', 2, 'done']], 'и прежние операции находятся за неделей разговоров');
+  // Сборки до 285 подписывают под голосом его цену: ноль, а не «1 кредит», который они берут без ответа сервера.
+  assert.equal(billing.me(me).prices.tts, 0);
+  assert.equal(billing.price('tts'), 0);
+});
+
 test('история: платная работа называется тем же словом, что на кнопке', () => {
   fresh();
   const me = ID(9);
@@ -187,10 +212,10 @@ test('история: страницы по `before`, старые записи 
 });
 
 test('GET /v1/billing/history: ответ сервера', async (t) => {
-  const PORT = 18_791;
+  const PORT = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'billing-history-http-'));
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, BILLING_ENABLED: '1', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '', APP_TOKEN: '' }, stdio: 'pipe' });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const headers = { 'X-Install-ID': '0123456789abcdef0123' };
   const answer = await fetch(`http://127.0.0.1:${PORT}/v1/billing/history?limit=5`, { headers });

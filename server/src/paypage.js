@@ -1,48 +1,63 @@
-// The payment page (Russia): account number from the app, e‑mail for the receipt, plan or credits, СБП or card → ЮKassa.
-import { PRODUCTS, HIDDEN_PRODUCTS } from './billing.js';
+// Оплата на сайте (Россия, ЮKassa): номер аккаунта из приложения, почта для чека, что покупают, СБП или карта. После банка —
+// страница с итогом именно этого платежа (payments.js, stateOf).
+import { PRODUCTS, HIDDEN_PRODUCTS, product } from './billing.js';
+import { count, esc, field, money, shell } from './page-kit.js';
+import { yookassaReady } from './payments.js';
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const rub = (n) => `${n.toLocaleString('ru-RU')} ₽`;
+const page = (options) => shell({ lang: 'ru', langs: false, foot: '<a href="/support?lang=ru">Написать нам</a> · <a href="/privacy?lang=ru">Политика конфиденциальности</a>', ...options });
+/** Где это в приложении: сайт не знает, какая у человека версия. */
+const CREDITS = 'Профиль → «Кредиты» (в прежней версии — «Тарифы и баланс»)';
+const credits = (n) => count('ru', n, { one: '%s кредит', few: '%s кредита', many: '%s кредитов' });
 
-const layout = (title, body) => `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title><style>
-:root{--bg:#F3F0E8;--card:#FDFCF8;--ink:#16241F;--muted:#66645C;--accent:#0F6B55;--gold:#946F28;--line:rgba(61,51,31,.14)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:560px;margin:0 auto;padding:32px 16px 48px}h1{font-family:Georgia,"Times New Roman",serif;font-size:30px;margin:6px 0 4px}
-.eyebrow{color:var(--gold);font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}.muted{color:var(--muted)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:16px}
-label{display:block;font-size:14px;color:var(--muted);margin:14px 0 6px}input{width:100%;font:inherit;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(15,107,85,.12)}
-.plans{display:grid;gap:10px}.plan{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;background:#fff}
-.plan input{width:auto;margin-right:10px}.plan b{font-family:Georgia,serif}.plan small{display:block;color:var(--muted)}
-.methods{display:flex;gap:10px}.methods label{flex:1;margin:0;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center;background:#fff;color:var(--ink);cursor:pointer}
-.methods input{display:none}.methods input:checked+span{color:var(--accent);font-weight:600}
-button{margin-top:20px;width:100%;border:0;border-radius:14px;padding:16px;font:600 16px/1 inherit;color:#fff;background:linear-gradient(#187C63,#0D5E4B);cursor:pointer}
-.err{color:#C73D38;margin-top:12px;min-height:1em}.legal{font-size:12px;color:var(--muted);margin-top:18px}
-</style></head><body><main>${body}</main></body></html>`;
-
-export function payPage() {
+export function payPage(chosen = '') {
   // Скрытое (BILLING_HIDDEN) — как в приложении: не показываем.
-  const plans = PRODUCTS.filter((p) => p.rub && !HIDDEN_PRODUCTS.has(p.id)).map((p, i) => `<label class="plan"><span><input type="radio" name="product" value="${p.id}"${i === 0 ? ' checked' : ''}><b>${esc(p.title)}</b>
-<small>${p.includes ? `${esc(p.includes)} · не сгорает` : p.plan ? `${p.credits} кредитов${p.id === 'pro_year' ? ' каждый месяц' : ''} · все функции` : 'кредиты не сгорают'}</small></span><b>${rub(p.rub)}</b></label>`).join('');
-  return layout('Оплата СтройПлан 3D', `<div class="eyebrow">СтройПлан 3D</div><h1>Тарифы и кредиты</h1>
-<p class="muted">Номер аккаунта — в приложении: Профиль → «Тарифы и баланс». Кредиты появятся в приложении сразу после оплаты.</p>
-<form class="card" id="f"><label for="code">Номер аккаунта</label><input id="code" name="code" placeholder="SP-XXXX-XXXX" autocomplete="off" required>
-<label for="email">Почта для чека</label><input id="email" name="email" type="email" placeholder="you@mail.ru" required>
-<label>Что оплачиваем</label><div class="plans">${plans}</div>
-<label>Способ</label><div class="methods"><label><input type="radio" name="method" value="sbp" checked><span>СБП</span></label><label><input type="radio" name="method" value="card"><span>Банковская карта</span></label></div>
-<button type="submit">Перейти к оплате</button><div class="err" id="err"></div>
-<p class="legal">Оплата через ЮKassa. Подписка продлевается автоматически, отключить можно в приложении. Чек придёт на почту.</p></form>
-<script>
-const q=new URLSearchParams(location.search);if(q.get('code'))document.getElementById('code').value=q.get('code');
-document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));d.origin=location.origin;
-const err=document.getElementById('err');err.textContent='';try{const r=await fetch('/v1/pay/yookassa/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
-const j=await r.json();if(!r.ok||!j.url)throw new Error(j.error||'Не удалось начать оплату');location.href=j.url}catch(x){err.textContent=x.message}});
-</script>`);
+  const list = PRODUCTS.filter((p) => p.rub && !HIDDEN_PRODUCTS.has(p.id));
+  if (!yookassaReady() || !list.length) {
+    return page({ title: 'Оплата на сайте', heading: 'Оплата на сайте пока не работает', body: `<div class="card"><p>Кредиты можно купить в приложении: ${CREDITS}.</p></div>` });
+  }
+  const first = list.some((p) => p.id === chosen) ? chosen : list[0].id;
+  const about = (p) => (p.includes ? `${p.includes} · не сгорает` : p.plan ? `${credits(p.credits)}${p.monthly ? ' каждый месяц' : ''} · все функции` : 'не сгорают');
+  const rows = list.map((p) => `<label class="pick"><input type="radio" name="product" value="${p.id}"${p.id === first ? ' checked' : ''}><span class="name">${esc(p.title)}<span>${esc(about(p))}</span></span><b>${money('ru', p.rub)}</b></label>`).join('');
+  const way = (value, title, checked) => `<label class="chip"><input type="radio" name="method" value="${value}"${checked ? ' checked' : ''}><span>${title}</span></label>`;
+  const body = `<form id="f" style="display:grid;gap:14px">
+<div class="card" style="display:grid;gap:16px">${field('code', 'Номер аккаунта', 'required maxlength="60" placeholder="SP-XXXX-XXXX" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"', { hint: 'В приложении: Профиль → «Написать нам», внизу. В прежней версии — «Тарифы и баланс».' })}
+${field('email', 'Почта для чека', 'required type="email" maxlength="120" autocomplete="email" placeholder="you@mail.ru"')}</div>
+<h2>Что покупаете</h2><div class="card" style="display:grid;gap:10px">${rows}</div>
+<h2>Как платите</h2><div class="card"><div class="chips">${way('sbp', 'СБП', true)}${way('card', 'Банковская карта')}</div></div>
+<div class="card bad" role="alert" id="err" hidden></div>
+<button>Перейти к оплате</button>
+<p class="muted" style="margin:0 2px">Оплата через ЮKassa, чек придёт на почту. Кредиты появятся в приложении сразу.${list.some((p) => p.plan) && process.env.YOOKASSA_RECURRING === '1' ? ' Подписка продлевается сама, отключить её можно в приложении.' : ''}</p></form>`;
+  const script = `const f=document.getElementById('f'),err=document.getElementById('err'),b=f.querySelector('button'),code=new URLSearchParams(location.search).get('code');if(code)f.elements.code.value=code;
+f.addEventListener('submit',async e=>{e.preventDefault();err.hidden=true;b.disabled=true;b.textContent='Открываем оплату…';
+try{const r=await fetch('/v1/pay/yookassa/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...Object.fromEntries(new FormData(f)),origin:location.origin})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.url)throw new Error(j.error||'Не удалось начать оплату. Попробуйте ещё раз.');location.href=j.url}
+catch(x){err.innerHTML='<b></b>';err.firstChild.textContent=x instanceof TypeError?'Нет связи. Проверьте интернет и попробуйте ещё раз.':x.message;err.hidden=false;err.scrollIntoView({block:'center'});b.disabled=false;b.textContent='Перейти к оплате'}});
+addEventListener('pageshow',e=>{if(e.persisted){b.disabled=false;b.textContent='Перейти к оплате'}})`;
+  return page({ title: 'Кредиты СтройПлан 3D', heading: 'Кредиты и пакеты', under: 'Для функций с ИИ: дизайн, рендер, сметы по документам.', body, script });
 }
 
-export function donePage() {
-  return layout('Оплата СтройПлан 3D', `<div class="eyebrow">СтройПлан 3D</div><h1>Спасибо!</h1>
-<div class="card"><p>Как только банк подтвердит оплату, кредиты и тариф появятся в приложении — откройте Профиль → «Тарифы и баланс».</p>
-<p class="muted">Чек отправлен на почту. Если что‑то пошло не так, напишите нам через помощника в приложении.</p></div>`);
+/** Почему банк отказал — то, с чем человек может что‑то сделать; остальное просто «не прошла». */
+const REASONS = {
+  insufficient_funds: 'На счёте не хватило денег.', expired_on_confirmation: 'Время на оплату вышло.', card_expired: 'У карты закончился срок.',
+  invalid_card_number: 'Номер карты введён с ошибкой.', invalid_csc: 'Код с обратной стороны карты введён с ошибкой.', '3d_secure_failed': 'Банк не получил код подтверждения.',
+  payment_method_restricted: 'Банк ограничил эту карту.', payment_method_limit_exceeded: 'Превышен лимит банка на оплату.',
+};
+
+/** Человек вернулся из банка. `result` — payments.stateOf: оплачено, не прошло, ещё ждём или платёж не узнать. */
+export function donePage({ state, product: id, code, reason } = {}) {
+  const what = product(id), again = `/pay${code ? `?${new URLSearchParams({ code, ...(what ? { product: what.id } : {}) })}` : ''}`;
+  const retry = (kind) => `<a class="${kind} button" href="${esc(again)}">Попробовать ещё раз</a>`;
+  if (state === 'paid') {
+    return page({ title: 'Оплачено', heading: 'Оплачено', body: `<div class="card"><p class="good">${esc(what?.title ?? 'Покупка')} — уже в приложении</p><p>Откройте его: ${CREDITS}.</p><p class="muted">Чек придёт на почту.</p></div>` });
+  }
+  if (state === 'canceled') {
+    return page({ title: 'Оплата не прошла', heading: 'Оплата не прошла', body: `<div class="card"><p>${REASONS[reason] ?? 'Банк отменил оплату.'} Деньги не списаны.</p></div>${retry('')}` });
+  }
+  if (state === 'pending') {
+    // Как только банк ответит, страница перезагрузится сама; две минуты тишины — подсказать, что делать.
+    const script = `const started=Date.now(),wait=document.getElementById('wait'),late=document.getElementById('late');async function ask(){try{const r=await fetch('/v1/pay/state'+location.search);if(r.ok&&(await r.json()).state!=='pending')return location.reload()}catch{}
+if(Date.now()-started>120000){wait.hidden=true;late.hidden=false}setTimeout(ask,Date.now()-started>120000?15000:3500)}setTimeout(ask,3500)`;
+    return page({ title: 'Проверяем оплату', heading: 'Проверяем оплату', script, body: `<div class="card" id="wait"><p><b>Обычно до минуты.</b></p><p class="muted">Страница обновится сама. Её можно закрыть: кредиты придут в приложение и так.</p></div>
+<div id="late" hidden><div class="card" style="margin-bottom:14px"><p><b>Банк ещё не ответил.</b></p><p class="muted">Оплатили — кредиты появятся в приложении сами. Передумали или отменили — деньги не спишутся.</p></div>${retry('second')}</div>` });
+  }
+  return page({ title: 'Оплата', heading: 'Проверьте кредиты в приложении', body: `<div class="card"><p>Если банк подтвердил оплату, они уже там: ${CREDITS}.</p><p class="muted">Не пришли за час — напишите нам, разберёмся.</p></div>${retry('second')}` });
 }

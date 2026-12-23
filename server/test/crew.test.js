@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
 const { config } = await import('../src/config.js');
 const made = [];
@@ -309,6 +310,17 @@ test('ссылка мастеру: закрыли из общего списка
   assert.equal(crew.links.ids().length, 1);
 });
 
+test('ссылка мастеру: объём фото с одного адреса за сутки ограничен, у остальных всё работает', async () => {
+  fresh();
+  const [mine, other] = ['object-7', 'object-8'].map((object) => crew.create(OWNER, content({ object })).link.id);
+  const send = (id, ip) => web('POST', `/b/${id}/p/${uuid()}`, { body: jpeg({ bytes: 6000 }), type: 'image/jpeg', ip });
+  process.env.CREW_ADDRESS_MB = '0.015';
+  try {
+    assert.deepEqual([(await send(mine, '10.0.0.5')).status, (await send(mine, '10.0.0.5')).status, (await send(mine, '10.0.0.5')).code], [200, 200, 'limit']);
+    assert.equal((await send(other, '10.0.0.6')).status, 200);
+  } finally { delete process.env.CREW_ADDRESS_MB; }
+});
+
 test('ссылка мастеру: пределы и неверные запросы', async () => {
   fresh();
   assert.throws(() => crew.create(OWNER, { title: 'Без номера' }), (e) => e.status === 400);
@@ -423,9 +435,9 @@ test('ссылка мастеру: страница на четырёх язык
 });
 
 test('ссылка мастеру: через сервер — токен приложения, установка, страница, фото', async (t) => {
-  const port = 18_794, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-http-'));
+  const port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-http-'));
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, APP_TOKEN: 'token-for-test', PUBLIC_URL: '', OPENROUTER_API_KEY: '', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', TELEGRAM_BOT_TOKEN: '' }, stdio: 'pipe' });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const base = `http://127.0.0.1:${port}`;
   const app = { 'X-Install-ID': OWNER, 'X-App-Token': 'token-for-test', 'Content-Type': 'application/json' };

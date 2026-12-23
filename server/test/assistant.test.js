@@ -356,6 +356,48 @@ test('ответы короткие, как у первой Ники: одно�
   assert.match(schema.properties.say.description, /обычно 1–3 коротких предложения/);
 });
 
+/** Функции приложения, как их присылает сборка 284 (AssistantTitles.featureNames). */
+const FEATURES = { acceptance: 'Приёмка без приёмщика', apartment: 'Квартира целиком', ar: 'AR‑рулетка', calculators: 'Калькуляторы', count: 'Счёт по фото', design: 'Дизайн по фото', docs: 'Смета по документам',
+  engineering: 'Инженерные сети', facade: 'Фасад и участок', finish: 'Примерка отделки', fullEstimate: 'Типовая смета', helper: 'Помощник', house: 'Макет дома снаружи', houseEstimate: 'Смета дома',
+  houseRooms: 'Дом из комнат', lidarAcceptance: 'Приёмка по LiDAR', live360: 'Фото 360°', market: 'Цены дизайн‑проекта', materials: 'Свои материалы', metal: 'Металлоконструкции', parcel: 'Участок по ЕГРН',
+  photoRoom: 'Размеры по фото', photoScan: 'Скан предметов и участка', project: 'Мой объект', purchase: 'Закупка', quoteCheck: 'Проверка сметы', receipt: 'Чек → в бюджет', reel: 'Видео для клиента',
+  roomDesign: 'Дизайн по скану', roomMaterials: 'Материалы комнаты', scan: 'Скан комнаты', siri: 'Siri и виджеты', studio: '3D‑студия', walk: 'Видеоролик прогулки' };
+
+test('помощник видит все функции: перечни доходят целиком, при нехватке места короче становятся пояснения', () => {
+  const ids = Object.keys(FEATURES);
+  assert.equal(ids.length, 34);
+  const list = `string — id функции: ${ids.map((id) => `${id} — ${FEATURES[id]}`).join('; ')}`;
+  const open = { name: 'global.openFeature', description: 'Открыть функцию приложения', args: { id: list } };
+  const seen = (tools) => {
+    const text = assistant.systemPrompt(assistant.normalize({ text: 'открой примерку', tools }));
+    return ids.filter((id) => text.includes(`${id} — ${FEATURES[id]}`)).length;
+  };
+  assert.equal(seen([open]), 34);
+  // Обычный набор студии рядом — и тоже всё; длинное пояснение — как раньше, до 240 знаков.
+  const many = Array.from({ length: 70 }, (_, i) => ({ name: `studio.tool${i}`, description: 'Сделать что‑то с предметом в комнате, подробно и с примерами '.repeat(6), args: { name: 'string — предмет, как его назвал человек: ковёр '.repeat(9), room: 'string? — комната' } }));
+  assert.equal(seen([open, ...many]), 34);
+  const cleaned = assistant.cleanTools([open, ...many]);
+  assert.equal(cleaned.length, 71);
+  assert.ok(JSON.stringify(cleaned).length < 14_000 * 1.25);
+  assert.equal(assistant.cleanTools([{ name: 'a.b', description: 'о'.repeat(900), args: { x: 'п'.repeat(900) } }])[0].args.x.length, 240);
+  // Перечень длиннее предела обрывается на целом пункте.
+  const [long] = assistant.cleanTools([{ name: 'a.b', description: '', args: { x: Array.from({ length: 400 }, (_, i) => `value${i}`).join(', ') } }]);
+  assert.match(long.args.x, /value\d+$/);
+  assert.ok(long.args.x.length <= 1_600 && long.args.x.length > 1_500);
+});
+
+test('помощник знает, какой сегодня день: по часам телефона, иначе — вероятные; в кэшируемой части даты нет', () => {
+  const now = new Date('2026-12-23T21:30:00Z');
+  const message = (body) => assistant.userMessage(assistant.normalize({ text: 'напомни в пятницу', ...body }), now);
+  assert.match(message({ now: '2026-12-24T01:30:00+04:00' }), /^Сейчас: четверг, 24 декабря 2026 г\. в 01:30\.\n/);
+  assert.match(message({}), /^Сейчас: четверг, 24 декабря 2026 г\. в 00:30 по Москве \(у человека время может быть другим\)/);
+  assert.match(message({ language: 'en' }), /^Сейчас: среда, 23 декабря 2026 г\. в 16:30 по Нью‑Йорку/);
+  assert.match(message({ now: 'завтра' }), /по Москве/);
+  // Новая сборка начинает сводку с «Сегодня…» — дата одна.
+  assert.doesNotMatch(message({ capabilities: ['app'], app: 'Сегодня вторник, 22 декабря 2026, 18:40\nДом' }), /Сейчас:/);
+  assert.doesNotMatch(assistant.systemPrompt(assistant.normalize({ text: 'привет' })), /декабря|Сейчас:/);
+});
+
 test('новая расстановка (places): имена вкладок — только приложению, которое её прислало', () => {
   const caps = ['ignore', 'results', 'app'];
   const system = (capabilities) => assistant.systemPrompt(assistant.normalize({ text: 'где смета', tools: TOOLS, capabilities }));
@@ -424,6 +466,23 @@ test('подсказка: удаление, стены, бюджет и трат
   assert.match(male, /не переспрашивай сам;/);
   assert.match(male, /Удалять что‑то сам не предлагай/);
   assert.match(male, /цену сам не называй;/);
+});
+
+test('просьбы к самой Нике — свернуться, закрыться, замолчать, уйти: только global.cancel, экран не меняется', () => {
+  const tools = [...TOOLS, { name: 'global.cancel', description: 'Остановить текущее действие помощника' }, { name: 'global.openTab', description: 'Открыть вкладку', args: { tab: 'string — вкладка' } }];
+  const prompt = (voice, list = tools) => assistant.stablePrompt(assistant.normalize({ text: 'x', tools: list, persona: { voice, name: 'Ника' } }));
+  const rule = prompt('female').split('\n').find((line) => line.includes('global.cancel') && line.includes('Просят тебя саму'));
+  assert.ok(rule, 'правило есть');
+  for (const word of ['свернуться', 'закрыться', 'замолчать', 'уйти']) assert.ok(rule.includes(word), word);
+  assert.match(rule, /только global\.cancel/);
+  assert.match(rule, /Вкладки, функции и студию на такую просьбу не открывай/);
+  assert.match(rule, /«Закрой смету», «выйди из студии» — это про экран/);
+  assert.match(prompt('male'), /Просят тебя самого —/);
+  assert.doesNotMatch(prompt('female', TOOLS), /global\.cancel/, 'нет инструмента — нет и правила');
+  // Ответ на такую просьбу доходит до приложения как есть: одно действие и одно слово.
+  const input = assistant.normalize({ text: 'свернись', tools });
+  const reply = assistant.normalizeReply({ say: 'Хорошо.', actions: [{ name: 'global.cancel', args: [] }] }, input);
+  assert.deepEqual([reply.say, reply.actions], ['Хорошо.', [{ name: 'global.cancel', args: {} }]]);
 });
 
 test('английский: американское написание, кавычки “ ”, футы — если выбраны в приложении', () => {

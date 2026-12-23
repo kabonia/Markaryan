@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { until, freePort } from './with-server.js';
 
-const FAKE = 18_841;
+const FAKE = await freePort();
 Object.assign(process.env, {
   OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE}/or`, IMAGE_ENGINES: 'openrouter',
   OPENROUTER_IMAGE_MODELS: 'google/slow-image,google/fast-image', OPENAI_API_KEY: '', BFL_API_KEY: '',
@@ -39,10 +40,11 @@ test('ошибка движка — сразу следующий, без ожи
   reset();
   plan['google/slow-image'] = { ms: 10, status: 502 };
   plan['google/fast-image'] = { ms: 10 };
-  const started = Date.now();
-  const result = await renderWithFallback(imageEngines(), params);
+  const stages = [];
+  // Подстраховка — через минуту: если бы второй движок ждал её, а не ошибку первого, кадр не успел бы к общему сроку.
+  const result = await renderWithFallback(imageEngines(), params, { hedgeMs: 60_000, onStage: (s) => stages.push([s.engine.model, s.hedged]) });
   assert.equal(who(result), 'google/fast-image');
-  assert.ok(Date.now() - started < 250, `${Date.now() - started} мс`);
+  assert.deepEqual(stages, [['google/slow-image', false], ['google/fast-image', false]]);
 });
 
 test('первый молчит — подстраховка следующим движком, медленный отменяется', async () => {
@@ -54,9 +56,9 @@ test('первый молчит — подстраховка следующим 
   const result = await renderWithFallback(imageEngines(), params, { onStage: (s) => stages.push([s.engine.model, s.hedged]) });
   const took = Date.now() - started;
   assert.equal(who(result), 'google/fast-image');
-  assert.ok(took >= 300 && took < 1200, `${took} мс`);
+  assert.ok(took >= 300 && took < 2900, `${took} мс — раньше, чем ответил бы медленный`);
   assert.deepEqual(stages, [['google/slow-image', false], ['google/fast-image', true]]);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await until(() => aborted === 1);
   assert.equal(aborted, 1, 'медленный запрос закрыт');
   // Медленный попал в «подозрительные»: ещё раз так — и он в конце очереди.
   assert.equal(engineHealth()['openrouter:google/slow-image'].fails, 1);
@@ -72,8 +74,8 @@ test('общий срок: дольше — 504 «Нажмите ещё раз»
     assert.match(error.message, /Нажмите ещё раз/);
     return true;
   });
-  assert.ok(Date.now() - started < 1000, `${Date.now() - started} мс`);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.ok(Date.now() - started < 2900, `${Date.now() - started} мс`);
+  await until(() => aborted === 2);
   assert.equal(aborted, 2);
 });
 

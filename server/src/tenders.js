@@ -2,7 +2,8 @@
 // Заказчик отправляет из приложения строки сметы (объёмы из 3D‑обмера/скана) → ссылка /t/<id> для подрядчиков.
 // Подрядчик в браузере вписывает цену за единицу по каждой строке, сроки, гарантию и телефон → предложение у заказчика.
 // Рыночные цены подрядчику не показываем (не подстраивался). После работ заказчик отправляет итог приёмки лидаром —
-// у подрядчика появляется рейтинг «по замерам»: какая доля проверок в норме. Его не накрутить отзывами.
+// у подрядчика появляется рейтинг «по замерам»: какая доля проверок в норме.
+// Вид страниц — tender-pages.js.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -10,37 +11,85 @@ import { config } from './config.js';
 import { ApiError } from './util.js';
 import { normalizePlace } from './market.js';
 import * as phoneVerify from './phone-verify.js';
+import { keepCopy, namesIn, readState, renewCopies, writeWhole } from './files.js';
+import * as guard from './guard.js';
+import * as pages from './tender-pages.js';
+import { TEXTS, TRADE_KEYS, tradeTitle } from './tender-texts.js';
 import { objectId, openedNow, ownerTag, seenScript, validId } from './link-kit.js';
 
 const dir = () => path.join(config.dataDir, 'tenders');
 const contractorsFile = () => path.join(config.dataDir, 'contractors.json');
-const recentBids = new Map();
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
-const money = (v) => `${Math.round(v).toLocaleString('ru-RU')} ₽`;
+const { cleanText: clean, cleanLines } = guard;
+const DAY = 86_400_000;
 const base = () => (process.env.PUBLIC_URL || '').replace(/\/$/, '');
+
+/** Отказ мастеру: `key` — слова из tender-texts.js, страница скажет их на своём языке; `message` — по‑русски, в журнал. */
+function refuse(status, key, ...args) {
+  let i = 0;
+  return Object.assign(new ApiError(status, TEXTS.ru.errors[key].replace(/%s/g, () => args[i++] ?? '')), { page: { key, args } });
+}
 
 function readTender(id) {
   if (!/^[A-Za-z0-9_-]{12}$/.test(String(id))) throw new ApiError(404, 'Тендер не найден.');
   try { return JSON.parse(fs.readFileSync(path.join(dir(), `${id}.json`), 'utf8')); } catch { throw new ApiError(404, 'Тендер не найден.'); }
+}
+/** Тендер для страницы мастера: ссылка старая или с ошибкой — понятный ответ, что делать. */
+function anyTender(id) {
+  try { return readTender(id); } catch { throw refuse(404, 'gone'); }
+}
+/** Язык ссылки — тот, на котором заказчик её сделал (ссылки прежних версий — русские); запроса нет — null. */
+export function languageOf(id) {
+  try { return readTender(id).lang ?? 'ru'; } catch { return null; }
+}
+/** То же, пока заказчик не закрыл запрос (`stoppedAt`). Полученные до этого предложения остаются у него. */
+function openTender(id) {
+  const t = anyTender(id);
+  if (t.stoppedAt) throw Object.assign(refuse(410, 'closed'), { code: 'closed' });
+  return t;
 }
 function writeTender(t) {
   fs.mkdirSync(dir(), { recursive: true });
   const f = path.join(dir(), `${t.id}.json`);
   fs.writeFileSync(`${f}.tmp`, JSON.stringify(t));
   fs.renameSync(`${f}.tmp`, f);
+  owners().set(t.id, note(t));
 }
-/** Запрос цен для страницы мастера: ссылку закрыли — страница и новые предложения закрыты, полученные остаются у заказчика. */
-function openTender(id) {
-  const t = readTender(id);
-  if (t.stoppedAt) throw new ApiError(410, 'Заказчик закрыл эту ссылку.', { code: 'closed' });
-  return t;
+// Чей тендер и когда пришла последняя цена: файлы читаются один раз после запуска, дальше указатель меняется вместе с ними.
+const note = (t) => ({ owner: t.owner ?? null, bidAt: Math.max(0, ...(t.bids || []).map((b) => Date.parse(b.at) || 0)) });
+let ownerOf = null;
+let ownerDir = null;
+function owners() {
+  if (ownerOf && ownerDir === dir()) return ownerOf;
+  ownerOf = new Map(); ownerDir = dir();
+  let names = [];
+  try { names = fs.readdirSync(dir()); } catch { /* тендеров ещё нет */ }
+  for (const name of names) {
+    if (!/^[A-Za-z0-9_-]{12}\.json$/.test(name)) continue;
+    try { ownerOf.set(name.slice(0, -5), note(JSON.parse(fs.readFileSync(path.join(dir(), name), 'utf8')))); } catch { /* битый файл пропускаем */ }
+  }
+  return ownerOf;
+}
+const mineOf = (installId) => [...owners()].filter(([, { owner }]) => owner === installId).map(([id]) => id);
+function dropTender(id) {
+  fs.rmSync(path.join(dir(), `${id}.json`), { force: true });
+  owners().delete(id);
+}
+/** Заказчик удалил запрос: предложений и телефонов больше нет, а мастер по старой ссылке увидит, что запрос закрыт. */
+const eraseTender = (id) => writeTender({ id, stoppedAt: new Date().toISOString(), lang: languageOf(id) ?? undefined });
+
+/** Мастера и их приёмки. `change` — собираемся записать: файл не читается — отказ, а не пустой каталог поверх него. */
+function contractors({ change = false } = {}) {
+  try { return readState(contractorsFile()).state; } catch (error) {
+    console.error('[tenders] contractors.json', error.message);
+    if (change) throw new ApiError(503, 'Рейтинг сейчас не записывается. Попробуйте позже.', { retryable: true });
+    return {};
+  }
 }
 /** Ссылки этого вида для «Кто видит объект» (links.js). Срока у запроса цен нет: он открыт, пока его не закроют. */
 export const links = {
-  ids() { try { return fs.readdirSync(dir()).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter(validId); } catch { return []; } },
+  ids: () => namesIn(dir()).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter(validId),
   raw(id) {
-    try { const t = readTender(id); return { ...t, owner: ownerTag(t.owner) }; } catch { return null; }
+    try { const t = readTender(id); return { ...t, owner: t.owner ? ownerTag(t.owner) : null }; } catch { return null; }
   },
   alive(id) { const t = links.raw(id); return t && !t.stoppedAt ? t : null; },
   closed: (id) => Boolean(links.raw(id)?.stoppedAt),
@@ -55,26 +104,18 @@ export const links = {
     if (!t.stoppedAt) writeTender({ ...t, stoppedAt: new Date().toISOString() });
   },
 };
-function contractors() { try { return JSON.parse(fs.readFileSync(contractorsFile(), 'utf8')); } catch { return {}; } }
 function saveContractors(all) {
   fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.writeFileSync(`${contractorsFile()}.tmp`, JSON.stringify(all));
-  fs.renameSync(`${contractorsFile()}.tmp`, contractorsFile());
+  keepCopy(contractorsFile());
+  writeWhole(contractorsFile(), all);
 }
 /** Цифры телефона: 8XXXXXXXXXX и 9XXXXXXXXX (без кода страны) → 7XXXXXXXXXX — один подрядчик, один номер, один рейтинг. */
 export const phoneDigits = (p) => String(p ?? '').replace(/\D/g, '').replace(/^8(\d{10})$/, '7$1').replace(/^(9\d{9})$/, '7$1');
-/** Российский номер (7 + 10 цифр) или иностранный, набранный с «+» (11–15 цифр). */
-const validPhone = (raw, digits) => /^7\d{10}$/.test(digits) || (String(raw ?? '').trim().startsWith('+') && /^[1-9]\d{10,14}$/.test(digits));
+/** Российский номер (7 + 10 цифр) или номер другой страны, набранный с «+» (вместе с кодом страны — 8–15 цифр). */
+const validPhone = (raw, digits) => /^7\d{10}$/.test(digits) || (String(raw ?? '').trim().startsWith('+') && /^[1-689]\d{7,14}$/.test(digits));
+/** «8 (916) 123‑45‑67» → «+79161234567»; не номер — null. */
+export const phoneFrom = (raw) => { const digits = phoneDigits(raw); return validPhone(raw, digits) ? `+${digits}` : null; };
 export const contractorId = (phone) => crypto.createHash('sha256').update(`smetapro-contractor:${phoneDigits(phone)}`).digest('base64url').slice(0, 12);
-
-/** Специальности для каталога — те же коды, что у Trade в приложении (Core/Craftsmen.swift). */
-export const TRADES = [
-  ['general', 'Ремонт под ключ'], ['demolition', 'Демонтаж'], ['mason', 'Кладка'], ['concrete', 'Бетон и фундамент'],
-  ['plasterer', 'Штукатурка'], ['drywall', 'Гипсокартон'], ['tiler', 'Плитка'], ['painter', 'Малярные работы'], ['floorer', 'Полы'],
-  ['electrician', 'Электрика'], ['plumber', 'Сантехника'], ['windows', 'Окна'], ['doors', 'Двери'], ['carpenter', 'Столярные работы'],
-  ['roofer', 'Кровля'], ['facade', 'Фасад'], ['heating', 'Отопление'], ['furniture', 'Мебель'], ['cleaning', 'Уборка'],
-];
-const TRADE_KEYS = new Set(TRADES.map(([k]) => k));
 
 function ratingOf(c) {
   if (!c || !c.reviews?.length) return null;
@@ -85,84 +126,154 @@ function ratingOf(c) {
 const MIN_CATALOG_CUSTOMERS = 2;
 /** Сколько разных заказчиков приняли работу подрядчика (старые отзывы без отметки — по одному на тендер). */
 function distinctCustomers(c) {
-  // Только приёмки, которые сервер пересчитал сам (списком проверок), — присланным итогом каталог не накрутить.
+  // Только приёмки, которые сервер пересчитал сам (списком проверок).
   return new Set((c?.reviews || []).filter((r) => r.counted).map((r) => r.by || `tender:${r.tender}`)).size;
 }
 
+/** Чья приёмка — хешем: сам номер установки в рейтинге мастеров не хранится. */
+const customerMark = (installId) => crypto.createHash('sha256').update(`tender-owner:${installId}`).digest('hex').slice(0, 16);
 /** Рейтинг по замерам: доля проверок в норме по всем приёмкам подрядчика. */
 export function rating(cid) { return ratingOf(contractors()[cid]); }
 
+// ---------- пределы ----------
+
+/** Больше этого в тендере не бывает: объём, цена за единицу, итог, срок в днях, гарантия в месяцах. */
+const MAX = { quantity: 10_000_000, price: 100_000_000, total: 1_000_000_000_000, days: 3650, warranty: 600 };
+/** Число из файла в разумных пределах, иначе null: одно испорченное значение не должно прятать весь список у заказчика. */
+const sane = (v, max) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? v : null);
+const whole = (v, max) => { const n = sane(v, max); return n ? Math.round(n) : null; };
+/** Тендеров с одной установки: новых в сутки и всего на сервере. */
+const MAX_TENDERS = 500;
+const started = guard.limiter({ max: () => Number(process.env.TENDERS_PER_DAY || 20), ms: DAY });
+
 // ---------- приложение заказчика ----------
 
-/** `object` — номер объекта, для которого собирают цены. */
-export function create(installId, body, { object } = {}) {
+/** `object` — номер объекта, для которого собирают цены; `lang` — язык приложения заказчика: на нём мастер увидит страницу. */
+export function create(installId, body, { object, lang } = {}) {
   // Сначала отбор, потом номер строки: цены подрядчика хранятся по порядку строк тендера, номер i совпадает с позицией.
-  const received = (Array.isArray(body?.lines) ? body.lines : []).map((l) => ({
+  const received = (Array.isArray(body?.lines) ? body.lines : []).slice(0, 5000).map((l) => ({
     name: clean(l?.name, 160), unit: clean(l?.unit, 16), quantity: Math.max(0, Number(l?.quantity) || 0),
-    market: Number.isFinite(Number(l?.market)) && Number(l.market) > 0 ? Number(l.market) : null,
+    market: Number(l?.market) > 0 && Number(l.market) <= MAX.price ? Number(l.market) : null,
   })).filter((l) => l.name && l.quantity > 0);
   const lines = received.slice(0, 80).map((l, i) => ({ i, ...l }));
   if (lines.length < 1) throw new ApiError(400, 'В смете нет строк с объёмами.');
-  const mine = fs.existsSync(dir()) ? fs.readdirSync(dir()).length : 0;
-  if (mine > 50_000) throw new ApiError(503, 'Тендеры временно недоступны.');
+  const huge = lines.find((l) => l.quantity > MAX.quantity);
+  if (huge) throw new ApiError(400, `Проверьте объём в строке «${huge.name}» — он слишком большой.`);
+  if (started.full(installId)) throw new ApiError(429, 'Сегодня вы уже отправили много смет на сравнение цен. Попробуйте завтра.');
+  if (mineOf(installId).length >= MAX_TENDERS) throw new ApiError(429, `На сервере уже ${MAX_TENDERS} ваших запросов цен. Старые удаляются через год.`);
+  if (owners().size > 50_000) throw new ApiError(503, 'Тендеры временно недоступны.');
   const tender = {
     id: crypto.randomBytes(9).toString('base64url'), owner: installId, createdAt: new Date().toISOString(),
-    title: clean(body?.title, 120) || 'Работы на объекте', city: clean(body?.city, 60), about: clean(body?.about, 1500),
-    lines, bids: [], winner: null, closed: false, object: objectId(object), opens: 0,
+    title: clean(body?.title, 120) || 'Работы на объекте', city: clean(body?.city, 60), about: cleanLines(body?.about, 1500),
+    lines, bids: [], winner: null, closed: false, object: objectId(object), opens: 0, ...(lang ? { lang } : {}),
   };
   writeTender(tender);
+  started.add(installId);
   return { id: tender.id, url: `${base()}/t/${tender.id}`, lines: lines.length, received: received.length };
 }
 
-function ownerView(t) {
+/** Примечание к предложению на языке приложения: приложение показывает комментарий целиком, отдельного места для него нет. */
+const SAME_PHONE = {
+  ru: 'Примечание приложения: с этим телефоном прислали и другое предложение. Уточните у мастера, какое верное.',
+  en: 'App note: another offer came with this phone number. Ask the tradesman which one is right.',
+  es: 'Nota de la app: llegó otra oferta con este teléfono. Pregunte al profesional cuál es la correcta.',
+  zh: '应用提示：还有一份报价使用同一电话号码。请向师傅确认哪一份有效。',
+};
+/** Предложение для заказчика: только то, что ему нужно, и числа, которые прочитает любое приложение. */
+function bidView(b, t, all, lang) {
+  const prices = t.lines.map((_, k) => sane(b.prices?.[k], MAX.price) || null);
+  const total = t.lines.reduce((s, l, k) => s + (prices[k] ?? 0) * (sane(l.quantity, MAX.quantity) ?? 0), 0);
+  const samePhone = t.bids.filter((x) => x.contractorId === b.contractorId).length;
+  // Скобки оставлены примечанию приложения: в словах мастера их нет, и одно с другим не спутать.
+  const said = String(b.comment || '').replaceAll('[', '(').replaceAll(']', ')');
+  const note = samePhone > 1 && !b.confirmedAt ? `[${SAME_PHONE[lang] || SAME_PHONE.ru}]` : '';
+  return {
+    id: b.id, contractorId: b.contractorId, name: b.name, company: b.company, phone: b.phone, trades: b.trades || [],
+    prices, total: Math.round(Math.min(total, MAX.total)), missing: prices.filter((p) => p === null).length,
+    days: whole(b.days, MAX.days), warrantyMonths: whole(b.warrantyMonths, MAX.warranty), start: b.start || null,
+    comment: [said, note].filter(Boolean).join(' '), at: b.at,
+    // Сколько предложений с этим телефоном и подтвердил ли мастер номер кодом.
+    samePhone, phoneConfirmed: Boolean(b.confirmedAt),
+    rating: ratingOf(all[b.contractorId]), contractorUrl: `${base()}/c/${b.contractorId}`, works: all[b.contractorId]?.reviews?.length || 0,
+  };
+}
+
+function ownerView(t, lang) {
   const all = contractors();
   return {
     id: t.id, url: `${base()}/t/${t.id}`, title: t.title, city: t.city, createdAt: t.createdAt, closed: t.closed, winner: t.winner,
-    // Ссылку закрыли раньше срока: новых предложений не будет, полученные — здесь.
+    // Запрос закрыли раньше: новых предложений не будет, полученные — здесь.
     stoppedAt: t.stoppedAt || null,
     // Когда выбран подрядчик и с какого дня можно отправить приёмку — по часам сервера, одинаково на любом телефоне.
     chosenAt: t.winner ? (t.chosenAt || t.createdAt) : null,
     reviewFrom: t.winner ? new Date(Date.parse(t.chosenAt || t.createdAt) + reviewDays() * 86_400_000).toISOString() : null,
-    lines: t.lines,
-    bids: t.bids.map((b) => ({ ...b, rating: ratingOf(all[b.contractorId]), contractorUrl: `${base()}/c/${b.contractorId}`, works: all[b.contractorId]?.reviews?.length || 0 })),
+    lines: t.lines.map((l) => ({ ...l, quantity: Math.min(l.quantity, MAX.quantity) })),
+    bids: t.bids.map((b) => bidView(b, t, all, lang)),
   };
 }
 
-export function list(installId) {
-  if (!fs.existsSync(dir())) return { tenders: [] };
+export function list(installId, lang) {
   const out = [];
-  for (const f of fs.readdirSync(dir())) {
-    if (!f.endsWith('.json')) continue;
-    try {
-      const t = JSON.parse(fs.readFileSync(path.join(dir(), f), 'utf8'));
-      if (t.owner === installId) out.push(ownerView(t));
-    } catch { /* битый файл пропускаем */ }
+  for (const id of mineOf(installId)) { try { out.push(readTender(id)); } catch { /* удалён параллельно */ } }
+  return { tenders: out.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30).map((t) => ownerView(t, lang)) };
+}
+
+/** Цены, присланные после `time`, — для «Что нового» (news.js). `changed` — мастер прислал новые вместо прежних. */
+export function news(installId, time) {
+  return mineOf(installId).filter((id) => owners().get(id).bidAt > time).flatMap((id) => {
+    let t;
+    try { t = readTender(id); } catch { return []; }
+    return t.bids.filter((b) => Date.parse(b.at) > time).map((b) => ({ kind: 'price', id: t.id, bid: b.id, title: t.title, name: b.name, total: Math.round(b.total) || 0, changed: Boolean(b.was?.length), at: b.at }));
+  });
+}
+
+export const get = (installId, id, lang) => ownerView(ownTender(installId, id), lang);
+
+/** Свой запрос цен; чужой и удалённый — одно и то же «не найден». */
+function ownTender(installId, id) {
+  const t = readTender(id);
+  if (t.owner !== installId) throw new ApiError(404, 'Тендер не найден.');
+  return t;
+}
+/** Закрыть запрос: мастера новых цен не пришлют, полученные остаются. То же поле закрывает ссылку в «Кто видит объект». */
+export function close(installId, id, lang) {
+  const t = ownTender(installId, id);
+  if (!t.stoppedAt) { t.stoppedAt = new Date().toISOString(); writeTender(t); }
+  return ownerView(t, lang);
+}
+/** Удалить запрос вместе с предложениями и телефонами мастеров. Приёмки остаются в рейтинге. */
+export function remove(installId, id) {
+  ownTender(installId, id);
+  eraseTender(id);
+  return { id, deleted: true };
+}
+
+/** Выбрать мастера; пустой `bidId` — передумал: выбор снят, мастера снова могут прислать цены. */
+export function choose(installId, id, bidId, lang) {
+  const t = ownTender(installId, id);
+  if (!bidId) {
+    if (Object.values(contractors()).some((c) => c?.reviews?.some((r) => r.tender === t.id))) throw new ApiError(409, 'Приёмка этих работ уже отправлена — выбор не снять.');
+    Object.assign(t, { winner: null, closed: false, chosenAt: undefined });
+    writeTender(t);
+    return ownerView(t, lang);
   }
-  return { tenders: out.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30) };
-}
-
-export function get(installId, id) {
-  const t = readTender(id);
-  if (t.owner !== installId) throw new ApiError(404, 'Тендер не найден.');
-  return ownerView(t);
-}
-
-export function choose(installId, id, bidId) {
-  const t = readTender(id);
-  if (t.owner !== installId) throw new ApiError(404, 'Тендер не найден.');
-  if (!t.bids.some((b) => b.id === bidId)) throw new ApiError(400, 'Нет такого предложения.');
+  if (!t.bids.some((b) => b.id === bidId)) {
+    // Мастер успел поправить цены: выбирают то, что видели, а не то, что стало.
+    if (t.bids.some((b) => b.was?.includes(bidId))) throw new ApiError(409, 'Мастер изменил это предложение. Обновите список и посмотрите новые цены.');
+    throw new ApiError(400, 'Нет такого предложения.');
+  }
   if (t.winner !== bidId) t.chosenAt = new Date().toISOString();
   t.winner = bidId; t.closed = true;
   writeTender(t);
-  return ownerView(t);
+  return ownerView(t, lang);
 }
 
-/** Не раньше скольких дней после выбора подрядчика принимается приёмка (рейтинг не накрутить «приёмкой» в тот же день). */
+/** Не раньше скольких дней после выбора подрядчика принимается приёмка. */
 const reviewDays = () => Math.max(0, Number(process.env.TENDER_REVIEW_DAYS ?? 7) || 0);
 
 /**
  * Проверки приёмки: если приложение прислало их списком (`items`: отклонение и допуск в мм или «замечание»), «в норме»
- * сервер считает сам — присланному итогу не верим. Старые сборки присылают только числа: такая приёмка в рейтинг идёт,
+ * сервер считает сам. Старые сборки присылают только числа: такая приёмка в рейтинг идёт,
  * но в открытый каталог — нет (`counted: false`).
  */
 const MAX_REVIEW_ITEMS = 200;
@@ -225,11 +336,12 @@ export function review(installId, id, body, now = Date.now()) {
   if (wait > 0) throw new ApiError(409, `Приёмку можно отправить через ${Math.ceil(wait / 86_400_000)} дн. после выбора подрядчика — когда работы сделаны.`);
   const { checks, ok, defects, counted } = countChecks(body);
   if (checks < 3) throw new ApiError(400, 'Нужно хотя бы 3 проверки приёмки.');
-  const all = contractors();
+  const all = contractors({ change: true });
   // Имя и компания — только при первой записи (из предложения); отзыв их не меняет: имя каталога меняется с кодом.
-  const c = all[bid.contractorId] ||= { name: bid.name, company: bid.company, reviews: [] };
-  // Один заказчик — одна приёмка этого подрядчика в рейтинге (раньше рейтинг накручивался своими тендерами).
-  const by = crypto.createHash('sha256').update(`tender-owner:${installId}`).digest('hex').slice(0, 16);
+  const c = all[bid.contractorId] ||= { reviews: [] };
+  if (!c.name) { c.name = bid.name; c.company = bid.company; }
+  // Один заказчик — одна приёмка этого подрядчика в рейтинге.
+  const by = customerMark(installId);
   c.reviews = c.reviews.filter((r) => r.tender !== t.id && r.by !== by);
   // publish — заказчик отметил согласие на показ приёмки на открытой странице подрядчика (/c/…); без него — только в рейтинг.
   c.reviews.push({ tender: t.id, by, city: t.city, checks, ok, defects, counted, publish: body?.publish === true, at: new Date(now).toISOString() });
@@ -239,61 +351,152 @@ export function review(installId, id, body, now = Date.now()) {
 
 // ---------- страница подрядчика (браузер, без приложения) ----------
 
-export async function bid(id, form, ip) {
-  const t = openTender(id);
-  if (t.closed) throw new ApiError(409, 'Тендер закрыт — заказчик уже выбрал подрядчика.');
-  const now = Date.now();
-  const recent = (recentBids.get(ip) || []).filter((x) => now - x < 3_600_000);
-  if (recent.length >= 10) throw new ApiError(429, 'Слишком много отправок — попробуйте через час.');
+// Своё предложение меняет тот, кто его прислал. Признак — ключ: он в форме, в браузере мастера и в его личной ссылке,
+// а на сервере только отпечаток. Другой отправитель с тем же телефоном — отдельное предложение, заказчик видит оба.
+const KEY = /^[A-Za-z]{24}$/;
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+export const newKey = () => Array.from({ length: 24 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
+export const readKey = (value) => (KEY.test(String(value ?? '')) ? String(value) : null);
+const markOf = (t, key) => crypto.createHash('sha256').update(`bid:${t.id}:${key}`).digest('base64url').slice(0, 22);
+const ownBid = (t, key) => (key ? t.bids?.find((b) => b.mark === markOf(t, key)) : undefined);
+/** Личная ссылка мастера (?k=): ключ, если по нему есть предложение, иначе null. */
+export function knownKey(id, value) {
+  const key = readKey(value);
+  return ownBid(anyTender(id), key) ? key : null;
+}
+
+/** Сколько предложений в одном тендере: всего, с одним телефоном и с одного адреса. */
+const MAX_BIDS = 30, MAX_PER_PHONE = 5, MAX_PER_ADDRESS = 6;
+/** Новых предложений и правок своего с одного адреса в час. */
+const sends = guard.limiter({ max: 10, ms: 3_600_000 });
+const edits = guard.limiter({ max: 40, ms: 3_600_000 });
+
+/** Ошибка в форме: `field` — какое поле поправить (страница покажет его и сохранит остальное). */
+const wrong = (field, key, ...args) => Object.assign(refuse(400, key, ...args), { field });
+/** Целое число словами мастера: «14», «14 дней», «12 мес.»; пусто или 0 — null, непонятное — NaN. */
+function count(value) {
+  const s = String(value ?? '').replace(/\s/g, '');
+  const n = /^(\d+)(дн(ей|я|\.)?|день|мес(яц(а|ев)?|\.)?)?$/i.exec(s);
+  return !s ? null : n ? Number(n[1]) || null : NaN;
+}
+
+/** Предложение из формы; непонятное не выбрасываем молча, а называем строку. */
+function readBid(t, form) {
   const phone = phoneDigits(form.get('phone'));
-  if (!phone) throw new ApiError(400, 'Укажите телефон — заказчик свяжется с вами.');
-  if (!validPhone(form.get('phone'), phone)) throw new ApiError(400, 'Укажите телефон полностью: +7 и 10 цифр.');
+  if (!phone) throw wrong('phone', 'noPhone');
+  if (!validPhone(form.get('phone'), phone)) throw wrong('phone', 'phone');
   const name = clean(form.get('name'), 80);
-  if (!name) throw new ApiError(400, 'Укажите имя или название бригады.');
+  if (!name) throw wrong('name', 'name');
   const prices = t.lines.map((l) => {
-    const v = Number(String(form.get(`p${l.i}`) ?? '').replace(/\s/g, '').replace(',', '.'));
-    return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : null;
+    const v = pages.priceOf(form.get(`p${l.i}`));
+    if (Number.isNaN(v)) throw wrong(`p${l.i}`, 'price', l.name);
+    if (v > MAX.price) throw wrong(`p${l.i}`, 'bigPrice', l.name);
+    return v > 0 ? Math.round(v * 100) / 100 : null;
   });
   const priced = prices.filter((p) => p != null).length;
-  if (priced < Math.ceil(t.lines.length / 2)) throw new ApiError(400, 'Укажите цену хотя бы для половины строк.');
+  if (priced < Math.ceil(t.lines.length / 2)) throw wrong(`p${t.lines[prices.indexOf(null)].i}`, 'half');
   const total = t.lines.reduce((s, l, k) => s + (prices[k] ?? 0) * l.quantity, 0);
-  const cid = contractorId(phone);
-  const trades = [...new Set(form.getAll('trade').map(String))].filter((k) => TRADE_KEYS.has(k)).slice(0, 8);
-  const entry = {
-    id: crypto.randomBytes(6).toString('base64url'), contractorId: cid, name, company: clean(form.get('company'), 120), phone: `+${phone}`,
-    trades,
-    prices, total: Math.round(total), missing: t.lines.length - priced, days: Math.max(0, Math.round(Number(form.get('days')) || 0)) || null,
-    warrantyMonths: Math.max(0, Math.round(Number(form.get('warranty')) || 0)) || null, start: clean(form.get('start'), 20) || null,
-    comment: clean(form.get('comment'), 1500), at: new Date().toISOString(),
+  if (total > MAX.total) throw wrong('', 'bigTotal');
+  const days = count(form.get('days')), warranty = count(form.get('warranty'));
+  if (Number.isNaN(days) || days > MAX.days) throw wrong('days', 'days');
+  if (Number.isNaN(warranty) || warranty > MAX.warranty) throw wrong('warranty', 'warranty');
+  return {
+    contractorId: contractorId(phone), name, company: clean(form.get('company'), 120), phone: `+${phone}`,
+    trades: [...new Set(form.getAll('trade').map(String))].filter((k) => TRADE_KEYS.includes(k)).slice(0, 8),
+    prices, total: Math.round(total), missing: t.lines.length - priced, days, warrantyMonths: warranty,
+    start: /^\d{4}-\d{2}-\d{2}$/.test(form.get('start') || '') ? form.get('start') : clean(form.get('start'), 20) || null,
+    comment: cleanLines(form.get('comment'), 1500),
   };
-  // Тот же телефон — обновляет своё предложение.
-  t.bids = t.bids.filter((b) => b.contractorId !== cid);
-  if (t.bids.length >= 30) throw new ApiError(409, 'Предложений уже достаточно.');
-  t.bids.push(entry);
-  writeTender(t);
-  recent.push(now); recentBids.set(ip, recent);
+}
+const SAID = ['contractorId', 'name', 'company', 'phone', 'trades', 'prices', 'days', 'warrantyMonths', 'start', 'comment'];
+const sameWords = (a, b) => SAID.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
+
+/** Предложение со страницы. `cookie` — ключ из браузера мастера, если в форме его нет. */
+export async function bid(id, form, ip, { cookie } = {}) {
+  const t = openTender(id);
+  if (t.closed) throw refuse(409, 'chosen');
+  let key = readKey(form.get('key')) || readKey(cookie) || newKey();
+  const before = ownBid(t, key);
+  if ((before ? edits : sends).full(ip)) throw refuse(429, 'often');
+  const said = readBid(t, form);
+  // Номер другой — и ключ новый: прежняя личная ссылка это предложение больше не открывает.
+  if (before && before.contractorId !== said.contractorId) key = newKey();
+  if (!before || !sameWords(before, said)) {
+    const entry = { id: crypto.randomBytes(6).toString('base64url'), ...said, at: new Date().toISOString(), mark: markOf(t, key), from: guard.fingerprint(`bid:${t.id}`, ip) };
+    if (before) {
+      entry.was = [...(before.was || []), before.id].slice(-20);
+      // Номер подтверждён кодом — отметка остаётся, пока номер тот же.
+      if (before.confirmedAt && before.contractorId === entry.contractorId) entry.confirmedAt = before.confirmedAt;
+      t.bids[t.bids.indexOf(before)] = entry;
+    } else {
+      if (t.bids.length >= MAX_BIDS) throw refuse(409, 'full');
+      if (t.bids.filter((b) => b.contractorId === entry.contractorId).length >= MAX_PER_PHONE) throw refuse(409, 'samePhone');
+      if (t.bids.filter((b) => b.from === entry.from).length >= MAX_PER_ADDRESS) throw refuse(429, 'sameNet');
+      t.bids.push(entry);
+    }
+    writeTender(t);
+  }
+  (before ? edits : sends).add(ip);
   // Каталог «Проверено замерами»: только с галочки согласия И кодом на этот номер (152‑ФЗ: согласие владельца номера,
   // а не того, кто заполнил форму). Предложение без галочки каталог не трогает — чужой номер никого из него не убирает.
+  const cid = said.contractorId;
   const listed = ['1', 'on', 'yes'].includes(String(form.get('listed') || ''));
   let verify = null;
   if (listed) {
-    const wanted = { city: t.city, trades, name, company: entry.company, phone: entry.phone };
+    const wanted = { city: t.city, trades: said.trades, name: said.name, company: said.company, phone: said.phone };
     const current = contractors()[cid]?.listed;
     const same = current?.verified && ['city', 'name', 'company', 'phone'].every((k) => (current[k] || '') === (wanted[k] || ''))
-      && JSON.stringify(current.trades || []) === JSON.stringify(trades);
+      && JSON.stringify(current.trades || []) === JSON.stringify(said.trades);
     if (!same) {
-      const purpose = { action: 'list', cid, listing: wanted, tender: t.id };
-      try { verify = { id: await phoneVerify.send(phone, ip, purpose), phone: entry.phone }; } catch (error) { verify = { error: error.message }; }
+      const purpose = { action: 'list', cid, listing: wanted, tender: t.id, mark: markOf(t, key) };
+      try {
+        // Кодов отправить нечем — заявка: менеджер позвонит по номеру и подтвердит.
+        verify = phoneVerify.available() ? { id: await phoneVerify.send(phoneDigits(said.phone), ip, purpose), phone: said.phone } : apply(cid, wanted);
+      } catch (error) { verify = { error }; }
     }
   }
-    return { total: entry.total, missing: entry.missing, listed, verify };
+  return { total: said.total, missing: said.missing, listed, verify, key, updated: Boolean(before), phone: said.phone, confirmed: Boolean(ownBid(t, key)?.confirmedAt) };
+}
+
+/** Мастер убирает своё предложение. */
+export function withdraw(id, form, { cookie, lang = 'ru' } = {}) {
+  const t = anyTender(id);
+  const mine = ownBid(t, readKey(form.get('key')) || readKey(cookie));
+  if (!mine) throw refuse(404, 'noBid');
+  if (t.winner === mine.id) throw refuse(409, 'chosenYou');
+  t.bids = t.bids.filter((b) => b !== mine);
+  writeTender(t);
+  return pages.removedPage(lang, t);
+}
+
+/** Код на номер из своего предложения: владелец номера оставляет одно верное. */
+export async function requestConfirm(id, form, ip, { cookie } = {}) {
+  const t = openTender(id);
+  const mine = ownBid(t, readKey(form.get('key')) || readKey(cookie));
+  if (!mine || t.closed) throw refuse(409, 'confirmLate');
+  return { id: await phoneVerify.send(phoneDigits(mine.phone), ip, { action: 'bid', cid: mine.contractorId, tender: t.id, mark: mine.mark }), phone: mine.phone };
+}
+/** Код подошёл: предложение отмечено, другие с этим номером убраны. false — предложения уже нет или мастера выбрали. */
+function confirmBid({ tender, mark, cid }) {
+  let t;
+  try { t = readTender(tender); } catch { return false; }
+  const mine = t.bids.find((b) => b.mark === mark && b.contractorId === cid);
+  if (!mine || t.closed) return false;
+  mine.confirmedAt = new Date().toISOString();
+  t.bids = t.bids.filter((b) => b === mine || b.contractorId !== cid);
+  writeTender(t);
+  return true;
 }
 
 /** Код из SMS → запись в каталог (или её удаление). Согласие хранится с временем и отметкой подтверждения. */
 export function confirmListing(form) {
   const { phone, purpose } = phoneVerify.confirm(form.get('request'), form.get('code'));
-  if (!purpose?.cid || contractorId(phone) !== purpose.cid) throw new ApiError(400, 'Код не подходит к этому номеру.');
-  const all = contractors();
+  if (!purpose?.cid || contractorId(phone) !== purpose.cid) throw refuse(400, 'codeOther');
+  if (purpose.action === 'bid') {
+    if (!confirmBid(purpose)) throw refuse(409, 'bidChanged');
+    return { action: 'bid', tender: purpose.tender };
+  }
+  const all = contractors({ change: true });
   const at = new Date().toISOString();
   if (purpose.action === 'unlist') {
     if (all[purpose.cid]) { delete all[purpose.cid].listed; all[purpose.cid].unlistedAt = at; saveContractors(all); }
@@ -304,44 +507,88 @@ export function confirmListing(form) {
   // Имя подрядчика меняется только так — с кодом на его номер.
   c.name = purpose.listing.name; c.company = purpose.listing.company;
   saveContractors(all);
+  // Номер подтверждён и для самого предложения.
+  if (purpose.mark) confirmBid(purpose);
   return { action: 'list', cid: purpose.cid };
 }
 
 /** «Убрать меня из каталога»: код на номер этой записи; без кода запись никто не уберёт и не изменит. */
 export async function requestUnlist(cid, form, ip) {
   const c = contractors()[cid];
-  if (!c?.listed) throw new ApiError(404, 'Этого подрядчика нет в каталоге.');
+  if (!c?.listed) throw refuse(404, 'notListed');
   const phone = phoneDigits(form.get('phone'));
-  if (!phone || contractorId(phone) !== cid) throw new ApiError(400, 'Номер не совпадает с номером в каталоге.');
+  if (!phone || contractorId(phone) !== cid) throw refuse(400, 'otherPhone');
+  if (!phoneVerify.available()) {
+    const all = contractors({ change: true });
+    const asked = !all[cid].leaving;
+    if (asked) { all[cid].leaving = new Date().toISOString(); saveContractors(all); }
+    return { asked, phone: `+${phone}` };
+  }
   return { id: await phoneVerify.send(phone, ip, { action: 'unlist', cid }), phone: `+${phone}` };
+}
+
+// ---------- заявки в каталог: менеджер звонит и подтверждает (/support/admin/catalog) ----------
+
+const MAX_APPLICATIONS = 2_000, KEEP_APPLICATION_DAYS = 180;
+const sameListing = (a, b) => ['city', 'name', 'company', 'phone', 'trades'].every((k) => JSON.stringify(a?.[k] ?? '') === JSON.stringify(b?.[k] ?? ''));
+/** Мастер просит показать его в каталоге. Уже показанная запись до решения менеджера не меняется. */
+function apply(cid, wanted) {
+  const all = contractors({ change: true });
+  if (sameListing(all[cid]?.asked, wanted)) return { asked: false, phone: wanted.phone };
+  if (!all[cid]?.asked && Object.values(all).filter((c) => c?.asked).length >= MAX_APPLICATIONS) throw refuse(503, 'manyAsked');
+  (all[cid] ||= { reviews: [] }).asked = { ...wanted, at: new Date().toISOString() };
+  saveContractors(all);
+  return { asked: true, phone: wanted.phone };
+}
+/** Кто ждёт звонка: в каталог или из него; давние — первыми. */
+export function applications() {
+  return Object.entries(contractors()).filter(([, c]) => c?.asked || (c?.leaving && c.listed)).map(([cid, c]) => {
+    const { name, company, phone, city, trades = [], at } = c.asked ?? { ...c.listed, at: c.leaving };
+    return { cid, action: c.asked ? 'list' : 'unlist', name, company, phone, city, trades: trades.map((k) => tradeTitle(k)).filter(Boolean), at, listed: Boolean(c.listed?.verified),
+      rating: ratingOf(c), customers: distinctCustomers(c), needed: MIN_CATALOG_CUSTOMERS };
+  }).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+/** Менеджер позвонил: `yes` — подтвердил (записать или убрать), иначе отказ. Кто и когда решил — в catalog.log. */
+export function decide(cid, action, yes, who) {
+  const all = contractors({ change: true }), c = all[cid], at = new Date().toISOString();
+  const asked = action === 'list' ? c?.asked : c?.leaving && c.listed;
+  if (!asked) return null;
+  if (action === 'list') {
+    const { at: askedAt, ...wanted } = c.asked;
+    if (yes) {
+      c.listed = { ...wanted, at: c.listed?.at || at, verified: true, consent: { at, phone: wanted.phone, by: 'call', who, askedAt } };
+      c.name = wanted.name; c.company = wanted.company;
+    }
+    delete c.asked;
+  } else {
+    delete c.leaving;
+    if (yes) { delete c.listed; c.unlistedAt = at; }
+  }
+  if (!c.reviews?.length && !c.listed && !c.asked) delete all[cid];
+  saveContractors(all);
+  fs.appendFileSync(path.join(config.dataDir, 'catalog.log'), `${JSON.stringify({ at, who, cid, action, yes })}\n`);
+  return { name: asked.name };
 }
 
 // ---------- каталог «Проверено замерами» (для приложения заказчика) ----------
 
-const directoryCalls = new Map();
+const directoryCalls = guard.limiter({ max: 60, ms: 3_600_000 });
 
 /**
  * Подрядчики города, которые сами согласились быть в каталоге и прошли хотя бы одну приёмку по замерам.
  * Порядок — по доле проверок в норме, потом по числу проверок. Не больше 10. Рейтинг — по замерам, не по отзывам.
  */
 export function directory({ city, trade, installId } = {}) {
-  if (installId) {
-    const now = Date.now();
-    const recent = (directoryCalls.get(installId) || []).filter((x) => now - x < 3_600_000);
-    if (recent.length >= 60) throw new ApiError(429, 'Слишком много запросов — попробуйте через час.');
-    recent.push(now); directoryCalls.set(installId, recent);
-    if (directoryCalls.size > 20_000) directoryCalls.delete(directoryCalls.keys().next().value);
-  }
+  if (installId && !directoryCalls.take(installId)) throw new ApiError(429, 'Слишком много запросов — попробуйте через час.');
   const want = normalizePlace(city);
   if (!want) return { contractors: [] };
-  const wantTrade = TRADE_KEYS.has(String(trade || '')) ? String(trade) : '';
+  const wantTrade = TRADE_KEYS.includes(String(trade || '')) ? String(trade) : '';
   const out = [];
   for (const [cid, c] of Object.entries(contractors())) {
     const l = c?.listed;
     const r = ratingOf(c);
     if (!l?.verified || !r || normalizePlace(l.city) !== want) continue;
-    // В открытый каталог (с телефоном) — только после приёмок у двух разных заказчиков: чужой номер, вписанный
-    // в предложение, или рейтинг от своих же тендеров туда не попадают (152‑ФЗ).
+    // В открытый каталог (с телефоном) — после приёмок у двух разных заказчиков: в нём мастера, чьи работы уже приняли.
     if (distinctCustomers(c) < MIN_CATALOG_CUSTOMERS) continue;
     if (wantTrade && !(l.trades || []).includes(wantTrade)) continue;
     out.push({
@@ -353,86 +600,91 @@ export function directory({ city, trade, installId } = {}) {
   return { contractors: out.slice(0, 10) };
 }
 
-const style = `<style>body{margin:0;font:16px/1.45 -apple-system,system-ui,sans-serif;background:#F3F0E8;color:#16241F}
-header{background:linear-gradient(160deg,#116651,#07312A);color:#fff;padding:26px 20px}header small{color:#E6C888;letter-spacing:2px;font-weight:700}
-h1{margin:6px 0 4px;font:700 25px Georgia,serif}main{max-width:820px;margin:0 auto;padding:14px 16px 40px}
-.card{background:#FDFCF8;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 6px 18px rgba(64,51,26,.08)}
-.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #eee5d6}.row:last-child{border:0}
-.name{flex:1}.qty{color:#66645C;font-size:14px;white-space:nowrap}input,textarea{font:inherit;border:1px solid #d8d1c2;border-radius:12px;padding:10px;background:#fff;width:100%;box-sizing:border-box}
-.price{width:120px;text-align:right}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{font-size:13px;color:#66645C}
-button{width:100%;font:700 17px -apple-system,sans-serif;color:#fff;background:linear-gradient(#187C63,#0D5E4B);border:0;border-radius:16px;padding:16px;margin-top:12px}
-.total{font:700 22px Georgia,serif}.muted{color:#66645C;font-size:13px}.ok{color:#1E8F54;font-weight:700}a{color:#0F6B55}
-input[type=checkbox]{width:auto;margin:0 8px 0 0;vertical-align:middle}.check{display:flex;align-items:flex-start;gap:4px;font-size:15px;color:#16241F;margin:4px 0 8px}
-.trades{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.chip{border:1px solid #d8d1c2;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:#16241F}</style>`;
+// ---------- страницы (вид — tender-pages.js) ----------
 
-export function page(id) {
-  const t = openTender(id);
-  const rows = t.lines.map((l) => `<div class="row"><div class="name">${esc(l.name)}<div class="qty">${esc(String(l.quantity).replace('.', ','))} ${esc(l.unit)}</div></div>
-<input class="price" name="p${l.i}" inputmode="decimal" placeholder="₽ за ${esc(l.unit || 'ед.')}" data-q="${l.quantity}"></div>`).join('');
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>${esc(t.title)} — тендер СтройПлан 3D</title>${style}</head><body><header><small>ТЕНДЕР ПО ТОЧНОЙ СМЕТЕ</small><h1>${esc(t.title)}</h1>
-<div>${esc(t.city)}${t.closed ? ' · <b>подрядчик уже выбран</b>' : ''}</div></header><main>
-${t.about ? `<div class="card">${esc(t.about).replace(/\n/g, '<br>')}</div>` : ''}
-<div class="card muted">Объёмы посчитаны по 3D‑скану объекта в приложении СтройПлан 3D. Впишите вашу цену за единицу (работа + материалы, если покупаете вы) — заказчик сравнит предложения. Ваш рейтинг строится по замерам приёмки, а не по отзывам.</div>
-<form method="post" action="/t/${t.id}"><div class="card">${rows}<div class="row"><div class="name"><b>Итого</b></div><div class="total" id="total">0 ₽</div></div></div>
-<div class="card"><div class="grid"><div><label>Имя или бригада*</label><input name="name" required></div><div><label>Компания</label><input name="company"></div>
-<div><label>Телефон*</label><input name="phone" inputmode="tel" required></div><div><label>Срок работ, дней</label><input name="days" inputmode="numeric"></div>
-<div><label>Можем начать</label><input name="start" type="date"></div><div><label>Гарантия, мес.</label><input name="warranty" inputmode="numeric"></div></div>
-<label>Комментарий: что входит, что нет</label><textarea name="comment" rows="3"></textarea></div>
-<div class="card"><label>Мои специальности</label><div class="trades">${TRADES.map(([k, title]) => `<label class="chip"><input type="checkbox" name="trade" value="${k}">${esc(title)}</label>`).join('')}</div>
-<label class="check" style="margin-top:14px"><input type="checkbox" name="listed" value="1"><span>Показывать моё имя, телефон и рейтинг по замерам другим заказчикам СтройПлан 3D в моём городе</span></label>
-<p class="muted">Необязательно. В каталог «Проверено замерами» попадают имя, компания, телефон, специальности и рейтинг по замерам приёмки — чтобы заказчики вашего города могли вам позвонить. На этот номер придёт код — запись появится только после его ввода. Показываем после приёмок у двух разных заказчиков. Убрать себя — на вашей странице рейтинга, тоже по коду.</p>
-<button ${t.closed ? 'disabled' : ''}>Отправить предложение</button></div></form>
-<p class="muted">Подготовлено в приложении СтройПлан 3D.</p></main>
-<script>const f=document.querySelector('form');function sum(){let s=0;document.querySelectorAll('.price').forEach(i=>{const v=parseFloat((i.value||'').replace(/\\s/g,'').replace(',','.'));if(v>0)s+=v*parseFloat(i.dataset.q)});document.getElementById('total').textContent=Math.round(s).toLocaleString('ru-RU')+' ₽'}f.addEventListener('input',sum)</script>${seenScript(`/t/${t.id}`)}
-</body></html>`;
+/** Введённое в форме или своё прежнее предложение — чтобы ничего не набирать заново. */
+function filled(t, mine, form) {
+  if (form) return { values: Object.fromEntries([...form].filter(([k]) => k !== 'trade')), checked: form.getAll('trade') };
+  if (!mine) return { values: {}, checked: [] };
+  const text = (v) => (v == null ? '' : String(v).replace('.', ','));
+  const values = { name: mine.name, company: mine.company, phone: pages.phoneText(mine.phone), days: text(mine.days), warranty: text(mine.warrantyMonths), start: mine.start || '', comment: mine.comment };
+  t.lines.forEach((l, k) => { values[`p${l.i}`] = text(mine.prices?.[k]); });
+  return { values, checked: mine.trades || [] };
 }
 
-export function thanks(id, result) {
-  const t = readTender(id);
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Спасибо</title>${style}</head>
-<body><header><small>ПРЕДЛОЖЕНИЕ ОТПРАВЛЕНО</small><h1>${esc(t.title)}</h1></header><main><div class="card"><p class="ok">Готово — заказчик видит ваше предложение.</p>
-<p>Итого: <span class="total">${money(result.total)}</span></p>${result.missing ? `<p class="muted">Без цены строк: ${result.missing}.</p>` : ''}
-<p class="muted">Чтобы изменить цену — отправьте форму ещё раз с тем же телефоном.</p><p><a href="/t/${t.id}">← к смете</a></p></div>
-${result.verify?.id ? codeForm(result.verify, 'Запись в каталог «Проверено замерами»') : result.verify?.error ? `<div class="card muted">Каталог: ${esc(result.verify.error)}</div>` : ''}</main></body></html>`;
+/** Страница мастера. `key` — ключ его браузера, `form` и `error` — отправка не прошла: введённое остаётся на месте. */
+export function page(id, { key, form, error, lang = 'ru' } = {}) {
+  const own = readKey(key);
+  const mine = ownBid(anyTender(id), own);
+  // Запрос закрыт: своё предложение мастер всё ещё видит и может убрать.
+  const t = mine ? anyTender(id) : openTender(id);
+  const extra = mine && !mine.confirmedAt && !t.closed && phoneVerify.available() ? pages.askCodeForm(lang, t, own, mine.phone) : '';
+  return pages.offerPage(lang, t, { key: own || newKey(), mine, ...filled(t, mine, form), error: error && pages.errorText(lang, error), wrong: error?.field, extra: extra + seenScript(`/t/${t.id}`), byCall: !phoneVerify.available() });
 }
 
-/** Форма ввода кода из SMS. */
-export function codeForm(verify, what) {
-  return `<form class="card" method="post" action="/verify"><b>${esc(what)}</b><p class="muted">Мы отправили код на ${esc(verify.phone)}. Введите его — без кода запись не изменится.</p>
-<input type="hidden" name="request" value="${esc(verify.id)}"><input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Код из SMS" required><button>Подтвердить</button></form>`;
+export function thanks(id, result, lang = 'ru') {
+  const t = openTender(id), { verify } = result;
+  const ask = phoneVerify.available() && result.key && !result.confirmed && !verify?.id ? pages.askCodeForm(lang, t, result.key, result.phone) : '';
+  const extra = verify?.id ? pages.codeForm(lang, verify, 'listing') : verify?.phone ? pages.appliedCard(lang, verify.phone) : `${verify?.error ? pages.catalogErrorCard(lang, verify.error) : ''}${ask}`;
+  return pages.sentPage(lang, t, { ...result, link: `${base()}/t/${t.id}?k=${result.key}`, extra });
 }
 
-export function confirmedPage(result) {
-  const text = result.action === 'unlist' ? 'Вы убраны из каталога «Проверено замерами».' : 'Номер подтверждён — запись в каталоге «Проверено замерами» сохранена. Её увидят заказчики после приёмок у двух разных заказчиков.';
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Готово</title>${style}</head>
-<body><header><small>СТРОЙПЛАН 3D</small><h1>Готово</h1></header><main><div class="card"><p class="ok">${esc(text)}</p><p><a href="/c/${esc(result.cid)}">Страница рейтинга</a></p></div></main></body></html>`;
+export const codePage = (id, verify, lang = 'ru') => pages.codePage(lang, verify, 'confirming', `/t/${id}`);
+const ratingLink = (cid, lang) => `/c/${cid}?lang=${lang}`;
+export const unlistPage = (cid, verify, lang = 'ru') => (verify.id ? pages.codePage(lang, verify, 'unlisting', ratingLink(cid, lang))
+  : pages.donePage(lang, 'unlistAsked', { phone: verify.phone, href: ratingLink(cid, lang), title: 'ratingPage' }));
+export const { errorPage, closedPage } = pages;
+
+export function confirmedPage(result, lang = 'ru') {
+  if (result.action === 'bid') return pages.donePage(lang, 'numberDone', { href: `/t/${result.tender}`, title: 'open' });
+  return pages.donePage(lang, result.action === 'unlist' ? 'unlistedDone' : 'listedDone', { href: ratingLink(result.cid, lang), title: 'ratingPage' });
 }
 
-export function unlistPage(cid, verify) {
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Убрать из каталога</title>${style}</head>
-<body><header><small>СТРОЙПЛАН 3D</small><h1>Убрать из каталога</h1></header><main>${codeForm(verify, 'Удаление из каталога')}<p><a href="/c/${esc(cid)}">← назад</a></p></main></body></html>`;
-}
-
-export function errorPage(message) {
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ошибка</title>${style}</head>
-<body><header><small>СТРОЙПЛАН 3D</small><h1>Не получилось</h1></header><main><div class="card">${esc(message)}<p><a href="javascript:history.back()">← назад</a></p></div></main></body></html>`;
-}
-
-export function contractorPage(cid) {
-  if (!/^[A-Za-z0-9_-]{12}$/.test(String(cid))) throw new ApiError(404, 'Не найдено.');
+export function contractorPage(cid, lang = 'ru') {
+  if (!/^[A-Za-z0-9_-]{12}$/.test(String(cid))) throw refuse(404, 'noRating');
   const c = contractors()[cid];
   // На открытой странице — только приёмки с согласием заказчика на публикацию (publish).
   const shown = (c?.reviews || []).filter((x) => x.publish === true);
-  const r = ratingOf({ reviews: shown });
-  if (!c || (!r && !c.listed)) throw new ApiError(404, 'У подрядчика ещё нет приёмок.');
-  const share = r?.share == null ? '—' : `${Math.round(r.share * 100)} %`;
-  const listed = c.listed ? `<div class="card muted">В каталоге «Проверено замерами» с ${esc(String(c.listed.at || '').slice(0, 10))}${c.listed.city ? ` · ${esc(c.listed.city)}` : ''}. </div>
-<form class="card" method="post" action="/c/${esc(cid)}/unlist"><b>Это вы? Убрать себя из каталога</b><p class="muted">Введите номер из записи — придёт код.</p><input name="phone" inputmode="tel" required><button>Получить код</button></form>` : '';
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.name)} — рейтинг по замерам</title>${style}</head>
-<body><header><small>РЕЙТИНГ ПО ЗАМЕРАМ</small><h1>${esc(c.name)}</h1><div>${esc(c.company || '')}</div></header><main>
-<div class="card"><div class="total">${share} проверок в норме</div><p class="muted">${r ? `${r.checks} проверок на ${r.objects} объектах · замечаний ${r.defects}` : 'Приёмок пока нет'}. Проверки — лидаром iPhone по нормам СП 71.13330 при приёмке работ заказчиком, не отзывы.</p></div>
-${listed}
-${shown.slice(-10).reverse().map((x) => `<div class="card row"><div class="name">${esc(x.city || 'Объект')} · ${esc(x.at.slice(0, 10))}</div><div>${x.ok} из ${x.checks} в норме</div></div>`).join('')}
-<p class="muted">Подготовлено в приложении СтройПлан 3D.</p></main></body></html>`;
+  const rating = ratingOf({ reviews: shown });
+  if (!c || (!rating && !c.listed)) throw refuse(404, 'noRating');
+  return pages.ratingPage(lang, { cid, name: c.name, company: c.company, rating, listed: c.listed, shown, byCall: !phoneVerify.available() });
+}
+
+// ---------- удаление и уборка ----------
+
+/** «Удалить данные» заказчика: его тендеры с предложениями. Приёмки остаются в рейтинге мастеров — без следа заказчика. */
+export function forgetInstall(installId, { dry = false } = {}) {
+  const mine = mineOf(installId);
+  if (dry) return mine.length;
+  for (const id of mine) eraseTender(id);
+  const by = customerMark(installId), all = contractors({ change: true });
+  let changed = false;
+  for (const c of Object.values(all)) {
+    for (const r of c?.reviews || []) {
+      if (r.by !== by && !mine.includes(r.tender)) continue;
+      Object.assign(r, { by: crypto.randomBytes(8).toString('hex'), tender: crypto.randomBytes(9).toString('base64url'), publish: false });
+      changed = true;
+    }
+  }
+  if (changed) { saveContractors(all); renewCopies(contractorsFile()); }
+  return mine.length;
+}
+
+/** Сколько хранится тендер после последнего события: без выбранного мастера — год, с выбранным — три (гарантия, приёмка). */
+const KEEP_DAYS = 365, KEEP_CHOSEN_DAYS = 3 * 365;
+export function cleanup(now = Date.now()) {
+  let removed = 0;
+  for (const id of [...owners().keys()]) {
+    try {
+      const t = readTender(id);
+      const last = Math.max(...[t.createdAt, t.chosenAt, t.stoppedAt, ...(t.bids || []).map((b) => b.at)].map((at) => Date.parse(at) || 0));
+      if (now - last > (t.winner ? KEEP_CHOSEN_DAYS : KEEP_DAYS) * DAY) { dropTender(id); removed += 1; }
+    } catch { owners().delete(id); }
+  }
+  // Заявка в каталог, на которую полгода не ответили, — тоже чужие имя и телефон.
+  const all = contractors();
+  const stale = Object.entries(all).filter(([, c]) => c?.asked && now - Date.parse(c.asked.at) > KEEP_APPLICATION_DAYS * DAY);
+  for (const [cid, c] of stale) { delete c.asked; if (!c.reviews?.length && !c.listed) delete all[cid]; }
+  if (stale.length) saveContractors(all);
+  return removed;
 }

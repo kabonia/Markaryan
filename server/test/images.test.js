@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
-const FAKE = 18_821, PORT = 18_822, PORT_YANDEX = 18_823;
+const FAKE = await freePort(), PORT = await freePort(), PORT_YANDEX = await freePort();
 const headers = { 'X-Install-ID': 'a1b2c3d4e5f60718293a', 'Content-Type': 'application/json' };
 const seen = [];
 const PNG = Buffer.from('fake-image').toString('base64');
@@ -53,7 +54,7 @@ test('picture engines through the server', async (t) => {
     BFL_API_KEY: 'bfl-test', BFL_BASE: `http://127.0.0.1:${FAKE}/bfl`, BFL_POLL_MS: '20',
     IMAGE_ENGINES: 'openrouter,openai,bfl', IMAGE_RESOLUTION: '2k',
   });
-  t.after(() => { server.child.kill(); fake.close(); });
+  t.after(() => { server.child.kill('SIGKILL'); fake.close(); });
   await server.ready;
   const base = `http://127.0.0.1:${PORT}`;
   const post = (path, body) => fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
@@ -151,7 +152,7 @@ test('pictures by description fall back to Alice AI ART', async (t) => {
   const server = startServer(PORT_YANDEX, {
     AI_PROVIDERS: 'yandex', YANDEX_API_KEY: 'k', YANDEX_FOLDER_ID: 'b1folder', YANDEX_BASE: `http://127.0.0.1:${FAKE}/missing,http://127.0.0.1:${FAKE}/ya`,
   });
-  t.after(() => { server.child.kill(); fake.close(); });
+  t.after(() => { server.child.kill('SIGKILL'); fake.close(); });
   await server.ready;
   const base = `http://127.0.0.1:${PORT_YANDEX}`;
   const caps = await (await fetch(`${base}/v1/ai/capabilities`, { headers })).json();
@@ -171,7 +172,7 @@ test('pictures by description fall back to Alice AI ART', async (t) => {
 test('render by recipe: server-composed rules, role-captioned references, seed only where supported', async (t) => {
   const { composeRecipePrompt, normalizeRecipe } = await import('../src/render-rules.js');
   const { EXACT_RULES, PANORAMA_RULES, SEED_MODEL, seedCapable, modelResolution } = await import('../src/providers/images.js');
-  const port = 18_824;
+  const port = await freePort();
   const fake = fakeAPIs();
   const server = startServer(port, {
     OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE}/or`,
@@ -181,7 +182,7 @@ test('render by recipe: server-composed rules, role-captioned references, seed o
     IMAGE_ENGINES: 'openrouter,openai,bfl', IMAGE_RESOLUTION: '2K', IMAGE_SEED_MODELS: '',
   });
   t.after(async () => {
-    server.child.kill(); fake.close();
+    server.child.kill('SIGKILL'); fake.close();
     (await import('node:fs')).rmSync(`./data-test-images-${port}`, { recursive: true, force: true });
   });
   await server.ready;
@@ -307,7 +308,7 @@ test('render by recipe: server-composed rules, role-captioned references, seed o
 
 test('render by recipe: own free quota, cached repeats are free, a frame never costs more than the price shown', async (t) => {
   const fs = await import('node:fs');
-  const FAKE_COST = 18_826, FREE = 18_827, PAIDPORT = 18_828;
+  const FAKE_COST = await freePort(), FREE = await freePort(), PAIDPORT = await freePort();
   let cost = 0.01;
   const fake = http.createServer(async (req, res) => {
     for await (const chunk of req) void chunk;
@@ -327,7 +328,7 @@ test('render by recipe: own free quota, cached repeats are free, a frame never c
   const free = startServer(FREE, { ...engineEnv, LIMIT_IMAGE_EDIT: '1', LIMIT_IMAGE_EDIT_RECIPE: '2' });
   const paid = startServer(PAIDPORT, { ...engineEnv, BILLING_ENABLED: '1' });
   t.after(() => {
-    free.child.kill(); paid.child.kill(); fake.close();
+    free.child.kill('SIGKILL'); paid.child.kill('SIGKILL'); fake.close();
     for (const port of [FREE, PAIDPORT]) fs.rmSync(`./data-test-images-${port}`, { recursive: true, force: true });
   });
   await Promise.all([free.ready, paid.ready]);
@@ -440,7 +441,7 @@ test('render by recipe: own free quota, cached repeats are free, a frame never c
 
 test('render by recipe: a pinned engine dearer than the first one is billed at most the price the app shows (the first engine)', async (t) => {
   const fs = await import('node:fs');
-  const FAKE_PIN = 18_829, PIN = 18_830;
+  const FAKE_PIN = await freePort(), PIN = await freePort();
   const models = [];
   const fake = http.createServer(async (req, res) => {
     const chunks = [];
@@ -462,7 +463,7 @@ test('render by recipe: a pinned engine dearer than the first one is billed at m
   // Первый движок сервера (его цену показывает приложение) дешевле второго.
   const server = startServer(PIN, { OPENROUTER_API_KEY: 'sk-or-test', OPENROUTER_BASE: `http://127.0.0.1:${FAKE_PIN}/or`,
     OPENROUTER_IMAGE_MODELS: 'black-forest-labs/flux-3-image,google/gemini-3-pro-image', IMAGE_ENGINES: 'openrouter', IMAGE_RESOLUTION: '2K', BILLING_ENABLED: '1' });
-  t.after(() => { server.child.kill(); fake.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { server.child.kill('SIGKILL'); fake.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   await server.ready;
 
   const payHeaders = { 'X-Install-ID': PAYER, 'Content-Type': 'application/json', 'X-App-Pricing': '2' };
