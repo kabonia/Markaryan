@@ -154,8 +154,6 @@ enum ScreenshotRoute {
             HouseEstimateParamsView()
         } else if route == "metal" {
             MetalEstimateParamsView()
-        } else if route == "assistant" {
-            AIAssistantView(context: .general)
         } else if route == "about" {
             AboutAppView()
         } else if route == "photocount" {
