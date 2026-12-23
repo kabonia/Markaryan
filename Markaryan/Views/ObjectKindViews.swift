@@ -96,24 +96,6 @@ struct FloorStepperRow: View {
     }
 }
 
-/// Капсула «Квартира» / «Дом» / «Помещение» на карточках объекта.
-struct ObjectKindBadge: View {
-    let kind: ProjectKind
-    var onDark = false
-
-    var body: some View {
-        Label(kind.title.tr, systemImage: kind.symbol)
-            .font(.footnote.weight(.heavy))
-            .foregroundStyle(onDark ? Color.white : Theme.inkSecondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(MaketPlate().fill(onDark ? Color.white.opacity(0.18) : Theme.panelRaised))
-            .lineLimit(1)
-            .fixedSize()
-            .accessibilityLabel(Text("Тип объекта: \(kind.title.tr)"))
-    }
-}
-
 /// Паспорт объекта → «Тип объекта»: Квартира/Дом/Помещение, этаж, этажность и вид из окон.
 struct ObjectKindPassportSection: View {
     @EnvironmentObject private var store: AppStore

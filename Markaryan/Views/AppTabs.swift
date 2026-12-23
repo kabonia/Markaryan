@@ -35,61 +35,7 @@ extension IconPalette {
     }
 }
 
-// MARK: - Вкладка «Проект»
-
-struct NewProjectSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var address = ""
-    @State private var kind: ProjectKind?
-    @State private var floor = 0
-    /// Последний выбранный тип объекта — предвыбран в следующий раз.
-    @AppStorage("newObject.kind") private var lastKind = ""
-    /// Шагом «Моих объектов» (AppWindow): стек и «Назад» уже есть, закрывает окно тот, кто открыл.
-    var embedded = false
-    let onCreate: (String, String, ProjectKind?, Int?) -> Void
-
-    var body: some View {
-        SheetStack(on: !embedded) {
-            MaketForm {
-                Section {
-                    TextField("Например: Квартира на Ленина", text: $name)
-                    TextField("Адрес или район — по желанию", text: $address)
-                }
-                ObjectKindFormSection(kind: $kind, floor: $floor, hint: ProjectKindDetector.textHint(name + " " + address))
-                Section {
-                    HStack(alignment: .top, spacing: 12) {
-                        GradientIconTile("building.2.fill", palette: .green, size: 36)
-                        Text("Для объекта автоматически создадутся отдельные этапы, бюджет, фото-дневник и журнал решений.")
-                            .font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                }
-            }
-            .maketPinned { PrimaryButton(title: "Создать объект", icon: "plus") { create() } }
-            .navigationTitle("Новый объект").helperScreen("Новый объект")
-            .navigationBarTitleDisplayMode(.inline)
-            .onAppear { if kind == nil, let saved = ProjectKind(rawValue: lastKind) { kind = saved } }
-            .toolbar {
-                if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
-            }
-            // Название или адрес уже введены — ссылка или голос окно не закроют.
-            .holdsScreen(!name.isEmpty || !address.isEmpty)
-        }
-        .presentationDetents([.large])
-        .presentationCornerRadius(Theme.Radius.sheet)
-    }
-
-    private func create() {
-        if let kind { lastKind = kind.rawValue }
-        let storey = floor > 0 && kind?.hasExterior != true ? floor : nil
-        Haptics.success()
-        if !embedded { dismiss() }
-        // Форма больше не «занята»: окно закрывает тот, кто её открыл.
-        let form = (name, address, kind)
-        name = ""; address = ""
-        DispatchQueue.main.async { onCreate(form.0, form.1, form.2, storey) }
-    }
-}
+// MARK: - Задачи: просрочено ли и что написать мастеру
 
 /// Просрочена ли задача и что о ней написать мастеру.
 enum ProjectTaskFilter {
@@ -531,37 +477,6 @@ private struct ProfileRow: View {
 }
 
 // MARK: - Карточки, которые используют другие экраны
-
-/// «Сказать голосом» одним нажатием: голосовой помощник открывается поверх экрана и сразу слушает
-/// (AssistantBus.listen()). Вместо старой карточки с полем команды — вне «Поддержки» текстовых чатов нет.
-struct VoiceListenCard: View {
-    var examples = "«Бюджет полтора миллиона» · «Потратил 20 тысяч на плитку» · «Задача купить клей»"
-
-    var body: some View {
-        Button { Haptics.tap(); AssistantBus.shared.listen() } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "mic.fill").font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                    .frame(width: 54, height: 54)
-                    .background(Theme.accentGradient, in: MaketPlate())
-                    .overlay(MaketPlate().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
-                    .shadow(color: Theme.cardShadow, radius: 12, y: 6)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Сказать голосом").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text(examples.tr).font(.footnote).foregroundStyle(Theme.muted)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "waveform").font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
-                    .accessibilityHidden(true)
-            }
-            .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-            .softCard()
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PremiumCardPressStyle())
-        .accessibilityHint(Text("Голосовой помощник сразу начнёт слушать"))
-    }
-}
 
 /// Строка‑ссылка в списках: объёмная плитка, название, польза, стрелка. Палитра — по смыслу значка.
 struct AppTabRow: View {
