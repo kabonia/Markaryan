@@ -63,6 +63,9 @@ enum ScreenshotRoute {
             // Главная, прокрученная к полкам «Всё для объекта» под четырьмя плашками.
             let _ = (LiveHomeView.shotScrollTarget = "homeShelves")
             MaketTabRoute(tab: 0)
+        } else if route.hasPrefix("contract-") {
+            // «Договор с мастером»: список, пять шагов, документ, отправлен, подписан, бумага — Views/WorkContractDemo.swift.
+            ContractRoute(route: String(route.dropFirst("contract-".count)))
         } else if route.hasPrefix("maket-a2-") {
             // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))

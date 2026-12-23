@@ -447,6 +447,7 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C1C1EEEBD1C4B43686C27146 /* Markaryan/Views/WorkContractDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C1EEEBD1C4B43686C27146 /* Markaryan/Views/WorkContractDemo.swift */; };
 		C1594B20DDC0C3FA027BD625 /* Markaryan/Views/WorkContractPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2594B20DDC0C3FA027BD625 /* Markaryan/Views/WorkContractPDF.swift */; };
 		C16E771DA5E83C41C9C73788 /* Markaryan/Views/WorkContractPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26E771DA5E83C41C9C73788 /* Markaryan/Views/WorkContractPage.swift */; };
 		C17BBE018725A92F6936FDBF /* Markaryan/Views/WorkContractSteps.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27BBE018725A92F6936FDBF /* Markaryan/Views/WorkContractSteps.swift */; };
@@ -842,6 +843,7 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C2C1EEEBD1C4B43686C27146 /* Markaryan/Views/WorkContractDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WorkContractDemo.swift; sourceTree = "<group>"; };
 		C2594B20DDC0C3FA027BD625 /* Markaryan/Views/WorkContractPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WorkContractPDF.swift; sourceTree = "<group>"; };
 		C26E771DA5E83C41C9C73788 /* Markaryan/Views/WorkContractPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WorkContractPage.swift; sourceTree = "<group>"; };
 		C27BBE018725A92F6936FDBF /* Markaryan/Views/WorkContractSteps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WorkContractSteps.swift; sourceTree = "<group>"; };
@@ -1320,6 +1322,7 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C2C1EEEBD1C4B43686C27146 /* Markaryan/Views/WorkContractDemo.swift */,
 				C2594B20DDC0C3FA027BD625 /* Markaryan/Views/WorkContractPDF.swift */,
 				C26E771DA5E83C41C9C73788 /* Markaryan/Views/WorkContractPage.swift */,
 				C27BBE018725A92F6936FDBF /* Markaryan/Views/WorkContractSteps.swift */,
@@ -2164,6 +2167,7 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C1C1EEEBD1C4B43686C27146 /* Markaryan/Views/WorkContractDemo.swift in Sources */,
 				C1594B20DDC0C3FA027BD625 /* Markaryan/Views/WorkContractPDF.swift in Sources */,
 				C16E771DA5E83C41C9C73788 /* Markaryan/Views/WorkContractPage.swift in Sources */,
 				C17BBE018725A92F6936FDBF /* Markaryan/Views/WorkContractSteps.swift in Sources */,

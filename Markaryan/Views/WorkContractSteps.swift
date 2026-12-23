@@ -1201,7 +1201,7 @@ struct ContractTermsStep: View {
         ContractCard(title: "Опоздание мастера", why: "Неустойка — причина закончить вовремя, а предел — чтобы мастер согласился её подписать.") {
             ContractChips(selection: $editor.contract.penaltyPercent, items: percents([0, 0.1, 0.5, 1], now: contract.penaltyPercent, zero: "Без неустойки"))
             if contract.penaltyPercent > 0 {
-                Text("Но не больше, от цены договора").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                Text("Предел неустойки").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                 ContractChips(selection: $editor.contract.penaltyCap, items: percents([5, 10, 20], now: contract.penaltyCap, zero: nil))
                 if contract.price > 0 {
                     Text(String(format: "%@ за день опоздания, всего не больше %@.".tr, CalculationEngine.money(contract.penaltyPerDay), CalculationEngine.money(contract.penaltyLimit)))

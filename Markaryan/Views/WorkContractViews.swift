@@ -80,7 +80,7 @@ struct WorkContractsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 SectionHeader("Зачем договор", inCard: true)
                 reason("rublesign.circle", "Цена не вырастет посреди ремонта", "Она твёрдая: новые работы — только после вашего согласия.")
-                reason("checkmark.shield", "Платите за сделанное", "Каждый платёж — после приёмки, а не вперёд.")
+                reason("checkmark.shield", "Платите за сделанное", "Аванс небольшой, остальное — когда работы приняты.")
                 reason("wrench.and.screwdriver", "Недоделки исправят бесплатно", "Срок исправления и гарантия записаны на бумаге.")
             }
             .padding(16).softCard()
