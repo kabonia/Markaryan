@@ -545,8 +545,9 @@ struct InviteScreen: View {
         list("Увидит", way.sees, "checkmark", Theme.success)
         list("Не увидит", way.hides, "xmark", Theme.muted)
         if way == .master { masterLinks } else {
-            ContractorLinkButton(title: store.projectDisplayName, recipients: [], caption: "Откроется в браузере, без приложения. Действует 30 дней.",
-                                 text: { _ in ObjectKit.text(store: store, audience: .contractor) }, images: { Array(ObjectKit.pictures(store: store).prefix(4)) })
+            ContractorLinkButton(title: store.projectDisplayName, text: { ObjectKit.text(store: store, audience: .contractor) },
+                                 images: { Array(ObjectKit.pictures(store: store).prefix(4)) }, to: OpenLink.contractor,
+                                 caption: "Откроется в браузере, без приложения. Действует 30 дней.")
         }
     }
 
