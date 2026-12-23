@@ -373,7 +373,7 @@ struct HomeView: View {
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
                 IconTileButton("Скан лидаром", symbol: "viewfinder", palette: .blue, lead: "2 мин", caption: "точный план", featured: true) { store.showRoomScan = true }
                     .appearStagger(index: 0)
-                NavigationLink { ManualRoomView() } label: {
+                NavigationLink { MaketManualRoomView() } label: {
                     IconTileLabel(title: "Ввести размеры комнаты", symbol: "pencil.and.ruler", palette: .orange, lead: "3 числа", caption: "стены, окна, двери")
                 }
                 .buttonStyle(TiltPressStyle(haptic: true))

@@ -59,7 +59,7 @@ struct MaketCapabilitiesView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .navigationDestination(isPresented: $search) { AppSearchView() }
-        .navigationDestination(isPresented: $measure) { MeasureHubView() }
+        .navigationDestination(isPresented: $measure) { PlaceView(.allRooms) }
         .navigationDestination(isPresented: $catalog) { AllFeaturesView() }
         .navigationDestination(isPresented: $support) { SupportView() }
         .navigationDestination(isPresented: $tiles) { MaketTileCalcView() }
@@ -591,8 +591,8 @@ enum MaketTileMath {
                     .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 } else {
                     Text("Сначала измерьте комнату — тогда площадь подставится сама.").font(.subheadline).foregroundStyle(Theme.muted)
-                    NavigationLink { MeasureHubView() } label: {
-                        Text("Обмер").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    PlaceLink(place: .addRoom) {
+                        Text("Добавить комнату").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
                             .frame(maxWidth: .infinity, minHeight: 50).background(Theme.accentGradient, in: MaketPlate())
                     }
                 }

@@ -6,6 +6,32 @@ import simd
 
 // MARK: - 2D floor plan (metres, x → right, y → down, origin at the top-left of the plan)
 
+/// Как обмерили комнату и какие стены сверили рулеткой. Лежит в самом плане: уходит в копию объекта и ко второму участнику.
+/// Слова, точность и «что сверить дальше» — `MeasureReport` (Core/RoomMeasure.swift).
+struct RoomMeasure: Codable, Equatable {
+    /// Стена сверена: номер стороны контура (0 — «Стена А»), длина по рулетке и когда. Стену потом подвинули — сверка не в счёт.
+    struct Check: Codable, Equatable {
+        var wall: Int
+        var length: Double
+        var date: Date
+    }
+
+    /// `MaketMeasureMethod.rawValue`; nil — способ не записан (комната из прежней версии).
+    var method: String? = nil
+    var checks: [Check] = []
+    /// Высоту потолка не меряли: стоит обычная, подписываем «примерно».
+    var ceilingGuessed: Bool? = nil
+}
+
+extension RoomMeasure {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        method = (try? c.decodeIfPresent(String.self, forKey: .method)) ?? nil
+        checks = (try? c.decodeIfPresent([Check].self, forKey: .checks)) ?? []
+        ceilingGuessed = (try? c.decodeIfPresent(Bool.self, forKey: .ceilingGuessed)) ?? nil
+    }
+}
+
 struct FloorPlan: Codable, Identifiable {
     enum Source: String, Codable { case lidar, contour }
     var id = UUID()
@@ -37,6 +63,8 @@ struct FloorPlan: Codable, Identifiable {
     var survey: RoomSurvey? = nil
     /// «3D‑модель как есть»: цветная модель комнаты по слоям (см. `RoomScan3D`, `RoomModelBuilder`). nil — не снималась.
     var scan3D: RoomScan3D? = nil
+    /// Способ обмера и сверка с рулеткой. nil — комната из прежней версии.
+    var measure: RoomMeasure? = nil
 
     var walls: [PlanSegment] { segments.filter { $0.kind == .wall } }
     /// Перегородки — стены внутри комнаты, а не по контуру пола (голосом «добавь стену», правка плана): у них две стороны
@@ -232,6 +260,7 @@ extension FloorPlan {
         features = (try? c.decodeIfPresent([PlanFeature].self, forKey: .features)) ?? []
         survey = try? c.decodeIfPresent(RoomSurvey.self, forKey: .survey)
         scan3D = (try? c.decodeIfPresent(RoomScan3D.self, forKey: .scan3D)) ?? nil
+        measure = (try? c.decodeIfPresent(RoomMeasure.self, forKey: .measure)) ?? nil
         let saved = try c.decodeIfPresent([DesignProposal].self, forKey: .proposals) ?? []
         proposals = []
         proposals = saved.map { $0.placed(in: self) }
@@ -328,7 +357,9 @@ enum FloorPlanBuilder {
     /// Plan from an AR floor contour (works on any iPhone with ARKit).
     static func fromContour(_ points: [SIMD3<Float>], name: String, ceilingHeight: Double = 2.7) -> FloorPlan? {
         guard points.count >= 3 else { return nil }
-        let polygon = points.map { PlanPoint(x: Double($0.x), y: Double($0.z)) }
+        var polygon = points.map { PlanPoint(x: Double($0.x), y: Double($0.z)) }
+        // Углы обходили в любую сторону; хранится контур по часовой стрелке, как у остальных комнат.
+        if PlanMath.signedArea2(polygon) < 0 { polygon.reverse() }
         var segments: [PlanSegment] = []
         for index in polygon.indices {
             segments.append(PlanSegment(kind: .wall, start: polygon[index], end: polygon[(index + 1) % polygon.count], height: ceilingHeight))

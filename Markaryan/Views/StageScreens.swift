@@ -589,7 +589,29 @@ struct MaketAIPriceSheet: View {
     /// Перед сканом нужен экран камеры: объяснение или «Камера выключена».
     static var gate: Bool { blocked || needsPrimer }
 
-    static func openSettings() {
+    /// Что откроем, когда камеру разрешат: скан, рулетка, дом снаружи.
+    static var wish = AppPlace.scanRoom
+
+    /// Имя того, что откроем, — как на плитке. Русский ключ.
+    static var wishTitle: String {
+        switch wish {
+        case .ruler: return "Рулетка"
+        case .area: return "Площадь"
+        case .outlineFloor: return "Обвести пол камерой"
+        case .houseOutside: return "Дом снаружи"
+        default: return "Скан комнаты"
+        }
+    }
+
+    /// Приложение снова на экране: камеру разрешили — открыть обещанное. iOS могла закрыть приложение, пока человек был в «Настройках».
+    static func resume() {
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized, let place = ReturnPlace.take() else { return }
+        AppNavigator.shared.go(place)
+    }
+
+    /// В «Настройки» — с памятью, откуда ушли: iOS после смены доступа обычно закрывает приложение (`ReturnPlace`).
+    static func openSettings(from place: AppPlace? = nil) {
+        ReturnPlace.save(place ?? wish)
         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
 }
@@ -660,7 +682,7 @@ struct MaketCameraView: View {
         ScrollView {
             VStack(spacing: 18) {
                 ZStack {
-                    Text("Скан комнаты").font(.headline).foregroundStyle(Theme.ink)
+                    Text(MaketCamera.wishTitle.tr).font(.headline).foregroundStyle(Theme.ink)
                     HStack {
                         Button { close() } label: {
                             Image(systemName: "xmark").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
@@ -693,9 +715,9 @@ struct MaketCameraView: View {
                 }
                 .padding(18)
                 .softCard(radius: 26)
-                Text("Вернётесь — скан начнётся сам").font(.subheadline).foregroundStyle(Theme.muted)
+                Text(String(format: "Вернётесь — откроем «%@»".tr, MaketCamera.wishTitle.tr)).font(.subheadline).foregroundStyle(Theme.muted)
                 MaketButton(title: "Открыть настройки", icon: "gearshape", fill: true) { MaketCamera.openSettings() }
-                MaketButton(title: "Ввести размеры вручную", icon: "ruler", primary: false, fill: true, action: manual)
+                MaketButton(title: "По размерам", icon: "ruler", primary: false, fill: true, action: manual)
             }
             .padding(20)
         }
@@ -923,9 +945,11 @@ struct MaketCameraScreen: View {
     @State private var manual = false
 
     var body: some View {
-        MaketCameraView(close: { dismiss() }, manual: { manual = true }, granted: {
+        MaketCameraView(close: { RoomRetaking.shared.stop(); dismiss() }, manual: { manual = true }, granted: {
             dismiss()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.showRoomScan = true }
+            ReturnPlace.forget()
+            let place = MaketCamera.wish
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { AppNavigator.shared.open(place) }
         })
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - «Сканы и планы»
+// MARK: - «Все комнаты»: сканы и планы объекта списком
 // Порядок простой: либо работаешь в объекте, либо «Без объекта» — сканы, обмеры и нарисованные планы сохраняются туда.
 // Здесь видно всё сразу (в объекте и в «Без объекта»): открыть, выбрать несколько и объединить в одну квартиру,
 // перенести в другой объект, разделить обратно на комнаты, удалить. Скан сделан без объекта — приложение сразу
@@ -156,7 +156,7 @@ enum PlanCounts {
         return many
     }
 
-    /// «2 скана, 1 план» — сканы лидаром отдельно от планов (обмер по контуру, рисунок, план по фото).
+    /// «2 скана, 1 план» — сканы датчиком отдельно от планов (обмер по контуру, рисунок, план по фото).
     static func summary(_ plans: [FloorPlan]) -> String {
         let scans = plans.filter { $0.source == .lidar }.count
         let drawn = plans.count - scans
@@ -171,7 +171,21 @@ enum PlanCounts {
     static func kind(_ plan: FloorPlan) -> String { plan.source == .lidar ? "Скан".tr : "План".tr }
 }
 
-// MARK: - Экран «Сканы и планы»
+/// Порядок списка комнат — запоминается.
+enum RoomListSort: String, CaseIterable, Identifiable {
+    case recent, name, area
+    var id: String { rawValue }
+    /// Русский ключ.
+    var title: String {
+        switch self {
+        case .recent: return "Сначала новые"
+        case .name: return "По названию"
+        case .area: return "По площади"
+        }
+    }
+}
+
+// MARK: - Экран «Все комнаты»
 
 struct MaketPlanLibraryView: View {
     let workspaceID: UUID
@@ -186,9 +200,9 @@ struct MaketPlanLibraryView: View {
     @State private var renamingPlan: FloorPlan?
     @State private var renamingGroup: Apartment?
     @State private var newName = ""
-    @State private var openPlan: UUID?
-    @State private var openApartment: UUID?
-    @State private var showSketch = false
+    @State private var query = ""
+    @AppStorage("rooms.sort") private var sort = RoomListSort.recent
+    @Environment(\.openPlace) private var openPlace
 
     private var loose: Bool { workspaceID == AppStore.looseWorkID }
     private var plans: [FloorPlan] { store.plans(in: workspaceID) }
@@ -201,6 +215,8 @@ struct MaketPlanLibraryView: View {
         case group(Apartment)
         case single(FloorPlan)
         var id: UUID { switch self { case .group(let a): return a.id; case .single(let p): return p.id } }
+        var title: String { switch self { case .group(let a): return a.name; case .single(let p): return p.name.tr } }
+        var area: Double { switch self { case .group(let a): return a.rooms.reduce(0) { $0 + $1.area }; case .single(let p): return p.area } }
         var date: Date {
             switch self {
             case .group(let a): return a.rooms.map(\.createdAt).max() ?? .distantPast
@@ -213,8 +229,23 @@ struct MaketPlanLibraryView: View {
         let all = plans
         let groups = Apartment.group(all).map(Entry.group)
         let singles = all.filter { $0.apartmentID == nil }.map(Entry.single)
-        return (groups + singles).sorted { $0.date > $1.date }
+        let found = (groups + singles).filter { entry in
+            let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !wanted.isEmpty else { return true }
+            switch entry {
+            case .group(let a): return ([a.name] + a.rooms.map(\.name.tr)).contains { $0.localizedCaseInsensitiveContains(wanted) }
+            case .single(let p): return p.name.tr.localizedCaseInsensitiveContains(wanted)
+            }
+        }
+        switch sort {
+        case .recent: return found.sorted { $0.date > $1.date }
+        case .name: return found.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .area: return found.sorted { $0.area > $1.area }
+        }
     }
+
+    /// Снятые дома и «Дом из комнат» — у открытого объекта: в чужом объекте их не открыть.
+    private var here: Bool { workspaceID == (store.activeProjectID ?? AppStore.looseWorkID) }
 
     private var chosen: [FloorPlan] { plans.filter { selected.contains($0.id) } }
 
@@ -224,8 +255,11 @@ struct MaketPlanLibraryView: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 if loose && !plans.isEmpty { looseNote }
-                if entries.isEmpty {
+                if plans.count > 1 { tools }
+                if plans.isEmpty {
                     empty
+                } else if entries.isEmpty {
+                    MaketEmptyState.nothingFound(query)
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
@@ -237,9 +271,10 @@ struct MaketPlanLibraryView: View {
                         }
                     }
                     .padding(.vertical, 4)
-                    .maketGlass(radius: 26)
+                    .softCard()
                     addRow
                 }
+                if here, !selecting { houses }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -247,8 +282,9 @@ struct MaketPlanLibraryView: View {
             .readableWidth()
         }
         .scrollIndicators(.hidden)
-        .background { MaketGlassBackground() }
-        .navigationTitle(Text("Сканы и планы"))
+        .screenBackground()
+        .helperScreen("Все комнаты")
+        .navigationTitle(Text("Все комнаты"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !plans.isEmpty {
@@ -262,9 +298,6 @@ struct MaketPlanLibraryView: View {
         }
         .overlay(alignment: .bottom) { if selecting { actionBar.transition(.move(edge: .bottom).combined(with: .opacity)) } }
         .hidesFloatingTabBar()
-        .navigationDestination(item: $openPlan) { PlaceView(.room($0)) }
-        .navigationDestination(item: $openApartment) { PlaceView(.apartment($0)) }
-        .navigationDestination(isPresented: $showSketch) { PlanSketchView() }
         .sheet(isPresented: $moving) {
             NavigationStack {
                 ObjectPickerSheet(title: "Куда перенести", current: loose ? nil : workspaceID) { target in
@@ -293,7 +326,7 @@ struct MaketPlanLibraryView: View {
             }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Удалятся скан, концепции, рендеры и прогулки этих комнат. Оплаченное останется в «Оплаченных».")
+            Text("Удалятся размеры, дизайн, рендеры и прогулки этих комнат. Оплаченное останется в «Оплаченных».")
         }
         .alert("Переименовать", isPresented: Binding(get: { renamingPlan != nil || renamingGroup != nil },
                                                     set: { if !$0 { renamingPlan = nil; renamingGroup = nil } })) {
@@ -305,19 +338,52 @@ struct MaketPlanLibraryView: View {
 
     // MARK: Шапка
 
+    /// Чьи это комнаты, сколько их и общая площадь.
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: loose ? "tray.full.fill" : "building.2.fill").font(.footnote.weight(.bold))
-                    .foregroundStyle(Theme.warning)
-                Text(verbatim: title + " · " + PlanCounts.summary(plans))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            Text("Сканы и планы").maketFont(28, .heavy, relativeTo: .title).tracking(-0.7).foregroundStyle(Theme.ink)
+            Text(title).maketFont(27, .black, relativeTo: .title).tracking(-0.7).foregroundStyle(Theme.ink).lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
-            Text(selecting ? "Отметьте комнаты — внизу появятся действия." : "Нажмите, чтобы открыть. «Выбрать» — объединить, перенести, разделить или удалить.")
-                .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            if !plans.isEmpty {
+                Text(verbatim: PlanCounts.rooms(plans.count) + " · " + Units.area(plans.reduce(0) { $0 + $1.area }))
+                    .font(.headline).foregroundStyle(Theme.muted)
+            }
+            if selecting {
+                Text("Отметьте комнаты — внизу появятся действия.").captionStyle()
+            }
+        }
+    }
+
+    private var tools: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted).accessibilityHidden(true)
+                TextField("Найти комнату", text: $query).autocorrectionDisabled().submitLabel(.search)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.faint).frame(width: 44, height: 44) }
+                        .buttonStyle(.plain).accessibilityLabel(Text("Очистить"))
+                }
+            }
+            .padding(.leading, 12).frame(minHeight: 48)
+            .fieldSurface(14)
+            Menu {
+                Picker("Порядок", selection: $sort) { ForEach(RoomListSort.allCases) { Text($0.title.tr).tag($0) } }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down").font(.headline).foregroundStyle(Theme.ink)
+                    .frame(width: 48, height: 48).glassPanel(in: MaketPlate(), chip: true)
+            }
+            .accessibilityLabel(Text(String(format: "Порядок: %@".tr, sort.title.tr)))
+        }
+    }
+
+    /// Снятые дома и сборка дома из комнат.
+    private var houses: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HouseScansInline()
+            if plans.count > 1 || store.objectKind == .house {
+                MaketActionGroup {
+                    PlaceRow(.houseFromRooms, "square.stack.3d.up", "Дом из комнат", "комнаты — этажами, под одной крышей", clip: "house", last: true)
+                }
+            }
         }
     }
 
@@ -337,14 +403,14 @@ struct MaketPlanLibraryView: View {
                 moving = true
             } label: {
                 Text("Перенести").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 14).frame(height: 38)
-                    .background(Theme.accentGradient, in: MaketPlate())
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(Theme.fill, in: MaketPlate())
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             .accessibilityLabel(Text("Перенести всё в объект"))
         }
         .padding(14)
-        .maketGlass(radius: 22)
+        .softCard()
     }
 
     // MARK: Список
@@ -353,6 +419,7 @@ struct MaketPlanLibraryView: View {
         let ids = Set(apartment.rooms.map(\.id))
         let all = ids.isSubset(of: selected)
         return VStack(spacing: 0) {
+            HStack(spacing: 0) {
             Button {
                 if selecting {
                     Haptics.selection()
@@ -366,7 +433,7 @@ struct MaketPlanLibraryView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(apartment.name).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                            badge(String(format: "%lld в одном".tr, apartment.rooms.count), warm: true)
+                            badge(String(format: "%lld в одном".tr, apartment.rooms.count))
                         }
                         Text(verbatim: apartment.rooms.map(\.name).joined(separator: " + ") + " · "
                              + Units.area(apartment.rooms.reduce(0) { $0 + $1.area }, digits: 0))
@@ -379,13 +446,11 @@ struct MaketPlanLibraryView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .contextMenu {
-                Button { open(apartment: apartment) } label: { Label("Открыть", systemImage: "arrow.up.forward.app") }
-                Button { newName = apartment.name; renamingGroup = apartment } label: { Label("Переименовать", systemImage: "pencil") }
-                Button { store.ungroupPlans(Array(ids), in: workspaceID) } label: { Label("Разделить на комнаты", systemImage: "scissors") }
-            }
+            .contextMenu { groupMenu(apartment) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(selecting && all ? [.isButton, .isSelected] : .isButton)
+            if !selecting { more(apartment.name) { groupMenu(apartment) } }
+            }
             ForEach(apartment.rooms) { plan in
                 Divider().overlay(Theme.hairline).padding(.leading, 86)
                 row(plan, nested: true)
@@ -393,9 +458,38 @@ struct MaketPlanLibraryView: View {
         }
     }
 
+    /// Видимое «Ещё» у строки: долгое нажатие — только ускорение.
+    private func more<Items: View>(_ name: String, @ViewBuilder items: () -> Items) -> some View {
+        Menu { items() } label: {
+            Image(systemName: "ellipsis").font(.headline).foregroundStyle(Theme.muted)
+                .frame(width: 48, height: 52).contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text("Ещё".tr + ", " + name))
+    }
+
+    @ViewBuilder private func groupMenu(_ apartment: Apartment) -> some View {
+        Button { newName = apartment.name; renamingGroup = apartment } label: { Label("Переименовать", systemImage: "pencil") }
+        Button { store.ungroupPlans(apartment.rooms.map(\.id), in: workspaceID) } label: { Label("Разделить на комнаты", systemImage: "scissors") }
+        Button { selected = Set(apartment.rooms.map(\.id)); moving = true } label: { Label("Перенести в другой объект", systemImage: "arrow.left.arrow.right") }
+        Button(role: .destructive) { selected = Set(apartment.rooms.map(\.id)); deleting = true } label: { Label("Удалить", systemImage: "trash") }
+    }
+
+    @ViewBuilder private func roomMenu(_ plan: FloorPlan) -> some View {
+        Button { newName = plan.name.tr; renamingPlan = plan } label: { Label("Переименовать", systemImage: "pencil") }
+        if here {
+            Button { withAnimation(.snappy) { _ = store.duplicateRoom(plan.id) } } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
+        }
+        Button { selected = [plan.id]; moving = true } label: { Label("Перенести в другой объект", systemImage: "arrow.left.arrow.right") }
+        if plan.apartmentID != nil {
+            Button { store.ungroupPlans([plan.id], in: workspaceID) } label: { Label("Отделить от остальных комнат", systemImage: "scissors") }
+        }
+        Button(role: .destructive) { selected = [plan.id]; deleting = true } label: { Label("Удалить комнату", systemImage: "trash") }
+    }
+
     private func row(_ plan: FloorPlan, nested: Bool) -> some View {
         let on = selected.contains(plan.id)
-        return Button {
+        return HStack(spacing: 0) {
+            Button {
             if selecting {
                 Haptics.selection()
                 if on { selected.remove(plan.id) } else { selected.insert(plan.id) }
@@ -410,11 +504,10 @@ struct MaketPlanLibraryView: View {
                     HStack(spacing: 6) {
                         Text(plan.name.tr).font(nested ? .subheadline.weight(.semibold) : .headline)
                             .foregroundStyle(Theme.ink).lineLimit(1)
-                        badge(PlanCounts.kind(plan), warm: plan.source == .lidar)
                     }
-                    Text(verbatim: Units.area(plan.area, digits: 1) + " · "
-                         + plan.createdAt.formatted(.dateTime.day().month(.abbreviated)))
-                        .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                    // Площадь и насколько ей верить: «18,4 м² · скан, ±2–3 см».
+                    Text(verbatim: Units.area(plan.area, digits: 1) + " · " + MeasureWords.short(plan))
+                        .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 Spacer(minLength: 6)
                 trailing(on: on)
@@ -422,21 +515,12 @@ struct MaketPlanLibraryView: View {
             .padding(.horizontal, 14).padding(.vertical, nested ? 9 : 12)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button { open(plan: plan) } label: { Label("Открыть", systemImage: "arrow.up.forward.app") }
-            Button { newName = plan.name; renamingPlan = plan } label: { Label("Переименовать", systemImage: "pencil") }
-            if workspaceID == (store.activeProjectID ?? AppStore.looseWorkID) {
-                Button { withAnimation(.snappy) { _ = store.duplicateRoom(plan.id) } } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
-            }
-            Button { selected = [plan.id]; moving = true } label: { Label("Перенести в объект", systemImage: "folder.badge.plus") }
-            if plan.apartmentID != nil {
-                Button { store.ungroupPlans([plan.id], in: workspaceID) } label: { Label("Вынуть из квартиры", systemImage: "scissors") }
-            }
-            Button(role: .destructive) { selected = [plan.id]; deleting = true } label: { Label("Удалить", systemImage: "trash") }
+            .buttonStyle(.plain)
+            .contextMenu { roomMenu(plan) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(selecting && on ? [.isButton, .isSelected] : .isButton)
+            if !selecting { more(plan.name.tr) { roomMenu(plan) } }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selecting && on ? [.isButton, .isSelected] : .isButton)
     }
 
     @ViewBuilder private func trailing(on: Bool) -> some View {
@@ -445,39 +529,26 @@ struct MaketPlanLibraryView: View {
                 .font(.title2.weight(.semibold))
                 .foregroundStyle(on ? Theme.accent : Theme.faint)
                 .accessibilityHidden(true)
-        } else {
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
         }
     }
 
-    private func badge(_ text: String, warm: Bool) -> some View {
+    private func badge(_ text: String) -> some View {
         Text(text).font(.footnote.weight(.bold))
-            .foregroundStyle(warm ? Theme.Glass.peach : Theme.accentDeep)
+            .foregroundStyle(Theme.accentDeep)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background((warm ? Theme.Glass.peachGlow : Theme.Glass.mintGlow).opacity(0.18), in: MaketPlate())
+            .background(Theme.accentTint, in: MaketPlate())
             .lineLimit(1).fixedSize()
     }
 
     private var addRow: some View {
-        HStack(spacing: 10) {
-            MaketButton(title: "Скан комнаты", icon: "viewfinder", primary: false, fill: true) { startScan() }
-            MaketButton(title: "Нарисовать", icon: "pencil.and.ruler", primary: false, fill: true) { startDrawing() }
-        }
-        .padding(.top, 4)
+        Button { Haptics.tap(); add() } label: { SecondaryActionLabel(title: "Добавить комнату", icon: "plus") }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .opacity(selecting ? 0 : 1)
     }
 
     private var empty: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "square.dashed").font(.system(size: 40, weight: .light)).foregroundStyle(Theme.faint)
-            Text("Пока пусто").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-            Text(loose ? "Сканы и планы, сделанные без объекта, появятся здесь." : "Сканы, обмеры и нарисованные планы этого объекта появятся здесь.")
-                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            addRow
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity)
-        .maketGlass(radius: 26)
+        MaketEmptyState(clip: "scan", title: "Комнат ещё нет", text: loose ? "Комнаты, снятые без объекта, появятся здесь." : "Снимите, нарисуйте или введите размеры — комната появится здесь.",
+                        button: "Добавить комнату", icon: "plus") { add() }
     }
 
     // MARK: Действия с выбранными
@@ -546,23 +617,18 @@ struct MaketPlanLibraryView: View {
     private func open(plan: FloorPlan) {
         Haptics.tap()
         activate()
-        openPlan = plan.id
+        openPlace(.room(plan.id))
     }
 
     private func open(apartment: Apartment) {
         Haptics.tap()
         activate()
-        openApartment = apartment.id
+        openPlace(.apartment(apartment.id))
     }
 
-    private func startScan() {
+    private func add() {
         activate()
-        AppNavigator.shared.open(.scanRoom)
-    }
-
-    private func startDrawing() {
-        activate()
-        showSketch = true
+        openPlace(.addRoom)
     }
 }
 
@@ -621,8 +687,8 @@ struct MaketLooseWorkCard: View {
             if !plans.isEmpty {
                 Button { Haptics.tap(); moving = true } label: {
                     Text("Перенести").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 14).frame(height: 38)
-                        .background(Theme.accentGradient, in: MaketPlate())
+                        .padding(.horizontal, 14).frame(minHeight: 44)
+                        .background(Theme.fill, in: MaketPlate())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
                 .accessibilityLabel(Text("Перенести всё в объект"))
@@ -721,7 +787,7 @@ struct PlanSaveWhereSheet: View {
                             }
                         }
                         .padding(.vertical, 4)
-                        .maketGlass(radius: 24)
+                        .softCard()
                     }
                     HStack(spacing: 10) {
                         TextField("Новый объект, например «Дача»", text: $newName)
@@ -738,7 +804,7 @@ struct PlanSaveWhereSheet: View {
                     }
                     VStack(spacing: 6) {
                         MaketButton(title: "Оставить без объекта", icon: "tray", primary: false, fill: true) { dismiss() }
-                        Text("Найдёте в «Объекты» → «Без объекта». Перенести можно в любой момент.")
+                        Text("Перенести в объект можно в любой момент: «Мои объекты», строка «Без объекта».")
                             .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
                     }
@@ -746,7 +812,7 @@ struct PlanSaveWhereSheet: View {
                 .padding(20)
             }
             .scrollIndicators(.hidden)
-            .background { MeshBackground() }
+            .screenBackground()
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)

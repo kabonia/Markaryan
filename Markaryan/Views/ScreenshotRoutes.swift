@@ -84,7 +84,7 @@ enum ScreenshotRoute {
         } else if route == "maket-join" {
             MaketJoinByCodeSheet()
         } else if route == "maket-measure" {
-            MeasureHubView()
+            AllRoomsPage()
         } else if route == "maket-payments" {
             PaymentsMaketView()
         } else if route == "maket-smeta" {
@@ -222,7 +222,7 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("room3d") {
             NavigationStack { Room3DDemoRoute(finish: String(route.dropFirst(6).drop { $0 == "-" })) }
         } else if route == "manualroom" {
-            NavigationStack { ManualRoomView() }
+            NavigationStack { MaketManualRoomView() }
         } else if route == "planimage" {
             NavigationStack { PlanFromImageView() }
         } else if route == "finishrun" {

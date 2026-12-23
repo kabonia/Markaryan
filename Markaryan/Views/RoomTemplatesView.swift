@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - «Готовые комнаты»: спальни, гостиные, кухни, ванные и другие — с мебелью и отделкой.
+// MARK: - «Готовая комната»: спальни, гостиные, кухни, ванные и другие — с мебелью и отделкой.
 // Выбрали — и это уже свой проект: размеры, мебель, материалы, 3D, прогулка и смета меняются как обычно.
 
 struct RoomTemplatesView: View {
@@ -16,7 +16,7 @@ struct RoomTemplatesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Готовая комната с мебелью и отделкой: откройте и меняйте под себя — размеры, предметы, материалы. Бесплатно. Дальше 3D, прогулка и смета.")
+                Text("Комната с мебелью и отделкой: откройте и поменяйте размеры, предметы и материалы под себя.")
                     .captionStyle().fixedSize(horizontal: false, vertical: true)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -38,13 +38,13 @@ struct RoomTemplatesView: View {
                     }
                 }
                 .id(group)
-                InfoNote(text: "Мебель расставлена с проходами 0,7 м, двери и окна свободны. Двигайте предметы в «Мебели», меняйте отделку в «Отделке».")
+                InfoNote(text: "Проходы — от 0,7 м, двери и окна свободны. Мебель и отделка меняются в 3D‑студии.")
             }
             .padding(20)
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Готовые комнаты").helperScreen("Готовые комнаты")
+        .navigationTitle("Готовая комната").helperScreen("Готовая комната")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -71,12 +71,8 @@ struct RoomTemplatesView: View {
                 }
                 Spacer(minLength: 4)
                 // Видно, что карточка — кнопка: касание создаёт свою комнату из образца.
-                HStack(spacing: 3) {
-                    Text("Открыть")
-                    Image(systemName: "chevron.right").font(.caption2.weight(.bold))
-                }
-                .font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                .lineLimit(1)
+                Text("Взять").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    .padding(.horizontal, 10).frame(minHeight: 32).quietPlate()
             }
         }
         .padding(10)
@@ -98,7 +94,8 @@ struct RoomTemplatesView: View {
         let floor = FinishNames.floors[template.floor]
         guard var plan = template.make(floorHex: floor?.hex ?? "#9B7B5E", floorEnglish: floor?.english ?? "wood plank floor") else { return }
         plan.name = template.title.tr
-        store.floorPlans.append(plan)
+        plan.name = RoomNames.unique(plan.name, among: store.floorPlans.map(\.name))
+        store.floorPlans.append(plan.measured(.sketch))
         store.track("room_template_opened")
         Haptics.success()
         store.planToOpen = plan.id

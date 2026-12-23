@@ -89,6 +89,9 @@ import Combine
                 QuickActions.install()
             }
             if phase == .active {
+                // Вернулись из «Настроек» с доступом к камере — туда, откуда ушли.
+                MaketCamera.resume()
+                store.adoptMeasureMethods()
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
                 // Оплата прошла, а сервер тогда не ответил — дослать покупку сейчас.
@@ -348,7 +351,7 @@ struct RootView: View {
         .modifier(RootHosts())
         .modifier(PlanSaveWhereHost())
         .sheet(item: $store.arTransfer) { transfer in
-            NavigationStack { CalculatorView(kind: transfer.kind, initialValues: [transfer.key: String(format: "%.2f", transfer.value)], measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
+            NavigationStack { CalculatorView(kind: transfer.kind, initialValues: transfer.extra.merging([transfer.key: transfer.value]) { _, main in main }.mapValues { String(format: "%.2f", $0) }, measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
                     .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { store.arTransfer = nil } } } }
         }
     }

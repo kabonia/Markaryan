@@ -210,10 +210,10 @@ import UIKit
     private func cover(_ place: AppPlace) -> Bool {
         switch place {
         case .scanRoom, .outlineFloor, .ruler, .area:
-            guard !MaketCamera.gate else { rail(page).root.top.open(.cameraAccess); return false }
+            guard !MaketCamera.gate else { MaketCamera.wish = place; rail(page).root.top.open(.cameraAccess); return false }
             // Обычный iPhone (без датчика глубины) сканирует обводкой: углы пола по одному.
             if place == .scanRoom, Self.scansHere { store?.showRoomScan = true; return true }
-            store?.arStartsWithArea = place != .ruler
+            RulerStart.next = place == .ruler ? .length : (place == .area ? .area : .room)
             store?.showAR = true
         case .houseOutside: store?.showHouseScan = true
         case .studioRoom(let id): studio(id)

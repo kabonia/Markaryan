@@ -191,21 +191,30 @@ enum MaketPlanBuilder {
 /// Правка стены на плане: новая длина стены сдвигает всё, что за её концом (соседнюю стену с её окнами и дверями),
 /// вдоль стены. У прямоугольной комнаты так меняется и противоположная стена — как в жизни.
 enum MaketWallEdit {
+    /// `index` — сторона контура (0 — «Стена А»). Мебель дизайна, колонны и детали комнаты едут вместе со стенами (`PlanEditor`).
     static func setLength(_ plan: FloorPlan, wall index: Int, to length: Double) -> FloorPlan? {
         let sides = MaketPlanBuilder.sides(plan)
         guard sides.indices.contains(index), length >= 0.3, length <= 50 else { return nil }
         let a = sides[index].a, b = sides[index].b
         let old = a.distance(to: b)
         guard old > 1e-6 else { return nil }
-        let delta = length - old
-        if abs(delta) < 0.001 { return plan }
+        if abs(length - old) < 0.001 { return plan }
+        // Стена скана бывает собрана из кусков: тогда правим сам контур.
+        if let number = WallNames.number(ofSide: index, in: plan), let edited = try? PlanEditor.setWallLength(plan, wall: number, to: length) {
+            return edited
+        }
+        return stretched(plan, sides: sides, index: index, to: length)
+    }
+
+    private static func stretched(_ plan: FloorPlan, sides: [(a: PlanPoint, b: PlanPoint)], index: Int, to length: Double) -> FloorPlan? {
+        let a = sides[index].a, b = sides[index].b
+        let old = a.distance(to: b)
         let direction = (b - a) * (1 / old)
-        let shift = direction * delta
+        let shift = direction * (length - old)
         func move(_ p: PlanPoint) -> PlanPoint { (p - a).dot(direction) >= old - 0.05 ? p + shift : p }
         var updated = plan
-        let outline = plan.outline
-        updated.floorPolygon = outline.map(move)
-        updated.segments = plan.segments.map { segment -> PlanSegment? in
+        updated.floorPolygon = plan.outline.map(move)
+        updated.segments = plan.segments.compactMap { segment -> PlanSegment? in
             var s = segment
             // Проём на самой стене остаётся у её начала (от угла), остальное — по правилу.
             if s.kind != .wall, sideIndex(of: s, in: sides) == index {
@@ -215,8 +224,19 @@ enum MaketWallEdit {
             s.start = move(s.start)
             s.end = move(s.end)
             return s
-        }.compactMap { $0 }
+        }
         updated.objects = plan.objects.map { object -> PlanObject in var o = object; o.center = move(o.center); return o }
+        updated.columns = plan.columns.map { column in var c = column; c.center = move(c.center); return c }
+        updated.features = plan.features.map { $0.mapped(move) }
+        updated.proposals = plan.proposals.map { proposal in
+            var p = proposal
+            p.furniture = proposal.furniture.map { item in
+                var f = item
+                let at = move(PlanPoint(x: f.x, y: f.y)); f.x = at.x; f.y = at.y
+                return f
+            }
+            return p
+        }
         updated.editedAt = Date()
         guard valid(updated.floorPolygon) else { return nil }
         return updated
@@ -227,6 +247,7 @@ enum MaketWallEdit {
         guard height >= 1.8, height <= 8 else { return nil }
         var updated = plan
         updated.ceilingHeight = height
+        updated.measure?.ceilingGuessed = nil
         updated.segments = plan.segments.map { segment -> PlanSegment in
             var s = segment
             if s.kind == .wall { s.height = height } else { s.height = min(s.height, height - (s.elevation ?? 0) - 0.02) }
@@ -260,7 +281,7 @@ enum MaketWallEdit {
     }
 }
 
-/// Как снята комната и насколько ей верить — словами, как на макете.
+/// Как снята комната и насколько ей верить — словами. Одни и те же слова на экранах, в списке комнат и на листах мастеру.
 enum MaketMeasureMethod: String {
     case scan, manual, photo, sketch, camera
 
@@ -268,9 +289,9 @@ enum MaketMeasureMethod: String {
     var title: String {
         switch self {
         case .scan: "скан"
-        case .manual: "по размерам"
-        case .photo: "план по фото"
-        case .sketch: "по эскизу"
+        case .manual: "по рулетке"
+        case .photo: "по фото плана"
+        case .sketch: "по рисунку"
         case .camera: "камерой"
         }
     }
@@ -278,33 +299,44 @@ enum MaketMeasureMethod: String {
     /// Точность словами: «точно» или «проверить рулеткой».
     var accuracy: String { precise ? "точно" : "проверить рулеткой" }
     var precise: Bool { self == .scan || self == .manual }
-    /// «±1 см» у скана, «±5 см» у плана по фото.
+    /// Погрешность обмера одной фразой — такой же везде.
     var tolerance: String {
         switch self {
-        case .scan: "±1 см"
+        case .scan: "±2–3 см"
         case .manual: "по рулетке"
         case .photo: "±5 см"
         case .sketch: "±10 см"
         case .camera: "±5 см"
         }
     }
+    /// Приблизительный план (по фото, рисунку, углам пола): первая сверенная стена подгоняет его целиком.
+    var approximate: Bool { self == .photo || self == .sketch || self == .camera }
 }
 
-/// Метки способа обмера по комнатам (на этом iPhone): план по фото и эскиз от размеров по рулетке не отличить по самому плану.
+/// Способ обмера комнаты. Лежит в самом плане (`FloorPlan.measure`); до этого лежал в настройках телефона — оттуда только читаем.
 enum MaketMeasureLog {
     private static let key = "maket.measure.methods"
 
+    /// План ещё не сохранён — ставим способ прямо в него: `plan.measured(.camera)`. Здесь — для комнаты, которая уже в объекте.
     static func set(_ method: MaketMeasureMethod, for id: UUID) {
         var all = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
         all[id.uuidString] = method.rawValue
         UserDefaults.standard.set(all, forKey: key)
     }
 
-    static func method(_ plan: FloorPlan) -> MaketMeasureMethod {
-        let all = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
-        if let raw = all[plan.id.uuidString], let method = MaketMeasureMethod(rawValue: raw) { return method }
-        return plan.source == .lidar ? .scan : .manual
+    /// nil — способ не записан: комната из прежней версии или со второго телефона.
+    static func recorded(_ plan: FloorPlan) -> MaketMeasureMethod? {
+        if let raw = plan.measure?.method, let method = MaketMeasureMethod(rawValue: raw) { return method }
+        return saved(plan.id) ?? (plan.source == .lidar ? .scan : nil)
     }
+
+    /// Запись прежней версии в настройках телефона.
+    static func saved(_ id: UUID) -> MaketMeasureMethod? {
+        let all = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+        return all[id.uuidString].flatMap(MaketMeasureMethod.init(rawValue:))
+    }
+
+    static func method(_ plan: FloorPlan) -> MaketMeasureMethod { recorded(plan) ?? .manual }
 }
 
 /// Цены ИИ‑функций на экранах «Макета» — из прайса сервера (`BillingCenter.credits(for:)`). Пока сервер цену не прислал,

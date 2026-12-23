@@ -25,6 +25,11 @@ swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" 
 
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES Tests/Plan/main.swift -o "$OUT/markaryan-plan-tests"
+# Обмер комнаты: буквы стен, сверка рулеткой, «пора заканчивать скан», стена по трём точкам. Цены ИИ из файла обмера тесту не нужны.
+sed '/^\/\/\/ Цены ИИ/,$d' "$CORE/MaketMeasureCore.swift" > "$OUT/MaketMeasureShapes.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$OUT/MaketMeasureShapes.swift" "$CORE/RoomMeasure.swift" "$CORE/MeasurementGeometry.swift" "$CORE/AppPlaces.swift" "$CORE/ReturnPlace.swift" Tests/Measure/main.swift -o "$OUT/markaryan-measure-tests"
+"$OUT/markaryan-measure-tests"
 "$OUT/markaryan-plan-tests"
 # «План пальцем»: линия пальца → ровная комната, магниты, стены по размерам, пристройка, двери между комнатами, раздел линией.
 # shellcheck disable=SC2086

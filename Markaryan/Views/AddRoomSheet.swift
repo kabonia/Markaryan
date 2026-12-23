@@ -43,7 +43,11 @@ struct AddRoomSheet: View {
 
     private func rows(_ ways: [RoomWay]) -> some View {
         ForEach(ways) { way in
-            RoomWayRow(way: way, price: way.price(billing), last: way == ways.last) { open(way.place) }
+            RoomWayRow(way: way, price: way.price(billing), last: way == ways.last) {
+                // Отсюда — всегда новая комната, даже если «Переснять» не довели до конца.
+                RoomRetaking.shared.stop()
+                open(way.place)
+            }
         }
     }
 

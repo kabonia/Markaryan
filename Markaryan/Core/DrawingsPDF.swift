@@ -304,7 +304,7 @@ enum DrawingsPDF {
             // комплектацию и цвет образца марки на всё её «Кол.».
             func same(_ group: OpeningGroup) -> Bool {
                 guard group.prefix == prefix, group.type == type, group.width == width, group.height == height else { return false }
-                guard group.sample.window == segment.window, group.sample.door == segment.door else { return false }
+                guard group.sample.window?.typeOnly == segment.window?.typeOnly, group.sample.door?.typeOnly == segment.door?.typeOnly else { return false }
                 return group.sample.isFloorWindow == segment.isFloorWindow
             }
             if let index = groups.firstIndex(where: same) {
@@ -339,7 +339,7 @@ enum DrawingsPDF {
                   columns: [("Марка", 16), ("Изделие", 96), ("Размер, мм", 22), ("Комплектация (на 1 шт.)", 112), ("Цвет", 36), ("Кол.", 12)],
                   rows: rows)
         let y = origin.y + mm(6) + mm(9) + mm(6) * CGFloat(min(rows.count, 38)) + mm(3)
-        text("Размеры по скану ±3 см. Изделия заказывать после контрольного замера.", at: CGPoint(x: origin.x, y: y), font: font(7.5))
+        text("Размеры предварительные. Изделия заказывать после контрольного замера.", at: CGPoint(x: origin.x, y: y), font: font(7.5))
     }
 
     private static func drawOpeningMarks(_ cg: CGContext, plan: FloorPlan, t: Transform, schedule: [OpeningGroup]) {

@@ -21,10 +21,9 @@ struct SketchNameChips: View {
                 ForEach(SketchRoomNames.all, id: \.self) { key in
                     let title = key.tr
                     Button { Haptics.selection(); pick(title) } label: {
-                        Text(title).font(.footnote.weight(.semibold))
-                            .foregroundStyle(current == title ? Theme.onAccent : Theme.ink)
-                            .padding(.horizontal, 11).padding(.vertical, 7)
-                            .background { MaketChoicePlate(selected: current == title) }
+                        Text(title).font(.subheadline.weight(.bold))
+                            .padding(.horizontal, 13).frame(minHeight: 44)
+                            .maketChoice(current == title)
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
@@ -281,9 +280,10 @@ struct SketchSelectionPanel: View {
 
     @ViewBuilder private func wallPanel(_ segment: UUID) -> some View {
         if let side = wallSide(segment) {
+            let names = WallNames(room.plan)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label(String(format: "Стена %d · %@".tr, side.number, room.plan.name), systemImage: "line.diagonal")
+                    Label(names.side(side.number).map(MaketWalls.title) ?? "Перегородка".tr, systemImage: "line.diagonal")
                         .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
                     Spacer()
                     Text(Units.length(side.length)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.accent)
@@ -553,12 +553,12 @@ struct SketchSettingsSheet: View {
                             .font(.footnote).foregroundStyle(Theme.muted)
                     }
                     section("Высота потолка") {
+                        TextField(Units.imperial ? "9'" : "2,70", text: $ceiling)
+                            .keyboardType(.numbersAndPunctuation).font(.headline.monospacedDigit())
+                            .padding(.horizontal, 12).frame(minHeight: 48).fieldSurface(12)
                         HStack(spacing: 8) {
-                            TextField(Units.imperial ? "9'" : "2,70", text: $ceiling)
-                                .keyboardType(.numbersAndPunctuation).font(.headline.monospacedDigit())
-                                .padding(11).fieldSurface(12)
-                            Button("Для новых комнат") { setCeiling(all: false) }.buttonStyle(.bordered).tint(Theme.accent)
-                            Button("Для всех") { setCeiling(all: true) }.buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onAccent)
+                            chip("Для новых комнат", icon: "plus.square") { setCeiling(all: false) }
+                            chip("Для всех", icon: "square.grid.2x2") { setCeiling(all: true) }
                         }
                         if let ceilingNote {
                             Text(ceilingNote).font(.footnote.weight(.semibold))
@@ -571,10 +571,9 @@ struct SketchSettingsSheet: View {
                                 ForEach(Sketch.wallThicknesses, id: \.self) { t in
                                     let on = abs(sketch.wallThickness - t) < 1e-9
                                     Button { _ = edit(nil) { s in s.wallThickness = t }; Haptics.selection() } label: {
-                                        Text(thicknessTitle(t)).font(.footnote.weight(.semibold)).monospacedDigit()
-                                            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                                            .padding(.horizontal, 12).padding(.vertical, 8)
-                                            .background { MaketChoicePlate(selected: on) }
+                                        Text(thicknessTitle(t)).font(.subheadline.weight(.bold)).monospacedDigit()
+                                            .padding(.horizontal, 14).frame(minHeight: 44)
+                                            .maketChoice(on)
                                     }
                                     .buttonStyle(PremiumPressStyle())
                                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -599,20 +598,17 @@ struct SketchSettingsSheet: View {
                                 .tint(Theme.fill)
                             }
                             HStack(spacing: 8) {
-                                Button { onCalibrate() } label: { Label("Задать масштаб", systemImage: "ruler") }
-                                    .buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onAccent)
-                                Button(role: .destructive) { removePhoto() } label: { Label("Убрать фото", systemImage: "trash") }
-                                    .buttonStyle(.bordered)
+                                chip("Задать масштаб", icon: "ruler") { onCalibrate() }
+                                chip("Убрать фото", icon: "trash", danger: true) { removePhoto() }
                             }
                             Text("Масштаб: проведите пальцем по стене на фото и впишите её настоящую длину.")
                                 .font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
-                    Button(role: .destructive) { confirmRestart = true } label: {
-                        Label("Начать заново", systemImage: "trash").frame(maxWidth: .infinity)
+                    if !sketch.rooms.isEmpty || sketch.underlay != nil {
+                        Button { confirmRestart = true } label: { MaketButtonFace(title: "Начать заново", icon: "trash", kind: .danger) }
+                            .buttonStyle(PressScaleStyle(scale: 0.98))
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(sketch.rooms.isEmpty && sketch.underlay == nil)
                 }
                 .padding(20)
             }
@@ -629,6 +625,16 @@ struct SketchSettingsSheet: View {
                 Button("Отмена", role: .cancel) {}
             }
         }
+    }
+
+    private func chip(_ title: String, icon: String, danger: Bool = false, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(danger ? Theme.danger : Theme.ink)
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 48)
+                .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -667,22 +673,7 @@ struct SketchSettingsSheet: View {
     private func load(_ item: PhotosPickerItem) {
         Task { @MainActor in
             guard let data = try? await item.loadTransferable(type: Data.self), let picked = UIImage(data: data) else { return }
-            // Большое фото — до 2400 точек по длинной стороне: память и скорость холста.
-            let longest = max(picked.size.width, picked.size.height)
-            let k = min(1, 2400 / max(1, longest))
-            let size = CGSize(width: (picked.size.width * k).rounded(), height: (picked.size.height * k).rounded())
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in picked.draw(in: CGRect(origin: .zero, size: size)) }
-            // Своё имя файла у каждого фото: отмена вернёт прежнюю подложку вместе с её картинкой.
-            let underlay = SketchUnderlay(origin: PlanPoint(x: 0, y: 0), metersPerPixel: 10 / Double(max(1, size.width)),
-                                          opacity: 0.45, file: SketchDraft.newUnderlayFile())
-            guard let url = SketchDraft.underlayURL(underlay, object: object), let jpeg = resized.jpegData(compressionQuality: 0.85) else { return }
-            do {
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try jpeg.write(to: url, options: .atomic)
-            } catch { return }
-            // Пока без масштаба: фото шириной 10 м от начала рисунка.
+            guard let underlay = SketchUnderlayPhoto.save(picked, object: object) else { return }
             _ = edit(nil) { s in s.underlay = underlay }
             Haptics.success()
         }
@@ -691,6 +682,30 @@ struct SketchSettingsSheet: View {
     /// Картинка остаётся на диске до сохранения рисунка: «Отменить» вернёт подложку.
     private func removePhoto() {
         _ = edit(nil) { s in s.underlay = nil }
+    }
+}
+
+// MARK: - Фото плана под рисунком
+
+@MainActor enum SketchUnderlayPhoto {
+    /// Картинка — рядом с черновиком, до 2400 точек по длинной стороне: память и скорость холста. Своё имя файла у каждого фото:
+    /// отмена вернёт прежнюю подложку вместе с её картинкой. nil — не записалась.
+    static func save(_ picked: UIImage, object: UUID) -> SketchUnderlay? {
+        let longest = max(picked.size.width, picked.size.height)
+        let k = min(1, 2400 / max(1, longest))
+        let size = CGSize(width: (picked.size.width * k).rounded(), height: (picked.size.height * k).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in picked.draw(in: CGRect(origin: .zero, size: size)) }
+        // Пока без масштаба: фото шириной 10 м от начала рисунка.
+        let underlay = SketchUnderlay(origin: PlanPoint(x: 0, y: 0), metersPerPixel: 10 / Double(max(1, size.width)),
+                                      opacity: 0.45, file: SketchDraft.newUnderlayFile())
+        guard let url = SketchDraft.underlayURL(underlay, object: object), let jpeg = resized.jpegData(compressionQuality: 0.85) else { return nil }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try jpeg.write(to: url, options: .atomic)
+        } catch { return nil }
+        return underlay
     }
 }
 
