@@ -36,7 +36,9 @@ await send({ kind: 'fixed', fix: body.fixes[0].id, photos: photos.slice(3), text
 const replies = crew.sync(INSTALL, { links: [{ id, after: 0 }] });
 // Обрыв: приложение не подтвердило — сервер отдаёт то же самое ещё раз.
 const again = crew.sync(INSTALL, { links: [{ id, after: 0 }] });
-const later = crew.sync(INSTALL, { links: [{ id, after: 4 }, { id: 'AAAAAAAAAAAAAAAAAAAAAA', after: 0 }] });
+// Записало слова, а фото скачало только до первого ответа.
+const words = crew.sync(INSTALL, { links: [{ id, after: 4, got: 1 }] });
+const later = crew.sync(INSTALL, { links: [{ id, after: 4, got: 4 }, { id: 'AAAAAAAAAAAAAAAAAAAAAA', after: 0 }] });
 const others = crew.sync(INSTALL, { links: [] });
-fs.writeFileSync(process.argv[3], JSON.stringify({ made, repeated: crew.create(INSTALL, body), page, photos, replies, again, later, others }));
+fs.writeFileSync(process.argv[3], JSON.stringify({ made, repeated: crew.create(INSTALL, body), page, photos, replies, again, words, later, others }));
 crew.close(INSTALL, id, 4);

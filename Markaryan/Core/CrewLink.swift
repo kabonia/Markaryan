@@ -9,7 +9,8 @@ import Foundation
 //
 // Каждый ответ записывается ровно один раз: номер последнего (`CrewLink.seen`) меняется вместе с самими записями и лежит в
 // том же объекте, поэтому сохраняются они только вместе. Повтор, обрыв связи и закрытое на полпути приложение ничего не
-// задваивают. Сеть — CrewInbox.swift, экран — Views/CrewLinkView.swift.
+// задваивают. Слова записываются сразу, а фото качаются следом: их номера в записях стоят с самого начала.
+// Сеть — CrewInbox.swift, действия над объектом — AppStore+Crew.swift, экран — Views/CrewLinkView.swift.
 // Только Foundation: проверяется тестами (Tests/CrewLink).
 
 /// Ссылка на одного мастера. Лежит в объекте (`ObjectWorks.links`): второй участник видит, что она есть.
@@ -57,10 +58,11 @@ struct CrewLink: Codable, Identifiable, Equatable {
     var previewURL: String { url + "?see=1" }
 
     /// Готовое сообщение мастеру: что это и что делать.
-    func invitation(object: String) -> String {
+    func words(object: String) -> String {
         String(format: "%@, здесь ваши работы и замечания по объекту «%@». Откройте на телефоне: оттуда можно прислать фото и отметить «Готово». Приложение не нужно.".tr, worker, object)
-            + "\n" + url
     }
+
+    func invitation(object: String) -> String { words(object: object) + "\n" + url }
 
     /// Номер отчёта мастера за день: дополняем один и тот же, сколько бы раз за день он ни писал.
     func reportID(on day: Date, calendar: Calendar) -> UUID {
@@ -359,11 +361,15 @@ struct CrewNews: Identifiable, Equatable {
     }
 }
 
-/// Что вышло из новых ответов: фото, которые надо добавить в объект, и новости для хозяина.
+/// Что вышло из новых ответов: фото, которые надо скачать в объект, и новости для хозяина.
 struct CrewTaken: Equatable {
-    struct Photo: Equatable {
-        /// Номер в объекте; файл уже лежит под ним.
+    /// Фото мастера. В записях объекта его номер уже стоит, самого файла ещё нет.
+    struct Photo: Codable, Equatable {
+        /// Номер в объекте.
         var id: UUID
+        /// Номер на сервере и ответ, в котором оно пришло.
+        var source: UUID
+        var n: Int
         var date: Date
         var caption: String
         var roomID: UUID?
@@ -380,14 +386,14 @@ extension ObjectWorks {
     /// Сдал ли мастер эту работу или задачу.
     func handover(_ id: UUID) -> Handover? { handovers.first { $0.id == id } }
 
-    /// Записать новые ответы мастера. Уже записанные (номер не больше `CrewLink.seen`) пропускаются.
-    /// `got` — какие фото мастера уже скачаны (номера сервера): фото, которых на сервере больше нет, в записи не попадут.
-    mutating func take(_ events: [CrewEvent], link id: UUID, site: CrewSite, got: Set<UUID> = [], calendar: Calendar = .current) -> CrewTaken {
+    /// Записать новые ответы мастера. Уже записанные (номер не больше `CrewLink.seen`) пропускаются. Фото, которых на
+    /// сервере больше нет, в записи не попадут; остальные вызывающий скачает (`CrewTaken.photos`).
+    mutating func take(_ events: [CrewEvent], link id: UUID, site: CrewSite, calendar: Calendar = .current) -> CrewTaken {
         var out = CrewTaken()
         guard let at = links.firstIndex(where: { $0.id == id }) else { return out }
         for event in events.sorted(by: { $0.n < $1.n }) where event.n > links[at].seen {
             links[at].seen = event.n
-            var step = CrewStep(event: event, link: links[at], site: site, photos: event.photos.map(\.id).filter(got.contains).map(links[at].photoID), calendar: calendar)
+            var step = CrewStep(event: event, link: links[at], site: site, calendar: calendar)
             switch event.kind {
             case .report: takeReport(&step)
             case .done: takeDone(&step)
@@ -409,9 +415,7 @@ extension ObjectWorks {
         step.keep(caption: first.isEmpty ? String(format: "От мастера: %@".tr, step.link.worker) : step.link.worker + ": " + first.crewShort(80))
         // Фото уже нет на сервере, а слов не было: сказать об этом честнее, чем промолчать.
         let lost = event.photos.count - step.photos.count
-        var lines = event.lines.map { DailyReport.Line(title: $0, share: nil) }
-        if lost > 0 { lines.append(DailyReport.Line(title: String(format: "Фото не сохранились: %lld".tr, lost), share: nil)) }
-        write(lines, step)
+        write(event.lines.map { DailyReport.Line(title: $0, share: nil) } + (lost > 0 ? [.lost(lost)] : []), step)
         step.tell(event.lines.isEmpty && event.needs.isEmpty ? .photos : .message, text: first, target: .report(step.reportID))
     }
 
@@ -484,6 +488,24 @@ extension ObjectWorks {
         if let id = event.fix, let index = remarks.firstIndex(where: { $0.id == id }), remarks[index].awaitsCheck {
             remarks[index].undoFix(at: event.at)
             out.news.removeAll { $0.target == .remark(id) }
+        }
+    }
+
+    /// Эти фото скачать уже не получится. Записи остаются, а в отчёте так и сказано.
+    mutating func lose(_ photos: Set<UUID>) {
+        for index in reports.indices {
+            let count = reports[index].photos.filter(photos.contains).count
+            guard count > 0 else { continue }
+            reports[index].photos.removeAll(where: photos.contains)
+            reports[index].lines.append(.lost(count))
+        }
+        for index in handovers.indices { handovers[index].photos.removeAll(where: photos.contains) }
+        for index in remarks.indices {
+            if let after = remarks[index].afterPhoto, photos.contains(after) { remarks[index].afterPhoto = nil }
+            for step in remarks[index].log.indices {
+                if let photo = remarks[index].log[step].photo, photos.contains(photo) { remarks[index].log[step].photo = nil }
+                remarks[index].log[step].more.removeAll(where: photos.contains)
+            }
         }
     }
 
@@ -577,20 +599,22 @@ private struct CrewStep {
     let event: CrewEvent
     let link: CrewLink
     let site: CrewSite
-    /// Скачанные фото — номерами объекта.
-    let photos: [UUID]
     let calendar: Calendar
+    /// Фото, которые ещё можно забрать, — номерами объекта.
+    let photos: [UUID]
     private(set) var kept: [CrewTaken.Photo] = []
     private(set) var news: CrewNews?
 
-    init(event: CrewEvent, link: CrewLink, site: CrewSite, photos: [UUID], calendar: Calendar) {
-        self.event = event; self.link = link; self.site = site; self.photos = photos; self.calendar = calendar
+    init(event: CrewEvent, link: CrewLink, site: CrewSite, calendar: Calendar) {
+        self.event = event; self.link = link; self.site = site; self.calendar = calendar
+        photos = event.photos.filter { !$0.gone }.map { link.photoID($0.id) }
     }
 
     var reportID: UUID { link.reportID(on: event.at, calendar: calendar) }
 
     mutating func keep(caption: String, room: UUID? = nil) {
-        kept = photos.map { CrewTaken.Photo(id: $0, date: event.at, caption: caption, roomID: room) }
+        kept = event.photos.filter { !$0.gone }
+            .map { CrewTaken.Photo(id: link.photoID($0.id), source: $0.id, n: event.n, date: event.at, caption: caption, roomID: room) }
     }
 
     mutating func tell(_ kind: CrewNews.Kind, title: String = "", text: String, target: WaitingItem.Target) {
@@ -606,6 +630,10 @@ extension String {
         guard flat.count > limit else { return flat }
         return flat.prefix(limit - 1).trimmingCharacters(in: .whitespaces) + "…"
     }
+}
+
+private extension DailyReport.Line {
+    static func lost(_ count: Int) -> DailyReport.Line { DailyReport.Line(title: String(format: "Фото не сохранились: %lld".tr, count), share: nil) }
 }
 
 extension DailyReport {
@@ -824,6 +852,8 @@ struct CrewMemory: Codable, Equatable {
     var pageAt: Date?
     /// Картинки, которых у сервера ещё нет.
     var need: [String] = []
+    /// Фото мастера, которые ещё надо скачать: ответы записаны в фоне или связь оборвалась на полпути.
+    var photos: [CrewTaken.Photo] = []
     /// Когда мастер открывал страницу в последний раз; nil — ещё не открывал.
     var openedAt: Date?
     /// Когда последний раз узнали у сервера.
@@ -844,13 +874,17 @@ struct CrewMemory: Codable, Equatable {
         page = (try? c.decodeIfPresent(CrewContent.self, forKey: .page)) ?? nil
         pageAt = (try? c.decodeIfPresent(Date.self, forKey: .pageAt)) ?? nil
         need = (try? c.decodeIfPresent([String].self, forKey: .need)) ?? []
+        photos = (try? c.decodeIfPresent([CrewTaken.Photo].self, forKey: .photos)) ?? []
         openedAt = (try? c.decodeIfPresent(Date.self, forKey: .openedAt)) ?? nil
         checkedAt = (try? c.decodeIfPresent(Date.self, forKey: .checkedAt)) ?? nil
         closing = (try? c.decodeIfPresent(Bool.self, forKey: .closing)) ?? false
         missingSince = (try? c.decodeIfPresent(Date.self, forKey: .missingSince)) ?? nil
     }
 
-    private enum CodingKeys: String, CodingKey { case object, worker, page, pageAt, need, openedAt, checkedAt, closing, missingSince }
+    private enum CodingKeys: String, CodingKey { case object, worker, page, pageAt, need, photos, openedAt, checkedAt, closing, missingSince }
+
+    /// До какого ответа забрано всё, и фото тоже: пока фото не здесь, сервер их бережёт. `seen` — до какого записаны слова.
+    func got(_ seen: Int) -> Int { min(seen, (photos.map(\.n).min() ?? seen + 1) - 1) }
 
     /// Мастер открыл страницу уже после того, как на ней появилось нынешнее содержимое.
     var opened: Date? { openedAt.flatMap { at in pageAt.map { at >= $0 } == true ? at : nil } }

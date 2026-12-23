@@ -8,7 +8,7 @@ var passed = 0
 func check(_ condition: @autoclosure () -> Bool, _ name: String) { if !condition() { fatalError("FAIL: \(name)") }; passed += 1 }
 
 func id(_ n: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", n))! }
-let t0 = Date(timeIntervalSince1970: 1_797_499_200)   // 17 декабря 2026 г., 00:00 UTC
+let t0 = Date(timeIntervalSince1970: 1_797_465_600)   // 17 декабря 2026 г., 00:00 UTC
 let day: TimeInterval = 86_400, hour: TimeInterval = 3_600
 var utc = Calendar(identifier: .gregorian)
 utc.timeZone = TimeZone(identifier: "UTC")!
@@ -84,7 +84,7 @@ check(link.previewURL == "https://example.ru/b/KEYabcdefghjkmnpqrstuv?see=1", "�
 let photos = (71...79).map(id)
 var works = book()
 let first = CrewEvent(n: 1, kind: .report, at: t0 + 10 * hour, text: "Затёр швы\nПоставил порог", needs: "Затирка 1 кг", photos: [photos[0], photos[1]])
-var taken = works.take([first], link: link.id, site: site, got: [photos[0], photos[1]], calendar: utc)
+var taken = works.take([first], link: link.id, site: site, calendar: utc)
 check(works.reports.count == 1 && works.links[0].seen == 1, "отчёт появился, номер запомнен")
 var report = works.reports[0]
 check(report.author == "Иван" && report.authorID == ivan && report.awaitsAccept && !report.isOwn && report.crew == link.id, "отчёт мастера ждёт хозяина")
@@ -96,12 +96,12 @@ check(taken.news.count == 1 && taken.news[0].kind == .message && taken.news[0].l
 
 // Тот же ответ ещё раз (связь оборвалась, приложение не подтвердило) — ничего не меняется.
 let before = works
-taken = works.take([first], link: link.id, site: site, got: [photos[0], photos[1]], calendar: utc)
+taken = works.take([first], link: link.id, site: site, calendar: utc)
 check(works == before && taken == CrewTaken(), "повтор ничего не задваивает")
 
 works.reports[0].accepted = true
 taken = works.take([CrewEvent(n: 2, kind: .report, at: t0 + 17 * hour, photos: [photos[2]]), CrewEvent(n: 3, kind: .report, at: t0 + 33 * hour, needs: "Решите, где розетка")],
-                   link: link.id, site: site, got: [photos[2]], calendar: utc)
+                   link: link.id, site: site, calendar: utc)
 report = works.reports[0]
 check(works.reports.count == 2 && report.photos.count == 3 && report.lines.count == 2 && report.awaitsAccept, "в тот же день — тот же отчёт, посмотреть ещё раз")
 check(works.reports[1].date == t0 + day && works.reports[1].needs == "Решите, где розетка" && works.reports[1].summary == "нужно: Решите, где розетка", "на другой день — другой отчёт")
@@ -116,7 +116,9 @@ check(works.looked(link.id) == 0, "более ранний не смотрели
 
 // Фото, которых на сервере уже нет; ответы пришли вразнобой.
 works = book()
-taken = works.take([CrewEvent(n: 2, kind: .report, at: t0 + hour, text: "Второе"), CrewEvent(n: 1, kind: .report, at: t0, photos: [photos[0], photos[1]])], link: link.id, site: site, got: [photos[0]], calendar: utc)
+var half = CrewEvent(n: 1, kind: .report, at: t0, photos: [photos[0], photos[1]])
+half.photos[1].gone = true
+taken = works.take([CrewEvent(n: 2, kind: .report, at: t0 + hour, text: "Второе"), half], link: link.id, site: site, calendar: utc)
 check(works.reports[0].lines.map(\.title) == ["Фото не сохранились: 1", "Второе"] && works.reports[0].photos.count == 1, "порядок — по номерам; про пропавшее фото сказано: \(works.reports[0].lines.map(\.title))")
 check(works.take([CrewEvent(n: 9, kind: .report, at: t0)], link: id(99), site: site, calendar: utc) == CrewTaken(), "незнакомая ссылка — ничего не трогаем")
 
@@ -137,7 +139,7 @@ func state(_ works: ObjectWorks, _ job: UUID, tasks: [CrewTask] = site.tasks) ->
     return page.jobs.first { $0.id == job.uuidString.lowercased() }.map { $0.state.rawValue + ($0.note.isEmpty ? "" : ": " + $0.note) } ?? page.fixes.first { $0.id == job.uuidString.lowercased() }.map { $0.state.rawValue + ($0.note.isEmpty ? "" : ": " + $0.note) } ?? "нет"
 }
 check(works.lateWorks(now: t0, calendar: utc).map(\.id) == [tile] && waiting(works).contains { $0.kind == .work && $0.urgency == .overdue }, "до ответа плитка опаздывает")
-taken = works.take([CrewEvent(n: 1, kind: .done, at: t0 + 9 * hour, job: tile, title: "Плитка, санузел", text: "Швы сохнут до завтра", photos: [photos[0]])], link: link.id, site: site, got: [photos[0]], calendar: utc)
+taken = works.take([CrewEvent(n: 1, kind: .done, at: t0 + 9 * hour, job: tile, title: "Плитка, санузел", text: "Швы сохнут до завтра", photos: [photos[0]])], link: link.id, site: site, calendar: utc)
 check(works.schedule[0].status == .inProgress && works.schedule[0].progress == 0.6, "работа сама не закрывается")
 check(works.handover(tile)?.waits == true && works.handover(tile)?.note == "Швы сохнут до завтра" && works.handover(tile)?.photos == [link.photoID(photos[0])], "сдана с фото и словами")
 check(taken.photos[0].caption == "Плитка · санузел" && taken.photos[0].roomID == bath, "фото — к работе и к комнате")
@@ -181,7 +183,7 @@ check(!waiting(works).contains { $0.kind == .workCheck }, "работу удал
 
 // Повторное «Готово» до проверки дополняет первое; «Готово» и сразу «Отменить» в одной пачке — новости нет.
 works = book()
-taken = works.take([CrewEvent(n: 1, kind: .done, at: t0, job: tile, text: "Раз", photos: [photos[0]]), CrewEvent(n: 2, kind: .done, at: t0, job: tile, text: "Два", photos: [photos[1]])], link: link.id, site: site, got: Set(photos), calendar: utc)
+taken = works.take([CrewEvent(n: 1, kind: .done, at: t0, job: tile, text: "Раз", photos: [photos[0]]), CrewEvent(n: 2, kind: .done, at: t0, job: tile, text: "Два", photos: [photos[1]])], link: link.id, site: site, calendar: utc)
 check(works.handovers.count == 1 && works.handover(tile)?.note == "Раз\nДва" && works.handover(tile)?.photos.count == 2, "второе «Готово» дополняет первое")
 taken = works.take([CrewEvent(n: 3, kind: .done, at: t0, job: paint), CrewEvent(n: 4, kind: .undo, at: t0, job: paint), CrewEvent(n: 5, kind: .report, at: t0, text: "Ой")], link: link.id, site: site, calendar: utc)
 check(works.handover(paint) == nil && taken.news.map(\.kind) == [.message] && works.links[0].seen == 5, "передумал — работа снова его, новости нет")
@@ -200,7 +202,7 @@ check(works.acceptHandover(priming) != nil && works.returnHandover(priming, note
 
 // Работы уже нет или её приняли раньше: слова и фото не теряются.
 works = book()
-taken = works.take([CrewEvent(n: 1, kind: .done, at: t0, job: id(999), title: "Стяжка, кухня", text: "Залил", photos: [photos[0]])], link: link.id, site: site, got: Set(photos), calendar: utc)
+taken = works.take([CrewEvent(n: 1, kind: .done, at: t0, job: id(999), title: "Стяжка, кухня", text: "Залил", photos: [photos[0]])], link: link.id, site: site, calendar: utc)
 check(works.handovers.isEmpty && works.reports[0].lines[0].title == "Готово: Стяжка, кухня" && works.reports[0].lines[0].note == "Залил" && works.reports[0].photos.count == 1, "работу убрали — ответ в отчёте за день")
 taken = works.take([CrewEvent(n: 2, kind: .done, at: t0, job: doors), CrewEvent(n: 3, kind: .done, at: t0, job: doors, text: "Смазал петли")], link: link.id, site: site, calendar: utc)
 check(works.schedule[2].status == .done && works.handovers.isEmpty && taken.news.count == 1 && works.reports[0].lines.last?.title == "Двери", "уже принятая не открывается заново")
@@ -208,7 +210,7 @@ check(works.schedule[2].status == .done && works.handovers.isEmpty && taken.news
 // MARK: 5. «Исправил»: замечание ждёт проверки
 
 works = book()
-taken = works.take([CrewEvent(n: 1, kind: .fixed, at: t0 + hour, fix: grout, title: "Нет затирки в углу", text: "Затёр эпоксидной", photos: [photos[0], photos[1], photos[2]])], link: link.id, site: site, got: Set(photos), calendar: utc)
+taken = works.take([CrewEvent(n: 1, kind: .fixed, at: t0 + hour, fix: grout, title: "Нет затирки в углу", text: "Затёр эпоксидной", photos: [photos[0], photos[1], photos[2]])], link: link.id, site: site, calendar: utc)
 var remark = works.remark(grout)!
 check(remark.awaitsCheck && remark.afterPhoto == link.photoID(photos[0]) && remark.fixNote == "Затёр эпоксидной" && remark.fixedAt == t0 + hour, "«стало» и ответ мастера")
 check(remark.log.last?.more == [link.photoID(photos[1]), link.photoID(photos[2])] && remark.path.first { $0.title == "исправлено" }?.more.count == 2, "остальные фото — в истории рядом")
@@ -219,7 +221,7 @@ check(waiting(works).contains { $0.kind == .remarkCheck && $0.target == .remark(
 works.change(grout) { $0.giveBack(note: "Пустоты справа", photo: id(902), at: t0 + 2 * hour) }
 var page = works.crewContent(works.links[0], site: site, now: t0 + 2 * hour, zone: utc.timeZone)
 check(page.fixes[0].state == .back && page.fixes[0].note == "Пустоты справа" && page.fixes[0].back == id(902).uuidString.lowercased() && page.fixes[0].photo == id(901).uuidString.lowercased(), "возврат на странице мастера")
-_ = works.take([CrewEvent(n: 2, kind: .fixed, at: t0 + 3 * hour, fix: grout, photos: [photos[3]])], link: link.id, site: site, got: Set(photos), calendar: utc)
+_ = works.take([CrewEvent(n: 2, kind: .fixed, at: t0 + 3 * hour, fix: grout, photos: [photos[3]])], link: link.id, site: site, calendar: utc)
 remark = works.remark(grout)!
 check(remark.awaitsCheck && remark.fixNote.isEmpty && remark.afterPhoto == link.photoID(photos[3]) && remark.log.map(\.kind) == [.sent, .fixed, .returned, .fixed], "вторая попытка; история цела: \(remark.log.map(\.kind))")
 _ = works.take([CrewEvent(n: 3, kind: .undo, at: t0 + 4 * hour, fix: grout)], link: link.id, site: site, calendar: utc)
@@ -231,7 +233,7 @@ _ = works.take([CrewEvent(n: 4, kind: .fixed, at: t0 + 4 * hour, fix: crack), Cr
 check(works.remark(crack)!.status == .sent && !works.remark(crack)!.needsSending, "раз ответил — оно у него")
 // Закрытое раньше и удалённое.
 works.change(grout) { $0.accept(at: t0 + 5 * hour) }
-taken = works.take([CrewEvent(n: 6, kind: .fixed, at: t0 + 5 * hour, fix: grout, text: "Ещё раз протёр", photos: [photos[4]]), CrewEvent(n: 7, kind: .fixed, at: t0 + 5 * hour, fix: id(998), title: "Скол", text: "Заменил")], link: link.id, site: site, got: Set(photos), calendar: utc)
+taken = works.take([CrewEvent(n: 6, kind: .fixed, at: t0 + 5 * hour, fix: grout, text: "Ещё раз протёр", photos: [photos[4]]), CrewEvent(n: 7, kind: .fixed, at: t0 + 5 * hour, fix: id(998), title: "Скол", text: "Заменил")], link: link.id, site: site, calendar: utc)
 check(works.remark(grout)!.isClosed && works.reports[0].lines.map(\.title) == ["Замечание 3: Нет затирки в углу", "Исправлено: Скол"] && works.reports[0].lines.map(\.note) == ["Ещё раз протёр", "Заменил"], "закрытое не открывается, слова — в отчёте: \(works.reports[0].lines.map(\.title))")
 var closing = works.remark(crack)!
 closing.fix(at: t0); closing.accept(at: t0 + 1); closing.undoAccept()
@@ -261,7 +263,7 @@ page = works.crewContent(works.links[0], site: site, now: t0 + day, zone: utc.ti
 check(page.jobs.last?.title == "Плитка" && page.jobs.last?.state == .done && page.fixes.last?.number == 3 && page.fixes.last?.state == .done && page.fixes.last?.photo == "" && page.seen == 1, "принятое — в конце списка")
 page = works.crewContent(works.links[0], site: site, now: t0 + 31 * day, zone: utc.timeZone)
 check(!page.jobs.contains { $0.title == "Плитка" } && page.fixes.map(\.number) == [4], "через месяц — нет")
-check(CrewContent.day(Date(timeIntervalSince1970: 1_797_499_200 - 60), zone: TimeZone(secondsFromGMT: 3 * 3600)!) == "2026-12-17" && CrewContent.day(nil).isEmpty, "день — по часам телефона")
+check(CrewContent.day(Date(timeIntervalSince1970: 1_797_465_600 - 60), zone: TimeZone(secondsFromGMT: 3 * 3600)!) == "2026-12-17" && CrewContent.day(nil).isEmpty, "день — по часам телефона")
 check(!CrewContent.sees.isEmpty && !CrewContent.hides.isEmpty, "до создания ссылки сказано, что внутри")
 
 // Мастер открыл страницу — замечания на ней уже у него; поправленное после этого он ещё не видел.
@@ -278,6 +280,20 @@ page = works.crewContent(link, site: site, now: t0, zone: utc.timeZone)
 check(works.markSeen(page, link: link, site: site, opened: t0 + 4 * hour, zone: utc.timeZone) && !works.remark(grout)!.needsSending && works.remark(grout)!.stateTitle == "вернули мастеру", "часы сервера отстают от телефона — отметка всё равно верна")
 check(link.invitation(object: "Квартира на Лесной").hasPrefix("Иван, здесь ваши работы и замечания по объекту «Квартира на Лесной»") && link.invitation(object: "").hasSuffix(link.url), "готовое сообщение")
 
+// Слова записаны, а фото ещё не скачаны: сервер бережёт их, пока не скажем «забрали». Не нашлось — запись без него.
+works = book()
+taken = works.take([CrewEvent(n: 1, kind: .report, at: t0, text: "Утро"), CrewEvent(n: 2, kind: .report, at: t0, photos: [photos[0], photos[1]]), CrewEvent(n: 3, kind: .done, at: t0, job: tile, photos: [photos[2]]),
+                    CrewEvent(n: 4, kind: .fixed, at: t0, fix: grout, photos: [photos[3], photos[4]])], link: link.id, site: site, calendar: utc)
+var waitingPhotos = CrewMemory(object: object, worker: ivan)
+check(waitingPhotos.got(4) == 4, "ждать нечего — забрано всё")
+waitingPhotos.photos = taken.photos
+check(taken.photos.map(\.n) == [2, 2, 3, 4, 4] && taken.photos.map(\.source) == Array(photos[0...4]) && waitingPhotos.got(4) == 1, "фото ждут: забрано до первого ответа")
+waitingPhotos.photos.removeAll { $0.n == 2 }
+check(waitingPhotos.got(4) == 2 && (try! JSONDecoder().decode(CrewMemory.self, from: JSONEncoder().encode(waitingPhotos))) == waitingPhotos, "скачали часть — и это помним после перезапуска")
+works.lose([link.photoID(photos[1]), link.photoID(photos[2]), link.photoID(photos[3])])
+check(works.reports[0].photos == [link.photoID(photos[0])] && works.reports[0].lines.last?.title == "Фото не сохранились: 1" && works.handover(tile)?.photos == [], "нет фото — в отчёте так и сказано")
+check(works.remark(grout)!.awaitsCheck && works.remark(grout)!.afterPhoto == nil && works.remark(grout)!.log.last?.more == [link.photoID(photos[4])], "замечание остаётся исправленным")
+
 // Память телефона: открывал ли нынешнее содержимое; удаление могут отменить — закрываем не сразу.
 var memory = CrewMemory(object: object, worker: ivan, page: page, pageAt: t0, need: ["plan-1"])
 memory.openedAt = t0 - 1
@@ -290,7 +306,7 @@ check(!memory.missing(false, sure: true, now: t0 + 62) && memory.missingSince ==
 // MARK: 7. Сохранение, прошлая версия, копия
 
 works = book()
-_ = works.take([first, CrewEvent(n: 2, kind: .done, at: t0, job: tile, photos: [photos[2]]), CrewEvent(n: 3, kind: .done, at: t0, job: priming), CrewEvent(n: 4, kind: .fixed, at: t0, fix: grout, photos: [photos[3], photos[4]])], link: link.id, site: site, got: Set(photos), calendar: utc)
+_ = works.take([first, CrewEvent(n: 2, kind: .done, at: t0, job: tile, photos: [photos[2]]), CrewEvent(n: 3, kind: .done, at: t0, job: priming), CrewEvent(n: 4, kind: .fixed, at: t0, fix: grout, photos: [photos[3], photos[4]])], link: link.id, site: site, calendar: utc)
 let saved = try! JSONDecoder().decode(ObjectWorks.self, from: JSONEncoder().encode(works))
 check(saved == works && !saved.isEmpty, "запись и чтение без потерь")
 let old = try! JSONDecoder().decode(ObjectWorks.self, from: Data(contentsOf: URL(fileURLWithPath: "Tests/Fixtures/works-284.json")))
@@ -310,7 +326,7 @@ check(works.template.links.isEmpty && works.template.handovers.isEmpty && works.
 
 func stamps(_ list: [(String, UUID, Double)]) -> [String: Date] { Dictionary(uniqueKeysWithValues: list.map { ($0.0 + $0.1.uuidString, t0 + $0.2) }) }
 var mine = book()
-_ = mine.take([first], link: link.id, site: site, got: Set(photos), calendar: utc)
+_ = mine.take([first], link: link.id, site: site, calendar: utc)
 var theirs = mine
 let reportID = mine.reports[0].id
 // Супруг нажал «Принять», а здесь тем временем пришло ещё одно сообщение.
@@ -349,7 +365,7 @@ check(merged.links.count == 1 && merged.handovers.count == 1 && merged.reports[0
 if CommandLine.arguments.count == 2 {
     struct Cases: Decodable {
         struct Page: Decodable { struct Item: Decodable { var title: String; var state: String }; var jobs: [Item]; var fixes: [Item] }
-        var made: CrewMade, repeated: CrewMade, page: Page, photos: [UUID], replies: CrewReplies, again: CrewReplies, later: CrewReplies, others: CrewReplies
+        var made: CrewMade, repeated: CrewMade, page: Page, photos: [UUID], replies: CrewReplies, again: CrewReplies, words: CrewReplies, later: CrewReplies, others: CrewReplies
     }
     let cases = try! JSONDecoder().decode(Cases.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
     check(cases.made.link.key.count == 22 && cases.made.link.url.hasSuffix("/b/" + cases.made.link.key) && !cases.made.again && cases.repeated.again, "ссылка создана, повтор — та же")
@@ -358,11 +374,12 @@ if CommandLine.arguments.count == 2 {
     var live = book()
     let server = cases.replies.links[0]
     check(server.openedAt != nil && server.last == 4 && server.master == ivan.uuidString && server.object == object.uuidString, "сервер помнит, чья ссылка")
-    let got = live.take(server.events, link: link.id, site: site, got: Set(cases.photos), calendar: .current)
+    let got = live.take(server.events, link: link.id, site: site, calendar: .current)
     check(got.news.map(\.kind) == [.message, .done, .done, .fixed] && got.photos.count == 4, "четыре ответа: \(got.news.map(\.kind))")
     check(live.reports[0].lines.map(\.title) == ["Затёр швы", "Поставил порог"] && live.reports[0].needs == "Затирка 1 кг" && live.handover(tile)?.waits == true && live.handover(priming)?.isTask == true && live.remark(grout)!.awaitsCheck, "все стали записями")
     let once = live
-    check(live.take(cases.again.links[0].events, link: link.id, site: site, got: Set(cases.photos), calendar: .current) == CrewTaken() && live == once, "сервер прислал то же ещё раз — ничего не изменилось")
+    check(live.take(cases.again.links[0].events, link: link.id, site: site, calendar: .current) == CrewTaken() && live == once, "сервер прислал то же ещё раз — ничего не изменилось")
+    check(cases.words.links[0].events.isEmpty && cases.words.links[0].saved == 1, "слова записаны, фото ещё нет — сервер помнит, до какого забрано")
     check(cases.later.links[0].events.isEmpty && cases.later.links[0].saved == 4 && cases.later.links[1].closed, "после подтверждения — пусто; чужой ссылки сервер не знает")
     check(cases.others.others.map(\.key) == [server.key], "ссылка, о которой не спросили, — в списке")
 }
