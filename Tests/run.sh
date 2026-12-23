@@ -254,13 +254,15 @@ sed -e '/^import AVFoundation$/d' "$CORE/VoiceSession.swift" > "$OUT/voice-sessi
 swiftc -swift-version 5 -O "$OUT/voice-session/VoiceSession.swift" Tests/VoiceSession/Fake.swift Tests/VoiceSession/main.swift -o "$OUT/markaryan-voice-session-tests"
 "$OUT/markaryan-voice-session-tests"
 # Слух Ники на поддельном микрофоне: включили и сразу закрыли — микрофон не остаётся; шум не перебивает, слово перебивает;
-# фраза с паузой склеена; эхо её слов — не человек; наушники, звонок, диктовка.
+# фраза с паузой склеена; эхо её слов — не человек; наушники, звонок, диктовка. И разговор целиком — вместе с настоящей
+# таблицей видов: «Слушаю» написано, только когда микрофон правда слушает.
 mkdir -p "$OUT/nika-ear"
 for file in NikaEar VoiceSession; do
   sed -E '/^import (AVFoundation|Speech|Network|UIKit)$/d' "$CORE/$file.swift" > "$OUT/nika-ear/$file.swift"
 done
 { echo 'import Foundation'; awk '/^enum AssistantPhraseEnd /,/^}/' "$CORE/AssistantBrain.swift"; } > "$OUT/nika-ear/PhraseEnd.swift"
-swiftc -swift-version 5 "$OUT/nika-ear/NikaEar.swift" "$OUT/nika-ear/VoiceSession.swift" "$OUT/nika-ear/PhraseEnd.swift" Tests/NikaEar/Fake.swift Tests/NikaEar/main.swift -o "$OUT/markaryan-nika-ear-tests"
+awk '/^extension AppGuide/{exit} {print}' "$CORE/NikaCall.swift" > "$OUT/nika-ear/NikaCall.swift"
+swiftc -swift-version 5 "$OUT/nika-ear/NikaEar.swift" "$OUT/nika-ear/VoiceSession.swift" "$OUT/nika-ear/PhraseEnd.swift" "$OUT/nika-ear/NikaCall.swift" "$CORE/NikaWish.swift" "$CORE/NikaStage.swift" Tests/NikaEar/Fake.swift Tests/NikaEar/Talk.swift Tests/NikaEar/main.swift -o "$OUT/markaryan-nika-ear-tests"
 "$OUT/markaryan-nika-ear-tests"
 # Согласие на обработку нейросетью: какие запросы его требуют, одно окно на все ждущие, «Не сейчас», отзыв, версия.
 swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"

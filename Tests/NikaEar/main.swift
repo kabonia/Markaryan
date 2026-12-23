@@ -24,42 +24,8 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
         case .back(let why): news.append("back \(why)")
         }
     }
-    /// Уведомление iOS — не с главного потока: слух получает его на главном сам.
-    func post(_ name: Notification.Name, _ info: [String: UInt] = [:], from object: Any? = nil) async {
-        nonisolated(unsafe) let object = object
-        await Task.detached { NotificationCenter.default.post(name: name, object: object, userInfo: info) }.value
-    }
     func take() -> [String] { defer { news = [] }; return news }
     func same(_ want: [String], _ name: String) { let got = take(); check(got == want, "\(name)\n   got  \(got)\n   want \(want)") }
-    /// Дать главному потоку и сторожу фразы сделать своё.
-    func settle(_ ms: Int = 24) async { for _ in 0..<3 { try? await Task.sleep(for: .milliseconds(ms / 3)) } }
-    /// Дождаться события, а не времени: машина бывает занята.
-    func until(_ seconds: Double = 5, _ done: () -> Bool) async {
-        let end = Date().addingTimeInterval(seconds)
-        while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(3)) }
-        await settle()
-    }
-    /// Задачи, уже вставшие в очередь главного потока.
-    func turn() async { for _ in 0..<4 { await Task.yield() } }
-    /// Микрофон слышит `level` столько секунд (часы идут).
-    func hear(_ level: Double, _ seconds: Double, frames: UInt32 = 2_400) async {
-        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000, channels: Phone.channels, interleaved: false)!
-        for _ in 0..<Int((seconds / 0.05).rounded()) {
-            // Чуть больше 0,05 с: иначе округление съедает каждый второй замер громкости.
-            clock += 0.050_001
-            guard Phone.listens, let block = Phone.engine?.inputNode.block else { continue }
-            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
-            buffer.frameLength = frames
-            let loud = Float(pow(10, (40 * level - 50) / 20))
-            for i in 0..<Int(frames) { buffer.floatChannelData![0][i] = loud }
-            block(buffer, 0)
-            await turn()
-        }
-        // Сторож конца фразы ходит по настоящим часам.
-        await settle()
-    }
-    var heardBy: SFSpeechRecognitionTask { SFSpeechRecognizer.last }
-    func say(_ text: String, final: Bool = false) async { heardBy.say(text, final: final); await settle() }
     /// Включить; ответ — одна новость.
     func start() async { let was = news.count; ear.start(); await until { news.count > was } }
     func on() async { await start(); ear.listen() }
@@ -445,5 +411,6 @@ func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else
     check(!EarWords.foreign("打开", to: "我打开预算") && EarWords.foreign("停下", to: "我打开预算"), "Chinese")
 }
 await run()
+await talks()
 print("passed \(passed)")
 if failures > 0 { print("failed \(failures)"); exit(1) }
