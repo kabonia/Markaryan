@@ -236,7 +236,7 @@ private struct BackupFileOpener: ViewModifier {
             guard case .success(let url) = result else { return }
             Task {
                 let open = url.startAccessingSecurityScopedResource()
-                // Сначала закрыть окно: итог восстановления встаёт у корня, под окном его не видно.
+                // Сначала закрыть окно: восстановленный объект открывается на «Доме».
                 await AppNavigator.shared.go(.tab(.home)).value
                 await store.restoreBackupFile(url)
                 if open { url.stopAccessingSecurityScopedResource() }

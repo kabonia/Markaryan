@@ -752,7 +752,7 @@ struct ContractRiskView: View {
             ForEach(rows: $model.workspace.deliveries) { $delivery in
                 DeliveryEditor(delivery: $delivery, today: today, linkedParty: parties[delivery.id],
                                setLinkedParty: { model.workspace.overrides[delivery.id] = $0 }) {
-                    model.workspace.deliveries.removeAll { $0.id == delivery.id }
+                    UndoCenter.shared.remove(delivery.id, from: \.workspace.deliveries, of: model, .delivery)
                 }
                 Divider()
             }
