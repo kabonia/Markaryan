@@ -223,6 +223,10 @@ swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES Tests/HomePath/
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AppSearch.swift" Tests/Search/main.swift -o "$OUT/markaryan-search-tests"
 "$OUT/markaryan-search-tests"
+# Записи объекта: поиск по своему («Олегу», «чек Леруа») и перенос сделанного «Без объекта» в объект с «Отменить».
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AppSearch.swift" "$CORE/ShoppingList.swift" "$CORE/LooseMove.swift" "$CORE/RecordSearch.swift" Tests/HomeRecords/main.swift -o "$OUT/markaryan-home-records-tests"
+"$OUT/markaryan-home-records-tests"
 
 # Чертежи как у архитектора: форматы, штампы, шрифт, оси, цепочки, отметки, масштабы, PDF и DXF (Tests/Drawings).
 . Tests/DrawingSamples/files.sh

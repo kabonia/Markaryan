@@ -313,6 +313,15 @@ enum DataLedger {
     static func forget(_ kind: UserDataKind, key: String) { mutate { $0.entries.removeAll { $0.kind == kind && $0.key == key } } }
     static func forget(project: UUID) { mutate { $0.entries.removeAll { $0.project == project } } }
 
+    /// Сделанное переехало в другой объект: эти записи — теперь его.
+    static func move(_ list: [DataLedgerEntry], to project: UUID) {
+        guard !list.isEmpty else { return }
+        let ids = Set(list.map { $0.kind.rawValue + ":" + $0.key })
+        mutate { state in
+            for index in state.entries.indices where ids.contains(state.entries[index].kind.rawValue + ":" + state.entries[index].key) { state.entries[index].project = project }
+        }
+    }
+
     /// Удалено человеком, но живёт не на iPhone — не показывать.
     static func hide(_ kind: UserDataKind, key: String) {
         let id = kind.rawValue + ":" + key

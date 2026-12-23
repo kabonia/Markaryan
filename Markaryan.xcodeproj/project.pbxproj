@@ -214,6 +214,10 @@
 		C10D320E47BDD83EC5853498 /* Markaryan/Core/RepairPath+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20D320E47BDD83EC5853498 /* Markaryan/Core/RepairPath+App.swift */; };
 		C1B0E0686892F9FC8A66E38D /* Markaryan/Core/RoomWorkState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B0E0686892F9FC8A66E38D /* Markaryan/Core/RoomWorkState.swift */; };
 		C14D3AA7DB0A29E8E3AC59F0 /* Markaryan/Core/NextStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24D3AA7DB0A29E8E3AC59F0 /* Markaryan/Core/NextStep.swift */; };
+		C100F9ECA193EB8E3F41EB14 /* Markaryan/Core/RecordSearch+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C200F9ECA193EB8E3F41EB14 /* Markaryan/Core/RecordSearch+App.swift */; };
+		C15768362EE10C02F252B4DA /* Markaryan/Core/RecordSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25768362EE10C02F252B4DA /* Markaryan/Core/RecordSearch.swift */; };
+		C139E18AC894C285A034AE0E /* Markaryan/Core/LooseMove+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C239E18AC894C285A034AE0E /* Markaryan/Core/LooseMove+App.swift */; };
+		C18999DFC38D254A885EFB70 /* Markaryan/Core/LooseMove.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28999DFC38D254A885EFB70 /* Markaryan/Core/LooseMove.swift */; };
 		C1F71627F56930DDA77E5B3A /* Markaryan/Core/ObjectStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F71627F56930DDA77E5B3A /* Markaryan/Core/ObjectStart.swift */; };
 		C1C5BC8E7BF73A29C85A0143 /* Markaryan/Core/MaketLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2C5BC8E7BF73A29C85A0143 /* Markaryan/Core/MaketLayout.swift */; };
 		C1A26039C7169D546780E748 /* Markaryan/Core/AppCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A26039C7169D546780E748 /* Markaryan/Core/AppCatalog.swift */; };
@@ -596,6 +600,10 @@
 		C20D320E47BDD83EC5853498 /* Markaryan/Core/RepairPath+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/RepairPath+App.swift"; sourceTree = "<group>"; };
 		C2B0E0686892F9FC8A66E38D /* Markaryan/Core/RoomWorkState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomWorkState.swift; sourceTree = "<group>"; };
 		C24D3AA7DB0A29E8E3AC59F0 /* Markaryan/Core/NextStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NextStep.swift; sourceTree = "<group>"; };
+		C200F9ECA193EB8E3F41EB14 /* Markaryan/Core/RecordSearch+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/RecordSearch+App.swift"; sourceTree = "<group>"; };
+		C25768362EE10C02F252B4DA /* Markaryan/Core/RecordSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RecordSearch.swift; sourceTree = "<group>"; };
+		C239E18AC894C285A034AE0E /* Markaryan/Core/LooseMove+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/LooseMove+App.swift"; sourceTree = "<group>"; };
+		C28999DFC38D254A885EFB70 /* Markaryan/Core/LooseMove.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LooseMove.swift; sourceTree = "<group>"; };
 		C2F71627F56930DDA77E5B3A /* Markaryan/Core/ObjectStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectStart.swift; sourceTree = "<group>"; };
 		C2C5BC8E7BF73A29C85A0143 /* Markaryan/Core/MaketLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MaketLayout.swift; sourceTree = "<group>"; };
 		C2A26039C7169D546780E748 /* Markaryan/Core/AppCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppCatalog.swift; sourceTree = "<group>"; };
@@ -1058,6 +1066,10 @@
 				C20D320E47BDD83EC5853498 /* Markaryan/Core/RepairPath+App.swift */,
 				C2B0E0686892F9FC8A66E38D /* Markaryan/Core/RoomWorkState.swift */,
 				C24D3AA7DB0A29E8E3AC59F0 /* Markaryan/Core/NextStep.swift */,
+				C200F9ECA193EB8E3F41EB14 /* Markaryan/Core/RecordSearch+App.swift */,
+				C25768362EE10C02F252B4DA /* Markaryan/Core/RecordSearch.swift */,
+				C239E18AC894C285A034AE0E /* Markaryan/Core/LooseMove+App.swift */,
+				C28999DFC38D254A885EFB70 /* Markaryan/Core/LooseMove.swift */,
 				C2F71627F56930DDA77E5B3A /* Markaryan/Core/ObjectStart.swift */,
 				C2C5BC8E7BF73A29C85A0143 /* Markaryan/Core/MaketLayout.swift */,
 				C2A26039C7169D546780E748 /* Markaryan/Core/AppCatalog.swift */,
@@ -1892,6 +1904,10 @@
 				C10D320E47BDD83EC5853498 /* Markaryan/Core/RepairPath+App.swift in Sources */,
 				C1B0E0686892F9FC8A66E38D /* Markaryan/Core/RoomWorkState.swift in Sources */,
 				C14D3AA7DB0A29E8E3AC59F0 /* Markaryan/Core/NextStep.swift in Sources */,
+				C100F9ECA193EB8E3F41EB14 /* Markaryan/Core/RecordSearch+App.swift in Sources */,
+				C15768362EE10C02F252B4DA /* Markaryan/Core/RecordSearch.swift in Sources */,
+				C139E18AC894C285A034AE0E /* Markaryan/Core/LooseMove+App.swift in Sources */,
+				C18999DFC38D254A885EFB70 /* Markaryan/Core/LooseMove.swift in Sources */,
 				C1F71627F56930DDA77E5B3A /* Markaryan/Core/ObjectStart.swift in Sources */,
 				C1C5BC8E7BF73A29C85A0143 /* Markaryan/Core/MaketLayout.swift in Sources */,
 				C1A26039C7169D546780E748 /* Markaryan/Core/AppCatalog.swift in Sources */,

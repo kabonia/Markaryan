@@ -71,6 +71,20 @@ check(DataLedger.entries(project: objectA).count == 5, "ledger persisted on disk
 UserDefaults.standard.removeObject(forKey: "activeProjectID")
 DataLedger.record(.walk, key: "nobody")
 check(DataLedger.project(of: .walk, key: "nobody") == nil, "no open object — no record")
+// Сделанное «Без объекта» переехало в объект: только названное, чужое не тронуто, «Отменить» возвращает те же записи.
+let looseWork = UUID(), newHome = UUID()
+DataLedger.record(.myFile, key: "renders/loose.jpg", project: looseWork)
+DataLedger.record(.walk, key: "w-loose", project: looseWork)
+DataLedger.record(.myFile, key: "renders/home.jpg", project: newHome)
+let arrived = DataLedger.entries(project: looseWork).filter { $0.kind == .myFile }
+DataLedger.move(arrived, to: newHome)
+check(DataLedger.project(of: .myFile, key: "renders/loose.jpg") == newHome && DataLedger.project(of: .walk, key: "w-loose") == looseWork, "only the named entry moves")
+DataLedger.reset()
+check(DataLedger.entries(project: newHome).count == 2, "move is saved on disk")
+DataLedger.move(arrived, to: looseWork)
+check(DataLedger.entries(project: looseWork).count == 2 && DataLedger.project(of: .myFile, key: "renders/home.jpg") == newHome, "undo returns only what moved")
+DataLedger.move([], to: newHome)
+check(DataLedger.entries(project: objectA).count == 5 && DataLedger.entries(project: objectB).count == 1, "other projects are intact")
 
 // Файлы объекта A и B на диске.
 let plan = UUID(), proposal = UUID(), linkedScan = UUID()
