@@ -27,6 +27,8 @@ const dir = () => path.join(config.dataDir, 'models');
 export const links = folderLinks({ dir, file: 'meta.json', days: DAYS });
 const recent = new Map();
 const recentGLB = new Map();
+/** Ответ потерялся в дороге, приложение отправило ту же модель ещё раз: ссылка остаётся одна (`хозяин:номер отправки` → ключ). */
+const sent = new Map();
 const capBytes = () => Number(process.env.MODEL_SHARE_CAP_MB || 3000) * 1024 * 1024;
 const publicURL = () => (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const today = (counts, installId, now) => (counts.get(installId) || []).filter((t) => now - t < 86_400_000);
@@ -68,25 +70,32 @@ const KINDS = new Set(['room', 'home', 'house', 'item']);
 /**
  * Принять модель USDZ потоком из запроса (это zip: первые байты «PK»); `object` — номер объекта, о котором ссылка. Дальше
  * приложение досылает то, что назвал `accepts`: GLB — им модель вертится в любом браузере — и снимок. `kind` — комната,
- * квартира (`home`), дом или предмет, `size` — её размеры в метрах, `lang` — язык страницы.
+ * квартира (`home`), дом или предмет, `size` — её размеры в метрах, `lang` — язык страницы, `draft` — номер отправки.
  */
-export async function create(installId, req, title, { object, lang, kind, size } = {}) {
+export async function create(installId, req, title, { object, lang, kind, size, draft } = {}) {
   const now = Date.now();
   const list = today(recent, installId, now);
-  if (list.length >= 10) throw new ApiError(429, 'Сегодня уже 10 ссылок на модели — попробуйте завтра.');
+  const attempt = /^[A-Za-z0-9-]{8,64}$/.test(String(draft ?? '')) ? `${ownerTag(installId)}:${draft}` : null;
+  const made = () => (attempt && links.alive(sent.get(attempt)) ? sent.get(attempt) : null);
+  const ready = (id) => ({ id, url: `${publicURL()}/m/${id}`, days: DAYS, until: links.until(links.raw(id)), accepts: ['glb', 'poster'] });
+  if (list.length >= 10 && !made()) throw new ApiError(429, 'Сегодня уже 10 ссылок на модели — попробуйте завтра.');
   const id = crypto.randomBytes(9).toString('base64url');
   const folder = path.join(dir(), id);
   fs.mkdirSync(folder, { recursive: true });
   try {
     const got = await receive(req, at(id, 'model.usdz'));
     if (got.size < 100 || got.head[0] !== 0x50 || got.head[1] !== 0x4b) throw new ApiError(400, 'Это не модель USDZ.');
+    const twin = made();
+    if (twin) { fs.rmSync(folder, { recursive: true, force: true }); return ready(twin); }
     // Владелец — хеш установки (не сам номер): GLB и снимок к ссылке может положить только тот, кто её создал.
     fs.writeFileSync(at(id, 'meta.json'), JSON.stringify({ title: String(title ?? '').trim().slice(0, 120), size: got.size, createdAt: new Date().toISOString(), lang: languageOf(lang),
       ...(KINDS.has(kind) ? { kind } : {}), ...(sizeOf(size) ? { metres: sizeOf(size) } : {}), ...linkMeta(installId, { object }) }));
   } catch (error) { fs.rmSync(folder, { recursive: true, force: true }); throw error; }
-  list.push(now); recent.set(installId, list);
+  // Счёт мог уйти вперёд, пока файл шёл: берём свежий.
+  recent.set(installId, [...today(recent, installId, now), now]);
+  if (attempt) { if (sent.size > 5000) sent.clear(); sent.set(attempt, id); }
   enforceCap();
-  return { id, url: `${publicURL()}/m/${id}`, days: DAYS, accepts: ['glb', 'poster'] };
+  return ready(id);
 }
 
 /** Чужая ссылка — та же «не найдена»: о ней ничего не узнать. */
@@ -210,4 +219,4 @@ export function enforceCap() {
 }
 
 /** Для тестов. */
-export function reset() { recent.clear(); recentGLB.clear(); }
+export function reset() { recent.clear(); recentGLB.clear(); sent.clear(); }

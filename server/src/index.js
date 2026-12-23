@@ -838,8 +838,9 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/v1/share') return send(res, 200, shares.create(installId, await readBody(req, 8_000_000), about));
   // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом GLB (им модель вертится в любом браузере) и снимок JPEG.
   if (req.method === 'PUT' && url.pathname === '/v1/share/model') {
-    const query = Object.fromEntries(['kind', 'size'].map((name) => [name, url.searchParams.get(name)]));
-    return send(res, 200, await modelShares.create(installId, req, url.searchParams.get('title'), { ...about, ...query, lang: req.headers['x-app-language'] }));
+    const query = Object.fromEntries(['kind', 'size', 'draft'].map((name) => [name, url.searchParams.get(name)]));
+    const made = await modelShares.create(installId, req, url.searchParams.get('title'), { ...about, ...query, lang: req.headers['x-app-language'] });
+    return send(res, 200, { ...made, key: links.keyOf('model', made.id) });
   }
   const glbPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/glb$/.exec(url.pathname);
   if (req.method === 'PUT' && glbPath) return send(res, 200, await modelShares.glb(glbPath[1], req, installId));

@@ -52,6 +52,23 @@ test('не модель и не JPEG — отказ; лимит 10 ссылок 
   await assert.rejects(shares.create('install-models-0002', request(usdz), 'x'), /10 ссылок/);
 });
 
+test('ответ потерялся — повтор той же отправки ведёт к той же ссылке, лимит не тратится', async () => {
+  shares.reset();
+  const me = 'install-models-0021', draft = 'A1B2C3D4-0000-4000-8000-000000000001';
+  const first = await shares.create(me, request(usdz), 'x', { draft });
+  const again = await shares.create(me, request(usdz), 'x', { draft });
+  assert.equal(again.id, first.id);
+  assert.ok(Date.parse(first.until) > Date.now() + 29 * 86_400_000);
+  assert.notEqual((await shares.create('install-models-0022', request(usdz), 'x', { draft })).id, first.id);
+  for (let i = 0; i < 9; i++) await shares.create(me, request(usdz), 'x');
+  await assert.rejects(shares.create(me, request(usdz), 'x'), /10 ссылок/);
+  assert.equal((await shares.create(me, request(usdz), 'x', { draft })).id, first.id);
+  // Закрытую ссылку повтор не оживляет.
+  shares.links.close(first.id);
+  shares.reset();
+  assert.notEqual((await shares.create(me, request(usdz), 'x', { draft })).id, first.id);
+});
+
 test('GLB и снимок рядом с USDZ: модель вертится в браузере, размеры — от стены до стены', async () => {
   shares.reset();
   const me = 'install-models-0003';
@@ -183,4 +200,8 @@ test('всё вместе по сети: загрузка, страница, ф�
   assert.equal((await fetch(`${base}/m/${made.id}.glb`, { headers: { 'if-none-match': file.headers.get('etag') } })).status, 304);
   assert.equal((await fetch(`${base}/m/${made.id}.glb`, { headers: { range: 'bytes=0-3' } })).status, 206);
   assert.equal((await fetch(`${base}/m/AAAAAAAAAAAA`)).status, 404);
+  // Человек передумал отправлять: приложение закрывает ссылку по метке из ответа.
+  const shut = await fetch(`${base}/v1/share/links/close`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ key: made.key }) });
+  assert.deepEqual(await shut.json(), { ok: true, closed: 1 });
+  assert.equal((await fetch(`${base}/m/${made.id}.glb`)).status, 404);
 });
