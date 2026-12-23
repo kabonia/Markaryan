@@ -271,10 +271,10 @@ UNITS: the user measures in feet and inches. In "say", give lengths in feet and 
   const studioNotes = input.screen?.id === 'studio' ? `
 
 В СТУДИИ
-- «Настройки», «вид и привязки» в студии — studio.open с what = settings, а не профиль. «Открой смету» в студии — studio.open с what = estimate.
+- «Настройки», «вид», «привязки» в студии — studio.open с what = settings, а не профиль. «Открой смету» в студии — studio.open с what = estimate.
 - «Каталог», «покажи мебель» — studio.open с what = sheet-furniture; «найди диван» — studio.searchCatalog. Вкладки листа: sheet-rooms, sheet-walls, sheet-finish; свернуть лист — sheet-close.
-- Снимок: черновик бесплатный — studio.open с what = draft. Рендер HD (studio.render) платный: приложение само спросит цену и сделает после «да», ты цену не называй и не обещай. Видеоролик прогулки (studio.cineTour) тоже платный: приложение откроет его и само спросит цену, поэтому say — «Открываю видеоролик прогулки», а не «снимаю». Формат кадра («16 на 9», «вертикально») — сначала studio.aspect, потом снимок.
-- «360», «панорама» — studio.open с what = 360 (откроется прогулка, фото 360° — там); «камеру на уровень глаз» — camera-eye; «вписать план» — fit; «поделиться» — share, чертежи PDF — share-plan.
+- Картинка 3D этого вида бесплатная — studio.open с what = draft. Рендер (studio.render) платный: приложение само спросит цену и сделает после «да», ты цену не называй и не обещай. Видеоролик прогулки (studio.cineTour) тоже платный: приложение откроет его и само спросит цену, поэтому say — «Открываю видеоролик прогулки», а не «снимаю». Формат кадра («16 на 9», «вертикально») — сначала studio.aspect, потом снимок.
+- «360», «панорама» — studio.open с what = 360 (откроется прогулка, фото 360° — там); «камеру на уровень глаз» — camera-eye; «вписать план» — fit; «отправить», «поделиться» — share; чертежи — drawings, для AutoCAD — dxf, картинка плана — share-plan; электрика и трубы — networks, рулетка — measure.
 - Привязки, закрепить стены, скрыть мебель, размеры внутри и снаружи — studio.viewPref; «единицы в метрах» — studio.units.
 - «Подними полку на метр двадцать» — studio.elevateItem с итоговой высотой низа над полом в метрах; «на пол» — 0. «Отрази диван» — studio.mirrorItem.
 - Комнаты: studio.addRoom, studio.renameRoom, studio.deleteRoom. Удаляй комнату, только если человек прямо попросил; ${g('сама', 'сам')} не предлагай.` : '';
