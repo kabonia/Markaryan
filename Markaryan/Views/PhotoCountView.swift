@@ -96,7 +96,7 @@ struct PhotoCountView: View {
                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
 
                 PhotosPicker(selection: $items, maxSelectionCount: 12, matching: .images) {
-                    SecondaryActionLabel(title: "Загрузить фото (можно несколько частей)", icon: "photo.on.rectangle.angled")
+                    SecondaryActionLabel(title: "Выбрать фото, до 12 штук", icon: "photo.on.rectangle.angled")
                 }
                 .buttonStyle(PremiumPressStyle())
                 if billing.me?.enabled == true {

@@ -186,14 +186,8 @@ struct OnboardingView: View {
     private var topBar: some View {
         HStack(spacing: 10) {
             if step > 0 {
-                Button { back() } label: {
-                    Label("Назад", systemImage: "chevron.left")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 14).frame(minHeight: 44)
-                        .glassSurface(in: MaketPlate(), interactive: true)
-                }
-                .buttonStyle(.pressScale)
-                .transition(.scale.combined(with: .opacity))
+                CircleGlassButton("chevron.left", label: "Назад") { back() }
+                    .transition(.scale.combined(with: .opacity))
             } else {
                 AppMark(size: 32)
             }
@@ -206,9 +200,7 @@ struct OnboardingView: View {
             Spacer(minLength: 8)
             if step < steps - 1 {
                 Button { finish(start: false) } label: {
-                    Text("Пропустить").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                        .padding(.horizontal, 16).frame(minHeight: 44)
-                        .glassSurface(in: MaketPlate(), interactive: true)
+                    Text("Пропустить").font(.subheadline.weight(.semibold)).maketHeaderPill()
                 }
                 .buttonStyle(.pressScale)
                 .accessibilityHint(Text("Закрыть знакомство и перейти на главную"))
@@ -423,7 +415,7 @@ struct OnboardingView: View {
         return VStack(spacing: 10) {
             PrimaryButton(title: g.action, icon: "sparkles") { finish(start: true) }
             Button("Сначала осмотреться") { finish(start: false) }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                .font(.subheadline.weight(.semibold)).maketWordLink()
                 .tapArea(8)
         }
         .padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 10)

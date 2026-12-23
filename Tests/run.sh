@@ -20,9 +20,15 @@ if command -v python3 >/dev/null 2>&1; then
   python3 Tests/Wiring/check.py
 fi
 
-# Заставка: складной метр складывается в замкнутый дом, звенья не растягиваются, живая заставка — раз в день.
+# Имена роликов, картинок и SF Symbols из кода существуют: опечатка не ломает сборку, а оставляет пустую плитку.
+python3 tools/media_check.py
+
+# Экран загрузки: складной метр складывается в замкнутый дом, звенья не растягиваются, приложение ждёт ролик и не дольше.
 swiftc -swift-version 5 -O "$CORE/FoldingRuler.swift" Tests/Splash/main.swift -o "$OUT/markaryan-splash-tests"
 "$OUT/markaryan-splash-tests"
+# Запуск и снимки: итог самопроверки есть в файле и при зависании, маршруты — с чистого листа, макет помещается в плитку.
+swiftc -swift-version 5 -O "$CORE/SelfTestLog.swift" "$CORE/MaketFit.swift" "$CORE/AppPlaces.swift" Tests/Launch/main.swift -o "$OUT/markaryan-launch-tests"
+"$OUT/markaryan-launch-tests"
 
 # Строительный уровень: режим сам и без дрожания, углы и нужный уклон, что поднять, сглаживание, настройка в два положения.
 swiftc -swift-version 5 -O "$CORE/LevelMath.swift" Tests/Level/main.swift -o "$OUT/markaryan-level-tests"
@@ -305,6 +311,9 @@ swiftc -swift-version 5 -O "$CORE/AIWait.swift" Tests/AIWait/main.swift -o "$OUT
 # Место шара Ники и плашек: шар не стоит на закреплённых кнопках, «Удалено · Отменить» — над шаром.
 swiftc -swift-version 5 -O "$CORE/OrbPlacement.swift" Tests/OrbPlacement/main.swift -o "$OUT/markaryan-orb-placement-tests"
 "$OUT/markaryan-orb-placement-tests"
+# Кнопки в ряд по длине подписи, название в шапке, высота листа по содержимому (ButtonRow).
+swiftc -swift-version 5 -O "$CORE/ButtonRow.swift" Tests/ButtonRow/main.swift -o "$OUT/markaryan-button-row-tests"
+"$OUT/markaryan-button-row-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"

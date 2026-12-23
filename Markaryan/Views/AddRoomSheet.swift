@@ -9,36 +9,20 @@ struct AddRoomSheet: View {
     @ObservedObject private var billing = BillingCenter.shared
     @Environment(\.openPlace) private var open
     @State private var more = false
-    /// Высота окна по содержимому: четыре способа видны целиком, под ними — «Ещё способы».
-    @State private var height: CGFloat = 520
-    @State private var detent: PresentationDetent = .height(520)
 
+    /// Окно ровно по содержимому: четыре способа видны целиком, под ними — «Ещё способы»; раскрыли их — окно подросло.
     var body: some View {
-        ScrollView {
+        MaketFitSheet(guess: 530) {
             VStack(alignment: .leading, spacing: 14) {
                 WindowHeader(title: "Добавить комнату")
                 MaketActionGroup { rows(RoomWay.main) }
                 if more { MaketActionGroup { rows(RoomWay.more) } } else { moreRow }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 24)
-            .background { heightReader }
+            .padding(.bottom, 20)
             .readableWidth()
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollIndicators(.hidden)
-        .screenBackground()
         .helperScreen("Добавить комнату")
-        .presentationDetents([.height(height), .large], selection: $detent)
-    }
-
-    private var heightReader: some View {
-        GeometryReader { box in
-            Color.clear.onAppear {
-                height = min(max(box.size.height, 320), 700)
-                detent = .height(height)
-            }
-        }
     }
 
     private func rows(_ ways: [RoomWay]) -> some View {
@@ -51,7 +35,6 @@ struct AddRoomSheet: View {
         MaketActionGroup {
             MaketActionRow(symbol: "ellipsis", title: "Ещё способы", detail: "готовая комната, размеры по фото, из файла") {
                 withAnimation(.snappy) { more = true }
-                detent = .large
             }
         }
     }
