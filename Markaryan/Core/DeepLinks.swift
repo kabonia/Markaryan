@@ -30,6 +30,8 @@ enum DeepLink: Hashable, Sendable {
     case feature(String)
     case home
     case design
+    /// «На что ушло» объекта — касание бюджета на экране блокировки.
+    case spending(UUID?)
 
     static let scheme = "smetapro"
 
@@ -72,6 +74,8 @@ enum DeepLink: Hashable, Sendable {
             self = .home
         case "design":
             self = .design
+        case "spending":
+            self = .spending((query["id"] ?? rest.first).flatMap(UUID.init(uuidString:)))
         default:
             return nil
         }
@@ -97,6 +101,9 @@ enum DeepLink: Hashable, Sendable {
             c.path = "/" + id
         case .home: c.host = "home"
         case .design: c.host = "design"
+        case .spending(let id):
+            c.host = "spending"
+            if let id { c.queryItems = [URLQueryItem(name: "id", value: id.uuidString)] }
         }
         return c.url ?? URL(fileURLWithPath: "/")
     }
@@ -113,6 +120,7 @@ enum DeepLink: Hashable, Sendable {
         case .feature(let id): return "feature_" + id
         case .home: return "home"
         case .design: return "design"
+        case .spending: return "spending"
         }
     }
 
@@ -458,6 +466,9 @@ enum SiriText {
         case .project(let id):
             if let id, id != store.activeProjectID, store.projectWorkspaces.contains(where: { $0.id == id }) { store.selectProject(id) }
             store.tab = 5
+        case .spending(let id):
+            if let id, id != store.activeProjectID, store.projectWorkspaces.contains(where: { $0.id == id }) { store.selectProject(id) }
+            MoneyHubSection.spending.open(in: store)
         case .demo:
             later(wait) { AssistantBus.shared.openStudio(demo: true) }
         case .shopping:

@@ -199,7 +199,7 @@ struct MoneyLedger: Equatable {
         let key = ShoppingClassifier.normalized(clean)
         if let i = items.firstIndex(where: { !$0.id.hasPrefix(SpendBook.paymentPrefix) && ShoppingClassifier.normalized($0.title) == key }) {
             items[i].included = true
-            if plan > 0 { items[i].planned = plan }
+            if plan > 0, plan != items[i].planned { items[i].typePlan(plan) }
             return items[i].id
         }
         // Номер — из названия: «Прочие расходы», заведённые голосом на двух iPhone, — одна статья, а не две одинаковых.
@@ -209,14 +209,15 @@ struct MoneyLedger: Equatable {
         return item.id
     }
 
-    /// Поправить статью: название, план, «в расчёте». nil — не менять.
+    /// Поправить статью: название, план, «в расчёте». nil — не менять. Вписанный план заменяет всё, из чего он складывался.
     mutating func updateItem(_ id: String, title: String? = nil, planned: Double? = nil, included: Bool? = nil) {
         guard let i = index(id) else { return }
         let old = items[i]
         let clean = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        items[i] = ProjectBudgetItem(id: old.id, title: clean.isEmpty ? old.title : clean, planned: old.planned, actual: old.actual,
+                                     included: included ?? old.included, shares: old.shares)
         let plan = planned.flatMap { $0.isFinite && $0 < SpendBook.limit ? max(0, $0.rounded()) : nil }
-        items[i] = ProjectBudgetItem(id: old.id, title: clean.isEmpty ? old.title : clean, planned: plan ?? old.planned,
-                                     actual: old.actual, included: included ?? old.included)
+        if let plan, plan != old.planned { items[i].typePlan(plan) }
     }
 
     /// Удалить статью. `target` — перенести всё потраченное в другую статью; nil — удалить вместе с тратами (чеки останутся
@@ -378,6 +379,7 @@ struct MoneyLedger: Equatable {
                 if let photo = saved.photoID { money.receipts[at].photoID = photo }
                 if money.receipts[at].storeName.isEmpty { money.receipts[at].storeName = saved.storeName }
                 if money.receipts[at].what.isEmpty { money.receipts[at].what = saved.what }
+                if money.receipts[at].items.isEmpty { money.receipts[at].items = saved.items }
             }
         } else {
             saved.budgetItemID = nil
@@ -638,9 +640,11 @@ struct MoneyLedger: Equatable {
             }
             var item = out.items[i]
             if let was, let became {
+                let samePlan = item.planned == became.planned && item.shares == became.shares
                 item = ProjectBudgetItem(id: id, title: item.title == became.title ? was.title : item.title,
-                                         planned: item.planned == became.planned ? was.planned : item.planned, actual: item.actual,
-                                         included: item.included == became.included ? was.included : item.included)
+                                         planned: samePlan ? was.planned : item.planned, actual: item.actual,
+                                         included: item.included == became.included ? was.included : item.included,
+                                         shares: samePlan ? was.shares : item.shares)
             }
             item.actual = actual
             out.items[i] = item

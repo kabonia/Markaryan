@@ -430,6 +430,29 @@ extension ShoppingList {
         draft.id = SpendBook.number("purchase", marks.sorted().joined(separator: "\n"))
         return draft.itemIDs.isEmpty || (ids == nil && draft.total < 1) ? nil : draft
     }
+
+    /// Что из чека есть в списке и ещё не куплено: «Отметить купленным: 3» — и строки чека, которые к товару подошли.
+    func matches(_ lines: [ReceiptItem]) -> [(id: UUID, lines: [ReceiptItem])] {
+        let paid = lines.filter { $0.sum > 0 }
+        var out: [(id: UUID, lines: [ReceiptItem])] = []
+        for (line, id) in matches(paid.map(\.name)) {
+            if let at = out.firstIndex(where: { $0.id == id }) { out[at].lines.append(paid[line]) } else { out.append((id, [paid[line]])) }
+        }
+        return out
+    }
+
+    /// Отметить их купленными. Цена — такая, чтобы «куплено на …» сошлось с чеком: там может быть другая упаковка. Часть товара
+    /// уже записана другой покупкой — цену не трогаем.
+    @discardableResult
+    mutating func markBought(by lines: [ReceiptItem], now: Date = Date()) -> [UUID] {
+        let found = matches(lines)
+        for (id, lines) in found {
+            setStatus(.bought, of: id, now: now)
+            guard let at = items.firstIndex(where: { $0.id == id }), items[at].recorded.isEmpty, items[at].boughtCount > 0 else { continue }
+            items[at].actualPrice = SpendBook.rounded(lines.reduce(0) { $0 + $1.sum } / items[at].boughtCount)
+        }
+        return found.map(\.id)
+    }
 }
 
 
@@ -513,7 +536,7 @@ struct SpendMerge {
         list(receiptKey, old.money.receipts, new.money.receipts) { $0.id.uuidString }
         for item in new.items {
             guard let was = old.item(item.id) else { continue }
-            if was.title != item.title || was.planned != item.planned || was.included != item.included { touch(articleKey + item.id) }
+            if was.title != item.title || was.planned != item.planned || was.included != item.included || was.shares != item.shares { touch(articleKey + item.id) }
             if abs(base(was, spends: old.money.spends) - base(item, spends: new.money.spends)) >= 0.01 { touch(baseKey + item.id) }
         }
         if old.money != new.money { touch(bookKey) }
@@ -657,6 +680,19 @@ struct SpendMerge {
         }
     }
 
+    /// Название, план и «в расчёте» — более поздние (`last`); план, сложенный из долей, — по долям: один перенёс кухню, другой
+    /// ванную — остаются обе. Прежняя версия долей не хранит: план не поменялся — доли на месте.
+    private func article(_ l: ProjectBudgetItem, _ r: ProjectBudgetItem, _ last: ProjectBudgetItem) -> ProjectBudgetItem {
+        var out = last
+        if let mine = l.shares, let theirs = r.shares, l.planShares == mine, r.planShares == theirs {
+            out.shares = BudgetPlan.merged(mine, theirs)
+            out.planned = BudgetPlan.total(out.shares ?? [])
+        } else if out.shares == nil {
+            out.shares = [l, r].first { $0.shares != nil && $0.planned == out.planned }?.shares
+        }
+        return out
+    }
+
     /// Статьи после слияния списков (`items`) — с верными суммами, и «Деньги». Статья, которую один удалил, а другой в это
     /// время записал в неё трату, возвращается с этой тратой: деньги не пропадают.
     func settled(_ items: [ProjectBudgetItem], now: Date = Date()) -> Settled {
@@ -684,9 +720,7 @@ struct SpendMerge {
         let mineCounted = counted(local, other: remote), theirsCounted = counted(remote, other: local)
         for index in out.items.indices {
             let id = out.items[index].id
-            if let l = local.item(id), let r = remote.item(id), let mine = localIsNewer(Self.articleKey + id) {
-                out.items[index] = mine ? l : r
-            }
+            if let l = local.item(id), let r = remote.item(id) { out.items[index] = article(l, r, localIsNewer(Self.articleKey + id).map { $0 ? l : r } ?? out.items[index]) }
             let listed = spends.reduce(0) { $1.itemID == id ? $0 + $1.amount - $1.carried : $0 }
             out.items[index].actual = max(0, SpendBook.rounded((revived.contains(id) ? 0 : base(id, mineCounted, theirsCounted)) + listed))
         }
@@ -746,9 +780,11 @@ struct SpendMerge {
             guard keep(receipt.id, winner: mine[receipt.id] != nil || bookRemote >= bookLocal) else { continue }
             guard let own = mine[receipt.id] else { out.append(receipt); continue }
             let l = stamp(local, receipt.id) ?? bookLocal, r = stamp(remote, receipt.id) ?? bookRemote
-            var last = l > r ? own : receipt
+            // Никто не правил — свой: прежняя версия у соавтора возвращает чек без покупок и подписи.
+            var last = l >= r ? own : receipt
             // Сумма уже в списке трат — это не отменяется; фото у каждого iPhone своё.
             if own.listed == true || receipt.listed == true { last.listed = true }
+            if last.items.isEmpty { last.items = own.items.isEmpty ? receipt.items : own.items }
             last.photoID = own.photoID ?? last.photoID
             out.append(last)
         }

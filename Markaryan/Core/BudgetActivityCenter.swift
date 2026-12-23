@@ -1,6 +1,7 @@
 import ActivityKit
 import Combine
 import SwiftUI
+import UIKit
 
 // MARK: - Бюджет объекта на экране блокировки и в Dynamic Island: запуск, обновление, остановка.
 // Карточка следит за статьями бюджета, задачами, этапом, своим бюджетом и выбранным объектом:
@@ -21,6 +22,7 @@ final class BudgetActivityCenter: ObservableObject {
     private var bag: AnyCancellable?
     /// Карточка, которую запустили в этом сеансе: если человек смахнул её — выключаем переключатель.
     private var startedID: String?
+    private var startedAt: Date?
 
     var systemAllows: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
@@ -34,7 +36,9 @@ final class BudgetActivityCenter: ObservableObject {
             Self.ping(store.$passport),
             Self.ping(store.$activeProjectID),
             // «Мой бюджет» хранится в UserDefaults (ObjectBudget.setLimit).
-            Self.ping(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification))
+            Self.ping(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)),
+            // Закончилась по времени — ставится снова, когда открыли приложение: из фона iOS не даёт.
+            Self.ping(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification))
         ]
         bag = Publishers.MergeMany(triggers)
             .debounce(for: .milliseconds(500), scheduler: DispatchQueue.main)
@@ -70,11 +74,14 @@ final class BudgetActivityCenter: ObservableObject {
     func refresh() {
         guard let store else { return }
         if let startedID, !activities.contains(where: { $0.id == startedID }), isOn {
-            // Карточку смахнули с экрана блокировки или iOS закончила её по времени — не навязываем снова в этом сеансе.
+            let hasEnded = Activity<BudgetActivityAttributes>.activities.first { $0.id == startedID }?.activityState == .ended
             self.startedID = nil
-            isOn = false
-            UserDefaults.standard.set(false, forKey: Self.onKey)
-            return
+            if BudgetActivityPlan.isSwiped(hasEnded: hasEnded, startedAt: startedAt) {
+                // Смахнули с экрана блокировки — не навязываем снова.
+                isOn = false
+                UserDefaults.standard.set(false, forKey: Self.onKey)
+                return
+            }
         }
         guard isOn, systemAllows, let project = store.activeProjectID else {
             if !isOn, !activities.isEmpty { endAll() }
@@ -92,6 +99,7 @@ final class BudgetActivityCenter: ObservableObject {
             start(projectID: projectID, name: Self.name(store), state: state)
             return
         }
+        if startedID != current.id { startedAt = nil }
         startedID = current.id
         let name = Self.name(store)
         if current.attributes.name != name {
@@ -108,6 +116,7 @@ final class BudgetActivityCenter: ObservableObject {
         do {
             let activity = try Activity.request(attributes: attributes, content: ActivityContent(state: state, staleDate: nil))
             startedID = activity.id
+            startedAt = Date()
         } catch {
             startedID = nil
         }
@@ -200,7 +209,8 @@ struct BudgetLiveActivityToggle: View {
             GradientIconTile("lock.iphone", palette: .green, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Бюджет на экране блокировки").font(.body.weight(.medium)).foregroundStyle(Theme.ink)
-                Text("Траты, этап и задачи — вверху экрана iPhone").font(.caption).foregroundStyle(Theme.muted)
+                Text("Траты, этап и задачи. Держится до 8 часов, обновляется, когда открываете приложение").font(.caption).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

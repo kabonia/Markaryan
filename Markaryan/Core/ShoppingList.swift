@@ -1405,6 +1405,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
                 items[index].status = was.status
                 items[index].boughtCount = was.boughtCount
                 items[index].boughtAt = was.boughtAt
+                items[index].actualPrice = was.actualPrice
             }
         }
         updatedAt = now
@@ -1420,6 +1421,27 @@ struct ShoppingList: Codable, Equatable, Sendable {
         updatedAt = now
         return gone.compactMap { part in
             part.purchase.flatMap { part.amount >= 0.5 ? Correction(purchase: $0, name: item.name, stage: item.stage, delta: -part.amount) : nil }
+        }
+    }
+
+    /// Какие строки чека (`names`) есть в списке и ещё не куплены. На чеке слова режут и печатают товар первым («КЛЕЙ ПЛИТ.
+    /// 25КГ»): сравниваем начала слов, а первое слово чека обязано быть в названии — иначе клей для плитки отметил бы плитку.
+    /// Похожих в списке несколько — не угадываем.
+    func matches(_ names: [String]) -> [(name: Int, id: UUID)] {
+        func stems(_ text: String) -> [String] {
+            ShoppingClassifier.normalized(text).split { !$0.isLetter && !$0.isNumber }.map(String.init)
+                .filter { $0.count >= 3 && $0.contains(where: \.isLetter) && !["для", "под", "при", "или"].contains($0) }.map { String($0.prefix(4)) }
+        }
+        let open = items.filter { !$0.isBought }.map { (id: $0.id, stems: Set(stems($0.name))) }.filter { !$0.stems.isEmpty }
+        return names.enumerated().compactMap { index, name in
+            let words = stems(name)
+            guard let first = words.first else { return nil }
+            let found = open.compactMap { item -> (id: UUID, count: Int, share: Double)? in
+                let count = item.stems.intersection(words).count, share = Double(count) / Double(item.stems.count)
+                return item.stems.contains(first) && share >= 0.6 ? (item.id, count, share) : nil
+            }.sorted { ($0.count, $0.share) > ($1.count, $1.share) }
+            guard let best = found.first, found.count == 1 || (found[1].count, found[1].share) < (best.count, best.share) else { return nil }
+            return (index, best.id)
         }
     }
 

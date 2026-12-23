@@ -46,8 +46,9 @@ struct BudgetActivityAttributes: Codable, Hashable {
     var projectID: String
     var name: String
 
+    /// Касание карточки — «На что ушло» этого объекта.
     static func url(_ projectID: String) -> URL {
-        URL(string: "smetapro://project?id=\(projectID)") ?? URL(string: "smetapro://project") ?? URL(fileURLWithPath: "/")
+        URL(string: "smetapro://spending?id=\(projectID)") ?? URL(string: "smetapro://spending") ?? URL(fileURLWithPath: "/")
     }
 }
 
@@ -69,6 +70,16 @@ enum BudgetActivityPlan {
         var today: Int
         var next: String
         var nextDue: Date?
+    }
+
+    /// Дольше восьми часов iOS карточку не держит.
+    static let lifetime: TimeInterval = 8 * 3600
+
+    /// Карточки больше нет: человек смахнул её (`true` — больше не навязываем) или iOS закончила по времени (поставим снова, когда
+    /// откроют приложение). Раньше и то и другое выключало переключатель, и наутро бюджета на экране блокировки не было.
+    static func isSwiped(hasEnded: Bool, startedAt: Date?, now: Date = Date()) -> Bool {
+        guard !hasEnded, let startedAt else { return false }
+        return now.timeIntervalSince(startedAt) < lifetime - 60
     }
 
     /// С чем сравниваем траты — как на «Деньгах» и у Siri: свой бюджет, а пока его нет — смета (`MoneyGauge.cap`).

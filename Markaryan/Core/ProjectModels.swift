@@ -232,11 +232,52 @@ struct ProjectBudgetItem: Codable, Identifiable, Equatable {
     var planned: Double = 0
     var actual: Double = 0
     var included: Bool = true
+    /// Из чего сложился план: смета по комнатам, цена дизайна, плитка стены… (BudgetSources.swift). nil — вписан руками или
+    /// прежней версией.
+    var shares: [BudgetShare]? = nil
     static let defaults = ["Подготовка", "Фундамент", "Коробка", "Кровля", "Инженерия", "Фасад", "Отделка", "Доставка и техника"].enumerated().map { ProjectBudgetItem(id: "budget-\($0.offset)", title: $0.element) }
     /// Статьи по типу объекта (старые `defaults` — дом).
     static func defaults(for kind: ProjectKind) -> [ProjectBudgetItem] {
         kind.budgetTitles.enumerated().map { ProjectBudgetItem(id: "budget-\($0.offset)", title: $0.element) }
     }
+}
+/// Доля плана статьи от одного источника. Повторный перенос того же источника заменяет его долю, а не прибавляет ещё одну.
+struct BudgetShare: Codable, Equatable {
+    /// Что за сумма: работы, материалы (стены — отдельно: одну из них могли заменить плиткой), мебель или всё вместе.
+    enum Part: String, Codable { case all, works, materials, walls, furniture }
+
+    /// «rooms» — смета по комнатам, «design-<комната>», «materials-<комната>», «wall-<комната>-<стена>», «doc-<номер>»…
+    var source: String
+    /// Комната: её доля заменяет ту же комнату в смете по комнатам.
+    var room: String?
+    var part: Part
+    /// ₽; 0 — долю убрали (помним, чтобы её не вернул второй участник).
+    var amount: Double
+    /// Материал одной стены: какую часть стен комнаты он закрывает, 0…1.
+    var covers: Double?
+    var at: Date
+
+    init(source: String, room: String? = nil, part: Part = .all, amount: Double, covers: Double? = nil, at: Date = Date()) {
+        self.source = source
+        self.room = room
+        self.part = part
+        self.amount = amount
+        self.covers = covers
+        self.at = at
+    }
+
+    // Доля с незнакомыми полями не должна уносить статью целиком.
+    init(from decoder: Decoder) throws {
+        let c = try? decoder.container(keyedBy: CodingKeys.self)
+        source = (try? c?.decode(String.self, forKey: .source)) ?? ""
+        room = (try? c?.decodeIfPresent(String.self, forKey: .room)) ?? nil
+        part = (try? c?.decode(Part.self, forKey: .part)) ?? .all
+        amount = (try? c?.decode(Double.self, forKey: .amount)) ?? 0
+        covers = (try? c?.decodeIfPresent(Double.self, forKey: .covers)) ?? nil
+        at = (try? c?.decode(Date.self, forKey: .at)) ?? .distantPast
+    }
+
+    private enum CodingKeys: String, CodingKey { case source, room, part, amount, covers, at }
 }
 struct ProjectPhoto: Codable, Identifiable {
     let id: UUID
@@ -957,9 +998,12 @@ extension ProjectWorkspace {
             out.budgetItems = budgetItems.filter { !$0.id.hasPrefix(Self.paymentBudgetPrefix) }.map { item in
                 var clean = item
                 clean.actual = 0
+                clean.renameRooms(planIDs)
                 return clean
             }
         case .full, .restore:
+            // План статей помнит, какая доля от какой комнаты, — у копии комнаты свои.
+            for index in out.budgetItems.indices { out.budgetItems[index].renameRooms(planIDs) }
             out.diary = diary.map { DiaryEntry(date: $0.date, text: $0.text) }
             // У копии свои id комнат и фото: замечания, акты, отчёты и чеки ссылаются на них — переводим на новые.
             func room(_ id: UUID?) -> UUID? { id.flatMap { planIDs[$0.uuidString] }.flatMap { UUID(uuidString: $0) } }

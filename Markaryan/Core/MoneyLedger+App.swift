@@ -126,6 +126,80 @@ struct MoneyUndo {
                           schedule: PaymentLine.scheduled(lines), contract: paymentContractSum, paid: lines.reduce(0) { $0 + $1.paid })
     }
 
+    // MARK: «В бюджет объекта»
+
+    /// О чём спросить перед `putToBudget`: в плане вписанное руками или другая смета. nil — переносите сразу.
+    func budgetQuestion(_ transfer: BudgetTransfer) -> BudgetQuestion? { ledger.question(transfer) }
+
+    /// Перенести сумму в план — одно место на все экраны, с «Отменить». Тот же источник второй раз не прибавляется, комната
+    /// заменяет свою часть общей сметы. Возвращает число статей; 0 — переносить нечего.
+    @discardableResult
+    func putToBudget(_ transfer: BudgetTransfer, answer: BudgetAnswer? = nil) -> Int {
+        let count = changeMoney(undo: "План обновлён") { $0.put(transfer, answer: answer) }
+        // Прежняя версия помнила сумму материала стены в настройках — теперь она в самой статье.
+        if count > 0, transfer.known > 0 { UserDefaults.standard.removeObject(forKey: Self.oldWallSum + transfer.source) }
+        return count
+    }
+
+    private static let oldWallSum = "maket.wallMaterial.budget."
+
+    /// Смета по комнатам: у каждой статьи — доли комнат, работы, материалы и мебель отдельно.
+    func budgetTransfer(_ estimate: StudioEstimate) -> BudgetTransfer {
+        let kind = objectKind
+        let lines = estimate.lines.flatMap { line -> [BudgetTransfer.Line] in
+            let article = Self.budgetTitle(line.workStage.budgetTitle, kind: kind)
+            let room = line.roomID == StudioEstimate.objectRoomID ? nil : line.roomID.uuidString
+            let goods: BudgetShare.Part = line.group == "Стены" ? .walls : .materials
+            return [BudgetTransfer.Line(article: article, room: room, part: .works, amount: line.labor),
+                    BudgetTransfer.Line(article: article, room: room, part: goods, amount: line.material),
+                    BudgetTransfer.Line(article: article, room: room, part: .furniture, amount: line.furniture)]
+        }
+        return BudgetTransfer(source: BudgetTransfer.rooms, scope: .object, lines: BudgetTransfer.joined(lines))
+    }
+
+    /// Статья плана для строки расчёта: как у сметы по комнатам, чтобы комната заменяла в ней свою же часть.
+    private func budgetArticle(_ name: String) -> String {
+        Self.budgetTitle(PurchaseArticle.title(for: name, in: ProjectKind.apartment.budgetTitles) ?? "Отделка", kind: objectKind)
+    }
+
+    /// «Цена этого дизайна»: строки с ценами рынка.
+    func designTransfer(room: UUID, rows: [(name: String, sum: Double, isWork: Bool)]) -> BudgetTransfer {
+        let lines = rows.map { BudgetTransfer.Line(article: budgetArticle($0.name), room: room.uuidString, part: $0.isWork ? .works : .materials, amount: $0.sum) }
+        return BudgetTransfer(source: BudgetTransfer.design(room.uuidString), scope: .room, lines: BudgetTransfer.joined(lines), replaces: ["market-" + room.uuidString])
+    }
+
+    /// «Сколько купить»: материалы комнаты.
+    func materialsTransfer(room: UUID, rows: [(name: String, sum: Double)]) -> BudgetTransfer {
+        let lines = rows.map { BudgetTransfer.Line(article: budgetArticle($0.name), room: room.uuidString, part: .materials, amount: $0.sum) }
+        return BudgetTransfer(source: BudgetTransfer.materials(room.uuidString), scope: .room, lines: BudgetTransfer.joined(lines))
+    }
+
+    /// Материал одной стены: в смете комнаты он заменяет обычную отделку только этой стены.
+    func wallTransfer(_ plan: FloorPlan, wall: Int, area: Double, sum: Double) -> BudgetTransfer {
+        let room = plan.id.uuidString, all = RoomMaterials.surfaces(plan).wallsNet
+        let line = BudgetTransfer.Line(article: budgetArticle("Плитка"), room: room, part: .walls, amount: sum, covers: all > 0 ? min(max(area / all, 0), 1) : 0)
+        let source = BudgetTransfer.wall(room, wall)
+        return BudgetTransfer(source: source, scope: .room, lines: [line], known: UserDefaults.standard.double(forKey: Self.oldWallSum + source))
+    }
+
+    /// Смета по документам, дома или навеса: `id` — номер сметы, `title` — её название (так прежняя версия называла строки).
+    func documentTransfer(id: String, title: String, sections: [(title: String, sum: Double)]) -> BudgetTransfer {
+        BudgetTransfer(source: BudgetTransfer.document(id), scope: .object, lines: sections.map { BudgetTransfer.Line(article: $0.title, amount: $0.sum) },
+                       replaces: ["estimate-" + title + "-*"] + sections.map { "estimate-" + $0.title })
+    }
+
+    /// Выбрали мастера в «Сравнить цены мастеров»: его сумма — своей статьёй.
+    func bidTransfer(id: String, name: String, sum: Double) -> BudgetTransfer {
+        BudgetTransfer(source: BudgetTransfer.bid(id), scope: .extra, lines: [BudgetTransfer.Line(article: String(format: "Подрядчик: %@".tr, name), amount: sum)], itemID: "tender-" + id)
+    }
+
+    /// Выбранная мебель: по комнатам заменяет мебель сметы. `key` — строка прежней версии.
+    func furnitureTransfer(key: String, rooms: [(room: UUID, sum: Double)]) -> BudgetTransfer {
+        let article = Self.budgetTitle("Мебель и техника", kind: objectKind)
+        let lines = rooms.map { BudgetTransfer.Line(article: article, room: $0.room.uuidString, part: .furniture, amount: $0.sum) }
+        return BudgetTransfer(source: BudgetTransfer.furniture(key), scope: .room, lines: BudgetTransfer.joined(lines), replaces: [key])
+    }
+
     // MARK: Закупка → «Потрачено»
 
     /// Купленное, которого ещё нет в «Потрачено»: `ids` — только что оплаченное, nil — всё пропущенное.
@@ -260,6 +334,25 @@ struct MoneyUndo {
         let purchase = changeMoney(undo: "Записано в «Потрачено»") { $0.file(id, to: target, what: Self.purchaseText) }
         if case .payment = target { syncPaymentReminders() }
         return purchase
+    }
+
+    /// «Отметить купленным: 3» на странице чека (`list.matches(receipt.items)`): его сумма уже в «Потрачено», поэтому список
+    /// только отмечаем — той же покупкой. Чек «только хранится» — купленное предложим записать, как после «Оплатил».
+    func markBought(by receipt: ReceiptRecord, list: Binding<ShoppingList>) {
+        let old = list.wrappedValue, before = ledger
+        var next = old
+        let ids = next.markBought(by: receipt.items)
+        guard !ids.isEmpty else { return }
+        if let purchase = before.money.spends.first(where: { $0.receiptID == receipt.id })?.purchaseID {
+            changeMoney { $0.claim(purchase) }
+            next.markSpendRecorded(ids, purchase: purchase)
+        } else if before.recorded(receipt).amount != 0 {
+            next.markSpendRecorded(ids)
+        }
+        withAnimation(.snappy) { list.wrappedValue = next }
+        offerMoneyUndo("Отмечено в закупке", MoneyUndo(object: activeProjectID, before: before, after: ledger)) {
+            Self.restoreMarks(ids, from: old, list: list, bought: true)
+        }
     }
 
     /// Удалить чек: `keepSpend` — сумма остаётся в «Потрачено», иначе уходит вместе с ним. Фото остаётся в «Фото и файлах».
@@ -462,6 +555,22 @@ extension SpendLine {
         let payee = record.what.isEmpty ? "" : record.payee
         return [record.date.map { $0.formatted(.dateTime.day().month(.abbreviated)) } ?? "без даты".tr, payee, record.receiptID == nil ? "" : "чек".tr]
             .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+extension BudgetQuestion {
+    /// Вопрос перед переносом в план.
+    var title: String {
+        switch (kind, suggested) {
+        case (.hand, .replace): return String(format: "Заменить %@ на %@?".tr, CalculationEngine.money(old), CalculationEngine.money(replaced))
+        case (.hand, .add): return String(format: "В плане уже %@. Прибавить %@?".tr, CalculationEngine.money(old), CalculationEngine.money(added - old))
+        case (.estimate, _): return String(format: "В плане уже %@ — по другой смете или цене мастера. Заменить?".tr, CalculationEngine.money(old))
+        }
+    }
+
+    /// Кнопки: «Заменить · 340 000 ₽», «Прибавить · 640 000 ₽» — сколько станет в плане. Третья — «Оставить как есть».
+    func button(_ answer: BudgetAnswer) -> String {
+        answer == .replace ? "Заменить".tr + " · " + CalculationEngine.money(replaced) : "Прибавить".tr + " · " + CalculationEngine.money(added)
     }
 }
 

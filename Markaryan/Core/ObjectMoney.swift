@@ -23,11 +23,6 @@ struct ObjectMoney: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey { case receipts, spends }
 
-    private struct Tolerant<Value: Decodable>: Decodable {
-        let value: Value?
-        init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
-    }
-
     var isEmpty: Bool { receipts.isEmpty && spends.isEmpty }
 
     /// Сколько всего на чеках (возвраты — с минусом): число на плитке «Чеки».
@@ -38,6 +33,12 @@ struct ObjectMoney: Codable, Equatable {
         guard !qr.fd.isEmpty else { return nil }
         return receipts.first { $0.fn == qr.fn && $0.fd == qr.fd && $0.fp == qr.fp }
     }
+}
+
+/// Запись списка, которая может не прочитаться: остальные остаются.
+private struct Tolerant<Value: Decodable>: Decodable {
+    let value: Value?
+    init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
 }
 
 /// Трата: сколько, когда, на что, кому и каким чеком подтверждена.
@@ -116,6 +117,42 @@ struct SpendRecord: Codable, Identifiable, Equatable {
     var purchaseID: UUID { groupID ?? id }
 }
 
+/// Строка чека: что, сколько и на какую сумму. Есть, когда чек прочитал ИИ: в QR‑коде товаров нет.
+struct ReceiptItem: Codable, Equatable {
+    var name: String
+    var sum: Double
+    /// nil — количество не разобрали: почём одна штука, не узнать.
+    var count: Double?
+    /// «шт», «кг», «м» — как напечатано; пусто — не сказано.
+    var unit: String
+
+    init(name: String, sum: Double, count: Double? = nil, unit: String = "") {
+        self.name = name
+        self.sum = sum
+        self.count = count
+        self.unit = unit
+    }
+
+    /// Читает и свой файл, и ответ ИИ: числа могут прийти текстом, лишнее не мешает.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func number(_ key: CodingKeys) -> Double? {
+            let value = (try? c.decode(Double.self, forKey: key))
+                ?? (try? c.decode(String.self, forKey: key)).flatMap { Double($0.replacingOccurrences(of: ",", with: ".").filter { $0.isNumber || $0 == "." || $0 == "-" }) }
+            return value.flatMap { $0.isFinite && abs($0) < SpendBook.limit ? $0 : nil }
+        }
+        name = ((try? c.decode(String.self, forKey: .name)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        sum = number(.sum) ?? 0
+        count = number(.count).flatMap { $0 > 0 ? $0 : nil }
+        unit = ((try? c.decode(String.self, forKey: .unit)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, sum, count, unit }
+
+    /// Почём одна.
+    var each: Double? { count.flatMap { $0 > 0 && sum > 0 ? sum / $0 : nil } }
+}
+
 /// Чек объекта: фото, сумма, когда, где и что куплено, фискальные данные из QR и в какую статью ушёл.
 struct ReceiptRecord: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -140,11 +177,13 @@ struct ReceiptRecord: Codable, Identifiable, Equatable {
     /// Сумма чека живёт в списке трат: записи нет — значит, и в «Потрачено» её нет, а `budgetItemID` — только подпись статьи.
     /// nil — чек прежней версии: его сумма уже в статье, записи у неё нет.
     var listed: Bool?
+    /// Покупки с ценами — чтобы через месяц вспомнить, почём брали клей, и сравнить магазины. Пусто — читали только QR.
+    var items: [ReceiptItem] = []
 
     init(id: UUID = UUID(), photoID: UUID?, total: Double, date: Date?, storeName: String = "", what: String = "",
-         fn: String = "", fd: String = "", fp: String = "", budgetItemID: String? = nil, stageID: UUID? = nil) {
+         fn: String = "", fd: String = "", fp: String = "", budgetItemID: String? = nil, stageID: UUID? = nil, items: [ReceiptItem] = []) {
         self.id = id; self.photoID = photoID; self.total = total; self.date = date; self.storeName = storeName; self.what = what
-        self.fn = fn; self.fd = fd; self.fp = fp; self.budgetItemID = budgetItemID; self.stageID = stageID
+        self.fn = fn; self.fd = fd; self.fp = fp; self.budgetItemID = budgetItemID; self.stageID = stageID; self.items = items
     }
 
     /// Номер бумажного чека по его QR: двое сняли один и тот же чек — запись останется одна. nil — кода не было.
@@ -165,10 +204,37 @@ struct ReceiptRecord: Codable, Identifiable, Equatable {
         stageID = try? c.decodeIfPresent(UUID.self, forKey: .stageID)
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
         listed = (try? c.decodeIfPresent(Bool.self, forKey: .listed)) ?? nil
+        items = ((try? c.decodeIfPresent([Tolerant<ReceiptItem>].self, forKey: .items)) ?? nil)?.compactMap(\.value) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(photoID, forKey: .photoID)
+        try c.encode(total, forKey: .total)
+        try c.encodeIfPresent(date, forKey: .date)
+        try c.encode(storeName, forKey: .storeName)
+        try c.encode(what, forKey: .what)
+        try c.encode(fn, forKey: .fn)
+        try c.encode(fd, forKey: .fd)
+        try c.encode(fp, forKey: .fp)
+        try c.encodeIfPresent(budgetItemID, forKey: .budgetItemID)
+        try c.encodeIfPresent(stageID, forKey: .stageID)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encodeIfPresent(listed, forKey: .listed)
+        // Пустой список не пишем: чеков без строк — большинство.
+        if !items.isEmpty { try c.encode(items, forKey: .items) }
+    }
+
+    /// Поиск по чекам: магазин, что куплено, любая строка чека или сумма.
+    func matches(_ query: String) -> Bool {
+        func plain(_ text: String) -> String { text.lowercased().replacingOccurrences(of: "ё", with: "е") }
+        let text = plain(([storeName, what, String(format: "%.0f", total)] + items.map(\.name)).joined(separator: " "))
+        return plain(query).split(whereSeparator: \.isWhitespace).allSatisfy { text.contains($0) }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, photoID, total, date, storeName, what, fn, fd, fp, budgetItemID, stageID, createdAt, listed
+        case id, photoID, total, date, storeName, what, fn, fd, fp, budgetItemID, stageID, createdAt, listed, items
     }
 }
 

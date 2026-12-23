@@ -302,7 +302,18 @@ extension SmetaProBackup {
         migrateWorkspaceExtras()
         NotificationCenter.default.addObserver(forName: ShoppingListStore.changed, object: nil, queue: .main) { [weak self] note in
             guard let key = note.object as? String else { return }
-            Task { @MainActor in self?.shoppingChanged(key) }
+            Task { @MainActor in
+                self?.shoppingChanged(key)
+                Self.syncPurchaseReminder(key)
+            }
+        }
+        NotificationCenter.default.addObserver(forName: ShoppingListStore.received, object: nil, queue: .main) { note in
+            guard let key = note.object as? String else { return }
+            Task { @MainActor in Self.syncPurchaseReminder(key) }
+        }
+        // Запуск и возврат из настроек iPhone, где могли включить уведомления.
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.syncMoneyReminders() }
         }
         Task { [weak self] in await self?.refreshAICapabilities() }
     }
@@ -515,6 +526,8 @@ extension SmetaProBackup {
         // Работы комнат соавтора — и в копию UserDefaults, которую ещё читают экраны на один выпуск (список покупок).
         mirrorRoomWorks(workspace)
         if workspace.id == activeProjectID { restoreWorkspace(workspace) } else { syncReminders() }
+        // Соавтор перенёс срок или оплатил — напоминание здесь тоже меняется.
+        if let payments = remindedPayments(workspace.id) { MoneyReminders.syncPayments([payments]) }
     }
 
     // MARK: Объекты по желанию: работа «без объекта», перенос в объект, удаление
@@ -561,8 +574,7 @@ extension SmetaProBackup {
         DataDeletionCenter.purge(target, store: self)
         projectWorkspaces.removeAll { $0.id == id }
         // Напоминания об оплате и доставке удалённого объекта больше не приходят.
-        PaymentReminders.sync(object: id, name: "", stages: [], amounts: [])
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["shopping-" + ShoppingListStore.fileName(for: id.uuidString)])
+        MoneyReminders.forget(id)
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         flush()
         syncReminders()
@@ -907,29 +919,12 @@ extension SmetaProBackup {
     var budgetPlanned: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.planned } }
     var budgetActual: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.actual } }
 
-    /// Moves the sections of a full estimate into the project budget as planned amounts.
+    /// Разделы сметы дома — в план статей (`putToBudget`: повтор заменяет прежнюю сумму).
     @discardableResult
     func applyEstimateToBudget(_ sections: [(title: String, amount: Double)]) -> Int {
         let aliases = ["Проёмы": "Коробка", "Логистика": "Доставка и техника", "Основание": "Фундамент", "Каркас": "Коробка", "Материал": "Коробка", "Изготовление": "Коробка", "Защита": "Фасад", "Монтаж": "Доставка и техника"]
-        var grouped: [String: Double] = [:]
-        var order: [String] = []
-        for section in sections where section.amount > 0 {
-            let title = aliases[section.title] ?? section.title
-            if grouped[title] == nil { order.append(title) }
-            grouped[title, default: 0] += section.amount
-        }
-        var items = budgetItems
-        for title in order {
-            let amount = (grouped[title] ?? 0).rounded()
-            if let index = items.firstIndex(where: { $0.title == title }) {
-                items[index].planned = amount
-                items[index].included = true
-            } else {
-                items.append(ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: title, planned: amount, actual: 0, included: true))
-            }
-        }
-        budgetItems = items
-        return order.count
+        let lines = sections.map { BudgetTransfer.Line(article: aliases[$0.title] ?? $0.title, amount: $0.amount) }
+        return putToBudget(BudgetTransfer(source: BudgetTransfer.house, scope: .object, lines: lines))
     }
 
     // MARK: Project photos
@@ -1166,36 +1161,46 @@ extension SmetaProBackup {
         let nextStages: [PaymentStage]? = stages.isEmpty ? nil : stages
         let nextSum: Double? = stages.isEmpty ? nil : (contractSum.map { max(0, $0) } ?? projectWorkspaces[index].paymentContractSum)
         guard projectWorkspaces[index].paymentStages != nextStages || projectWorkspaces[index].paymentContractSum != nextSum else { return }
+        // Напоминание только что включили — самое время спросить разрешение на уведомления.
+        let reminded = Set((projectWorkspaces[index].paymentStages ?? []).filter { $0.remind && $0.due != nil }.map(\.id))
+        let asks = stages.contains { $0.remind && $0.due != nil && !reminded.contains($0.id) }
         projectWorkspaces[index].paymentStages = nextStages
         projectWorkspaces[index].paymentContractSum = nextSum
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         scheduleStamps()
-        syncPaymentReminders()
+        syncPaymentReminders(asks: asks)
+    }
+
+    /// Напоминания о платежах и закупке всех объектов — по тому, что записано сейчас. Часть общей пересборки уведомлений.
+    func syncMoneyReminders() {
+        syncAllPaymentReminders()
+        for object in objects { Self.syncPurchaseReminder(object.id.uuidString) }
+    }
+
+    /// Список закупки изменился — здесь или у соавтора: в напоминании то, что осталось купить.
+    private static func syncPurchaseReminder(_ projectKey: String) {
+        guard let list = ShoppingListStore().current(projectKey) else { return }
+        Task { await MoneyReminders.syncPurchase(list) }
     }
 
     /// «Платежи» снова включили в «Уведомлениях»: напоминания всех объектов, а не только открытого.
     func syncAllPaymentReminders() {
-        for object in objects {
-            guard let workspace = workspaceSnapshot(object.id), let plan = workspace.paymentStages, !plan.isEmpty else { continue }
-            let stages = plan.map { stage in
-                var next = stage
-                if workspace.paymentPaid(stage) != nil { next.remind = false }
-                return next
-            }
-            PaymentReminders.sync(object: object.id, name: workspace.displayName, stages: stages, amounts: workspace.paymentAmounts)
-        }
+        MoneyReminders.syncPayments(objects.compactMap { remindedPayments($0.id) }, all: true)
     }
 
-    /// Напоминания об оплате открытого объекта: только по этапам, которые ещё не оплачены.
-    func syncPaymentReminders() {
-        guard inObject, let activeProjectID else { return }
-        let stages = paymentStages.map { stage in
-            var next = stage
-            if paymentPaid(stage) != nil { next.remind = false }
-            return next
-        }
-        PaymentReminders.sync(object: activeProjectID, name: projectDisplayName, stages: stages,
-                              amounts: PaymentStage.amounts(stages, total: paymentContractSum))
+    private func remindedPayments(_ id: UUID) -> MoneyReminders.Payments? {
+        guard let workspace = projectWorkspaces.first(where: { $0.id == id }) else { return nil }
+        // У открытого объекта траты и имя — живые, в копию они попадают позже.
+        let isOpen = id == activeProjectID
+        return MoneyReminders.Payments(object: id, name: isOpen ? projectDisplayName : workspace.displayName, stages: workspace.paymentStages ?? [],
+                                       amounts: workspace.paymentAmounts) { (isOpen ? paymentPaid($0) : workspace.paymentPaid($0)) != nil }
+    }
+
+    /// Напоминания об оплате открытого объекта: только по этапам, которые ещё не оплачены. `asks` — человек включил напоминание
+    /// сам: можно спросить разрешение.
+    func syncPaymentReminders(asks: Bool = false) {
+        guard inObject, let activeProjectID, let payments = remindedPayments(activeProjectID) else { return }
+        MoneyReminders.syncPayments([payments], asks: asks)
     }
 
     /// Оплачено по этапу открытого объекта, ₽; nil — этап ещё не оплачен.
@@ -1453,6 +1458,7 @@ extension SmetaProBackup {
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         selectProject(restored.id)
         flush()
+        syncMoneyReminders()
         return restored.displayName
     }
 
@@ -2079,9 +2085,7 @@ extension AppStore {
     /// Возвращает число статей.
     @discardableResult
     func applyStudioEstimateToBudget(_ estimate: StudioEstimate) -> Int {
-        let kind = objectKind
-        let sections = EstimateBreakdown.make(estimate, plans: floorPlans).budgetSections
-        return applyEstimateToBudget(sections.map { (title: Self.budgetTitle($0.title, kind: kind), amount: $0.amount) })
+        putToBudget(budgetTransfer(estimate))
     }
 
     /// Статья бюджета для этапа ремонта: у квартиры — как есть, у дома и помещения — их статьи (ProjectKind.budgetTitles).
