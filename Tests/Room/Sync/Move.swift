@@ -43,9 +43,14 @@ func moveTests() {
     second.afterPhoto = next.id
     (first.createdAt, second.createdAt, third.createdAt) = (hour(1), hour(1), hour(1))
     works.remarks = [first, second, third]
+    // Акт кухни хозяин подписал, в акте на весь объект — его слова: пустых черновиков «Работы» не хранят.
     var act = RoomAcceptanceAct(roomID: cook.id, room: "Кухня"), whole = RoomAcceptanceAct(roomID: nil, room: "Объект")
-    (act.date, whole.date, act.remarkIDs) = (hour(2), hour(2), [second.id, third.id])
-    works.acts = [act, whole]
+    (act.date, whole.date, act.remarkIDs, whole.works) = (hour(2), hour(2), [second.id, third.id], "Плитка и обои")
+    act = works.sign(act, by: .owner, png: Data([1]), at: hour(2))
+    works.acts.append(whole)
+    // Обои и плитку мастера сдали по ссылке: обе работы ждут хозяина.
+    let (tile, paper) = (works.schedule[0].id, works.schedule[1].id)
+    works.handovers = [Handover(id: paper, worker: "Пётр", at: hour(2)), Handover(id: tile, worker: "Иван", at: hour(2), photos: [inCook.id])]
     var report = DailyReport(date: hour(5), author: "Иван")
     (report.createdAt, report.photos) = (hour(5), [reported.id, inSleep.id])
     works.reports = [report]
@@ -70,6 +75,12 @@ func moveTests() {
 
     let count = RoomMove.Count(photos: 3, remarks: 2, acts: 1, tasks: 3)
     same(RoomMove.count(cook.id, in: flat), count, "Вопрос перед переносом знает, что поедет")
+    var former = flat, elsewhere = house
+    former.works?.acts.append(RoomAcceptanceAct(roomID: cook.id, room: "Кухня"))
+    same(RoomMove.count(cook.id, in: former), count, "Пустой черновик акта прошлой версии — не запись, его не обещаем")
+    former.works?.acts[0].lines = nil
+    check(RoomMove.perform(cook.id, from: &former, to: &elsewhere, at: hour(9), copy: { _ in nil }) != nil, "Перенос из прошлой версии")
+    same(elsewhere.works?.acts.map { $0.lines?.map(\.number) }, [[2, 3]], "Подписанный раньше акт застыл с прежними номерами замечаний")
     guard let move = RoomMove.perform(cook.id, from: &flat, to: &house, at: hour(10), copy: copied) else { fatalError("FAIL: перенос") }
     same(move.count, count, "Переехало столько же, сколько обещали")
     same(flat.floorPlans.map(\.name), ["Спальня"], "Комнаты в прежнем объекте нет")
@@ -83,6 +94,9 @@ func moveTests() {
     same(house.works?.remarks.map(\.number), [2, 4, 3], "Занятый номер сменился только у приезжего")
     same(house.works?.acts.map(\.id), [act.id], "Акт комнаты — с ней")
     same(flat.works?.acts.map(\.id), [whole.id], "Акт на весь объект остался")
+    same(house.works?.acts.first, act, "Подписанное при переносе не переписывают")
+    same(house.works?.handovers.map(\.id), [tile], "Сданное мастером ждёт хозяина там же, где сама работа")
+    same(flat.works?.handovers.map(\.id), [paper], "…а сданное в других комнатах осталось")
     check(flat.roomWorks?[cook.id.uuidString] == nil && house.roomWorks?[cook.id.uuidString] != nil, "Работы комнаты для расчёта материалов — с ней")
 
     same(flat.budgetItems.map(\.planned), [0, 900_000], "План комнаты уехал из бюджета прежнего объекта")

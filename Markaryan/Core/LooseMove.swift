@@ -587,7 +587,9 @@ enum RecordTree: Codable, Equatable {
         guard case .fields(var out) = self, case .list(var list)? = out["remarks"], case .list(let mine)? = home["remarks"] else { return self }
         func number(_ record: RecordTree) -> Double { record["number"]?.amount ?? 0 }
         var taken = Set(mine.map(number))
-        var next = max(home["lastNumber"]?.amount ?? 0, (mine + list).map(number).max() ?? 0) + 1
+        var highest: Double = home["lastNumber"]?.amount ?? 0
+        for record in mine + list { highest = max(highest, number(record)) }
+        var next = highest + 1
         for index in list.indices {
             guard case .fields(var record) = list[index], !taken.insert(number(list[index])).inserted else { continue }
             record["number"] = .number(next)

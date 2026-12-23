@@ -33494,7 +33494,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo montar el video; estos son sus fotogramas. Cierra y toca “Video del recorrido” otra vez: lo montaremos gratis, los fotogramas ya están pagados."
+            "value": "No se pudo montar el vídeo; estos son sus fotogramas. Cierra y toca «Vídeo del recorrido» otra vez: lo montaremos gratis, los fotogramas ya están pagados."
           }
         },
         "zh-Hans": {
@@ -33780,13 +33780,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Walk video"
+            "value": "Walkthrough video"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vídeo del paseo"
+            "value": "Vídeo del recorrido"
           }
         },
         "zh-Hans": {
@@ -33803,13 +33803,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Walk video ready"
+            "value": "Walkthrough video ready"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vídeo del paseo listo"
+            "value": "Vídeo del recorrido listo"
           }
         },
         "zh-Hans": {
@@ -33826,13 +33826,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The walk video is already being made — progress is on the task bar."
+            "value": "The walkthrough video is already being made — progress is on the task bar."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El vídeo del paseo ya se está creando: el progreso está en la barra de tareas."
+            "value": "El vídeo del recorrido ya se está creando: el progreso está en la barra de tareas."
           }
         },
         "zh-Hans": {
@@ -33849,13 +33849,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Walk video — %@. Shall I film it?"
+            "value": "Walkthrough video — %@. Shall I film it?"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vídeo del paseo — %@. ¿Lo grabo?"
+            "value": "Vídeo del recorrido — %@. ¿Lo grabo?"
           }
         },
         "zh-Hans": {
@@ -49769,7 +49769,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld of %lld walk video frames are ready. Run it again and only the missing ones will be drawn."
+            "value": "%lld of %lld walkthrough video frames are ready. Run it again and only the missing ones will be drawn."
           }
         },
         "es": {
@@ -87431,13 +87431,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The video frames are saved, but the video failed — tap “Walkthrough video” again (the “Photos and video” button): we’ll build it for free."
+            "value": "The video frames are saved, but the video failed — tap “Walkthrough video” again (the “Photo and video” button): we’ll build it for free."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los fotogramas del video se guardaron, pero el video no se pudo crear: toca otra vez «Video del recorrido» (botón «Fotos y video») y lo armaremos gratis."
+            "value": "Los fotogramas del vídeo están guardados, pero el vídeo no se pudo crear: toca otra vez «Vídeo del recorrido» (botón «Foto y video») y lo montaremos gratis."
           }
         },
         "zh-Hans": {
@@ -87638,13 +87638,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The frames are drawn, but the video could not be assembled. Close and reopen the walk video — the iPhone will assemble it for free."
+            "value": "The frames are drawn, but the video could not be assembled. Close and reopen the walkthrough video — the iPhone will assemble it for free."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los fotogramas están dibujados, pero no se pudo montar el vídeo. Cierre y vuelva a abrir el vídeo del paseo: el iPhone lo montará gratis."
+            "value": "Los fotogramas están dibujados, pero no se pudo montar el vídeo. Cierre y vuelva a abrir el vídeo del recorrido: el iPhone lo montará gratis."
           }
         },
         "zh-Hans": {
@@ -148431,13 +148431,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opening the walk video"
+            "value": "Opening the walkthrough video"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abriendo el vídeo del paseo"
+            "value": "Abriendo el vídeo del recorrido"
           }
         },
         "zh-Hans": {
@@ -180720,13 +180720,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Walk video example"
+            "value": "Walkthrough video example"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ejemplo de vídeo del paseo"
+            "value": "Ejemplo de vídeo del recorrido"
           }
         },
         "zh-Hans": {
@@ -195391,13 +195391,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remodel"
+            "value": "Renovation"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remodelación"
+            "value": "Reforma"
           }
         },
         "zh-Hans": {
@@ -196101,13 +196101,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Renders and walk videos are made from your own project — create one in the 3D studio first"
+            "value": "Renders and walkthrough videos are made from your own project — create one in the 3D studio first"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los renders y los vídeos del paseo se hacen con tu propio proyecto: primero créalo en el estudio 3D"
+            "value": "Los renders y los vídeos del recorrido se hacen con tu propio proyecto: primero créalo en el estudio 3D"
           }
         },
         "zh-Hans": {
@@ -204253,7 +204253,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus imágenes aparecerán aquí después de un render de habitación, un video del recorrido o fotos del proyecto."
+            "value": "Tus imágenes aparecerán aquí después de un render de habitación, un vídeo del recorrido o fotos del proyecto."
           }
         },
         "zh-Hans": {
@@ -215018,13 +215018,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estimates, measurements and design for construction and remodeling"
+            "value": "Estimates, measurements and design for construction and renovation"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Presupuestos, mediciones y diseño para obra y remodelación"
+            "value": "Presupuestos, mediciones y diseño para obras y reformas"
           }
         },
         "zh-Hans": {
@@ -216487,7 +216487,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Making the walk video…"
+            "value": "Making the walkthrough video…"
           }
         },
         "es": {
@@ -218843,13 +218843,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Assembling the walk video"
+            "value": "Assembling the walkthrough video"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Montando el vídeo del paseo"
+            "value": "Montando el vídeo del recorrido"
           }
         },
         "zh-Hans": {
@@ -232631,13 +232631,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recording stopped. Shots are saved — tap “Walkthrough video” again (the “Photo & video” button): we’ll build the video for free."
+            "value": "Recording stopped. The frames are saved — tap “Walkthrough video” again (the “Photo and video” button): we’ll build the video for free."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grabación detenida. Las imágenes se guardaron: toca otra vez «Video del recorrido» (botón «Foto y video») y armaremos el video gratis."
+            "value": "Grabación detenida. Los fotogramas están guardados: toca otra vez «Vídeo del recorrido» (botón «Foto y video») y montaremos el vídeo gratis."
           }
         },
         "zh-Hans": {
@@ -271740,13 +271740,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "walk video"
+            "value": "walkthrough video"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "vídeo del paseo"
+            "value": "vídeo del recorrido"
           }
         },
         "zh-Hans": {
@@ -300280,13 +300280,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "make a walk video"
+            "value": "make a walkthrough video"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "grabar un vídeo del paseo"
+            "value": "grabar un vídeo del recorrido"
           }
         },
         "zh-Hans": {
@@ -330021,7 +330021,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "send it to your craftsman or save it to Photos"
+            "value": "send it to your tradesman or save it to Photos"
           }
         },
         "es": {
@@ -331884,7 +331884,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before you order, a craftsman will come and measure exactly. Send them the list — without your prices."
+            "value": "Before you order, a tradesman will come and measure exactly. Send them the list — without your prices."
           }
         },
         "es": {
@@ -334000,7 +334000,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before ordering windows and doors, have a craftsman measure."
+            "value": "Before ordering windows and doors, have a tradesman measure."
           }
         },
         "es": {
@@ -345477,7 +345477,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“How much will it cost” — apartment, house, carport or from documents."
+            "value": "“What the renovation costs” — an apartment, a house, a carport, or from your documents."
           }
         },
         "es": {
@@ -345489,7 +345489,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“装修费用”——公寓、房屋、棚架或按文件计算。"
+            "value": "“装修要花多少钱”——公寓、房屋、棚架，或按文件计算。"
           }
         }
       }
@@ -397825,7 +397825,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a craftsman — their work, issues and a one-tap call will be here."
+            "value": "Add a tradesman — their work, issues and a one-tap call will be here."
           }
         },
         "es": {
@@ -408129,7 +408129,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Walk through your home as if the remodel were already done."
+            "value": "Walk through your home as if the renovation were already done."
           }
         },
         "es": {
@@ -408198,7 +408198,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finished the remodel? Move the project here: it stays out of the list and nothing is deleted."
+            "value": "Finished the renovation? Move the project here: it stays out of the list and nothing is deleted."
           }
         },
         "es": {
@@ -423401,7 +423401,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How do I give a craftsman access?"
+            "value": "How do I give a tradesman access?"
           }
         },
         "es": {

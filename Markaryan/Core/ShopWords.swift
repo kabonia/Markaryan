@@ -26,10 +26,10 @@ enum ShopWords {
         return n == 1 ? t("1 магазин") : String(format: t("%lld магазинов"), n)
     }
 
-    /// Деньги: целыми рублями, а мелочь (саморез за 1,2 ₽) — с копейками.
+    /// Деньги: целыми рублями, а мелочь (саморез за 1,2 ₽) — с копейками. Знак ₽ от числа не отрывается, как и у крупных сумм.
     static func money(_ value: Double) -> String {
         guard value < 100, abs(value - value.rounded()) >= 0.005 else { return ShoppingText.money(value) }
-        return ShoppingText.number(value) + " " + CalculationEngine.currencySymbol
+        return ShoppingText.number(value) + "\u{00A0}" + CalculationEngine.currencySymbol
     }
 
     /// За что цена: «за мешок 25 кг», «за м», а размер упаковки неизвестен — «за упаковку».

@@ -126,7 +126,10 @@ for (language, verbs) in open {
 let known = Set(AppGuide.places.map(\.id) + AssistantTab.allCases.map(AppGuide.tabID))
 for (text, language, id) in [("Abre los gastos", "es", "spending"), ("Muestra la lista de la compra", "es", "purchase"), ("Abre el diario", "es", "diary"), ("¿Dónde están las facturas?", "es", "receipt"),
                              ("Ve a las tareas", "es", "tasks"), ("Abre la configuración", "es", "settings"), ("Abre el dinero", "es", "tab.money"), ("看看支出", "zh-Hans", "spending"), ("购物清单", "zh-Hans", "purchase"),
-                             ("发票在哪里", "zh-Hans", "receipt"), ("打开设置", "zh-Hans", "settings"), ("去首页", "zh-Hans", "tab.home"), ("看一下进度表", "zh-Hans", "schedule")] {
+                             ("发票在哪里", "zh-Hans", "receipt"), ("打开设置", "zh-Hans", "settings"), ("去首页", "zh-Hans", "tab.home"), ("看一下进度表", "zh-Hans", "schedule"),
+                             // Имя Ники пишут и по‑китайски, и латиницей: «Nika 的声音» — место, а не обращение к ней.
+                             ("打开妮卡的声音", "zh-Hans", "nikaSettings"), ("Nika 的声音", "zh-Hans", "nikaSettings"), ("打开 Nika 的声音", "zh-Hans", "nikaSettings"), ("妮卡，打开Nika的声音", "zh-Hans", "nikaSettings"),
+                             ("Abre el vídeo del recorrido", "es", "walk"), ("Abre el vídeo del paseo", "es", "walk"), ("打开漫游视频", "zh-Hans", "walk")] {
     check(known.contains(id) && commands(text, language) == [AppGuide.command(id)], "[\(language)] «\(text)» → \(commands(text, language)), not \(id)")
 }
 // В интерфейсе на другом языке названия мест с экрана не приходят — остаются самые простые слова.
