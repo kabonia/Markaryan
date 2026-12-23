@@ -129,12 +129,8 @@ enum ObjectModelSnapshot {
         return url
     }
 
-    /// Ключ кэша: комната + время правки + число концепций и мебели последней (переставили мебель — новый снимок).
-    static func key(_ plan: FloorPlan) -> String {
-        let stamp = Int((plan.editedAt ?? plan.createdAt).timeIntervalSince1970)
-        let furniture = plan.proposals.last?.furniture.count ?? 0
-        return "\(plan.id.uuidString)-\(stamp)-\(plan.proposals.count)-\(furniture)"
-    }
+    /// Ключ кэша — как комната выглядит сейчас: выбрали другой дизайн или переставили мебель — новый снимок.
+    static func key(_ plan: FloorPlan) -> String { plan.lookStamp }
 
     private static func url(_ plan: FloorPlan) -> URL? { folder?.appendingPathComponent(key(plan) + ".jpg") }
 
@@ -147,7 +143,7 @@ enum ObjectModelSnapshot {
     static func make(_ plan: FloorPlan) -> UIImage? {
         if let hit = cached(plan) { return hit }
         guard plan.bounds.maxX - plan.bounds.minX > 0.3, plan.bounds.maxY - plan.bounds.minY > 0.3 else { return nil }
-        guard let image = Room3DBuilder.snapshot(plan: plan, proposal: plan.proposals.last, mode: .top,
+        guard let image = Room3DBuilder.snapshot(plan: plan, proposal: plan.chosenProposal, mode: .top,
                                                  size: CGSize(width: 1100, height: 1100)) else { return nil }
         if let folder, let url = url(plan), let data = image.jpegData(compressionQuality: 0.86) {
             let prefix = plan.id.uuidString
@@ -238,28 +234,4 @@ struct ObjectHeroEmptyCard: View {
 }
 
 #if DEBUG
-/// Кадры героя объекта: «model» — объект с планом без рендера, «empty» — новый пустой объект.
-struct ProjectHeroDemoRoute: View {
-    @EnvironmentObject private var store: AppStore
-    let state: String
-    @State private var ready = false
-
-    var body: some View {
-        Group { if ready { NavigationStack { ProjectsTabView() } } else { Color.clear } }
-            .onAppear {
-                guard !ready else { return }
-                store.createProject(name: state == "empty" ? "Новый объект" : "Квартира на Лесной", address: "")
-                if state != "empty", var room = DemoContent.apartment().rooms.first {
-                    room.id = UUID()
-                    room.proposals = room.proposals.map { proposal in
-                        var copy = proposal
-                        copy.presentation = nil
-                        return copy
-                    }
-                    store.floorPlans.append(room)
-                }
-                ready = true
-            }
-    }
-}
 #endif

@@ -525,12 +525,13 @@ extension PlanEditor {
     /// мебель и зоны всех концепций; высоты не меняются; placement не трогать). Больше 5 % — EditError.value с советом
     /// «Похоже, скан ошибся именно на этой стене — поправьте её длину» (для этого есть setWallLength).
     /// Мебель меняет только место (размеры у неё каталожные); предмет у стены так и остаётся у неё вплотную.
-    static func calibrated(_ plan: FloorPlan, wall number: Int, measured: Double) throws -> (plan: FloorPlan, factor: Double) {
+    /// `limit` — сколько можно подогнать: у скана 5 %, у плана по фото или рисунку больше — там неточен сам масштаб.
+    static func calibrated(_ plan: FloorPlan, wall number: Int, measured: Double, limit: Double = 0.05) throws -> (plan: FloorPlan, factor: Double) {
         let numbered = PlanWalls.numbered(plan)
         guard let side = numbered.first(where: { $0.number == number }) else { throw EditError.noWall }
         guard measured.isFinite, measured >= 0.3, measured <= 50 else { throw EditError.value("Длина стены — от 0,3 до 50 м.") }
         let factor = measured / max(1e-9, side.length)
-        guard abs(factor - 1) <= 0.05 + 1e-9 else {
+        guard abs(factor - 1) <= limit + 1e-9 else {
             throw EditError.value("Рулетка и скан расходятся больше, чем на 5 %. Похоже, скан ошибся именно на этой стене — поправьте её длину.")
         }
         // Совпало до долей миллиметра — план и так точный.

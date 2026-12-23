@@ -1,13 +1,24 @@
 import SwiftUI
 import PhotosUI
 
-/// «Реквизиты для КП»: the person's company in the header of commercial proposals instead of «СтройПлан 3D».
+/// «Имя и реквизиты»: как к вам обращаться и чьё имя стоит в шапке предложений, договоров и актов.
 struct ProposalProfileView: View {
     @ObservedObject private var store = ProposalProfileStore.shared
     @State private var logoItem: PhotosPickerItem?
+    /// Имя — одно на приложение: приветствие, плитка в шапке, Ника.
+    @AppStorage(MaketUserName.key) private var ownName = ""
 
     var body: some View {
         MaketForm {
+            Section {
+                TextField("Имя", text: $ownName).textContentType(.givenName).submitLabel(.done).font(.headline)
+                    .onSubmit { ownName = UserName.clean(ownName) }
+            } header: {
+                Text("Как к вам обращаться?")
+            } footer: {
+                Text("Видно только на этом iPhone. Ниже — данные для документов, их можно не заполнять.")
+            }
+
             Section {
                 HStack(spacing: 14) {
                     Group {
@@ -26,7 +37,7 @@ struct ProposalProfileView: View {
                             Text(store.logo == nil ? "Добавить логотип" : "Заменить логотип")
                         }
                         if store.logo != nil {
-                            Button("Убрать логотип", role: .destructive) { store.setLogo(nil) }.font(.footnote)
+                            Button("Убрать логотип", role: .destructive) { store.setLogo(nil) }.font(.subheadline).buttonStyle(.borderless)
                         }
                     }
                 }
@@ -84,7 +95,7 @@ struct ProposalProfileView: View {
             } header: {
                 Text("Налоги")
             } footer: {
-                Text("Режим — по умолчанию для новых смет и строка «Налоги» в КП. Основание для «без НДС» — своими словами, например «Применяем УСН, НДС не облагается»; пусто — «НДС не облагается».")
+                Text("Режим — по умолчанию для новых смет и строка «Налоги» в предложении. Основание для «без НДС» — своими словами, например «Применяем УСН, НДС не облагается»; пусто — «НДС не облагается».")
             }
 
             Section {
@@ -92,10 +103,11 @@ struct ProposalProfileView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
+        .screenBackground()
         .tint(Theme.accent)
-        .navigationTitle("Реквизиты для КП")
+        .navigationTitle(Text("Имя и реквизиты"))
+        .helperScreen("Имя и реквизиты")
+        .onDisappear { ownName = UserName.clean(ownName) }
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: logoItem) { _, item in
             guard let item else { return }
@@ -119,31 +131,28 @@ struct ProposalProfileView: View {
 /// Asked right before the PDF: who the proposal is for, the address, the term, prices, taxes, payment stages and schedule —
 /// then the document is made and shared.
 struct ProposalExportSheet: View {
-    let result: DocEstimateResult
     @ObservedObject private var store = ProposalProfileStore.shared
     @ObservedObject private var history = ProposalHistoryStore.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var details: ProposalDetails
-    /// Правки позиций, наценка и налоговый режим — только для этого КП.
-    @State private var edits = ProposalEdits()
+    /// Реквизиты, заказчик, правки позиций и наценка: записываются сами, закрыли лист — всё на месте.
+    @State private var form: ProposalForm
     @State private var shareFile: SharedFile?
     @State private var failed = false
     @State private var generating = false
+    /// Сбросили правки — поля с числами строятся заново, иначе в них остались бы старые.
+    @State private var fieldsID = UUID()
 
-    init(result: DocEstimateResult) {
-        self.result = result
-        var details = ProposalDetails(number: ProposalDetails.defaultNumber(for: result))
-        let profile = ProposalProfileStore.shared.profile
-        details.paymentStages = profile.paymentStages
-        // Смета посчитана «без НДС» без уточнений — подпись налога из реквизитов («самозанятый», «в т.ч. НДС»), если она подходит к итогу.
-        if result.tax == .noVAT, profile.taxMode != .noVAT, TaxMode.printChoices(for: result).contains(profile.taxMode) { details.taxMode = profile.taxMode }
-        // Повторное КП по той же смете — заказчик из прошлого КП.
-        if let customer = ProposalHistoryStore.shared.customer(forEstimate: result.title) { details.customer = customer }
-        _details = State(initialValue: details)
-    }
+    /// `key` — номер сметы; у сметы объекта — `ProposalDraftStore.object`, у цены дизайна — `.room`: под ним лежит черновик.
+    init(result: DocEstimateResult, key: String) { self.init(form: ProposalForm.open(result, key: key)) }
 
-    /// Смета с правками: из неё КП, таблица, этапы оплаты и график.
-    private var current: DocEstimateResult { edits.applied(to: result) }
+    /// «Изменить и выдать новое» и «Сделать копию» из «Выданных».
+    init(form: ProposalForm) { _form = State(initialValue: form) }
+
+    private var result: DocEstimateResult { form.result }
+    private var details: ProposalDetails { form.details }
+    private var edits: ProposalEdits { form.edits }
+    /// Смета с правками: из неё предложение, таблица, этапы оплаты и сроки.
+    private var current: DocEstimateResult { form.current }
     private var tax: TaxMode { TaxMode.printable(details.taxMode, for: current) }
     private var stagesOK: Bool { details.paymentStages.isEmpty || PaymentStage.isComplete(details.paymentStages) }
     private var canExport: Bool { !generating && !details.number.trimmingCharacters(in: .whitespaces).isEmpty && stagesOK }
@@ -153,8 +162,9 @@ struct ProposalExportSheet: View {
             MaketForm {
                 headerSection
                 Section {
-                    LabeledContent("Номер") { TextField("Номер", text: $details.number).multilineTextAlignment(.trailing) }
-                    TextField("Срок работ, например «45 рабочих дней»", text: $details.term)
+                    LabeledContent("Номер") { TextField("Номер", text: $form.details.number).multilineTextAlignment(.trailing) }
+                    numberNote
+                    TextField("Срок работ, например «45 рабочих дней»", text: $form.details.term)
                 } header: {
                     Text("Предложение")
                 } footer: {
@@ -162,8 +172,8 @@ struct ProposalExportSheet: View {
                 }
                 customerSection
                 Section {
-                    Toggle("Материалы построчно", isOn: $details.detailed)
-                    Toggle("Примечания сметчика", isOn: $details.includeNotes)
+                    Toggle("Материалы построчно", isOn: $form.details.detailed)
+                    Toggle("Примечания сметчика", isOn: $form.details.includeNotes)
                 } footer: {
                     Text("«Материалы построчно» выключено — в смете-приложении только работы, материалы одной суммой по разделу. «Примечания сметчика» — допущения расчёта в конце документа.")
                 }
@@ -173,62 +183,111 @@ struct ProposalExportSheet: View {
                 scheduleSection
                 executorSection
                 historySection
-                actionSection
+                tableSection
             }
+            .maketPinned { bar }
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background { MeshBackground() }
             .tint(Theme.accent)
-            .navigationTitle("Коммерческое предложение")
+            .navigationTitle("Предложение заказчику")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
             .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
+            .task(id: form) {
+                try? await Task.sleep(for: .milliseconds(500))
+                if !Task.isCancelled { form.save() }
+            }
+            .onDisappear { form.save() }
         }
     }
 
     private var headerSection: some View {
         Section {
             HStack(spacing: 14) {
-                GradientIconTile("doc.richtext.fill", palette: .blue, size: 52)
+                GradientIconTile("signature", size: 52)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(result.title.tr).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(result.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
                     Text(CalculationEngine.money(current.totals.typical.total)).font(.system(.title3, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                     if abs(current.totals.typical.total - result.totals.typical.total) > 0.5 {
                         Text(String(format: "В смете: %@".tr, CalculationEngine.money(result.totals.typical.total)))
-                            .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+                            .font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
                     }
                 }
             }
             .padding(.vertical, 4)
+            if form.isChanged {
+                HStack {
+                    Label("Правки сохранены", systemImage: "checkmark.circle.fill").font(.subheadline).foregroundStyle(Theme.success)
+                    Spacer(minLength: 8)
+                    Button("Начать заново") { startOver() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                }
+            }
+            if !form.waiting.isEmpty {
+                Text(String(format: "Правки строк, которых сейчас нет в смете: %lld — вернутся вместе с ними".tr, form.waiting.count))
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+            }
         } footer: {
-            // Что делать на этом длинном экране: обязательное — одно, остальное по желанию; кнопка — внизу.
-            Text("КП формируется бесплатно. Нужны только номер КП и этапы оплаты, в сумме 100 % — остальное можно оставить как есть. Кнопка «Сформировать PDF» — в самом низу.")
+            Text("Бесплатно. Нужны только номер и этапы оплаты, вместе 100 % — остальное можно оставить как есть.")
+        }
+    }
+
+    private func resetEdits() {
+        let old = form.edits
+        form.edits = ProposalEdits()
+        fieldsID = UUID()
+        UndoCenter.shared.deleted("Правки предложения сброшены".tr) {
+            form.edits = old
+            fieldsID = UUID()
+            form.save()
+        }
+    }
+
+    private func startOver() {
+        let old = form
+        form.restart()
+        fieldsID = UUID()
+        UndoCenter.shared.deleted("Правки предложения сброшены".tr) {
+            form = old
+            fieldsID = UUID()
+            form.save()
+        }
+    }
+
+    /// Под этим номером предложение уже выдано: человек сам решает, заменить его или выдать новое.
+    @ViewBuilder private var numberNote: some View {
+        if history.isIssued(details.number) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Такой номер уже выдан — прежнее предложение заменится").font(.subheadline).foregroundStyle(Theme.warning)
+                Button("Взять следующий") { Haptics.selection(); form.details.number = ProposalNumbering.peek() }
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+            }
         }
     }
 
     /// Заказчик: запоминается в журнале КП, прошлого заказчика можно подставить.
     private var customerSection: some View {
         Section {
-            TextField("Заказчик: ФИО или компания", text: $details.client)
-            TextField("Телефон заказчика", text: $details.clientPhone)
+            TextField("Заказчик: ФИО или компания", text: $form.details.client)
+            TextField("Телефон заказчика", text: $form.details.clientPhone)
                 .keyboardType(.phonePad)
-            TextField("Эл. почта заказчика", text: $details.clientEmail)
+            TextField("Эл. почта заказчика", text: $form.details.clientEmail)
                 .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-            TextField("Адрес объекта", text: $details.address)
+            TextField("Адрес объекта", text: $form.details.address)
             let recent = history.recentCustomers
             if !recent.isEmpty {
                 Menu {
                     ForEach(recent, id: \.self) { customer in
-                        Button(customer.summary) { details.customer = customer; Haptics.selection() }
+                        Button(customer.summary) { form.details.customer = customer; Haptics.selection() }
                     }
                 } label: {
-                    Label("Заказчик из прошлых КП", systemImage: "clock.arrow.circlepath")
+                    Label("Прошлые заказчики", systemImage: "clock.arrow.circlepath")
                 }
             }
         } header: {
             Text("Заказчик")
         } footer: {
-            Text("Заказчик сохраняется вместе с КП на этом iPhone — в следующий раз его не нужно вводить заново.")
+            Text("Заказчик запоминается на этом iPhone — в следующий раз вписывать его не нужно.")
         }
     }
 
@@ -236,33 +295,36 @@ struct ProposalExportSheet: View {
     private var pricesSection: some View {
         Section {
             NavigationLink {
-                ProposalItemsEditor(result: result, edits: $edits)
+                ProposalItemsEditor(result: result, edits: $form.edits)
             } label: {
                 LabeledContent("Позиции и цены", value: edits.items.isEmpty ? "Как в смете".tr : String(format: "Исправлено: %lld".tr, edits.editedCount))
             }
             LabeledContent("Наценка, %") {
-                TextField("0", value: $edits.markup, format: .number.precision(.fractionLength(0...1)))
-                    .keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing).monospacedDigit()
+                // Число принимается сразу, пока пишут: «Сделать PDF» внизу не ждёт, когда закроют клавиатуру.
+                ProposalNumberField(placeholder: "0", value: Binding(get: { form.edits.markup == 0 ? nil : form.edits.markup },
+                                                                    set: { form.edits.markup = min(1000, max(-100, $0 ?? 0)) }),
+                                    keyboard: .numbersAndPunctuation)
+                    .id(fieldsID)
             }
             let unpriced = current.proposalUnpricedCount
             if unpriced > 0 {
-                Label(String(format: "Без цены: %lld — в КП «—» и пометка «цена не указана — уточняется»".tr, unpriced), systemImage: "exclamationmark.triangle.fill")
+                Label(String(format: "Без цены: %lld — в предложении будет «—» и «цена уточняется»".tr, unpriced), systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote).foregroundStyle(Theme.danger)
             }
             if edits != ProposalEdits() {
-                Button("Сбросить правки", role: .destructive) { edits = ProposalEdits() }
+                Button("Сбросить правки", role: .destructive) { resetEdits() }
             }
         } header: {
             Text("Цены")
         } footer: {
-            Text("Правки — только для этого КП, смета не меняется. Наценка — на все цены, кроме введённых вручную; со знаком минус — скидка.")
+            Text("Правки — только в этом предложении, смета не меняется. Наценка — на все цены, кроме введённых вручную; со знаком минус — скидка.")
         }
     }
 
     /// Налог в КП. НДС сверху (22 %, УСН 5 % / 7 %) пересчитывает итог; «без НДС», «самозанятый», «в т.ч. НДС» — только подпись.
     private var taxSection: some View {
         Section {
-            Picker("Налоги", selection: Binding(get: { tax }, set: { mode in edits.taxMode = mode; details.taxMode = mode })) {
+            Picker("Налоги", selection: Binding(get: { tax }, set: { mode in form.edits.taxMode = mode; form.details.taxMode = mode })) {
                 ForEach(TaxMode.allCases) { mode in Text(mode.title.tr).tag(mode) }
             }
             if tax.addsOnTop {
@@ -272,14 +334,14 @@ struct ProposalExportSheet: View {
                 LabeledContent("В том числе НДС", value: CalculationEngine.money(current.includedVAT(tax)))
             }
         } footer: {
-            Text("НДС сверху (22 %, УСН 5 % или 7 %) пересчитывает итог КП. «Без НДС», «Самозанятый» и «в том числе» сумму не меняют. Смета при этом не меняется.")
+            Text("НДС сверху (22 %, УСН 5 % или 7 %) пересчитывает итог. «Без НДС», «Самозанятый» и «в том числе» сумму не меняют. Смета при этом не меняется.")
         }
     }
 
     private var paymentsSection: some View {
         Section {
             NavigationLink {
-                PaymentStagesEditor(stages: $details.paymentStages, result: current)
+                PaymentStagesEditor(stages: $form.details.paymentStages, result: current)
             } label: {
                 LabeledContent("Этапы оплаты", value: details.paymentStages.isEmpty ? "Текст из реквизитов".tr : PaymentStagesEditor.summary(details.paymentStages))
             }
@@ -294,17 +356,17 @@ struct ProposalExportSheet: View {
         } header: {
             Text("График платежей")
         } footer: {
-            Text("Таблица этапов с суммами и суммой прописью. Пусто — в КП текст «Порядок оплаты» из реквизитов.")
+            Text("Таблица этапов с суммами и суммой прописью. Пусто — будет текст «Порядок оплаты» из реквизитов.")
         }
     }
 
     private var scheduleSection: some View {
         Section {
-            Toggle("График работ в КП", isOn: Binding(get: { details.schedule != nil }, set: { on in
-                details.schedule = on ? ProposalSchedule.suggested(for: current, dayRate: ProposalExportSheet.dayRate(for: result)) : nil
+            Toggle("Показать сроки работ", isOn: Binding(get: { details.schedule != nil }, set: { on in
+                form.details.schedule = on ? ProposalSchedule.suggested(for: current, dayRate: ProposalExportSheet.dayRate(for: result)) : nil
             }).animation())
             if details.schedule != nil {
-                ProposalScheduleEditor(schedule: Binding(get: { details.schedule ?? ProposalSchedule.suggested(for: current) }, set: { details.schedule = $0 }))
+                ProposalScheduleEditor(schedule: Binding(get: { details.schedule ?? ProposalSchedule.suggested(for: current) }, set: { form.details.schedule = $0 }))
             }
         } header: {
             Text("Сроки выполнения")
@@ -340,31 +402,31 @@ struct ProposalExportSheet: View {
         if !history.records.isEmpty {
             Section {
                 NavigationLink { ProposalHistoryView() } label: {
-                    LabeledContent("Выданные КП", value: "\(history.records.count)")
+                    LabeledContent("Выданные", value: "\(history.records.count)")
                 }
             }
         }
     }
 
-    private var actionSection: some View {
+    private var tableSection: some View {
         Section {
-            PrimaryButton(title: generating ? "Готовлю PDF…" : "Сформировать PDF", icon: "doc.richtext") { makePDF() }
+            Button { makeCSV() } label: { Label("Таблица Excel", systemImage: "tablecells").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+                .disabled(!canExport)
+        }
+    }
+
+    private var bar: some View {
+        VStack(spacing: 8) {
+            if failed { Text("Не удалось сохранить файл. Попробуйте ещё раз.").font(.subheadline).foregroundStyle(Theme.danger) }
+            PrimaryButton(title: generating ? "Готовим PDF…" : "Сделать PDF", icon: "doc.richtext") { makePDF() }
                 .disabled(generating)
                 .maketDisabled(exportBlockReason, dims: false)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            Button { makeCSV() } label: { SecondaryActionLabel(title: "Таблица Excel (CSV)", icon: "tablecells") }
-                .buttonStyle(PremiumPressStyle())
-                .disabled(!canExport)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            if failed { Text("Не удалось сохранить файл. Попробуйте ещё раз.").font(.footnote).foregroundStyle(Theme.danger).listRowBackground(Color.clear) }
         }
     }
 
     /// Почему КП нельзя сформировать — простыми словами (nil — можно или уже готовится).
     private var exportBlockReason: String? {
-        if details.number.trimmingCharacters(in: .whitespaces).isEmpty { return "Впишите номер КП в разделе «Предложение»." }
+        if details.number.trimmingCharacters(in: .whitespaces).isEmpty { return "Впишите номер предложения." }
         if !stagesOK { return "Сумма этапов оплаты должна быть 100 % — поправьте «Этапы оплаты»." }
         return nil
     }
@@ -385,7 +447,7 @@ struct ProposalExportSheet: View {
             await MainActor.run {
                 generating = false
                 guard let url else { failed = true; return }
-                issued(r, details: d, pdf: url)
+                history.issue(&form, pdf: url)
                 Haptics.success()
                 shareFile = SharedFile(url: url)
             }
@@ -396,23 +458,16 @@ struct ProposalExportSheet: View {
         guard canExport else { return }
         if let url = ProposalCSV.make(current, details: details) {
             failed = false
+            history.issue(&form, table: url)
             Haptics.success()
             shareFile = SharedFile(url: url)
         } else {
             failed = true
         }
     }
-
-    /// КП выдано: номер по порядку сдвигается, КП и заказчик — в журнал.
-    private func issued(_ r: DocEstimateResult, details d: ProposalDetails, pdf: URL) {
-        let number = d.number.trimmingCharacters(in: .whitespacesAndNewlines)
-        ProposalNumbering.commit(number)
-        history.add(ProposalRecord(number: number, estimateTitle: result.title, customer: d.customer, total: r.totals.typical.total,
-                                   pdfFile: ProposalRecord.keepPDF(pdf, number: number)))
-    }
 }
 
-// MARK: - Позиции и цены КП
+// MARK: - Позиции и цены
 
 /// Позиции сметы для КП: название, количество и своя цена работы за единицу. Правки — только для этого КП.
 struct ProposalItemsEditor: View {
@@ -507,16 +562,18 @@ private struct ProposalNumberField: View {
     let placeholder: String
     @Binding var value: Double?
     @State private var text: String
+    private let keyboard: UIKeyboardType
 
-    init(placeholder: String, value: Binding<Double?>) {
+    init(placeholder: String, value: Binding<Double?>, keyboard: UIKeyboardType = .decimalPad) {
         self.placeholder = placeholder
+        self.keyboard = keyboard
         _value = value
         _text = State(initialValue: value.wrappedValue.map { CalculationEngine.inputText($0) } ?? "")
     }
 
     var body: some View {
         TextField(placeholder, text: $text)
-            .keyboardType(.decimalPad)
+            .keyboardType(keyboard)
             .multilineTextAlignment(.trailing)
             .monospacedDigit()
             .onChange(of: text) { _, new in
@@ -526,40 +583,154 @@ private struct ProposalNumberField: View {
     }
 }
 
-// MARK: - Выданные КП
+// MARK: - Выданные
 
-/// Журнал выданных КП: номер, смета, заказчик, итог и дата. Хранится только на этом iPhone.
+/// «Выданные»: касание — PDF; «Ещё» — отправить, таблица, изменить и выдать новое, копия, удалить. Хранится только на этом iPhone.
 struct ProposalHistoryView: View {
     @ObservedObject private var history = ProposalHistoryStore.shared
+    @State private var file: SharedFile?
+    @State private var editing: Editing?
+
+    private struct Editing: Identifiable {
+        let id = UUID()
+        let form: ProposalForm
+    }
 
     var body: some View {
-        MaketList {
-            ForEach(history.records) { record in
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack {
-                        Text(record.number).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Spacer()
-                        Text(CalculationEngine.money(record.total)).font(.subheadline).monospacedDigit().foregroundStyle(Theme.ink)
-                    }
-                    Text(record.estimateTitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                    if !record.customer.isEmpty {
-                        Text(record.customer.summary).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
-                    }
-                    HStack {
-                        Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.footnote).foregroundStyle(Theme.muted)
-                        Spacer()
-                        if let url = record.pdfURL {
-                            ShareLink(item: url) { Label("PDF", systemImage: "square.and.arrow.up").font(.footnote.weight(.semibold)) }
-                                .buttonStyle(.borderless).tint(Theme.accent)
-                        }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if history.records.isEmpty {
+                    MaketEmptyState(symbol: "tray", title: "Пока ничего не выдавали", text: "Сделаете PDF предложения — он появится здесь: отправить ещё раз, изменить или скопировать.")
                 }
-                .padding(.vertical, 2)
+                ForEach(history.records) { record in row(record) }
             }
-            .onDelete { history.remove(atOffsets: $0) }
+            .padding(20)
+            .readableWidth()
         }
-        .navigationTitle("Выданные КП")
+        .screenBackground()
+        .navigationTitle("Выданные")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
+        .sheet(item: $editing) { ProposalExportSheet(form: $0.form) }
+    }
+
+    private func row(_ record: ProposalRecord) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Button { open(record.pdfURL ?? record.tableURL) } label: { face(record) }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .disabled(record.pdfURL == nil && record.tableURL == nil)
+            Menu { menu(record) } label: {
+                Image(systemName: "ellipsis").font(.body.weight(.bold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text("Ещё"))
+        }
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 12)
+        .softCard()
+    }
+
+    private func face(_ record: ProposalRecord) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(record.number).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                Text(MoneyText.short(record.total)).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+            }
+            Text(record.estimateTitle.tr).font(.subheadline).foregroundStyle(Theme.muted)
+            Text([record.date.formatted(date: .abbreviated, time: .omitted), record.customer.isEmpty ? "" : record.customer.summary].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.subheadline).foregroundStyle(Theme.muted)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// Старые записи знают только свой PDF: изменить и скопировать их не из чего.
+    @ViewBuilder private func menu(_ record: ProposalRecord) -> some View {
+        if let url = record.pdfURL { Button { open(url) } label: { Label("Отправить", systemImage: "paperplane") } }
+        if let url = record.tableURL { Button { open(url) } label: { Label("Таблица Excel", systemImage: "tablecells") } }
+        if record.draftURL != nil {
+            Button { edit(record, copy: false) } label: { Label("Изменить и выдать новое", systemImage: "square.and.pencil") }
+            Button { edit(record, copy: true) } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
+        }
+        Button(role: .destructive) {
+            if let index = history.records.firstIndex(where: { $0.id == record.id }) { history.remove(atOffsets: IndexSet(integer: index)) }
+        } label: { Label("Удалить", systemImage: "trash") }
+    }
+
+    private func open(_ url: URL?) { if let url { file = SharedFile(url: url) } }
+
+    private func edit(_ record: ProposalRecord, copy: Bool) {
+        if let form = ProposalForm.reopen(record, copy: copy) { editing = Editing(form: form) }
+    }
+}
+
+// MARK: - «Предложение заказчику»: из какой сметы
+
+/// Из какой сметы сделать предложение, что уже выдано и чьи реквизиты в шапке.
+struct ProposalPage: View {
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var center = DocEstimateCenter.shared
+    @ObservedObject private var history = ProposalHistoryStore.shared
+    @ObservedObject private var profile = ProposalProfileStore.shared
+    @State private var making: Making?
+    @State private var quote: RepairQuote?
+
+    private struct Making: Identifiable {
+        /// Имя черновика (`ProposalDraftStore`).
+        let id: String
+        let result: DocEstimateResult
+    }
+
+    private var empty: Bool { center.saved.isEmpty && store.floorPlans.isEmpty }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Из какой сметы?").screenTitleStyle().accessibilityAddTraits(.isHeader)
+                    Text("если вы мастер: наценка, сроки, реквизиты и подпись — в PDF").captionStyle()
+                }
+                if empty {
+                    MaketEmptyState(clip: "smeta", title: "Смет пока нет", text: "Посчитайте ремонт, дом или навес — и отправьте заказчику предложение.")
+                    PriceChoices()
+                } else {
+                    estimates
+                }
+                MaketActionGroup {
+                    NavigationLink { ProposalHistoryView() } label: {
+                        MaketActionRowLabel(symbol: "tray.full", title: "Выданные", detail: "отправить ещё раз, изменить, сделать копию",
+                                            value: history.records.isEmpty ? nil : "\(history.records.count)", separator: true)
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+                    PlaceRow(.requisites, "building.2", "Реквизиты", profile.profile.isFilled ? profile.profile.company : "ваше имя или компания — в шапке предложения", last: true)
+                }
+            }
+            .padding(20)
+            .readableWidth()
+        }
+        .screenBackground()
+        .navigationTitle("Предложение заказчику").navigationBarTitleDisplayMode(.inline)
+        .helperScreen("Предложение заказчику")
+        .task(id: store.quoteKey) { quote = store.objectQuote() }
+        .sheet(item: $making) { ProposalExportSheet(result: $0.result, key: $0.id) }
+    }
+
+    private var estimates: some View {
+        MaketActionGroup {
+            if let quote, !quote.isEmpty {
+                MaketActionRow(symbol: "square.grid.2x2", title: "Ремонт по комнатам", detail: MoneyText.short(quote.total.typical), separator: !center.saved.isEmpty, clip: "apartment") {
+                    let rooms = store.quoteRooms()
+                    let result = quote.document(title: quote.title(), city: store.priceCity.city, rooms: rooms)
+                    making = Making(id: store.activeProjectID.map(ProposalDraftStore.object) ?? "rooms", result: result)
+                }
+            }
+            ForEach(center.saved) { item in
+                MaketActionRow(symbol: SmetaKind.symbol(item.own), title: item.title, detail: MoneyText.short(item.total),
+                               separator: item.id != center.saved.last?.id) {
+                    if let result = center.chosenResult(item.id) { making = Making(id: item.id, result: result) }
+                }
+            }
+        }
     }
 }
 
@@ -623,7 +794,7 @@ struct PaymentStagesEditor: View {
                     Button("Очистить график", role: .destructive) { stages = [] }
                 }
             } footer: {
-                Text("Пустой график — в КП пойдёт текст «Порядок оплаты» из реквизитов.")
+                Text("Пусто — будет текст «Порядок оплаты» из реквизитов.")
             }
         }
         .scrollDismissesKeyboard(.interactively)

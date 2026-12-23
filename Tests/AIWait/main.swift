@@ -15,6 +15,11 @@ for work in AIWait.allCases {
 check(AIWait.smeta.worksInBackground && AIWait.roomDesign.worksInBackground && AIWait.materialPrices.worksInBackground, "answers come by themselves")
 check(!AIWait.render.worksInBackground && !AIWait.walkVideo.worksInBackground && !AIWait.photo360.worksInBackground, "frames need the app")
 check(AIWait.receipt.text().leave.contains("Побудьте"), "nothing is kept — stay")
+check(AIWait.facade.text().leave.contains("«Моих рендерах»") && AIWait.photoDesign.text().leave == AIWait.facade.text().leave, "designs by photo and facades are kept in one list")
+check(AIWait.walkVideo.text().app.contains("Дальше кадры рисуются и без него") && AIWait.photo360.text().app == AIWait.walkVideo.text().app, "a walk needs the app only at first")
+check(AIWait.render.text().app.contains("Не сворачивайте") && AIWait.housePhotos.text().app.contains("Не сворачивайте"), "other frames need the app to the end")
+check(AIWait.materialPrices.text(place: .room).leave.contains("в комнате") && AIWait.materialPrices.text().leave.contains("«Моих файлах»"), "a screen may keep the result elsewhere")
+check(AIWait.clock(24.9) == "0:24" && AIWait.clock(725) == "12:05" && AIWait.clock(-3) == "0:00" && AIWait.clock(.nan) == "0:00", "the clock")
 check(AIWait.roomDesign.text().leave.contains("в комнате") && AIWait.quoteCheck.text().leave.contains("«Моих файлах»"), "where the result is")
 
 // Время: сколько считает экран, важнее общего.
@@ -25,6 +30,21 @@ check(AIWait.time(89) == "Около минуты." && AIWait.time(90) == "Ок�
 check(AIWait.time(0) == nil && AIWait.time(-5) == nil && AIWait.time(.nan) == nil && AIWait.time(.infinity) == nil, "no nonsense")
 check(AIWait.render.text(expected: 0).time == AIWait.render.text().time, "unknown → usual")
 check(AIWait.smeta.text { "[" + $0 + "]" }.lines.allSatisfy { $0.hasPrefix("[") }, "every line is translated")
+
+// Линейка по времени: растёт, к сроку почти полная, сама до конца не доходит.
+check(AIWait.progress(elapsed: 0, expected: 100) == 0 && AIWait.progress(elapsed: 50, expected: 100) > 0.4, "the ruler moves")
+var before = 0.0
+for second in stride(from: 1.0, to: 2000.0, by: 7) {
+    let now = AIWait.progress(elapsed: second, expected: 100)
+    check(now > before && now < 0.98, "never back, never done by itself: \(second)")
+    before = now
+}
+check(AIWait.progress(elapsed: .nan, expected: 100) == 0 && AIWait.progress(elapsed: 5, expected: 0) == 0 && AIWait.progress(elapsed: -3, expected: 10) == 0, "no nonsense in the ruler")
+check(!AIWait.isLate(elapsed: 199, expected: 100) && AIWait.isLate(elapsed: 201, expected: 100) && !AIWait.isLate(elapsed: 9, expected: 0), "late only after twice the usual time")
+for work in AIWait.allCases {
+    check(work.typical > 0, "\(work): the usual time")
+    check(FileManager.default.fileExists(atPath: "Markaryan/DemoRenders/shelf-\(work.clip).mp4"), "\(work): the clip \(work.clip) exists")
+}
 
 // Узнаём работу.
 check(AIWait(path: "v1/ai/json", tool: "design_proposal") == .roomDesign && AIWait(path: "v1/ai/json", tool: "quote") == .quoteCheck, "by tool")

@@ -120,7 +120,7 @@ import UIKit
     /// «Проверка сметы · ООО Ремонт»: в «Оплаченных» полок нет — вид пишем словом.
     static func archiveTitle(_ entry: FileEntry) -> String {
         if entry.data == .presentation { return "Презентация".tr + " · " + entry.title }
-        if entry.data == .marketEstimate { return "Смета по рынку".tr + " · " + entry.title }
+        if entry.data == .marketEstimate { return "Цена этого дизайна".tr + " · " + entry.title }
         guard entry.data == .savedResult, let kind = SavedResultKind(key: entry.key), entry.title != kind.title.tr else { return entry.title }
         return kind.title.tr + " · " + entry.title
     }
@@ -192,6 +192,38 @@ extension PhotoDate {
 extension ProjectPhoto {
     /// «снято 14 дек. 2026 г.»; когда снято — неизвестно, тогда «добавлено …»: одинаково в просмотре, отчёте и акте.
     var dateText: String { String(format: (takenAt == nil ? "добавлено %@" : "снято %@").tr, date.formatted(date: .abbreviated, time: .omitted)) }
+}
+
+extension AppStore {
+    /// Фото и чьё оно. `object` nil — рабочее место без объектов.
+    struct FoundPhoto {
+        var photo: ProjectPhoto
+        var object: UUID?
+        var name: String
+    }
+
+    /// Фото всех объектов: «Мои файлы» и просмотр показывают их вместе. Открытый объект — живой, остальные — из сохранённых.
+    var photosEverywhere: [FoundPhoto] {
+        let mine = projectPhotos.map { FoundPhoto(photo: $0, object: activeProjectID, name: objectName(activeProjectID) ?? "Без объекта".tr) }
+        let others = projectWorkspaces.filter { $0.id != activeProjectID }.flatMap { workspace -> [FoundPhoto] in
+            let name = objectName(workspace.id) ?? "Без объекта".tr
+            return workspace.projectPhotos.map { FoundPhoto(photo: $0, object: workspace.id, name: name) }
+        }
+        return mine + others
+    }
+
+    /// Удалить фото любого объекта: пропадает сразу, «Отменить» возвращает снимок на место — с подписью, комнатой и датой.
+    func deletePhoto(_ id: UUID) {
+        guard let found = photosEverywhere.first(where: { $0.photo.id == id }), let object = found.object ?? activeProjectID else { return }
+        let photo = found.photo, title = photo.caption.isEmpty ? "Фото".tr : photo.caption
+        let files = UndoTrash.put(DeletionTarget(kind: .projectPhoto, key: photo.filename, title: title))
+        var index = 0
+        updatePhotos(of: object) { list in
+            index = list.firstIndex { $0.id == id } ?? 0
+            list.removeAll { $0.id == id }
+        }
+        UndoCenter.shared.deleted("Фото удалено".tr, files: [files]) { [self] in updatePhotos(of: object) { $0.putBack(photo, at: index) } }
+    }
 }
 
 // MARK: - Отпечатки картинок

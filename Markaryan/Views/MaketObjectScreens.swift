@@ -90,7 +90,7 @@ struct MaketObjectRendersView: View {
         .helperScreen("Рендер объекта")
         .navigationDestination(item: $room) { PlaceView(.room($0, .design)) }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
-        .sheet(item: $opened) { shot in MaketImageViewer(image: shot.image, title: shot.caption) }
+        .sheet(item: $opened) { shot in RenderResultView(image: shot.image, title: shot.caption) }
         .task(id: store.activeProjectID) { await load() }
     }
 
@@ -120,94 +120,6 @@ struct MaketObjectRendersView: View {
         }.value
         shots = found
         loaded = true
-    }
-}
-
-/// Варианты дизайна объекта: по каждой комнате — сколько вариантов и в каких стилях; касание открывает страницу
-/// комнаты, где варианты сравнивают, выбирают и делают новые.
-struct MaketObjectVariantsView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var room: UUID?
-    @State private var photoDesign = false
-
-    private var plans: [FloorPlan] { store.floorPlans.sorted { $0.createdAt < $1.createdAt } }
-    private var total: Int { plans.reduce(0) { $0 + $1.proposals.count } }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                MaketTopBar(title: "Варианты дизайна".tr,
-                            subtitle: store.projectDisplayName + (total > 0 ? " · " + String(format: "вариантов: %lld".tr, total) : ""),
-                            trailingSymbol: "photo.artframe", trailingCaption: "По фото",
-                            trailingAction: { photoDesign = true },
-                            back: { dismiss() }) {
-                    Button { photoDesign = true } label: { Label("Дизайн по фото", systemImage: "photo.artframe") }
-                }
-                if plans.isEmpty {
-                    MaketObjectEmptyCard(icon: "variants", title: "Пока нет комнат",
-                                         text: "Снимите или нарисуйте комнату — и подберите для неё несколько вариантов дизайна.")
-                    MaketButton(title: "Дизайн по фото", icon: "photo.artframe", fill: true) { photoDesign = true }
-                } else {
-                    MaketHint("Нажмите на комнату — там варианты сравнивают, выбирают лучший и подбирают новые.",
-                              key: "object.variants.tap-room")
-                    ForEach(plans) { plan in variantsCard(plan) }
-                }
-            }
-            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
-            .readableWidth()
-        }
-        .scrollIndicators(.hidden)
-        .background { MeshBackground().ignoresSafeArea() }
-        .toolbar(.hidden, for: .navigationBar)
-        .helperScreen("Варианты дизайна")
-        .navigationDestination(item: $room) { PlaceView(.room($0, .design)) }
-        .navigationDestination(isPresented: $photoDesign) { PhotoDesignView() }
-    }
-
-    private func variantsCard(_ plan: FloorPlan) -> some View {
-        let proposals = plan.proposals.sorted { $0.createdAt > $1.createdAt }
-        return Button { Haptics.tap(); room = plan.id } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    MaketRoomThumb(planID: plan.id, size: 52)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(plan.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(proposals.isEmpty ? "вариантов пока нет".tr : String(format: "вариантов: %lld".tr, proposals.count))
-                            .font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Spacer(minLength: 6)
-                    Text((proposals.isEmpty ? "Подобрать" : "Сравнить").tr)
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
-                        .padding(.horizontal, 12).frame(height: 34)
-                        .background(Theme.accentTint, in: MaketPlate())
-                        .fixedSize()
-                }
-                if !proposals.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(proposals.prefix(6)) { proposal in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 3) {
-                                        ForEach(Array(proposal.palette.prefix(4).enumerated()), id: \.offset) { _, hex in
-                                            Circle().fill(Color(hex: hex) ?? Theme.track).frame(width: 14, height: 14)
-                                        }
-                                    }
-                                    Text(proposal.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                    Text(proposal.style).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                                }
-                                .frame(width: 140, alignment: .leading)
-                                .padding(10)
-                                .glassPanel(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(14)
-            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 }
 
@@ -411,37 +323,5 @@ struct MaketObjectRoomRow: View {
             .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-}
-
-/// Картинка на весь экран: увеличение щипком, «Поделиться» и «Закрыть».
-struct MaketImageViewer: View {
-    let image: UIImage
-    let title: String
-    @Environment(\.dismiss) private var dismiss
-    @State private var zoom: CGFloat = 1
-    @GestureState private var pinch: CGFloat = 1
-
-    var body: some View {
-        NavigationStack {
-            Image(uiImage: image).resizable().scaledToFit()
-                .scaleEffect(max(1, zoom * pinch))
-                .gesture(MagnificationGesture().updating($pinch) { value, state, _ in state = value }
-                    .onEnded { zoom = min(4, max(1, zoom * $0)) })
-                .onTapGesture(count: 2) { withAnimation(.snappy) { zoom = zoom > 1 ? 1 : 2 } }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.black)
-                .navigationTitle(Text(verbatim: title))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
-                    ToolbarItem(placement: .primaryAction) {
-                        ShareLink(item: Image(uiImage: image), preview: SharePreview(Text(verbatim: title), image: Image(uiImage: image))) {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                        .accessibilityLabel(Text("Поделиться"))
-                    }
-                }
-        }
     }
 }

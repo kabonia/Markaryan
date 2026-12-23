@@ -320,7 +320,7 @@ struct ShopCompareView: View {
         case .item(let id, let entering): itemSheet(id, entering: entering)
         case .shop(let id): shopSheet(id)
         case .city: RegionPickerView()
-        case .credits: NavigationStack { BillingView() }
+        case .credits: CreditsWindow()
         case .info: ShopInfoSheet(trip: advice?.trip ?? 0)
         case .shopping: NavigationStack { ShoppingListView() }
         }

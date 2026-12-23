@@ -9,13 +9,14 @@ import UIKit
 struct PlaceScreen: View {
     @ObservedObject var page: PlacePage
 
-    var body: some View { screen.placePage(page) }
+    // Готовое, которое уже на экране, о себе не напоминает (`showsResult`).
+    var body: some View { screen.placePage(page).showsResult(ResultOpener.address(of: page.place)) }
 
     private var screen: AnyView {
         guard let place = page.place else { return AnyView(EmptyView()) }
         if place.shape == .cover { return AnyView(CoverDoor(place: place)) }
         return objectScreen(place) ?? designScreen(place) ?? moneyScreen(place) ?? worksScreen(place) ?? windowScreen(place)
-            ?? AnyView(AllFeaturesView())
+            ?? AnyView(AllFunctionsView())
     }
 
     // MARK: Объект, комнаты, обмер
@@ -24,9 +25,9 @@ struct PlaceScreen: View {
         switch place {
         // `.id` обязателен: «комната ⌄ другая комната» меняет место на той же странице, и @State прошлой комнаты остался бы.
         case .room(let id, let tab): return AnyView(RoomPage(planID: id, tab: tab ?? .dims) { page.place = .room(id, $0) }.id(id))
-        case .wall(let id, let wall): return AnyView(WallUnderTileView(planID: id, wall: wall).id(wall))
+        case .wall(let id, let wall): return AnyView(RoomWallPage(planID: id, wall: wall).id(id))
         case .materialsRoom(let id): return AnyView(RoomBuyingPage(id: id))
-        case .priceRoom(let id): return AnyView(RoomPricePage(id: id))
+        case .priceRoom(let id): return AnyView(RoomPricePage(id: id).id(id))
         case .drawingsRoom(let id): return AnyView(DrawingsPage(roomID: id))
         case .networksRoom(let id): return AnyView(EngineeringScreen(focus: EngineeringFocus(room: id.uuidString)))
         case .apartment(let id): return AnyView(ApartmentPage(id: id).id(id))
@@ -46,8 +47,9 @@ struct PlaceScreen: View {
         case .passport: return AnyView(PassportPage())
         case .diary: return AnyView(ConstructionDiaryView())
         case .parcel: return AnyView(ParcelView(embedded: true))
-        case .example: return AnyView(MaketDemoObjectView())
-        case .allFunctions: return AnyView(AllFeaturesView())
+        case .example: return AnyView(DemoObjectView())
+        case .allFunctions: return AnyView(AllFunctionsView())
+        case .clips(let start): return AnyView(LiveShowcaseView(start: start))
         case .planPhoto, .importRoom: return AnyView(PlanFromImageView())
         case .roomBySize: return AnyView(MaketManualRoomView())
         case .drawRoom: return AnyView(PlanSketchView())
@@ -66,12 +68,11 @@ struct PlaceScreen: View {
         switch place {
         case .designPhoto: return AnyView(PhotoDesignView())
         case .tryFinish: return AnyView(TryFinishPage())
-        case .facade: return AnyView(AIVisionStudioView(initialStyle: .object))
+        case .facade: return AnyView(FacadeView())
         case .pictures: return AnyView(MaketObjectRendersView())
         case .materials: return AnyView(UserMaterialsView())
         case .furniture: return AnyView(FurniturePage())
         case .openings: return AnyView(OpeningsPage())
-        case .variants: return AnyView(MaketObjectVariantsView())
         case .ideas: return AnyView(IdeasGalleryView())
         case .movie: return AnyView(MoviePage())
         case .clientVideo: return AnyView(ReelMakerView())
@@ -86,20 +87,20 @@ struct PlaceScreen: View {
 
     private func moneyScreen(_ place: AppPlace) -> AnyView? {
         switch place {
-        case .spending: return AnyView(SmetaMaketView(mode: .positions))
-        case .estimate: return AnyView(SmetaMaketView(mode: .estimates))
+        case .spending: return AnyView(SmetaMaketView())
+        case .estimate: return AnyView(SmetaView())
+        case .estimateNetworks: return AnyView(SmetaIncludedView(networks: true))
         case .savedEstimate(let id): return AnyView(DocEstimateResultLoader(id: id))
-        case .estimateDocs: return AnyView(DocEstimateHubView())
+        case .estimateDocs: return AnyView(DocEstimateNewView())
         case .houseEstimate: return AnyView(HouseEstimateParamsView())
         case .metalEstimate: return AnyView(MetalEstimateParamsView())
-        case .price: return AnyView(PriceQuestionPage())
+        case .price: return AnyView(RepairPriceView())
         case .comparePrices: return AnyView(TendersListView())
         case .priceRequest(let id): return AnyView(TenderDetailView(tenderID: id))
         case .quoteCheck: return AnyView(QuoteCheckView())
         case .shopping: return AnyView(ShoppingListView())
         case .compareShops:
-            let shops = ShopCompareView(openShopping: { AppNavigator.shared.go(.shopping) })
-            return AnyView(shops.showsResult(ResultAddress(.shops, object: AppStore.main().activeProjectID)))
+            return AnyView(ShopCompareView(openShopping: { AppNavigator.shared.go(.shopping) }))
         case .barcode: return AnyView(ShoppingListView(scansAtOnce: true))
         case .stores: return AnyView(NearbyStoresView())
         case .receipts: return AnyView(ReceiptsMaketView())
@@ -111,17 +112,17 @@ struct PlaceScreen: View {
         case .myCalculations: return AnyView(CalculationHistoryView())
         case .calculation(let id): return AnyView(SavedCalculationPage(id: id))
         case .countPhoto: return AnyView(PhotoCountView())
-        case .priceSources: return AnyView(PriceRegionExplainer(embedded: true))
+        case .priceSources: return AnyView(PriceSourcesView())
         case .priceList: return AnyView(WorksPriceListView())
         case .proposal: return AnyView(ProposalPage())
         default: return nil
         }
     }
 
-    /// Плитка — калькулятор по обмеру комнаты; незнакомый вид (старая ссылка) — весь список.
+    /// Незнакомый вид (старая ссылка) — весь список.
     private func calculator(_ raw: String) -> AnyView {
         guard let kind = CalculationKind(rawValue: raw) else { return AnyView(CalculatorsView()) }
-        return kind == .tiles ? AnyView(MaketTileCalcView()) : AnyView(CalculatorView(kind: kind))
+        return AnyView(CalculatorView(kind: kind))
     }
 
     // MARK: Работы
@@ -158,6 +159,7 @@ struct PlaceScreen: View {
     private func windowScreen(_ place: AppPlace) -> AnyView? {
         switch place {
         case .objects: return AnyView(ObjectsSheet())
+        case .library(AppStore.looseWorkID): return AnyView(LooseWorkPage())
         case .library(let id): return AnyView(MaketPlanLibraryView(workspaceID: id))
         case .archive: return AnyView(MaketObjectArchiveView())
         case .newObject: return AnyView(NewObjectPage())
@@ -171,15 +173,15 @@ struct PlaceScreen: View {
             let one = ExportSendSheet.Format(rawValue: name).map { Set([$0]) }
             return AnyView(ExportSendSheet(planID: nil, formats: one, embedded: true))
         case .profile: return AnyView(MaketProfileView())
-        case .credits: return AnyView(MaketCreditsView())
+        case .credits: return AnyView(BillingView())
         case .creditsHistory: return AnyView(CreditsHistoryView(filter: .all))
         case .requisites: return AnyView(ProposalProfileView())
         case .settings: return AnyView(MaketSettingsView())
         case .city: return AnyView(RegionPickerView(embedded: true))
         case .notifications: return AnyView(MaketNotificationsView())
         case .nikaSettings: return AnyView(AssistantSettingsView())
-        case .help: return AnyView(HelpCenterView())
-        case .support: return AnyView(SupportView())
+        case .help: return AnyView(SupportView())
+        case .support: return AnyView(SupportComposeView(topic: "howto", feature: nil, sheet: false))
         case .ticket(let id): return AnyView(SupportTicketView(ticketID: id))
         case .myFiles: return AnyView(MyFilesView())
         case .siri: return AnyView(SmetaSiriGuideView())
@@ -382,7 +384,39 @@ struct SheetStack<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        if on { NavigationStack { content() } } else { content() }
+        if on { NavigationStack { content() }.environment(\.insideWindow, true) } else { content() }
+    }
+}
+
+private struct InsideWindowKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Экран стоит в окне поверх приложения: следующий шаг — переходом в нём же, а не вторым окном.
+    var insideWindow: Bool {
+        get { self[InsideWindowKey.self] }
+        set { self[InsideWindowKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Следующий шаг: с обычного экрана — окном, а внутри окна — переходом, «Назад» возвращает на шаг. `screen(true)` — уже
+    /// внутри окна: своего `NavigationStack` и «Закрыть» ему не нужно.
+    func nextStep<Screen: View>(isPresented: Binding<Bool>, @ViewBuilder screen: @escaping (Bool) -> Screen) -> some View {
+        modifier(NextStepModifier(isPresented: isPresented, screen: screen))
+    }
+}
+
+private struct NextStepModifier<Screen: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let screen: (Bool) -> Screen
+    @Environment(\.insideWindow) private var inside
+
+    func body(content: Content) -> some View {
+        if inside {
+            content.navigationDestination(isPresented: $isPresented) { screen(true) }
+        } else {
+            content.sheet(isPresented: $isPresented) { screen(false) }
+        }
     }
 }
 

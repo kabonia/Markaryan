@@ -318,6 +318,13 @@ final class TaskCenter: ObservableObject {
         if shelf.setAddress(items[index].id, address) { shelf.save(Self.shelfURL) }
     }
 
+    /// Результат задачи виден на странице самой вещи (дом с рендером): «Открыть» ведёт туда — и после перезапуска приложения. Звать
+    /// сразу после `LiveProgress.start`.
+    func lead(_ id: String, to address: ResultAddress) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].address = address
+    }
+
     /// Готовое удалили — плашка о нём не нужна. Прогулку и дом после перезапуска открыть нечем — честно ведём в раздел.
     func refreshReady() {
         for item in items where item.finished && !item.failed && openers[item.id] == nil {
@@ -482,67 +489,23 @@ final class TaskCenter: ObservableObject {
     }
 }
 
-/// Плашка поверх приложения: идёт задача — значок, название, ход; готово — «Открыть». Касание плашки — «Что сейчас
-/// происходит» (несколько задач — листаются там же); кнопки «Открыть», «Остановить» и крестик работают как раньше.
+/// Плашка поверх приложения: идёт задача — название, линейка хода и что делается сейчас; готово — «Смотреть» или «Открыть».
+/// Одного вида с панелью вкладок и «Отменить»: графит, внутри «вечерние» цвета. Касание плашки — «Что сейчас происходит»
+/// (несколько задач — листаются там же); кнопки «Открыть», «Остановить» и крестик — по 44.
 struct TaskPill: View {
     @ObservedObject private var center = TaskCenter.shared
     @State private var confirmStop: TaskCenter.Item?
 
     var body: some View {
         if let item = center.items.last {
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle().stroke(Theme.stroke, lineWidth: 3)
-                    Circle().trim(from: 0, to: item.finished ? 1 : max(0.04, item.progress))
-                        .stroke(item.failed ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(.easeOut(duration: 0.4), value: item.progress)
-                    Image(systemName: item.finished ? (item.failed ? "exclamationmark" : "checkmark") : item.symbol)
-                        .font(.caption.weight(.bold)).foregroundStyle(item.failed ? Theme.danger : Theme.accent)
-                }
-                .frame(width: 34, height: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        if center.items.count > 1 {
-                            Text("+\(center.items.count - 1)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 6).padding(.vertical, 1).background(Theme.accentGradient, in: MaketPlate())
-                        }
-                    }
-                    TaskStageLine(item: item)
-                }
-                Spacer(minLength: 4)
-                if item.finished {
-                    Button { Haptics.tap(); if item.retryable { center.retry(item.id) } else { center.open(item.id) } } label: {
-                        Text(item.retryable ? "Повторить".tr : (item.action ?? "Открыть").tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.accentGradient, in: MaketPlate())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text((item.retryable ? "Повторить" : item.address?.title ?? item.action ?? "Открыть").tr))
-                    // Крестик — с полем 44 pt: промах мимо значка не открывает задачу (под ним касание плашки).
-                    Button { center.dismiss(item.id) } label: {
-                        Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 28, height: 28)
-                            .tapArea(8)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Скрыть")
-                } else {
-                    Text("\(Int((item.progress * 100).rounded())) %").font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(Theme.accent)
-                        .contentTransition(.numericText(value: item.progress))
-                    if item.stoppable {
-                        Button { Haptics.tap(); confirmStop = item } label: {
-                            Image(systemName: "stop.fill").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.inkSecondary)
-                                .frame(width: 26, height: 26).quietPlate()
-                                .tapArea(9)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Остановить")
-                    }
-                }
+            HStack(spacing: 8) {
+                if item.finished { ready(item) } else { running(item) }
             }
-            .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 8)
-            // Светлое стекло‑капсула над плавающей панелью (RootView поднимает её выше шара помощника).
-            .glassSurface(in: MaketPlate())
+            .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 6)
+            .environment(\.colorScheme, .dark)
+            .background(Theme.bar, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.onScene.opacity(0.14), lineWidth: 1))
+            .shadow(color: Theme.raisedShadow, radius: 12, x: 0, y: 6)
             // Верх плашки — прокрутка вкладок заканчивается над ней (последняя кнопка не прячется под плашкой).
             .background(ScreenFrameReader { FloatingTabBarState.shared.setPillTop($0.height > 1 ? $0.minY : nil) })
             .onDisappear { FloatingTabBarState.shared.setPillTop(nil) }
@@ -557,20 +520,95 @@ struct TaskPill: View {
             .accessibilityAction(named: Text("Что сейчас происходит")) { center.detailID = item.id }
         }
     }
+
+    // MARK: Идёт
+
+    @ViewBuilder private func running(_ item: TaskCenter.Item) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                name(item, lines: 1)
+                Spacer(minLength: 4)
+                Text(verbatim: "\(Int((item.progress * 100).rounded())) %")
+                    .font(.subheadline.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.accent)
+                    .contentTransition(.numericText(value: item.progress))
+                    .fixedSize()
+            }
+            MaketRuler(progress: max(0.03, item.progress), height: 14)
+            TaskStageLine(item: item)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        if item.stoppable {
+            corner("stop.fill", label: "Остановить") { confirmStop = item }
+        } else {
+            Color.clear.frame(width: 6, height: 1)
+        }
+    }
+
+    // MARK: Готово или не вышло
+
+    @ViewBuilder private func ready(_ item: TaskCenter.Item) -> some View {
+        Image(systemName: item.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+            .font(.title3.weight(.bold)).foregroundStyle(item.failed ? Theme.danger : Theme.success)
+            .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 1) {
+            name(item, lines: item.failed ? 1 : 2)
+            // «Готово» уже сказала галочка; причину неудачи — словами.
+            if item.failed { TaskStageLine(item: item) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: Phrases.line([item.title.tr, item.stage.tr])))
+        Button { Haptics.tap(); if item.retryable { center.retry(item.id) } else { center.open(item.id) } } label: {
+            Text(item.retryable ? "Повторить".tr : (item.action ?? "Открыть").tr)
+                .font(.subheadline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.85)
+                .padding(.horizontal, 14).frame(minHeight: 46)
+                .maketActionPlate()
+        }
+        .buttonStyle(PremiumPressStyle())
+        .layoutPriority(1)
+        .accessibilityLabel(Text((item.retryable ? "Повторить" : item.address?.title ?? item.action ?? "Открыть").tr))
+        corner("xmark", label: "Скрыть") { center.dismiss(item.id) }
+    }
+
+    private func name(_ item: TaskCenter.Item, lines: Int) -> some View {
+        HStack(spacing: 6) {
+            Text(item.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.onBar).lineLimit(lines)
+                .fixedSize(horizontal: false, vertical: lines > 1)
+            if center.items.count > 1 {
+                Text(verbatim: "+\(center.items.count - 1)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onBar)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .overlay(MaketPlate().strokeBorder(Theme.onBar.opacity(0.5), lineWidth: 1))
+                    .fixedSize()
+                    .accessibilityLabel(Text(verbatim: String(format: "Ещё задач: %lld".tr, center.items.count - 1)))
+            }
+        }
+    }
+
+    /// Крестик и «Остановить»: значок мелкий, а нажимается 44 — промах не открывает задачу.
+    private func corner(_ symbol: String, label: String, _ action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.onBar)
+                .frame(width: 44, height: 46).contentShape(Rectangle())
+        }
+        .buttonStyle(PremiumPressStyle())
+        .accessibilityLabel(Text(label.tr))
+    }
 }
 
-/// Вторая строка плашки: что делается сейчас и сколько уже идёт («Кухня · ИИ рисует фотореализм · 1:24»).
+/// Нижняя строка плашки: что делается сейчас и сколько осталось («Кухня · ИИ рисует · ещё 4 мин»), а пока неизвестно —
+/// сколько уже идёт.
 struct TaskStageLine: View {
     let item: TaskCenter.Item
     var body: some View {
         HStack(spacing: 4) {
-            Text(item.detail ?? item.stage).lineLimit(1)
+            Text((item.detail ?? item.stage).tr).lineLimit(1)
             if !item.finished {
                 Text(verbatim: "·")
-                Text(item.startedAt, style: .timer).monospacedDigit().fixedSize()
                 if let remaining = item.remaining {
-                    Text(verbatim: "·")
                     Text(remaining).lineLimit(1).fixedSize()
+                } else {
+                    Text(item.startedAt, style: .timer).monospacedDigit().fixedSize()
                 }
             }
         }
@@ -589,39 +627,32 @@ struct TaskProgressBar: View {
 
     var body: some View {
         if let item = center.items.first(where: { $0.id == id }), !item.finished {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: item.symbol).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                    Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(item.title.tr).font(.cardTitle).foregroundStyle(Theme.onBar).lineLimit(1)
                     Spacer(minLength: 6)
-                    Text("\(Int((item.progress * 100).rounded())) %").font(.subheadline.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.accent)
-                        .contentTransition(.numericText(value: item.progress))
+                    Text(verbatim: "\(Int((item.progress * 100).rounded())) %").font(.headline.weight(.heavy).monospacedDigit())
+                        .foregroundStyle(Theme.accent).contentTransition(.numericText(value: item.progress))
+                    Image(systemName: "chevron.up").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 }
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        MaketPlate().fill(Theme.accentTint)
-                        MaketPlate().fill(Theme.accentGradient)
-                            .frame(width: max(8, geo.size.width * CGFloat(min(1, max(0, item.progress)))))
-                            .animation(.easeOut(duration: 0.5), value: item.progress)
-                    }
-                }
-                .frame(height: 8)
+                MaketRuler(progress: item.progress)
                 HStack(spacing: 4) {
-                    Text(item.detail ?? item.stage).lineLimit(1)
+                    Text((item.detail ?? item.stage).tr).lineLimit(1)
                     Spacer(minLength: 6)
-                    Image(systemName: "clock").imageScale(.small)
                     Text(item.startedAt, style: .timer).monospacedDigit().fixedSize()
                     if let remaining = item.remaining {
                         Text(verbatim: "·")
                         Text(remaining).lineLimit(1).fixedSize()
                     }
                 }
-                .font(.footnote.weight(.medium))
+                .font(.subheadline)
                 .foregroundStyle(Theme.inkSecondary)
             }
-            .padding(.horizontal, 14).padding(.vertical, 11)
-            .glassCard(radius: 18)
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .environment(\.colorScheme, .dark)
+            .background(Theme.bar, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.onScene.opacity(0.14), lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .onTapGesture { Haptics.tap(); showDetail = true }
             .sheet(isPresented: $showDetail) { ProcessDetailView(startID: id, opensScreen: false) }
             .accessibilityElement(children: .combine)
@@ -643,21 +674,5 @@ struct StopTaskConfirmation: ViewModifier {
             Text((TaskCenter.resumes(task.id) ? "Запустите ещё раз — продолжим с того же места, второй раз не спишем."
                 : "Картинка, которую ИИ уже рисует, будет оплачена.").tr)
         }
-    }
-}
-
-/// «Свернуть»: экран задачи закрывается, задача идёт дальше — её видно на плашке поверх приложения.
-struct MinimizeTaskButton: View {
-    var action: () -> Void
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            Label("Свернуть — пользоваться приложением", systemImage: "chevron.down.circle.fill")
-                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 16).padding(.vertical, 11)
-                .background(Theme.accentGradient, in: MaketPlate())
-                .shadow(color: Theme.cardShadow, radius: 10, y: 6)
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
     }
 }

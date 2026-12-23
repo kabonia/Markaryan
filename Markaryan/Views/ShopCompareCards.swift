@@ -140,26 +140,8 @@ struct ShopRunningCard: View {
     let since: Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 14) {
-                MaketShelfClipIcon(name: "bag", size: 72, playing: true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: String(format: "Ищем цены: %@".tr, ShopWords.items(items))).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
-                    Text(verbatim: city).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            TimelineView(.periodic(from: since, by: 1)) { moment in
-                MaketRuler(progress: min(0.95, moment.date.timeIntervalSince(since) / ShopSearch.expected(items)), height: 18)
-            }
-            .accessibilityHidden(true)
-            Text("Обычно 1–3 минуты. Можно уйти с экрана или свернуть приложение — цены сами лягут в закупку.")
-                .font(.subheadline).foregroundStyle(Theme.muted)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(16)
-        .softCard()
-        .accessibilityElement(children: .combine)
+        AIWaitCard(.shopPrices, stage: String(format: "Ищем цены: %@".tr, ShopWords.items(items)) + " · " + city, startedAt: since,
+                   expected: ShopSearch.expected(items))
     }
 }
 

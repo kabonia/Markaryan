@@ -2465,62 +2465,6 @@ private struct PlaygroundButtonImpl: View {
 }
 #endif
 
-/// Finished photorealistic render: view, share, keep in the project photo diary.
-struct RenderResultView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    let image: UIImage
-    let title: String
-    /// «Готово за 42 с» под заголовком; nil — строки нет.
-    var done: String? = nil
-    @State private var shareFile: SharedFile?
-    @State private var saved = false
-
-    private var shown: UIImage { image }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                Image(uiImage: shown).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-                    .overlay(alignment: .topLeading) { HeroTag(title: "Фотореализм").padding(12) }
-                    .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
-                    .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
-                    .appearStagger(index: 0)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title.tr).screenTitleStyle().lineLimit(2).minimumScaleFactor(0.7)
-                    Text("Фото создано ИИ по 3D‑макету").captionStyle()
-                    if let done { PerfDoneLabel(text: done) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .appearStagger(index: 1)
-                PrimaryButton(title: "Поделиться", icon: "square.and.arrow.up") { share() }
-                    .appearStagger(index: 2)
-                Button {
-                    if (try? store.addProjectPhoto(shown, caption: "Визуализация: \(title)")) != nil { saved = true; Haptics.success() }
-                } label: { SecondaryActionLabel(title: saved ? "Сохранено в фото‑дневник" : "В фото‑дневник проекта", icon: saved ? "checkmark" : "folder.badge.plus") }
-                .buttonStyle(PremiumPressStyle()).disabled(saved)
-                .symbolEffect(.bounce, value: saved)
-                .appearStagger(index: 3)
-                InfoNote(text: "Фото создано ИИ по 3D‑макету. Материалы и детали — художественные; размеры и расстановка соответствуют плану.")
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Фотореализм").helperScreen("Фотореализм")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } } }
-        .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-    }
-
-    private func share() {
-        guard let data = BrandGraphics.watermarked(shown).jpegData(compressionQuality: 0.92) else { return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Визуализация-\(Brand.name)-\(Int(Date().timeIntervalSince1970)).jpg")
-        if (try? data.write(to: url, options: .atomic)) != nil { shareFile = SharedFile(url: url) }
-    }
-}
-
 // MARK: - Типы окон и дверей в 3D
 
 extension Room3DBuilder {

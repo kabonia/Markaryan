@@ -511,5 +511,30 @@ check(!object.isBlank && !object.isUnnamed, "объект с именем и д�
 let again = try! JSONDecoder().decode([ProjectWorkspace].self, from: JSONEncoder().encode(opened))
 same(MaketPath(workspace: again[0]), oldPath, "сохранить и открыть — без потерь")
 
+// MARK: Что стоит на макете
+// Две комнаты одной квартиры стена к стене: общая стена низкая у обеих, наружные — в рост; дальняя комната раньше ближней.
+var west = room("Кухня", 4, 4), east = room("Спальня", 4, 4)
+let home = UUID()
+west.apartmentID = home; east.apartmentID = home
+west.placement = PlanPlacement(x: 0, y: 0, rotation: 0); east.placement = PlanPlacement(x: 4, y: 0, rotation: 0)
+let pair = MaketLayout(plans: [west, east]), scene = MaketScene(pair)
+same(scene.rooms.count, 2, "обе комнаты на макете")
+check(scene.rooms.allSatisfy { $0.low.count == 1 }, "у каждой — одна общая стена: \(scene.rooms.map(\.low))")
+for turn in [0.0, 0.7, 1.6, 3.1, 4.7] {
+    let faces = scene.faces(turn: turn)
+    let c = cos(turn), s = sin(turn)
+    func depth(_ id: UUID) -> Double { scene.rooms.first { $0.id == id }.map { ($0.middle.x * c - $0.middle.y * s) + ($0.middle.x * s + $0.middle.y * c) } ?? 0 }
+    check(depth(faces[0].id) <= depth(faces[1].id) + 1e-9, "дальняя комната раньше: \(turn)")
+    for part in faces {
+        let low = scene.rooms.first { $0.id == part.id }?.low ?? []
+        check(!part.faces.contains { $0.kind == .wall && low.contains($0.index) }, "общая стена не закрывает соседку: \(turn)")
+        check(part.faces.first?.kind == .floor, "пол — первым")
+    }
+}
+check(MaketScene(pair, furnished: false).rooms.allSatisfy { $0.scene.items.isEmpty }, "сразу — одни стены")
+same(MaketScene(pair).stamp, MaketLayout(plans: [west, east]).stamp, "те же комнаты — тот же отпечаток")
+var moved = east; moved.editedAt = now.addingTimeInterval(60)
+check(MaketLayout(plans: [west, moved]).stamp != pair.stamp, "комнату поправили — рисунок новый")
+
 print(failures == 0 ? "HomePath tests passed" : "HomePath: \(failures) problems")
 if failures > 0 { exit(1) }

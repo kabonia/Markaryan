@@ -27,6 +27,8 @@ for home in FirstRun.Home.allCases { for phone in [pro, usual, bare] {
     check(ways[0].work == nil, "советуем бесплатное")
 } }
 check(FirstRun.Way.scanRoom.note(pro) != FirstRun.Way.scanRoom.note(usual), "на обычном iPhone скан — другая работа руками")
+for home in FirstRun.Home.allCases { if let goal = home.goal { check(OnboardingGoal(rawValue: goal) != nil, "ответ «\(home)» читает распознавание типа объекта") } }
+check(OnboardingGoal(rawValue: "contractor") != nil && OnboardingGoal(rawValue: "designer") != nil, "ответы прежних сборок читаются")
 check(FirstRun.showsMovedHint(done: true, used: false, seen: false) && FirstRun.showsMovedHint(done: false, used: true, seen: false), "пользовались прежней сборкой — подсказать, где объекты")
 check(!FirstRun.showsMovedHint(done: true, used: true, seen: true) && !FirstRun.showsMovedHint(done: false, used: false, seen: false), "второй раз и новичку — не показывать")
 same(FirstRun.Home.allCases.map(\.next), [.start, .start, .code, .example], "куда дальше")

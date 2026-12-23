@@ -125,6 +125,16 @@ extension UndoCenter {
         }
     }
 
+    /// Своя 3D‑модель из файла. `changed` — перечитать список и комнаты, где она стоит (после удаления и после «Отменить»).
+    func deleteOwnModel(_ meta: ImportedModels.Meta, changed: @escaping () -> Void) {
+        let files = UndoTrash.put(files: [ImportedModels.directory(meta.key)])
+        ImportedModels.remove(meta.key)
+        changed()
+        // Перенести не вышло (на диске нет места) — файл стёрт сразу, возвращать нечего.
+        guard let files else { return }
+        deleted(String(format: "Модель «%@» удалена".tr, meta.name), files: [files]) { changed() }
+    }
+
     /// Одно фото со счётом. Пока ИИ его считает, возвращать нечего: ответ придёт в никуда.
     func deleteCount(_ id: UUID, in session: CountSession) {
         guard let index = session.parts.firstIndex(where: { $0.id == id }) else { return }

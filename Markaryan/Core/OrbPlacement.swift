@@ -54,6 +54,14 @@ enum OrbPlacement {
         return marks.filter { $0.maxY > bottom - 140 && $0.minY > window.minY + window.height * 0.4 }
     }
 
+    /// Низ плашки над тем, что закреплено внизу экрана: вкладки (`base`), кнопки, другая плашка. `tops` — их верхние края в
+    /// координатах окна, `inset` — верхнее системное поле: плашка считает без него.
+    static func bottom(base: CGFloat, over tops: [CGFloat], inset: CGFloat, height: CGFloat) -> CGFloat {
+        let raised = tops.map { height + inset - $0 + gap }
+        // Кнопка уехала под верх экрана (лист закрывается) — это уже не низ.
+        return max(base, raised.filter { $0 < height * 0.6 }.max() ?? 0)
+    }
+
     /// Отступ плашки от низа безопасной зоны. `base` — над вкладками или закреплённой кнопкой; `orb` — рамка шара в тех же
     /// координатах (nil — шара нет). Шар рядом — плашка поднимается над ним целиком.
     static func toastBottom(base: CGFloat, height: CGFloat, orb: CGRect?, in size: CGSize) -> CGFloat {

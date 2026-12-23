@@ -2680,13 +2680,13 @@ import os
         top.present(sheet, animated: true)
     }
 
-    /// «Пополнить баланс»: «Тарифы и баланс» листом поверх приложения (в окне помощника касания уходили бы мимо).
+    /// «Пополнить баланс»: «Кредиты» листом поверх приложения (в окне помощника касания уходили бы мимо).
     func openBilling() {
         Haptics.tap()
         endConversation()
         guard let store, let top = AssistantOverlay.shared.appTopController() else { return }
         // Данные приложения — тем же объектом: «История списаний» внутри читает их и без него падала.
-        let sheet = UIHostingController(rootView: NavigationStack { BillingView() }.tint(Theme.accent).environmentObject(store))
+        let sheet = UIHostingController(rootView: CreditsWindow().tint(Theme.accent).environmentObject(store))
         top.present(sheet, animated: true)
     }
 
@@ -2704,12 +2704,12 @@ import os
         top.present(sheet, animated: true)
     }
 
-    /// «Позвать человека»: «Поддержка» листом поверх приложения.
+    /// «Позвать человека»: «Написать нам» листом поверх приложения.
     func openSupport() {
         Haptics.tap()
         endConversation()
-        guard let top = AssistantOverlay.shared.appTopController() else { return }
-        let sheet = UIHostingController(rootView: NavigationStack { SupportView() }.tint(Theme.accent))
+        guard let store, let top = AssistantOverlay.shared.appTopController() else { return }
+        let sheet = UIHostingController(rootView: PlaceWindow(.support).tint(Theme.accent).environmentObject(store))
         top.present(sheet, animated: true)
     }
 

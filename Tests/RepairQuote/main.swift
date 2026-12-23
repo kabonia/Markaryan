@@ -604,5 +604,14 @@ hallway.segments = hallway.segments.map { var wall = $0; wall.height = 2.7; retu
 check(CalculationKind.paint.values(from: hallway)?["area"] == "37.8", "английский: число читается обратно: \(CalculationKind.paint.values(from: hallway) ?? [:])")
 CalculationEngine.locale = Locale(identifier: "ru_RU")
 
+// Плитка: упаковки считает калькулятор, здесь — размеры, запас на диагональ и затирка.
+check(TileCalc.sizes.map(\.title) == ["30×30", "30×60", "60×60"] && TileCalc.sizes.allSatisfy { $0.pack > 1 }, "размеры плитки")
+check(near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[2], reserve: 10), 0.4, 0.05) && near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 10), 0.9, 0.05), "мелкая плитка — затирки больше: \(TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 10))")
+check(TileCalc.groutKg(area: 0, size: TileCalc.sizes[0], reserve: 10) == 0 && TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 25) > TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 10), "диагональ — больше")
+// Размер возвращается вместе с расчётом: выбранный, по упаковке у старых расчётов, «Другой» — nil.
+check(TileCalc.size([TileCalc.key: "30×60", "package": "1,44"])?.title == "30×60", "выбранный размер плитки помнится")
+check(TileCalc.size(["package": "1,08"])?.title == "30×30" && TileCalc.size(["package": "1,44"])?.title == "60×60", "старый расчёт: размер — по упаковке")
+check(TileCalc.size([TileCalc.key: "", "package": "1,44"]) == nil && TileCalc.size(["package": "2"]) == nil && TileCalc.size([:]) == nil, "«Другой» размер")
+
 if failures > 0 { print("RepairQuote: ошибок — \(failures)"); exit(1) }
 print("RepairQuote: всё сходится")

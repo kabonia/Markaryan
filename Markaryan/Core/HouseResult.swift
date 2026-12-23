@@ -138,6 +138,9 @@ struct HouseResult: Codable, Equatable {
     var groundY: Double?
     /// Рельеф вокруг дома и предметы рядом (машины, люди, деревья…).
     var surroundings: Surroundings?
+    /// Чей это дом — «scan-<номер скана>» или «rooms-<дом из комнат>»: по нему хранится выбранная отделка. Ставит
+    /// приложение; у прежних сохранённых домов пусто.
+    var key: String?
 
     struct Surroundings: Codable, Equatable {
         struct Stats: Codable, Equatable {
