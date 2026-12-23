@@ -487,6 +487,12 @@ do {
     stale.setStatus(.inCart, of: stale.items[0].id, now: now)
     try! store.save(stale, now: now)
     check(store.load("p")?.shops.prices.count == 1 && store.load("p")?.items[0].status == .inCart, "экран со старым списком не стёр найденное")
+    // Объект удалили — незаконченный поиск уходит вместе со списком, чужой остаётся.
+    let mine = ShopPriceBook.ticketPrefix + "p", other = ShopPriceBook.ticketPrefix + "q", defaults = UserDefaults.standard
+    for key in [mine, other] { defaults.set(Data([1]), forKey: key) }
+    store.delete("p")
+    check(store.load("p") == nil && defaults.data(forKey: mine) == nil && defaults.data(forKey: other) != nil, "поиск удалённого объекта не остаётся")
+    defaults.removeObject(forKey: other)
 }
 
 // 14. Слова: сколько, почём, откуда; сообщение по магазинам; незаконченный поиск.

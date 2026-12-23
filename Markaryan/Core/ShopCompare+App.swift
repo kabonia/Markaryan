@@ -177,6 +177,8 @@ struct ShopPricesNotFound: LocalizedError {
         if let nothing = error as? ShopPricesNotFound {
             return store(.init(prices: [], searched: ticket.asks.flatMap(\.keys), skipped: 0), ticket, project, note: nothing.message)
         }
+        // Объект удалили, пока искали, — говорить не о чем.
+        guard ShopDesk.current(project) != nil else { return clear(project) }
         var known = ticket
         known.failed = true
         Self.setTicket(known, project)
@@ -206,7 +208,7 @@ struct ShopPricesNotFound: LocalizedError {
 
     // MARK: Билет на диске
 
-    private static let ticketPrefix = "shops.ticket."
+    private static let ticketPrefix = ShopPriceBook.ticketPrefix
     private static func ticketKey(_ project: String) -> String { ticketPrefix + project }
     private static func ticket(_ project: String) -> ShopTicket? {
         guard let ticket = UserDefaults.standard.data(forKey: ticketKey(project)).flatMap({ try? JSONDecoder().decode(ShopTicket.self, from: $0) }) else { return nil }

@@ -2203,6 +2203,7 @@ final class ShoppingListStore {
     func delete(_ projectKey: String) {
         let file = url(for: projectKey)
         try? FileManager.default.removeItem(at: file)
+        UserDefaults.standard.removeObject(forKey: ShopPriceBook.ticketPrefix + projectKey)
         Self.cacheLock.lock()
         Self.cache[file.path] = nil
         Self.cacheLock.unlock()

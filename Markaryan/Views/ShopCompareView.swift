@@ -392,6 +392,9 @@ struct ShopCompareView: View {
             }
             return
         }
+        // Список не записался — на iPhone нет места: найденное было бы некуда положить, а поиск платный.
+        if ShopDesk.current(project) == nil { show(ShopDesk.load(store)) }
+        guard ShopDesk.current(project) != nil else { Haptics.warning(); tell(.save); return }
         search.start(table, rows: rows, city: city, project: project, title: list.title)
     }
 

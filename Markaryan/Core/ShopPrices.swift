@@ -113,6 +113,9 @@ struct ShopPriceBook: Codable, Equatable, Sendable {
     /// Убранное руками: номер цены → когда.
     private(set) var removed: [String: Date] = [:]
 
+    /// Где лежит незаконченный поиск цен этого списка (`ShopTicket`): удалили объект — уходит вместе со списком.
+    static let ticketPrefix = "shops.ticket."
+
     /// Столько помним убранное и найденное: дальше цена никому не нужна.
     static let keepRemoved: TimeInterval = 90 * 86_400
     static let keepFound: TimeInterval = 180 * 86_400
