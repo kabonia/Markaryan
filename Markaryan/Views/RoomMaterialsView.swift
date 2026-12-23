@@ -598,7 +598,7 @@ struct RoomMaterialsView: View {
                 // Рендер, начатый до того, как экран закрыли и открыли снова, ещё идёт: второй платный запуск не начинаем.
                 Label("Рендер этой комнаты ещё идёт — он появится в «Моих файлах».", systemImage: "hourglass").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
-                Button { Task { await visualize() } } label: { SecondaryActionLabel(title: render == nil ? "Показать с этой отделкой" : "Сделать ещё раз", icon: "wand.and.stars") }
+                Button { draw() } label: { SecondaryActionLabel(title: render == nil ? "Показать с этой отделкой" : "Сделать ещё раз", icon: "wand.and.stars") }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
                     .maketDisabled(store.photorealAvailable || store.usesAIServer
                                    ? nil : "Картинки ИИ сейчас не подключены — расчёт и список материалов работают и без них.", dims: false)
@@ -622,6 +622,12 @@ struct RoomMaterialsView: View {
         }
         if let renderTime { PerfDoneLabel(text: renderTime) }
         MaketButton(title: "Открыть картинку", icon: "arrow.up.left.and.arrow.down.right", primary: false, fill: true, action: whole)
+    }
+
+    /// От имени запуска: дороже цены под кнопкой сервер не спишет, а спросит; комната — в «На что ушли кредиты».
+    private func draw() {
+        let launch = AILaunch(.render, price: BillingCenter.shared.price(.render), place: AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID))
+        Task { await launch.run { await visualize() } }
     }
 
     /// Комната с выбранной отделкой — через общий геометрически точный конвейер: точный эскиз из 3D, ИИ меняет только

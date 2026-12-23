@@ -543,16 +543,17 @@ struct StudioObjectSheet: View {
     /// «Пропорции: Вместе / По отдельности» — ширина, глубина и высота меняются вместе или по отдельности.
     private var keepCell: some View {
         let keep = prefs.keepProportions
-        let word = keep ? "Вместе" : "По отдельности"
+        let word = keep ? "Вместе" : "Отдельно"
         return VStack(alignment: .leading, spacing: 4) {
             Text("Пропорции").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
             Button { Haptics.selection(); prefs.keepProportions.toggle() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: keep ? "lock.fill" : "lock.open").font(.system(size: 12, weight: .bold))
-                    Text(LocalizedStringKey(word)).maketFont(14, .bold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(LocalizedStringKey(word)).maketFont(14, .bold, relativeTo: .subheadline).lineLimit(2).minimumScaleFactor(0.75)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(keep ? Theme.accentDeep : Theme.inkSecondary)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 44)
                 .background(keep ? Theme.accentTint : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(keep ? Theme.accent : Theme.stroke, lineWidth: 1))
                 .contentShape(Rectangle())

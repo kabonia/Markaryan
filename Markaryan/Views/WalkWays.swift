@@ -8,26 +8,48 @@ import SwiftUI
 struct WalkPrice: Equatable {
     /// Точек обзора или кадров.
     var count = 0
-    /// Больше этого не спишется; nil — оплаты нет.
-    var top: Int?
+    /// Цена по прайсу сервера: больше неё не спишется.
+    var pay: AIPrice = .loading
     var approx: Int?
+    /// Потолок одного кадра: сервер спрашивает согласие на каждый, и дороже этого не спишет.
+    var frame: Int?
     var minutes = 1
     /// Уже нарисовано — смотреть бесплатно.
     var ready = false
 
+    /// Цена `frames` картинок сейчас: пакет, бесплатно, «до N» — как у остальных платных кнопок.
+    @MainActor static func of(_ frames: Int, count: Int, minutes: Int, ready: Bool = false) -> WalkPrice {
+        let billing = BillingCenter.shared
+        return WalkPrice(count: count, pay: billing.price(.render, frames: frames), approx: billing.me?.framesApprox(frames),
+                         frame: billing.me?.framesCredits(1)?.top, minutes: minutes, ready: ready)
+    }
+
     /// «≈ 30 кредитов, не больше 36».
     var line: String {
         if ready { return "Готово — смотреть бесплатно".tr }
-        guard let top else { return "Оплата один раз".tr }
-        return top == 0 ? "Бесплатно".tr : CreditsText.estimate(approx: approx, max: top)
+        switch pay {
+        case .credits(let top, _): return CreditsText.estimate(approx: approx, max: top)
+        case .free: return "Бесплатно".tr
+        case .pack: return "Из пакета".tr
+        default: return pay.text
+        }
     }
 
     /// «≈ 30 кредитов» — на кнопку.
     var short: String? {
-        guard !ready, let top else { return nil }
-        if top == 0 { return "бесплатно".tr }
-        guard let approx, approx < top else { return CreditsText.count(top) }
-        return "≈ " + CreditsText.count(approx)
+        guard !ready else { return nil }
+        switch pay {
+        case .credits(let top, _):
+            guard let approx, approx < top else { return CreditsText.count(top) }
+            return "≈ " + CreditsText.count(approx)
+        case .free, .pack: return pay.text
+        default: return nil
+        }
+    }
+
+    /// Запуск по этой цене: кадр дороже показанного сервер не нарисует, а спросит.
+    func launch(_ work: AIWork, place: AIPlace?) -> AILaunch {
+        AILaunch(work, price: frame.map { AIPrice.credits($0) }, place: place)
     }
 
     var wait: String { String(format: "около %lld мин".tr, max(1, minutes)) }
@@ -49,6 +71,9 @@ struct WalkPaySheet: View {
     var demo = false
     let start: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var network = AppNetwork.shared
+    @State private var topUp = false
 
     var body: some View {
         ScrollView {
@@ -69,14 +94,36 @@ struct WalkPaySheet: View {
         .screenBackground()
         .maketPinned {
             VStack(spacing: 6) {
-                Button { Haptics.tap(); dismiss(); start() } label: { MaketButtonFace(title: button, icon: "sparkles") }
+                if let note = gate.note {
+                    Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button { press() } label: { MaketButtonFace(title: button, icon: icon) }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
+                    .disabled(!gate.enabled)
                 Button("Не сейчас") { Haptics.tap(); dismiss() }.font(.headline).foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity).frame(minHeight: 44).contentShape(Rectangle()).buttonStyle(.plain)
             }
         }
         .presentationDetents([.large])
+        .task { if billing.me == nil { await billing.refreshBalance() } }
+        .sheet(isPresented: $topUp) { CreditsWindow(missing: gate.missing) }
         .helperScreen("Прогулка: перед оплатой")
+    }
+
+    /// Те же правила, что у остальных платных кнопок: нет сети, цена не пришла, не хватает кредитов.
+    private var gate: AIGate {
+        AIGate(price: price.ready ? .free : price.pay, balance: billing.me?.enabled == true ? billing.me?.credits : nil, online: network.online)
+    }
+
+    private func press() {
+        Haptics.tap()
+        switch gate.action {
+        case .run: dismiss(); start()
+        case .topUp: topUp = true
+        case .retry: Task { await billing.refreshBalance() }
+        case .wait: break
+        }
     }
 
     private var title: String {
@@ -88,7 +135,21 @@ struct WalkPaySheet: View {
         }
     }
 
-    private var button: String { ["Сделать".tr, price.short].compactMap { $0 }.joined(separator: " · ") }
+    private var button: String {
+        switch gate.action {
+        case .topUp: return "Пополнить".tr
+        case .retry: return "Повторить".tr
+        case .run, .wait: return ["Сделать".tr, price.short].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+
+    private var icon: String {
+        switch gate.action {
+        case .topUp: return "plus"
+        case .retry: return "arrow.clockwise"
+        case .run, .wait: return "sparkles"
+        }
+    }
 
     @ViewBuilder private var picture: some View {
         if let image = DemoRenders.image(sample) {

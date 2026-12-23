@@ -331,7 +331,8 @@ private struct LockedVerifyPrep: Sendable {
                                                                           engine: call.engine ?? "auto", prefer: call.engine == nil ? store.renderPrefer : nil,
                                                                           seed: call.seed, requestKey: baseKey + ":a1"),
               !Task.isCancelled else { return }
-        let box = HouseBuildBox(value: body), pace = store.renderPace
+        // Кадр, ушедший без приложения, подписан тем же запуском: цена с кнопки держит и его.
+        let box = HouseBuildBox(value: AILaunch.current?.signed(body) ?? body), pace = store.renderPace
         await Task.detached(priority: .utility) {
             guard let data = try? JSONSerialization.data(withJSONObject: box.value) else { return }
             FrameCourier.shared.enlist(key: baseKey + ":a1", title: title, body: data, pace: pace)

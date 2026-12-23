@@ -105,15 +105,19 @@ struct FilesView: View {
     }
 
     private func chips(_ counts: [FileShelf: Int]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    chip("Все", counts.values.reduce(0, +), nil)
-                    ForEach(shelves(counts)) { item in chip(item.title, counts[item] ?? 0, item) }
+        let shown = shelves(counts)
+        return VStack(alignment: .leading, spacing: 12) {
+            // Файлов ещё нет — выбирать не из чего: одинокое «Все» только занимало место.
+            if !shown.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        chip("Все", counts.values.reduce(0, +), nil)
+                        ForEach(shown) { item in chip(item.title, counts[item] ?? 0, item) }
+                    }
+                    .padding(.vertical, 2)
                 }
-                .padding(.vertical, 2)
+                .scrollClipDisabled()
             }
-            .scrollClipDisabled()
             if inObject, !store.floorPlans.isEmpty { roomMenu }
             if !search.isEmpty || FilesLibrary.list(files.entries, scope: scope).count > 12 { searchField }
         }

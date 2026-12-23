@@ -73,7 +73,8 @@ struct ModelLinkSheet: View {
                 if let picture = job.picture {
                     Image(uiImage: picture).resizable().scaledToFill()
                 } else {
-                    MaketShelfClipFace(name: "photo3d", playing: true)
+                    // Полочный ролик — 192 точки: на всю карточку он мылится.
+                    MaketClipPicture(clip: "clip-studio")
                 }
             }
             .clipShape(shape)
@@ -244,7 +245,7 @@ extension ModelLinkSheet {
     /// Данные вымышленные, сервер не спрашиваем.
     static func shot(_ route: String) -> ModelLinkSheet {
         let name = "Гостиная".tr
-        let goods = ModelGoods(title: name, kind: .room, model: URL(fileURLWithPath: "/dev/null"))
+        let goods = ModelGoods(title: name, kind: .room, model: URL(fileURLWithPath: "/dev/null"), poster: DemoRenders.image("demo-apt-3"))
         let answer = Data(#"{"id":"AbCdEfGh1234","url":"/m/AbCdEfGh1234","days":30,"accepts":["glb","poster"]}"#.utf8)
         let made = URL(string: "https://app.test").flatMap { ModelLinkMade(answer, host: $0) }
         var phase = ModelLinkJob.Phase.sending(0.64)

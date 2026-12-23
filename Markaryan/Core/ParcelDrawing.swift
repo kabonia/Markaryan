@@ -104,6 +104,12 @@ enum ParcelDrawing {
         // Постройки; выбранная — последней, поверх остальных.
         let order = plan.buildings.filter { $0.id != options.selected } + plan.buildings.filter { $0.id == options.selected }
         var labels: [Item] = []
+        /// Где чертёж уже занят: постройки, имена под маленькими и поставленные расстояния.
+        var taken = order.map { (id: $0.id, box: box($0.footprint.map(frame.screen))) }
+        for building in order where isSmall(building, frame, words, options) {
+            let name = nameSpot(building, plan, frame, words, options)
+            taken.append((building.id, plate(words.tr(building.kind.title), name.at, options)))
+        }
         for building in order {
             let inside = ParcelRules.isInside(building, plan), gaps = ParcelRules.gaps(building, in: plan)
             let bad = !inside || gaps.contains { !$0.ok }
@@ -134,23 +140,70 @@ enum ParcelDrawing {
                     let ux = (p.x - q.x) / long, uy = (p.y - q.y) / long
                     let inward = (abs(ux) * wide + abs(uy) * options.line) / 2 + 4
                     at = CGPoint(x: q.x + ux * inward + uy * options.line, y: q.y + uy * inward - ux * options.line)
+                } else {
+                    at = free(p, q, label, taken.filter { $0.id != building.id }.map(\.box), options)
                 }
+                taken.append((UUID(), plate(label, at, options)))
                 labels.append(.text(label, at, angle: 0, .gap(bad: !gap.ok)))
             }
-            let xs = footprint.map { frame.screen($0).x }, box = (xs.max() ?? 0) - (xs.min() ?? 0)
-            let name = words.tr(building.kind.title)
-            // На маленькой постройке слово не помещается — оно ложится под неё.
-            let small = box < Double(name.count) * options.line * 0.6
-            let ys = footprint.map { frame.screen($0).y }
-            let center = frame.screen(building.center)
-            let at = small ? CGPoint(x: center.x, y: (ys.max() ?? center.y) + options.line * 0.7) : center
+            let name = words.tr(building.kind.title), spot = nameSpot(building, plan, frame, words, options)
+            let at = spot.at, small = spot.small
             let style = TextStyle.building(bad: bad, onFill: selected && !bad && !small)
             labels.append(.text(name, at, angle: 0, style))
-            if !small, building.kind == .house, (ys.max() ?? 0) - (ys.min() ?? 0) > options.line * 2.6 {
+            if !small, building.kind == .house, box(footprint.map(frame.screen)).height > options.line * 2.6 {
                 labels.append(.text(ParcelWords.size(building), CGPoint(x: at.x, y: at.y + options.line * 1.15), angle: 0, style))
             }
         }
         return items + labels
+    }
+
+    // MARK: Место для надписи
+
+    private static func box(_ points: [CGPoint]) -> CGRect {
+        let xs = points.map(\.x), ys = points.map(\.y)
+        let left = xs.min() ?? 0, top = ys.min() ?? 0
+        return CGRect(x: left, y: top, width: (xs.max() ?? 0) - left, height: (ys.max() ?? 0) - top)
+    }
+
+    /// Подложка надписи с серединой в `at`.
+    private static func plate(_ text: String, _ at: CGPoint, _ options: Options) -> CGRect {
+        let wide = Double(text.count) * options.line * 0.56 + 8, high = options.line * 1.2
+        return CGRect(x: at.x - wide / 2, y: at.y - high / 2, width: wide, height: high)
+    }
+
+    /// На маленькой постройке слово не помещается — оно ложится под неё.
+    private static func isSmall(_ building: ParcelBuilding, _ frame: ParcelFrame, _ words: ParcelWords, _ options: Options) -> Bool {
+        box(building.footprint.map(frame.screen)).width < Double(words.tr(building.kind.title).count) * options.line * 0.6
+    }
+
+    /// Под постройкой, а если там стоит другая — над ней или сбоку: имя колодца не должно лежать на доме.
+    private static func nameSpot(_ building: ParcelBuilding, _ plan: ParcelPlan, _ frame: ParcelFrame, _ words: ParcelWords, _ options: Options) -> (at: CGPoint, small: Bool) {
+        let center = frame.screen(building.center)
+        guard isSmall(building, frame, words, options) else { return (center, false) }
+        let own = box(building.footprint.map(frame.screen)), name = words.tr(building.kind.title)
+        let others = plan.buildings.filter { $0.id != building.id }.map { box($0.footprint.map(frame.screen)) }
+        let aside = Double(name.count) * options.line * 0.28 + 8, high = options.line * 0.7
+        let spots = [CGPoint(x: center.x, y: own.maxY + high), CGPoint(x: center.x, y: own.minY - high),
+                     CGPoint(x: own.maxX + aside, y: center.y), CGPoint(x: own.minX - aside, y: center.y)]
+        let free = spots.first { spot in !others.contains { $0.intersects(plate(name, spot, options)) } }
+        return (free ?? spots[0], true)
+    }
+
+    /// Расстояние пишется на своей линии, но не поверх гаража или другой надписи: занято посередине — сдвинуть вдоль линии,
+    /// занято вдоль — рядом с ней.
+    private static func free(_ p: CGPoint, _ q: CGPoint, _ label: String, _ taken: [CGRect], _ options: Options) -> CGPoint {
+        let long = hypot(q.x - p.x, q.y - p.y), middle = CGPoint(x: (p.x + q.x) / 2, y: (p.y + q.y) / 2)
+        guard long > 0 else { return middle }
+        let across = CGPoint(x: -(q.y - p.y) / long, y: (q.x - p.x) / long)
+        for step in [0, 1, -1, 2, -2, 3, -3, 4, -4] {
+            for t in [0.5, 0.35, 0.65, 0.2, 0.8] {
+                let aside = Double(step) * options.line * 0.8
+                let at = CGPoint(x: p.x + (q.x - p.x) * t + across.x * aside, y: p.y + (q.y - p.y) * t + across.y * aside)
+                let place = plate(label, at, options)
+                if !taken.contains(where: { $0.intersects(place) }) { return at }
+            }
+        }
+        return middle
     }
 
     // MARK: Мелочи

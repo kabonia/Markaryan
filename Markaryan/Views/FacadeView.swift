@@ -372,10 +372,13 @@ struct FacadeView: View {
         let signature = [ask.look ?? "", ask.wishes, ask.source.map { "\(ObjectIdentifier($0).hashValue)" } ?? "", "\(results.count)"].joined(separator: "|")
         let key = pending.flatMap { $0.signature == signature ? $0.key : nil } ?? "facade:\(UUID().uuidString.prefix(8)):0"
         pending = (signature, key)
+        // Цена с кнопки: дороже сервер не спишет, а спросит.
+        let launch = AILaunch(.facade, price: BillingCenter.shared.price(ask.source == nil ? .picture : .facade),
+                              place: AIPlace(title: "Дом снаружи", objectID: store.activeProjectID))
         Task {
             defer { run = nil; UIApplication.shared.isIdleTimerDisabled = false }
             do {
-                let image = try await draw(ask, key: key, store: store)
+                let image = try await launch.run { try await draw(ask, key: key, store: store) }
                 pending = nil
                 results.append(image)
                 painted.send(image)

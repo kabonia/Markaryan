@@ -19,7 +19,7 @@ struct MoviePage: View {
                     SectionHeader("Готовые ролики").padding(.top, 8)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
                         ForEach(ready.prefix(6)) { item in
-                            Button { Haptics.tap(); open(.file("videos")) } label: { MyFileThumb(item: item) }.buttonStyle(PressScaleStyle(scale: 0.97))
+                            Button { Haptics.tap(); play(item) } label: { MyFileThumb(item: item) }.buttonStyle(PressScaleStyle(scale: 0.97))
                         }
                     }
                     MaketActionGroup { PlaceRow(.file("videos"), "folder", "Все ролики", "смотреть, сохранить, отправить, удалить", last: true) }
@@ -38,6 +38,12 @@ struct MoviePage: View {
     }
 
     private func reload() { ready = MyFiles.items().filter(\.isVideo).sorted { $0.date > $1.date } }
+
+    /// Коснулись ролика — он и открывается, а не полка со всеми.
+    private func play(_ item: MyFiles.Item) {
+        let key = MyFileKey.make(section: item.section.rawValue, name: item.url.lastPathComponent)
+        open(.file(FileEntry.id(.myFile, key)))
+    }
 
     private var walkCard: some View {
         card("demo-apt-1", "Видеоролик прогулки", "Камера сама идёт по комнатам с вашим дизайном — как в кино.",

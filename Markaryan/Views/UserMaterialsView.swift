@@ -235,7 +235,9 @@ struct UserMaterialEditor: View {
         problem = nil
         defer { recognizing = nil }
         do {
-            let found = try await MaterialRecognizer.identifyItem(image, room: "")
+            // Цена — та, что написана у этой кнопки: дороже сервер не спишет, а спросит.
+            let launch = AILaunch(.ownMaterial, price: BillingCenter.shared.price(.ownMaterial))
+            let found = try await launch.run { try await MaterialRecognizer.identifyItem(image, room: "") }
             guard found.isFinish || found.finish == "paint" else {
                 UserFurnitureStore.shared.add(found, source: mark ?? UUID().uuidString)
                 problem = String(format: Self.thing.tr, found.title.tr)
@@ -326,7 +328,7 @@ struct UserMaterialsView: View {
                 }
                 SectionHeader("Мебель и модели").padding(.top, 8)
                 MaketActionGroup {
-                    MaketActionRow(symbol: "camera", title: "Мебель или светильник по фото", detail: "ИИ узнает предмет и его размер", priceKind: "vision", separator: true, clip: "dphoto") { showGallery = true }
+                    MaketActionRow(symbol: "camera", title: "Мебель или светильник по фото", detail: "ИИ узнает предмет и его размер", priceKind: "material", separator: true, clip: "dphoto") { showGallery = true }
                     MaketActionRow(symbol: "cube", title: "3D‑модель из файла", detail: "USDZ, GLB, OBJ, STL или PLY — бесплатно", clip: "photo3d") { showFiles = true }
                 }
                 ForEach(furniture.items) { item in
@@ -459,7 +461,9 @@ struct UserMaterialsView: View {
         recognizing = Date()
         defer { recognizing = nil }
         do {
-            let found = try await MaterialRecognizer.identifyItem(image, room: "")
+            // Цена — та, что написана у этой кнопки: дороже сервер не спишет, а спросит.
+            let launch = AILaunch(.ownMaterial, price: BillingCenter.shared.price(.ownMaterial))
+            let found = try await launch.run { try await MaterialRecognizer.identifyItem(image, room: "") }
             Haptics.success()
             if found.isFinish {
                 // На фото — отделка: ей место среди образцов.

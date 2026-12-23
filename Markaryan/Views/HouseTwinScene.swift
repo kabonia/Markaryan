@@ -168,13 +168,9 @@ enum TwinTextures {
     /// и трава участка: по ним он рисует двор, а не бетонную площадку.
     enum Around { case day, evening, photo }
 
-    static func sky(_ around: Around) -> UIImage {
-        let colors: [UIColor]
-        switch around {
-        case .day: colors = [UIColor(red: 0.96, green: 0.96, blue: 0.95, alpha: 1), UIColor(red: 0.89, green: 0.89, blue: 0.87, alpha: 1)]
-        case .evening: colors = [UIColor(red: 0.09, green: 0.10, blue: 0.11, alpha: 1), UIColor(red: 0.17, green: 0.18, blue: 0.19, alpha: 1)]
-        case .photo: colors = [UIColor(red: 0.45, green: 0.66, blue: 0.90, alpha: 1), UIColor(red: 0.86, green: 0.92, blue: 0.97, alpha: 1)]
-        }
+    /// Небо для кадра ИИ. На экране неба нет: дом стоит на ровном бетоне, как макет на столе.
+    static func sky() -> UIImage {
+        let colors = [UIColor(red: 0.45, green: 0.66, blue: 0.90, alpha: 1), UIColor(red: 0.86, green: 0.92, blue: 0.97, alpha: 1)]
         return image(CGSize(width: 8, height: 256)) { ctx, size in
             let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors.map(\.cgColor) as CFArray, locations: [0, 1])!
             ctx.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
@@ -428,12 +424,12 @@ struct TwinObjectState: Codable, Equatable {
         finishKey = houseKey ?? stateKey
         self.look = (keepsLook ? HouseFinishStore.load([houseKey ?? "", stateKey]).map { TwinLook($0) } : nil) ?? look
         self.stateKey = "twinObjects." + stateKey
-        scene.background.contents = TwinTextures.sky(.day)
+        scene.background.contents = ProStudioController.stage(dark: false)
         // Земля — принимает тени; рельеф из обмера лежит поверх, дальше — ровная земля чуть ниже.
         let floor = SCNFloor()
         floor.reflectivity = 0
         groundMaterial.diffuse.contents = TwinTextures.ground(.day)
-        groundMaterial.lightingModel = .physicallyBased
+        groundMaterial.lightingModel = .shadowOnly
         groundMaterial.roughness.contents = 1.0
         floor.materials = [groundMaterial]
         let floorNode = SCNNode(geometry: floor)
@@ -518,7 +514,10 @@ struct TwinObjectState: Codable, Equatable {
         let wanted: TwinTextures.Around = shootsPhoto ? .photo : (evening ? .evening : .day)
         guard wanted != around else { return }
         around = wanted
-        scene.background.contents = TwinTextures.sky(wanted)
+        // На экране фон один — тот же бетон (вечером графит), что в 3D‑студии: земля показывает только тени, горизонта не видно.
+        // Кадру для ИИ нужны настоящие земля и небо.
+        if wanted == .photo { scene.background.contents = TwinTextures.sky() } else { scene.background.contents = ProStudioController.stage(dark: wanted == .evening) }
+        groundMaterial.lightingModel = wanted == .photo ? .physicallyBased : .shadowOnly
         groundMaterial.diffuse.contents = TwinTextures.ground(wanted)
         terrainMaterial?.diffuse.contents = TwinTextures.terrain(wanted)
     }

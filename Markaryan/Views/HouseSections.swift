@@ -86,10 +86,16 @@ struct HouseAIButton: View {
         .sheet(isPresented: $topUp) { PlaceWindow(.credits) }
     }
 
+    /// Сервер спрашивает согласие на каждую картинку: потолок — цена одной из тех, что сложены на кнопке, а не всей работы.
+    private func launchPrice(_ gate: AIGate) -> AIPrice {
+        guard (frames ?? 1) > 1, let one = billing.me?.framesCredits(1)?.top else { return gate.price }
+        return .credits(one)
+    }
+
     private func press(_ gate: AIGate) {
         Haptics.tap()
         switch gate.action {
-        case .run: run(AILaunch(work, price: gate.price, place: AIPlace(title: "Дом снаружи", objectID: store.activeProjectID)))
+        case .run: run(AILaunch(work, price: launchPrice(gate), place: AIPlace(title: "Дом снаружи", objectID: store.activeProjectID)))
         case .topUp: topUp = true
         case .retry: Task { await billing.refresh() }
         case .wait: break

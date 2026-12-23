@@ -813,16 +813,6 @@ struct Live360Cube {
         return false
     }
 
-    /// Цена точек: шесть кадров 2K на точку (с запасом на проверочные повторы — его считает `credits`).
-    static func price(points: Int) -> Int? {
-        GeometryLockedRender.credits(frames: 6 * max(0, points))
-    }
-
-    /// Ожидаемая цена (по точной цене кадра) — для «≈ N · не больше M».
-    static func approx(points: Int) -> Int? {
-        GeometryLockedRender.approxCredits(frames: 6 * max(0, points))
-    }
-
     /// Камера грани `face` в точке `eye`: оси `CubeStitch.basis` (камера смотрит вдоль своей −Z), квадратный кадр.
     static func faceCamera(eye: SIMD3<Float>, face: Int, fov: Double, template: SCNCamera?) -> SCNNode {
         let node = SCNNode()

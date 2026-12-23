@@ -217,11 +217,11 @@ enum ScreenshotRoute {
             WalkHouseView.any(DemoContent.villa())
         } else if route == "walkways" {
             // «Виды прогулки» — цены в том же виде, что на экране: «≈ 30 кредитов, не больше 36».
-            WalkWaysSheet(rooms: WalkPrice(count: 8, top: 36, approx: 30, minutes: 6), street: WalkPrice(count: 9, top: 41, approx: 34, minutes: 7),
-                          film: WalkPrice(count: 30, top: 34, approx: 28, minutes: 5), evening: .constant(false), onModel: {}, onOpen360: {}, onRooms360: {},
+            WalkWaysSheet(rooms: WalkPrice(count: 8, pay: .credits(36, .upTo), approx: 30, minutes: 6), street: WalkPrice(count: 3, pay: .credits(14, .upTo), approx: 12, minutes: 3),
+                          film: WalkPrice(count: 30, pay: .credits(34, .upTo), approx: 28, minutes: 5), evening: .constant(false), onModel: {}, onOpen360: {}, onRooms360: {},
                           onStreet360: {}, onVideo: {})
         } else if route == "walkpay" {
-            WalkPaySheet(kind: .film, price: WalkPrice(count: 30, top: 34, approx: 28, minutes: 5)) {}
+            WalkPaySheet(kind: .film, price: WalkPrice(count: 30, pay: .credits(34, .upTo), approx: 28, minutes: 5)) {}
         } else if route == "walk" || route.hasPrefix("walk-") {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.walkthrough")
             // «walk-facade», «walk-terrace», «walk-yard», «walk-door», «walk-porch» — сразу на остановке маршрута; дом —

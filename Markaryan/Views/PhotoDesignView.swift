@@ -683,6 +683,9 @@ struct PhotoDesignView: View {
                          ask.name].joined(separator: "|")
         let key = pending[id].flatMap { $0.signature == signature ? $0.key : nil } ?? "photodesign:\(id.uuidString.prefix(8)):\(record.versions.count)\(RenderJobKey.nonce())"
         pending[id] = (signature, key)
+        // Цена с кнопки: дороже сервер не спишет, а спросит.
+        let launch = AILaunch(.photoDesign, price: BillingCenter.shared.price(.photoDesign),
+                              place: record.plan.flatMap { store.planInAnyObject($0) }.map { AIPlace(title: $0.name, planID: $0.id) })
         Task {
             defer {
                 runs[id] = nil
@@ -695,8 +698,10 @@ struct PhotoDesignView: View {
             let prompt = ask.mode.prompt(room: ask.room, style: style, wishesEnglish: english)
             let samples = await ask.materials.preparedForRender(store)
             do {
-                let result = try await RenderRetry.run(track: false) {
-                    try await store.photorealRender(ask.base, prompt: prompt, references: samples, requestKey: key)
+                let result = try await launch.run {
+                    try await RenderRetry.run(track: false) {
+                        try await store.photorealRender(ask.base, prompt: prompt, references: samples, requestKey: key)
+                    }
                 }
                 pending[id] = nil
                 let seconds = Date().timeIntervalSince(started)

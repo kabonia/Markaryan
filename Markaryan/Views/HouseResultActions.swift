@@ -268,7 +268,7 @@ struct HouseVisualCard: View {
     private var visualCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                GradientIconTile("wand.and.stars", palette: .violet, size: 32)
+                GradientIconTile("wand.and.stars", size: 32)
                 Text("Дом с этой отделкой").font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
             }
             Text(hasModel ? "Нарисуем ваш дом по 3D‑модели — с фасадом и кровлей из сметы. Поверните модель выше, чтобы выбрать ракурс."
@@ -298,8 +298,10 @@ struct HouseVisualCard: View {
             if drawing {
                 AIWaitCard(.render, stage: "Рисуем дом", place: .here)
             } else {
-                PrimaryButton(title: picture == nil ? "Сделать рендер" : "Сделать ещё раз", icon: "wand.and.stars") { Task { await draw() } }
-                LockedPriceNote(frames: 1)
+                // Без 3D‑модели картинка рисуется по словам — это другая работа со своей ценой.
+                HouseAIButton(work: snapshotter == nil ? .picture : .render, verb: picture == nil ? "Сделать рендер" : "Сделать ещё раз") { launch in
+                    Task { await launch.run { await draw() } }
+                }
             }
             if let pictureError { Label(pictureError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
