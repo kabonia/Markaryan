@@ -548,6 +548,31 @@ struct HouseScanRow: View {
     }
 }
 
+#if DEBUG
+/// Для снимков экрана: дом считается, готов и не получился — без сервера.
+struct HouseStatesDemo: View {
+    private var scans: [HouseScanRemote] {
+        let day = "2026-12-14T10:00:00Z"
+        var working = HouseScanRemote(id: "demo-1", status: "processing", createdAt: day)
+        working.progress = 0.4
+        return [working, HouseScanRemote(id: "demo-2", status: "ready", createdAt: day, result: DemoContent.house()),
+                HouseScanRemote(id: "demo-3", status: "failed", createdAt: day)]
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HouseWaitCard(scan: scans[0])
+                SectionHeader("Дома")
+                ForEach(scans) { scan in HouseScanRow(scan: scan).padding(12).softCard() }
+            }
+            .padding(20).readableWidth()
+        }
+        .screenBackground()
+    }
+}
+#endif
+
 /// 3D‑модель дома (OBJ из обработчика) в SceneKit: вращение и масштаб пальцами.
 struct HouseModelView: UIViewRepresentable {
     let url: URL
