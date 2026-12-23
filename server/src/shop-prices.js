@@ -179,7 +179,9 @@ export async function shopEstimate({ city, items, prefer = [], cache, fresh, sav
     const broke = errors.find(isOutOfFunds);
     if (broke) throw broke;
     if (!priced && !items.some((it) => fresh(cache[keyOf(it)]))) {
-      throw errors.find((e) => e instanceof ApiError) || new ApiError(404, 'Цен на эти позиции в магазинах города не нашлось. Впишите их сами или выберите другой город.', { code: 'no_prices' });
+      // Не нашлось ни одной цены — это ответ, а не сбой связи; `empty` — работы не вышло, кредиты возвращаются целиком.
+      const nothing = new ApiError(404, 'Цен на эти позиции в магазинах города не нашлось. Впишите их сами или выберите другой город.', { code: 'no_prices' });
+      throw errors.find((e) => e instanceof ApiError) || Object.assign(nothing, { empty: true });
     }
   }
   return items.map((it) => {

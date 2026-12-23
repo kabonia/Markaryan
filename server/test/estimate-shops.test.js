@@ -66,7 +66,7 @@ test('поисков не больше, чем заложено в цену за
   for (const n of [1, 2, 4, 5, 9, 17, 40]) {
     fresh();
     script = (call) => reply(call.names.map((_, i) => ({ n: i + 1, offers: [] }))); // худший случай: ничего не нашлось
-    await assert.rejects(estimate.priceEstimate({ city: 'Омск', shops: true, items: Array.from({ length: n }, (_, i) => item(`Товар ${i}`)) }), (e) => e.status === 404 && e.code === 'no_prices');
+    await assert.rejects(estimate.priceEstimate({ city: 'Омск', shops: true, items: Array.from({ length: n }, (_, i) => item(`Товар ${i}`)) }), (e) => e.status === 404 && e.code === 'no_prices' && e.empty === true);
     const searches = calls.reduce((sum, c) => sum + c.names.length, 0);
     assert.equal(searches, 2 * n);
     assert.ok((searches / 5) * pricing.PRICE_SEARCH_USD <= pricing.priceSearchUsd(n) + 1e-9, `${n}: ${searches}`);
