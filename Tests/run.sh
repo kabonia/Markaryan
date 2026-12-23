@@ -182,7 +182,7 @@ swiftc -swift-version 5 -O "$CORE/WowMath.swift" Tests/Wow/main.swift -o "$OUT/m
 swiftc -swift-version 5 -O "$CORE/BudgetActivityAttributes.swift" Tests/BudgetActivity/main.swift -o "$OUT/markaryan-budget-activity-tests"
 "$OUT/markaryan-budget-activity-tests"
 # История кредитов и архив «Оплаченные»: ответ сервера, статусы, фильтры, дни, итоги, «Открыть» → файл или архив.
-swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/AIWork.swift" "$CORE/AIPrices.swift" "$CORE/AILaunch.swift" "$CORE/BillingModel.swift" "$CORE/NikaPay.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/Credits/Stubs.swift Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/AIWork.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/Credits/Stubs.swift Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
 "$OUT/markaryan-credits-history-tests"
 # Кредиты: ответ нынешнего и прежнего сервера, цены функций словами, наборы и пакет сметы, «перед запуском ИИ», подарок,
 # согласие на платные вопросы Нике, запуск (потолок цены, ключ повтора, комната) и переводы всех этих слов.
