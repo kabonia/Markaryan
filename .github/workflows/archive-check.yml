@@ -1,0 +1,41 @@
+name: Архив Release — на машинах GitHub
+
+# Собирает выпуск для iPhone без подписи — как для TestFlight. Запуск: отправить код в ветку claude/archive-284.
+on:
+  push:
+    branches: ['claude/archive-284']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: archive-check
+  cancel-in-progress: true
+
+jobs:
+  archive:
+    runs-on: macos-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [wholemodule, singlefile]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Архив Release
+        run: |
+          cp Markaryan/AIServer.example.plist Markaryan/AIServer.plist
+          start=$(date +%s)
+          ( while sleep 120; do echo "$(( ($(date +%s)-start)/60 )) мин · $(vm_stat | awk '/Pageouts|Swapouts/{printf "%s ", $0}') · $(ps axo rss,etime,comm | sort -rn | head -3 | awk '{printf "%d МБ %s %s; ", $1/1024, $2, $NF}')"; done ) & watch=$!
+          ok=1
+          xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Release -destination 'generic/platform=iOS' \
+              -archivePath "$RUNNER_TEMP/app.xcarchive" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO SWIFT_COMPILATION_MODE=${{ matrix.mode }} \
+              -showBuildTimingSummary -IDEBuildingContinueBuildingAfterErrors=YES archive > release.log 2>&1 || ok=0
+          kill $watch || true
+          tail -40 release.log
+          if [ $ok = 0 ]; then
+            grep -E "error:" release.log | sort -u | head -60 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
+            exit 1
+          fi
+          app=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app | head -1)
+          echo "::notice::Release (${{ matrix.mode }}) собран за $(( ($(date +%s)-start)/60 )) мин: версия $(plutil -extract CFBundleShortVersionString raw "$app/Info.plist"), сборка $(plutil -extract CFBundleVersion raw "$app/Info.plist"), $(du -sm "$app" | cut -f1) МБ"
