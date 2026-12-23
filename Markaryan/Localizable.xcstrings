@@ -324563,6 +324563,29 @@
           }
         }
       }
+    },
+    "Площадь посчитана — нажмите «Готово»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Area calculated — tap Done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Superficie calculada: toca «Listo»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面积已算出——请点“完成”"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

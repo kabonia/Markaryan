@@ -563,6 +563,7 @@ struct ARMeasureView: View {
             if count == 0 { return "Наведите крестик в угол пола и отметьте его" }
             return count < 3 ? "Следующий угол — по кругу, вдоль стены" : "Отметьте все углы по кругу, потом — «Готово»"
         case (.area, .wall):
+            if count == 3 { return "Площадь посчитана — нажмите «Готово»" }
             return count == 0 ? "Наведите крестик в нижний левый угол стены" : (count == 1 ? "Теперь — в нижний правый угол" : "Теперь — на верх стены, под потолок")
         case (.preview, _):
             return model.placed ? "Макет на месте: обойдите его вокруг" : "Наведите крестик туда, где он будет стоять"
@@ -609,7 +610,7 @@ struct ARMeasureView: View {
         HStack(spacing: 8) {
             CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !model.points.isEmpty) { model.undo() }
                 .accessibilityLabel(Text(model.mode == .area && model.surface == .floor ? "Отменить угол" : "Отменить точку"))
-            if model.mode == .distance, model.measured {
+            if model.measured, model.mode == .distance || model.surface == .wall {
                 PrimaryButton(title: "Готово", icon: nil) { finish() }
                 CameraStripButton(symbol: "arrow.counterclockwise", title: "Ещё замер") { model.reset() }
             } else {
