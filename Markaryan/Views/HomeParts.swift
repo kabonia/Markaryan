@@ -1,0 +1,149 @@
+import SwiftUI
+
+// MARK: - Детали «Дома», «Поиска» и «Всех функций»: полка, цена функции и ровные пары плиток — из одного каталога
+
+extension Array where Element == MaketGlassFunction {
+    /// Плитки полки по каталогу: имя — то же, что в заголовке экрана за ней, ролик — про эту же функцию. Серым — цена,
+    /// если за функцией стоит платная работа.
+    @MainActor static func shelf(_ spots: [AppPlace], open: OpenPlace) -> [MaketGlassFunction] {
+        spots.compactMap { spot in
+            guard let item = AppCatalog.function(spot) else { return nil }
+            return MaketGlassFunction(id: "spot-" + spot.key, icon: item.clip ?? "magic", title: item.title, note: note(item)) { open(spot) }
+        }
+    }
+
+    @MainActor private static func note(_ item: AppFunction) -> String {
+        // Код на чеке читает сам iPhone; платный только разбор снимка без кода.
+        if item.spot == .scanReceipt { return item.note }
+        guard let work = item.work else { return "" }
+        let price = BillingCenter.shared.price(work)
+        switch price {
+        case .credits, .pack: return price.text
+        case .loading, .failed, .free, .atLaunch: return ""
+        }
+    }
+}
+
+/// Цена функции словами: чёрная метка «бесплатно», жёлтая «4 кредита»; точной ещё нет — серым «цена — перед запуском».
+/// Прайс не пришёл — ничего: «бесплатно» по ошибке не пишем.
+struct FunctionPriceTag: View {
+    let item: AppFunction
+    @ObservedObject private var billing = BillingCenter.shared
+
+    var body: some View {
+        if item.isPricedAtLaunch {
+            Text("цена — перед запуском").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+        } else if let work = item.work {
+            tag(billing.price(work))
+        } else {
+            MaketPriceTag(credits: 0)
+        }
+    }
+
+    @ViewBuilder private func tag(_ price: AIPrice) -> some View {
+        switch price {
+        case .free: MaketPriceTag(credits: 0)
+        case .credits, .pack: MaketTag(price.text, kind: .action, price: true)
+        case .loading, .failed, .atLaunch: EmptyView()
+        }
+    }
+}
+
+/// Плитки по две в ряд, ростом с соседку: верх и низ ровные, у какой бы имя ни заняло две строки. На самом крупном шрифте —
+/// по одной.
+struct TilePairs<Item: Identifiable, Tile: View>: View {
+    let items: [Item]
+    @ViewBuilder let tile: (Item) -> Tile
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let perRow = typeSize.isAccessibilitySize ? 1 : 2
+        VStack(spacing: 14) {
+            ForEach(Array(stride(from: 0, to: items.count, by: perRow)), id: \.self) { start in
+                row(Array(items[start..<min(start + perRow, items.count)]), perRow: perRow)
+            }
+        }
+    }
+
+    private func row(_ part: [Item], perRow: Int) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(part) { item in tile(item).frame(maxWidth: .infinity) }
+            if part.count < perRow { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - Картинка комнаты
+
+/// Картинка комнаты во всю ширину места: «какой станет», иначе снимок её 3D‑модели; пока он готовится — чертёж линиями.
+/// Чужой комнаты и пустого значка здесь не бывает.
+struct MaketRoomPicture: View {
+    let planID: UUID
+    @EnvironmentObject private var store: AppStore
+    @State private var image: UIImage?
+
+    var body: some View {
+        let plan = store.floorPlans.first { $0.id == planID }
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+                } else if let plan {
+                    RoomSketch(plan: plan)
+                }
+            }
+            .background(Theme.panelRaised)
+            .clipped()
+            .accessibilityHidden(true)
+            .task(id: plan.map(ObjectModelSnapshot.key)) { await load(plan) }
+    }
+
+    private func load(_ plan: FloorPlan?) async {
+        guard let plan else { return }
+        let id = plan.id
+        let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            RoomLookStore.load(id) ?? ObjectModelSnapshot.cached(plan)
+        }.value
+        if let ready { show(ready); return }
+        let made = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
+        if !Task.isCancelled, let made { show(made) }
+    }
+
+    private func show(_ picture: UIImage) {
+        withAnimation(.easeOut(duration: 0.25)) { image = picture }
+    }
+}
+
+/// Чертёж комнаты линиями: пол, стены, окна и двери — без подписей, виден сразу, в обеих темах.
+struct RoomSketch: View {
+    let plan: FloorPlan
+    var margin: Double = 14
+
+    var body: some View {
+        Canvas { context, size in
+            let outline = plan.outline
+            guard outline.count >= 3, size.width > 1, size.height > 1 else { return }
+            let viewport = PlanViewport(plan: plan, width: Double(size.width), height: Double(size.height), margin: margin)
+            func at(_ point: PlanPoint) -> CGPoint { let s = viewport.screen(point); return CGPoint(x: s.x, y: s.y) }
+            var floor = Path()
+            floor.addLines(outline.map(at))
+            floor.closeSubpath()
+            context.fill(floor, with: .color(Theme.panel))
+            context.stroke(floor, with: .color(Theme.ink), style: StrokeStyle(lineWidth: 4, lineJoin: .miter))
+            for opening in plan.doors + plan.windows { draw(opening, context, at) }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Окно — просвет с тонкой линией, дверь — жёлтый просвет, как на макете.
+    private func draw(_ opening: PlanSegment, _ context: GraphicsContext, _ at: (PlanPoint) -> CGPoint) {
+        var gap = Path()
+        gap.move(to: at(opening.start))
+        gap.addLine(to: at(opening.end))
+        let window = opening.kind == .window
+        context.stroke(gap, with: .color(window ? Theme.panelRaised : Theme.fill), lineWidth: 5)
+        if window { context.stroke(gap, with: .color(Theme.muted), lineWidth: 1.5) }
+    }
+}
