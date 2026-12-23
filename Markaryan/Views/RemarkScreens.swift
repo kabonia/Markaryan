@@ -1168,37 +1168,16 @@ extension PickedPhoto {
     }
 }
 
-/// «Снять» или «Из галереи» — отдаёт картинку.
+/// Кнопка своего вида с меню «Снять · Из галереи»: выбор снимка — общий (`SourcePicker.swift`), с подсказкой, если камера выключена.
 struct PhotoPickMenu<Label: View>: View {
     var pick: (UIImage) -> Void
     @ViewBuilder var label: () -> Label
-    @State private var camera = false
-    @State private var cameraImage: UIImage?
-    @State private var library = false
-    @State private var item: PhotosPickerItem?
+    @State private var source: PhotoSource?
 
     var body: some View {
-        Menu {
-            if CameraAccess.ready {
-                Button { camera = true } label: { SwiftUI.Label("Снять", systemImage: "camera") }
-            } else if MaketCamera.blocked {
-                Button { PhoneSettings.app() } label: { SwiftUI.Label("Включить камеру в Настройках", systemImage: "camera") }
+        Menu { PhotoSourceItems(source: $source) } label: { label() }
+            .photoSource($source) { photos in
+                if let first = photos.first { pick(first.image) }
             }
-            Button { library = true } label: { SwiftUI.Label("Из галереи", systemImage: "photo") }
-        } label: { label() }
-        .photosPicker(isPresented: $library, selection: $item, matching: .images)
-        .fullScreenCover(isPresented: $camera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() }
-        .onChange(of: cameraImage) { _, image in
-            guard let image else { return }
-            pick(image)
-            cameraImage = nil
-        }
-        .onChange(of: item) { _, selected in
-            guard let selected else { return }
-            Task {
-                if let image = await PickedPhoto.image(selected) { pick(image) }
-                item = nil
-            }
-        }
     }
 }
