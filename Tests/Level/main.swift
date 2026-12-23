@@ -154,6 +154,16 @@ for index in 0..<600 {
 }
 check(said.count == 1, "между «левым» и «ближним левым» слово одно: \(said)")
 
+// Закрепили одно, а телефон держат иначе — «Ровно» не бывает.
+var pinnedPlumb = LevelEngine()
+pinnedPlumb.pinned = .plumb
+let lying = settle(&pinnedPlumb, LevelMath.gravity(mode: .flat, tilt: V2(0, 0)))
+check(!lying.fits && !lying.isLevel && lying.fix == nil, "закреплён отвес, а телефон лежит — не «ровно»")
+var pinnedFlat = LevelEngine()
+pinnedFlat.pinned = .flat
+check(!settle(&pinnedFlat, LevelMath.gravity(mode: .plumb, tilt: V2(0, 0))).fits, "закреплён глазок, а телефон стоит — тоже")
+check(still(.plumb, .upright, 0).fits && still(.flat, .upright, 0).fits && still(.plumb, .upright, 0).isLevel, "сам выбрал — всегда подходит")
+
 // Экраном вниз и вверх ногами тоже живём.
 check(near(LevelMath.length(LevelMath.flatTilt(V3(sin(0.1), 0, -cos(0.1)))), LevelMath.degrees(0.1), 1e-9), "экраном вниз угол тот же")
 
@@ -263,6 +273,23 @@ check(near(digits.add(0.46, step: 0.1), 0.4) && near(digits.add(0.36, step: 0.1)
 check(near(digits.add(0.48, step: 0.1), 0.5), "ушло дальше — меняется")
 check(near(digits.add(3.33, step: 0.1), 3.3), "большой шаг — сразу верное число")
 
+var dial = LevelDial()
+check(dial.add(-0.4) == LevelDial.Reading(degrees: 0.4, millimeters: 7, percent: 0.7000000000000001), "одно показание во всех единицах: \(dial.add(-0.4))")
+check(dial.add(0.43) == dial.add(0.38), "ни одно из трёх чисел не мигает")
+check(near(dial.add(1.0).millimeters, 17) && near(dial.add(1.0).percent, 1.7), "градус — 17 мм на метр и 1,7 %")
+
+func samples(_ data: Data) -> [Int] {
+    stride(from: 44, to: data.count, by: 2).map { Int(Int16(bitPattern: UInt16(data[$0]) | UInt16(data[$0 + 1]) << 8)) }
+}
+let tick = LevelTone.wav(hertz: 1320, seconds: 0.06), steady = LevelTone.wav(hertz: 1760, seconds: 0.5, loop: true)
+check(tick.count == 44 + 2646 * 2 && String(decoding: tick.prefix(4), as: UTF8.self) == "RIFF", "сигнал — настоящий WAV")
+check(tick[40] == UInt8((2646 * 2) & 255) && tick[41] == UInt8((2646 * 2) >> 8), "длина звука записана верно")
+let tickWave = samples(tick), steadyWave = samples(steady)
+check(abs(tickWave.first ?? 99) < 30 && abs(tickWave.last ?? 99) < 30, "сигнал начинается и кончается без щелчка")
+check((tickWave.map(abs).max() ?? 0) > 24_000, "сигнал громкий")
+let seam = abs((steadyWave.first ?? 0) - (steadyWave.last ?? 0)), inside = zip(steadyWave, steadyWave.dropFirst()).map { abs($0 - $1) }.max() ?? 0
+check(seam <= inside + 1, "ровный тон повторяется без щелчка на стыке")
+
 check(LevelBeep.period(0.15) == LevelBeep.fastest && near(LevelBeep.period(10), LevelBeep.slowest, 1e-9), "края частоты сигналов")
 check(LevelBeep.period(40) <= LevelBeep.slowest && LevelBeep.period(0) >= LevelBeep.fastest, "за краями — те же края")
 let beeps = stride(from: 0.15, through: 12, by: 0.05).map { LevelBeep.period($0) }
@@ -271,6 +298,9 @@ check(LevelBeep.period(1) - LevelBeep.period(0.3) > 3 * (LevelBeep.period(9) - L
 
 check(LevelMath.travel(0) == 0 && LevelMath.travel(0.2) > 0.07 && LevelMath.travel(20) < 1, "ход пузырька: у нуля чуток, в край не вылетает")
 check(LevelMath.travel(-1) == -LevelMath.travel(1), "ход пузырька одинаков в обе стороны")
+let spot = LevelMath.place(V2(3, -4))
+check(near(LevelMath.length(spot), LevelMath.travel(5), 1e-9) && near(spot.x / spot.y, -0.75, 1e-9), "в глазке пузырёк уходит точно в сторону наклона")
+check(LevelMath.place(.zero) == .zero, "ровно — пузырёк посередине")
 
 for frames in [60.0, 120, 20] {
     var bubble = LevelBubble()

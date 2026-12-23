@@ -176,6 +176,12 @@ enum LevelMath {
     /// дальше сжимается — пузырёк упирается в край плавно, как в настоящей колбе.
     static func travel(_ degrees: Double) -> Double { tanh(degrees / 2.6) }
 
+    /// Место пузырька для отклонения по двум осям: направление то же, расстояние — по `travel`.
+    static func place(_ offset: SIMD2<Double>) -> SIMD2<Double> {
+        let size = length(offset)
+        return size > 1e-9 ? offset / size * travel(size) : .zero
+    }
+
     /// Показание датчика для заданного положения — для снимков экрана и тестов.
     static func gravity(mode: LevelMode, turn: LevelTurn = .upright, tilt: SIMD2<Double>) -> SIMD3<Double> {
         if mode == .flat {
@@ -327,6 +333,28 @@ struct LevelDigits: Equatable, Sendable {
     mutating func reset() { shown = nil }
 }
 
+/// Один угол сразу во всех единицах — каждое число со своим запасом от мигания.
+struct LevelDial: Equatable, Sendable {
+    struct Reading: Equatable, Sendable {
+        var degrees = 0.0
+        var millimeters = 0.0
+        var percent = 0.0
+    }
+
+    private var degrees = LevelDigits()
+    private var millimeters = LevelDigits()
+    private var percent = LevelDigits()
+
+    mutating func add(_ angle: Double) -> Reading {
+        let size = abs(angle)
+        return Reading(degrees: degrees.add(size, step: 0.1),
+                       millimeters: millimeters.add(LevelMath.millimeters(size), step: 1),
+                       percent: percent.add(LevelMath.percent(size), step: 0.1))
+    }
+
+    mutating func reset() { self = LevelDial() }
+}
+
 /// Пузырёк в вязкой жидкости: догоняет своё место плавно, без пружинной дрожи. Положение −1…1.
 struct LevelBubble: Equatable, Sendable {
     /// Собственная частота, рад/с: место занимает примерно за четверть секунды.
@@ -372,6 +400,47 @@ enum LevelBeep {
         let near = LevelGate.enter
         let value = min(max(deviation, near), far)
         return fastest + (slowest - fastest) * log(value / near) / log(far / near)
+    }
+}
+
+/// Короткий звук прямо из формулы, без файлов: WAV, 16 бит, один канал.
+enum LevelTone {
+    static let rate = 44_100
+
+    /// `loop` — звук повторяется без щелчка на стыке: целое число колебаний и ровная громкость. Иначе — мягкие края.
+    static func wav(hertz: Double, seconds: Double, loop: Bool = false, volume: Double = 0.8) -> Data {
+        let count = max(1, Int((seconds * Double(rate)).rounded()))
+        let turns = loop ? (hertz * seconds).rounded() : hertz * seconds
+        let fade = min(Double(count) / 2, 0.006 * Double(rate))
+        var data = header(bytes: count * 2)
+        for index in 0..<count {
+            let edge = min(Double(index), Double(count - 1 - index)) / fade
+            let soft = loop || edge >= 1 ? 1 : 0.5 - 0.5 * cos(.pi * edge)
+            let value = sin(2 * .pi * turns * Double(index) / Double(count)) * soft * volume
+            let sample = Int16((min(max(value, -1), 1) * Double(Int16.max)).rounded())
+            append(UInt16(bitPattern: sample), to: &data)
+        }
+        return data
+    }
+
+    private static func header(bytes: Int) -> Data {
+        var data = Data("RIFF".utf8)
+        append(UInt32(36 + bytes), to: &data)
+        data.append(Data("WAVEfmt ".utf8))
+        append(UInt32(16), to: &data)
+        append(UInt16(1), to: &data)
+        append(UInt16(1), to: &data)
+        append(UInt32(rate), to: &data)
+        append(UInt32(rate * 2), to: &data)
+        append(UInt16(2), to: &data)
+        append(UInt16(16), to: &data)
+        data.append(Data("data".utf8))
+        append(UInt32(bytes), to: &data)
+        return data
+    }
+
+    private static func append<Number: FixedWidthInteger>(_ number: Number, to data: inout Data) {
+        withUnsafeBytes(of: number.littleEndian) { data.append(contentsOf: $0) }
     }
 }
 
@@ -567,6 +636,8 @@ struct LevelFrame: Equatable, Sendable {
     var uphill = SIMD2<Double>(0, 1)
     var isLevel = false
     var fix: LevelFix?
+    /// Телефон стоит так, как нужно режиму. Нет — закрепили «Отвес», а телефон лежит: число ничего не значит.
+    var fits = true
 
     var slope: Double { LevelMath.length(tilt) }
     var deviation: Double { LevelMath.length(offset) }
@@ -654,8 +725,13 @@ struct LevelEngine: Sendable {
         } else {
             edge(&frame, up: seen)
         }
-        frame.isLevel = gate.add(frame.deviation, at: sample.time)
-        frame.fix = frame.isLevel ? nil : fix(frame)
+        frame.fits = (frame.mode == .flat) == (pose.isFlat != false)
+        if frame.fits {
+            frame.isLevel = gate.add(frame.deviation, at: sample.time)
+        } else {
+            gate.reset()
+        }
+        frame.fix = frame.isLevel || !frame.fits ? nil : fix(frame)
         last = frame
         return frame
     }
