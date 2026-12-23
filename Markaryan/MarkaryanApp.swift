@@ -26,6 +26,8 @@ import Combine
         // Сводка лидара (неровности, высоты) — в единицах, выбранных в приложении («м / ft»).
         FeatureText.imperial = { Units.imperial }
         PlanEditor.translate = { $0.tr }
+        // «Участок»: дом, снятый с улицы, предлагаем готовой постройкой.
+        ParcelHouse.measured = { object in HouseScanCenter.shared.latest(in: object).flatMap { HouseScanCenter.result($0.scan) } }
         Self.applyAppearance()
         QAPerf.mark("app_init_done")
     }
@@ -116,8 +118,8 @@ import Combine
                 NoticeWindow.shared.install()
             }
         }
-        // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
-        WindowGroup("Инженерные сети", id: EngineeringWindow.id, for: UUID.self) { $objectID in
+        // «Электрика и трубы» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
+        WindowGroup("Электрика и трубы", id: EngineeringWindow.id, for: UUID.self) { $objectID in
             EngineeringWindowGate(start: start, objectID: objectID)
                 .tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -446,7 +448,7 @@ struct RootView: View {
         .modifier(WalkPresentations())
         .sheet(isPresented: $store.showRegionPicker) { RegionPickerView() }
         .sheet(isPresented: $helper.isOpen) { SupportAssistantView().presentationDragIndicator(.visible) }
-        .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact) }
+        .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact).modifier(AboveNika()) }
         .modifier(TaskPresentations())
         .modifier(AppearancePlaceSync())
         .onAppear {
@@ -461,6 +463,8 @@ struct RootView: View {
         }
         .overlay { HelperTourOverlay().animation(.easeInOut(duration: 0.2), value: helper.tourStep) }
         .modifier(AssistantPresentations())
+        // VoiceOver: двойное касание двумя пальцами — говорить с Никой или остановиться.
+        .accessibilityAction(.magicTap) { VoiceAssistantModel.shared.magicTap() }
         .fullScreenCover(isPresented: $store.showAR) { ARMeasureView() }
         .fullScreenCover(isPresented: $store.showRoomScan) { RoomScanView() }
         .fullScreenCover(isPresented: $store.showHouseScan) { HouseScanView() }
@@ -604,7 +608,8 @@ private struct AssistantPresentations: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(AssistantBus.shared.$studioRequest.removeDuplicates()) { studio = $0 }
-            .fullScreenCover(item: studioShown) { request in
+            // Закрыли вместе с её прогулкой — «студии больше нет» скажет только отсюда: сама она уже была скрыта.
+            .fullScreenCover(item: studioShown, onDismiss: { AssistantBus.shared.studioClosed() }) { request in
                 ProStudioScreen(request: request)
             }
     }

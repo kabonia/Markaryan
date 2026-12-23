@@ -252,7 +252,7 @@ struct CreditsHistoryView: View {
             // Комната записана при запуске, но её больше нет.
             guard let id = op.place?.planID else { return .open }
             return store.planInAnyObject(id) == nil ? .missing : .open
-        case .helper, .receipts, .estimates, .quotes, .remarks: return .open
+        case .helper, .receipts, .estimates, .quotes, .remarks, .parcel: return .open
         case .none: return .none
         }
     }
@@ -284,6 +284,7 @@ struct CreditsHistoryView: View {
         case .estimates: AppNavigator.shared.go(.estimate); return
         case .quotes: AppNavigator.shared.go(.quoteCheck); return
         case .remarks: AppNavigator.shared.go(.remarks); return
+        case .parcel: AppNavigator.shared.go(.parcel); return
         case .none: break
         }
         if let item = archived(op) { openArchived = item }

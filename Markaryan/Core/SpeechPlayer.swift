@@ -33,6 +33,8 @@ final class SpeechPlayer: @unchecked Sendable {
     // Ниже — только на `queue`.
     private var engine: AVAudioEngine?
     private var node: AVAudioPlayerNode?
+    /// Короткие звуки («слушаю», «пауза») — вторым плеером в том же движке: речи не мешают и посторонним звуком не считаются.
+    private var chime: AVAudioPlayerNode?
     private var talk = 0
     private var report: (@Sendable (Event) -> Void)?
     private var reader = MP3Reader()
@@ -69,12 +71,15 @@ final class SpeechPlayer: @unchecked Sendable {
         queue.sync {
             guard self.engine !== engine else { return }
             drop()
-            if let old = self.engine, let node { old.detach(node) }
-            let node = AVAudioPlayerNode()
-            engine.attach(node)
-            engine.connect(node, to: engine.mainMixerNode, format: Self.format)
+            if let old = self.engine { [node, chime].forEach { if let extra = $0 { old.detach(extra) } } }
+            let node = AVAudioPlayerNode(), chime = AVAudioPlayerNode()
+            for player in [node, chime] {
+                engine.attach(player)
+                engine.connect(player, to: engine.mainMixerNode, format: Self.format)
+            }
             self.engine = engine
             self.node = node
+            self.chime = chime
         }
     }
 
@@ -84,6 +89,7 @@ final class SpeechPlayer: @unchecked Sendable {
             drop()
             engine = nil
             node = nil
+            chime = nil
         }
     }
 
@@ -161,6 +167,20 @@ final class SpeechPlayer: @unchecked Sendable {
         queue.async { [self] in
             guard report != nil else { return }
             node?.volume = on ? 0.25 : 1
+        }
+    }
+
+    /// Короткий звук поверх всего; прежний, если ещё звучит, обрывается. Движок не идёт — тишина.
+    func cue(_ sound: [Float]) {
+        queue.async { [self] in
+            guard let engine, engine.isRunning, let chime, !sound.isEmpty,
+                  let buffer = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(sound.count)),
+                  let channel = buffer.floatChannelData else { return }
+            buffer.frameLength = AVAudioFrameCount(sound.count)
+            for i in sound.indices { channel[0][i] = sound[i] }
+            chime.stop()
+            chime.scheduleBuffer(buffer, completionCallbackType: .dataRendered)
+            chime.play()
         }
     }
 

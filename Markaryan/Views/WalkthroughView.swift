@@ -2748,10 +2748,14 @@ struct WalkthroughView: View {
                 VStack(spacing: 10) {
                     CircleGlassButton("xmark", label: "Закрыть", tone: glassTone) { model.stop(); dismiss() }
                     CircleGlassButton("questionmark", label: "Как пользоваться", tone: glassTone) { showHelp = true }
+                    // Место шара Ники: сам он — в своём окне.
+                    NikaOrbSlot(size: 48)
                     if let floors { WalkFloorPanel(floors: floors, tone: glassTone) }
                 }
             }
             .padding(.horizontal, 16).padding(.top, 8)
+            // Ника стала плашкой — встаёт под верхним рядом, остальное опускается под неё.
+            NikaRoom().padding(.horizontal, 12)
             // Подсказчик: авто‑прогулка идёт — как взять управление; дальше — маршрут «изнутри — наружу» по шагам.
             if model.tour360 {
                 Label("Авто‑прогулка. Коснитесь экрана — и смотрите сами.", systemImage: "play.circle.fill")

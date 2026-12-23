@@ -124,6 +124,7 @@ import UIKit
         case "room_size": return .roomByPhotos
         case "count_result": return .countPhoto
         case "defects": return .acceptance
+        case "land_plot": return .parcel
         default: return ticket.owner.plan.map { .room($0, .estimate) }
         }
     }

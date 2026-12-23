@@ -346,18 +346,8 @@ struct HouseOutsideView: View {
 
     // MARK: Материалы
 
-    /// Длина границы участка: забор считаем, только когда граница отмечена.
-    private var parcelPerimeter: Double? {
-        guard let parcel = ParcelStore.load(store.activeProjectID), !parcel.isEmpty else { return nil }
-        let pts = GeoMath.local(parcel.outline, origin: parcel.centroid)
-        var sum = 0.0
-        for i in pts.indices {
-            let a = pts[i], b = pts[(i + 1) % pts.count]
-            let dx = b.x - a.x, dy = b.y - a.y
-            sum += (dx * dx + dy * dy).squareRoot()
-        }
-        return sum
-    }
+    /// Длина границы участка: забор считаем, только когда граница есть — с карты, по сторонам или из выписки.
+    private var parcelPerimeter: Double? { ParcelStore.load(store.activeProjectID)?.layout?.perimeter }
 
     private var takeoffLines: [TakeoffLine] {
         HouseTakeoff.lines(twin, covering: scene.look.covering, facade: scene.look.facade, parcelPerimeter: withFence ? parcelPerimeter : nil)

@@ -1,47 +1,9 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Приёмка по LiDAR: экран
-// Проект (нарисованный план) + повторный скан готовой комнаты → карта отклонений, итог, список и акт приёмки.
-// Расчёт — Core/AsBuiltCheck.swift; акт — Views/AsBuiltActPDF.swift.
-
-/// Вход из витрины и каталога: выбрать проект (план) и перейти к приёмке. Без своих планов — пример.
-struct AsBuiltCheckHubView: View {
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        Group {
-            if store.floorPlans.isEmpty {
-                AsBuiltCheckView(design: AsBuiltSamples.design, asBuilt: AsBuiltSamples.asBuilt, isSample: true)
-            } else {
-                MaketList {
-                    Section {
-                        ForEach(store.floorPlans) { plan in
-                            NavigationLink { AsBuiltCheckView(design: plan) } label: { AsBuiltPlanRow(plan: plan) }
-                        }
-                    } header: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Какой план считать проектом?")
-                            Text("Выберите, какой комната должна быть по плану")
-                                .font(.footnote).foregroundStyle(Theme.muted).textCase(nil)
-                        }
-                    } footer: {
-                        Text("Потом отсканируйте готовую комнату — сравним с проектом по нормам СП.")
-                    }
-                    Section {
-                        NavigationLink {
-                            AsBuiltCheckView(design: AsBuiltSamples.design, asBuilt: AsBuiltSamples.asBuilt, isSample: true)
-                        } label: {
-                            Label("Посмотреть пример приёмки", systemImage: "sparkles")
-                        }
-                    }
-                }
-            }
-        }
-        .navigationTitle("Приёмка по LiDAR")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
+// MARK: - «Сравнить с планом»
+// План комнаты + скан после ремонта → где стены и проёмы разошлись: карта, итог, список. Разошлось — одно замечание приёмки этой
+// комнаты. Расчёт — Core/AsBuiltCheck.swift, «Отчёт о замерах» — Views/AsBuiltActPDF.swift, комнаты полоской — `PlanCompareScreen`.
 
 /// Пример: гостиная из демо‑квартиры и её «повторный скан» с отклонениями.
 enum AsBuiltSamples {
@@ -61,8 +23,14 @@ enum AsBuiltSamples {
 
 struct AsBuiltCheckView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
     let design: FloorPlan
     var isSample = false
+    /// Какую комнату сравниваем: полоска комнат сверху; nil — комната одна, пришли из неё.
+    private let room: Binding<UUID>?
+    /// «Назад» у примера — к своей комнате, а не вон с экрана.
+    private let back: (() -> Void)?
+    private let example: (() -> Void)?
     @State private var asBuilt: FloorPlan?
     @State private var report: AsBuiltReport?
     @State private var tolerances = AsBuiltTolerances.standard
@@ -75,64 +43,53 @@ struct AsBuiltCheckView: View {
     @State private var awaitingScan = false
     /// Скан, уже взятый как факт: его «открыть план» от RoomScanView гасим здесь.
     @State private var interceptID: FloorPlan.ID?
-    @State private var actFile: AsBuiltActFile?
     @State private var makingAct = false
-    @State private var actError = false
+    /// Итог уже в приёмке — для этого скана.
+    @State private var recorded: UUID?
 
-    init(design: FloorPlan, asBuilt: FloorPlan? = nil, isSample: Bool = false) {
+    init(design: FloorPlan, asBuilt: FloorPlan? = nil, isSample: Bool = false, room: Binding<UUID>? = nil, back: (() -> Void)? = nil,
+         example: (() -> Void)? = nil) {
         self.design = design
         self.isSample = isSample
+        self.room = room
+        self.back = back
+        self.example = example
         _asBuilt = State(initialValue: asBuilt)
     }
+
+    private var lidar: Bool { HouseScanRecorder.hasLiDAR }
+    private var scans: [RoomAfterScan] { isSample ? [] : store.objectWorks.scans.filter { $0.roomID == design.id && $0.plan != nil } }
+    /// Другие сохранённые планы — если готовую комнату сняли отдельно.
+    private var others: [FloorPlan] { isSample ? [] : store.floorPlans.filter { $0.id != design.id } }
+    private var place: AcceptancePlace { store.acceptancePlace(design.id) }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if let report, asBuilt != nil {
-                        result(report, proxy: proxy)
-                    } else {
-                        sourceChooser
-                    }
+                VStack(alignment: .leading, spacing: 14) {
+                    MaketTopBar(title: "Сравнить с планом".tr, subtitle: isSample ? "Пример".tr : design.name.tr, back: { (back ?? { dismiss() })() }) { menu }
+                    if let room { strip(room) }
+                    if let report, asBuilt != nil { result(report, proxy: proxy) } else { sourceChooser }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
+                .readableWidth()
             }
         }
-        .background { MeshBackground() }
-        .navigationTitle("Приёмка по LiDAR")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // Вместо «…»: одна подписанная кнопка; «Отсканировать заново» и «Другой план» — строками под результатом.
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { Haptics.tap(); showTolerances = true } label: {
-                    Label("Допуски", systemImage: "slider.horizontal.3")
-                        .labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                        .frame(minHeight: 44)
-                }
-            }
-        }
+        .screenBackground()
+        .maketPinned { footer }
+        .toolbar(.hidden, for: .navigationBar)
+        .hidesFloatingTabBar()
         .sheet(isPresented: $showTolerances) {
             AsBuiltToleranceSheet(tolerances: $tolerances)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showPicker) {
-            AsBuiltPlanPicker(plans: store.floorPlans.filter { $0.id != design.id }) { plan in
+            AsBuiltPlanPicker(scans: scans.compactMap(\.plan), plans: others) { plan in
                 showPicker = false
                 asBuilt = AsBuiltCheck.prepareScan(plan)
             }
             .presentationDetents([.medium, .large])
-        }
-        .alert("Не удалось сохранить акт", isPresented: $actError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Проверьте свободное место на устройстве и попробуйте ещё раз.")
-        }
-        .sheet(item: $actFile) { file in
-            AsBuiltActivitySheet(items: [file.url]).ignoresSafeArea()
         }
         .fullScreenCover(isPresented: $scanning, onDismiss: scanClosed) {
             RoomScanView().environmentObject(store)
@@ -162,61 +119,70 @@ struct AsBuiltCheckView: View {
         }
     }
 
+    private func strip(_ room: Binding<UUID>) -> some View {
+        PlaceStrip(selection: Binding(get: { room.wrappedValue }, set: { if let id = $0 { room.wrappedValue = id } }), whole: false)
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button { showTolerances = true } label: { Label("Насколько строго", systemImage: "slider.horizontal.3") }
+        if report != nil, asBuilt != nil, !isSample {
+            Button { asBuilt = nil } label: { Label("Выбрать другой скан", systemImage: "square.stack.3d.up") }
+        }
+        if let example { Button { example() } label: { Label("Посмотреть пример", systemImage: "sparkles") } }
+    }
+
+    // MARK: Жёлтая кнопка
+
+    @ViewBuilder private var footer: some View {
+        if isSample {
+            PrimaryButton(title: store.floorPlans.isEmpty ? "Добавить комнату" : "Сравнить свою комнату", icon: store.floorPlans.isEmpty ? "plus" : "viewfinder") {
+                if let back { back() } else { AppNavigator.shared.open(.addRoom) }
+            }
+        } else if let report, let asBuilt {
+            if recorded == asBuilt.id {
+                PrimaryButton(title: "Готово", icon: "checkmark") { dismiss() }
+            } else {
+                PrimaryButton(title: "Записать в приёмку", icon: "checkmark") { record(report, scan: asBuilt.id) }
+            }
+            MaketButton(title: "Отчёт о замерах (PDF)", icon: "doc.richtext", primary: false, fill: true) { makeAct(report) }.disabled(makingAct)
+        } else {
+            PrimaryButton(title: "Отсканировать комнату", icon: "viewfinder") { startScan() }.disabled(!lidar)
+            if !lidar { MaketDisabledReason("Нужен iPhone Pro: он снимает комнату с точными размерами") }
+        }
+    }
+
     // MARK: Источник факта
 
     private var sourceChooser: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    Image(systemName: "checkmark.seal")
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(width: 48, height: 48)
-                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Приёмка готовой комнаты").font(.headline).foregroundStyle(Theme.ink)
-                        Text(verbatim: design.name).font(.subheadline).foregroundStyle(Theme.muted)
+                Text("Комната готова? Снимите её ещё раз").font(.cardTitle).foregroundStyle(Theme.ink)
+                Text("Сравним стены, двери, окна и высоту с планом и покажем, где разошлось и на сколько.").captionStyle()
+                AsBuiltDeviationMap(design: design, report: nil, selected: nil).frame(height: 220)
+                Label("Сканируйте при свете, мебель лучше вынести.", systemImage: "sun.max").font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            if !scans.isEmpty || !others.isEmpty || example != nil {
+                MaketActionGroup {
+                    ForEach(scans) { scan in scanRow(scan) }
+                    if !others.isEmpty {
+                        MaketActionRow(symbol: "square.stack.3d.up", title: "Взять сохранённый скан", detail: "если готовую комнату сняли отдельно",
+                                       separator: example != nil) { showPicker = true }
                     }
+                    if let example { MaketActionRow(symbol: "sparkles", title: "Посмотреть пример", detail: "как выглядит сравнение", action: example) }
                 }
-                Text("Отсканируйте комнату после ремонта — сравним с проектом: стены, углы, проёмы, колонны, высоту и площадь. Отклонения покажем на плане и соберём акт приёмки.")
-                    .font(.subheadline).foregroundStyle(Theme.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .panelCard()
-
-            StepsBar(steps: ["Проект", "Скан готовой комнаты", "Отклонения и акт"], current: 1,
-                     hint: "отсканируйте комнату после ремонта или возьмите уже сохранённый скан")
-
-            AsBuiltDeviationMap(design: design, report: nil, selected: nil)
-                .frame(height: 240)
-                .padding(10)
-                .panelCard()
-                .overlay(alignment: .topLeading) {
-                    StatusTag("Проект", kind: .neutral, icon: "square.dashed").padding(18)
-                }
-
-            PrimaryButton(title: "Отсканировать сейчас", icon: "viewfinder") { startScan() }
-            Button { Haptics.tap(); showPicker = true } label: {
-                SecondaryActionLabel(title: "Взять сохранённый скан", icon: "square.stack.3d.up")
-            }
-            .buttonStyle(.plain)
-            .maketDisabled(store.floorPlans.filter { $0.id != design.id }.isEmpty
-                           ? "Других сохранённых планов нет — отсканируйте комнату кнопкой выше" : nil)
-
-            VStack(alignment: .leading, spacing: 6) {
-                asBuiltHint("iphone.gen3", "Нужен iPhone или iPad Pro с LiDAR.")
-                asBuiltHint("sun.max", "Сканируйте при свете, мебель лучше вынести.")
-                asBuiltHint("ruler", "Допуски по умолчанию — по СП 71.13330; их можно изменить.")
-            }
-            .padding(.top, 4)
         }
     }
 
-    private func asBuiltHint(_ icon: String, _ text: LocalizedStringKey) -> some View {
-        Label { Text(text).font(.footnote).foregroundStyle(Theme.muted) } icon: {
-            Image(systemName: icon).font(.footnote).foregroundStyle(Theme.accent)
+    private func scanRow(_ scan: RoomAfterScan) -> some View {
+        let issues: String? = scan.issues.map { $0 == 0 ? "по плану".tr : String(format: "не по плану: %lld".tr, $0) }
+        return MaketActionRow(symbol: "viewfinder", title: String(format: "Скан после ремонта, %@".tr, WorksWaiting.day(scan.date)), detail: issues ?? "ещё не сравнивали",
+                              separator: true, clip: "scan") {
+            guard let plan = scan.plan else { return }
+            if scan.issues != nil { recorded = plan.id }
+            asBuilt = AsBuiltCheck.prepareScan(plan)
         }
     }
 
@@ -225,38 +191,25 @@ struct AsBuiltCheckView: View {
     @ViewBuilder
     private func result(_ report: AsBuiltReport, proxy: ScrollViewProxy) -> some View {
         AsBuiltSummaryCard(report: report, isSample: isSample)
+        if !isSample, recorded != asBuilt?.id {
+            Text(report.issues.isEmpty ? "Всё по плану: запишем это в приёмку комнаты.".tr : String(format: "Не по плану: %lld. Запишем одним замечанием с картой.".tr, report.issues.count))
+                .captionStyle()
+        }
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Карта отклонений").font(.headline).foregroundStyle(Theme.ink)
+                Text("Карта отклонений").font(.cardTitle).foregroundStyle(Theme.ink)
                 Spacer()
-                Text("Щипок — масштаб").font(.footnote).foregroundStyle(Theme.faint)
+                Text("Щипок — крупнее").font(.footnote).foregroundStyle(Theme.muted)
             }
             AsBuiltZoomableMap(design: design, report: report, selected: $selected)
                 .frame(height: 340)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
             AsBuiltLegend()
         }
-        .padding(14)
-        .panelCard()
+        .padding(16)
+        .softCard()
         .id("asBuiltMap")
-
-        VStack(alignment: .leading, spacing: 8) {
-            Button { makeAct(report) } label: {
-                HStack(spacing: 8) {
-                    if makingAct { ProgressView().tint(Theme.onAccent) } else { Image(systemName: "doc.richtext") }
-                    Text("Акт приёмки (PDF)").font(.headline)
-                }
-                .foregroundStyle(Theme.onAccent)
-                .frame(maxWidth: .infinity).frame(minHeight: 54)
-                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(makingAct)
-            Text("Бесплатно. Карта, отклонения в мм и нормы — для подрядчика или застройщика.")
-                .font(.footnote).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
 
         ForEach(AsBuiltGroup.allCases) { group in
             let items = report.findings(in: group)
@@ -271,29 +224,33 @@ struct AsBuiltCheckView: View {
             }
         }
 
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Ещё").font(.headline).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            MaketActionGroup {
-                ShareLink(item: AsBuiltText.summary(report, design: design)) {
-                    MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить итог текстом",
-                                        detail: "короткий список замечаний — в мессенджер", palette: .green, separator: true)
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                MaketActionRow(symbol: "viewfinder", title: "Отсканировать заново",
-                               detail: "после исправлений — сравним ещё раз", palette: .blue, separator: true) { startScan() }
-                MaketActionRow(symbol: "square.stack.3d.up", title: "Взять другой скан",
-                               detail: "сравнить проект с другим сохранённым планом",
-                               disabledReason: store.floorPlans.filter { $0.id != design.id }.isEmpty ? "Других сохранённых планов нет" : nil,
-                               palette: .teal, separator: true) { showPicker = true }
-                MaketActionRow(symbol: "slider.horizontal.3", title: "Допуски",
-                               detail: "по умолчанию — СП 71.13330; можно строже или мягче", palette: .slate) { showTolerances = true }
+        MaketActionGroup {
+            MaketActionRow(symbol: "square.and.arrow.up", title: "Отправить словами", detail: "короткий список — в мессенджер", separator: true) {
+                ContactActions.share([AsBuiltText.summary(report, design: design)])
             }
+            if !isSample {
+                MaketActionRow(symbol: "viewfinder", title: "Снять ещё раз", detail: "после исправлений", disabledReason: lidar ? nil : "Нужен iPhone Pro",
+                               separator: true) { startScan() }
+                MaketActionRow(symbol: "square.stack.3d.up", title: "Другой скан", detail: "сравнить с другим сохранённым",
+                               disabledReason: scans.count > 1 || !others.isEmpty ? nil : "Других сканов пока нет", separator: true) { showPicker = true }
+            }
+            MaketActionRow(symbol: "slider.horizontal.3", title: "Насколько строго", detail: "по строительным нормам; можно строже или мягче") { showTolerances = true }
         }
 
         Text(verbatim: AsBuiltText.toleranceLine(report.tolerances))
             .font(.footnote).foregroundStyle(Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Что не по плану — одно замечание этой комнаты с картой; сошлось — отметка «по плану».
+    private func record(_ report: AsBuiltReport, scan: UUID) {
+        let lines = report.issues.map { AsBuiltText.title($0) + ": " + AsBuiltText.value($0) }
+        let map = AsBuiltActPDF.mapImage(design: design, report: report)
+        let remark = store.addPlanCheck(lines, compared: report.findings.count, photo: map, in: place, scan: scan)
+        recorded = scan
+        Haptics.success()
+        guard let remark else { return }
+        UndoCenter.shared.saved(String(format: "Замечание %lld записано".tr, remark.number), button: "Открыть") { AppNavigator.shared.open(.remark(remark.id)) }
     }
 
     // MARK: Действия
@@ -341,22 +298,16 @@ struct AsBuiltCheckView: View {
     private func makeAct(_ report: AsBuiltReport) {
         guard !makingAct else { return }
         makingAct = true
-        Haptics.tap()
         let scanName = asBuilt?.name
         Task { @MainActor in
-            // Дать кнопке показать индикатор до синхронной отрисовки PDF.
+            // Дать кнопке посереть до отрисовки PDF.
             try? await Task.sleep(for: .milliseconds(30))
             let map = AsBuiltActPDF.mapImage(design: design, report: report)
             let url = AsBuiltActPDF.make(report: report, design: design, asBuiltName: scanName, map: map)
             makingAct = false
-            if let url { actFile = AsBuiltActFile(url: url) } else { Haptics.warning(); actError = true }
+            if let url { ContactActions.share([url]) } else { HelperCenter.shared.failed(ActFileError.noSpace) }
         }
     }
-}
-
-struct AsBuiltActFile: Identifiable {
-    let id = UUID()
-    let url: URL
 }
 
 // MARK: - Итог
@@ -394,7 +345,7 @@ private struct AsBuiltSummaryCard: View {
             HStack(spacing: 8) {
                 countChip(report.okCount, "в допуске", AsBuiltPalette.ok)
                 countChip(report.warnCount, "замечания", AsBuiltPalette.warn)
-                countChip(report.failCount, "доработка", AsBuiltPalette.fail)
+                countChip(report.failCount, "исправить", AsBuiltPalette.fail)
             }
             if !report.alignment.reliable {
                 Label("Скан плохо совпал с проектом — возможно, это другая комната или скан неполный.", systemImage: "exclamationmark.triangle")
@@ -654,7 +605,7 @@ private struct AsBuiltLegend: View {
             item(dashed: true, color: Color(red: 0.62, green: 0.64, blue: 0.68), "Проект")
             item(dashed: false, color: AsBuiltPalette.ok, "В допуске")
             item(dashed: false, color: AsBuiltPalette.warn, "Замечание")
-            item(dashed: false, color: AsBuiltPalette.fail, "Доработка")
+            item(dashed: false, color: AsBuiltPalette.fail, "Исправить")
         }
         .font(.footnote)
         .foregroundStyle(Theme.muted)
@@ -691,12 +642,12 @@ private struct AsBuiltToleranceSheet: View {
                     stepper("Высота потолка, мм", value: $tolerances.height, range: 5...100, step: 1)
                     stepper("Площадь, проценты", value: $tolerances.area, range: 0.2...5, step: 0.1, digits: 1)
                 } footer: {
-                    Text("По умолчанию — ориентиры СП 71.13330 для помещений под чистовую отделку.")
+                    Text("По умолчанию — строительные нормы для чистовой отделки.")
                 }
                 Section {
                     stepper("Замечание — до превышения в", value: $tolerances.remarkFactor, range: 1...3, step: 0.1, digits: 1, suffix: "×")
                 } footer: {
-                    Text("Небольшое превышение допуска — замечание; больше — нужна доработка.")
+                    Text("Чуть больше допуска — замечание, намного больше — исправить.")
                 }
                 Section {
                     Button("Вернуть по умолчанию") { Haptics.tap(); tolerances = .standard }
@@ -724,6 +675,8 @@ private struct AsBuiltToleranceSheet: View {
 // MARK: - Выбор плана
 
 private struct AsBuiltPlanPicker: View {
+    /// Сканы этой комнаты после ремонта — первыми.
+    let scans: [FloorPlan]
     let plans: [FloorPlan]
     let onPick: (FloorPlan) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -731,8 +684,13 @@ private struct AsBuiltPlanPicker: View {
     var body: some View {
         NavigationStack {
             MaketList {
-                if plans.isEmpty {
+                if plans.isEmpty && scans.isEmpty {
                     Text("Других планов пока нет — отсканируйте комнату.").foregroundStyle(Theme.muted)
+                }
+                if !scans.isEmpty {
+                    Section("Сканы после ремонта") {
+                        ForEach(scans) { plan in Button { Haptics.tap(); onPick(plan) } label: { AsBuiltPlanRow(plan: plan) } }
+                    }
                 }
                 Section {
                     ForEach(plans) { plan in
@@ -899,9 +857,9 @@ enum AsBuiltText {
     }
 
     static func summary(_ report: AsBuiltReport, design: FloorPlan) -> String {
-        var lines = [String(format: "Приёмка по LiDAR: %@".tr, design.name),
+        var lines = [String(format: "Сравнение с планом: %@".tr, design.name),
                      report.verdict.title.tr + " — " + String(format: "%d из 100".tr, report.score),
-                     String(format: "В допуске: %d, замечаний: %d, доработка: %d".tr, report.okCount, report.warnCount, report.failCount)]
+                     String(format: "В допуске: %d, замечаний: %d, исправить: %d".tr, report.okCount, report.warnCount, report.failCount)]
         if !report.issues.isEmpty {
             lines.append("")
             for f in report.issues.sorted(by: { $0.status > $1.status }) {
@@ -915,10 +873,3 @@ enum AsBuiltText {
 }
 
 /// Системный лист «Поделиться» для файла акта.
-struct AsBuiltActivitySheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}

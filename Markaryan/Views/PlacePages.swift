@@ -78,146 +78,12 @@ struct RoomPricePage: View {
     }
 }
 
-/// «Путь ремонта» — шесть этапов. Хозяин — работы («Уже сделано», «Не нужно», «Мы уже здесь» придут с его экраном).
-struct RepairPathView: View {
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        let path = MaketPath.active(store)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                summary(path)
-                MaketActionGroup {
-                    ForEach(MaketStage.allCases) { stage in
-                        PlaceLink(place: .stage(stage.number)) { row(stage, path: path) }
-                            .buttonStyle(PressScaleStyle(scale: 0.98))
-                    }
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Путь ремонта")
-        .navigationBarTitleDisplayMode(.inline)
-        .helperScreen("Путь ремонта")
-    }
-
-    private func summary(_ path: MaketPath) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(path.stepLine).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
-            MaketRuler(progress: path.overall)
-        }
-        .maketHero()
-    }
-
-    private func row(_ stage: MaketStage, path: MaketPath) -> some View {
-        let done = path.isDone(stage)
-        let now = path.current == stage
-        return MaketActionRowLabel(symbol: stage.symbol, title: stage.title, detail: path.detail(stage),
-                                   value: done ? "Готово" : (now ? "Сейчас" : nil), valueKind: done ? .success : .accent,
-                                   separator: stage != MaketStage.allCases.last)
-    }
-}
-
-/// «Паспорт объекта»: сведения, погода, дневник, участок у дома и копия. Хозяин — работы.
-struct PassportPage: View {
-    @EnvironmentObject private var store: AppStore
-
-    private var line: String {
-        let passport = store.passport
-        let area = store.floorPlans.reduce(0) { $0 + $1.area }
-        let parts = [store.objectKind.title.tr, passport.address, area >= 0.5 ? Units.area(area, digits: 0) : ""]
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                MaketActionGroup {
-                    NavigationLink { ObjectPassportView() } label: {
-                        MaketActionRowLabel(symbol: "building.2", title: store.projectDisplayName, detail: line, clip: "passport")
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                }
-                SiteWeatherCard()
-                MaketActionGroup {
-                    place(.diary, "book.closed", "Дневник", "о чём договорились, с датой", separator: true)
-                    if store.objectKind == .house { place(.parcel, "map", "Участок", "границы и можно ли строить", separator: true) }
-                    place(.checklists, "checklist", "Что проверять по ходу ремонта", "списки по этапам", separator: true)
-                    NavigationLink { WorkHubView() } label: {
-                        MaketActionRowLabel(symbol: "calendar.badge.clock", title: "Этапы, срок и риски", detail: "вехи объекта и «успеем ли»", separator: true)
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                    NavigationLink { ProjectsTabView() } label: {
-                        MaketActionRowLabel(symbol: "doc.richtext", title: "Сводка объекта", detail: "всё одним PDF, отчёт, ссылка подрядчику")
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.98))
-                }
-                if store.inObject { ObjectBackupCard() }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Паспорт объекта")
-        .navigationBarTitleDisplayMode(.inline)
-        .helperScreen("Паспорт объекта")
-    }
-
-    private func place(_ place: AppPlace, _ symbol: String, _ title: String, _ detail: String, separator: Bool) -> some View {
-        PlaceLink(place: place) { MaketActionRowLabel(symbol: symbol, title: title, detail: detail, separator: separator) }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-}
-
 // MARK: Дизайн
 
 /// «Окна и двери» всего объекта. Хозяин — обмер.
 struct OpeningsPage: View {
     @EnvironmentObject private var store: AppStore
     var body: some View { OpeningsListView(plans: store.floorPlans, embedded: true) }
-}
-
-/// «Чертежи» открытого объекта: квартира одним комплектом или последняя комната. Хозяин — чертежи.
-struct DrawingsPage: View {
-    /// Комплект одной комнаты; nil — всего объекта.
-    var roomID: UUID?
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.openPlace) private var open
-    @State private var request: DrawingRequest?
-    @State private var ready = false
-
-    var body: some View {
-        Group {
-            if let request {
-                DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering,
-                               embedded: true)
-            } else if ready {
-                MaketEmptyState(clip: "draw", title: "Сначала нужна комната", text: "Чертежи соберутся сами по размерам комнаты.",
-                                button: "Добавить комнату", icon: "plus", page: true) { open(.addRoom) }
-                    .navigationTitle("Чертежи")
-            } else {
-                Color.clear.screenBackground()
-            }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .hidesFloatingTabBar(request != nil)
-        .onAppear(perform: load)
-        .onChange(of: store.floorPlans.count) { load() }
-    }
-
-    private func load() {
-        if request == nil || store.floorPlans.isEmpty { request = roomID == nil ? DrawingRequest.forObject(store) : ofRoom }
-        ready = true
-    }
-
-    private var ofRoom: DrawingRequest? {
-        guard let plan = store.floorPlans.first(where: { $0.id == roomID }) else { return nil }
-        let name = [store.projectDisplayName, plan.name].filter { !$0.isEmpty }.joined(separator: ". ")
-        return DrawingRequest(source: .room(plan, plan.proposals.last), name: name, address: store.passport.address,
-                              engineering: DrawingExport.engineering(store))
-    }
 }
 
 // MARK: Деньги
@@ -234,20 +100,5 @@ struct SavedCalculationPage: View {
         } else {
             MaketEmptyState(symbol: "trash", title: "Расчёт удалён", button: "Мои расчёты", page: true) { open(.myCalculations) }
         }
-    }
-}
-
-// MARK: Работы
-
-/// «Пригласить»: общий доступ к объекту. Хозяин — работы.
-struct InvitePage: View {
-    var body: some View {
-        ScrollView {
-            ObjectShareCard().padding(20).readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Пригласить")
-        .navigationBarTitleDisplayMode(.inline)
-        .helperScreen("Пригласить")
     }
 }

@@ -1,92 +1,83 @@
 import SwiftUI
 
-/// Лист Pro-экспорта IFC/STEP из «Поделиться» студии: цена → «Оплатить и собрать» → прогресс → «Поделиться файлом».
-/// Оформление — только компоненты и токены дизайн-системы (panelCard, PrimaryButton, SecondaryActionLabel, Theme.*),
-/// без цветов вручную: лист сам подходит к темам «День» и «Вечер».
-/// Модель собирает сервер (FreeCAD); при неудаче кредиты возвращаются, списание не выше показанной цены.
+/// Файл для программ, который собирает сервер (полная IFC, STEP): страница внутри «Отправить». Цена → «Собрать файл» → ход →
+/// «Отправить файл». Уже оплаченный открывается как есть (`record`) — без цены, без сверки с планом и без сети.
+/// При неудаче кредиты возвращаются, списание не выше показанной цены.
 struct CADExportSheet: View {
-    let format: CADExport.Format
+    let file: ProgramFile
     let plans: [FloorPlan]
     let title: String
+    let scope: CADScope
+    let object: UUID?
+    var record: CADJobRecord? = nil
 
     @StateObject private var runner = CADJobRunner()
+    @State private var opened = false
+    /// План, каким он был при открытии страницы, и его ключ.
+    @State private var key = ""
+
+    private var step: Bool { file == .step }
+    private var formats: [String] { [file.server ?? "ifc"] }
+
+    private var words: String {
+        step ? "Точная 3D‑форма помещения для цеха и станков — например, чтобы заказать мебель по размеру."
+            : "Файл для проектировщика в ArchiCAD или Revit: стены, окна и двери, перекрытия, помещения с площадями, а ещё мебель и сантехника."
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                CADSheetHeader(title: format == .ifc ? "Полная модель (IFC)" : "Для цеха и станков (STEP)")
-                Text(format == .ifc
-                     ? "Файл для проектировщика в ArchiCAD или Revit: стены, окна и двери, перекрытия, помещения с площадями, а ещё мебель и сантехника."
-                     : "Точная 3D‑форма помещения для цеха и станков — например, чтобы заказать мебель по размеру.")
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+            VStack(alignment: .leading, spacing: 14) {
+                Text((step ? "Для цеха и станков (STEP)" : "Полная модель (IFC)").tr).screenTitleStyle()
                     .fixedSize(horizontal: false, vertical: true)
-                Label("Делаете ремонт сами — этот файл не нужен: хватит бесплатных «Чертежей PDF».", systemImage: "info.circle")
-                    .maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let quote = runner.quote {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) {
-                            CADIconTile(icon: format == .ifc ? "building.2" : "cube")
-                            Text(String(format: "Помещений: %lld · площадь %@".tr, quote.summary.rooms ?? 0, Units.area(quote.summary.area ?? 0)))
-                                .maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(2)
-                            Spacer(minLength: 0)
-                        }
-                        Rectangle().fill(Theme.stroke).frame(height: 0.75)
-                        CADPriceRow(credits: quote.credits)
-                    }
-                    .padding(14)
-                    .panelCard(20)
-                }
+                Text(words.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                if let quote = runner.quote, !runner.hasPaidJob { summary(quote) }
+                if changed { MaketDisabledReason("План с тех пор меняли — это прежний вариант") }
                 CADJobControls(runner: runner)
+                if changed {
+                    MaketButton(title: "Собрать по новому плану", icon: "arrow.clockwise", primary: false, fill: true) { Task { await fresh() } }
+                }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 22)
-            .padding(.bottom, 24)
+            .padding(20)
+            .readableWidth()
         }
         .scrollIndicators(.hidden)
-        .background { MeshBackground() }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(StudioChromeMetrics.cardRadius)
-        .task { await runner.prepare(payload: CADExport.planJSON(plans: plans, name: title), formats: [format.rawValue], title: title) }
+        .screenBackground()
+        .navigationTitle(Text("Файл для программ"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .task {
+            guard !opened else { return }
+            opened = true
+            let payload = CADExport.planJSON(plans: plans, name: title)
+            key = CADExport.payloadKey(payload, formats: formats)
+            if let record { runner.open(record, payload: payload) } else { await fresh() }
+        }
         .onDisappear { runner.close() }
     }
-}
 
-// MARK: - Общие части листов Pro-экспорта (план и навес)
-
-/// Заголовок листа с крестиком — как у листов студии.
-struct CADSheetHeader: View {
-    let title: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text(LocalizedStringKey(title))
-                .maketFont(20, .heavy, relativeTo: .title3).tracking(-0.4)
-                .foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            Button { Haptics.tap(); dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 32, height: 32)
-                    .quietPlate(in: Circle())
-                    .tapArea(6)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Закрыть"))
+    private func summary(_ quote: CADExport.Quote) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(String(format: "Помещений: %lld · площадь %@".tr, quote.summary.rooms ?? 0, Units.area(quote.summary.area ?? 0)))
+                .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            MWDivider()
+            CADPriceRow(credits: quote.credits)
         }
+        .padding(16)
+        .softCard()
+    }
+
+    /// Открыт файл прежнего плана, и собрать новый пока не просили.
+    private var changed: Bool {
+        guard let record, runner.job?.id == record.id, !runner.files.isEmpty else { return false }
+        return record.key != key
+    }
+
+    private func fresh() async {
+        await runner.prepare(payload: CADExport.planJSON(plans: plans, name: title), formats: formats, title: title, scope: scope, object: object)
     }
 }
 
-struct CADIconTile: View {
-    let icon: String
-    var body: some View {
-        Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.accent)
-            .frame(width: 36, height: 36)
-            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-    }
-}
+// MARK: - Общие части (план и раскрой навеса)
 
 /// «Цена · 15 кредитов · ≈ 180 ₽» и ниже «На счёте · 40 кредитов» (меньше цены — красным, со словом «не хватает»).
 struct CADPriceRow: View {
@@ -96,29 +87,24 @@ struct CADPriceRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Цена").maketFont(14, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
+                Text("Цена").font(.subheadline).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
                 Text(credits > 0 ? CreditsText.count(credits) + " · " + billing.money(credits) : "бесплатно".tr)
-                    .maketFont(15, .bold, relativeTo: .subheadline).monospacedDigit().foregroundStyle(Theme.ink)
+                    .font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
             }
-            if credits > 0, let me = billing.me, me.enabled {
-                balanceRow(me.credits)
-            }
+            if credits > 0, let me = billing.me, me.enabled { balanceRow(me.credits) }
         }
     }
 
-    /// Остаток на счёте до оплаты: о нехватке видно сразу, а не после «Оплатить и собрать».
+    /// Остаток до оплаты: о нехватке видно сразу.
     private func balanceRow(_ balance: Int) -> some View {
         let short = balance < credits
         return HStack {
-            Text("На счёте").maketFont(14, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
+            Text("На счёте").font(.subheadline).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
-            if short {
-                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.danger)
-                    .accessibilityHidden(true)
-            }
+            if short { Image(systemName: "exclamationmark.circle.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.danger).accessibilityHidden(true) }
             Text(short ? CreditsText.count(balance) + " · " + "не хватает".tr : CreditsText.count(balance))
-                .maketFont(15, .bold, relativeTo: .subheadline).monospacedDigit()
+                .font(.headline).monospacedDigit()
                 .foregroundStyle(short ? Theme.danger : Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
@@ -126,29 +112,41 @@ struct CADPriceRow: View {
     }
 }
 
-/// Прогресс, ошибка и главное действие задачи: «Оплатить и собрать» → «Проверить снова» (уже оплачено) → «Поделиться».
+/// Ход, ошибка и главное действие: «Собрать файл · 15 кредитов» → «Проверить снова» (уже оплачено) → «Отправить файл».
 struct CADJobControls: View {
     @ObservedObject var runner: CADJobRunner
+    @ObservedObject private var billing = BillingCenter.shared
+    @State private var topUp = false
+
+    /// Кредитов меньше, чем нужно: кнопка оплаты не сработает — вместо неё «Пополнить».
+    private var short: Bool {
+        guard let quote = runner.quote, quote.credits > 0, let me = billing.me, me.enabled else { return false }
+        return me.credits < quote.credits
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if let job = runner.job, !job.ready, !job.failed, runner.working {
-                VStack(alignment: .leading, spacing: 8) {
-                    ProgressView(value: job.progress ?? 0)
-                    Text(statusText(job)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
-                }
-                .padding(14)
-                .panelCard(20)
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            if let job = runner.job, !job.ready, !job.failed, runner.working { building(job) }
             if let error = runner.error {
-                Text(error).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.danger)
+                Text(error).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
             action
-            Text("Если собрать файл не получится, кредиты вернутся.")
-                .maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            if runner.files.isEmpty {
+                Text("Если собрать файл не получится, кредиты вернутся.").captionStyle().fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .sheet(isPresented: $topUp) { PlaceWindow(.credits) }
+    }
+
+    private func building(_ job: CADExport.Job) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(statusText(job)).font(.headline).foregroundStyle(Theme.ink)
+            MaketRuler(progress: job.progress ?? 0)
+            Text("Можно закрыть — файл будет ждать здесь").captionStyle().fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .softCard()
     }
 
     private func statusText(_ job: CADExport.Job) -> String {
@@ -160,20 +158,21 @@ struct CADJobControls: View {
     @ViewBuilder private var action: some View {
         if !runner.files.isEmpty {
             ShareLink(items: runner.files) {
-                SecondaryActionLabel(title: runner.files.count > 1 ? "Поделиться файлами" : "Поделиться файлом", icon: "square.and.arrow.up")
+                MaketButtonFace(title: runner.files.count > 1 ? "Отправить файлы" : "Отправить файл", icon: "square.and.arrow.up")
             }
             .buttonStyle(.pressScale)
         } else if runner.hasPaidJob {
-            // Уже оплачено: только следим за задачей дальше, нового списания нет.
-            PrimaryButton(title: "Проверить снова", icon: "arrow.clockwise") { runner.follow() }
-                .disabled(runner.working)
+            // Уже оплачено: только следим за задачей дальше, нового списания нет. Пока следим — ход виден выше.
+            if !runner.working { PrimaryButton(title: "Проверить снова", icon: "arrow.clockwise") { runner.follow() } }
         } else if let quote = runner.quote {
-            PrimaryButton(title: quote.credits > 0 ? "Оплатить и собрать" : "Собрать файл", icon: runner.working ? "hourglass" : "shippingbox") {
-                runner.start()
+            if short {
+                PrimaryButton(title: "Пополнить кредиты", icon: "plus") { topUp = true }
+            } else {
+                PrimaryButton(title: "Собрать файл".tr + " · " + MaketPriceTag.words(quote.credits), icon: runner.working ? "hourglass" : "shippingbox") { runner.start() }
+                    .disabled(runner.working)
             }
-            .disabled(runner.working)
         } else if runner.error == nil {
-            ProgressView().tint(Theme.accent).frame(maxWidth: .infinity, minHeight: 54)
+            ProgressView().tint(Theme.accent).frame(maxWidth: .infinity, minHeight: 60).accessibilityLabel(Text("Узнаём цену…"))
         } else {
             // Первая загрузка не удалась (нет связи): цену и оплаченную задачу можно запросить снова.
             PrimaryButton(title: "Повторить", icon: "arrow.clockwise") { Task { await runner.retry() } }

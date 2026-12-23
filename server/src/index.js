@@ -589,9 +589,9 @@ function streamFile(res, filePath, options = {}, transform = null) {
   });
 }
 /** Готовый файл; для видео — с поддержкой Range (плееры запрашивают по частям). */
-function sendFile(req, res, file) {
+function sendFile(req, res, file, more = {}) {
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
-  const headers = { 'Content-Type': file.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  const headers = { 'Content-Type': file.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', ...more };
   if (range && (range[1] || range[2])) {
     let start = range[1] ? Number(range[1]) : Math.max(0, file.size - Number(range[2]));
     let end = range[1] && range[2] ? Math.min(Number(range[2]), file.size - 1) : file.size - 1;
@@ -663,18 +663,28 @@ async function handle(req, res) {
     return res.end();
   }
   // Payments: the page (Russia), ЮKassa and App Store notifications — no app token, every payment is checked with its provider.
-  // Ссылка на 3D‑модель: страница, модель USDZ (AR Quick Look) и снимок — без приложения.
-  const modelPath = /^\/m\/([A-Za-z0-9_-]{12})(?:\.(usdz|jpg))?$/.exec(url.pathname);
+  // Ссылка на 3D‑модель: страница с просмотром в браузере, файлы модели (GLB и USDZ), снимок и просмотрщик — без приложения.
+  if (req.method === 'GET' && modelShares.script(url.pathname)) {
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(modelShares.script(url.pathname));
+  }
+  const modelPath = /^\/m\/([A-Za-z0-9_-]{12})(?:\.(usdz|glb|jpg))?$/.exec(url.pathname);
   if (req.method === 'GET' && modelPath) {
     if (modelPath[2]) {
       const found = modelShares.file(modelPath[1], modelPath[2]);
-      return found ? sendFile(req, res, found) : send(res, 404, { error: 'Ссылка устарела или не найдена.' });
+      if (!found) return send(res, 404, { error: 'Ссылка устарела или не найдена.' });
+      const answer = modelShares.answer(found, req.headers);
+      if (answer.plain) return sendFile(req, res, found, answer.headers);
+      res.writeHead(answer.status, answer.headers);
+      return answer.path ? streamFile(res, answer.path) : res.end();
     }
-    const page = modelShares.page(modelPath[1]);
-    return page ? html(res, page) : closedLink(req, res, 'm', modelPath[1]);
+    const page = modelShares.open(modelPath[1]);
+    if (!page) return closedLink(req, res, 'm', modelPath[1]);
+    res.writeHead(200, page.headers);
+    return res.end(page.body);
   }
   // Прогулка по рендеру для клиента: плеер в браузере без приложения и его кадры.
-  const walkPath = /^\/w\/([A-Za-z0-9_-]{12})(?:\/(\d{1,2})\.jpg)?$/.exec(url.pathname);
+  const walkPath = /^\/w\/([A-Za-z0-9_-]{12})(?:\/(\d{1,2}|cover)\.jpg)?$/.exec(url.pathname);
   if (req.method === 'GET' && walkPath) {
     if (walkPath[2] !== undefined) {
       const picture = walkShares.image(walkPath[1], walkPath[2]);
@@ -682,8 +692,10 @@ async function handle(req, res) {
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': picture.length, 'Cache-Control': 'private, max-age=3600' });
       return res.end(picture);
     }
-    const page = walkShares.page(walkPath[1]);
-    return page ? html(res, page) : closedLink(req, res, 'w', walkPath[1]);
+    const page = walkShares.open(walkPath[1]);
+    if (!page) return closedLink(req, res, 'w', walkPath[1]);
+    res.writeHead(200, page.headers);
+    return res.end(page.body);
   }
   // Сводка объекта для подрядчика: открывается в браузере без приложения.
   const sharePath = /^\/s\/([A-Za-z0-9_-]{12})(?:\/([0-3])\.jpg)?$/.exec(url.pathname);
@@ -824,8 +836,14 @@ async function handle(req, res) {
   if (req.method === 'GET' && url.pathname === '/v1/share/links') return send(res, 200, links.list(installId, { object: url.searchParams.get('object'), code: url.searchParams.get('code') }));
   if (req.method === 'POST' && url.pathname === '/v1/share/links/close') return send(res, 200, links.close(installId, await readBody(req, 4096)));
   if (req.method === 'POST' && url.pathname === '/v1/share') return send(res, 200, shares.create(installId, await readBody(req, 8_000_000), about));
-  // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом снимок JPEG.
-  if (req.method === 'PUT' && url.pathname === '/v1/share/model') return send(res, 200, await modelShares.create(installId, req, url.searchParams.get('title'), about));
+  // Ссылка на 3D‑модель: тело — сам USDZ (до 80 МБ), потом GLB (им модель вертится в любом браузере) и снимок JPEG.
+  if (req.method === 'PUT' && url.pathname === '/v1/share/model') {
+    const query = Object.fromEntries(['kind', 'size', 'draft'].map((name) => [name, url.searchParams.get(name)]));
+    const made = await modelShares.create(installId, req, url.searchParams.get('title'), { ...about, ...query, lang: req.headers['x-app-language'] });
+    return send(res, 200, { ...made, key: links.keyOf('model', made.id) });
+  }
+  const glbPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/glb$/.exec(url.pathname);
+  if (req.method === 'PUT' && glbPath) return send(res, 200, await modelShares.glb(glbPath[1], req, installId));
   const posterPath = /^\/v1\/share\/model\/([A-Za-z0-9_-]{12})\/poster$/.exec(url.pathname);
   if (req.method === 'PUT' && posterPath) return send(res, 200, modelShares.poster(posterPath[1], await readRaw(req, 2 * 1024 * 1024), installId));
   if (req.method === 'POST' && url.pathname === '/v1/share/walk') return send(res, 200, walkShares.create(installId, await readBody(req, 24_000_000), about));

@@ -135,7 +135,7 @@ struct NikaTips: Codable, Equatable {
         return place.waiting(date).filter { item in
             guard item.isPressing, !quiet.contains(item.kind) else { return false }
             return item.date.map { date.timeIntervalSince($0) > 86_400 } ?? true
-        }.map { Idea(key: $0.id, title: $0.title, text: $0.subtitle, link: ResultAddress($0.target, object: place.id)) }
+        }.map { Idea(key: $0.id, title: $0.title, text: $0.subtitle, link: ResultAddress(target: $0.target, object: place.id)) }
     }
 }
 
@@ -143,11 +143,12 @@ struct NikaTips: Codable, Equatable {
 
 extension ResultAddress {
     /// Цель строки «Ждут вас» — адресом уведомления.
-    init(_ target: WaitingItem.Target, object: UUID?) {
+    init(target: WaitingItem.Target, object: UUID?) {
         switch target {
         case .remark(let id): self.init(.remark, id: id.uuidString, object: object)
         case .report(let id): self.init(.report, id: id.uuidString, object: object)
         case .act(let id): self.init(.act, id: id.uuidString, object: object)
+        case .contract(let id): self.init(.screen, id: "contract", part: id.uuidString, object: object)
         case .payment(let id): self.init(.payment, id: id.uuidString, object: object)
         case .task(let id): self.init(.task, id: id.uuidString, object: object)
         case .work(let id): self.init(.work, id: id.uuidString, object: object)
@@ -160,7 +161,8 @@ extension ResultAddress {
     }
 
     /// Место приложения — адресом: шаг из «Дальше». Места, до которого по адресу не дойти, открывают «Дом» объекта.
-    init(_ place: AppPlace, object: UUID?) {
+    /// С именем `to`: у мест и у адресов есть одинаковые слова (`.shopping`), и без имени одно подменяло бы другое.
+    init(to place: AppPlace, object: UUID?) {
         switch place {
         case .room(let id, _): self.init(.design, id: id.uuidString, object: object)
         case .task(let id): self.init(.task, id: id.uuidString, object: object)
@@ -173,13 +175,14 @@ extension ResultAddress {
     /// Экраны без своей вещи, на которые ведут советы: имя в адресе → место.
     static let screens: [String: AppPlace] = [
         "home": .tab(.home), "works": .tab(.works), "remarks": .remarks, "schedule": .schedule, "acceptance": .acceptance, "tasks": .tasks,
-        "estimate": .estimate, "addRoom": .addRoom, "facade": .facade, "repairPath": .repairPath, "send": .send,
+        "estimate": .estimate, "addRoom": .addRoom, "facade": .facade, "repairPath": .repairPath, "send": .send, "contract": .contracts,
     ]
 
     /// Место адреса `.screen`; nil — это другой адрес.
     var screen: AppPlace? {
         guard place == .screen else { return nil }
         if id == "acceptance", let room = part.flatMap(UUID.init(uuidString:)) { return .acceptRoom(room) }
+        if id == "contract", let one = part.flatMap(UUID.init(uuidString:)) { return .contract(one) }
         return id.flatMap { Self.screens[$0] } ?? .tab(.home)
     }
 }

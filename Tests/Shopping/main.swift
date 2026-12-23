@@ -470,6 +470,8 @@ do {
     check(list.queue()[1].items.map(\.name) == ["Розетка", "Кабель"] && list.queue()[2].items.map(\.name) == ["Плитка"], "сейчас — электрика, позже — плитка")
     near(list.queue()[1].planned, 400, "сколько стоит купить сейчас")
     check(list.queue()[3].bought == 1 && list.queue().flatMap(\.items).count == list.items.count, "ничего не потеряли")
+    check(list.queue(stage: .finish).map(\.id) == ["cart", "now"], "только чистовое: в корзине и нужно, без «позже»")
+    check(!list.queue(hideBought: true).contains { $0.id == "bought" }, "купленное скрыто")
     for need in list.items where !need.isBought { list.setStatus(.bought, of: need.id, now: t0) }
     check(list.currentStage == nil && list.queue().map(\.id) == ["bought"], "всё куплено — одна группа")
     check(ShoppingList(projectKey: "e", title: "").queue().isEmpty, "пустой список — без групп")

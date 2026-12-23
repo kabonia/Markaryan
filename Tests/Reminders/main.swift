@@ -35,13 +35,14 @@ stage.due = at(25); stage.remind = true; stage.payee = "Иван"; stage.hold = 
 home.paymentStages = [stage]
 home.paymentContractSum = 200_000
 var works = ObjectWorks()
-var remark = Remark(id: id(31), number: 3, title: "Скол на плитке", due: at(24))
+var remark = Remark(number: 3, title: "Скол на плитке", due: at(24), createdAt: at(19))
+remark.id = id(31)
 works.remarks = [remark]
 home.works = works
 func shopping(_ object: UUID, at date: Date?, bought: Bool = false) -> ShoppingList {
     var list = ShoppingList(projectKey: object.uuidString, title: "")
-    list.addOwn(name: "Клей для плитки", quantity: 5, unit: "шт")
-    if bought { for item in list.items { list.toggle(item.id) } }
+    list.addCustom(name: "Клей для плитки", count: 5)
+    if bought { for item in list.items { list.toggleBought(item.id) } }
     list.reminder = date
     return list
 }
@@ -208,9 +209,11 @@ check(NikaTips.isDelivery("Приедет плитка") && NikaTips.isDelivery(
 // MARK: 9. Адреса советов
 
 for (name, screen) in ResultAddress.screens { same(ResultAddress(.screen, id: name).screen, screen, "экран \(name)") }
-same(ResultAddress(.acceptRoom(id(61)), object: home.id).screen, .acceptRoom(id(61)), "приёмка комнаты")
-same(ResultAddress(.tasks, object: home.id).url.absoluteString, "smetapro://result/screen?id=tasks&object=\(home.id.uuidString)", "ссылка")
-same(ResultAddress(url: ResultAddress(.tasks, object: home.id).url), ResultAddress(.tasks, object: home.id), "туда и обратно")
+same(ResultAddress(to: .acceptRoom(id(61)), object: home.id).screen, .acceptRoom(id(61)), "приёмка комнаты")
+same(ResultAddress(to: .tasks, object: home.id).url.absoluteString, "smetapro://result/screen?id=tasks&object=\(home.id.uuidString)", "ссылка")
+same(ResultAddress(url: ResultAddress(to: .tasks, object: home.id).url), ResultAddress(to: .tasks, object: home.id), "туда и обратно")
+same(ResultAddress(to: .shopping, object: home.id), ResultAddress(.shopping, object: home.id), "закупка — своим адресом")
+same(ResultAddress(target: .purchase, object: home.id), ResultAddress(.shopping, object: home.id), "и из «Ждут вас»")
 check(ResultAddress(.screen, id: "нет такого").screen == .tab(.home), "незнакомый экран — «Дом»")
 
 print("Напоминания: \(passed) проверок")

@@ -40,6 +40,8 @@ private struct NoticeHost: View {
     @ObservedObject private var helper = HelperCenter.shared
     @ObservedObject private var bar = FloatingTabBarState.shared
     @ObservedObject private var overlay = AssistantOverlay.shared
+    /// Шар стал плашкой, её переставили — «Отменить» переезжает следом.
+    @ObservedObject private var nika = NikaFrame.shared
     @ObservedObject private var keyboard = AssistantKeyboard.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

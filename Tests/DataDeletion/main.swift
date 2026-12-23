@@ -248,7 +248,7 @@ UserDataPaths.cachesOverride = caches
 check(UserDataPaths.assistantMemory == base.appendingPathComponent("assistant-memory.json"), "assistant memory lives in Application Support")
 check(UserDataPaths.assistantSpeechCache == caches.appendingPathComponent("AssistantSpeech", isDirectory: true), "speech cache in Caches")
 check(UserDataPaths.assistantConversations == base.appendingPathComponent("assistant-conversations.json"), "assistant conversations live in Application Support")
-check(UserDataPaths.personal == [UserDataPaths.assistantMemory, UserDataPaths.assistantConversations, UserDataPaths.assistantSpeechCache], "personal data list")
+check(UserDataPaths.personal == [UserDataPaths.assistantMemory, UserDataPaths.assistantConversations, UserDataPaths.assistantPhotos, UserDataPaths.assistantSpeechCache], "personal data list")
 AIActionLog.fileOverride = base.appendingPathComponent("ai-actions.json")
 check(DataDeletion.removePersonalData() == 0, "nothing personal yet")
 touch("assistant-memory.json", #"{"facts":[{"text":"Меня зовут Анна"}]}"#)

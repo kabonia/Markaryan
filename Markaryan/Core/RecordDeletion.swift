@@ -81,11 +81,7 @@ extension AppStore {
     /// в фото объекта.
     func deleteCheck(_ id: UUID) {
         guard let object = activeProjectID, let removed = removeCheck(id) else { return }
-        AcceptanceStore.shared.load(object: object)
-        UndoCenter.shared.deleted(.check) { [self] in
-            editWorks(of: object) { $0.restore(removed) }
-            AcceptanceStore.shared.load(object: object)
-        }
+        UndoCenter.shared.deleted(.check) { [self] in editWorks(of: object) { $0.restore(removed) } }
     }
 }
 

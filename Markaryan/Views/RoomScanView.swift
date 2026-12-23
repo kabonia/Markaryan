@@ -877,7 +877,7 @@ struct RoomScanView: View {
         VStack {
             // Выход и здесь: если сборка зависла, человек не заперт на экране.
             HStack {
-                CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { close() }
+                CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { close() }
                 Spacer()
             }
             .padding(.horizontal, 14).padding(.top, 6)
@@ -1131,7 +1131,7 @@ struct RoomScanView: View {
                           progress: capture3D.measured ? Double(capture3D.coverage.fraction) : nil, onClose: { close() }) {
                 HStack(spacing: 8) {
                     TorchButton()
-                    CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
+                    CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true }
                 }
             }
             if let problem = capture3D.problem {

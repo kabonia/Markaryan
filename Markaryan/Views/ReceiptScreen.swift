@@ -1,0 +1,628 @@
+import SwiftUI
+import UIKit
+import Vision
+
+// MARK: - «Снять чек»: камера сразу, QR — бесплатно, без него прочитает ИИ
+// Одна дорога на все входы: «Деньги», закупка после «Оплатил», квитанция к платежу, «Приложить чек» к трате. Куда ляжет сумма,
+// решает `MoneyLedger.ReceiptTarget`; одна покупка второй раз не записывается.
+
+// MARK: Чтение QR чека
+
+enum FiscalQRReader {
+    /// Найти QR кассового чека на фото (Vision) и разобрать его.
+    static func read(_ image: UIImage) async -> FiscalQR? {
+        guard let cg = image.cgImage else { return nil }
+        let orientation = CGImagePropertyOrientation(image.imageOrientation)
+        return await Task.detached(priority: .userInitiated) { () -> FiscalQR? in
+            let request = VNDetectBarcodesRequest()
+            request.symbologies = [.qr]
+            let handler = VNImageRequestHandler(cgImage: cg, orientation: orientation, options: [:])
+            try? handler.perform([request])
+            for result in request.results ?? [] {
+                if let text = result.payloadStringValue, let qr = FiscalQR.parse(text) { return qr }
+            }
+            return nil
+        }.value
+    }
+}
+
+extension CGImagePropertyOrientation {
+    init(_ orientation: UIImage.Orientation) {
+        switch orientation {
+        case .up: self = .up
+        case .down: self = .down
+        case .left: self = .left
+        case .right: self = .right
+        case .upMirrored: self = .upMirrored
+        case .downMirrored: self = .downMirrored
+        case .leftMirrored: self = .leftMirrored
+        case .rightMirrored: self = .rightMirrored
+        @unknown default: self = .up
+        }
+    }
+}
+
+// MARK: - Чтение чека ИИ — отдельно от экрана
+
+/// Чек читается, даже если с экрана ушли: вернулись — снимок и ответ на месте, второй раз кредиты не тратятся. Приложение
+/// закрыли — ответ отдаст `PaidDelivery`.
+@MainActor final class ReceiptJob: ObservableObject {
+    enum Phase: Equatable {
+        case reading(Date)
+        case ready(ReceiptReading)
+        case failed(SavedFailure)
+    }
+
+    static let shared = ReceiptJob()
+    static let action = "Снять чек"
+    private static let tool = "receipt"
+
+    @Published private(set) var phase: Phase?
+    private(set) var photo: UIImage?
+    private(set) var object: UUID?
+    private var launch: AILaunch?
+    /// Экран чека открыт: ответ он покажет сам. Ушли — скажем плашкой и вернём туда, откуда снимали.
+    var isWatched = false
+    private var place = AppPlace.scanReceipt
+
+    var isReading: Bool { if case .reading = phase { return true } else { return false } }
+
+    /// Ответ, который пришёл без экрана.
+    func collect(_ object: UUID?) {
+        guard phase == nil, let answer = PaidDelivery.take(tool: Self.tool, object: object),
+              let reading = try? JSONDecoder().decode(ReceiptReading.self, from: answer.data), reading.isReadable else { return }
+        photo = answer.images.first.flatMap(UIImage.init(data:))
+        self.object = object
+        phase = .ready(reading)
+    }
+
+    func start(_ image: UIImage, price: AIPrice, from place: AppPlace, store: AppStore) {
+        guard !isReading else { return }
+        self.place = place
+        photo = image
+        object = store.activeProjectID
+        launch = AILaunch(.receipt, price: price, place: AIPlace(title: store.inObject ? store.projectDisplayName : "", objectID: store.activeProjectID))
+        run(store)
+    }
+
+    /// Тот же снимок тем же запуском: готовый ответ сервер отдаёт без второй оплаты.
+    func again(_ store: AppStore) { if !isReading, photo != nil, launch != nil { run(store) } }
+
+    func clear() {
+        guard !isReading else { return }
+        phase = nil
+        photo = nil
+        launch = nil
+    }
+
+    private func run(_ store: AppStore) {
+        guard let photo, let launch else { return }
+        guard let base = AIServerConfig.baseURL else { phase = .failed(.noServer); return }
+        phase = .reading(Date())
+        HelperCenter.shared.worked(Self.action)
+        let titles = store.articleChoices().map(\.title).joined(separator: ", ")
+        Task {
+            do {
+                let reading = try await launch.run { try await Self.read(photo, base: base, titles: titles) }
+                guard reading.isReadable else { throw ClaudeError.unread("", refunded: false) }
+                phase = .ready(reading)
+                Haptics.success()
+                if !isWatched {
+                    let place = self.place
+                    UndoCenter.shared.saved("Чек прочитан", button: "Открыть") { AppNavigator.shared.open(place) }
+                }
+            } catch {
+                phase = .failed(SavedFailure(error, reading: .receipt))
+                HelperCenter.shared.noted(error, action: Self.action)
+                Haptics.warning()
+            }
+        }
+    }
+
+    private static func read(_ photo: UIImage, base: URL, titles: String) async throws -> ReceiptReading {
+        let json = #"""
+        {"type":"object","properties":{"store":{"type":"string"},"date":{"type":"string"},"total":{"type":"number"},
+          "category":{"type":"string"},
+          "items":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"sum":{"type":"number"},
+            "count":{"type":"number"},"unit":{"type":"string"}},"required":["name","sum"]}}},
+          "required":["total"]}
+        """#
+        let schema = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+        var system = "На фото — кассовый чек или накладная строительного магазина. Верни магазин, дату (ДД.ММ.ГГГГ), итоговую сумму в рублях, "
+        system += "позиции — название, сумма, count — сколько штук, метров или килограммов, unit — «шт», «кг», «м», как напечатано (не видно — не пиши), "
+        system += "и одну статью расходов из списка, к которой относится покупка: " + titles + "."
+        let data = try await ServerAIClient(base: base).structured(system: system, turns: [ClaudeTurn(role: .user, text: "Прочитай чек.", image: photo)],
+                                                                   toolName: tool, toolDescription: "Данные чека", schema: schema, maxTokens: 3000)
+        return try JSONDecoder().decode(ReceiptReading.self, from: data)
+    }
+}
+
+// MARK: - Экран
+
+struct ReceiptScreen: View {
+    /// Квитанция к платежу по договору.
+    private let payment: PaymentStage?
+    /// Только что купленное из закупки: точная сумма чека делится по его статьям.
+    private let purchase: PurchaseDraft?
+    private let list: Binding<ShoppingList>?
+    /// Приложить к уже записанной трате: её сумма станет точной.
+    private let attach: UUID?
+    /// «Готово» закрывает и окно, из которого пришли; nil — просто назад.
+    private let onDone: (() -> Void)?
+
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var job = ReceiptJob.shared
+    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var network = AppNetwork.shared
+    @ObservedObject private var features = AIFeatures.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
+
+    @State private var source: PhotoSource?
+    @State private var opened = false
+    @State private var step = Step.start
+    @State private var photo: UIImage?
+    @State private var fiscal: FiscalQR?
+    @State private var sum = ""
+    @State private var shop = ""
+    @State private var items: [ReceiptItem] = []
+    @State private var day: Date?
+    @State private var suggested: String?
+    @State private var article: String?
+    /// «Это другая покупка».
+    @State private var isOther = false
+    @State private var isSame = false
+    @State private var saved: Saved?
+
+    private enum Step { case start, looking, unread, result }
+
+    private struct Saved {
+        let receipt: ReceiptRecord
+        let undo: MoneyUndo
+        /// Список закупки до записи — для «Отменить запись».
+        let list: ShoppingList?
+    }
+
+    init(payment: PaymentStage? = nil, purchase: PurchaseDraft? = nil, list: Binding<ShoppingList>? = nil, attach: UUID? = nil, onDone: (() -> Void)? = nil) {
+        self.payment = payment
+        self.purchase = purchase
+        self.list = list
+        self.attach = attach
+        self.onDone = onDone
+    }
+
+    var body: some View {
+        // ZStack: вид страницы меняется (снимок — итог), а окна, камера и `.task` держатся за неизменный корень — иначе закрылись бы.
+        ZStack { page }
+            .photoSource($source) { picked in if let image = picked.first?.image { take(image) } }
+            .holdsScreen(photo != nil && saved == nil)
+            .featureIntro(.receipt)
+            .task { await begin() }
+            .onAppear { job.isWatched = true }
+            .onDisappear { job.isWatched = false }
+            .onChange(of: job.phase) { _, phase in follow(phase) }
+    }
+
+    @ViewBuilder private var page: some View {
+        if let saved {
+            MoneyPage(title) { done(saved) }
+                .maketPinned { PrimaryButton(title: "Готово", icon: "checkmark") { if let onDone { onDone() } else { dismiss() } } }
+        } else {
+            switch step {
+            case .start: MoneyPage(title) { start }
+            case .looking: MoneyPage(title) { looking }
+            case .unread: MoneyPage(title) { picture; unread }.maketPinned { readBar }
+            case .result:
+                MoneyPage(title) { result }
+                    .maketPinned { MoneySaveBar(title: saveTitle, icon: isRefund ? "minus.circle" : "plus.circle", reason: reason) { save() } }
+            }
+        }
+    }
+
+    private var title: String { payment == nil ? "Снять чек" : "Квитанция" }
+
+    // MARK: Начало
+
+    /// Сразу камера: за чеком сюда и приходят. Закрыли её или камеры нет — остаются кнопки.
+    private func begin() async {
+        guard !opened else { return }
+        opened = true
+        job.collect(store.activeProjectID)
+        if job.object == store.activeProjectID, let phase = job.phase, let image = job.photo {
+            photo = image
+            step = .unread
+            follow(phase)
+            return
+        }
+        guard PhotoSource.hasCamera, !MaketCamera.blocked else { return }
+        // После перехода: обложка, вставшая раньше, сорвала бы анимацию страницы.
+        try? await Task.sleep(for: .milliseconds(450))
+        if photo == nil, step == .start, !Task.isCancelled { source = .camera }
+    }
+
+    private var start: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            MaketEmptyState(clip: "receipt", title: "Снимите чек целиком", text: "Чтобы были видны сумма и QR‑код. С кодом — бесплатно и сразу.")
+            SourcePicker(camera: "Снять чек") { picked in if let image = picked.first?.image { take(image) } }
+            Button { sum = ""; withAnimation(.snappy) { step = .result } } label: {
+                Text("Вписать сумму самому").font(.body.weight(.bold)).maketWordLink().frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var looking: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            picture
+            HStack(spacing: 10) { ProgressView(); Text("Ищем QR‑код…").font(.body).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity, minHeight: 60)
+        }
+    }
+
+    @ViewBuilder private var picture: some View {
+        if let photo {
+            Image(uiImage: photo).resizable().scaledToFit().frame(maxHeight: 240)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel(Text("Фото чека"))
+        }
+    }
+
+    private func take(_ image: UIImage) {
+        job.clear()
+        photo = image
+        fiscal = nil
+        sum = ""
+        shop = ""
+        items = []
+        day = nil
+        suggested = nil
+        article = nil
+        isOther = false
+        isSame = false
+        saved = nil
+        withAnimation(.snappy) { step = .looking }
+        Task {
+            let qr = await FiscalQRReader.read(image)
+            guard photo === image else { return }
+            if let qr {
+                fiscal = qr
+                sum = MoneyText.field(qr.sum)
+                day = qr.date
+                Haptics.success()
+            }
+            withAnimation(.snappy) { step = qr == nil ? .unread : .result }
+        }
+    }
+
+    // MARK: QR не нашли
+
+    private var gate: AIGate { billing.gate(.receipt, online: network.online) }
+    private var canRead: Bool { AIServerConfig.baseURL != nil && features.isEnabled("vision") }
+
+    @ViewBuilder private var unread: some View {
+        switch job.phase {
+        case .reading(let since): AIWaitCard(.receipt, startedAt: since)
+        case .failed(let failure):
+            VStack(alignment: .leading, spacing: 6) {
+                Text(failure.text).font(.body.weight(.semibold)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                Text("Снимок на месте. Сумму можно вписать и самому.").captionStyle()
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            SourcePicker(camera: "Снять чек", more: "Другое фото") { picked in if let image = picked.first?.image { take(image) } }
+        case .ready, nil:
+            VStack(alignment: .leading, spacing: 6) {
+                Text("QR‑кода не видно").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink)
+                Text("Прочитаем сумму, магазин и покупки по фото — или впишите сумму сами.").captionStyle()
+            }
+            SourcePicker(camera: "Снять чек", more: "Другое фото") { picked in if let image = picked.first?.image { take(image) } }
+        }
+    }
+
+    @ViewBuilder private var readBar: some View {
+        if job.isReading {
+            Text("Читаем чек…").font(.headline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, minHeight: 48)
+        } else {
+            if canRead { readButton }
+            Button { withAnimation(.snappy) { step = .result } } label: { SecondaryActionLabel(title: "Вписать сумму самому", icon: "pencil") }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+    }
+
+    @ViewBuilder private var readButton: some View {
+        let gate = gate
+        if let note = gate.note { Text(note).font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading) }
+        PrimaryButton(title: isFailed && gate.action == .run ? "Повторить" : gate.button("Прочитать чек"), icon: icon(gate)) { read(gate) }.disabled(!gate.enabled)
+    }
+
+    /// Не вышло по дороге — повтор бесплатный, тем же запуском; снимок не прочитался — это уже новый запрос с ценой.
+    private var isFailed: Bool { if case .failed(let failure) = job.phase { return !failure.needsNewPhotos && !failure.needsTopUp } else { return false } }
+
+    /// Где этот чек ждут: у платежа, в закупке или просто «Снять чек».
+    private var place: AppPlace { payment.map { .payment($0.id) } ?? (purchase == nil ? .scanReceipt : .shopping) }
+
+    private func icon(_ gate: AIGate) -> String {
+        switch gate.action {
+        case .topUp: return "plus"
+        case .retry: return "arrow.clockwise"
+        case .run, .wait: return isFailed ? "arrow.clockwise" : "text.viewfinder"
+        }
+    }
+
+    private func read(_ gate: AIGate) {
+        switch gate.action {
+        case .topUp: open(.credits)
+        case .retry: Task { await billing.refresh() }
+        case .wait: break
+        case .run:
+            if isFailed { job.again(store) } else if let photo { job.start(photo, price: gate.price, from: place, store: store) }
+        }
+    }
+
+    private func follow(_ phase: ReceiptJob.Phase?) {
+        guard case .ready(let reading) = phase, step != .result, job.photo === photo else { return }
+        sum = MoneyText.field(reading.total)
+        shop = reading.store
+        items = reading.items
+        day = reading.date
+        suggested = reading.category
+        withAnimation(.snappy) { step = .result }
+    }
+
+    // MARK: Итог
+
+    private var isRefund: Bool { fiscal?.kind == 2 }
+    private var amount: Double? { MoneyText.input(sum).flatMap { $0 >= 1 ? $0 : nil } }
+    private var names: [String] { items.map(\.name) }
+    private var what: String { AppStore.purchaseText(names) }
+
+    /// Этот самый чек уже в «Потрачено».
+    private var isDuplicate: Bool { fiscal.flatMap { store.objectMoney.duplicate(of: $0) }.map { store.ledger.recorded($0).amount != 0 } ?? false }
+
+    /// Похожая покупка, записанная без чека: приложить, а не прибавить ещё раз.
+    private var twin: SpendPurchase? {
+        guard payment == nil, purchase == nil, attach == nil, !isRefund, !isDuplicate, let amount else { return nil }
+        return store.recordedPurchase(total: amount, date: day)
+    }
+
+    private var similar: ReceiptRecord? {
+        guard !isDuplicate, let amount else { return nil }
+        return store.objectMoney.similarReceipt(total: isRefund ? -amount : amount, date: day ?? Date(), storeName: shop)
+    }
+
+    private var asksArticle: Bool { payment == nil && purchase == nil && attach == nil && !isSame && (twin == nil || isOther) }
+
+    private var target: MoneyLedger.ReceiptTarget? {
+        if let payment { return .payment(payment, title: store.paymentTitle(payment)) }
+        if let purchase { return .shopping(purchase) }
+        if let attach { return .purchase(attach) }
+        if isSame, let twin { return .purchase(twin.id) }
+        return article.map { .item($0) }
+    }
+
+    /// Русский ключ: почему записать нельзя.
+    private var reason: String? {
+        if isDuplicate { return "Этот чек уже записан в объекте" }
+        if amount == nil { return "Впишите сумму с чека" }
+        if isRefund, payment != nil { return "Это чек возврата — к оплате этапа он не подходит" }
+        if isRefund, purchase != nil || attach != nil { return "Это чек возврата — к покупке он не подходит" }
+        if twin != nil, !isSame, !isOther { return "Ответьте выше: та же покупка или другая" }
+        return target == nil ? "Выберите статью" : nil
+    }
+
+    private var saveTitle: String {
+        if let payment { return store.paymentPaid(payment) == nil ? "Записать оплату" : "Приложить к платежу" }
+        if attach != nil || isSame { return "Приложить чек" }
+        return isRefund ? "Вычесть из «Потрачено»" : "Добавить в «Потрачено»"
+    }
+
+    @ViewBuilder private var result: some View {
+        picture
+        VStack(alignment: .leading, spacing: 0) {
+            MoneySumField(text: $sum, label: "Сумма чека", isRefund: isRefund)
+            if fiscal != nil { Label("Сумма из QR‑кода", systemImage: "qrcode").font(.subheadline).foregroundStyle(Theme.muted).padding(.bottom, 8) }
+            if isRefund { Text("Возврат: сумма вычитается из статьи.").captionStyle().padding(.bottom, 8) }
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Магазин или что купили").font(.subheadline).foregroundStyle(Theme.muted)
+                TextField("Например, Леруа Мерлен", text: $shop).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).submitLabel(.done)
+                    .accessibilityLabel(Text("Магазин или что купили"))
+            }
+            .padding(.vertical, 10).frame(minHeight: 64)
+            if let day {
+                Text(verbatim: day.formatted(.dateTime.day().month(.wide).year())).font(.subheadline).foregroundStyle(Theme.muted).padding(.bottom, 10)
+            }
+        }
+        .padding(.horizontal, 16).softCard()
+        ReceiptItemsCard(items: items)
+        note
+        if let twin, !isOther { ReceiptTwinCard(twin: twin, isSame: $isSame, isOther: $isOther) }
+        if asksArticle, !isDuplicate {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Куда записать").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                ArticleChips(selected: $article, suggested: hint)
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        }
+        SourcePicker(camera: "Снять чек", more: photo == nil ? "Добавить фото чека" : "Другое фото") { picked in if let image = picked.first?.image { replace(image) } }
+    }
+
+    /// Сумму вписали сами, а потом сняли чек: вписанное остаётся, только если в снимке нет QR.
+    private func replace(_ image: UIImage) {
+        guard photo == nil, amount != nil else { return take(image) }
+        let typed = (sum: sum, shop: shop, article: article)
+        photo = image
+        Task {
+            guard let qr = await FiscalQRReader.read(image), photo === image else { return }
+            fiscal = qr
+            sum = MoneyText.field(qr.sum)
+            day = qr.date
+            if sum != typed.sum { Haptics.success() }
+        }
+    }
+
+    private var hint: String? {
+        if let suggested, store.ledger.items.contains(where: { $0.title == suggested }) { return suggested }
+        return store.ledger.article(for: names.isEmpty ? shop : names.joined(separator: " "))
+    }
+
+    @ViewBuilder private var note: some View {
+        if isDuplicate {
+            warning("Этот чек уже записан в объекте", "Второй раз его сумму не прибавим.")
+        } else if let similar {
+            warning("Похоже, такой чек уже есть", String(format: "%@ — %@. Если это другая покупка, записывайте.".tr, (similar.date ?? similar.createdAt).moneyDay, CalculationEngine.money(similar.total)))
+        } else if let payment {
+            let paid = store.paymentPaid(payment) != nil
+            Text(paid ? "Платёж уже отмечен — сумма не изменится." : "Сумма чека станет оплатой этого этапа.").captionStyle()
+        } else if purchase != nil {
+            Text("Точная сумма чека заменит цены списка. Статьи расходов подберём сами.").captionStyle()
+        }
+    }
+
+    private func warning(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title.tr, systemImage: "exclamationmark.circle").font(.body.weight(.bold)).foregroundStyle(Theme.warning)
+            Text(text.tr).captionStyle()
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.warningTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Запись
+
+    private func save() {
+        guard reason == nil, let amount, let target else { return }
+        let record = ReceiptRecord(photoID: nil, total: isRefund ? -amount : amount, date: day ?? Date(), storeName: shop.trimmingCharacters(in: .whitespacesAndNewlines),
+                                   what: what, fn: fiscal?.fn ?? "", fd: fiscal?.fd ?? "", fp: fiscal?.fp ?? "", items: items)
+        let before = list?.wrappedValue
+        let written = store.saveReceipt(record, photo: photo, to: target)
+        if let purchase { list?.wrappedValue.markSpendRecorded(purchase.itemIDs, purchase: written.purchase) }
+        let kept = store.ledger.receipt(store.ledger.numbered(record).id) ?? record
+        job.clear()
+        Haptics.success()
+        withAnimation(.snappy) { saved = Saved(receipt: kept, undo: written.undo, list: before) }
+        Task { await PurchaseFacts.shared.refresh(store) }
+    }
+
+    @ViewBuilder private func done(_ saved: Saved) -> some View {
+        let places = store.ledger.recorded(saved.receipt).itemIDs.compactMap { store.ledger.item($0)?.displayTitle }.joined(separator: ", ")
+        VStack(alignment: .leading, spacing: 8) {
+            Label(payment == nil ? "Записано в «Потрачено»" : "Чек приложен к платежу", systemImage: "checkmark.circle.fill")
+                .font(.headline.weight(.heavy)).foregroundStyle(Theme.success)
+            Text(verbatim: CalculationEngine.money(saved.receipt.total)).maketFont(38, .black, relativeTo: .largeTitle, digits: true).tracking(-1.4).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            if !places.isEmpty { Text(verbatim: places).captionStyle() }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .accessibilityElement(children: .combine)
+        if list == nil { MarkBoughtRow(receipt: saved.receipt) }
+        MaketActionGroup {
+            if payment == nil, purchase == nil, attach == nil {
+                MaketActionRow(symbol: "camera", title: "Снять ещё чек", separator: true, clip: "receipt") { more() }
+            }
+            MaketActionRow(symbol: "arrow.uturn.backward", title: "Отменить запись", detail: "сумма уйдёт из «Потрачено», фото удалим", destructive: true, chevron: false) { undo(saved) }
+        }
+    }
+
+    private func more() {
+        saved = nil
+        photo = nil
+        step = .start
+        if PhotoSource.hasCamera { source = .camera }
+    }
+
+    private func undo(_ saved: Saved) {
+        guard store.undoMoney(saved.undo) else { return dismiss() }
+        if let purchase, let before = saved.list { list?.wrappedValue.restoreMarks(purchase.itemIDs, from: before) }
+        withAnimation(.snappy) { self.saved = nil }
+    }
+}
+
+// MARK: - Покупки чека, та же покупка, «Отметить купленным»
+
+/// Что куплено по чеку: «Плиточный клей · 4 × 450 ₽», справа — сумма.
+struct ReceiptItemsCard: View {
+    let items: [ReceiptItem]
+    @State private var showsAll = false
+    private static let short = 6
+
+    var body: some View {
+        if !items.isEmpty {
+            let shown = showsAll ? items : Array(items.prefix(Self.short))
+            VStack(spacing: 0) {
+                ForEach(shown.indices, id: \.self) { index in
+                    row(shown[index], separator: index + 1 < shown.count || items.count > shown.count)
+                }
+                if items.count > shown.count {
+                    MaketLink("Все покупки", chevron: false) { withAnimation(.snappy) { showsAll = true } }.frame(maxWidth: .infinity, minHeight: 48)
+                }
+            }
+            .padding(.horizontal, 16).softCard()
+        }
+    }
+
+    private func row(_ item: ReceiptItem, separator: Bool) -> some View {
+        PriceRow(item.name, detail: Self.count(item), text: CalculationEngine.money(item.sum), separator: separator)
+    }
+
+    /// «4 × 450 ₽»; количество не разобрали — пусто.
+    static func count(_ item: ReceiptItem) -> String {
+        guard let count = item.count, let each = item.each, abs(count - 1) > 1e-6 else { return "" }
+        let unit = item.unit.isEmpty || item.unit == "шт" ? "" : " " + item.unit
+        return ShoppingText.number(count) + unit + " × " + CalculationEngine.money(each)
+    }
+}
+
+/// «Похоже, эта покупка уже записана»: что, сколько и когда — и два ответа. Раньше чек к записанной покупке удваивал сумму.
+struct ReceiptTwinCard: View {
+    let twin: SpendPurchase
+    @Binding var isSame: Bool
+    @Binding var isOther: Bool
+
+    var body: some View {
+        let words = [twin.date?.moneyDay ?? "", twin.what.isEmpty ? twin.payee : twin.what].filter { !$0.isEmpty }.joined(separator: " · ")
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Похоже, эта покупка уже записана").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(verbatim: CalculationEngine.money(twin.total) + (words.isEmpty ? "" : " · " + words)).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            ContractFlow {
+                ContractChip("Приложить чек к ней", selected: isSame) { isSame = true; isOther = false }
+                ContractChip("Это другая покупка", selected: isOther) { withAnimation(.snappy) { isOther = true; isSame = false } }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+}
+
+/// «Отметить купленным: 3» — товары чека, которые ещё стоят в закупке. Сумма чека уже в «Потрачено», второй раз не прибавится.
+struct MarkBoughtRow: View {
+    @EnvironmentObject private var store: AppStore
+    let receipt: ReceiptRecord
+    @State private var list = ShoppingList(projectKey: "", title: "")
+
+    private var key: String { (store.activeProjectID ?? AppStore.looseWorkID).uuidString }
+
+    var body: some View {
+        let ids = list.isEmpty ? [] : list.matches(receipt.items).map(\.id)
+        Group {
+            if !ids.isEmpty {
+                MaketActionGroup {
+                    MaketActionRow(symbol: "cart", title: String(format: "Отметить купленным: %lld".tr, ids.count),
+                                   detail: ids.compactMap { list.item($0)?.name.tr }.joined(separator: ", "), chevron: false, clip: "cart") {
+                        store.markBought(by: receipt, list: $list)
+                        Haptics.success()
+                    }
+                }
+            }
+        }
+        .onAppear { if let fresh = ShoppingListStore().load(key) { list = fresh } }
+        .onChange(of: list) { _, now in
+            guard !now.projectKey.isEmpty else { return }
+            try? ShoppingListStore().save(now)
+            Task { await PurchaseFacts.shared.refresh(store) }
+        }
+    }
+}

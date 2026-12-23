@@ -258,7 +258,7 @@ enum AssistantClient {
         guard header("Content-Type").lowercased().hasPrefix("audio/") else { throw AssistantClientError.notAudio }
         let tag = header("X-TTS-Voice")
         return AssistantSpeechAudio(voice: tag.isEmpty ? nil : tag, fallback: header("X-TTS-Fallback") == "1",
-                                    keep: header("X-TTS-Cache") != "once", chunks: chunks(bytes))
+                                    keep: header("X-TTS-Cache") != "once", marked: header("X-TTS-End") == "TAG", chunks: chunks(bytes))
     }
 
     /// Байты ответа → куски по 1 КБ (≈0,06 с звука). Обрыв связи или сервера — ошибка: оборванный звук не считается целым.
@@ -289,5 +289,7 @@ struct AssistantSpeechAudio: Sendable {
     let voice: String?
     let fallback: Bool
     var keep = true
+    /// Целая фраза кончается пустой меткой ID3 (X-TTS-End): нет её — звук оборван, даже если соединение закрылось как обычно.
+    var marked = false
     let chunks: AsyncThrowingStream<Data, Error>
 }

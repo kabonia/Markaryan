@@ -77,6 +77,8 @@ struct MaketGlassFunction: Identifiable {
     let title: String
     let note: String
     var badge = 0
+    /// Подпись о просроченном — красным.
+    var alarm = false
     let action: () -> Void
 }
 
@@ -198,7 +200,7 @@ struct MaketClipShelf: View {
                 Text(item.title.tr).maketFont(titleSize, .heavy, relativeTo: .subheadline).tracking(-0.4).foregroundStyle(Theme.ink)
                     .lineLimit(2).minimumScaleFactor(0.85)
                 if !item.note.isEmpty {
-                    Text(item.note.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                    Text(item.note.tr).font(.footnote.weight(.medium)).foregroundStyle(item.alarm ? Theme.danger : Theme.muted)
                         .lineLimit(2).minimumScaleFactor(0.85)
                 }
                 if let cost = price(item.id) {
