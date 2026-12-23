@@ -155,7 +155,8 @@ enum BudgetPlan {
     /// смету, не зная об этом, — остаётся более позднее, а не сумма двух планов.
     static func merged(_ mine: [BudgetShare], _ theirs: [BudgetShare]) -> [BudgetShare] {
         var out: [String: BudgetShare] = [:]
-        for share in theirs + mine { if out[key(share)].map({ share.at > $0.at }) ?? true { out[key(share)] = share } }
+        // Время одно, а суммы разные (план прежней версии делили на двух телефонах) — у обоих должна выйти одна и та же.
+        for share in theirs + mine { if out[key(share)].map({ (share.at, -share.amount) > ($0.at, -$0.amount) }) ?? true { out[key(share)] = share } }
         for (known, other) in [(mine, theirs), (theirs, mine)] {
             guard let typed = known.first(where: { $0.source == hand && $0.amount > 0 }), !other.contains(where: { $0.source == hand }) else { continue }
             let seen = Dictionary(known.map { (key($0), $0.at) }, uniquingKeysWith: { max($0, $1) })

@@ -1628,6 +1628,60 @@ do {
     check(typed.items[4].planned == 260_000 && typed.items[4].hasHandPlan, "её план новее")
 }
 
+// План переносят, вписывают и отменяют двое: у обоих выходит одно и то же, план — сумма своих долей, отменённое не возвращается.
+for seed in 1...(Int(ProcessInfo.processInfo.environment["MONEY_SEEDS"] ?? "") ?? 40) {
+    var dice = Seeded(state: UInt64(seed) &* 0x8CB9_2BA7_2F3D_8DD7)
+    func random(_ n: Int) -> Int { Int.random(in: 0..<n, using: &dice) }
+    func sum() -> Double { Double(random(90) + 10) * 1_000 }
+    var start = apartment()
+    for index in start.items.indices { start.items[index].planned = Double(random(3) * 50_000) }
+    var a = Person(ledger: start), b = Person(ledger: start), gone = Set<String>()
+    var last: [Bool: (source: String, before: MoneyLedger, after: MoneyLedger)] = [:]
+    func transfer(_ at: Date) -> BudgetTransfer {
+        let room = ["kitchen", "bath"][random(2)]
+        func line(_ article: String, _ part: BudgetShare.Part, covers: Double? = nil) -> PlanLine { PlanLine(article: article, room: room, part: part, amount: sum(), covers: covers) }
+        switch random(7) {
+        case 0: return BudgetTransfer(source: BudgetTransfer.rooms, scope: .object, lines: BudgetTransfer.joined(["kitchen", "bath"].flatMap { room in
+            [BudgetShare.Part.works, .materials, .walls].map { PlanLine(article: "Отделка", room: room, part: $0, amount: sum()) } + [PlanLine(article: "Черновые работы", room: room, part: .works, amount: sum())] }))
+        case 1: return BudgetTransfer(source: BudgetTransfer.design(room), scope: .room, lines: [line("Отделка", .works), line("Отделка", .materials)])
+        case 2: return BudgetTransfer(source: BudgetTransfer.materials(room), scope: .room, lines: [line("Отделка", .materials)])
+        case 3: return BudgetTransfer(source: BudgetTransfer.wall(room, random(2)), scope: .room, lines: [line("Отделка", .walls, covers: 0.25)])
+        case 4: return BudgetTransfer(source: BudgetTransfer.bid("\(random(2))"), scope: .extra, lines: [PlanLine(article: "Подрядчик: Иван", amount: sum())], itemID: "tender-1")
+        // У каждого переноса — свой номер: второй раз такой не придёт, и отменённый не должен вернуться.
+        default: return BudgetTransfer(source: BudgetTransfer.document("\(at.timeIntervalSince(t0))"), scope: .object, lines: [PlanLine(article: ["Отделка", "Баня"][random(2)], amount: sum())])
+        }
+    }
+    for round in 0..<8 {
+        for step in 0..<6 {
+            let at = t0 + Double(100 * (round + 1) + step), mine = random(2) == 0
+            var person = mine ? a : b
+            switch random(6) {
+            case 0, 1, 2, 3:
+                let next = transfer(at), before = person.ledger, answer: BudgetAnswer? = [nil, .replace, .add][random(3)]
+                person.edit(at) { $0.put(next, answer: answer, now: at) }
+                last[mine] = (next.source, before, person.ledger)
+            case 4:
+                let index = random(person.ledger.items.count), value = sum()
+                person.edit(at) { $0.items[index].typePlan(value, now: at) }
+            default:
+                guard let undo = last.removeValue(forKey: mine) else { continue }
+                person.edit(at) { $0 = $0.undoing(from: undo.before, to: undo.after, now: at) }
+                if undo.source.hasPrefix("doc-"), person.ledger.planned(from: undo.source) == nil { gone.insert(undo.source) }
+            }
+            for item in person.ledger.items { near(BudgetPlan.total(item.planShares), item.planned, "\(seed).\(round): план — сумма долей", 1) }
+            if mine { a = person } else { b = person }
+        }
+        let now = t0 + Double(100 * (round + 1) + 50)
+        let two = b.merged(with: a, now: now), one = a.merged(with: two, now: now), other = a.merged(with: b, now: now)
+        func facts(_ person: Person) -> Set<String> { Set(person.ledger.items.map { "\($0.id) \($0.title) \($0.planned)" }) }
+        same(facts(one).symmetricDifference(facts(two)), [], "\(seed).\(round): план у обоих один")
+        same(facts(other).symmetricDifference(facts(two)), [], "\(seed).\(round): кто сливал первым — не важно")
+        for source in gone { check(one.ledger.planned(from: source) == nil && two.ledger.planned(from: source) == nil, "\(seed).\(round): отменённое не вернулось — \(source)") }
+        a = one
+        if random(3) > 0 { b = two }
+    }
+}
+
 // Двое долго правят каждый своё: с обеих сторон получается одно и то же, внесённое раньше цело.
 for seed in 1...(Int(ProcessInfo.processInfo.environment["MONEY_SEEDS"] ?? "") ?? 5) {
     var dice = Seeded(state: UInt64(seed) &* 0xD134_2543_DE82_EF95)
