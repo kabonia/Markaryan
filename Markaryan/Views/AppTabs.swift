@@ -62,7 +62,6 @@ struct ProjectsTabView: View {
                 } else {
                     // Без объекта: всё равно можно вести бюджет и задачи, а голосом — сразу (голосовой помощник слушает).
                     VoiceListenCard()
-                    ObjectToolsSection()
                     ObjectShareCard()
                 }
             }
