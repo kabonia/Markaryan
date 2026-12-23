@@ -26,6 +26,21 @@ check(AIWait.time(0) == nil && AIWait.time(-5) == nil && AIWait.time(.nan) == ni
 check(AIWait.render.text(expected: 0).time == AIWait.render.text().time, "unknown → usual")
 check(AIWait.smeta.text { "[" + $0 + "]" }.lines.allSatisfy { $0.hasPrefix("[") }, "every line is translated")
 
+// Линейка по времени: растёт, к сроку почти полная, сама до конца не доходит.
+check(AIWait.progress(elapsed: 0, expected: 100) == 0 && AIWait.progress(elapsed: 50, expected: 100) > 0.4, "the ruler moves")
+var before = 0.0
+for second in stride(from: 1.0, to: 2000.0, by: 7) {
+    let now = AIWait.progress(elapsed: second, expected: 100)
+    check(now > before && now < 0.98, "never back, never done by itself: \(second)")
+    before = now
+}
+check(AIWait.progress(elapsed: .nan, expected: 100) == 0 && AIWait.progress(elapsed: 5, expected: 0) == 0 && AIWait.progress(elapsed: -3, expected: 10) == 0, "no nonsense in the ruler")
+check(!AIWait.isLate(elapsed: 199, expected: 100) && AIWait.isLate(elapsed: 201, expected: 100) && !AIWait.isLate(elapsed: 9, expected: 0), "late only after twice the usual time")
+for work in AIWait.allCases {
+    check(work.typical > 0, "\(work): the usual time")
+    check(FileManager.default.fileExists(atPath: "Markaryan/DemoRenders/shelf-\(work.clip).mp4"), "\(work): the clip \(work.clip) exists")
+}
+
 // Узнаём работу.
 check(AIWait(path: "v1/ai/json", tool: "design_proposal") == .roomDesign && AIWait(path: "v1/ai/json", tool: "quote") == .quoteCheck, "by tool")
 check(AIWait(path: "v1/ai/price-estimate", tool: nil) == .materialPrices && AIWait(path: "v1/ai/price-estimate", tool: "shop_prices") == .shopPrices, "by path")

@@ -379395,6 +379395,29 @@
           }
         }
       }
+    },
+    "Дольше обычного, но ответ ещё идёт — нажимать заново не нужно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taking longer than usual, but the answer is still on its way — no need to tap again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarda más de lo habitual, pero la respuesta sigue en camino: no hace falta pulsar otra vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比平时久一些，但结果仍在生成中，无需再次点击。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
