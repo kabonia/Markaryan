@@ -95,11 +95,12 @@ enum MoneyReminders {
         var ids = Set<String>()
         for object in objects {
             for stage in object.stages {
+                let who = stage.payee.isEmpty ? "" : " · " + stage.payee
+                let sum = stage.sum > 0 ? " — " + CalculationEngine.money(stage.sum) : ""
                 for moment in PaymentMoments.moments(due: stage.due) {
                     let content = UNMutableNotificationContent()
                     content.title = String(format: "Оплата: %@".tr, stage.title.tr)
-                    content.body = object.name + (stage.payee.isEmpty ? "" : " · " + stage.payee)
-                        + (stage.sum > 0 ? " — " + CalculationEngine.money(stage.sum) : "")
+                    content.body = object.name + who + sum
                     guard NotifyPrefs.configure(content, .payments, at: moment.date) else { return [] }
                     let id = "payment-\(object.object.uuidString)-\(stage.id.uuidString)-" + moment.mark
                     await add(id, content, at: moment.date)

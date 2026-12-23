@@ -192,13 +192,16 @@ struct MoneyUndo {
 
     /// Смета по документам, дома или навеса: `id` — номер сметы, `title` — её название (так прежняя версия называла строки).
     func documentTransfer(id: String, title: String, sections: [(title: String, sum: Double)]) -> BudgetTransfer {
-        BudgetTransfer(source: BudgetTransfer.document(id), scope: .object, lines: sections.map { BudgetTransfer.Line(article: $0.title, amount: $0.sum) },
-                       replaces: ["estimate-" + title + "-*"] + sections.map { "estimate-" + $0.title })
+        let lines = sections.map { BudgetTransfer.Line(article: $0.title, amount: $0.sum) }
+        var old = sections.map { "estimate-" + $0.title }
+        old.append("estimate-\(title)-*")
+        return BudgetTransfer(source: BudgetTransfer.document(id), scope: .object, lines: lines, replaces: old)
     }
 
     /// Выбрали мастера в «Сравнить цены мастеров»: его сумма — своей статьёй.
     func bidTransfer(id: String, name: String, sum: Double) -> BudgetTransfer {
-        BudgetTransfer(source: BudgetTransfer.bid(id), scope: .extra, lines: [BudgetTransfer.Line(article: String(format: "Подрядчик: %@".tr, name), amount: sum)], itemID: "tender-" + id)
+        let line = BudgetTransfer.Line(article: String(format: "Мастер: %@".tr, name), amount: sum)
+        return BudgetTransfer(source: BudgetTransfer.bid(id), scope: .extra, lines: [line], itemID: "tender-" + id)
     }
 
     /// Выбранная мебель: по комнатам заменяет мебель сметы. `key` — строка прежней версии.
@@ -316,9 +319,11 @@ struct MoneyUndo {
     func saveReceipt(_ receipt: ReceiptRecord, photo: UIImage?, to target: MoneyLedger.ReceiptTarget) -> (purchase: UUID?, undo: MoneyUndo) {
         let before = ledger
         var saved = before.numbered(receipt)
-        // Тот же чек уже записан (нажали дважды): ни суммы, ни второго фото.
+        // Тот же чек уже записан: ни суммы, ни второго фото — только товары и подпись, если их не было.
         if let known = before.receipt(saved.id), before.recorded(known).amount != 0 {
-            return (before.money.spends.first { $0.receiptID == saved.id }?.purchaseID, MoneyUndo(object: activeProjectID, before: before, after: before))
+            saved.photoID = known.photoID
+            changeMoney { $0.save(saved, to: target, what: Self.purchaseText) }
+            return (before.money.spends.first { $0.receiptID == saved.id }?.purchaseID, MoneyUndo(object: activeProjectID, before: before, after: ledger))
         }
         let amount = CalculationEngine.money(receipt.total)
         saved.photoID = photo.flatMap { try? addProjectPhoto($0, caption: "Чек".tr + " · " + amount, roomID: nil, wall: nil, hidden: nil) } ?? receipt.photoID
@@ -329,7 +334,8 @@ struct MoneyUndo {
             let shop = ["Чек".tr, receipt.storeName].filter { !$0.isEmpty }.joined(separator: " ")
             let articles = ledger.recorded(saved).itemIDs.compactMap { ledger.item($0)?.displayTitle }.joined(separator: ", ")
             let count = diary.count
-            addDiary(shop + ": " + amount + (articles.isEmpty ? "" : " → «" + articles + "»"))
+            let place = articles.isEmpty ? "" : " → «" + articles + "»"
+            addDiary(shop + ": " + amount + place)
             if diary.count > count { undo.diary = diary.first?.id }
         }
         if case .payment = target { syncPaymentReminders() }
@@ -486,7 +492,8 @@ struct MoneyUndo {
             let shop = isShop && !row.record.payee.isEmpty && row.title != row.record.payee ? " (" + row.record.payee + ")" : ""
             let title = !isShop && row.title == row.record.payee ? "Трата".tr : row.title
             let day = row.record.date.map { $0.formatted(.dateTime.day().month(.abbreviated)) + ", " } ?? ""
-            return day + title + shop + ": " + CalculationEngine.money(row.record.amount) + ", статья «" + row.item.displayTitle + "»"
+            let sum = CalculationEngine.money(row.record.amount)
+            return "\(day)\(title)\(shop): \(sum), статья «\(row.item.displayTitle)»"
         }
     }
 
@@ -578,7 +585,8 @@ extension BudgetQuestion {
 
     /// Кнопки: «Заменить · 340 000 ₽», «Прибавить · 640 000 ₽» — сколько станет в плане. Третья — «Оставить как есть».
     func button(_ answer: BudgetAnswer) -> String {
-        answer == .replace ? "Заменить".tr + " · " + CalculationEngine.money(replaced) : "Прибавить".tr + " · " + CalculationEngine.money(added)
+        let word = answer == .replace ? "Заменить".tr : "Прибавить".tr
+        return word + " · " + CalculationEngine.money(answer == .replace ? replaced : added)
     }
 }
 

@@ -285,8 +285,9 @@ enum PurchaseArticle {
             stage = known
         } else {
             typealias K = ShoppingClassifier.Keys
-            let words = K.electrical + K.plumbing + K.tools + K.finish + K.rough + K.walls + K.foundation + K.roof + K.facade
-            guard has(words + Keys.furniture + Keys.windows + Keys.doors + Keys.plumber + Keys.roofer) else { return nil }
+            let known = [K.electrical, K.plumbing, K.tools, K.finish, K.rough, K.walls, K.foundation, K.roof, K.facade]
+            let own = [Keys.furniture, Keys.windows, Keys.doors, Keys.plumber, Keys.roofer]
+            guard known.contains(where: has) || own.contains(where: has) else { return nil }
             stage = has(Keys.plumber) ? .plumbing : ShoppingClassifier.stage(for: name)
         }
         if stage == .electrical { return ["Электрика", "Электрика и слаботочка", "Инженерия"] }
@@ -684,8 +685,8 @@ struct SpendMerge {
     /// ванную — остаются обе. Прежняя версия долей не хранит: план не поменялся — доли на месте.
     private func article(_ l: ProjectBudgetItem, _ r: ProjectBudgetItem, _ last: ProjectBudgetItem) -> ProjectBudgetItem {
         var out = last
-        if let mine = l.shares, let theirs = r.shares, l.planShares == mine, r.planShares == theirs {
-            out.shares = BudgetPlan.merged(mine, theirs)
+        if l.shares != nil, r.shares != nil {
+            out.shares = BudgetPlan.merged(l.planShares, r.planShares)
             out.planned = BudgetPlan.total(out.shares ?? [])
         } else if out.shares == nil {
             out.shares = [l, r].first { $0.shares != nil && $0.planned == out.planned }?.shares
@@ -720,7 +721,11 @@ struct SpendMerge {
         let mineCounted = counted(local, other: remote), theirsCounted = counted(remote, other: local)
         for index in out.items.indices {
             let id = out.items[index].id
-            if let l = local.item(id), let r = remote.item(id) { out.items[index] = article(l, r, localIsNewer(Self.articleKey + id).map { $0 ? l : r } ?? out.items[index]) }
+            if let l = local.item(id), let r = remote.item(id) {
+                out.items[index] = article(l, r, localIsNewer(Self.articleKey + id).map { $0 ? l : r } ?? out.items[index])
+            } else if id.hasPrefix(BudgetPlan.itemPrefix), let gone = [local, remote].compactMap({ $0.item(id) == nil ? $0.deleted[Self.itemKey + id] : nil }).max() {
+                out.items[index].dropShares(before: gone)
+            }
             let listed = spends.reduce(0) { $1.itemID == id ? $0 + $1.amount - $1.carried : $0 }
             out.items[index].actual = max(0, SpendBook.rounded((revived.contains(id) ? 0 : base(id, mineCounted, theirsCounted)) + listed))
         }
