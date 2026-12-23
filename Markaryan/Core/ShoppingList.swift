@@ -1468,11 +1468,19 @@ struct ShoppingList: Codable, Equatable, Sendable {
     /// 25КГ»): сравниваем начала слов, а первое слово чека обязано быть в названии — иначе клей для плитки отметил бы плитку.
     /// Похожих в списке несколько — не угадываем.
     func matches(_ names: [String]) -> [(name: Int, id: UUID)] {
+        // Короткими шагами: одну длинную цепочку компилятор на Mac разбирает по нескольку секунд.
+        let small: Set<String> = ["для", "под", "при", "или"]
         func stems(_ text: String) -> [String] {
-            ShoppingClassifier.normalized(text).split { !$0.isLetter && !$0.isNumber }.map(String.init)
-                .filter { $0.count >= 3 && $0.contains(where: \.isLetter) && !["для", "под", "при", "или"].contains($0) }.map { String($0.prefix(4)) }
+            let words: [Substring] = ShoppingClassifier.normalized(text).split { !$0.isLetter && !$0.isNumber }
+            let named = words.filter { word in
+                guard word.count >= 3, !small.contains(String(word)) else { return false }
+                return word.contains { $0.isLetter }
+            }
+            return named.map { String($0.prefix(4)) }
         }
-        let open = items.filter { !$0.isBought }.map { (id: $0.id, stems: Set(stems($0.name))) }.filter { !$0.stems.isEmpty }
+        let waiting = items.filter { !$0.isBought }
+        let known: [(id: UUID, stems: Set<String>)] = waiting.map { ($0.id, Set(stems($0.name))) }
+        let open = known.filter { !$0.stems.isEmpty }
         return names.enumerated().compactMap { index, name in
             let words = stems(name)
             guard let first = words.first else { return nil }
