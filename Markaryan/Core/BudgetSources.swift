@@ -93,8 +93,12 @@ struct BudgetQuestion: Equatable {
 
 enum BudgetPlan {
     static let hand = "hand"
+    /// Статьи, которые завёл сам перенос.
+    static let itemPrefix = "plan-"
     /// Убранные доли помним столько же, сколько надгробия совместного доступа.
     static let memory: TimeInterval = 90 * 24 * 3600
+    /// «Сразу после»: новее этой правки, но старше всего, что сделали потом.
+    static let moment: TimeInterval = 0.001
 
     /// План статьи, целыми рублями.
     static func total(_ shares: [BudgetShare]) -> Double {
@@ -125,10 +129,11 @@ enum BudgetPlan {
         if let whole = own.filter({ $0.part == .all }).max(by: { $0.at < $1.at }) {
             base = max(whole.amount, own.contains { $0.part == .materials || $0.part == .walls } ? sum(goods) : 0)
         }
-        return base + tiles + sum(latest([.furniture])) + sum(estimate.filter { $0.part == .all })
+        let furniture = sum(latest([.furniture])), rest = sum(estimate.filter { $0.part == .all })
+        return base + tiles + furniture + rest
     }
 
-    static func key(_ share: BudgetShare) -> String { share.source + "|" + (share.room ?? "") + "|" + share.part.rawValue }
+    static func key(_ share: BudgetShare) -> String { "\(share.source)|\(share.room ?? "")|\(share.part.rawValue)" }
 
     /// Те же доли; порядок не важен: после обмена с соавтором он другой.
     static func same(_ a: [BudgetShare]?, _ b: [BudgetShare]?) -> Bool {
@@ -136,19 +141,19 @@ enum BudgetPlan {
         return ordered(a) == ordered(b)
     }
 
-    /// «Отменить» перенос: доли как были. Убранные помечаем, а вернувшиеся считаем свежими: у второго участника перенос уже мог
-    /// появиться, и при обмене он вернул бы его.
+    /// «Отменить» перенос: доли как были. У второго участника перенос уже мог появиться, и при обмене он вернул бы его: убранное
+    /// помечаем, а вернувшееся ставим сразу после отменённой правки — что второй за это время поменял сам, остаётся за ним.
     static func restored(_ was: ProjectBudgetItem, after became: ProjectBudgetItem, now: Date) -> [BudgetShare]? {
         guard !same(was.shares, became.shares) else { return was.shares }
         let old = was.planShares, new = became.planShares
-        return old.map { share in
+        let back = old.map { share -> BudgetShare in
             guard !new.contains(share) else { return share }
             var back = share
-            back.at = now
+            back.at = (new.first { key($0) == key(share) }?.at ?? now) + moment
             return back
-        } + new.filter { share in !old.contains { key($0) == key(share) } }.map { share in
-            BudgetShare(source: share.source, room: share.room, part: share.part, amount: 0, covers: share.covers, at: now)
         }
+        let gone = new.filter { share in !old.contains { key($0) == key(share) } }
+        return back + gone.map { $0.removed(now) }
     }
 
     /// Доли статьи от двух участников: у каждой — более поздняя. Один вписал план руками, а второй в это время перенёс
@@ -173,11 +178,41 @@ enum BudgetPlan {
     }
 }
 
+extension BudgetShare {
+    /// Доли больше нет: помним, чтобы её не вернул второй участник.
+    fileprivate func removed(_ at: Date) -> BudgetShare {
+        BudgetShare(source: source, room: room, part: part, amount: 0, covers: covers, at: at)
+    }
+}
+
 extension ProjectBudgetItem {
-    /// Доли, если они сходятся с планом. План поправили мимо них (прежняя версия, поле статьи) — всё вписано руками.
+    /// Доли плана. План поправили мимо них (прежняя версия, поле статьи) — он вписан руками, прежние доли не в счёт.
     var planShares: [BudgetShare] {
-        if let shares, abs(BudgetPlan.total(shares) - planned) < 1 { return shares }
-        return planned >= SpendBook.noise ? [BudgetShare(source: BudgetPlan.hand, amount: planned, at: .distantPast)] : []
+        guard let shares else { return planned >= SpendBook.noise ? [BudgetShare(source: BudgetPlan.hand, amount: planned, at: .distantPast)] : [] }
+        guard abs(BudgetPlan.total(shares) - planned) >= 1 else { return shares }
+        let at = (shares.map(\.at).max() ?? .distantPast) + BudgetPlan.moment
+        return shares.filter { $0.source != BudgetPlan.hand }.map { $0.removed(at) } + [BudgetShare(source: BudgetPlan.hand, amount: planned, at: at)]
+    }
+
+    /// Статью завёл перенос, один участник его отменил, а второй в это время прибавил к ней своё: отменённое не возвращается.
+    mutating func dropShares(before date: Date) {
+        guard shares != nil else { return }
+        let left = planShares.map { $0.at > date || $0.amount <= 0 ? $0 : $0.removed(date) }
+        shares = left
+        planned = BudgetPlan.total(left)
+    }
+
+    /// «Отменить» удаление статьи: её доли — свежее, чем отметка об удалении у второго участника.
+    func returned(_ now: Date) -> ProjectBudgetItem {
+        guard shares != nil else { return self }
+        var out = self
+        out.shares = planShares.map { share in
+            guard share.amount > 0 else { return share }
+            var fresh = share
+            fresh.at = now
+            return fresh
+        }
+        return out
     }
 
     /// План вписан руками — целиком или частью.
@@ -190,12 +225,7 @@ extension ProjectBudgetItem {
 
     /// Вписать план руками: прежние доли больше не в счёт.
     mutating func typePlan(_ value: Double, now: Date = Date()) {
-        var list = planShares.map { share -> BudgetShare in
-            var gone = share
-            gone.amount = 0
-            gone.at = now
-            return gone
-        }.filter { $0.source != BudgetPlan.hand }
+        var list = planShares.filter { $0.source != BudgetPlan.hand }.map { $0.removed(now) }
         list.append(BudgetShare(source: BudgetPlan.hand, amount: value, at: now))
         shares = list
         planned = value
@@ -278,7 +308,7 @@ extension MoneyLedger {
                     || transfer.scope != .room && everywhere == .replace && BudgetTransfer.isWhole(share.source)
                 guard share.amount > 0, share.source == transfer.source || isReplaced else { return share }
                 changed = true
-                return BudgetShare(source: share.source, room: share.room, part: share.part, amount: 0, covers: share.covers, at: now)
+                return share.removed(now)
             }
             guard changed else { continue }
             items[i].setShares(list + new, now: now)
@@ -294,8 +324,8 @@ extension MoneyLedger {
         let clean = article.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
         // Номер — из названия: перенесли двое — статья одна.
-        let own = transfer.itemID ?? "plan-" + SpendBook.number("plan", ShoppingClassifier.normalized(clean)).uuidString
-        items.append(ProjectBudgetItem(id: index(own) == nil ? own : "plan-" + UUID().uuidString, title: clean))
+        let own = transfer.itemID ?? BudgetPlan.itemPrefix + SpendBook.number("plan", ShoppingClassifier.normalized(clean)).uuidString
+        items.append(ProjectBudgetItem(id: index(own) == nil ? own : BudgetPlan.itemPrefix + UUID().uuidString, title: clean))
         return items.last?.id
     }
 
@@ -329,7 +359,7 @@ extension MoneyLedger {
     private mutating func dropBare(_ transfer: BudgetTransfer) {
         items.removeAll { item in
             guard item.shares != nil, item.planned < SpendBook.noise, item.actual < SpendBook.noise, !money.spends.contains(where: { $0.itemID == item.id }) else { return false }
-            return ["plan-", "market-", "estimate-", "tender-"].contains { item.id.hasPrefix($0) } || transfer.replaces.contains(item.id)
+            return [BudgetPlan.itemPrefix, "market-", "estimate-", "tender-"].contains { item.id.hasPrefix($0) } || transfer.replaces.contains(item.id)
         }
     }
 }

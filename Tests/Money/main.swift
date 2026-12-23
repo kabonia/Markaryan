@@ -882,6 +882,7 @@ do {
     same(again, ledger.money.spends.first?.purchaseID, "тот же чек ещё раз — та же покупка")
     same(ledger.receipt(receipt.id)?.items, lines, "строки дополнили чек")
     near(ledger.item("tile")!.actual, 2440, "сумма — один раз")
+    check(ledger.receipt(receipt.id)?.photoID == nil && ledger.money.receipts.count == 1 && ledger.money.spends.count == 1, "чек и запись — по одной")
     let key = "receipt:" + receipt.id.uuidString
     func merged(_ l: ReceiptRecord, _ r: ReceiptRecord, _ lt: Date, _ rt: Date) -> ReceiptRecord? {
         SpendMerge(local: SpendMerge.Side(items: [], money: ObjectMoney(receipts: [l]), stamps: [key: lt], deleted: [:]),
@@ -1655,7 +1656,7 @@ for seed in 1...(Int(ProcessInfo.processInfo.environment["MONEY_SEEDS"] ?? "") ?
         for step in 0..<6 {
             let at = t0 + Double(100 * (round + 1) + step), mine = random(2) == 0
             var person = mine ? a : b
-            switch random(6) {
+            switch random(7) {
             case 0, 1, 2, 3:
                 let next = transfer(at), before = person.ledger, answer: BudgetAnswer? = [nil, .replace, .add][random(3)]
                 person.edit(at) { $0.put(next, answer: answer, now: at) }
@@ -1663,10 +1664,17 @@ for seed in 1...(Int(ProcessInfo.processInfo.environment["MONEY_SEEDS"] ?? "") ?
             case 4:
                 let index = random(person.ledger.items.count), value = sum()
                 person.edit(at) { $0.items[index].typePlan(value, now: at) }
+            case 5:
+                // Прежний экран правит план мимо долей.
+                let index = random(person.ledger.items.count), value = sum()
+                person.edit(at) { $0.items[index].planned = value }
             default:
                 guard let undo = last.removeValue(forKey: mine) else { continue }
+                let known = gone.filter { person.ledger.planned(from: $0) == nil }
                 person.edit(at) { $0 = $0.undoing(from: undo.before, to: undo.after, now: at) }
                 if undo.source.hasPrefix("doc-"), person.ledger.planned(from: undo.source) == nil { gone.insert(undo.source) }
+                // Вернул то, что сам же и убрал, ещё не зная, что второй это отменил, — так и просил.
+                gone.subtract(known.filter { person.ledger.planned(from: $0) != nil })
             }
             for item in person.ledger.items { near(BudgetPlan.total(item.planShares), item.planned, "\(seed).\(round): план — сумма долей", 1) }
             if mine { a = person } else { b = person }
@@ -1676,7 +1684,10 @@ for seed in 1...(Int(ProcessInfo.processInfo.environment["MONEY_SEEDS"] ?? "") ?
         func facts(_ person: Person) -> Set<String> { Set(person.ledger.items.map { "\($0.id) \($0.title) \($0.planned)" }) }
         same(facts(one).symmetricDifference(facts(two)), [], "\(seed).\(round): план у обоих один")
         same(facts(other).symmetricDifference(facts(two)), [], "\(seed).\(round): кто сливал первым — не важно")
-        for source in gone { check(one.ledger.planned(from: source) == nil && two.ledger.planned(from: source) == nil, "\(seed).\(round): отменённое не вернулось — \(source)") }
+        for source in gone { 
+            let back = (one.ledger.items + two.ledger.items).first { $0.planShares.contains { $0.source == source && $0.amount > 0 } }
+            check(back == nil, "\(seed).\(round): отменённое не вернулось — \(source) в «\(back?.title ?? "")»: \(back?.planShares ?? [])")
+        }
         a = one
         if random(3) > 0 { b = two }
     }

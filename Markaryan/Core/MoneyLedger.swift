@@ -374,13 +374,11 @@ struct MoneyLedger: Equatable {
     mutating func save(_ receipt: ReceiptRecord, to target: ReceiptTarget, what: ([String]) -> String = { $0.joined(separator: ", ") }) -> UUID? {
         var saved = numbered(receipt)
         if let at = money.receipts.firstIndex(where: { $0.id == saved.id }) {
-            // Лежал незаписанным, сняли ещё раз: новое фото и подпись, если их не было.
-            if !money.spends.contains(where: { $0.receiptID == saved.id }) {
-                if let photo = saved.photoID { money.receipts[at].photoID = photo }
-                if money.receipts[at].storeName.isEmpty { money.receipts[at].storeName = saved.storeName }
-                if money.receipts[at].what.isEmpty { money.receipts[at].what = saved.what }
-                if money.receipts[at].items.isEmpty { money.receipts[at].items = saved.items }
-            }
+            // Сняли ещё раз: дополняем то, чего не было, — подпись и товары (по QR их не узнать), а у незаписанного и фото.
+            if let photo = saved.photoID, !money.spends.contains(where: { $0.receiptID == saved.id }) { money.receipts[at].photoID = photo }
+            if money.receipts[at].storeName.isEmpty { money.receipts[at].storeName = saved.storeName }
+            if money.receipts[at].what.isEmpty { money.receipts[at].what = saved.what }
+            if money.receipts[at].items.isEmpty { money.receipts[at].items = saved.items }
         } else {
             saved.budgetItemID = nil
             saved.listed = true
@@ -630,7 +628,7 @@ struct MoneyLedger: Equatable {
             let actual = max(0, SpendBook.rounded(rest + out.money.spends.reduce(0) { $1.itemID == id ? $0 + $1.amount - $1.carried : $0 }))
             if let was, became == nil, out.index(id) == nil {
                 let position = before.index(id) ?? out.items.count
-                out.items.insert(was, at: min(position, out.items.count))
+                out.items.insert(was.returned(now), at: min(position, out.items.count))
             }
             guard let i = out.index(id) else { continue }
             if was == nil, let became, actual < SpendBook.noise, out.items[i].planned == became.planned {
