@@ -86,10 +86,8 @@ final class SpeechPlayer: @unchecked Sendable {
         done?(.finished(ok: true, seconds: 1, loudness: -14))
     }
     func halt() { locked { talk += 1; report = nil } }
-    func pause() {}
     func hush(_ on: Bool) {}
     func cue(_ sound: [Float]) { locked { cues.append((sound, engine)) } }
-    func resume() {}
     func now() -> (level: Double, seconds: Double, stuck: Bool) { (0.5, 0, false) }
 }
 

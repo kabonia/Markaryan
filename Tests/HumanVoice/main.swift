@@ -161,11 +161,15 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     await voice.say("Кредиты есть.")
     check(voice.notice == nil && voice.silentReason == nil && speechCalls.count == e + 2, "E: the assistant answered → voice again")
 
-    // Выключенные ответы — только текст; ролик‑подсказка звучит всё равно.
+    // Выключенные ответы — только текст; «Озвучить» и «Послушать» человек просит сам — звучат всё равно.
     defaults.set(false, forKey: HumanVoice.speakKey)
     let n = played.count
     await voice.say("Выключено.")
     check(played.count == n && voice.caption == "Выключено.", "answers off → text only")
+    await voice.read("Выключено.")
+    check(played.count == n + 1 && played.last == Played(sound: sound("bbb", "Выключено.")) && !voice.unspoken, "answers off → «Озвучить» still speaks")
+    await voice.preview()
+    check(played.count == n + 2, "answers off → «Послушать» still speaks")
     defaults.removeObject(forKey: HumanVoice.speakKey)
 
     // Перебили: реплика кончается сразу, звук следующей — её собственный.

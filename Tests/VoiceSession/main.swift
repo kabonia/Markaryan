@@ -111,6 +111,22 @@ var failures = 0, passed = 0
     settle()
     check(journal.take(), ["off"], "a tool gives the sound back")
     check(sound.current == nil, "nobody owns the sound")
+    // Ушли с уровня посреди речи: речь не оборвалась, а кончилась — звук свободен.
+    try! sound.begin(.tool)
+    try! sound.begin(.speech)
+    sound.end(.tool)
+    settle()
+    check(journal.take(), ["playback/default", "on", "playback/spokenAudio", "on"], "leaving the tool does not cut the speech")
+    check(sound.current == .speech, "the speech still owns the sound")
+    sound.end(.speech, stopping: AVAudioEngine())
+    settle()
+    check(journal.take(), ["engine stopped", "off"], "the speech ends without the tool: the sound is given back")
+    // Открыли и тут же закрыли.
+    try! sound.begin(.tool)
+    sound.end(.tool)
+    settle()
+    check(journal.take(), ["playback/default", "on", "off"], "opened and closed at once: in order")
+    check(sound.current == nil, "nobody holds the sound")
 }
 MainActor.assumeIsolated { run() }
 
