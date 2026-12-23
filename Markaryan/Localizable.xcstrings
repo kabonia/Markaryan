@@ -380247,29 +380247,6 @@
         }
       }
     },
-    "Не дошло": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not sent"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se envió"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未送达"
-          }
-        }
-      }
-    },
     "Не закрывайте приложение, пока модель уходит.": {
       "extractionState": "manual",
       "localizations": {
@@ -380381,29 +380358,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "对方用浏览器就能打开模型，无需安装应用。"
-          }
-        }
-      }
-    },
-    "Посмотреть, что увидит получатель": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See what the recipient sees"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ver lo que verá el destinatario"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "看看对方会看到什么"
           }
         }
       }
