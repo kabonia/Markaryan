@@ -2593,7 +2593,7 @@ struct WalkthroughView: View {
         order.append(contentsOf: model.map.rooms.indices)
         for index in order where model.map.rooms.indices.contains(index) {
             let plan = model.map.rooms[index].plan
-            if let proposal = plan.proposals.last { return EstimateTarget(plan: plan, proposal: proposal) }
+            if let proposal = plan.chosenProposal { return EstimateTarget(plan: plan, proposal: proposal) }
         }
         return nil
     }
