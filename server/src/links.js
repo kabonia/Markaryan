@@ -1,5 +1,5 @@
 // «Кто видит объект», часть «по ссылкам»: все живые ссылки объекта одним списком — подрядчику и мастеру (/s), прогулка (/w),
-// 3D‑модель (/m), запрос цен (/t) — и закрытие любой раньше срока. Хозяин общего объекта видит и закрывает и те ссылки,
+// 3D‑модель (/m), запрос цен (/t), страница мастера (/b) — и закрытие любой раньше срока. Хозяин общего объекта видит и закрывает и те ссылки,
 // которые сделали другие участники (в том числе бывшие); остальные участники видят тот же список и закрывают только свои.
 // Адрес ссылки отдаётся только тому, кто её сделал: остальным — короткая метка.
 import crypto from 'node:crypto';
@@ -10,6 +10,7 @@ import * as shares from './shares.js';
 import * as walkShares from './walk-shares.js';
 import * as modelShares from './model-shares.js';
 import * as tenders from './tenders.js';
+import * as crew from './crew.js';
 import * as objectSync from './object-sync.js';
 
 /** Вид ссылки → буква её адреса и хранилище (`links` модуля). Новый вид добавляется одной строкой. */
@@ -18,6 +19,7 @@ const KINDS = {
   walk: { letter: 'w', store: walkShares.links },
   model: { letter: 'm', store: modelShares.links },
   prices: { letter: 't', store: tenders.links },
+  crew: { letter: 'b', store: crew.links },
 };
 const byLetter = (letter) => Object.values(KINDS).find((kind) => kind.letter === letter)?.store;
 

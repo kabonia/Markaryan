@@ -17,13 +17,14 @@ enum Engineering {
         plan.levels = Array(Set(rooms.map(\.level))).sorted()
         var routers: [Int: EngRouter] = [:]
         for level in plan.levels { routers[level] = EngRouter(rooms: rooms.filter { $0.level == level }) }
-        plan.hasGas = EngGas.detect(rooms)
+        // Есть ли газ: ответ человека в настройках схемы, без ответа — по плану и дизайну.
+        plan.hasGas = input.options.gas ?? EngGas.detect(rooms)
 
-        // Вода и канализация, вентиляция, отопление, газ.
-        let water = EngPlumbing.build(rooms: rooms, kind: input.kind, routers: routers)
-        let vent = EngVent.build(rooms: rooms, risers: water.risers, gas: plan.hasGas, rules: rules)
-        let heating = EngHeating.build(rooms: rooms, kind: kind, routers: routers)
-        let gas: (devices: [EngDevice], runs: [EngRun], assumptions: [EngAssumption]) = plan.hasGas ? EngGas.build(rooms: rooms) : ([], [], [])
+        // Вода и канализация, вентиляция, отопление, газ; стояки, решётки и котёл — там, где их уточнил человек.
+        let water = EngPlumbing.build(rooms: rooms, kind: input.kind, routers: routers, edits: input.edits)
+        let vent = EngVent.build(rooms: rooms, risers: water.risers, gas: plan.hasGas, rules: rules, edits: input.edits)
+        let heating = EngHeating.build(rooms: rooms, kind: kind, routers: routers, edits: input.edits)
+        let gas: (devices: [EngDevice], runs: [EngRun], assumptions: [EngAssumption]) = plan.hasGas ? EngGas.build(rooms: rooms, edits: input.edits) : ([], [], [])
         plan.devices = water.devices + vent.devices.filter { $0.kind != .fan } + heating.devices + gas.devices
         plan.runs = water.runs + vent.runs + heating.runs + gas.runs
         plan.issues = slopes(water.issues, runs: water.runs, rules: rules)
@@ -88,7 +89,7 @@ enum Engineering {
                                       moved: input.edits.panel != nil || input.edits.panelLocal != nil))
         if spot.assumed {
             plan.assumptions.append(EngAssumption(code: "panelAssumed", message: "Щит поставлен у входной двери — уточните, где он на самом деле.",
-                                                  layer: .power, level: spot.room.level, at: spot.point))
+                                                  layer: .power, level: spot.room.level, at: spot.point, target: "panel"))
         }
         if panel.powerAssumed {
             plan.assumptions.append(EngAssumption(code: "powerAssumed", message: "Разрешённая мощность принята типовой — уточните по договору с сетевой компанией.",

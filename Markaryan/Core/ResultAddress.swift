@@ -40,6 +40,8 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case task
         /// Закупка объекта: object.
         case shopping
+        /// «Сравнить магазины»: цены на закупку объекта object.
+        case shops
         /// Мои макеты дома: id — номер обмера, nil — весь список.
         case houseScans
         /// Обращение в поддержку, где ответил оператор: id.
@@ -86,7 +88,7 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case .film: return "Смотреть ролик"
         case .walk: return "Гулять"
         case .planImage: return "Открыть план"
-        case .answer, .saved, .work, .remark, .report, .act, .priceRequest, .photos: return "Открыть"
+        case .answer, .saved, .work, .remark, .report, .act, .priceRequest, .photos, .shops: return "Открыть"
         case .payment: return "Открыть платёж"
         case .task: return "Открыть задачу"
         case .shopping: return "Открыть закупку"
@@ -123,6 +125,7 @@ struct ResultAddress: Codable, Hashable, Sendable {
         if let key = rest("house360-") { return ResultAddress(.house, id: key, part: "360") }
         if let key = rest("housephotos-") { return ResultAddress(.house, id: key, part: "photos") }
         if let key = rest("housescan-") { return ResultAddress(.houseScans, id: key) }
+        if let key = rest("shops-") { return ResultAddress(.shops, object: UUID(uuidString: key)) }
         return nil
     }
 
