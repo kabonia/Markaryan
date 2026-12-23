@@ -701,7 +701,7 @@ struct WallUnderTileView: View {
             save(image)
             cameraImage = nil
         }
-        .sheet(item: $viewing) { photo in MaketPhotoViewer(photo: photo) }
+        .fullScreenCover(item: $viewing) { photo in MaketPhotoViewer(photo: photo) }
     }
 
     private func save(_ image: UIImage) {

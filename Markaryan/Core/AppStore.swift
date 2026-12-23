@@ -1340,6 +1340,7 @@ extension SmetaProBackup {
 
     /// То же для задач и комнат: у открытого объекта они в самом хранилище, у остальных — в своём объекте.
     func updateTasks(of id: UUID, _ change: (inout [ProjectTask]) -> Void) { updateList(of: id, \.projectTasks, \.tasks, change) }
+    func updatePhotos(of id: UUID, _ change: (inout [ProjectPhoto]) -> Void) { updateList(of: id, \.projectPhotos, \.projectPhotos, change) }
     func updatePlans(of id: UUID, _ change: (inout [FloorPlan]) -> Void) { updateList(of: id, \.floorPlans, \.floorPlans, plans: true, change) }
 
     private func updateList<Item>(of id: UUID, _ open: ReferenceWritableKeyPath<AppStore, [Item]>, _ stored: WritableKeyPath<ProjectWorkspace, [Item]>,
