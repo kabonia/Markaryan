@@ -125,6 +125,24 @@ let lostFile = chain.open(path: path, body: body("c4"), owner: owner, now: late2
 check(lostFile?.answer == nil && lostFile?.ticket == "c1", "no file any more — ask with the old key")
 try? FileManager.default.removeItem(at: chainRoot)
 
+// Экран знает свой ключ, а запрос ушёл с прежним: второй заход за счёт сервера и возврат кредитов — по настоящему.
+let keysRoot = FileManager.default.temporaryDirectory.appendingPathComponent("keys-\(UUID().uuidString)", isDirectory: true)
+let keys = PaidAnswers(root: keysRoot, launch: "1")
+_ = keys.open(path: path, body: body("a1"), owner: owner, now: t0)
+keys.lostLine("a1", now: t0)
+_ = keys.open(path: path, body: body("a2"), owner: owner, now: t0.addingTimeInterval(60))
+check(keys.sentKey("a2") == "a1" && keys.sentKey("a1") == "a1" && keys.sentKey("другой") == "другой", "the key the server knows")
+let redo = keys.open(path: path, body: body("a2-2", text: "ещё раз", extra: ["parentKey": "a2"]), owner: owner, now: t0.addingTimeInterval(90))
+let redoBody = redo.flatMap { (try? JSONSerialization.jsonObject(with: Data(contentsOf: $0.file))) as? [String: Any] }
+check(redo?.ticket == "a2-2" && redoBody?["parentKey"] as? String == "a1" && redoBody?["requestKey"] as? String == "a2-2", "the second pass refers to it")
+_ = keys.keep("a1", answer: answer, now: t0.addingTimeInterval(100))
+check(keys.open(path: path, body: body("a3"), owner: owner, now: t0.addingTimeInterval(200))?.answer == answer && keys.sentKey("a3") == "a1", "a kept answer too")
+check(PaidAnswers.mark(["a": 1, "parentKey": "x"]) == PaidAnswers.mark(["a": 1]), "whose second pass it is — not the content")
+keys.close("a1", now: t0)
+_ = keys.open(path: path, body: body("a3"), owner: owner, now: t0.addingTimeInterval(300))
+check(keys.sentKey("a3") == "a3", "the old ticket is gone — now its own key")
+try? FileManager.default.removeItem(at: keysRoot)
+
 // Цены материалов стареют за неделю, остальное ждёт месяц.
 let priceRoot = FileManager.default.temporaryDirectory.appendingPathComponent("prices-\(UUID().uuidString)", isDirectory: true)
 let prices = PaidAnswers(root: priceRoot, launch: "1"), pricePath = "v1/ai/price-estimate", week: TimeInterval = 7 * 86_400
@@ -143,6 +161,9 @@ try? FileManager.default.removeItem(at: priceRoot)
 let html = Data("<html>504 Gateway Time-out</html>".utf8), own = Data(#"{"error":"Движки заняты","refunded":true}"#.utf8)
 check(PaidAnswers.isRefusal(status: 402, body: Data()) && PaidAnswers.isRefusal(status: 429, body: html), "4xx is a refusal")
 check(PaidAnswers.isRefusal(status: 503, body: own), "the server said so itself")
+let higher = Data(#"{"error":"Это стоит 7 кредитов","code":"ask_pay","price":7}"#.utf8), empty = Data(#"{"error":"Не хватает","code":"no_credits"}"#.utf8)
+check(PaidAnswers.isShort(status: 402, body: empty) && PaidAnswers.isShort(status: 402, body: Data()) && !PaidAnswers.isShort(status: 429, body: empty), "short of credits")
+check(!PaidAnswers.isShort(status: 402, body: higher) && PaidAnswers.isRefusal(status: 402, body: higher), "a higher price is not an empty balance")
 check(!PaidAnswers.isRefusal(status: 504, body: html) && !PaidAnswers.isRefusal(status: 502, body: Data()) && !PaidAnswers.isRefusal(status: 408, body: Data())
       && !PaidAnswers.isRefusal(status: 0, body: Data()), "lost on the way — the answer may be ready")
 let refusedRoot = FileManager.default.temporaryDirectory.appendingPathComponent("refused-\(UUID().uuidString)", isDirectory: true)

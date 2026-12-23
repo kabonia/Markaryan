@@ -107,6 +107,8 @@ final class PaidAnswers: @unchecked Sendable {
     private let root: URL
     private let lock = NSLock()
     private var loaded: [String: PaidTicket]?
+    /// Ключ, который знает экран, → с которым запрос ушёл на самом деле (у повтора — прежний).
+    private var sentAs: [String: String] = [:]
 
     init(root: URL? = nil, launch: String = UUID().uuidString) {
         self.root = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -135,10 +137,16 @@ final class PaidAnswers: @unchecked Sendable {
         // Тот же запрос, ответ на который ещё не показали: отдать готовый или спросить сервер прежним ключом.
         let same = all.values.filter { $0.path == path && $0.state != .handed && ($0.id == key || $0.mark == mark) }.max { $0.sentAt < $1.sentAt }
         if let same, same.state == .answered, !expired(same, now: now), let answer = try? Data(contentsOf: answerURL(same.id)) {
+            sentAs[key] = same.id
             return Sending(ticket: same.id, file: bodyURL(same.id), answer: answer)
         }
         var ticket = PaidTicket(id: key, path: path, tool: json["name"] as? String, owner: owner, mark: mark, sentAt: now, launch: launch)
-        var data = body
+        var changed = false
+        // Бесплатный второй заход ссылается на ключ первого (`parentKey`), а тот мог уйти с прежним.
+        if let parent = json["parentKey"] as? String, let sent = sentAs[parent], sent != parent {
+            json["parentKey"] = sent
+            changed = true
+        }
         // Прежний ключ не хуже нового и когда сервер его забыл: посчитает как новый запрос. Обещать «без второй оплаты» — только
         // полчаса с первого раза.
         if let same, now.timeIntervalSince(same.sentAt) < Self.repeatWindow {
@@ -146,17 +154,24 @@ final class PaidAnswers: @unchecked Sendable {
             if same.id != key {
                 ticket.id = same.id
                 json["requestKey"] = same.id
-                guard let again = try? JSONSerialization.data(withJSONObject: json) else { return nil }
-                data = again
+                changed = true
             }
         }
-        guard write(ticket), (try? data.write(to: bodyURL(ticket.id), options: .atomic)) != nil else {
+        guard let data = changed ? try? JSONSerialization.data(withJSONObject: json) : body, write(ticket),
+              (try? data.write(to: bodyURL(ticket.id), options: .atomic)) != nil else {
             try? FileManager.default.removeItem(at: folder(ticket.id))
             return nil
         }
         all[ticket.id] = ticket
         loaded = all
+        sentAs[key] = ticket.id
         return Sending(ticket: ticket.id, file: bodyURL(ticket.id), answer: nil)
+    }
+
+    /// С каким ключом запрос ушёл на самом деле: по нему сервер возвращает кредиты и узнаёт второй заход.
+    func sentKey(_ key: String) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return sentAs[key] ?? key
     }
 
     // MARK: Ответ
@@ -218,6 +233,12 @@ final class PaidAnswers: @unchecked Sendable {
     static func isRefusal(status: Int, body: Data) -> Bool {
         if (400..<500).contains(status), status != 408 { return true }
         return ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["error"] is String
+    }
+
+    /// Не хватило кредитов — «Пополнить» поможет. Тем же 402 сервер отвечает, когда цена выше согласованной (`ask_pay`): ничего
+    /// не списано, а баланс ни при чём.
+    static func isShort(status: Int, body: Data) -> Bool {
+        status == 402 && ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["code"] as? String != "ask_pay"
     }
 
     /// Человеку сказали, что ответ ждёт или не дошёл.
@@ -291,11 +312,10 @@ final class PaidAnswers: @unchecked Sendable {
 
     // MARK: Метка содержания
 
-    /// Одинакова у одинаковых запросов во всех запусках приложения. Ключ запроса и согласованная цена — не содержание.
+    /// Одинакова у одинаковых запросов во всех запусках приложения. Ключи и согласованная цена — не содержание.
     static func mark(_ json: [String: Any]) -> String {
         var content = json
-        content["requestKey"] = nil
-        content["maxCredits"] = nil
+        for key in ["requestKey", "parentKey", "maxCredits"] { content[key] = nil }
         let data = (try? JSONSerialization.data(withJSONObject: content, options: [.sortedKeys])) ?? Data()
         return hash(data, seed: 14_695_981_039_346_656_037) + hash(data, seed: 1_099_511_628_211)
     }

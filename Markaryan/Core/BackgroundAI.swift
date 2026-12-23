@@ -148,8 +148,8 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         let data = job?.data ?? Data(), status = http?.statusCode ?? 0
         if let ticket = label.ticket {
             let refused = error == nil && !ok && PaidAnswers.isRefusal(status: status, body: data)
-            landed(ticket, answer: ok ? data : nil, refusal: refused ? AIErrorText.server(data, status: status) : nil, topUp: status == 402,
-                   orphan: orphan)
+            landed(ticket, answer: ok ? data : nil, refusal: refused ? AIErrorText.server(data, status: status) : nil,
+                   topUp: PaidAnswers.isShort(status: status, body: data), orphan: orphan)
         } else if orphan, ok, task.originalRequest?.url?.path.hasSuffix("/wait") == true {
             // Long polls of a running job («смета по документам»): the estimate centre goes on following or files the result.
             Task { @MainActor in DocEstimateCenter.shared.landed(data) }

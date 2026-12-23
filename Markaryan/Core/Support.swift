@@ -75,7 +75,24 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
     func markSeen(_ t: SupportTicket) {
         var map = seen; map[t.id] = t.messages.last?.at ?? t.updatedAt
         seenRaw = (try? String(data: JSONEncoder().encode(map), encoding: .utf8)) ?? "{}"
+        TaskCenter.shared.dismiss(Self.replyID(t))
         objectWillChange.send()
+    }
+
+    private static func replyID(_ t: SupportTicket) -> String { "support-" + t.id }
+
+    /// Оператор ответил — на плашке: «Открыть» ведёт в само обращение. О каждом ответе — один раз: плашку закрыли, а число
+    /// непрочитанных остаётся в «Профиле».
+    private func tellReplies() {
+        let key = "supportTold"
+        var told = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+        for ticket in tickets where isUnread(ticket) && told[ticket.id] != ticket.lastManagerAt {
+            told[ticket.id] = ticket.lastManagerAt
+            let words = ticket.messages.last(where: \.isManager)?.text ?? ""
+            TaskCenter.shared.ready(Self.replyID(ticket), kind: "support", title: "Оператор ответил".tr, symbol: "bubble.left.and.bubble.right.fill",
+                                    stage: String(words.prefix(120)), place: nil, address: ResultAddress(.ticket, id: ticket.id))
+        }
+        UserDefaults.standard.set(told, forKey: key)
     }
     private var seen: [String: String] { (try? JSONDecoder().decode([String: String].self, from: Data(seenRaw.utf8))) ?? [:] }
 
@@ -85,7 +102,9 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         guard let (data, response) = try? await URLSession.shared.data(for: request(base, "v1/support/tickets")),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return }
         struct List: Decodable { var tickets: [SupportTicket] }
-        if let list = try? JSONDecoder().decode(List.self, from: data), list.tickets != tickets { tickets = list.tickets }  // без лишней перерисовки RootView
+        guard let list = try? JSONDecoder().decode(List.self, from: data), list.tickets != tickets else { return }  // без лишней перерисовки RootView
+        tickets = list.tickets
+        tellReplies()
     }
 
     /// Новое обращение. Возвращает созданное или nil (текст ошибки — в `error`). `screen` — экран для менеджера

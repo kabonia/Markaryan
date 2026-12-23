@@ -31,7 +31,7 @@ import UIKit
         case .answer: return PaidAnswers.shared.ticket(key)?.state == .answered
         case .payment, .shopping: return address.object == nil || workspace(address.object) != nil
         case .task: return id.flatMap(owner(ofTask:)) != nil
-        case .houseScans, .process, .section: return true
+        case .houseScans, .ticket, .process, .section: return true
         }
     }
 
@@ -290,7 +290,7 @@ struct ResultScreen: View {
             guard video != nil || !frames.isEmpty else { return .gone }
             let title = PhotoTourStore.saved().first { $0.key == key }?.title
             return .film(video, CineWalkStore.track(key), frames, title ?? (address.place == .house ? "Дом" : "Прогулка").tr)
-        case .estimate, .design, .planImage, .payment, .task, .shopping, .houseScans: return .page
+        case .estimate, .design, .planImage, .payment, .task, .shopping, .houseScans, .ticket: return .page
         case .answer, .process, .section: return .gone
         }
     }
@@ -320,6 +320,7 @@ struct ResultScreen: View {
         case .payment: closable { if address.id == nil { PaymentsMaketView() } else { PaymentDetailView(stageID: id) } }
         case .shopping: closable { PurchaseMaketView() }
         case .houseScans: closable { HouseScansView() }
+        case .ticket: closable { SupportTicketView(ticketID: key) }
         case .task: ResultTaskEditor(id: id)
         default: EmptyView()
         }
