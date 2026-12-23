@@ -293,7 +293,7 @@ struct MaketNumberSheet: View {
                     Haptics.success()
                     dismiss()
                 }
-                Button { dismiss() } label: { SecondaryActionLabel(title: "Отменить", icon: nil) }
+                Button { dismiss() } label: { SecondaryActionLabel(title: "Отменить", icon: "xmark") }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
             }
             .padding(20)
