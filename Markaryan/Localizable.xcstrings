@@ -388572,6 +388572,29 @@
           }
         }
       }
+    },
+    "Составьте его в «Деньгах» → «Платежи»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create one in “Money” → “Payments”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créelo en «Dinero» → «Pagos»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在“财务”→“付款”中创建"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -8,14 +8,15 @@ struct PaymentView: View {
     @Environment(\.openPlace) private var open
     let id: UUID
     @State private var sheet: Window?
-    @State private var allowed: Bool?
+    /// Пока ответ iPhone не пришёл, считаем, что можно: иначе на миг мелькает «Разрешите уведомления».
+    @State private var allowed: Bool? = true
     @State private var copied = false
     @State private var receipt = false
     /// «Составить акт» нажали отсюда: какие акты были. Появился новый — он к этому платежу.
     @State private var actsBefore: Set<UUID>?
 
     private enum Window: String, Identifiable {
-        case pay, correct, when, acts, items
+        case pay, correct, when, day, acts, items, plan
         var id: String { rawValue }
     }
 
@@ -94,7 +95,7 @@ struct PaymentView: View {
         } else if line.held > 0 {
             Text(verbatim: String(format: "из %@ за этап".tr, CalculationEngine.money(line.full))).font(.body).foregroundStyle(Theme.muted)
         }
-        if big <= 0 { MaketLink("Указать сумму договора") { open(.payments) } }
+        if big <= 0 { MaketLink("Указать сумму договора") { sheet = .plan } }
     }
 
     // MARK: Когда и напоминание
@@ -122,7 +123,7 @@ struct PaymentView: View {
     /// Напоминать не о чем, пока нет даты: сразу спрашиваем её.
     private func remind(_ on: Bool, _ stage: PaymentStage) {
         withAnimation(.snappy) { store.updatePayment(id) { $0.remind = on } }
-        if on, stage.due == nil { sheet = .when }
+        if on, stage.due == nil { sheet = .day }
         Task {
             // Разрешение спросили при записи — перечитываем, что ответили.
             try? await Task.sleep(for: .milliseconds(600))
@@ -218,6 +219,8 @@ struct PaymentView: View {
         case .pay: PayPaymentSheet(line: line)
         case .correct: CorrectPaymentSheet(line: line)
         case .when: PaymentWhenSheet(stage: line.stage)
+        case .day: PaymentWhenSheet(stage: line.stage, asksDate: true)
+        case .plan: PaymentPlanSheet(current: store.paymentStages, contractSum: store.paymentContractSum, estimate: store.budgetPlanned)
         case .acts:
             PaymentActsSheet(stage: line.stage) {
                 actsBefore = Set(store.objectWorks.acts.map(\.id))
@@ -397,12 +400,12 @@ struct PaymentWhenSheet: View {
     @State private var payeeID: UUID?
     @State private var remind: Bool
 
-    /// Даты у этапа нет — она не появляется сама, когда выбирают только «Кому».
-    init(stage: PaymentStage) {
+    /// Даты у этапа нет — она не появляется сама, когда выбирают только «Кому»; `asksDate` — за датой и пришли («Напомнить»).
+    init(stage: PaymentStage, asksDate: Bool = false) {
         id = stage.id
         title = stage.title
         _due = State(initialValue: stage.due ?? Date())
-        _hasDate = State(initialValue: stage.due != nil)
+        _hasDate = State(initialValue: stage.due != nil || asksDate)
         _payee = State(initialValue: stage.payee)
         _payeeID = State(initialValue: stage.payeeID)
         _remind = State(initialValue: stage.remind)

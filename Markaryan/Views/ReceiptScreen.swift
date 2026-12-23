@@ -226,7 +226,7 @@ struct ReceiptScreen: View {
         guard PhotoSource.hasCamera, !MaketCamera.blocked else { return }
         // После перехода: обложка, вставшая раньше, сорвала бы анимацию страницы.
         try? await Task.sleep(for: .milliseconds(450))
-        if photo == nil, !Task.isCancelled { source = .camera }
+        if photo == nil, step == .start, !Task.isCancelled { source = .camera }
     }
 
     private var start: some View {

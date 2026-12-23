@@ -98,7 +98,8 @@ struct ShoppingListView: View {
     @State private var confirmClear = false
     /// «Не куплено» у товара, который уже в «Потрачено»: спросить, убрать ли и сумму.
     @State private var returning: ShoppingItem?
-    @State private var allowed: Bool?
+    /// Пока ответ iPhone не пришёл, считаем, что можно: иначе на миг мелькает «Разрешите уведомления».
+    @State private var allowed: Bool? = true
 
     private let io = ShoppingListStore()
 

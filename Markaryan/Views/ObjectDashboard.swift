@@ -459,7 +459,7 @@ extension ObjectDashboard {
         switch action.name {
         case "obj.payStage", "obj.unpayStage":
             guard !store.paymentStages.isEmpty else {
-                return AssistantScreenText.failed("Графика платежей ещё нет".tr, detail: "Составьте его в карточке «Платежи по договору»".tr)
+                return AssistantScreenText.failed("Графика платежей ещё нет".tr, detail: "Составьте его в «Деньгах» → «Платежи»".tr)
             }
             let name = action.string("stage") ?? ""
             guard let (index, stage) = voiceStage(name, store: store) else {
@@ -477,8 +477,9 @@ extension ObjectDashboard {
                 }
                 return AssistantScreenText.done(String(format: "Оплата снята: %@".tr, stage.title.tr))
             }
-            let amounts = PaymentStage.amounts(store.paymentStages, total: store.paymentContractSum)
-            let planned = index < amounts.count ? amounts[index] : 0
+            // «Оставить 10 %» включено — платят без удержанного; у оплаченного — весь этап.
+            let lines = store.paymentLines
+            let planned = index < lines.count ? (lines[index].isPaid ? lines[index].full : lines[index].now) : 0
             let amount = action.number("amount").flatMap { $0.isFinite && $0 > 0 && $0 < 1e12 ? $0 : nil } ?? planned
             guard amount > 0 else {
                 return AssistantScreenText.failed(String(format: "Сколько заплатили за «%@»?".tr, stage.title.tr))
