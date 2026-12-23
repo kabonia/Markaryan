@@ -117,6 +117,9 @@ enum StoreFiles {
 
     static var backups: URL? { base?.appendingPathComponent("Backups", isDirectory: true) }
 
+    /// Чьи данные отложены впервые с этого запуска — о них говорим человеку: пропавшая запись не должна исчезнуть молча.
+    private(set) static var keptNow: Set<String> = []
+
     /// Копия данных, которые не разобрались: Backups/<ключ>-<отпечаток>.json. Те же данные — тот же файл (не копится при каждом
     /// запуске); по ключу хранятся 5 последних. false — отложить не вышло: перезаписывать исходный файл нельзя.
     @discardableResult
@@ -125,6 +128,7 @@ enum StoreFiles {
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let copy = folder.appendingPathComponent("\(key)-\(fingerprint(data)).json")
+        if !fm.fileExists(atPath: copy.path) { lock.withLock { _ = keptNow.insert(key) } }
         if !fm.fileExists(atPath: copy.path), (try? data.write(to: copy, options: writing)) == nil {
             // Места на копию нет — второе имя у того же файла места не занимает, а новая запись его не заденет.
             guard let file = file(key), (try? fm.linkItem(at: file, to: copy)) != nil else { return false }
