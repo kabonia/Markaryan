@@ -67,29 +67,50 @@ private struct HouseScanWalkView: View {
     private var busy: Bool { (phase == .scanning || phase == .control) && recorder.frameCount > 0 }
 
     var body: some View {
-        content
-            .holdsScreen(busy)
-            .onAppear {
-                center.reloadUnsent()
-                if beginsAtOnce, !didBegin { didBegin = true; startRecording() }
-                // Брошенные обходы (не дошли до сохранения) старше 7 дней — удаляем в фоне: это сотни МБ.
-                let keep = recorder.folder
-                DispatchQueue.global(qos: .utility).async { HouseScanStore.cleanupOrphans(olderThan: 7, keeping: keep) }
-            }
-            .onChange(of: phase) { _, value in UIApplication.shared.isIdleTimerDisabled = value == .scanning || value == .sending }
+        windows(content.holdsScreen(busy))
+            .onAppear { opened() }
+            .onChange(of: phase) { _, value in keepAwake(value) }
+            .onChange(of: scenePhase) { _, now in cameraBack(now) }
             .onDisappear { closed() }
-            // Вернулись из «Настроек» с доступом к камере — снова «Начать скан дома», а не «Открыть Настройки».
-            .onChange(of: scenePhase) { _, now in
-                if now == .active, AVCaptureDevice.authorizationStatus(for: .video) == .authorized { cameraDenied = false }
-            }
-            .confirmationDialog("Прервать скан? Снятое сотрётся.", isPresented: $confirmCancel, titleVisibility: .visible) {
-                Button("Прервать", role: .destructive) { recorder.discard(); dismiss() }
-                Button(phase == .control ? "Вернуться" : "Продолжить снимать", role: .cancel) {}
-            }
+            .task { await billing.refresh() }
+    }
+
+    // Окна — отдельно от остального: одной цепочкой это выражение компилятор Xcode не осиливает.
+    private func windows(_ page: some View) -> some View {
+        page
+            .confirmationDialog("Прервать скан? Снятое сотрётся.", isPresented: $confirmCancel, titleVisibility: .visible) { cancelChoices }
             .sheet(isPresented: $showIntro) { FeatureIntroSheet(intro: .houseScan) }
             .sheet(isPresented: $topUp) { PlaceWindow(.credits) }
             .sheet(isPresented: $showParcel) { ParcelView() }
-            .task { await billing.refresh() }
+    }
+
+    @ViewBuilder private var cancelChoices: some View {
+        Button("Прервать", role: .destructive) { recorder.discard(); dismiss() }
+        if phase == .control {
+            Button("Вернуться", role: .cancel) {}
+        } else {
+            Button("Продолжить снимать", role: .cancel) {}
+        }
+    }
+
+    private func opened() {
+        center.reloadUnsent()
+        if beginsAtOnce, !didBegin { didBegin = true; startRecording() }
+        // Брошенные обходы (не дошли до сохранения) старше 7 дней — удаляем в фоне: это сотни МБ.
+        let keep = recorder.folder
+        DispatchQueue.global(qos: .utility).async { HouseScanStore.cleanupOrphans(olderThan: 7, keeping: keep) }
+    }
+
+    /// Вернулись из «Настроек» с доступом к камере — снова «Начать скан дома», а не «Открыть Настройки».
+    private func cameraBack(_ now: ScenePhase) {
+        guard now == .active, AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
+        cameraDenied = false
+    }
+
+    /// Во время обхода и отправки экран не гаснет.
+    private func keepAwake(_ value: Phase) {
+        let isBusy: Bool = value == .scanning || value == .sending
+        UIApplication.shared.isIdleTimerDisabled = isBusy
     }
 
     /// Обойти дом можно: у iPhone есть датчик глубины, и сервер принимает сканы.
