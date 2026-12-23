@@ -611,7 +611,7 @@ struct ARMeasureView: View {
             CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !model.points.isEmpty) { model.undo() }
                 .accessibilityLabel(Text(model.mode == .area && model.surface == .floor ? "Отменить угол" : "Отменить точку"))
             if model.measured, model.mode == .distance || model.surface == .wall {
-                PrimaryButton(title: "Готово", icon: nil) { finish() }
+                PrimaryButton(title: "Готово", icon: "checkmark") { finish() }
                 CameraStripButton(symbol: "arrow.counterclockwise", title: "Ещё замер") { model.reset() }
             } else {
                 PrimaryButton(title: pointTitle, icon: "plus") { mark() }.disabled(!model.ready)
