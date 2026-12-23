@@ -11,7 +11,7 @@ import Foundation
 struct WaitingItem: Identifiable, Equatable {
     enum Kind: Int, Equatable {
         // Порядок — вес внутри одной срочности: деньги и люди важнее своих дел.
-        case payment, workCheck, remarkCheck, remarkLate, remarkDue, remarkSend, act, report, offers, acceptance, event, purchase, task, work
+        case payment, workCheck, remarkCheck, remarkLate, remarkDue, remarkSend, act, contract, report, offers, acceptance, event, purchase, task, work
 
         /// Ролик `shelf-<имя>` и значок строки — одни на «Доме» и в «Работах».
         var clip: String {
@@ -19,6 +19,7 @@ struct WaitingItem: Identifiable, Equatable {
             case .payment: return "pay"
             case .remarkCheck, .remarkLate, .remarkDue, .remarkSend: return "remarks"
             case .act, .acceptance, .workCheck: return "shield"
+            case .contract: return "docs"
             case .report: return "photo"
             case .offers: return "quotecheck"
             case .event, .work: return "cal"
@@ -31,7 +32,7 @@ struct WaitingItem: Identifiable, Equatable {
             switch self {
             case .payment: return "banknote"
             case .remarkCheck, .remarkLate, .remarkDue, .remarkSend: return "exclamationmark.bubble"
-            case .act: return "signature"
+            case .act, .contract: return "signature"
             case .acceptance, .workCheck: return "checkmark.shield"
             case .report: return "doc.text"
             case .offers: return "person.2"
@@ -53,6 +54,8 @@ struct WaitingItem: Identifiable, Equatable {
         case remarks
         case report(UUID)
         case act(UUID)
+        /// Договор с мастером: отправлен и ждёт подписи.
+        case contract(UUID)
         /// Приёмка комнаты; nil — объекта целиком.
         case acceptance(UUID?)
         case payment(UUID)
@@ -132,6 +135,8 @@ enum WorksWaiting {
     static let soonDays = 3
     /// Просроченное дольше — ниже сегодняшнего.
     static let staleDays = 14
+    /// Договор только что отправили — мастеру нужно время прочитать; дольше — пора спросить.
+    static let contractDays = 2
 
     static func items(_ source: WaitingSource, now: Date = Date(), calendar: Calendar = .current,
                       day: (Date) -> String = WorksWaiting.day) -> [WaitingItem] {
@@ -226,6 +231,18 @@ enum WorksWaiting {
             since["act-\(act.id)"] = act.signedAt
             out.append(WaitingItem(id: "act-\(act.id)", kind: .act, urgency: act.isSigned ? .today : .soon, date: act.signedAt, target: .act(act.id),
                                    title: String(format: title.tr, name), subtitle: subtitle.tr, button: button.tr))
+        }
+
+        // Договор отправлен, а подписи нет. Работы начинаются завтра или уже идут — подписать пора сейчас.
+        for contract in works.contracts where contract.state == .sent {
+            let sent = contract.sentAt ?? contract.stateAt
+            let begins = contract.start.map { days(to: $0) <= 1 } ?? false
+            since["contract-\(contract.id)"] = sent
+            out.append(WaitingItem(id: "contract-\(contract.id)", kind: .contract,
+                                   urgency: begins || days(to: sent) <= -contractDays ? .today : .soon, date: contract.start, target: .contract(contract.id),
+                                   title: String(format: "Договор № %lld ждёт подписи".tr, contract.number),
+                                   subtitle: line(contract.master.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                  String(format: "отправлен %@".tr, day(sent))), button: "Открыть".tr))
         }
 
         // Мастера прислали цены. Новые — сейчас; уже просмотренные ждут решения ниже.

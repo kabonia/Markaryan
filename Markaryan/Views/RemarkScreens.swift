@@ -1114,14 +1114,11 @@ extension View {
 }
 
 private struct WorksPhotoViewer: ViewModifier {
-    @EnvironmentObject private var store: AppStore
     @Binding var shown: PhotoOnScreen?
     let ids: [UUID]
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: $shown) { item in
-            if let photo = store.projectPhotos.first(where: { $0.id == item.id }) { MaketPhotoViewer(photo: photo) }
-        }
+        content.fullScreenCover(item: $shown) { MaketPhotoViewer(photoID: $0.id, among: ids) }
     }
 }
 

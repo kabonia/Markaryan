@@ -91,7 +91,7 @@ struct WorksTabView: View {
     // MARK: Кто на объекте
 
     private var dayPhotos: [UUID] {
-        store.projectPhotos.filter { Calendar.current.isDate($0.createdAt, inSameDayAs: day) }.sorted { $0.createdAt > $1.createdAt }.map(\.id)
+        store.projectPhotos.filter { Calendar.current.isDate($0.date, inSameDayAs: day) }.sorted { $0.date > $1.date }.map(\.id)
     }
 
     private var site: some View {

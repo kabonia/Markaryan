@@ -380,7 +380,7 @@ struct StageScreenView: View {
     }
 
     @ViewBuilder private var photos: some View {
-        let last = store.projectPhotos.sorted { ($0.takenAt ?? $0.createdAt) > ($1.takenAt ?? $1.createdAt) }.prefix(3).map(\.id)
+        let last = store.projectPhotos.sorted { $0.date > $1.date }.prefix(3).map(\.id)
         if !last.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader("Последние фото", actionTitle: "Все фото") { open(.files) }

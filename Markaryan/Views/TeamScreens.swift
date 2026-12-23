@@ -45,7 +45,7 @@ struct WorksTeamMaketView: View {
         .hidesFloatingTabBar()
         .helperScreen("Команда")
         .addsMaster($adding)
-        .navigationDestination(item: $shown) { TeamMemberPage(memberID: $0) }
+        .navigationDestination(item: $shown) { id in PlaceStep { TeamMemberPage(memberID: id) } }
     }
 
     @ViewBuilder private var menu: some View {
@@ -191,7 +191,7 @@ struct TeamMemberPage: View {
         .hidesFloatingTabBar()
         .helperScreen("Команда")
         .sheet(isPresented: $editing) { TeamMemberEditor(member: member, isNew: false) }
-        .navigationDestination(item: $contract) { WorkContractView($0.start, openPayments: { open(.payments) }, openEstimate: { open(.price) }) }
+        .navigationDestination(item: $contract) { item in PlaceStep { ContractStep(start: item.start) } }
     }
 
     private func head(_ member: ObjectTeamMember) -> some View {
@@ -271,6 +271,14 @@ struct TeamMemberPage: View {
         dismiss()
         TeamRemoval.remove(member.id, store: store)
     }
+}
+
+/// «Договор с мастером» шагом своего экрана: «Платежи» и «Посчитать смету» открываются поверх договора.
+struct ContractStep: View {
+    let start: WorkContractView.Start
+    @Environment(\.openPlace) private var open
+
+    var body: some View { WorkContractView(start, openPayments: { open(.payments) }, openEstimate: { open(.price) }) }
 }
 
 /// Убрать участника из команды открытого объекта с «Отменить».

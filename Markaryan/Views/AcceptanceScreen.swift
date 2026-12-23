@@ -63,11 +63,12 @@ struct AcceptanceScreen: View {
             .onAppear { start(proxy) }
         }
         .screenBackground()
-        .maketPinned { PrimaryButton(title: state.action.title, icon: icon(state.action)) { run(state.action, state) } }
+        .maketPinned { PrimaryButton(title: state.action.title, icon: AcceptanceDeal.icon(state.action)) { run(state) } }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Приёмка")
-        .navigationDestination(item: $step) { screen($0) }
+        // Своя цепочка: что открыто из чек‑листа или акта, ложится поверх них, а не под ними.
+        .navigationDestination(item: $step) { step in PlaceStep { screen(step) } }
         .sheet(isPresented: $photoSheet) { DefectPhotoSheet(place: place) }
         .sheet(isPresented: $newRemark) { RemarkEditor(roomID: placeID, collects: true) }
         .task { if billing.me == nil { await billing.refresh() } }
@@ -88,11 +89,11 @@ struct AcceptanceScreen: View {
 
     @ViewBuilder private func screen(_ step: Step) -> some View {
         switch step {
-        case .list: AcceptanceChecklist(placeID: placeID, renewed: renewed) { action, state in self.step = nil; run(action, state) }
+        case .list: AcceptanceChecklist(placeID: placeID, renewed: renewed)
         case .checks: AcceptanceChecks(placeID: placeID)
-        case .level: WallFlatnessScreen(room: placeID)
+        case .level: WallFlatnessScreen(room: placeID, inside: true)
         case .compare: PlanCompareScreen(room: placeID)
-        case .act(let sign): AcceptanceActView(room: placeID, renewed: renewed, signsAtOnce: sign) { self.step = .list }
+        case .act(let sign): AcceptanceActView(room: placeID, renewed: renewed, signsAtOnce: sign)
         case .old(let id): AcceptanceActView(actID: id)
         }
     }
@@ -184,7 +185,14 @@ struct AcceptanceScreen: View {
 
     // MARK: Жёлтая кнопка
 
-    private func icon(_ action: RoomAcceptance.Action) -> String {
+    private func run(_ state: RoomAcceptance) {
+        AcceptanceDeal.run(state, store: store, open: open, list: { step = .list }, act: { step = .act(sign: $0) })
+    }
+}
+
+/// Жёлтая кнопка приёмки — одна и та же на экране комнаты и в конце чек‑листа.
+@MainActor enum AcceptanceDeal {
+    static func icon(_ action: RoomAcceptance.Action) -> String {
         switch action {
         case .check: return "checklist"
         case .verify: return "eye"
@@ -193,20 +201,20 @@ struct AcceptanceScreen: View {
         }
     }
 
-    private func run(_ action: RoomAcceptance.Action, _ state: RoomAcceptance) {
-        switch action {
-        case .check: step = .list
+    /// `act(true)` — открыть акт сразу с подписью.
+    static func run(_ state: RoomAcceptance, store: AppStore, open: OpenPlace, list: () -> Void, act: (Bool) -> Void) {
+        switch state.action {
+        case .check: list()
         case .verify: if let first = state.toCheck.first { open(.remark(first.id)) }
-        case .sendRemarks: send(state)
-        case .sign, .askSign: step = .act(sign: action == .askSign)
+        case .sendRemarks: send(state, store: store)
+        case .sign, .askSign: act(state.action == .askSign)
         case .sendAct:
-            guard let act = state.act else { step = .act(sign: false); return }
-            AcceptanceActPDF.share(act, store: store)
+            if let signed = state.act { AcceptanceActPDF.share(signed, store: store) } else { act(false) }
         }
     }
 
     /// Замечания уходят каждому мастеру одним сообщением: первый — сейчас, кнопка останется для следующего.
-    private func send(_ state: RoomAcceptance) {
+    private static func send(_ state: RoomAcceptance, store: AppStore) {
         let unsent = state.open.filter(\.needsSending)
         guard let first = unsent.first else { return }
         let same = unsent.filter { $0.assigneeID == first.assigneeID && $0.assignee == first.assignee }
@@ -280,10 +288,14 @@ struct PlaceStrip: View {
 struct AcceptanceChecklist: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     let placeID: UUID?
     var renewed = false
-    let next: (RoomAcceptance.Action, RoomAcceptance) -> Void
+    /// Пришли из акта («Проверить комнату»): «Подписать» возвращает в него.
+    var fromAct = false
     @State private var problem: AcceptancePoint?
+    /// Открыт акт; true — сразу с подписью.
+    @State private var act: Bool?
 
     private var place: AcceptancePlace { store.acceptancePlace(placeID) }
 
@@ -312,11 +324,18 @@ struct AcceptanceChecklist: View {
             }
         }
         .screenBackground()
-        .modifier(PinnedWhen(on: state.isListDone) { PrimaryButton(title: state.action.title, icon: "arrow.right") { next(state.action, state) } })
+        .modifier(PinnedWhen(on: state.isListDone) { PrimaryButton(title: state.action.title, icon: AcceptanceDeal.icon(state.action)) { go(state) } })
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Чек‑лист")
         .sheet(item: $problem) { point in RemarkEditor(roomID: placeID, point: point, collects: true) }
+        .navigationDestination(item: $act) { sign in
+            PlaceStep { AcceptanceActView(room: placeID, renewed: renewed, signsAtOnce: sign, fromList: true) }
+        }
+    }
+
+    private func go(_ state: RoomAcceptance) {
+        AcceptanceDeal.run(state, store: store, open: open, list: {}, act: { sign in if fromAct { dismiss() } else { act = sign } })
     }
 
     private func row(_ item: RoomAcceptance.Point, ok: @escaping () -> Void) -> some View {
@@ -630,7 +649,13 @@ struct WallFlatnessScreen: View {
     @State private var manual = false
     @State private var last: [AcceptanceCheck] = []
 
-    init(room: UUID? = nil) { _room = State(initialValue: room) }
+    /// Шаг приёмки: пункт «Приёмка» в «Ещё» открыл бы её второй раз.
+    private let inside: Bool
+
+    init(room: UUID? = nil, inside: Bool = false) {
+        _room = State(initialValue: room)
+        self.inside = inside
+    }
 
     private var lidar: Bool { HouseScanRecorder.hasLiDAR }
 
@@ -684,7 +709,7 @@ struct WallFlatnessScreen: View {
     }
 
     @ViewBuilder private var menu: some View {
-        Button { open(room.map { .acceptRoom($0) } ?? .acceptance) } label: { Label("Приёмка", systemImage: "checkmark.shield") }
+        if !inside { Button { open(room.map { .acceptRoom($0) } ?? .acceptance) } label: { Label("Приёмка", systemImage: "checkmark.shield") } }
         Button { open(.ruler) } label: { Label("Рулетка", systemImage: "ruler") }
     }
 

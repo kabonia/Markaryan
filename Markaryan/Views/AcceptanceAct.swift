@@ -19,26 +19,27 @@ struct AcceptanceActView: View {
     private let room: UUID?
     private let renewed: Bool
     private let signsAtOnce: Bool
-    /// «Проверить комнату» — вернуться к чек‑листу приёмки; nil — открыть приёмку этой комнаты.
-    private let check: (() -> Void)?
+    /// Пришли из чек‑листа: «Проверить комнату» возвращает в него.
+    private let fromList: Bool
 
     @State private var act: RoomAcceptanceAct?
     @State private var loaded = false
     @State private var signing: ActSigner?
     @State private var question: RoomAcceptance.SignQuestion?
     @State private var asking = false
+    @State private var checking = false
     @AppStorage("acceptance.renewed") private var renewedRaw = ""
 
     /// Акт по номеру: «Ждут вас», «Документы», платёж.
     init(actID: UUID) {
         self.actID = actID
-        room = nil; renewed = false; signsAtOnce = false; check = nil
+        room = nil; renewed = false; signsAtOnce = false; fromList = false
     }
 
     /// Акт места из «Приёмки»: сохранённый или черновик.
-    init(room: UUID?, renewed: Bool = false, signsAtOnce: Bool = false, check: @escaping () -> Void) {
+    init(room: UUID?, renewed: Bool = false, signsAtOnce: Bool = false, fromList: Bool = false) {
         actID = nil
-        self.room = room; self.renewed = renewed; self.signsAtOnce = signsAtOnce; self.check = check
+        self.room = room; self.renewed = renewed; self.signsAtOnce = signsAtOnce; self.fromList = fromList
     }
 
     var body: some View {
@@ -50,7 +51,8 @@ struct AcceptanceActView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Акт приёмки")
-        .onAppear(perform: load)
+        // Вернулись из чек‑листа или замечания — числа в акте уже другие.
+        .onAppear { if loaded { fresh() } else { load() } }
         .onDisappear { if let act, !act.isSigned { store.keepAct(act) } }
         // Второй участник подписал или дописал замечание, пока акт открыт.
         .onChange(of: store.objectWorks.acts) { _, acts in
@@ -58,6 +60,9 @@ struct AcceptanceActView: View {
             act = fresh
         }
         .sheet(item: $signing) { signer in signature(signer) }
+        .navigationDestination(isPresented: $checking) {
+            PlaceStep { AcceptanceChecklist(placeID: act?.roomID ?? room, renewed: renewed, fromAct: true) }
+        }
         .confirmationDialog(questionTitle, isPresented: $asking, titleVisibility: .visible) { questionButtons } message: { Text(questionText) }
     }
 
@@ -137,7 +142,7 @@ struct AcceptanceActView: View {
 
     private func renew(_ act: RoomAcceptanceAct) {
         renewedRaw = RenewedAcceptance.adding(act.roomID?.uuidString ?? "whole", to: renewedRaw)
-        if check != nil { dismiss() } else { open(act.roomID.map { .acceptRoom($0) } ?? .acceptance) }
+        if actID == nil { dismiss() } else { open(act.roomID.map { .acceptRoom($0) } ?? .acceptance) }
     }
 
     private func sheet(_ act: RoomAcceptanceAct) -> some View {
@@ -315,9 +320,7 @@ struct AcceptanceActView: View {
         Button("Отмена", role: .cancel) {}
     }
 
-    private func goCheck() {
-        if let check { check() } else { open((act?.roomID ?? room).map { .acceptRoom($0) } ?? .acceptance) }
-    }
+    private func goCheck() { if fromList { dismiss() } else { checking = true } }
 
     private func signature(_ signer: ActSigner) -> some View {
         let name = act?.executor ?? ""
