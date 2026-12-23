@@ -13,6 +13,9 @@ input.links = [ContractorKit.LinkGroup(title: "Сканы дома", lines: ["С
 input.stages = [(title: "Демонтаж", done: true), (title: "Отделка", done: false)]
 input.tasks = [ContractorKit.Job(title: "Положить плитку", assignee: "Иван", due: "20 дек.", status: "В работе"),
                ContractorKit.Job(title: "Развести электрику", assignee: "Пётр", due: nil, status: "К выполнению")]
+input.works = [ContractorKit.Assigned(text: "Плитка — санузел, 17–20 дек.", assignee: "Иван"), ContractorKit.Assigned(text: "Электрика, 10–14 дек.", assignee: "Пётр"),
+               ContractorKit.Assigned(text: "Покраска, 22–24 дек.", assignee: "")]
+input.remarks = [ContractorKit.Assigned(text: "Замечание 1 · Санузел · нет затирки", assignee: "иван"), ContractorKit.Assigned(text: "Замечание 2 · Кухня · не горит лампа", assignee: "Пётр")]
 input.payments = [ContractorKit.Payment(title: "Аванс", condition: "при подписании", amount: 30_000, paid: 30_000),
                   ContractorKit.Payment(title: "Финал", condition: "", amount: 70_000, paid: 0)]
 input.budget = [ContractorKit.BudgetLine(title: "Отделка", planned: 1_234_567, actual: 456_789),
@@ -25,7 +28,7 @@ let money = { (v: Double) in "\(Int(v.rounded())) ₽" }
 let owner = ContractorKit.text(input, audience: .owner, money: money)
 check(owner.contains("БЮДЖЕТ") && owner.contains("Отделка: план 1234567 ₽, факт 456789 ₽") && owner.contains("Итого план: 1456900 ₽"), "владельцу — бюджет")
 check(owner.contains("Смета кухни — 987 654 ₽"), "владельцу — сметы")
-check(!owner.contains("ПЛАТЕЖИ") && !owner.contains("ЗАДАЧИ"), "текст владельца не изменился")
+check(!owner.contains("ПЛАТЕЖИ") && !owner.contains("ЗАДАЧИ") && !owner.contains("ГРАФИК") && !owner.contains("ЗАМЕЧАНИЯ"), "текст владельца не изменился")
 
 // Подрядчик по договору: ни одной суммы бюджета, смет и итогов.
 let contractor = ContractorKit.text(input, audience: .contractor, money: money)
@@ -40,7 +43,17 @@ check(contractor.contains("• Аванс: 30000 ₽ — при подписан
 // Исполнитель: только свои задачи, без платежей по договору и бюджета.
 let ivan = ContractorKit.text(input, audience: .assignee(" иван "), money: money)
 check(ivan.contains("Положить плитку") && !ivan.contains("Развести электрику"), "только свои задачи")
+check(contractor.contains("• Плитка — санузел, 17–20 дек., Иван") && contractor.contains("• Покраска, 22–24 дек.\n") && contractor.contains("Замечание 2"), "подрядчику — весь график и все замечания")
+check(ivan.contains("• Плитка — санузел, 17–20 дек.") && !ivan.contains("Электрика") && !ivan.contains("Покраска"), "мастеру — его работы графика")
+check(ivan.contains("ЗАМЕЧАНИЯ\n• Замечание 1") && !ivan.contains("Замечание 2"), "и только его замечания")
 check(!ivan.contains("ПЛАТЕЖИ") && !ivan.contains("30000") && !ivan.contains("1234567") && !ivan.contains("БЮДЖЕТ"), "исполнителю без денег")
 
 check(ContractorKit.recipients(["Иван", " иван", "", "Анна", "Пётр "]) == ["Анна", "Иван", "Пётр"], "исполнители без повторов")
+
+// Обещание до создания кода или ссылки сходится с тем, что уходит.
+check(ObjectAccess.allCases.filter(\.seesMoney) == [.family], "весь бюджет — только по коду объекта")
+check(ObjectAccess.master.line.contains("Денег там нет") && ObjectAccess.family.line.contains("бюджет и траты"), "сказано до создания")
+check(!ivan.contains("₽") && ObjectAccess.master.hides.contains { $0.contains("платежи") }, "мастеру — ни одной суммы")
+check(contractor.contains("ПЛАТЕЖИ ПО ДОГОВОРУ") && ObjectAccess.contractor.sees.contains("Платежи по договору"), "подрядчик видит свои платежи — и это написано")
+check(ObjectAccess.allCases.allSatisfy { !$0.title.isEmpty && $0.sees.count >= 3 && !$0.hides.isEmpty }, "у каждого способа — что увидит и чего нет")
 print("ContractorKit tests passed: \(passed)")
