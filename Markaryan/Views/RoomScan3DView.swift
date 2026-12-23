@@ -483,7 +483,7 @@ struct RoomScan3DViewer: View {
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { dismiss() }
+            CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
             VStack(alignment: .leading, spacing: 2) {
                 Text("3D‑модель как есть").font(.headline).foregroundStyle(.white)
                 Text(subtitle).font(.footnote).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.8)
@@ -493,7 +493,7 @@ struct RoomScan3DViewer: View {
                 if model.exporting {
                     ProgressView().tint(.white).frame(width: 48, height: 48)
                 } else {
-                    CircleGlassButton("arrow.down.doc", label: "Выгрузить 3D‑модель", size: 48, tone: .dark) {
+                    CircleGlassButton("arrow.down.doc", label: "Выгрузить 3D‑модель", tone: .dark) {
                         Task { if let url = await model.export(name: plan.name) { shareFile = SharedFile(url: url) } }
                     }
                 }

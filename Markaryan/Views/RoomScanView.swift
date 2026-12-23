@@ -566,7 +566,7 @@ struct RoomScanView: View {
         VStack(spacing: 12) {
             ScanHUDTopBar(title: roomTitle, subtitle: countsLine,
                           progress: modelScan && capture3D.measured ? Double(capture3D.coverage.fraction) : nil, onClose: { close() }) {
-                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
+                CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true }
             }
             // Что снимаем и включён ли ИИ — видно всё время; ИИ переключается прямо здесь.
             HStack(spacing: 8) {
@@ -1101,7 +1101,7 @@ struct RoomScanView: View {
             // Выход и здесь: если сборка зависла, человек не заперт на экране.
             HStack {
                 Spacer()
-                CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { close() }
+                CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { close() }
             }
             .padding(.horizontal, 14).padding(.top, 6)
             Spacer()
@@ -1121,7 +1121,7 @@ struct RoomScanView: View {
     private var between: some View {
         VStack(spacing: 12) {
             ScanHUDTopBar(title: apartmentName, subtitle: String(format: "Комнат: %lld".tr, saved.count), recording: false, onClose: { close() }) {
-                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
+                CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true }
             }
             Spacer()
             VStack(alignment: .leading, spacing: 14) {
@@ -1383,7 +1383,7 @@ struct RoomScanView: View {
                             ? String(format: "В цвете снято %lld %% · кадров %lld".tr, Int((Double(capture3D.coverage.fraction) * 100).rounded()), capture3D.frameCount)
                             : "План комнаты собирается…".tr,
                           progress: capture3D.measured ? Double(capture3D.coverage.fraction) : nil, onClose: { close() }) {
-                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
+                CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true }
             }
             HStack(spacing: 8) {
                 modeCapsule(short: false)
@@ -3374,7 +3374,7 @@ struct ScanReviewView: View {
                     CircleGlassButton("xmark", label: "Закрыть") { onClose() }
                 }
             }
-            Text("Проверка скана").screenTitleStyle()
+            Text("Проверка скана").windowTitleStyle()
             Text(summary).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
         }
@@ -3723,7 +3723,7 @@ struct ScanReviewView: View {
             // Второй способ — сырой скан: что пропадёт, написано под названием, и ещё раз — в вопросе.
             Button { Haptics.tap(); confirmAsIs = true } label: {
                 VStack(spacing: 2) {
-                    Text("Сохранить без правок").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Text("Сохранить без правок").font(.subheadline.weight(.semibold)).maketWordLink()
                     Text("Как снял iPhone: углы не выровнены, колонны и найденные детали не сохранятся.")
                         .font(.footnote).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
