@@ -19,6 +19,9 @@ python3 tools/media_check.py
 
 # Заставка: складной метр складывается в замкнутый дом, звенья не растягиваются, живая заставка — раз в день.
 swiftc -swift-version 5 -O "$CORE/FoldingRuler.swift" Tests/Splash/main.swift -o "$OUT/markaryan-splash-tests"
+# Запуск и снимки: итог самопроверки есть в файле и при зависании, маршруты — с чистого листа, макет помещается в плитку.
+swiftc -swift-version 5 -O "$CORE/SelfTestLog.swift" "$CORE/MaketFit.swift" "$CORE/AppPlaces.swift" Tests/Launch/main.swift -o "$OUT/markaryan-launch-tests"
+"$OUT/markaryan-launch-tests"
 "$OUT/markaryan-splash-tests"
 
 # Поверхности любой формы: свод, полукруг, купол, конус, шатёр, волна, контур; арочный навес и листы по дуге.
