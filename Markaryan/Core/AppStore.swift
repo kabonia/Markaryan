@@ -774,7 +774,8 @@ extension SmetaProBackup {
         if let floor { next.floor = floor }
         passport = next
         kindNotice = nil
-        if old != kind { applyKindDefaults(kind) }
+        // Тип угадан верно, а статьи остались от другого (объект создан раньше, чем спросили) — привести и их.
+        if old != kind || kind.replaces(budgetItems.map(\.title)) { applyKindDefaults(kind) }
         publishObjectSetting()
     }
 
@@ -1068,7 +1069,7 @@ extension SmetaProBackup {
 
     /// Напоминания по срокам задач всех объектов (раньше — только открытого: смена объекта стирала напоминания
     /// остальных). Когда объектов несколько, в напоминании и название объекта. Ближайшие сроки — первыми.
-    private func syncReminders() {
+    func syncReminders() {
         let now = Date(), today = Calendar.current.startOfDay(for: now)
         let named = objects.count > 1
         var open: [ProjectTask] = []

@@ -142,6 +142,8 @@ function cleanMessages(list, { maxChars = 120_000, maxImages = 4 } = {}) {
   while (kept.length > 1 && kept[0].role === 'assistant') kept.shift(); // переписка начинается с человека
   return kept;
 }
+/** Пожелания к рендеру — по‑английски (модели картинок понимают его лучше). Подсказка своя: этим путём чат не заменить. */
+const TRANSLATE_WISHES = "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.";
 /** Дизайн‑концепция и план по картинке стоят как дизайн, даже с приложенной картинкой; остальное с фото — разбор фото. */
 const DESIGN_TOOLS = new Set(['design_proposal', 'floor_plan']);
 
@@ -469,8 +471,9 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   const track = {};
   // Человек никогда не платит больше показанной цены: доплата по факту — только до потолка, показанного на экране
   // («не больше M», units.cap); без потолка — ничего сверх списанного. Перерасход ИИ — наш расход, он пишется
-  // в журнал расходов (overspend) и учитывается в ценах.
-  const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : 0;
+  // в журнал расходов (overspend) и учитывается в ценах. Согласие человека (maxCredits) держит и доплату.
+  const agreed = maxCredits === undefined || maxCredits === null ? Infinity : Math.max(0, Number(maxCredits) || 0);
+  const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, Math.min(units.cap, agreed) - paid.credits)) : 0;
   try {
     // Сбой, оплаченный пакетом (или бесплатный), возвращается целиком — его расход наш, а не против выручки аккаунта.
     const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: (ok) => paid.free || (!ok && !(paid.credits > 0)), track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
@@ -483,7 +486,7 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
     // Строка учёта, не расход: себестоимость вызова уже в его строке (поле usd здесь — справочно, отчёт её не суммирует).
     if (uncovered > 0.01) recordCost({ kind: 'overspend', billingKind: bk, op: paid.op, who: costOwner(installId), callUsd: Number(track.usd.toFixed(5)), charged, fair: Math.round(fair * 100) / 100, uncovered });
     // Чек вызова: сколько фактически списано (после сверки по факту), пакетом ли, номер операции.
-    if (receipt) Object.assign(receipt, { op: paid.op, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
+    if (receipt) Object.assign(receipt, { op: paid.op, usd: track.usd, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
     // Голос ответа входит в вопрос: его фразы ни в вопросы дня, ни в кредиты не идут. `voice` — есть ли что озвучивать.
     if (voice?.(result) && billing.enabled()) answerVoice.open(installId, { paid: Boolean(paid.credits > 0 || paid.pack) });
     return result;
@@ -531,6 +534,23 @@ async function followUp(installId, parentKey, key, fn) {
   }
   const answer = metered('assistant', 0, fn, { installId, free: true, op: 'follow-up', ref: parentKey, paidBy: 'free' })
     .catch((error) => { undo(); throw error; });
+  return id ? keepAnswer(id, answer) : answer;
+}
+/**
+ * Второй заход за пустым дизайном (`parentKey` — ключ оплаченного первого, billing.claimRedo): без списания, повтор тем же
+ * ключом — тот же ответ. null — права нет: дальше это обычный платный запрос, и без согласия на цену он не спишет.
+ */
+async function redo(installId, kind, parentKey, key, units, fn) {
+  if (typeof parentKey !== 'string' || !parentKey || parentKey.length > 300) return null;
+  const id = typeof key === 'string' && key && key.length <= 300 ? `${installId}\n${kind}\n${key}` : null;
+  const kept = id ? keptAnswer(id) : null;
+  if (kept) return kept;
+  const claim = billing.claimRedo(installId, kind, parentKey);
+  if (!claim) return null;
+  const held = billing.holdFree(installId, kind, claim.budgetUsd);
+  const answer = metered(kind, 0, fn, { budgetUsd: claim.budgetUsd, installId, free: true, units, ref: parentKey, paidBy: 'redraw' })
+    .catch((error) => { claim.undo(); throw error; })
+    .finally(() => { if (held) billing.release(installId, { op: held }); });
   return id ? keepAnswer(id, answer) : answer;
 }
 /** Сколько вопросов осталось и сколько стоит следующий — вместе с ответом (с оплатой): приложению не нужен второй запрос. */
@@ -780,7 +800,9 @@ async function handle(req, res) {
     const body = await readBody(req, 4096);
     if (body.on !== false) throw new ApiError(403, 'Автопродление включается при оплате на сайте.');
     billing.setAutopay(installId, false);
-    return send(res, 200, billing.me(installId));
+    // Тот же ответ, что и /v1/billing/me: приложение заменяет им свой — ни цены, ни бесплатные вопросы не откатываются.
+    const me = billing.me(installId, { ip, attested, ...devGiftOptions() });
+    return send(res, 200, pricingV2(req) ? { ...me, pricing: pricingTable() } : me);
   }
   // «История кредитов»: на что ушли кредиты, что получено, что ещё идёт и где был возврат.
   if (req.method === 'GET' && url.pathname === '/v1/billing/history') {
@@ -963,7 +985,7 @@ async function handle(req, res) {
       // Без LiDAR обработчик макет не соберёт: отказ до оплаты и до загрузки сотен МБ.
       if (input?.manifest && input.manifest.lidar === false) throw new ApiError(422, 'Для макета дома снаружи нужен iPhone с LiDAR (модели Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».', { code: 'no-lidar' });
       if (!houseWorker.accepting()) throw Object.assign(new ApiError(503, 'Макет дома снаружи сейчас недоступен — размеры можно ввести вручную в «Смете дома».', { code: 'feature_disabled' }), { disabled: 'houseScan' });
-      const charged = consume('json', installId, ip, undefined, 'houseScan', attested);
+      const charged = consume('json', installId, ip, undefined, 'houseScan', attested, undefined, { maxCredits: input?.maxCredits });
       const credits = charged.credits;
       let scan;
       try { scan = houseScans.create(input, installId, { credits, paid: credits > 0 || Boolean(charged.pack), op: charged.op }); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan', charged); markRefunded(error, { credits }); throw error; }
@@ -997,6 +1019,16 @@ async function handle(req, res) {
 
   if (url.pathname === '/v1/ai/chat') {
     const helper = body.tier === 'helper';
+    // Перевод пожеланий к картинке — часть рендера, а не вопрос Нике: ни вопросов дня, ни кредитов, свой дневной лимит.
+    if (helper && body.purpose === 'prompt' && billing.enabled() && !billing.isOverdrawn(installId)
+      && (attested || !['helper', 'all'].some((k) => billing.attestStrict().has(k)))) {
+      const wishes = cleanMessages(body.messages, { maxChars: 2_000, maxImages: 0 }).slice(-1);
+      limitConsume('prompt', installId, ip);
+      try {
+        const text = await metered('helper', 0, () => ai.chat({ system: TRANSLATE_WISHES, messages: wishes, maxTokens: 400, tier: 'helper' }), { installId, free: true, paidBy: 'free' });
+        return send(res, 200, { text });
+      } catch (error) { limitRefund('prompt', installId, ip); throw error; }
+    }
     const messages = cleanMessages(body.messages, helper ? { maxChars: 16_000, maxImages: 1 } : { maxChars: 32_000, maxImages: 3 });
     // Помощник: приложение сказало, на сколько кредитов за ответ человек согласился (billing.askBefore), голос — внутри.
     const consent = { maxCredits: body.maxCredits, ...(helper ? { voice: Boolean } : {}) };
@@ -1065,14 +1097,27 @@ async function handle(req, res) {
     const effort = DESIGN_TOOLS.has(name) ? 'medium' : undefined;
     const maxTokens = Math.min(16_000, Number(body.maxTokens) || 8000);
     const units = sized(req, kind, { ...answering(model), ...textSize(body.system, messages, JSON.stringify(body.schema).length), maxTokens });
-    const result = await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, feature: billing.TOOL_FEATURES[name] }, () => ai.json({
+    const ask = () => ai.json({
       system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, name, description: String(body.description || '').slice(0, 2_000),
       maxTokens, model, meta, ...(effort ? { effort } : {}),
-    }));
+    });
+    const result = (DESIGN_TOOLS.has(name) ? await redo(installId, kind, body.parentKey, body.requestKey, units, ask) : null)
+      ?? await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, feature: billing.TOOL_FEATURES[name] }, ask);
     return send(res, 200, { json: result, model: meta.model || meta.provider || null });
   }
 
   // Голосовой помощник: фраза для озвучки + действия в приложении. Цена и бесплатная квота — как у помощника.
+  // Дизайн не вышел: в комнату не встал ни один предмет, и второй заход не помог — кредиты возвращаются, как за
+  // отбракованный кадр (billing.rejectRender — те же ограничения).
+  if (url.pathname === '/v1/ai/json/reject') {
+    const key = typeof body.requestKey === 'string' ? body.requestKey : '';
+    if (!key || key.length > 300) throw new ApiError(400, 'Нет ключа дизайна.');
+    if (!attested && billing.attestStrict().has('reject')) return send(res, 200, { refundedCredits: 0, balance: billing.balanceOf(installId), reason: 'attest' });
+    const result = billing.rejectRender(installId, key, { kind: 'json' });
+    if (!result.reason) paidAnswers.delete(`${installId}\njson\n${key}`); // «Повторить» — новая попытка, а не прежний пустой ответ
+    return send(res, 200, { refundedCredits: result.refunded, balance: result.balance, ...(result.reason ? { reason: result.reason } : {}) });
+  }
+
   if (url.pathname === '/v1/ai/assistant') {
     const input = assistant.normalize(body);
     const built = assistant.prompt(input);
@@ -1083,11 +1128,14 @@ async function handle(req, res) {
     // Повтор второго круга тем же ключом (оборвалась связь) — тот же ответ, а не новый вопрос.
     const follow = await followUp(installId, body.parentKey, input.requestKey, () => assistant.ask(input, built));
     if (follow) return send(res, 200, { ...follow, ...questionsLeft(installId, attested) });
+    // Рядом говорят без конца (телевизор): на фразу, про которую неясно, к Нике ли она, молчим сами — без ИИ и без списаний.
+    if (input.capabilities.includes('ignore') && billing.tooNoisy(installId)) return send(res, 200, { ...assistant.silence(input), ...questionsLeft(installId, attested) });
     const receipt = {};
     const reply = await paidCall({ kind: 'assistant', installId, ip, units, attested, ref: input.requestKey, receipt, maxCredits: body.maxCredits,
       voice: (answer) => answer?.addressed !== false }, () => assistant.ask(input, built));
     // Говорили не с Никой (люди рядом, телевизор): она промолчала — вопрос не считается.
-    if (reply?.addressed === false && receipt.op) billing.unanswered(installId, receipt.op);
+    if (reply?.addressed !== false) billing.addressed(installId);
+    else if (receipt.op) billing.unanswered(installId, receipt.op, receipt.usd);
     return send(res, 200, { ...reply, ...questionsLeft(installId, attested) });
   }
 
@@ -1111,16 +1159,19 @@ async function handle(req, res) {
         counted = true;
       } catch (error) { answerVoice.giveBack(installId, taken); throw error; }
     };
+    const giveBack = () => {
+      if (!counted) return;
+      answerVoice.giveBack(installId, taken);
+      if (taken) refundAnswerVoice(taken); else limitRefund('tts', installId, ip);
+    };
     try {
       // Голос ответа за кредит — платный расход (его видит защита от перерасхода); остальное и сбой — расход сервера.
       const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis }),
         { installId, free: (ok) => !ok || !taken?.paid, paidBy: () => (taken?.paid ? 'credits' : 'free') });
+      if (result.cached) giveBack(); // нашлась готовая, запасным голосом: озвучивать не пришлось
       return sendAudio(res, result);
     } catch (error) {
-      if (counted) {
-        answerVoice.giveBack(installId, taken);
-        if (taken) refundAnswerVoice(taken); else limitRefund('tts', installId, ip);
-      }
+      giveBack();
       throw error;
     }
   }

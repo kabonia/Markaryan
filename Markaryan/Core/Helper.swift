@@ -352,6 +352,14 @@ struct HelperMessage: Identifiable {
             return
         }
         guard !Self.isStop(error) else { return }
+        // Цена вышла выше той, что на кнопке: ничего не списано и ничего не сломалось — сказать цену, без отчёта и «Написать нам».
+        if error is AIPayNeeded {
+            let text = error.localizedDescription
+            Task { @MainActor in
+                self.show(AppNotice(kind: .failure, scope: task ?? action ?? "price", title: "Цена изменилась".tr, text: text, buttons: [], at: Date()), retry: nil)
+            }
+            return
+        }
         let failure = Self.failure(error, action: action, task: task, canRetry: retry != nil)
         Task { @MainActor in self.handleFailure(failure, retry: retry) }
     }
@@ -360,7 +368,7 @@ struct HelperMessage: Identifiable {
     /// Кончились кредиты — сообщение всё же покажем: в нём «Пополнить».
     nonisolated func noted(_ error: Error, action: String? = nil) {
         if Self.isShortOfCredits(error) { failed(error, action: action); return }
-        guard !(error is AIConsentDeclined), !Self.isStop(error) else { return }
+        guard !(error is AIConsentDeclined), !(error is AIPayNeeded), !Self.isStop(error) else { return }
         let failure = Self.failure(error, action: action, task: nil, canRetry: false)
         Task { @MainActor in self.remember(failure) }
     }
@@ -411,8 +419,9 @@ struct HelperMessage: Identifiable {
         (error as? ClaudeError)?.needsTopUp == true || (error as? DocEstimateError)?.needsTopUp == true
     }
 
-    /// Остановил сам человек: ни сообщения, ни отчёта.
+    /// Остановил сам человек или решил не тратить кредиты на вопрос: ни сообщения, ни отчёта.
     nonisolated private static func isStop(_ error: Error) -> Bool {
+        if error is NikaPayDeclined || error is NikaPayNeeded { return true }
         if error is CancellationError || (error as? RenderStop) == .cancelled { return true }
         return (error as? URLError)?.code == .cancelled
     }

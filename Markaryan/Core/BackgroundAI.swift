@@ -216,14 +216,17 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
 
     /// Уведомление прямо сейчас; касание ведёт к самой вещи (`result`, nil — просто откроет приложение) — это весь путь для любой
     /// новости: ответ оператора, мастер прислал фото или назвал цену. `id` — номер события: то же ещё раз заменит прежнее, а не
-    /// придёт вторым. Ночью («Не беспокоить · 22:00–8:00») — без звука; `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
-    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = nil, silent: Bool = false) {
+    /// придёт вторым. `kind` — вид из «Уведомлений» (Core/NotifyPrefs.swift); `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
+    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = nil, kind: NotifyKind = .ready, silent: Bool = false) {
         let content = UNMutableNotificationContent()
         content.title = title.tr
         content.body = body.tr
-        let quiet = silent || NotifyPrefs.quiet && NotifyPrefs.isQuiet(Date())
-        content.sound = quiet ? nil : .default
-        if quiet { content.interruptionLevel = .passive }
+        // Звук и важность — по виду и часу; вид выключен в «Уведомлениях» — не присылаем.
+        guard NotifyPrefs.configure(content, kind) else { return }
+        if silent {
+            content.sound = nil
+            content.interruptionLevel = .passive
+        }
         if let result { content.userInfo = [ResultAddress.notificationKey: result.url.absoluteString] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
@@ -416,7 +419,7 @@ enum TaskReminders {
                 center.setNotificationCategories([UNNotificationCategory(identifier: callCategory, actions: [
                     UNNotificationAction(identifier: callAction, title: "Позвонить".tr, options: [.foreground])
                 ], intentIdentifiers: [])])
-                for entry in next { center.add(request(entry.item, entry.moment)) }
+                for entry in next { if let reminder = request(entry.item, entry.moment) { center.add(reminder) } }
             }
         }
     }
@@ -424,11 +427,12 @@ enum TaskReminders {
     private static let prefix = "task-"
     private static let callCategory = "task.call", callAction = "task.call.phone", phoneKey = "phone"
 
-    private static func request(_ task: ProjectTask, _ moment: TaskMoment) -> UNNotificationRequest {
+    /// nil — «Сроки задач» выключены в «Уведомлениях».
+    private static func request(_ task: ProjectTask, _ moment: TaskMoment) -> UNNotificationRequest? {
         let content = UNMutableNotificationContent()
         content.title = title(task, moment)
         content.body = task.title
-        content.sound = .default
+        guard NotifyPrefs.configure(content, .tasks, at: moment.date) else { return nil }
         // Позвонить можно прямо из уведомления — номер есть у «Перезвонить» и «Приедет».
         if let phone = task.assigneePhone, PhoneRU.telURL(phone) != nil {
             content.categoryIdentifier = callCategory

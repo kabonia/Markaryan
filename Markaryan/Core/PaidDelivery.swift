@@ -139,9 +139,15 @@ struct PaidAnswer {
         let store = AppStore.main()
         guard let id = ticket.owner.plan, let object = ResultOpener.owner(ofPlan: id) else { return .nowhere }
         let plans = object == store.activeProjectID ? store.floorPlans : store.projectWorkspaces.first { $0.id == object }?.floorPlans
-        guard let plan = plans?.first(where: { $0.id == id }),
-              var proposal = try? DesignComposer.proposal(from: answer.data, plan: plan, purpose: ticket.owner.note ?? ""),
-              !proposal.furniture.isEmpty else { return .nowhere }
+        guard let plan = plans?.first(where: { $0.id == id }) else { return .nowhere }
+        guard var proposal = try? DesignComposer.proposal(from: answer.data, plan: plan, purpose: ticket.owner.note ?? ""),
+              !proposal.furniture.isEmpty else {
+            // В комнату не встал ни один предмет: дизайна нет — кредиты назад, как на экране (AppStore.aiDesign).
+            Task { @MainActor in
+                if let balance = await RenderRefund.reject(requestKey: ticket.id, design: true)?.balance { BillingCenter.shared.setBalance(balance) }
+            }
+            return .nowhere
+        }
         proposal.designModel = answer.model
         // Экран успел сохранить этот вариант, а приложение закрыли раньше, чем мы об этом узнали: второго такого же не нужно.
         let kept = plan.proposals.last { sameAnswer($0, proposal) }

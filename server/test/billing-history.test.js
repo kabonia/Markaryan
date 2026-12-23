@@ -130,6 +130,10 @@ test('история: вопросы текстом и голосом — одн
   assert.equal(rows.length, 1);
   assert.equal(rows[0].count, 3);
   assert.equal(rows[0].title, 'Вопросы Нике');
+  // Строка — о всех вопросах дня: ключ последнего из них к ней не относится.
+  billing.settle(me, 'helper', {}, 0, 0, billing.chargeCall(me, 'helper', {}, '', { ref: 'k-9' }));
+  const day = billing.operations(me, { now: Date.now() + 61_000 }).operations.find((r) => r.type === 'spend');
+  assert.deepEqual([day.count, day.ref, day.feature], [4, undefined, undefined]);
 });
 
 test('история: платная работа называется тем же словом, что на кнопке', () => {

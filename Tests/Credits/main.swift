@@ -140,6 +140,9 @@ same(more.subscriptions.first.map { plain($0.buy) }, "Оформить подп�
 check(more.subscriptions[0].terms.contains("продлевается автоматически"), "условия подписки")
 same(more.suggested()?.credits, 100, "и тогда заранее — малый набор")
 same(CreditShelf().suggested(), nil, "магазин молчит — выбирать нечего")
+let onlySmeta = CreditShelf(items: new.products, store: [store[0]])
+same(onlySmeta.suggested()?.id, "smetapro.v2.pack.smeta", "есть только пакет сметы — он и выбран")
+same(onlySmeta.suggested(missing: 3), nil, "не хватает кредитов — пакет сметы нехватку не закроет")
 
 // Деньги — по цене магазина этого человека; пока он молчит — по прайсу сервера и только там, где валюта та же.
 same(plain(shelf.rate?.about(4)), "≈ 48 ₽", "кредиты в рублях")
@@ -154,6 +157,8 @@ same(new.price(.planPhoto).text(rate: nil), "7 кредитов", "денег н
 
 same(CreditGift.line(new), "В подарок 10 кредитов — хватит на 2 дизайна по фото", "подарок не тронут")
 same(CreditGift.line(me("billing-me") { $0["credits"] = 6 }), nil, "подарок уже тратили")
+same(CreditGift.line(me("billing-me") { $0["welcomeUsed"] = true }), nil, "купили сотню, осталось десять — это не подарок")
+check(CreditGift.line(me("billing-me") { $0["welcomeUsed"] = false }) != nil, "подарок цел")
 same(CreditGift.line(me("billing-me") { $0["credits"] = 0; $0["welcomePending"] = true }), "Подарок — 10 кредитов — придёт в ближайшие дни", "подарок ждёт")
 same(CreditGift.line(old), "В подарок 10 кредитов — хватит на 2 дизайна по фото", "прежний сервер — обычный подарок")
 same(CreditGift.line(off), nil, "оплата выключена")
@@ -162,6 +167,7 @@ same(PurchaseOutcome.credits(100).title, "+100 кредитов", "итог по
 check(PurchaseOutcome.onItsWay.paid && PurchaseOutcome.credits(1).paid && !PurchaseOutcome.failed.paid, "после оплаты второй раз купить не предлагаем")
 same(PurchaseOutcome.failed.detail(russia: true), PaymentNote.russia, "отказ в России — почему")
 check(PurchaseOutcome.failed.detail() != PaymentNote.russia, "отказ в другой стране — без слов о картах")
+check(PurchaseOutcome.refused.paid && PurchaseOutcome.refused.needsOperator && !PurchaseOutcome.onItsWay.needsOperator, "сервер не принял оплату — к оператору, второй раз не платить")
 check(PurchaseOutcome(.cancelled) == nil && PurchaseOutcome(.otherAccount)?.needsOperator == true, "восстановление")
 
 // MARK: Согласие на платные вопросы
@@ -248,6 +254,9 @@ same(NikaPayText.footer(q(0)), "Бесплатные на сегодня зак�
 
     clock = now.addingTimeInterval(86_400)
     same(pay.agreedCredits, 0, "завтра спросим снова")
+    pay.answer(true)
+    pay.answer(false, prompt: shown[5].1)
+    check(pay.agreedCredits == 0 && !pay.declinedRecently, "никто не спрашивает — ответ ничего не меняет")
     // Вопрос словами, пока на экране вопрос о снимке: ждёт и спрашивает своё.
     async let snapshot = pay.require(photo)
     while shown.count < 7 { await Task.yield() }
@@ -278,6 +287,24 @@ func launchTests() async {
     same(launch.requestKey(["a", "b"]), launch.requestKey(["a", "b"]), "повтор — тот же ключ")
     check(launch.requestKey(["a", "b"]) != launch.requestKey(["ab"]) && launch.requestKey(["a"]) != AILaunch(.planPhoto).requestKey(["a"]), "другое содержание или другой запуск — другой ключ")
     same(AILaunch.mark(["план"]), "13zd6vrmei8nr", "метка одинакова на всех запусках приложения")
+    let suiteName = "signed-tests-\(UUID().uuidString)"
+    let log = UserDefaults(suiteName: suiteName)!
+    defer { log.removePersistentDomain(forName: suiteName) }
+    let body: [String: Any] = ["city": "Казань", "items": [["name": "Плитка", "quantity": 12.5]]]
+    let signed = launch.signed(body, log: log)
+    check(signed["maxCredits"] as? Int == 7 && signed["city"] as? String == "Казань", "запрос несёт цену с кнопки")
+    // Сервер ответил «дороже», человек согласился: тот же запуск с новой ценой — тот же ключ.
+    let dearer = AILaunch(.planPhoto, price: .credits(9), key: launch.key).signed(body, log: log)
+    check(signed["requestKey"] as? String == dearer["requestKey"] as? String && dearer["maxCredits"] as? Int == 9, "повтор — тем же ключом, хоть и по новой цене")
+    check(launch.signed(["city": "Омск"], log: log)["requestKey"] as? String != signed["requestKey"] as? String, "другой запрос — другой ключ")
+    let own = launch.signed(["requestKey": "photodesign:1", "maxCredits": 0], log: log)
+    check(own["requestKey"] as? String == "photodesign:1" && own["maxCredits"] as? Int == 0, "свой ключ и своё согласие не трогаем")
+    same(AILaunchLog.entries(log).filter { $0.key == "photodesign:1" }.first?.place, launch.place, "комната — под ключом запроса")
+    check(AILaunch(.walkVideo, price: .atLaunch).signed([:], log: log)["maxCredits"] == nil, "точной цены не показывали — потолка нет")
+    // Кадры одной задачи идут сразу по несколько.
+    log.removePersistentDomain(forName: suiteName)
+    DispatchQueue.concurrentPerform(iterations: 200) { AILaunchLog.remember("c\($0)", launch, at: now, defaults: log) }
+    same(AILaunchLog.entries(log).count, 200, "одновременные записи не затирают друг друга")
     check(AILaunch.current == nil, "вне запуска")
     let inside = await launch.run { () -> [AILaunch?] in
         let child = await Task { AILaunch.current }.value
@@ -327,7 +354,7 @@ same([1, 3].map { CreditsText.missing($0) }, ["Не хватает 1 креди�
     for n in [1, 3, 4, 8, 100] { _ = CreditBuys.line(n, me: new); _ = CreditBuys.count(.render, n) }
     for m in [new, me("billing-me") { $0["credits"] = 0; $0["welcomePending"] = true }] { _ = CreditGift.line(m) }
     _ = CreditGift.meaning(rate: shelf.rate)
-    let outcomes: [PurchaseOutcome] = [.credits(100), .ready("x"), .onItsWay, .waiting, .testLimit, .otherAccount, .notVerified, .failed, .restored, .nothingToRestore, .storeUnavailable, .serverUnavailable]
+    let outcomes: [PurchaseOutcome] = [.credits(100), .ready("x"), .onItsWay, .refused, .waiting, .testLimit, .otherAccount, .notVerified, .failed, .restored, .nothingToRestore, .storeUnavailable, .serverUnavailable]
     for outcome in outcomes { _ = outcome.title; _ = outcome.detail(); _ = outcome.detail(russia: true) }
     for balance in [CreditBalance.loading, .failed, .free, .ready(3)] { _ = balance.text }
     _ = AIPayNeeded(price: 7, balance: 1).errorDescription; _ = AIPaymentRefusal(noMoney)?.shortage

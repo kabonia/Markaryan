@@ -339,12 +339,13 @@ enum CreditHistory {
     private static let months = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"]
 
     /// Строки сервера с тем, что записано на этом iPhone при запуске: слово с кнопки (сервер старше его не знает) и комната.
-    /// Кадры одной задачи идут ключами «…:a1», «…:a2» — ищем и по началу ключа.
+    /// Кадры одной задачи идут ключами «…:a1», «…:a2» — ищем и по началу ключа. Вопросы Нике — строка за целый день: ни комнаты,
+    /// ни чужого названия у неё нет.
     static func marked(_ ops: [CreditOperation], launches: [AILaunchLog.Entry]) -> [CreditOperation] {
         guard !launches.isEmpty else { return ops }
         let byKey = Dictionary(launches.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
         return ops.map { op in
-            guard op.isSpend, let ref = op.ref, let entry = byKey[ref] ?? launches.last(where: { ref.hasPrefix($0.key + ":") }) else { return op }
+            guard op.isSpend, op.work != .question, op.kind != "tts", let ref = op.ref, let entry = byKey[ref] ?? launches.last(where: { ref.hasPrefix($0.key + ":") }) else { return op }
             var marked = op
             if marked.feature == nil { marked.feature = entry.work }
             marked.place = entry.place

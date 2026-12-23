@@ -174,6 +174,13 @@ let byTitle = WorksPriceCSV.importRows(WorksPriceCSV.parse("Покраска с�
 check(byTitle.overrides.first?.code == "finish.paint" && byTitle.overrides.first?.labor == 1_200.5, "цена по названию")
 let exported = WorksPriceCSV.export(rates: [WorksPriceBook.rate("finish.paint")!], overrides: [:], factor: 1)
 check(exported.hasPrefix("\u{FEFF}код;работа") && exported.contains("finish.paint;Покраска стен в 2 слоя;м²;380"), "выгрузка CSV")
+// Архив «Выгрузить всё»: только своё. Вернули файл — вернулись свои цены, а ориентир остался ориентиром.
+let archiveRates = [WorksPriceBook.rate("finish.paint")!, WorksPriceBook.rate("log.cleaning")!]
+let archivedPrices = WorksPriceCSV.own(rates: archiveRates + imported.added, overrides: ["finish.paint": WorkPriceOverride(code: "finish.paint", title: "", unit: "м²", labor: 512)])
+let restoredPrices = WorksPriceCSV.importRows(WorksPriceCSV.parse(archivedPrices ?? ""), rates: archiveRates)
+check(restoredPrices.overrides.map(\.code) == ["finish.paint"] && restoredPrices.overrides.first?.labor == 512, "своя цена вернулась, чужая своей не стала \(restoredPrices.overrides)")
+check(restoredPrices.added.map(\.id) == imported.added.map(\.id) && restoredPrices.added.first?.typical == 900, "своя работа вернулась")
+check(WorksPriceCSV.own(rates: archiveRates, overrides: [:]) == nil, "своих цен нет — и файла нет")
 
 // График: демонтаж → электрика и сантехника → черновые (с высыханием) → отделка; только рабочие дни.
 let monday = Date(timeIntervalSince1970: 1_767_571_200)   // 5 января 2026, понедельник

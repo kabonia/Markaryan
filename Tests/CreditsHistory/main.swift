@@ -84,6 +84,9 @@ let marked = CreditHistory.marked([spend("json", ref: "k7"), spend("json", featu
 check(CreditHistory.title(marked[0]) == "План по фото" && marked[0].place == kitchen, "word and room from this iPhone")
 check(CreditHistory.title(marked[1]) == "Дизайн комнаты" && marked[1].place == kitchen, "server's word wins")
 check(marked[2].feature == "render" && marked[3].feature == nil && marked[3].place == nil && marked[4] == ops[6], "retry of the same task; another key — no mark")
+// Вопросы Нике — строка за день: перевод пожеланий внутри рендера её рендером и комнатой не делает.
+let nika = CreditHistory.marked(["helper", "assistant", "tts"].map { spend($0, ref: "k7") }, launches: launches)
+check(nika.allSatisfy { $0.place == nil && $0.feature == nil } && CreditHistory.title(nika[0]) == "Вопросы Нике", "questions keep their name")
 let captions = CreditHistory.monthCaptions(from: "2026-12-01T00:00:00.000Z", now: Date(timeIntervalSince1970: 0))
 check(captions.spent == "потрачено в декабре" && captions.returned == "вернули в декабре", "month in words \(captions)")
 check(CreditHistory.monthCaptions(now: CreditHistory.date("2026-05-15T12:00:00Z")!).spent == "потрачено в мае", "current month")

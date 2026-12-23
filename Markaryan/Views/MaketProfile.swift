@@ -576,6 +576,7 @@ struct MaketNotificationsView: View {
                                                  set: { value in
                                                      states[kind] = value
                                                      NotifyPrefs.set(kind, value)
+                                                     if kind == .tasks { store.syncReminders() }
                                                      if kind == .payments { if value { store.syncAllPaymentReminders() } else { PaymentReminders.cancelAll() } }
                                                      Haptics.selection()
                                                  }))

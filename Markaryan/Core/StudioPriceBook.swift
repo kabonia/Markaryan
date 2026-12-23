@@ -1031,6 +1031,17 @@ enum WorksPriceCSV {
         return lines.joined(separator: "\r\n") + "\r\n"
     }
 
+    /// Только свои цены и свои работы — в архив «Выгрузить всё»; nil — своих нет. Весь прайс туда нельзя: при возврате каждая его
+    /// строка стала бы «вашей ценой», и цены города её больше не меняли бы.
+    static func own(rates: [WorkRate] = WorksPriceBook.all, overrides: [String: WorkPriceOverride] = WorkPriceOverrides.all) -> String? {
+        let mine = rates.filter { $0.custom == true || overrides[$0.id]?.labor != nil }
+        // Цена своей работы — в ней самой, если её отдельно не меняли.
+        let prices = mine.reduce(into: overrides) { list, rate in
+            if list[rate.id]?.labor == nil { list[rate.id] = WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: rate.typical, note: rate.note) }
+        }
+        return mine.isEmpty ? nil : export(rates: mine, overrides: prices)
+    }
+
     private static func cell(_ text: String) -> String {
         let clean = text.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
         guard clean.contains(";") || clean.contains("\"") || clean.hasPrefix("=") || clean.hasPrefix("+") || clean.hasPrefix("-") || clean.hasPrefix("@") else { return clean }
