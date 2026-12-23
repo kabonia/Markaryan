@@ -95,6 +95,8 @@ struct ContractDocument: Equatable {
     var signDate: String
     /// «Это образец. Перед подписанием покажите юристу».
     var warning: String
+    /// «Подготовлено в приложении «СтройПлан 3D»» — внизу последней страницы.
+    var maker: String
 
     /// Пустое место, которое вписывают от руки.
     static let blank = "____________________"
@@ -112,6 +114,46 @@ extension WorkContract {
         let names = works.map { $0.title.trNumbers }
         guard names.count > 2 else { return names.joined(separator: ", ") }
         return names.prefix(2).joined(separator: ", ") + " " + String(format: "и ещё %lld".tr, names.count - 2)
+    }
+
+    /// О чём договор, двумя словами: «плитка на стены», «электрика», «отделка, электрика и ещё 1».
+    var subject: String {
+        var names: [String] = []
+        for work in works {
+            // Одна работа — её название; много — этапы ремонта.
+            let name = (works.count == 1 || work.stage.isEmpty ? work.title : work.stage).trNumbers.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty, !names.contains(name) { names.append(name) }
+        }
+        func small(_ text: String) -> String {
+            // «ГКЛ» и «ОК‑1» — не трогаем: маленькой делаем только обычную первую букву.
+            let second = text.dropFirst().first
+            return second?.isUppercase == true || second?.isLetter == false ? text : text.prefix(1).lowercased() + text.dropFirst()
+        }
+        let shown = names.prefix(2).map(small).joined(separator: ", ")
+        return names.count > 2 ? shown + " " + String(format: "и ещё %lld".tr, names.count - 2) : shown
+    }
+
+    /// Строка в «Документах» и поиске: «Договор № 1 — Олег Петров, плитка на стены».
+    var documentTitle: String {
+        let who = [master.name.trimmingCharacters(in: .whitespacesAndNewlines), subject].filter { !$0.isEmpty }.joined(separator: ", ")
+        return who.isEmpty ? title : title + " — " + who
+    }
+
+    /// Что с договором: «подписан 12 дек.», «ждёт подписи», «черновик, шаг 2 из 5».
+    func stateNote(day: (Date) -> String) -> String {
+        switch state {
+        case .signed: return signedAt.map { String(format: "подписан %@".tr, day($0)) } ?? "подписан".tr
+        case .sent: return "ждёт подписи".tr
+        case .draft:
+            if needsResending { return "поправлен, отправьте заново".tr }
+            guard let step else { return "готов к отправке".tr }
+            return "черновик".tr + ", " + String(format: "шаг %lld из %lld".tr, step.number, Step.allCases.count)
+        }
+    }
+
+    /// Пояснение той же строки: «подписан 12 дек. · 180 000 ₽».
+    func documentNote(money: (Double) -> String, day: (Date) -> String) -> String {
+        price > 0 ? stateNote(day: day) + " · " + money(price) : stateNote(day: day)
     }
 }
 
@@ -192,7 +234,8 @@ extension ContractDocument {
             sections: sections,
             parties: [party("Заказчик", contract.owner, phone: contract.ownerPhone, passport: papers.owner),
                       party("Подрядчик", contract.master, phone: masterPhone, passport: papers.master)],
-            signature: "Подпись".tr, signDate: "Дата".tr, warning: WorkContract.warning.tr + ".")
+            signature: "Подпись".tr, signDate: "Дата".tr, warning: WorkContract.warning.tr + ".",
+            maker: String(format: "Подготовлено в приложении «%@»".tr, format.app))
     }
 
     // MARK: Разделы

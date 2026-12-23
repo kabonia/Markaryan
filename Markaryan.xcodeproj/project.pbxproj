@@ -447,6 +447,11 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C1B5A04566058E610769D4F8 /* Markaryan/Core/AppStore+Contracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B5A04566058E610769D4F8 /* Markaryan/Core/AppStore+Contracts.swift */; };
+		C140E5FB62B75F6D7DBC0A27 /* Markaryan/Core/WorkContractFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = C240E5FB62B75F6D7DBC0A27 /* Markaryan/Core/WorkContractFiles.swift */; };
+		C130426839714287914F2C80 /* Markaryan/Core/WorkContractText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C230426839714287914F2C80 /* Markaryan/Core/WorkContractText.swift */; };
+		C16D2AB0F0D248512CC6CB5F /* Markaryan/Core/WorkContract.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26D2AB0F0D248512CC6CB5F /* Markaryan/Core/WorkContract.swift */; };
+		C119942B0DF17CA8C768094B /* Markaryan/Core/AmountWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = C219942B0DF17CA8C768094B /* Markaryan/Core/AmountWords.swift */; };
 		A15F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A25F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift */; };
 		A15F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A25F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift */; };
 		C19D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */; };
@@ -833,6 +838,11 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C2B5A04566058E610769D4F8 /* Markaryan/Core/AppStore+Contracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/AppStore+Contracts.swift"; sourceTree = "<group>"; };
+		C240E5FB62B75F6D7DBC0A27 /* Markaryan/Core/WorkContractFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WorkContractFiles.swift; sourceTree = "<group>"; };
+		C230426839714287914F2C80 /* Markaryan/Core/WorkContractText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WorkContractText.swift; sourceTree = "<group>"; };
+		C26D2AB0F0D248512CC6CB5F /* Markaryan/Core/WorkContract.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WorkContract.swift; sourceTree = "<group>"; };
+		C219942B0DF17CA8C768094B /* Markaryan/Core/AmountWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AmountWords.swift; sourceTree = "<group>"; };
 		A25F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SplashView.swift; sourceTree = "<group>"; };
 		A25F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FoldingRuler.swift; sourceTree = "<group>"; };
 		C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ProStudioSceneCatalog.swift; sourceTree = "<group>"; };
@@ -1302,6 +1312,11 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C2B5A04566058E610769D4F8 /* Markaryan/Core/AppStore+Contracts.swift */,
+				C240E5FB62B75F6D7DBC0A27 /* Markaryan/Core/WorkContractFiles.swift */,
+				C230426839714287914F2C80 /* Markaryan/Core/WorkContractText.swift */,
+				C26D2AB0F0D248512CC6CB5F /* Markaryan/Core/WorkContract.swift */,
+				C219942B0DF17CA8C768094B /* Markaryan/Core/AmountWords.swift */,
 				A25F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift */,
 				A25F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift */,
 				C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */,
@@ -2137,6 +2152,11 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C1B5A04566058E610769D4F8 /* Markaryan/Core/AppStore+Contracts.swift in Sources */,
+				C140E5FB62B75F6D7DBC0A27 /* Markaryan/Core/WorkContractFiles.swift in Sources */,
+				C130426839714287914F2C80 /* Markaryan/Core/WorkContractText.swift in Sources */,
+				C16D2AB0F0D248512CC6CB5F /* Markaryan/Core/WorkContract.swift in Sources */,
+				C119942B0DF17CA8C768094B /* Markaryan/Core/AmountWords.swift in Sources */,
 				A15F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift in Sources */,
 				A15F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift in Sources */,
 				C19D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift in Sources */,

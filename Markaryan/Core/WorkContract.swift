@@ -370,11 +370,13 @@ extension WorkContract {
         return total >= 1 ? total : nil
     }
 
-    /// Суммы платежей, ₽: последний забирает остаток копеек — платежи сходятся с ценой. Правило то же, что у раздела «Платежи».
+    /// Суммы платежей, ₽: последний забирает остаток — платежи сходятся с ценой. Цена целая — и платежи без копеек.
     static func amounts(_ payments: [Payment], price: Double) -> [Double] {
         guard !payments.isEmpty else { return [] }
-        var out = payments.map { (price * $0.percent).rounded() / 100 }
-        if isComplete(payments) { out[out.count - 1] = ((price - out.dropLast().reduce(0, +)) * 100).rounded() / 100 }
+        let unit: Double = price == price.rounded() ? 1 : 100
+        func whole(_ value: Double) -> Double { (value * unit).rounded() / unit }
+        var out = payments.map { whole(price * $0.percent / 100) }
+        if isComplete(payments) { out[out.count - 1] = whole(price - out.dropLast().reduce(0, +)) }
         return out
     }
 
@@ -447,11 +449,11 @@ extension WorkContract {
     private static func stageGroups(_ works: [Work], materials: Materials) -> [(title: String, weight: Double)] {
         var order: [String] = [], weights: [String: Double] = [:]
         for work in works {
-            let name = (work.stage.isEmpty ? work.title : work.stage).tr
+            let name = work.stage.isEmpty ? work.title : work.stage
             if weights[name] == nil { order.append(name) }
             weights[name, default: 0] += work.price ?? (work.labor + (materials == .included ? work.material : 0))
         }
-        guard !order.isEmpty else { return [("Работы сделаны".tr, 1)] }
+        guard !order.isEmpty else { return [("Работы сделаны", 1)] }
         let total = weights.values.reduce(0, +)
         // Нет цен — этапы считаем равными.
         func weight(_ name: String) -> Double { total > 0 ? weights[name] ?? 0 : 1 }
@@ -469,8 +471,11 @@ extension WorkContract {
             }
         }
         return groups.map { group in
+            // Один этап — русским ключом, как в «Платежах»; составное название — уже на языке приложения.
             let names = group.names
-            return (names.count <= 2 ? names.joined(separator: ", ") : names[0] + " " + String(format: "и ещё %lld".tr, names.count - 1), group.weight)
+            if names.count == 1 { return (names[0], group.weight) }
+            let first = names[0].trNumbers
+            return (names.count == 2 ? first + ", " + names[1].trNumbers : first + " " + String(format: "и ещё %lld".tr, names.count - 1), group.weight)
         }
     }
 
@@ -654,16 +659,28 @@ struct ContractOption: Identifiable, Equatable {
 }
 
 /// Предложение мастера, которое выбрали в «Сравнить цены мастеров».
-struct ContractOffer: Equatable, Hashable {
+struct ContractOffer: Equatable {
     var name = ""
+    /// Фирма или ИП, если мастер их назвал: договор — с ними.
+    var company = ""
     var phone = ""
     var total: Double = 0
     var days: Int?
     var warrantyMonths: Int?
+    /// Строки с его ценами.
+    var works: [ContractOption] = []
+
+    /// Кто сторона договора по этому предложению.
+    var party: WorkContract.Party {
+        guard !company.isEmpty else { return .init(name: name) }
+        let first = company.split(separator: " ").first.map { $0.lowercased() } ?? ""
+        return .init(kind: first == "ип" || first == "индивидуальный" ? .entrepreneur : .company, name: company)
+    }
 }
 
 /// С кем договор: участник команды, контакт или вписанный человек.
 struct ContractMaster: Equatable {
+    /// Участник команды объекта.
     var id: UUID?
     var name = ""
     /// Специальности (`Trade.rawValue`).

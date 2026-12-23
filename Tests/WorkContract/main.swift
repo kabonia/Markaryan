@@ -482,6 +482,38 @@ check(hollow.contains("Адрес: " + ContractDocument.blank) && hollow.contain
 check(russian.days(1) == "1 день" && russian.days(22) == "22 дня" && russian.days(11) == "11 дней" && russian.within(21) == "21 дня" && russian.within(2) == "2 дней" && russian.months(3) == "3 месяца", "русские формы")
 check(WorkContract.Party(kind: .entrepreneur, name: "ИП Сидоров").legalName == "ИП Сидоров" && WorkContract.Party(kind: .selfEmployed, name: "Ян").legalName == "Ян, самозанятый" && WorkContract.Party(name: "  ").legalName == nil, "«ИП» дважды не пишем")
 check(deal.brief == "Укладка ламината, Плитка на стены" && pay.title == "Договор № 1", "строка в списке договоров")
+// «Документы», «Библиотека» и поиск.
+check(deal.documentTitle == "Договор № 1 — Петров Олег, отделка", "название в «Документах»: \(deal.documentTitle)")
+var row = deal
+row.works = [deal.works[1]]
+check(row.subject == "плитка на стены", "одна работа — её название: \(row.subject)")
+row.works = [.init(title: "ГКЛ на стены"), .init(title: "Щит", stage: "Электрика"), .init(title: "Бойлер", stage: "Сантехника"), .init(title: "Ванна", stage: "Сантехника")]
+check(row.subject == "ГКЛ на стены, электрика и ещё 1", "сокращения не портим, этапы не повторяем: \(row.subject)")
+row.works = []
+row.master.name = " "
+check(row.documentTitle == "Договор № 1", "пустой черновик — просто номер")
+func note(_ contract: WorkContract) -> String { contract.documentNote(money: money, day: { dm($0) }) }
+row = deal
+row.step = .works
+check(note(row) == "черновик, шаг 2 из 5 · 60000 ₽", "черновик: \(note(row))")
+row.step = nil
+check(note(row) == "готов к отправке · 60000 ₽", "собран")
+row.markSent(at: now)
+check(note(row) == "ждёт подписи · 60000 ₽", "отправлен")
+row.state = .draft
+check(note(row) == "поправлен, отправьте заново · 60000 ₽", "поправили после отправки")
+row.markSigned(on: on(2026, 12, 12), copy: nil, now: now)
+row.price = 0
+check(note(row) == "подписан 12.12", "подписан: \(note(row))")
+check(ContractOffer(name: "Олег", company: "ИП Петров").party == .init(kind: .entrepreneur, name: "ИП Петров") && ContractOffer(name: "Олег", company: "Ремонт+").party.kind == .company
+      && ContractOffer(name: "Олег").party == .init(name: "Олег"), "сторона — фирма, если она есть")
+// Платежи — без копеек, если цена целая.
+var whole = WorkContract(number: 1, date: now)
+whole.price = 100_001
+whole.apply(.thirds)
+check(whole.amounts == [30_000, 40_000, 30_001], "целая цена — целые платежи: \(whole.amounts)")
+whole.price = 100.5
+check(abs(whole.amounts.reduce(0, +) - 100.5) < 1e-9, "с копейками — сходится до копейки")
 
 // Другие языки: простое соглашение без российских законов и без непереведённых слов.
 var abroad = deal
@@ -490,6 +522,9 @@ abroad.master = .init(kind: .selfEmployed, name: "Oleg Petrov", taxID: "77000000
 abroad.address = "Lesnaya 5"
 abroad.city = "Москва"
 abroad.extra = ""
+// Работы — из прайса приложения (их названия переведены), места человек уже видит на своём языке.
+abroad.works = [.init(title: "Плитка на стены", place: "Bathroom", quantity: 20, unit: "м²", stage: "Отделка", labor: 40_000, material: 35_000),
+                .init(title: "Электроточка под ключ", place: "Hall", quantity: 14, unit: "точка", stage: "Электрика", labor: 30_800, material: 9_000)]
 let laws = ["71.13330", "РФ", "37", "Russia", "rusa", "俄罗斯"]
 for code in ["en", "es", "zh-Hans"] {
     let local = format(code, app: "StroyPlan 3D")
@@ -527,6 +562,16 @@ for code in ["en", "es", "zh-Hans"] {
     _ = blankContract.problem(in: .money, money: money)
     blankContract.payments = [.init(title: "Аванс", percent: 0), .init(title: "После приёмки", percent: 100)]
     _ = blankContract.problem(in: .money, money: money)
+    for step in [WorkContract.Step.works, nil] {
+        blankContract.step = step
+        _ = blankContract.documentNote(money: money) { dm($0) }
+    }
+    blankContract.markSent(at: now)
+    _ = blankContract.stateNote { dm($0) }
+    blankContract.state = .draft
+    _ = blankContract.stateNote { dm($0) }
+    blankContract.markSigned(on: now, copy: nil, now: now)
+    _ = blankContract.stateNote { dm($0) }
     check(Catalog.missing.isEmpty, "\(code): в каталоге есть всё: \(Catalog.missing.sorted().prefix(5))")
 }
 AppLanguage.code = "ru"
