@@ -4,9 +4,10 @@
 // голосом; в звонке — в его движке. Звук и сервер — заглушки (Stubs.swift).
 import Foundation
 
-Task.detached { try? await Task.sleep(nanoseconds: 60_000_000_000); print("FAIL: voice tests hung"); exit(1) }
 var failures = 0, passed = 0
-func check(_ ok: Bool, _ name: String) { if ok { passed += 1 } else { failures += 1; print("FAIL:", name) } }
+nonisolated(unsafe) var last = ""
+Task.detached { try? await Task.sleep(nanoseconds: 180_000_000_000); print("FAIL: voice tests hung after:", last); exit(1) }
+func check(_ ok: Bool, _ name: String) { last = name; if ok { passed += 1 } else { failures += 1; print("FAIL:", name) } }
 
 /// Звук фразы голосом `tag`: одинаковый для одинаковой фразы.
 @Sendable func sound(_ tag: String, _ text: String) -> Data { Data((tag + "|" + text).utf8) + Data(repeating: 7, count: 3_000) }
@@ -95,6 +96,28 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     speechScript = ok("bbb")
     await voice.say("Дальше всё как обычно.")
 
+    // Сервер кончает целую фразу меткой: поток кончился «как обычно», а метки нет — это обрыв: просим ещё раз, в кэш — только целая.
+    @Sendable func whole(_ text: String) -> Data { sound("bbb", text) + Data("TAG".utf8) + Data(repeating: 0, count: 125) }
+    asked = 0
+    speechScript = { text in
+        asked += 1
+        return AssistantSpeechAudio(voice: "bbb", fallback: false, marked: true, chunks: stream(asked == 1 ? Array(cut(whole(text)).prefix(3)) : cut(whole(text), 333)))
+    }
+    await voice.say("Фраза, которую оборвал посредник.")
+    check(asked == 2 && played.last == Played(sound: whole("Фраза, которую оборвал посредник.")) && !voice.unspoken, "D: a quiet cut is noticed by the missing mark, the same take goes on")
+    await voice.say("Фраза, которую оборвал посредник.")
+    check(asked == 2 && played.last == Played(sound: whole("Фраза, которую оборвал посредник.")), "D: only the whole phrase is kept")
+    speechScript = { text in
+        asked += 1
+        return AssistantSpeechAudio(voice: "bbb", fallback: false, marked: true, chunks: stream(Array(cut(whole(text)).prefix(3))))
+    }
+    asked = 0
+    await voice.say("Рвётся каждый раз.")
+    check(asked == 2 && played.last?.sound.count == 2_100 && voice.unspoken && voice.silentReason != nil, "D: cut twice → the rest is text")
+    speechScript = ok("bbb")
+    await voice.say("Рвётся каждый раз.")
+    check(played.last == Played(sound: sound("bbb", "Рвётся каждый раз.")), "D: the cut phrase was not kept")
+
     // «once» — голос тот же, но не ровный (провайдер не принял настройки): звучит, но не хранится.
     speechScript = ok("bbb", keep: false)
     await voice.say("Не хранить.")
@@ -171,15 +194,80 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     await voice.say("Слово в звонке.")
     check(VoiceSession.shared.log.count == sessions && played.last == Played(sound: sound("bbb", "Слово в звонке.")), "call: the session is not touched")
     call.stop()
+    voice.onCallStopped = { try? call.start() }
+    await voice.say("Движок звонка встал.")
+    check(played.last == Played(sound: sound("bbb", "Движок звонка встал.")) && call.isRunning && VoiceSession.shared.log.count == sessions, "call: the ear raises a stopped engine, the voice stays in it")
+    call.stop()
+    AVAudioEngine.refuses = true
     let still = played.count
     await voice.say("Движок звонка стоит.")
     check(played.count == still && voice.unspoken, "call: the engine stopped → text, not another path")
     // Звук не открыл телефон, а не сервер подвёл: сколько бы раз ни повторилось — сервер не «отдыхает» две минуты.
     for word in ["Раз.", "Два.", "Три."] { await voice.say(word) }
     check(voice.notice == nil && voice.silentReason != nil, "call: no sound on the phone is not the server's failure")
+    AVAudioEngine.refuses = false
+    voice.onCallStopped = nil
     voice.leave()
     await voice.say("После звонка.")
     check(played.count == still + 1 && VoiceSession.shared.log.count > sessions, "after the call: own engine again")
+
+    // Слух выключен, его движок доигрывает «паузу»: короткий звук — в нём, а новая речь — уже в своём, прежний гасится до неё.
+    let last = AVAudioEngine()
+    try? last.start()
+    voice.join(last)
+    var ended = 0
+    voice.callEnding = { ended += 1; last.stop(); voice.leave() }
+    voice.cue(.pause)
+    check(cues.last?.sound == [2] && cues.last?.engine === last && ended == 0, "the pause sound plays in the engine of the call")
+    await voice.say("Сразу после разговора.")
+    check(ended == 1 && voice.callEnding == nil && played.last == Played(sound: sound("bbb", "Сразу после разговора.")), "the next reply ends that engine and speaks in its own")
+    voice.cue(.error)
+    check(cues.count == 2 && cues.last?.sound == [3] && cues.last?.engine !== last && cues.last?.engine?.isRunning == true, "no call: a short sound plays in the own engine")
+    AVAudioEngine.refuses = true
+    try? await Task.sleep(for: .seconds(1.7))
+    voice.cue(.listen)
+    check(cues.count == 2, "the phone gives no sound: a short sound is just silence")
+    AVAudioEngine.refuses = false
+
+    // «Послушать» чужую карточку голос не меняет; меняет только «Выбрать».
+    await voice.preview(voice: "male")
+    check(speechVoices.last == "male" && voice.caption.contains("Макс") && HumanVoice.voiceSetting == "female", "listening to the other voice does not choose it")
+    await voice.say("Голос прежний.")
+    check(speechVoices.last == "female", "and the next reply is in the chosen voice")
+    HumanVoice.choose("male")
+    await voice.say("Теперь другой.")
+    check(speechVoices.last == "male" && HumanVoice.voiceSetting == "male", "«Выбрать» changes it")
+    HumanVoice.choose("female")
+
+    // Наушники вынули — молчит и говорит об этом слуху; вынули то, что не играло, — говорит дальше.
+    var unplugged: [Bool] = []
+    voice.onUnplugged = { unplugged.append($0) }
+    func pull(_ port: AVAudioSession.Port) async {
+        let before = AVAudioSessionRouteDescription(outputs: [.init(portType: port)])
+        await Task.detached { NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil, userInfo: ["reason": UInt(2), "before": before]) }.value
+    }
+    hold = true
+    let private_ = Task { await voice.say("Говорю долго и тихо.") }
+    await settle { voice.isSounding }
+    await pull(.builtInSpeaker)
+    check(voice.isSpeaking && unplugged.isEmpty, "a microphone is unplugged: she goes on")
+    AVAudioSession.port = .headphones
+    await pull(.headphones)
+    check(voice.isSpeaking && unplugged.isEmpty, "one headphones for another: she goes on")
+    AVAudioSession.port = .builtInSpeaker
+    await pull(.headphones)
+    await private_.value
+    check(!voice.isSpeaking && unplugged == [true], "headphones are out: silence at once")
+    await pull(.headphones)
+    check(unplugged == [true, false], "headphones are out in silence: only a notice")
+    // iOS 17 может сказать о том же перерывом — это наушники, а не звонок.
+    let interrupted = Task { await voice.say("Говорю долго и громко.") }
+    await settle { voice.isSounding }
+    await Task.detached { NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: ["type": UInt(1), "why": UInt(4)]) }.value
+    await interrupted.value
+    check(!voice.isSpeaking && unplugged == [true, false, true], "an interruption by lost headphones is told as headphones")
+    hold = false
+    voice.onUnplugged = nil
 
     // Длинная реплика — крупными частями по концу предложения, следующая — тем же голосом и в той же реплике плеера.
     let sentence = "Сначала выровняйте стены по маякам, потом загрунтуйте их и дайте высохнуть сутки. "
@@ -188,7 +276,29 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     await voice.say(book)
     check(speechCalls.count == l + 2 && speechCalls[l...].allSatisfy { $0.count <= SpeechChunker.limit && $0.hasSuffix(".") } && played.last?.files == 2, "a very long reply: two large parts, one talk")
 
-    // Частые фразы — заранее, раз за запуск; громкость голоса запоминается.
+    // «Секунду…» — не ответ: слух об этом знает, пока она звучит.
+    hold = true
+    let filler = Task { await voice.fill("Думаю долго…") }
+    await settle { voice.isSounding }
+    check(voice.isFiller, "a filler is marked")
+    hold = false
+    await filler.value
+    check(!voice.isFiller, "and only while it sounds")
+    await voice.say("Ответ.")
+    check(!voice.isFiller, "an answer is not a filler")
+
+    // Частые фразы — заранее, раз за запуск; прежний сервер счёл бы их вопросами — ждём, пока станет ясно, какой он.
+    let old = speechCalls.count
+    SpeechCache.streams = false
+    voice.warmUp(["Минутку."])
+    try? await Task.sleep(for: .milliseconds(150))
+    check(speechCalls.count == old, "an old server is not asked ahead")
+    SpeechCache.streams = true
+    voice.serverAnswered()
+    await settle { speechCalls.count == old + 1 }
+    check(speechCalls.last == "Минутку.", "a new server is, as soon as it is known")
+
+    // Громкость голоса запоминается.
     let w = speechCalls.count
     voice.warmUp(["Секунду…", "Готово."])
     await settle { speechCalls.count == w + 2 }

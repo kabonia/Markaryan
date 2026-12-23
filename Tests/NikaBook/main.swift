@@ -133,6 +133,18 @@ let sent = make(.remark("Дверь скрипит", room: nil), on: &book)
 book.works.remarks[book.works.remarks.count - 1].status = .sent
 check(!book.revert(sent!.undo), "already sent to the craftsman")
 
+// Ответ по снимку — замечанием: первое предложение и подробности.
+var words1 = NikaBook.remarkWords("**Трещина по шву плитки, ширина 0.5 мм.** Затирка легла тонко.\n- Расшейте шов\n- Затрите заново")
+check(words1.title == "Трещина по шву плитки, ширина 0.5 мм" && words1.rest == "Затирка легла тонко.\nРасшейте шов\nЗатрите заново", "a photo answer as a remark: \(words1)")
+words1 = NikaBook.remarkWords("Скол")
+check(words1.title == "Скол" && words1.rest == "", "one word")
+words1 = NikaBook.remarkWords("墙面有裂缝。需要重新抹灰。")
+check(words1.title == "墙面有裂缝" && words1.rest == "需要重新抹灰。", "Chinese: \(words1)")
+let long = String(repeating: "длинное слово ", count: 12)
+words1 = NikaBook.remarkWords(long)
+check(words1.title.count <= 90 && words1.title.hasSuffix("…") && !words1.title.contains("слов…") && words1.rest.hasPrefix("длинное"), "a long first line is cut by a word: \(words1.title)")
+check(NikaBook.remarkWords(" \n").title.isEmpty, "nothing")
+
 // Отмена из журнала — после перезапуска: через JSON.
 book = start
 let kept = make(.buy([NikaPurchase(name: "Клей", count: 1, unit: "мешок")]), on: &book)!

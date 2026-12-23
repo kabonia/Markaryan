@@ -886,7 +886,7 @@ enum HouseTakeoff {
 
 // MARK: - Энергоаудит: теплопотери, стоимость отопления, что утеплить
 
-enum TwinWallKind: String, CaseIterable, Identifiable {
+enum TwinWallKind: String, CaseIterable, Identifiable, Codable {
     case gasblock300, gasblock400, brick510, frame150, timber200
     var id: String { rawValue }
     var title: String {
@@ -904,14 +904,14 @@ enum TwinWallKind: String, CaseIterable, Identifiable {
     }
 }
 
-enum TwinWindowKind: String, CaseIterable, Identifiable {
+enum TwinWindowKind: String, CaseIterable, Identifiable, Codable {
     case single, double, triple, energy
     var id: String { rawValue }
     var title: String { switch self { case .single: "Старые деревянные"; case .double: "Однокамерный стеклопакет"; case .triple: "Двухкамерный стеклопакет"; case .energy: "Энергосберегающий" } }
     var r: Double { switch self { case .single: 0.35; case .double: 0.38; case .triple: 0.55; case .energy: 0.75 } }
 }
 
-struct EnergyInputs: Equatable {
+struct EnergyInputs: Equatable, Codable {
     var walls: TwinWallKind = .gasblock400
     var wallInsulationMM = 0.0
     var atticInsulationMM = 150.0

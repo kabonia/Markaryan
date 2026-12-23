@@ -169,6 +169,14 @@ check(t.line.title == "Связь слабая" && t.line.detail == "ещё пр
 check(t.on(.tick, after: 17) == [.dropRequest, .cue(.error), .listen] && t.line.buttons == [.again] && t.nika.micOn, "twenty‑five: «Ещё раз», and she listens again")
 t = .called(); t.say(.heard, .asked, .opening("Открываю студию")); t.on(.tick, after: 7); t.on(.opening("Открываю каталог")); t.on(.tick, after: 7)
 check(t.line.title == "Открываю каталог", "a long job of several steps is not a slow connection")
+t = Talk(); t.say(.chat, .asked); check(t.on(.looking("Смотрю на снимок")).isEmpty && t.nika.size == .chat, "a photo question stays in the chat")
+t.on(.tick, after: 50)
+check(t.line.title == "Смотрю на снимок" && t.nika.busy == .thinking, "a photo is paid for: fifty seconds is not a lost connection")
+var looked = t; looked.on(.replied)
+check(looked.line.title == "Чат свёрнут" && looked.nika.busy == .no, "the answer has come — «Смотрю» is gone")
+check(t.on(.tick, after: 40) == [.dropRequest, .cue(.error)] && t.line.buttons == [.again], "a minute and a half — «Повторить», with the same key")
+t = .called(); t.say(.heard, .asked, .opening("Открываю смету")); t.on(.replied, after: 1)
+check(t.line.title == "Слушаю", "«Открываю» does not outlive the answer")
 
 // MARK: Вопрос
 
@@ -311,7 +319,7 @@ struct Dice: RandomNumberGenerator {
 }
 let everything: [NikaStage.Event] = [
     .tapped, .bigOrb, .fold, .close, .mic, .chat, .talk, .answered(true), .answered(false), .micOn, .micFailed(.micBusy), .heard, .asked, .sounded, .replied,
-    .notForMe, .unclear, .opening("Открываю смету"), .did(.shown, "Открыла смету", detail: "", undo: false), .did(.saved, "Записала", detail: "", undo: true),
+    .notForMe, .unclear, .opening("Открываю смету"), .looking("Смотрю на снимок"), .did(.shown, "Открыла смету", detail: "", undo: false), .did(.saved, "Записала", detail: "", undo: true),
     .did(.told, "412 000 ₽", detail: "", undo: false), .question(.erase("Удалить кухню?")), .message(.credits(need: nil, have: 0)), .siri, .tick,
 ] + [NikaWish.fold, .close, .thanks, .mute, .hush, .back, .closeScreen("смету"), .unfold, .again].map { .wish($0) }
     + NikaStage.Away.allCases.map { .away($0) } + NikaStage.Away.allCases.map { .back($0) }
@@ -399,7 +407,7 @@ for phone in phones {
         check(bounds.contains(chat) && chat.height <= phone.size.height * 0.7 + 0.1, "\(phone.name): the chat is not taller than 70 %")
         let typing = NikaPlacement.chat(height: height, keyboard: 336, in: field)
         check(typing.maxY <= phone.size.height - 336 && typing.minY >= phone.top, "\(phone.name): the chat stands on the keyboard")
-        check(NikaPlacement.touchable(panel).contains(panel) && NikaPlacement.touchable(panel).minY <= panel.minY - 23, "\(phone.name): the drag starts above the handle")
+        check(NikaPlacement.touchable(panel).contains(panel) && NikaPlacement.touchable(panel).minY == panel.minY - 16, "\(phone.name): the drag starts 24 above the handle, a 44 button above it is pressed by its middle")
     }
 }
 for phone in phones {
@@ -410,6 +418,59 @@ for phone in phones {
 let pad = NikaPlacement.Field(size: .init(width: 1_024, height: 1_366), top: 24, bottom: 20, wide: true)
 check(NikaPlacement.pill(onLeft: true, in: pad).minX == 18 && NikaPlacement.pill(in: pad).maxX == 1_006 && NikaPlacement.pill(in: pad).width == 404, "iPad: at the side of the orb")
 check(NikaPlacement.panel(height: 400, onLeft: true, in: pad).minX == 20 && NikaPlacement.panel(height: 400, in: pad).width == 420, "iPad: the panel too")
+
+// Последняя строка страницы и ход задач — выше плашки, но только пока она внизу.
+for phone in phones {
+    var field = NikaPlacement.Field(size: phone.size, top: phone.top, bottom: phone.bottom)
+    field.tabs = phone.size.height - 100
+    let rest = NikaPlacement.pill(in: field), tall = NikaPlacement.pill(height: 124, in: field), up = NikaPlacement.pill(y: 0.3, in: field)
+    check(NikaPlacement.covers(rest, in: field) == NikaPlacement.pill + 8, "\(phone.name): the page leaves room for the pill")
+    check(NikaPlacement.covers(tall, in: field) == 132, "\(phone.name): and for its buttons")
+    check(NikaPlacement.covers(up, in: field) == nil, "\(phone.name): moved up — covers nothing")
+    let near = rest.offsetBy(dx: 0, dy: -30)
+    check(NikaPlacement.covers(near, in: field) == NikaPlacement.pill + 38, "\(phone.name): moved a little — more room")
+    field.room = CGRect(x: 12, y: 120, width: 300, height: 1)
+    check(NikaPlacement.covers(NikaPlacement.pill(in: field), in: field) == nil, "\(phone.name): in the studio the screen moves itself")
+}
+
+// MARK: Дневник: экран сменился, а дверь его не трогала
+
+MainActor.assumeIsolated {
+    let diary = NikaDiary()
+    var a = NikaStage(), b = NikaStage()
+    var where_ = "acceptance"
+    func did(_ event: NikaStage.Event, at now: TimeInterval) {
+        b = a
+        _ = b.on(event, at: now)
+        diary.note(event, from: a, to: b, at: now) { where_ }
+        a = b
+    }
+    did(.tapped, at: 10); did(.micOn, at: 11); did(.heard, at: 12); did(.asked, at: 13)
+    check(diary.entries.count == 1 && diary.entries[0].event == "tapped" && diary.entries[0].to == .panel, "only what changes the view is written down")
+    did(.wish(.closeScreen("тайная смета")), at: 14); did(.close, at: 20)
+    check(diary.entries.map(\.event) == ["tapped", "wish closeScreen", "close"], "events without the person's words: \(diary.entries.map(\.event))")
+    check(!diary.text.contains("тайная"), "the letter carries no words of the person")
+    where_ = "home"
+    diary.look(20, where_)
+    check(diary.entries[2].slipped && diary.text.contains("экран ушёл сам"), "closed — and the screen changed by itself: this is what we look for")
+    where_ = "acceptance"
+    did(.tapped, at: 30); did(.opening("Открываю смету"), at: 31)
+    diary.door(at: 31.1)
+    where_ = "estimate"
+    diary.look(31, where_)
+    check(diary.entries.last?.after == "estimate" && diary.entries.last?.slipped == false, "she was asked to open it")
+    diary.look(30, "acceptance")
+    check(diary.entries.first { $0.at == 30 }?.slipped == false, "nothing changed — nothing to say")
+    check(diary.letter(about: "Не сходится смета", feature: "estimate").contains("экран ушёл сам"), "the screen went by itself — any letter tells about it")
+    check(NikaDiary().letter(about: "Ника не сворачивается", feature: nil).isEmpty, "nothing written — nothing to send")
+    for second in 0..<200 { did(second % 2 == 0 ? .fold : .tapped, at: 100 + Double(second)) }
+    check(diary.entries.count == NikaDiary.limit, "the last fifty")
+    let letter = diary.letter(about: "Ника не сворачивается", feature: nil)
+    check(letter.count <= 702 && letter.hasSuffix("acceptance") == false && letter.contains("fold: panel → pill"), "the letter fits the message: \(letter.count)")
+    check(diary.letter(about: "Где чеки?", feature: "receipts").isEmpty, "a letter about something else does not carry it")
+    let away = NikaDiary.name(.away(.phone)), said = NikaDiary.name(.did(.saved, "Записала 20 000 ₽", detail: "плитка", undo: true))
+    check(away == "away phone" && said == "did saved", "names of events: \(away), \(said)")
+}
 
 print("NikaStage: \(passed) checks passed" + (failures > 0 ? ", \(failures) failed" : ""))
 exit(failures > 0 ? 1 : 0)

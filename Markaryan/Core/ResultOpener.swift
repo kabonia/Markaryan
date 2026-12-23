@@ -80,12 +80,38 @@ import UIKit
         case .photos: return .files
         case .priceRequest: return .priceRequest(key)
         case .ticket: return .ticket(key)
-        case .houseScans: return address.id.map { .house($0) }
+        case .houseScans: return address.id.map { .house($0) } ?? .houseOutside
         case .process: return .process(key)
         case .screen: return address.screen
         case .section: return key == "smeta" ? .estimate : .tab(.design)
         case .answer: return answerPlace(key)
-        case .task, .file, .render, .roomLook, .presentation, .film, .walk, .house: return nil
+        case .task: return id.map { .task($0) }
+        case .file, .render, .roomLook, .presentation, .film, .walk, .house: return nil
+        }
+    }
+
+    /// Обратно: что показывает открытое место. Пока оно на экране, об этом же не говорят плашкой и уведомлением. Комната и «План
+    /// по картинке» отмечаются сами — когда им уже есть что показать.
+    static func address(of place: AppPlace?) -> ResultAddress? {
+        let object = store.activeProjectID
+        switch place {
+        case .savedEstimate(let id): return ResultAddress(.estimate, id: id)
+        case .file(let key): return ResultAddress(.saved, id: key)
+        case .payment(let id): return ResultAddress(.payment, id: id.uuidString)
+        case .payments: return ResultAddress(.payment, object: object)
+        case .shopping: return ResultAddress(.shopping, object: object)
+        case .compareShops: return ResultAddress(.shops, object: object)
+        case .work(let id): return ResultAddress(.work, id: id.uuidString)
+        case .remark(let id): return ResultAddress(.remark, id: id.uuidString)
+        case .report(let id): return ResultAddress(.report, id: id.uuidString)
+        case .act(let id): return ResultAddress(.act, id: id.uuidString)
+        case .task(let id): return ResultAddress(.task, id: id.uuidString)
+        case .files: return ResultAddress(.photos, object: object)
+        case .priceRequest(let id): return ResultAddress(.priceRequest, id: id)
+        case .ticket(let id): return ResultAddress(.ticket, id: id)
+        case .house(let id): return ResultAddress(.houseScans, id: id)
+        case .process(let id): return ResultAddress(.process, id: id)
+        default: return nil
         }
     }
 
@@ -98,6 +124,7 @@ import UIKit
         case "room_size": return .roomByPhotos
         case "count_result": return .countPhoto
         case "defects": return .acceptance
+        case "land_plot": return .parcel
         default: return ticket.owner.plan.map { .room($0, .estimate) }
         }
     }
@@ -323,7 +350,6 @@ struct ResultScreen: View {
         case document(URL, String)
         case film(URL?, CineTrack?, [PhotoTourFrame], String)
         case walk(WalkMap, String)
-        case page
         case gone
     }
 
@@ -353,7 +379,6 @@ struct ResultScreen: View {
             guard video != nil || !frames.isEmpty else { return .gone }
             let title = PhotoTourStore.saved().first { $0.key == key }?.title
             return .film(video, CineWalkStore.track(key), frames, title ?? (address.place == .house ? "Дом" : "Прогулка").tr)
-        case .task, .houseScans: return .page
         default: return .gone
         }
     }
@@ -361,7 +386,7 @@ struct ResultScreen: View {
     @ViewBuilder private func content(_ loaded: Loaded) -> some View {
         switch loaded {
         case .file(let item): MyFileViewer(item: item)
-        case .picture(let image, let title): MaketImageViewer(image: image, title: title)
+        case .picture(let image, let title): RenderResultView(image: image, title: title)
         case .document(let url, let title): document(url, title)
         case .film(let video, let track, let frames, let title):
             if let video {
@@ -370,13 +395,8 @@ struct ResultScreen: View {
                 PhotoTourScreen(frames: frames, map: nil, title: title)
             }
         case .walk(let map, let title): WalkthroughView(map: map, bodies: nil, title: title)
-        case .page: page
         case .gone: closable { ContentUnavailableView("Результат удалён", systemImage: "trash") }
         }
-    }
-
-    @ViewBuilder private var page: some View {
-        if address.place == .task { ResultTaskEditor(id: id) } else { HouseScansView() }
     }
 
     private func document(_ url: URL, _ title: String) -> some View {
@@ -397,31 +417,6 @@ struct ResultScreen: View {
         NavigationStack {
             content().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
         }
-    }
-}
-
-/// Задача, открытая из напоминания: тот же редактор, что в «Задачах».
-private struct ResultTaskEditor: View {
-    let id: UUID
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        if let task = store.projectTasks.first(where: { $0.id == id }) {
-            ProjectTaskEditor(task: task, shared: store.activeProjectID.flatMap { ObjectSync.code($0) } != nil, objectName: store.projectDisplayName,
-                              onSave: { save($0) }, onDelete: { store.deleteTask(id) })
-        } else {
-            NavigationStack {
-                ContentUnavailableView("Задача удалена", systemImage: "trash")
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
-            }
-        }
-    }
-
-    private func save(_ task: ProjectTask) {
-        guard let index = store.projectTasks.firstIndex(where: { $0.id == task.id }) else { return }
-        store.projectTasks[index] = task
-        Haptics.success()
     }
 }
 

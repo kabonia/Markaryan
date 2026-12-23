@@ -153,6 +153,13 @@ enum ObjectDocs {
         }
     }
 
+    /// Предложение — этого объекта? `source` — из какой сметы его сделали; у старых записей его нет — узнаём по названию
+    /// сметы. Чужое на экран не попадёт: все выданные лежат в «Предложении заказчику».
+    static func owns(source: String?, title: String, keys: Set<String>, titles: Set<String>) -> Bool {
+        if let source { return keys.contains(source) }
+        return !title.isEmpty && titles.contains(title)
+    }
+
     /// Экран целиком: разделы со строками.
     static func sections(_ input: Input) -> [(section: Section, rows: [ObjectDoc])] {
         Section.allCases.map { ($0, rows($0, input)) }

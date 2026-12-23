@@ -153,7 +153,8 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
                    topUp: PaidAnswers.isShort(status: status, body: data), orphan: orphan)
         } else if orphan, ok, task.originalRequest?.url?.path.hasSuffix("/wait") == true {
             // Long polls of a running job («смета по документам»): the estimate centre goes on following or files the result.
-            Task { @MainActor in DocEstimateCenter.shared.landed(data) }
+            let house = task.originalRequest?.url?.path.contains("/house/scans/") == true
+            Task { @MainActor in if house { HouseScanCenter.shared.landed(data) } else { DocEstimateCenter.shared.landed(data) } }
         }
         finish(job, task: task, error: error, http: http)
     }
@@ -290,6 +291,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         defer { QAPerf.mark("delegate_launch_done") }
         UNUserNotificationCenter.current().delegate = self
         BackgroundAI.shared.reconnect()
+        FrameCourier.shared.reconnect()
         BackgroundRefresh.register()
         // Удалённое, чьё «Отменить» не успело погаснуть до закрытия приложения, — доделать: оплаченное в «Оплаченные».
         DispatchQueue.global(qos: .utility).async { UndoTrash.sweep() }
@@ -326,6 +328,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        // Кадры прогулки и фото 360° (Core/FrameCourier.swift).
+        if identifier == FrameCourier.identifier {
+            FrameCourier.shared.systemCompletion = completionHandler
+            FrameCourier.shared.reconnect()
+            return
+        }
         guard identifier == BackgroundAI.identifier else { completionHandler(); return }
         BackgroundAI.shared.systemCompletion = completionHandler
         BackgroundAI.shared.reconnect()

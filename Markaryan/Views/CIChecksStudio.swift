@@ -375,8 +375,9 @@ struct CIStudioCheck: View {
         for request in ["sheet-rooms", "sheet-walls", "sheet-finish", "sheet-furniture", "sheet-full", "sheet-close"] {
             await step("открыть " + request, .open(request), settle: 1.0)
         }
-        await step("смета", .open("estimate"), settle: 1.0) { [self] in studio.panel == .estimate ? nil : "смета не открыта" }
-        await action("закрыть смету", { studio.panel = nil })
+        // «Смета» — раздел нижнего листа, а не отдельная панель.
+        await step("смета", .open("estimate"), settle: 1.0) { [self] in studio.panel == nil ? nil : "смета осталась панелью" }
+        await step("закрыть смету", .open("sheet-close"), settle: 0.6)
         await step("вписать в экран", .open("fit"), settle: 1.0, scene: true)
         await step("камера на уровне глаз", .open("camera-eye"), settle: 1.2, scene: true)
         await step("камера сверху (лист)", .open("camera-top"), settle: 1.2, scene: true)

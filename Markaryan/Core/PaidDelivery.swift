@@ -39,7 +39,7 @@ struct PaidAnswer {
     typealias Rule = @MainActor (PaidTicket, PaidAnswer) -> Outcome
 
     /// Инструмент запроса («design_proposal») или его адрес — правило.
-    static var rules: [String: Rule] = ["design_proposal": design, "floor_plan": planImage, "shop_prices": shopPrices]
+    static var rules: [String: Rule] = ["design_proposal": design, "floor_plan": planImage, "shop_prices": shopPrices, "defects": defects]
 
     private static var vault: PaidAnswers { .shared }
 
@@ -127,6 +127,8 @@ struct PaidAnswer {
 
     /// Куда ответ ляжет, если его ждёт живой экран: для уведомления, когда приложение свёрнуто.
     static func home(_ ticket: PaidTicket) -> ResultAddress? {
+        // «Проверить по фото» запишет найденное само — адрес был бы дизайном комнаты.
+        if ticket.tool == "defects" { return nil }
         if let plan = ticket.owner.plan { return ResultAddress(.design, id: plan.uuidString) }
         if ticket.tool == "shop_prices" { return ResultAddress(.shops, object: ticket.owner.object) }
         return ticket.tool == "floor_plan" ? ResultAddress(.planImage, object: ticket.owner.object) : nil
@@ -183,6 +185,11 @@ struct PaidAnswer {
     /// «Сравнить магазины»: цены — в закупку своего объекта. Записали их ещё до закрытия приложения — просто открываем сравнение.
     private static func shopPrices(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {
         .stored(ResultAddress(.shops, object: ShopSearch.shared.receive(answer.data, key: ticket.id) ?? ticket.owner.object))
+    }
+
+    /// «Проверить по фото»: ждёт «Приёмку» — она откроется с этой комнатой и запишет найденное (`DefectSearch.collect`).
+    private static func defects(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {
+        .waits(ResultAddress(.answer, id: ticket.id, object: ticket.owner.object))
     }
 
     // MARK: При запуске

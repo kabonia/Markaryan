@@ -272,6 +272,27 @@ struct PhotoCountRecord: SavedRecord, Hashable {
         }
     }
 
+    /// Счёт словами — то, что уходит по «Отправить» вместе со снимками.
+    func report(_ text: ResultText) -> String {
+        let tr = text.tr
+        func n(_ value: Double) -> String { CalculationEngine.format(value) }
+        var lines = [title(text), String(format: tr("Количество: %lld шт., снимков: %lld"), total, parts.count)]
+        if countMaterial != .other {
+            lines.append(String(format: tr("Длина: %@ м, общая длина %@ м"), sizes.length, n((totalLength * 10).rounded() / 10)))
+        }
+        switch countMaterial {
+        case .rebar: lines.append(String(format: tr("Диаметр %@ мм, масса ≈ %@ кг"), sizes.diameter, n(massKg.rounded())))
+        case .pipe, .other: break
+        case .board, .timber:
+            let size = String(format: tr("Сечение %@×%@ мм, объём ≈ %@ м³"), sizes.thickness, sizes.width, n((volume * 1000).rounded() / 1000))
+            lines.append(size)
+        }
+        if let cost { lines.append(String(format: tr("Стоимость: %@"), text.money(cost))) }
+        if waiting > 0 { lines.append(String(format: tr("не посчитано снимков: %lld"), waiting)) }
+        lines.append(tr("Подсчёт по фото с проверкой вручную, ориентировочно."))
+        return lines.joined(separator: "\n")
+    }
+
     /// Все счета, свежие первыми; пустые (снимки удалили) не показываем.
     static func all() -> [PhotoCountRecord] {
         SavedResults.list(PhotoCountRecord.self).filter { !$0.parts.isEmpty }.sorted { $0.editedAt > $1.editedAt }

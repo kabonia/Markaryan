@@ -295,6 +295,49 @@ private struct LockedVerifyPrep: Sendable {
         let verdict: Verdict
     }
 
+    /// Что уходит на сервер в одной попытке кадра.
+    private struct Call {
+        var recipe: RenderRecipe
+        var references: [(role: RenderRole, image: UIImage)]
+        var products: [MaterialReference]
+        var engine: String?
+        var seed: Int
+    }
+
+    private static func call(_ request: LockedRenderRequest, attempt: Int, fix: String?, useAuto: Bool, job: RenderJobState, store: AppStore) -> Call {
+        var recipe = request.recipe
+        recipe.attempt = attempt
+        recipe.fix = fix
+        var references: [(role: RenderRole, image: UIImage)] = []
+        if let lines = request.sketch.lines { references.append((role: .lines, image: lines)) }
+        if let plate = request.outsidePlate { references.append((role: .outside, image: plate)) }
+        if request.useAnchor, let anchor = job.anchor(recipe.view) { references.append((role: .anchor, image: anchor)) }
+        let products = Array(request.products.filter { $0.ready }.prefix(max(0, 8 - references.count)))
+        recipe.roles = references.map { $0.role } + products.map { _ in RenderRole.product }
+        // Медленный движок, закреплённый в прошлых запусках, без «Максимума качества» не держим (`RenderSpeed.pinned`).
+        let engine = useAuto ? nil : RenderSpeed.pinned(job.engine, maxQuality: RenderSpeed.maxQuality, prefer: store.renderPrefer)
+        let seed = (job.seed + max(0, request.seedOffset) + attempt - 1) % 2_147_483_648
+        return Call(recipe: recipe, references: references, products: products, engine: engine, seed: seed)
+    }
+
+    /// Первая попытка кадра — готовым запросом на диск: свернут приложение, и его отправит сама iOS (Core/FrameQueue.swift).
+    /// `render` потом получит тот же ответ по тому же ключу. `title` — имя работы для уведомления.
+    static func enlist(_ request: LockedRenderRequest, title: String, job: RenderJobState, store: AppStore) async {
+        guard let baseKey = paidKey(request, store: store), let base = AIServerConfig.baseURL, !store.aiCapabilities.imageEngines.isEmpty else { return }
+        defer { RecipeImageCache.shared.drop(sketch: request.sketch.beauty) }
+        let call = Self.call(request, attempt: 1, fix: nil, useAuto: false, job: job, store: store)
+        guard let body = try? await ServerAIClient(base: base).recipeBody(request.sketch.beauty, recipe: call.recipe, facts: request.facts,
+                                                                          references: call.references, products: call.products,
+                                                                          engine: call.engine ?? "auto", prefer: call.engine == nil ? store.renderPrefer : nil,
+                                                                          seed: call.seed, requestKey: baseKey + ":a1"),
+              !Task.isCancelled else { return }
+        let box = HouseBuildBox(value: body), pace = store.renderPace
+        await Task.detached(priority: .utility) {
+            guard let data = try? JSONSerialization.data(withJSONObject: box.value) else { return }
+            FrameCourier.shared.enlist(key: baseKey + ":a1", title: title, body: data, pace: pace)
+        }.value
+    }
+
     /// Нарисовать кадр по эскизу с проверкой геометрии. Сам ведёт этапы кадра на плашке задачи (по ключу запроса)
     /// и сам повторяет при обрыве связи (`RenderRetry`) — оборачивать вызов в `RenderRetry.run` не нужно.
     static func render(_ request: LockedRenderRequest, job: RenderJobState, store: AppStore, report: ((RenderStep?) -> Void)? = nil) async throws -> LockedRenderResult {
@@ -362,19 +405,9 @@ private struct LockedVerifyPrep: Sendable {
                 try Task.checkCancellation()
                 guard let limit = RenderPolicy.attemptLimit(spent: Date().timeIntervalSince(started), hasResult: best != nil) else { break attempts }
                 attemptLimit = min(attemptLimit, limit)
-                var recipe = request.recipe
-                recipe.attempt = attempt
-                recipe.fix = fix
-                var references: [(role: RenderRole, image: UIImage)] = []
-                if let lines = sketch.lines { references.append((role: .lines, image: lines)) }
-                if let plate = request.outsidePlate { references.append((role: .outside, image: plate)) }
-                if request.useAnchor, let anchor = job.anchor(recipe.view) { references.append((role: .anchor, image: anchor)) }
-                let products = Array(request.products.filter { $0.ready }.prefix(max(0, 8 - references.count)))
-                recipe.roles = references.map { $0.role } + products.map { _ in RenderRole.product }
+                let call = Self.call(request, attempt: attempt, fix: fix, useAuto: useAuto, job: job, store: store)
+                let recipe = call.recipe, references = call.references, products = call.products, engine = call.engine, seed = call.seed
                 let key = baseKey.map { "\($0):a\(attempt)" }
-                // Медленный движок, закреплённый в прошлых запусках, без «Максимума качества» не держим (`RenderSpeed.pinned`).
-                let engine = useAuto ? nil : RenderSpeed.pinned(job.engine, maxQuality: RenderSpeed.maxQuality, prefer: store.renderPrefer)
-                let seed = (job.seed + max(0, request.seedOffset) + attempt - 1) % 2_147_483_648
                 let sent = recipe, roles = references, beauty = sketch.beauty, facts = request.facts
                 let rendered: RenderedImage
                 do {
@@ -464,7 +497,7 @@ private struct LockedVerifyPrep: Sendable {
         let image = finished.image
         if keepsAnchor, let anchor = finished.anchor { job.keepAnchor(anchor, for: request.recipe.view) }
         if let library = request.library {
-            let title = request.libraryTitle ?? (library == .walks ? "Прогулка".tr : "Визуализация".tr)
+            let title = request.libraryTitle ?? (library == .walks ? "Прогулка".tr : "Рендер".tr)
             let task = request.requestKey.flatMap(RenderJobKey.job(requestKey:))
             Task.detached(priority: .utility) {
                 guard let file = MyFiles.add(image, to: library, title: title), let task else { return }

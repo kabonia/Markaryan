@@ -1,7 +1,8 @@
 import SwiftUI
+import PhotosUI
 import UIKit
 
-// MARK: - «План пальцем»: комната, квартира или дом — как на бумаге
+// MARK: - «Нарисовать комнату»: комната, квартира или дом — как на бумаге
 // Обводите комнату пальцем — стены выпрямляются сами, углы встают ровно; нажимаете на стену — вписываете точный
 // размер. Соседние комнаты пристраиваются и примагничиваются через толщину стены, двери между ними ставятся сразу
 // в обе. «Готово» — обычные планы (квартира или дом по этажам): правка, дизайн, 3D, прогулка, смета, инженерные сети.
@@ -13,10 +14,10 @@ enum SketchTool: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .draw: return "Рисовать"
+        case .draw: return "Пальцем"
         case .points: return "По точкам"
         case .rectangle: return "Прямоугольник"
-        case .openings: return "Двери, окна"
+        case .openings: return "Двери и окна"
         case .move: return "Двигать"
         }
     }
@@ -30,6 +31,10 @@ enum SketchTool: String, CaseIterable, Identifiable {
         case .move: return "hand.draw"
         }
     }
+
+    /// Три способа рисовать стены — выбор внутри «Стен».
+    static let walls: [SketchTool] = [.draw, .points, .rectangle]
+    var drawsWalls: Bool { Self.walls.contains(self) }
 
     var hint: String {
         switch self {
@@ -120,6 +125,11 @@ struct PlanSketchView: View {
     @State private var toastToken = 0
     @State private var showDimensions = false
     @State private var showSettings = false
+    /// «Обвести план с фото» прямо с пустого листа.
+    @State private var photo: PhotosPickerItem?
+    @State private var showGallery = false
+    @State private var showCamera = false
+    @State private var shot: UIImage?
     @State private var underlayImage: UIImage?
     /// Чья картинка сейчас в `underlayImage` (файл подложки).
     @State private var underlayFile: String?
@@ -149,10 +159,12 @@ struct PlanSketchView: View {
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
+            if coachSeen, sketch.rooms.isEmpty, sketch.underlay == nil, points.isEmpty, stroke.isEmpty { photoOffer }
             if !coachSeen { SketchCoach { withAnimation(.snappy) { coachSeen = true } }.transition(.opacity) }
         }
         .background { MeshBackground() }
-        .navigationTitle("План пальцем")
+        .navigationTitle("Нарисовать комнату")
+        .helperScreen("Нарисовать комнату")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .toolbar {
@@ -178,6 +190,15 @@ struct PlanSketchView: View {
         }
         .onDisappear { saveDraftNow() }
         .onAppear { prepare() }
+        .photosPicker(isPresented: $showGallery, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            photo = nil
+            Task { if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { putUnderlay(image) } }
+        }
+        .fullScreenCover(isPresented: $showCamera, onDismiss: { if let shot { self.shot = nil; putUnderlay(shot) } }) {
+            CameraCaptureView(image: $shot).ignoresSafeArea()
+        }
         .sheet(isPresented: $showDimensions) {
             SketchDimensionsSheet(names: SketchRoomNames.all, imperial: Units.imperial) { corners, name in
                 addRoom(corners, name: name, place: true)
@@ -213,6 +234,30 @@ struct PlanSketchView: View {
             Button("Сохранить как есть") { save() }
             Button("Вернуться к рисунку", role: .cancel) {}
         }
+    }
+
+    /// Пустой лист: можно не рисовать с нуля, а положить под рисунок фото готового плана.
+    private var photoOffer: some View {
+        Menu {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button { showCamera = true } label: { Label("Снять план", systemImage: "camera") }
+            }
+            Button { showGallery = true } label: { Label("Выбрать из Фото", systemImage: "photo") }
+        } label: {
+            Label("Обвести план с фото", systemImage: "doc.viewfinder").font(.headline).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 18).frame(minHeight: 52)
+                .glassPanel(in: MaketPlate(), chip: true)
+        }
+        .transition(.opacity)
+    }
+
+    private func putUnderlay(_ image: UIImage) {
+        guard let underlay = SketchUnderlayPhoto.save(image, object: object) else { show("Фото не сохранилось — проверьте, есть ли место на iPhone."); return }
+        guard edit({ s in s.underlay = underlay }) else { return }
+        calibrating = true
+        selection = nil
+        Haptics.success()
+        show("Проведите по стене на фото, длину которой знаете, — рисунок встанет в масштаб.")
     }
 
     // MARK: Холст
@@ -742,10 +787,10 @@ struct PlanSketchView: View {
         let name = named.name.trimmingCharacters(in: .whitespacesAndNewlines)
         named.name = name.isEmpty ? "Моя квартира".tr : name
         let plans = Sketch.plans(named)
-        guard !plans.isEmpty else { return }
-        // Нарисовано от руки — в «Обмере» комнаты ждут проверки рулеткой.
-        for plan in plans { MaketMeasureLog.set(.sketch, for: plan.id) }
-        store.floorPlans.append(contentsOf: plans)
+        // Второе касание «Готово», пока экран закрывается, вторую квартиру не заведёт.
+        guard !plans.isEmpty, !finished else { return }
+        // Нарисовано от руки: комнаты ждут проверки рулеткой.
+        store.floorPlans.append(contentsOf: plans.map { $0.measured(.sketch) })
         UserDefaults.standard.set(PlanEditor.meters(sketch.ceilingHeight), forKey: "manualRoom.height")
         store.track(plans.count > 1 ? "sketch_apartment_created" : "sketch_room_created")
         Haptics.success()
@@ -799,7 +844,7 @@ struct PlanSketchView: View {
 
     private func hintLabel(_ text: String, icon: String) -> some View {
         Label(text.tr, systemImage: icon)
-            .font(.footnote).foregroundStyle(Theme.inkSecondary)
+            .font(.subheadline).foregroundStyle(Theme.inkSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14).padding(.vertical, 9)
             .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -815,7 +860,7 @@ struct PlanSketchView: View {
                     .contentTransition(.numericText(value: s.area))
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, 12).frame(minHeight: 44)
         .glassSurface(in: MaketPlate())
         .animation(.snappy, value: s.area)
     }
@@ -837,7 +882,7 @@ struct PlanSketchView: View {
                 Text(levelTitle(level)).font(.footnote.weight(.bold))
             }
             .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 11).padding(.vertical, 8)
+            .padding(.horizontal, 11).frame(minHeight: 44)
             .glassSurface(in: MaketPlate())
         }
         .accessibilityLabel(Text("Этаж"))
@@ -848,9 +893,8 @@ struct PlanSketchView: View {
     private func iconButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                .frame(width: 38, height: 38)
+                .frame(width: 44, height: 44)
                 .glassSurface(in: MaketPlate())
-                .tapArea(3)
         }
         .buttonStyle(PremiumPressStyle())
         .accessibilityLabel(Text(label.tr))
@@ -887,40 +931,43 @@ struct PlanSketchView: View {
         .animation(.snappy, value: selection)
     }
 
+    /// Четыре инструмента крупно; чем рисовать стены — рядом над ними, пока выбраны «Стены».
     private var toolBar: some View {
-        HStack(spacing: 2) {
-            ForEach(SketchTool.allCases) { item in
-                Button {
-                    if calibrating { calibrating = false; calibrationLine = nil }
-                    if item == .openings, selection?.isOpening != true { selection = nil }
-                    tool = item
-                    Haptics.selection()
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: item.icon).font(.system(size: 17, weight: .semibold))
-                        Text(item.title.tr).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(tool == item ? Theme.onAccent : Theme.inkSecondary)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background {
-                        if tool == item { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accentGradient) }
-                    }
-                }
-                .buttonStyle(PremiumPressStyle())
-                .accessibilityAddTraits(tool == item ? .isSelected : [])
+        VStack(spacing: 8) {
+            if tool.drawsWalls, selection == nil, points.isEmpty {
+                MaketSegments(selection: $tool, items: SketchTool.walls.map { ($0, $0.title, nil) }, fill: true)
             }
-            Button { showDimensions = true } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "ruler").font(.system(size: 17, weight: .semibold))
-                    Text("По размерам").maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
-                }
-                .foregroundStyle(Theme.accent)
-                .frame(maxWidth: .infinity, minHeight: 50)
+            HStack(spacing: 2) {
+                toolButton("Стены", icon: "square.dashed", on: tool.drawsWalls) { choose(tool.drawsWalls ? tool : .draw) }
+                toolButton(SketchTool.openings.title, icon: SketchTool.openings.icon, on: tool == .openings) { choose(.openings) }
+                toolButton(SketchTool.move.title, icon: SketchTool.move.icon, on: tool == .move) { choose(.move) }
+                toolButton("По размерам", icon: "ruler", on: false) { showDimensions = true }
             }
-            .buttonStyle(PremiumPressStyle())
+            .padding(5)
+            .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
-        .padding(5)
-        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func choose(_ item: SketchTool) {
+        if calibrating { calibrating = false; calibrationLine = nil }
+        if item != .openings || selection?.isOpening != true { selection = nil }
+        tool = item
+    }
+
+    private func toolButton(_ title: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button { Haptics.selection(); action() } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 19, weight: .semibold)).frame(height: 22)
+                Text(title.tr).maketFont(13, .bold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background { if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PremiumPressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -1079,8 +1126,8 @@ struct SketchCanvas: View {
         // Название и площадь.
         let center = screen(Sketch.labelPoint(polygon))
         let area = abs(PlanMath.signedArea2(polygon)) / 2
-        let name = context.resolve(Text(room.plan.name).font(.caption.weight(.bold)).foregroundColor(Theme.ink))
-        let areaText = context.resolve(Text(Units.area(area)).font(.caption2.weight(.semibold)).foregroundColor(Theme.muted))
+        let name = context.resolve(Text(room.plan.name.tr).font(.footnote.weight(.bold)).foregroundColor(Theme.ink))
+        let areaText = context.resolve(Text(Units.area(area)).font(.footnote.weight(.semibold)).foregroundColor(Theme.muted))
         let nameSize = name.measure(in: CGSize(width: 200, height: 40))
         let roomScreenSize = polygon.count > 2 ? CGFloat(sqrt(area)) * scale : 0
         if roomScreenSize > 44 {
@@ -1094,13 +1141,13 @@ struct SketchCanvas: View {
             let d = b - a
             let length = d.length
             let screenLength = CGFloat(length) * scale
-            guard screenLength > (selected ? 30 : 56) else { continue }
+            guard screenLength > (selected ? 40 : 66) else { continue }
             let u = d * (1 / length)
             var n = PlanPoint(x: -u.y, y: u.x)
             if PlanMath.contains(polygon, (a + b) * 0.5 + n * 0.05) { n = n * -1 }
             let gap = Double((wallWidth / 2 + 11) / scale)
             let at = screen((a + b) * 0.5 + n * gap)
-            let text = context.resolve(Text(Units.length(length)).font(.caption2.weight(.bold)).monospacedDigit()
+            let text = context.resolve(Text(Units.length(length)).font(.footnote.weight(.bold)).monospacedDigit()
                 .foregroundColor(selected ? Theme.accent : Theme.inkSecondary))
             let size = text.measure(in: CGSize(width: 160, height: 30))
             let box = CGRect(x: at.x - size.width / 2 - 5, y: at.y - size.height / 2 - 2, width: size.width + 10, height: size.height + 4)

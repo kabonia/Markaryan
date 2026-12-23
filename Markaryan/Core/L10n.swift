@@ -61,6 +61,15 @@ enum Units {
         return f.string(from: NSNumber(value: value)) ?? String(value)
     }
 
+    // MARK: Крупное число, единица — в подписи: «18,4», ниже «площадь, м²»
+
+    /// В футах единица остаётся при числе: «198 sq ft», «8′ 10″».
+    static func number(area squareMeters: Double) -> String { imperial ? area(squareMeters) : number(squareMeters, digits: 1) }
+    static func number(length meters: Double) -> String { imperial ? length(meters) : number(meters, digits: 2) }
+    /// «площадь, м²»; `title` — русский ключ.
+    static func areaUnitTitle(_ title: String) -> String { imperial ? title.tr : title.tr + ", " + "м²".tr }
+    static func lengthUnitTitle(_ title: String) -> String { imperial ? title.tr : title.tr + ", " + "м".tr }
+
     /// Длина: «8,00 м» или «26′ 3″» (до дюйма; меньше фута — «5 ½″»).
     static func length(_ meters: Double, digits: Int = 2) -> String {
         // NaN, бесконечность и огромные длины (ввод «99999999999999999999′») — метрами: Int() на них падает.

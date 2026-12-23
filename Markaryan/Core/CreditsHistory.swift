@@ -133,13 +133,20 @@ enum CreditHistoryRow: Identifiable {
     }
 }
 
-/// Куда ведёт «Открыть»: файл в «Моих файлах» рядом по времени, сохранённая смета, помощник, вкладка — или некуда.
+/// Куда ведёт «Открыть»: файл рядом по времени, сохранённая смета, комната, список чеков или замечаний — или некуда.
 enum CreditResultTarget: Equatable {
     /// Раздел «Моих файлов» (renders, walks, videos, photos) и сколько после списания файл мог появиться.
     case file(section: String, window: TimeInterval)
     case smeta(id: String)
     case helper
-    case tab(Int)
+    /// Комната: какая — записано на этом iPhone при запуске (`op.place`), нет записи — список комнат.
+    case room
+    case receipts
+    case estimates
+    case quotes
+    case remarks
+    /// Выписка на участок — в «Участке».
+    case parcel
     case none
 }
 
@@ -235,7 +242,7 @@ enum CreditHistory {
         case .roomDesign, .ownMaterial: return "pink"
         case .question, .photoQuestion, .photo360: return "teal"
         case .walkVideo, .defects: return "orange"
-        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails: return "green"
+        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails, .parcel: return "green"
         case nil: break
         }
         switch op.kind {
@@ -254,10 +261,12 @@ enum CreditHistory {
         guard op.isSpend, op.state != .failed else { return .none }
         if op.subject != nil { return .file(section: "walks", window: 20 * 60) }
         switch op.work {
-        // Рисунок плана — комната на «Доме», чек и проверенная смета — в «Деньгах», замечания — в «Работах».
-        case .planPhoto: return .tab(0)
-        case .receipt, .quoteCheck, .materialPrices: return .tab(1)
-        case .defects: return .tab(3)
+        case .planPhoto, .roomDesign, .scanDetails: return .room
+        case .receipt: return .receipts
+        case .quoteCheck: return .quotes
+        case .materialPrices: return .estimates
+        case .defects: return .remarks
+        case .parcel: return .parcel
         case .question, .photoQuestion: return .helper
         default: break
         }
@@ -265,9 +274,9 @@ enum CreditHistory {
         case "imageEdit", "image": return .file(section: "renders", window: 20 * 60)
         case "walk": return .file(section: "videos", window: 60 * 60)
         case "enhance": return .file(section: "photos", window: 30 * 60)
-        case "smeta": return op.ref.map { .smeta(id: $0) } ?? .tab(1)
+        case "smeta": return op.ref.map { .smeta(id: $0) } ?? .estimates
         case "chat": return .helper
-        case "json": return .tab(2)
+        case "json": return .room
         default: return .none
         }
     }

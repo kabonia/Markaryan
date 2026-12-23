@@ -21,17 +21,19 @@ import Combine
     @Published private(set) var barTop: CGFloat?
     /// Верх плашки задач над панелью в координатах экрана; nil — плашки нет.
     @Published private(set) var pillTop: CGFloat?
+    /// Верх плашки Ники, пока она стоит внизу — над вкладками или у края экрана; nil — Ника шаром, её подняли выше или под ней
+    /// закреплённая кнопка (там место оставляет `maketPinned`).
+    @Published private(set) var nikaTop: CGFloat?
 
+    func setNikaTop(_ y: CGFloat?) { if Self.differs(nikaTop, y) { nikaTop = y } }
     func setBarTop(_ y: CGFloat?) { if Self.differs(barTop, y) { barTop = y } }
     func setPillTop(_ y: CGFloat?) { if Self.differs(pillTop, y) { pillTop = y } }
 
-    /// Верхняя граница всего, что лежит поверх низа экрана: панель, шар над ней и плашка задач над шаром.
+    /// Верхняя граница всего, что лежит поверх низа экрана: панель, плашка Ники над ней и плашка задач.
     /// Выше неё должен заканчиваться последний блок прокрутки. nil — панель ещё не измерили.
     var coverTop: CGFloat? {
         guard let barTop else { return nil }
-        let orbTop = barTop - FloatingTabBar.orbLift
-        guard let pillTop else { return orbTop }
-        return min(orbTop, pillTop)
+        return [barTop - FloatingTabBar.orbLift, pillTop, nikaTop].compactMap { $0 }.min()
     }
 
     private static func differs(_ a: CGFloat?, _ b: CGFloat?) -> Bool {
@@ -142,8 +144,9 @@ struct FloatingTabBarStackInset: UIViewControllerRepresentable {
 
     func updateUIViewController(_ probe: Probe, context: Context) {
         probe.wanted = { [state, enabled] window in
-            guard enabled, state.isVisible else { return 0 }
-            guard let window, let cover = state.coverTop else { return FloatingTabBar.fallbackContentInset }
+            guard enabled, state.isVisible || state.nikaTop != nil else { return 0 }
+            // Вкладок нет, а плашка Ники внизу: место нужно только ей.
+            guard let window, let cover = state.isVisible ? state.coverTop : state.nikaTop else { return FloatingTabBar.fallbackContentInset }
             let contentBottom = window.bounds.height - window.safeAreaInsets.bottom
             return max(0, (contentBottom - cover + FloatingTabBar.contentGap).rounded(.up))
         }

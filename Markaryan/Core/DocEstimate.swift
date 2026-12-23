@@ -633,12 +633,8 @@ final class DocEstimateCenter: ObservableObject {
     /// при каждой перерисовке не звать.
     func chosen(_ id: String) -> ScopedEstimate? { result(id).map { $0.chosen(Self.workspace(id)) } }
 
-    /// Правки сметы: с диска, а «считаем / не считаем» — из открытого экрана, если он ещё не записан.
-    private static func workspace(_ id: String) -> SmetaWorkspace {
-        var workspace = SmetaWorkspaceStore.load(id: id, folder: SmetaWorkspaceModel.folder)
-        workspace.scope = SmetaWorkspaceModel.currentScope(id: id)
-        return workspace
-    }
+    /// Правки сметы: из открытого экрана, иначе — с диска.
+    private static func workspace(_ id: String) -> SmetaWorkspace { SmetaWorkspaceModel.current(id: id) }
 
     /// Удалить смету: готовый (оплаченный) результат уходит в «Оплаченные», из списков — сразу.
     func delete(_ id: String) {

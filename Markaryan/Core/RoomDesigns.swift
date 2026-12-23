@@ -62,22 +62,41 @@ extension FloorPlan {
     /// «Тип комнаты»: от него нормы, материалы и черновые работы. Тип у вариантов дизайна главнее названия (`RoomKind.detect`),
     /// поэтому меняются оба. Название — свободное среди комнат `rooms`: «Спальня», «Спальня 2». Тип уже такой — всё как было.
     func retyped(_ kind: RoomKind, among rooms: [FloorPlan], at date: Date = Date()) -> FloorPlan {
-        guard RoomKind.keyword(name) != kind || RoomKind.detect(plan: self, proposal: chosenProposal) != kind else { return self }
+        guard RoomKind.keyword(name) != kind || RoomKind.detect(plan: self, proposal: chosenProposal) != kind else { return kept(as: kind) }
         let taken = Set(rooms.filter { $0.id != id }.map { $0.name.lowercased() })
         var free = kind.purposeTitle, number = 2
         while taken.contains(free.lowercased()) {
             free = "\(kind.purposeTitle) \(number)"
             number += 1
         }
-        var out = self
+        var out = kept(as: kind)
         out.name = free
+        out.editedAt = date
+        return out
+    }
+
+    /// «Переименовать»: название, какое написал человек, и тип, который он выбрал (nil — не выбирал). `editedAt` меняет
+    /// только новый тип — с ним другие нормы и материалы; от названия готовые рендеры не устаревают.
+    func renamed(_ name: String, kind: RoomKind?, at date: Date = Date()) -> FloorPlan {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let before = chosenProposal == nil ? RoomKind.fromScan(self) : RoomKind.detect(plan: self, proposal: chosenProposal)
+        var out = kind.map { kept(as: $0) } ?? self
+        if let kind, kind != before { out.editedAt = date }
+        if !clean.isEmpty { out.name = clean }
+        return out
+    }
+
+    /// Тип — у комнаты и у всех её вариантов: они не должны спорить. Название не трогаем.
+    private func kept(as kind: RoomKind) -> FloorPlan {
+        var out = self
+        out.kind = kind.rawValue
         out.proposals = proposals.map { proposal in
+            guard proposal.roomKind != kind.rawValue || proposal.roomPurpose != kind.purposeTitle else { return proposal }
             var retyped = proposal
             retyped.roomKind = kind.rawValue
             retyped.roomPurpose = kind.purposeTitle
             return retyped
         }
-        out.editedAt = date
         return out
     }
 }

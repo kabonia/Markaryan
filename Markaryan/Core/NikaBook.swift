@@ -230,6 +230,30 @@ struct NikaBook {
     }
 }
 
+extension NikaBook {
+    /// Ответ по снимку — замечанием: первое предложение — «что не так» (не длиннее 90), остальное — подробности. Разметка ответа
+    /// («**», «#», «- ») в замечание не попадает.
+    static func remarkWords(_ answer: String) -> (title: String, rest: String) {
+        let lines = answer.replacingOccurrences(of: "**", with: "").components(separatedBy: .newlines).map { line -> String in
+            var line = line.trimmingCharacters(in: .whitespaces)
+            while let first = line.first, "#-•*".contains(first) { line = String(line.dropFirst()).trimmingCharacters(in: .whitespaces) }
+            return line
+        }.filter { !$0.isEmpty }
+        guard let first = lines.first else { return ("", "") }
+        var title = first, rest = lines.dropFirst().joined(separator: "\n")
+        // Конец предложения — точка перед пробелом или китайская: «0.5 мм» и «т.е.» не режем посередине числа.
+        if let end = first.range(of: #"[.!?](?= )|[。！？]"#, options: .regularExpression), end.upperBound < first.endIndex {
+            title = String(first[..<end.lowerBound])
+            rest = first[end.upperBound...].trimmingCharacters(in: .whitespaces) + (rest.isEmpty ? "" : "\n" + rest)
+        }
+        while let last = title.last, ".:。：".contains(last) { title.removeLast() }
+        guard title.count > 90 else { return (title, rest) }
+        // Длинное — до целого слова; полный текст остаётся в подробностях.
+        let cut = String(title.prefix(89)), space = cut.lastIndex(of: " ")
+        return ((space.map { String(cut[..<$0]) } ?? cut) + "…", [title, rest].filter { !$0.isEmpty }.joined(separator: "\n"))
+    }
+}
+
 /// Как вернуть дело Ники: что убрать и что сделать прежним. Живёт в журнале «Что делал ИИ» — работает и после перезапуска.
 struct NikaUndo: Codable, Equatable {
     enum Step: Codable, Equatable {

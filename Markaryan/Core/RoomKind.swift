@@ -21,12 +21,31 @@ enum RoomKind: String, CaseIterable {
         if ["прихож", "коридор", "холл", "гардероб", "тамбур"].contains(where: { t.contains($0) }) { return .hall }
         if t.contains("кухн") && !t.contains("гостин") && !t.contains("студи") { return .kitchen }
         if ["гостин", "студи", "зал", "терраса", "living"].contains(where: { t.contains($0) }) { return .living }
-        return nil
+        return foreign.first { _, words in words.contains { t.contains($0) } }?.kind
     }
 
-    /// Room type from the LiDAR scan: plan name and the objects RoomPlan found (toilet, bathtub, stove, bed…).
+    /// Названия комнат на других языках приложения: «Kitchen», «Dormitorio», «客厅». Порядок важен: «dining bar» — кафе, а
+    /// «living-kitchen» — гостиная.
+    private static let foreign: [(kind: RoomKind, words: [String])] = [
+        (.bathroom, ["bath", "restroom", "shower room", "baño", "aseo", "浴室", "卫生间", "洗手间", "厕所"]),
+        (.kids, ["kids", "child", "nursery", "infantil", "niños", "儿童"]),
+        (.bedroom, ["bedroom", "dormitorio", "habitación", "卧室"]),
+        (.garage, ["garage", "garaje", "cochera", "车库"]),
+        (.living, ["lounge", "salón", "sala de estar", "客厅", "起居室"]),
+        (.kitchen, ["kitchen", "cocina", "厨房"]),
+        (.office, ["office", "study", "despacho", "oficina", "书房", "办公室"]),
+        (.hall, ["hall", "corridor", "entryway", "wardrobe", "pasillo", "recibidor", "vestíbulo", "玄关", "走廊", "门厅"]),
+        (.warehouse, ["warehouse", "workshop", "storeroom", "almacén", "taller", "仓库", "储藏室"]),
+        (.shop, ["shop", "showroom", "tienda", "商店", "店铺"]),
+        (.cafe, ["cafe", "café", "restaurant", "咖啡"]),
+    ]
+
+    /// Тип, который человек выбрал сам: «Переименовать» → «Тип комнаты».
+    static func chosen(_ plan: FloorPlan) -> RoomKind? { plan.kind.flatMap(RoomKind.init(rawValue:)) }
+
+    /// Тип комнаты без дизайна: что выбрал человек, потом название и предметы, которые увидела камера (унитаз, плита, кровать…).
     static func fromScan(_ plan: FloorPlan) -> RoomKind? {
-        if let named = keyword(plan.name) { return named }
+        if let named = chosen(plan) ?? keyword(plan.name) { return named }
         let names = plan.objects.map { $0.name.lowercased() }
         func found(_ words: String...) -> Bool { names.contains { name in words.contains { name.contains($0) } } }
         if found("унитаз", "ванна") { return .bathroom }
@@ -49,6 +68,8 @@ enum RoomKind: String, CaseIterable {
     /// скана нет — «по скану» о ней не пишем.
     struct Guess: Equatable {
         enum Reason: Equatable {
+            /// Человек выбрал тип сам — гадать не о чем.
+            case chosen
             case name
             /// Предметы, которые увидел скан: «плита», «холодильник».
             case objects([String])
@@ -59,6 +80,7 @@ enum RoomKind: String, CaseIterable {
         /// Русский ключ: назначение и, для скана, предметы через запятую.
         var format: String {
             switch reason {
+            case .chosen: return "Тип комнаты: %@"
             case .name: return "Похоже, это %@ — по названию"
             case .objects: return "Похоже, это %@: камера увидела — %@"
             }
@@ -66,6 +88,7 @@ enum RoomKind: String, CaseIterable {
     }
 
     static func guess(_ plan: FloorPlan) -> Guess? {
+        if let own = chosen(plan) { return Guess(kind: own, reason: .chosen) }
         if let named = keyword(plan.name) { return Guess(kind: named, reason: .name) }
         guard let kind = fromScan(plan) else { return nil }
         let telling: Set<String> = ["Унитаз", "Ванна", "Раковина", "Плита", "Духовка", "Холодильник", "Посудомойка", "Кровать", "Диван", "Телевизор", "Камин"]

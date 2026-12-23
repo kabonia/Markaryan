@@ -148,6 +148,7 @@ extension ResultAddress {
         case .remark(let id): self.init(.remark, id: id.uuidString, object: object)
         case .report(let id): self.init(.report, id: id.uuidString, object: object)
         case .act(let id): self.init(.act, id: id.uuidString, object: object)
+        case .contract(let id): self.init(.screen, id: "contract", part: id.uuidString, object: object)
         case .payment(let id): self.init(.payment, id: id.uuidString, object: object)
         case .task(let id): self.init(.task, id: id.uuidString, object: object)
         case .work(let id): self.init(.work, id: id.uuidString, object: object)
@@ -174,13 +175,14 @@ extension ResultAddress {
     /// Экраны без своей вещи, на которые ведут советы: имя в адресе → место.
     static let screens: [String: AppPlace] = [
         "home": .tab(.home), "works": .tab(.works), "remarks": .remarks, "schedule": .schedule, "acceptance": .acceptance, "tasks": .tasks,
-        "estimate": .estimate, "addRoom": .addRoom, "facade": .facade, "repairPath": .repairPath, "send": .send,
+        "estimate": .estimate, "addRoom": .addRoom, "facade": .facade, "repairPath": .repairPath, "send": .send, "contract": .contracts,
     ]
 
     /// Место адреса `.screen`; nil — это другой адрес.
     var screen: AppPlace? {
         guard place == .screen else { return nil }
         if id == "acceptance", let room = part.flatMap(UUID.init(uuidString:)) { return .acceptRoom(room) }
+        if id == "contract", let one = part.flatMap(UUID.init(uuidString:)) { return .contract(one) }
         return id.flatMap { Self.screens[$0] } ?? .tab(.home)
     }
 }

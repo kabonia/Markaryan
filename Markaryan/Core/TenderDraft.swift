@@ -59,6 +59,16 @@ struct TenderDraft {
     }
 }
 
+extension ContractOption {
+    /// Работа из сметы объекта — строкой запроса: что, где и сколько. `market` — цена работы за единицу по смете: с ней сравнит
+    /// хозяин, мастеру её не показываем.
+    var priceLine: TenderLineDraft {
+        let count = quantity ?? 0
+        let name = place.isEmpty ? title.tr : title.tr + " · " + place
+        return TenderLineDraft(name: name, unit: unit.tr, quantity: count, market: count > 0 && labor > 0 ? labor / count : nil)
+    }
+}
+
 // MARK: - Что в ответах нового
 
 /// Предложения мастера могут не только добавиться, но и поменяться: новая цена — снова новость. Поэтому помним не число, а

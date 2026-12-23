@@ -7,7 +7,7 @@ import Foundation
 extension NextStep {
     init(_ item: WaitingItem) {
         // Дело держит другого человека — над ним «Ждёт вас», а не «Сегодня».
-        let waits = [.remarkCheck, .remarkSend, .workCheck, .act, .report, .offers].contains(item.kind)
+        let waits = [.remarkCheck, .remarkSend, .workCheck, .act, .contract, .report, .offers].contains(item.kind)
         let kind: Kind = item.urgency == .overdue ? .overdue : (waits ? .waiting : .today)
         self.init(kind: kind, id: item.id, title: item.title, detail: item.subtitle, button: item.button, open: AppPlace(item.target),
                   due: item.date, symbol: item.kind.symbol, clip: item.kind.clip)
@@ -22,6 +22,7 @@ extension AppPlace {
         case .remarks: self = .remarks
         case .report(let id): self = .report(id)
         case .act(let id): self = .act(id)
+        case .contract(let id): self = .contract(id)
         case .acceptance(let room): self = room.map { .acceptRoom($0) } ?? .acceptance
         case .payment(let id): self = .payment(id)
         case .task(let id): self = .task(id)

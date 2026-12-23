@@ -1,9 +1,9 @@
 import SwiftUI
 
-// MARK: - Камера студии в 3D: ползунок высоты «Сверху … Глаза», подсказка про щипок, подпись «Камера 1,6 м · Гостиная»
-// Все три следят за ригом (`StudioCameraRig` публикует высоту ~12 раз в секунду); места на экране выбирает хозяин.
+// MARK: - Камера студии в 3D: ползунок высоты «Сверху … Глаза» и подсказка про щипок
+// Ползунок следит за ригом (`StudioCameraRig` публикует высоту ~12 раз в секунду); места на экране выбирает хозяин.
 
-/// Вертикальный ползунок высоты камеры у правого края (стеклянная капсула 44 pt): вверху — вид сверху, внизу — глаза.
+/// Вертикальный ползунок высоты камеры у правого края (плашка у столбика справа): вверху — вид сверху, внизу — глаза.
 /// Тянуть — камера плавно меняет высоту и наклон; касание подписи — сразу туда.
 struct StudioHeightSlider: View {
     @ObservedObject var rig: StudioCameraRig
@@ -17,10 +17,11 @@ struct StudioHeightSlider: View {
     @ObservedObject private var prefs = StudioPrefs.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let width: CGFloat = 44
-    /// Подпись края; зона касания — 44 pt (по 5 pt сверху и снизу).
-    private static let labelHeight: CGFloat = 34
-    private static let thumb: CGFloat = 24
+    static let width: CGFloat = 64
+    private static let labelHeight: CGFloat = 44
+    private static let thumb: CGFloat = 28
+    /// Подпись 13; с крупным шрифтом растёт до 16, как у столбика.
+    @ScaledMetric(relativeTo: .footnote) private var labelSize: CGFloat = 13
 
     /// Что показывает бегунок: палец, затем выбранное, затем сама камера.
     private var shown: Double { dragValue ?? pending ?? rig.heightFraction }
@@ -38,7 +39,7 @@ struct StudioHeightSlider: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Высота камеры"))
-        .accessibilityValue(Text(StudioCameraChip.heightText(rig.eyeHeightMeters, units: prefs.units)))
+        .accessibilityValue(Text(Self.heightText(rig.eyeHeightMeters, units: prefs.units)))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: jump(to: min(1, shown + 0.1))
@@ -52,18 +53,21 @@ struct StudioHeightSlider: View {
     /// Касание — камера туда.
     private func end(_ title: LocalizedStringKey, value: Double) -> some View {
         let here = abs(shown - value) < 0.03
-        let tint = value > 0.5 ? (here ? Theme.ink : Theme.inkSecondary) : Theme.accentDeep
         return Button { jump(to: value) } label: {
             Text(title)
-                .font(.system(size: 13, weight: here ? .black : .heavy))
-                .foregroundStyle(tint)
+                .font(.system(size: min(labelSize, 16), weight: here ? .black : .bold))
+                .foregroundStyle(here ? Theme.ink : Theme.inkSecondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.85)
                 .frame(width: Self.width, height: Self.labelHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .tapArea(5, .vertical)
+    }
+
+    /// Высота камеры в единицах студии, шагом 5 см: цифры не мелькают, пока камера плывёт.
+    private static func heightText(_ meters: Double, units: StudioUnits) -> String {
+        units.length((max(meters, 0) / 0.05).rounded() * 0.05)
     }
 
     private func track(height: CGFloat) -> some View {
@@ -71,7 +75,7 @@ struct StudioHeightSlider: View {
         // Центр бегунка: 1 — вверху («сверху»), 0 — внизу («глаза»).
         let y = Self.thumb / 2 + CGFloat(1 - min(max(shown, 0), 1)) * travel
         return ZStack(alignment: .top) {
-            // Ровная серая дорожка 4 pt, бегунок — жёлтый круг 24 pt в белом ободке 3 pt.
+            // Ровная серая дорожка 4 pt, бегунок — жёлтый круг в белом ободке 3 pt.
             MaketPlate().fill(Theme.faint.opacity(0.5))
                 .frame(width: 4, height: max(travel + 4, 0))
                 .offset(y: Self.thumb / 2 - 2)
@@ -144,8 +148,6 @@ struct StudioCameraHint: View {
 
     /// Текст подсказки (русский ключ). Камера опускается, когда пальцы расходятся (приближение).
     static let text = "Разведите пальцы — камера плавно опустится к глазам, как будто вы зашли в комнату"
-    /// Подложка: #0F172A, как у меню над предметом.
-    static let fill = Theme.photoTag
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -164,23 +166,22 @@ struct StudioCameraHint: View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: "hand.draw.fill")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.mint)
+                .foregroundStyle(Theme.sceneAccent)
                 .frame(width: 32, height: 32)
                 .background(Theme.onScene.opacity(0.14), in: MaketPlate())
             Text(Self.text.tr)
-                .maketFont(13, .semibold, relativeTo: .footnote)
+                .maketFont(15, .semibold, relativeTo: .subheadline)
                 .foregroundStyle(Theme.onScene)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             Image(systemName: "xmark")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Theme.onScene.opacity(0.7))
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Theme.onScene.opacity(0.8))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .frame(maxWidth: 300, alignment: .leading)
-        .background(Self.fill.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: Color.black.opacity(0.22), radius: 12, x: 0, y: 6)
+        .frame(maxWidth: 320, alignment: .leading)
+        .background(Theme.bar, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func appear() {
@@ -198,77 +199,5 @@ struct StudioCameraHint: View {
     private func hide() {
         guard visible else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { visible = false }
-    }
-}
-
-/// Подпись внизу слева: «Камера 160 см · Гостиная» — высота камеры над полом (в единицах «Вид и привязки», как
-/// размеры предметов) и комната. Не шире `maxWidth`: длинное название комнаты обрезается с конца, высота — никогда.
-struct StudioCameraChip: View {
-    @ObservedObject var rig: StudioCameraRig
-    /// Комната (русский ключ или готовое имя); nil — сама по камере, если дана студия.
-    let roomName: String?
-    /// Студия: комната под камерой — по мере движения камеры.
-    var studio: ProStudioController? = nil
-    /// Наибольшая ширина подписи (до «Отменить / Вернуть» в той же строке); nil — без предела.
-    var maxWidth: CGFloat? = nil
-    @ObservedObject private var prefs = StudioPrefs.shared
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: rig.heightFraction < 0.03 ? "eye.fill" : (rig.eyeHeightMeters > 3.2 ? "square.grid.3x3.topleft.filled" : "video.fill"))
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Theme.accent)
-            Text(head)
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .layoutPriority(1)
-            if let name {
-                Text(verbatim: "· " + name.tr)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-        }
-        .font(.system(size: 13, weight: .bold))
-        .foregroundStyle(Theme.ink)
-        .padding(.horizontal, 12)
-        .frame(height: 32)
-        .glassSurface(in: MaketPlate())
-        .frame(maxWidth: maxWidth, alignment: .leading)
-        .opacity(rig.hasPose ? 1 : 0)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(spoken))
-    }
-
-    /// Комната под камерой; nil — не известна.
-    private var name: String? {
-        guard let name = roomName ?? studio?.cameraRoomName, !name.isEmpty else { return nil }
-        return name
-    }
-
-    /// Высоко над домом цифра «65 м» ничего не говорит — просто «Вид сверху».
-    private var high: Bool { rig.eyeHeightMeters > 3.2 }
-
-    private var head: String {
-        high ? "Вид сверху".tr : String(format: "Камера %@".tr, Self.heightText(rig.eyeHeightMeters, units: prefs.units))
-    }
-
-    /// Для VoiceOver — целиком: «Камера 160 см · Гостиная».
-    private var spoken: String {
-        guard let name else { return head }
-        if high { return String(format: "Вид сверху · %@".tr, name.tr) }
-        return String(format: "Камера %@ · %@".tr, Self.heightText(rig.eyeHeightMeters, units: prefs.units), name.tr)
-    }
-
-    /// Высота камеры в единицах студии, шагом 5 см: цифры не мелькают, пока камера плывёт.
-    static func heightText(_ meters: Double, units: StudioUnits) -> String {
-        units.length((max(meters, 0) / 0.05).rounded() * 0.05)
-    }
-}
-
-extension StudioCameraChip {
-    /// Студия: высота и комната под камерой — сами. `maxWidth` — до кнопок в той же строке.
-    init(studio: ProStudioController, maxWidth: CGFloat? = nil) {
-        self.init(rig: studio.cameraRig, roomName: nil, studio: studio, maxWidth: maxWidth)
     }
 }

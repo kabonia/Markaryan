@@ -1,1408 +1,1563 @@
 import SwiftUI
-import Speech
-import AVFoundation
 import Combine
-import Network
 import os
 
-// MARK: - Голосовой помощник: живой разговор
+// MARK: - Ника: разговор
 //
-// Одно касание шара — и помощник слушает. Разговор идёт по кругу, как с человеком:
-// слушает → думает → отвечает голосом и одновременно делает (открывает функции, двигает мебель, считает) →
-// снова слушает (если ждёт ответа или включено «Слушать дальше после ответа»). Разговор держится, пока панель открыта;
-// «спасибо, всё», крестик или 3 минуты без обращений к помощнику — панель сворачивается, микрофон выключается.
-// Пока помощник говорит, его можно перебить голосом или касанием шара. Шумно — можно написать (клавиатура в панели).
-// Понимает фразу сервер (AssistantClient.ask): видит экран, сводку проектов, историю разговора и память о человеке и
-// возвращает, что сказать и какие действия выполнить. Фраза не к помощнику (люди говорят между собой, телевизор) —
-// он молчит. Действие «узнать» (что стоит в комнате) или неудача — второй круг: помощник докладывает итог своими словами.
-// Нет связи — разбирают правила на устройстве (AssistantParser); кончились кредиты — так и говорит.
-// Панель разговора и плавающий шар — Views/AssistantOverlay.swift (своё окно поверх всех экранов и листов).
+// Размер, микрофон и подпись решает одна таблица — Core/NikaStage.swift: сюда приходит всё, что случилось (`send`), отсюда её
+// действия выполняются по порядку. Среди них нет ни одного про экраны, поэтому ни «Свернуть», ни крестик, ни «закройся» увести
+// человека с нужного экрана не могут. Экран меняет только дверь — Views/NikaDoor.swift, и только по просьбе открыть.
+// Слышит Core/NikaEar.swift, говорит Core/HumanVoice.swift. Окно — Views/AssistantOverlay.swift: шар, плашка, панель, переписка.
 //
-// Голосовой режим (микрофон в листе Ники) — как звонок: слушает → конец фразы по паузе ~1,2 с → отвечает голосом →
-// сразу снова слушает. Сам не выключается: ни тишина, ни «спасибо», ни ответ без вопроса, ни открытая функция его не
-// закрывают — только кнопки «Чат» (та же беседа текстом) и «Завершить»; камера, «Поделиться» или системное окно прячут
-// панель — звонок замирает и слушает дальше, когда она снова видна. Панель звонка — внизу, без затемнения, как у первой
-// Ники: всё, что Ника открывает, видно над ней. Текста в ней нет — шар и «Слушаю / Думаю / Говорю»; реплики тихо копятся
-// в беседе, «делаем?» — тоже голосом (карточка плана — только в чате). Речь
-// распознаёт сервер Apple (русскую — гораздо лучше телефона), без интернета — телефон; в долгой тишине распознавание
-// «дремлет» (микрофон меряет только громкость), голос будит его с последними 0,8 с звука. Ответы — обычной длины.
-// Задержка «конец фразы → первый звук» — в журнале и в настройках помощника (`VoiceLatency`).
+// Ход просьбы: фраза → ответ на вопрос («да», «второе») → просьба к самой Нике («сверни», «назад») → голос → «отмени» → сервер.
+// Сервер видит экран, сводку объекта, историю разговора и память о человеке и отвечает словами и действиями. Удаление, деньги и
+// платное — только после «да»; «Отменить» живёт 10 секунд кнопкой и весь разговор — словом. Нет связи или согласия — простые
+// просьбы разбирает телефон (AssistantParser). Дело объекта — задача, замечание, покупка, отметка — пишет NikaDesk с любого экрана.
 
 @MainActor final class VoiceAssistantModel: ObservableObject {
     static let shared = VoiceAssistantModel()
+    /// Модель уже создана: окно Ники не создаёт её на первом кадре приложения.
+    private(set) static var isReady = false
 
-    enum Phase: Equatable { case idle, listening, thinking, speaking }
+    // MARK: Что видно
 
-    @Published private(set) var phase: Phase = .idle { didSet { if phase != oldValue { orbMotionChanged() } } }
-    /// Звонок ждёт в долгой тишине (распознавание задремало): большой шар движется реже, колец нет.
-    @Published private(set) var resting = false
-    /// Что человек говорит — живая подпись (последняя фраза остаётся, пока помощник отвечает). В звонке текста на экране
-    /// нет: частичные результаты распознавания (несколько в секунду) лист не перерисовывают.
-    private(set) var transcript: String {
-        get { heard }
-        set {
-            guard newValue != heard else { return }
-            if !voiceScreen { objectWillChange.send() }
-            heard = newValue
-        }
-    }
-    private var heard = ""
-    /// Помощник выполняет действия (открывает, ставит, считает).
+    /// Размер, микрофон, чем занята. Меняется только в `send`.
+    @Published private(set) var stage = NikaStage()
+    /// Подпись и кнопки — одни на плашку, панель и VoiceOver.
+    @Published private(set) var line = NikaCall.Line(title: "")
+    /// Делает действия (открывает, ставит, считает).
     @Published private(set) var working = false
-    /// Итог последнего действия: для «Отменить» и «Показать в 3D».
-    @Published private(set) var outcome: AssistantOutcome?
-    /// В этом разговоре помощник работал в студии.
-    @Published private(set) var usedStudio = false
-    /// Что мешает слушать (нет разрешения, микрофон занят) — показывается и говорится вслух.
-    @Published private(set) var problem: String?
-    @Published private(set) var needsSettings = false
-    /// Кончились кредиты — в панели кнопка «Пополнить баланс».
-    @Published private(set) var needsTopUp = false { didSet { if !needsTopUp { paidShortfall = false } } }
-    /// Кредитов не хватило на платное (рендер, кино‑прогулка), а не кончились совсем: помощник работает, статус — другой.
-    @Published private(set) var paidShortfall = false
-    /// Последний ответ — правилами на устройстве (сервер недоступен).
+    /// Последний ответ — правилами на телефоне: сервер недоступен.
     @Published private(set) var offline = false
-    /// Человек не дал согласия на обработку нейросетью (`AIConsentDeclined`): до конца разговора фразы не уходят с телефона —
-    /// простые команды разбираем правилами на устройстве. «Дать согласие» (кнопка или голосом) или новый разговор — окно снова.
+    /// Согласия на ИИ нет: до конца разговора фразы не уходят с телефона, понятны простые просьбы.
     @Published private(set) var noConsent = false
-    /// Почему без согласия только простые команды и как передумать — уже сказали в этом разговоре: дальше коротко.
-    private var noConsentExplained = false
-    /// Когда отказали в согласии: несколько секунд после отказа окно не покажется (`AIConsent.quietAfterDecline`).
-    private var consentRefusedAt: Date?
-    /// Просьба, которую без согласия понять не удалось: после «Разрешить» помощник ответит на неё.
-    private var consentPendingPhrase: String?
-    private var consentPendingSource: AIActionSource = .voice
-    /// Ход, для которого окно согласия уже открывается: второе нажатие в том же ходе не нужно. Новый ход (снова
-    /// «даю согласие», кнопка, Siri) идёт сам — прежний, проснувшись, видит чужой ход и уходит.
-    private var offeringTurn: Int?
-    /// В этом разговоре человек уже что‑то сказал (иначе панель показывает подсказку «Скажите, например…»).
-    @Published private(set) var heardSomething = false
-    /// Панель разговора открыта.
-    @Published private(set) var panelOpen = false
-    /// Человек пишет, а не говорит (шумно, рядом люди): микрофон выключен, ответ — голосом и текстом.
-    @Published private(set) var typing = false {
-        didSet { if bus.assistantTyping != typing { bus.assistantTyping = typing } }
-    }
-    /// Вопрос «делаем?» перед тем, что трудно вернуть (удаление, стены, бюджет, траты): в панели — «Да» и «Не надо».
-    @Published private(set) var confirmQuestion: String? { didSet { if confirmQuestion == nil { plan = [] } } }
-    /// План отложенной просьбы («Поняла так: 1… 2…») с ценой шагов — карточкой, пока ждём «Выполнить».
+    /// Вопрос «делаем?» словами — для переписки; на плашке он короче.
+    @Published private(set) var question: String?
+    /// Шаги отложенной просьбы с ценой — карточкой в переписке.
     @Published private(set) var plan: [AssistantPlanStep] = []
-    /// «Смотрю на: …» сброшено крестиком: до конца разговора помощник не опирается на открытый экран.
-    @Published private(set) var focusCleared = false
-    /// «Запомнить это?»: что помощник хочет запомнить — ждёт «Да» человека (не больше трёх фактов).
-    @Published private(set) var memoryOffer: [String] = []
-    /// Голосовой режим — звонок (шар, без текста): с микрофона и до кнопок «Чат» или «Завершить». Сам не кончается.
-    @Published private(set) var voiceScreen = false {
-        // Окно помощника убирает затемнение в звонке, не создавая модель на первом кадре: следит за копией в шине.
-        didSet { if bus.assistantCall != voiceScreen { bus.assistantCall = voiceScreen } }
-    }
-    /// Голос в звонке не прозвучал (живой голос недоступен) — ответ ждёт в чате: одна строка под шаром.
-    @Published private(set) var callNote: String?
-    /// В звонке не хватило кредитов: «Чат» покажет кнопку «Пополнить баланс» (true — не хватило на платное, а не кончились).
-    private var callTopUp: Bool?
-    /// Последний замер «конец фразы → первый звук» (настройки помощника, отладка); читается при открытии, не при запуске.
+    /// Написанная или сказанная фраза, пока ответа ещё нет.
+    @Published private(set) var transcript = ""
+    /// Ответ по снимку приходит по словам: пока пишется — отдельно от сохранённого разговора.
+    @Published private(set) var writing = ""
+    /// Реплики, которые не уходят на сервер: разговор без согласия на ИИ.
+    @Published private(set) var aside: [AssistantTurn] = []
+    /// Последний замер «конец фразы → первый звук»; читается при открытии, не при запуске.
     @Published private(set) var latency: VoiceLatency?
+    /// Что Ника хочет запомнить — ждёт «да» (не больше трёх фактов).
+    @Published private(set) var memoryOffer: [String] = []
 
-    /// «Слушать дальше после ответа» (настройки помощника), по умолчанию — да.
-    nonisolated static let continuousKey = "assistant.continuous"
-    static var continuous: Bool { UserDefaults.standard.object(forKey: continuousKey) as? Bool ?? true }
+    /// Нить текущего разговора: сохраняется в `conversations` — её можно продолжить, начать новую, удалить.
+    @Published private(set) var history: [AssistantTurn] = [] { didSet { conversationChanged() } }
+    /// Сохранённые разговоры, последние сверху; хранятся только на этом iPhone. Читаются с диска в фоне.
+    @Published private(set) var conversations: [AssistantConversation] = []
+    /// До чтения с диска «Удалить» и «Забыть всё» запоминаются и применяются потом.
+    private var conversationsLoaded = false
+    private var conversationsCleared = false
+    private var conversationsDeleted: Set<UUID> = []
+    /// Какой из них идёт сейчас (nil — новый, ещё без реплик).
+    @Published private(set) var currentConversation: UUID?
+
+    // MARK: Соседи
 
     private let bus = AssistantBus.shared
-    /// Голос — при первом обращении (замер «первый звук» подключается тут же).
+    private let ear = NikaEar.shared
+    private var door: NikaDoor { .shared }
+    private var store: AppStore? { HelperCenter.shared.store }
+    /// Голос — при первом обращении.
     private lazy var voice: HumanVoice = {
         let voice = HumanVoice.shared
         voice.onFirstSound = { [weak self] in self?.firstSound() }
         return voice
     }()
-    /// Аудио‑движок — при первом разговоре голосом, а не при запуске приложения: создание трогает звуковую систему.
-    private var engineStorage: AVAudioEngine?
-    private var engine: AVAudioEngine {
-        if let engineStorage { return engineStorage }
-        let created = AVAudioEngine()
-        engineStorage = created
-        // Наушники подключили или отключили, сменился маршрут звука: движок останавливается сам — поднимаем заново.
-        observers.append(NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: created,
-                                                                queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.engineConfigurationChanged() }
-        })
-        return created
-    }
-    private let tap = VoiceTap()
-    private var engineRunning = false
-    private var voiceProcessing = false
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var recognition: SFSpeechRecognitionTask?
-    private var recognitionSerial = 0
-    /// Номер реплики: всё, что пришло для прежней реплики (ответ сервера, конец речи), игнорируется.
-    private var turn = 0
-    private var listenID = 0
-    private var listenStartedAt = Date()
-    private var lastChangeAt = Date()
-    private var lastLoudAt = Date.distantPast
-    /// Сказанное до перезапуска распознавания (оно само обрывается примерно через минуту): длинная фраза не теряется.
-    private var carried = ""
-    /// Когда человек последний раз обращался к помощнику: разговор держится, пока панель открыта; 3 минуты без обращений
-    /// (тишина или люди говорят между собой) — микрофон выключается.
-    private var lastSpokeAt = Date()
-    private var ambient = 0.2
-    /// Звонок в долгой тишине: распознавание остановлено, микрофон меряет только громкость; голос — будит.
-    private var dozing = false {
-        didSet {
-            guard dozing != oldValue else { return }
-            resting = dozing
-            orbMotionChanged()
-        }
-    }
-    /// Звонок прерван (звонок телефона, Siri, приложение ушло в фон): микрофон отпущен, вернёмся — слушает снова.
-    private var callSuspended = false
-    /// Перебили голосом: новое распознавание получит и звук до срабатывания перебивания (первые слова не теряются).
-    private var replayNextListen = false
-    /// С какой секунды (systemUptime) отдать хвост звука при перебивании: с начала речи человека — без конца речи Ники.
-    private var replaySince: TimeInterval?
-    /// Замер задержки текущей фразы: когда человек замолчал, когда пауза засчитана концом фразы, когда пришёл ответ.
-    private var pendingLatency: (spokeEnd: Date, detected: Date, reply: Date?)?
-    /// Распознаватель для языка речи — один на разговор (создать заново — лишние миллисекунды на каждой фразе).
-    private var recognizerCache: SFSpeechRecognizer?
-    /// Текущее распознавание идёт на устройстве: слова приходят сразу (на сервере Apple — с запаздыванием, пауза длиннее).
-    private var recognizingOnDevice = true
-    private var watchdog: Task<Void, Never>?
-    private var collapseTask: Task<Void, Never>?
-    /// Нить текущего разговора: каждая реплика сохраняется в `conversations` (разговор можно продолжить, начать новый,
-    /// удалить).
-    @Published private(set) var history: [AssistantTurn] = [] { didSet { conversationChanged() } }
-    /// С какой реплики лист Ники показывает переписку: с открытия листа (прежние — в «Разговорах»), у продолженного
-    /// разговора — с начала.
-    private var sheetFrom = 0
-    private var keepSheetTurns = false
+    private var male: Bool { HumanVoice.voiceSetting == "male" }
+    /// Время таблицы: часы процессора стоят, пока телефон спит.
+    private var now: TimeInterval { Date().timeIntervalSinceReferenceDate }
 
-    /// Реплики для листа Ники.
-    var sheetTurns: [AssistantTurn] { Array(history.dropFirst(min(sheetFrom, history.count))) }
-    /// Сохранённые разговоры, последние сверху; хранятся только на этом iPhone.
-    /// Читаются с диска в фоне после запуска (`AssistantConversation.loadInBackground`), не на главном потоке.
-    @Published private(set) var conversations: [AssistantConversation] = []
-    /// Сохранённые разговоры уже прочитаны с диска. До этого «Удалить» и «Забыть всё» запоминаются и применяются к ним.
-    private var conversationsLoaded = false
-    private var conversationsCleared = false
-    private var conversationsDeleted: Set<UUID> = []
-    /// Сеть, замер и прочее для разговора подготовлены (первое открытие Ники).
-    private var prepared = false
-    /// Какой из них идёт сейчас (nil — новый, ещё без реплик).
-    @Published private(set) var currentConversation: UUID?
-    private var lastActivity = Date.distantPast
-    private var lastStudioOutcome: AssistantOutcome?
-    private var outcomeSerial = 0
     private var subscriptions: Set<AnyCancellable> = []
     private var observers: [NSObjectProtocol] = []
-    // Перебивание голосом, пока помощник говорит.
-    private var echoFloor = 0.0
-    private var loudSince: Date?
-    private var speechStartedAt = Date.distantPast
-    private var online = true
-    private let pathMonitor = NWPathMonitor()
+    private var ticker: Task<Void, Never>?
+    /// Экран не гаснет из‑за нас.
+    private var holdsAwake = false
     /// Снимки экрана: образец без микрофона.
     private var sampleMode = false
-    /// Помощник задал вопрос: короткое «да» или «нет» — ответ ему, а не шум.
+
+    // MARK: Просьба
+
+    /// Номер просьбы: всё, что пришло для прежней (ответ сервера, конец речи), не в счёт.
+    private var turn = 0
+    /// Последняя просьба к приложению — для «Продолжим?» и вопроса о кредитах.
+    private struct Asked { var text: String; var typed: Bool }
+    private var lastAsked: Asked?
+    /// Что сделает «Повторить»: та же фраза или та же кнопка.
+    private var retry: (() -> Void)?
+    /// Последние слова Ники — «повтори».
+    private var lastWords = ""
+    /// Ника спросила: короткое «да» или «3» — ответ ей, а не шум.
     private var awaitingReply = false
-    /// Подряд быстрых сбоев распознавания (нет сети, диктовка выключена): пауза перед новым растёт, после пяти — объясняем.
-    private var quickFailures = 0
-    /// В звонке под шаром строка «распознавание не отвечает» — до первого услышанного слова.
-    private var deaf = false
+    /// Её голос сейчас — ответ в разговоре, а не «Послушать» в настройках и не ролик.
+    private var saying = 0
     /// «Секунду…» уже звучит — ответ дождётся конца короткой фразы.
     private var fillerSpeaking = false
-    /// Перезапуски микрофона после смены наушников и маршрута звука — не больше трёх за 10 секунд.
-    private var engineRestarts: [Date] = []
-    /// Подряд фраз не к помощнику (люди говорят между собой): после трёх микрофон отдыхает.
-    private var ignoredInARow = 0
-    /// Перебивать голосом можно: есть эхоподавление или звук в наушниках (иначе помощник «перебьёт» сам себя).
-    private var bargeInAllowed = false
-    /// Панель открыта, но её не видно (камера, системное окно) — невидимо не слушаем.
-    private var panelIsHidden = false
-    /// Сколько разговор держит микрофон без обращений к помощнику (тишина, посторонняя речь).
-    static let idleLimit: TimeInterval = 180
-    /// Ждёт «да»: что сделать и что сказать после. Не привязано к номеру реплики — «да» можно сказать, перебив вопрос.
-    private struct Held {
-        /// Ответ сервера: действия по порядку и его слова (они о сделанном — звучат только после «да»).
-        var actions: [AssistantAction] = []
-        var reply: AssistantReply?
-        /// Запрос этой фразы — для второго круга (доклад итогов); nil — второго круга уже не будет.
-        var request: AssistantRequest?
-        /// Без сервера: шаги разбора на телефоне.
-        var steps: [AssistantStep] = []
-        var said: String
-        var at = Date()
-        /// В вопросе платный рендер по названной цене (0 — из пакета): после «да» студия не спросит второй раз.
-        var renderCredits: Int?
-        /// Кино‑прогулка, о которой спросил экран прогулки: «да» — экран начинает съёмку сам.
-        var start: (() -> Void)?
-        /// Что сказать на «нет», если спрашивали только о платном («Хорошо, не снимаю.»).
-        var declined: String?
-        /// Как дали просьбу (голосом или текстом) — для журнала «Что делал ИИ» после «да».
-        var source: AIActionSource = .voice
-    }
-    private var held: Held?
-    /// Вопрос «делаем?» снят ответом не «да» и не «нет» («да, убери ковёр в спальне»): если сервер на эту фразу вернёт
-    /// ровно те же действия, это и есть согласие — делаем без второго вопроса, иначе Ника переспрашивала бы по кругу.
-    private var droppedHeld: Held?
-    /// Человек сказал «да» на рендер с ценой: при отправке рендера в студию — согласие на 10 с (`AssistantBus.confirmPaid`).
-    private var paidAgreed: Int?
-    /// Голос отправил кино‑прогулку: её экран спросит цену в панели (`askPaid`), а не своим окном.
-    private var voiceCineAt: Date?
-    /// Вопрос без ответа дольше двух минут — снят: «да» потом к нему не относится.
-    static let heldLimit: TimeInterval = 120
-    /// Как вернуть одно действие: трату, бюджет, задачу, запись журнала — со строкой журнала «Что делал ИИ» (отмена идёт через
-    /// журнал) — или шаг студии.
-    private enum UndoStep { case data(AssistantDataUndo, entry: UUID?), studio }
-    /// Всё, что сделано по последней просьбе, по порядку: «отмени» и кнопка «Отменить» возвращают её целиком, а не последний шаг.
-    private var undoSteps: [UndoStep] = []
-    /// Для журнала: фраза, по которой помощник действует (после «да» — исходная просьба), и как её дали.
+    /// Где посмотреть сделанное: кнопка «Показать».
+    private var lastPlace: AppPlace?
+    /// Не хватило кредитов: какая просьба ждёт и сколько было на балансе.
+    private struct Unpaid { var title: String; var balance: Int; var act: () -> Void }
+    private var unpaid: Unpaid?
+    /// Для журнала «Что делал ИИ»: исходная фраза и как её дали.
     private var journalSaid = ""
     private var journalSource: AIActionSource = .voice
+    /// Замер задержки фразы: когда человек замолчал, когда фраза засчитана, когда пришёл ответ.
+    private var pendingLatency: (spokeEnd: Date, detected: Date, reply: Date?)?
+    private var lastStudioOutcome: AssistantOutcome?
+    private var outcomeSerial = 0
+
+    // Согласие на ИИ
+    /// Почему понимаем только простое — уже сказали в этом разговоре: дальше коротко.
+    private var noConsentExplained = false
+    /// Когда отказали: несколько секунд после отказа окно не покажется (`AIConsent.quietAfterDecline`).
+    private var consentRefusedAt: Date?
+    /// Просьба, которую без согласия не поняли: после «Разрешить» Ника ответит на неё.
+    private var consentPending: (phrase: String, source: AIActionSource)?
+
+    /// Одно дело просьбы: действие из ответа сервера или шаг разбора на телефоне.
+    private struct Work {
+        var action: AssistantAction?
+        var command: AssistantCommand?
+        var deed: NikaDeed?
+        /// Подпись шага, разобранного на телефоне.
+        var title = ""
+        /// Человек уже сказал «да».
+        var agreed = false
+    }
+
+    /// Ждёт «да»: что сделать и что сказать после. К номеру просьбы не привязано: вопрос остаётся, пока говорят о другом.
+    private struct Held {
+        var works: [Work] = []
+        /// Слова о сделанном — звучат только после «да».
+        var reply: AssistantReply?
+        /// Запрос этой фразы — для второго круга; nil — второго круга не будет.
+        var request: AssistantRequest?
+        var said = ""
+        var source: AIActionSource = .voice
+        var at = Date()
+        /// Платный рендер по названной цене (0 — из пакета): студия не спросит второй раз.
+        var renderCredits: Int?
+        /// Своё действие вместо дел: съёмка прогулки, голос, память, «Продолжим?».
+        var act: (@MainActor () async -> Void)?
+        /// «Что из этого?» — готовое дело на каждый ответ.
+        var options: [NikaBook.Option] = []
+        /// Что сказать на «нет».
+        var declined: String?
+        /// «Да» голосом опоздало: дальше только кнопкой.
+        var buttonOnly = false
+        /// Спросила сама («Запомнить это?»): после «нет» тишина, а не «Хорошо, ничего не меняю».
+        var quiet = false
+        var refused: (() -> Void)?
+    }
+    private var held: Held?
+    /// Вопрос с фразой голоса и видом на плашке.
+    private struct Question { var spoken: String; var state: NikaCall.State; var held: Held }
+
+    /// Человек сказал «да» на рендер с ценой: при отправке в студию — согласие на 10 с (`AssistantBus.confirmPaid`).
+    private var paidAgreed: Int?
+    /// Голос отправил съёмку прогулки: её экран спросит цену у нас (`askPaid`), а не своим окном.
+    private var voiceCineAt: Date?
+    /// Вопрос без ответа дольше двух минут — снят (Siri сверяется с этим же сроком).
+    static let heldLimit: TimeInterval = NikaStage.askSeconds
+
+    /// Как вернуть одно действие: запись — строкой журнала «Что делал ИИ» — или шаг студии.
+    private enum UndoStep {
+        case data(AssistantDataUndo, entry: UUID?), deed(NikaUndo, entry: UUID?), studio
+        /// Снимок, приложенный к замечанию.
+        case photo(UUID)
+
+        func with(entry: UUID?) -> UndoStep {
+            switch self {
+            case .data(let undo, _): return .data(undo, entry: entry)
+            case .deed(let undo, _): return .deed(undo, entry: entry)
+            case .studio, .photo: return self
+            }
+        }
+
+        @MainActor func journal(project: UUID?) -> AIUndo? {
+            switch self {
+            case .data(let undo, _): return undo.journal
+            case .deed(let undo, _): return NikaDesk.journal(undo, project: project)
+            case .studio, .photo: return nil
+            }
+        }
+    }
+    /// Всё, что сделано по последней просьбе, по порядку: «отмени» возвращает её целиком. Живёт весь разговор.
+    private var undoSteps: [UndoStep] = []
+    /// Что вернётся: «20 000 ₽», «Позвонить плиточнику».
+    private var undoName = ""
 
     private init() {
+        Self.isReady = true
         bus.studioDone.receive(on: DispatchQueue.main).sink { [weak self] outcome in
             MainActor.assumeIsolated {
                 self?.lastStudioOutcome = outcome
                 self?.outcomeSerial += 1
             }
         }.store(in: &subscriptions)
-        // `assistantOpen = true` из любого места (справка, Siri, ссылка) — открыть и слушать; `false` — закончить разговор.
-        bus.$assistantOpen.removeDuplicates().dropFirst().receive(on: DispatchQueue.main).sink { [weak self] open in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if open, !self.panelOpen { self.listen() } else if !open, self.panelOpen { self.endConversation() }
-            }
-        }.store(in: &subscriptions)
-        tap.onLevel = { [weak self] level in
-            Task { @MainActor in self?.receive(level: level) }
-        }
-        // Ника создаётся вместе с окном помощника, на первом кадре: здесь — только подписки. Разговоры — с диска в фоне,
-        // аудио‑движок и голос — при первом разговоре, сеть и замер — при первом открытии (`prepare`).
+        ear.report = { [weak self] news in self?.heard(news) }
+        // Разговоры — с диска в фоне, движок и голос — при первом разговоре.
         AssistantConversation.loadInBackground { [weak self] stored in self?.conversationsDidLoad(stored) }
         let center = NotificationCenter.default
-        // В фоне не слушаем: звонок замирает (микрофон отпущен), вернулись — слушает снова; обычный разговор кончается.
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.interrupted() }
+            MainActor.assumeIsolated { self?.send(.away(.background)) }
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.resumeCall() }
+            MainActor.assumeIsolated { self?.send(.back(.background)) }
         })
-        // Звонок телефона, Siri, будильник: микрофон отпускаем; кончилось — звонок с Никой продолжается.
-        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            MainActor.assumeIsolated {
-                if raw == AVAudioSession.InterruptionType.began.rawValue {
-                    self?.interrupted()
-                } else if UIApplication.shared.applicationState == .active {
-                    self?.resumeCall()
-                }
-            }
-        })
-        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.engineRunning = false
-                self.voiceProcessing = false
-                VoiceSession.shared.end(.call)
-                // Прежний движок после сброса звука не годится — следующий разговор создаст новый.
-                self.engineStorage = nil
-                // Звук перезапустила система: звонок поднимает микрофон заново, обычный разговор кончается.
-                self.interrupted()
-                Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .milliseconds(600))
-                    self?.resumeCall()
-                }
-            }
-        })
+        // Пополнили — та же просьба ждёт «Продолжим?».
+        BillingCenter.shared.$me.receive(on: DispatchQueue.main).sink { [weak self] me in
+            MainActor.assumeIsolated { self?.balanceChanged(me?.credits) }
+        }.store(in: &subscriptions)
+        for away in AssistantOverlay.shared.aways { send(.away(away)) }
+        refreshLine()
     }
 
-    private var store: AppStore? { HelperCenter.shared.store }
+    // MARK: - Единственный вход
 
-    // MARK: Разговор: начать, перебить, закончить
-
-    /// Одно касание: открыть панель и сразу слушать. Говорит — замолкает и слушает. Думает — бросает старую фразу и слушает.
-    func listen() {
+    /// Что случилось → таблица → действия по порядку. Больше размер, микрофон и речь не меняет никто.
+    func send(_ event: NikaStage.Event) {
         guard !sampleMode else { return }
-        collapseTask?.cancel()
-        openPanel()
-        // Звонок начинается: соединение с сервером и распознаватель — заранее, пока человек только начинает говорить.
-        // Баланс — тоже: цена рендера нужна к первой просьбе, иначе Ника ждёт его до 4 с и просит повторить.
-        if !voiceScreen {
-            AssistantClient.warmUp()
-            _ = speechRecognizer()
-            Haptics.selection()
-            Task { await BillingCenter.shared.refresh() }
+        let was = stage
+        var next = stage
+        let effects = next.on(event, at: now)
+        if next != stage { stage = next }
+        NikaDiary.shared.note(event, from: was, to: next, at: now) { self.door.here?.key ?? "—" }
+        for effect in effects { run(effect) }
+        stageChanged(from: was)
+    }
+
+    private func run(_ effect: NikaStage.Effect) {
+        switch effect {
+        case .shield: AssistantOverlay.shared.shieldOldPlace()
+        case .startMic: startMic()
+        case .listen: ear.listen(NikaEar.Hints(names: hintNames(), expectsReply: awaitingReply || held != nil))
+        case .finishPhrase: ear.finish()
+        case .stopMic: ear.stop()
+        case .stopVoice, .dropRequest:
+            turn += 1
+            voice.stop()
+        case .decline: dropHeld()
+        case .newTalk: startFreshConversation()
+        case .cue(let cue):
+            if cue == .listen { Haptics.tap() } else if cue == .error { Haptics.warning() }
+            voice.cue(cue)
         }
-        voiceScreen = true
-        callSuspended = false
-        callNote = nil
-        callTopUp = nil
-        ignoredInARow = 0
-        needsTopUp = false
-        if !bus.assistantOpen { bus.assistantOpen = true }
-        typing = false
-        lastSpokeAt = Date()
-        turn += 1
-        voice.stop()
-        Task { await beginListening() }
     }
 
-    /// Касание шара Ники: лист «Чем помочь?» без микрофона — голос включает кнопка микрофона в листе.
-    func openSheet() {
-        guard !sampleMode else { return }
-        QAPerf.step("nika_sheet")
-        Haptics.tap()
-        collapseTask?.cancel()
-        openPanel()
-        voiceScreen = false
-        if !bus.assistantOpen { bus.assistantOpen = true }
+    private func stageChanged(from was: NikaStage) {
+        refreshLine()
+        if bus.nika != stage.size { bus.nika = stage.size }
+        let watching = stage.micOn && !ear.dozing && (stage.busy == .no || stage.busy == .hearing)
+        NikaMotion.shared.setListening(watching)
+        if was.size != stage.size {
+            if stage.size == .orb { closed() } else if was.size == .orb { opened() }
+            if stage.size == .pill, was.size == .panel || was.size == .chat { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+        }
+        if case .opening? = stage.news?.state {
+            // «Открываю…» показываем, только если экран едет дольше 0,6 с.
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(650))
+                self?.refreshLine()
+            }
+        }
+        keepAwake()
+        tick()
+    }
+
+    private func refreshLine() {
+        let next = stage.line(at: now, name: AssistantMemory.shared.name, male: male)
+        guard next != line else { return }
+        let title = line.title
+        line = next
+        // Микрофон выключен — перемены словами; включён — только звуками, иначе Ника услышит VoiceOver.
+        guard UIAccessibility.isVoiceOverRunning, stage.size != .orb, !stage.hearing, next.title != title else { return }
+        let words = next.text { $0.tr }
+        UIAccessibility.post(notification: .announcement, argument: words.detail.isEmpty ? words.title : words.title + ". " + words.detail)
+    }
+
+    /// Раз в секунду, пока Ника не шар: сроки подписей, «Связь слабая», три минуты тишины.
+    private func tick() {
+        guard stage.size != .orb else {
+            ticker?.cancel()
+            ticker = nil
+            return
+        }
+        guard ticker == nil else { return }
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                self.send(.tick)
+                self.offerLater()
+            }
+        }
+    }
+
+    /// Экран не гаснет, пока она слушает, думает или говорит. Отпускаем, только если держали сами и он не нужен другим.
+    private func keepAwake() {
+        guard stage.keepsAwake != holdsAwake else { return }
+        holdsAwake = stage.keepsAwake
+        let app = UIApplication.shared
+        if holdsAwake {
+            holdsAwake = !app.isIdleTimerDisabled
+            app.isIdleTimerDisabled = true
+        } else if !bus.hideFloatingOrb, AppNavigator.shared.walk == nil, TaskCenter.shared.running.isEmpty {
+            app.isIdleTimerDisabled = false
+        }
+    }
+
+    /// Шар → разговор: прежние отказы забыты, частые фразы — заранее живым голосом.
+    private func opened() {
+        QAPerf.step("nika_open")
+        leaveNoConsent()
+        offline = false
+        loadLatency()
+        warmUpVoice()
         Task { await BillingCenter.shared.refresh() }
     }
 
-    /// «Спросить Нику про …» (поиск): панель открывается без микрофона, фраза уходит как написанная.
-    func ask(_ text: String) {
-        guard !sampleMode else { return }
-        collapseTask?.cancel()
-        openPanel()
-        if !bus.assistantOpen { bus.assistantOpen = true }
-        startTyping()
-        send(typed: text)
-    }
-
-    /// Открыть панель: новый разговор после 15 минут тишины, прежние итоги и вопросы — прочь.
-    private func openPanel() {
-        prepare()
-        if !panelOpen {
-            panelOpen = true
-            // Через 15 минут тишины — новый разговор (прежний сохранён); что помощник знает о человеке, остаётся в памяти.
-            if Date().timeIntervalSince(lastActivity) > 15 * 60 { startFreshConversation() }
-            if !keepSheetTurns { sheetFrom = history.count }
-            keepSheetTurns = false
-            outcome = nil
-            usedStudio = false
-            offline = false
-            leaveNoConsent()
-            heardSomething = false
-            transcript = ""
-            awaitingReply = false
-            quickFailures = 0
-            dropHeld()
-            droppedHeld = nil
-            warmUpVoice()
-        }
-    }
-
-    /// Частые фразы — заранее живым голосом: звучат сразу и без связи.
-    private func warmUpVoice() {
-        let farewells = HumanVoice.voiceSetting == "male" ? Self.farewellsMale : Self.farewellsFemale
-        voice.warmUp((Self.fillers + farewells + ["Готово."]).map(\.tr))
-    }
-
-    // MARK: Голос помощника: женский или мужской
-
-    /// Сменить голос помощника ("female" / "male"). Имя по умолчанию меняется вместе с ним: «Ника» — «Макс».
-    func chooseVoice(_ gender: String) {
-        let next = gender == "male" ? "male" : "female"
-        guard next != HumanVoice.voiceSetting else { return }
-        // Имя помощника считается из голоса: шапка и подписи должны обновиться.
-        AssistantMemory.shared.objectWillChange.send()
-        UserDefaults.standard.set(next, forKey: HumanVoice.voiceKey)
-        if panelOpen { warmUpVoice() }
-    }
-
-    /// «Говори мужским голосом» — сразу, без сервера помощника; отвечает уже новым голосом.
-    private func changeVoiceSpoken(_ wish: AssistantSpeech.VoiceWish, said: String, turn myTurn: Int) async {
-        switch wish {
-        case .male: chooseVoice("male")
-        case .female: chooseVoice("female")
-        case .other: chooseVoice(HumanVoice.voiceSetting == "male" ? "female" : "male")
-        }
-        let words = (HumanVoice.voiceSetting == "male" ? "Готово, теперь говорю мужским голосом." : "Готово, теперь говорю женским голосом.").tr
-        // «Отмени» после этого — не про прежнее действие (трату, задачу).
-        outcome = nil
-        remember(user: said, assistant: words)
-        beginSpeaking()
-        await voice.say(words, emotion: "good")
-        guard turn == myTurn else { return }
-        afterTurn(expectReply: false, turn: myTurn)
-    }
-
-    /// Ответ без сервера помощника: нет связи — только готовые фразы живым голосом (без ожидания сервера), остальное
-    /// текстом; связь есть (отказ, нет согласия, ошибка разрешений) — обычный живой голос. Другим голосом — никогда.
-    private func sayLocal(_ words: String, emotion: String?) async {
-        if offline { await voice.sayOffline(words, emotion: emotion) } else { await voice.say(words, emotion: emotion) }
-    }
-
-    // MARK: Написать вместо голоса
-
-    /// Клавиатура в панели: микрофон и речь — стоп, панель ждёт текст.
-    func startTyping() {
-        guard !sampleMode else { return }
-        Haptics.tap()
-        collapseTask?.cancel()
-        turn += 1
-        listenID += 1
-        stopRecognition()
-        voice.stop()
-        stopAudio()
-        problem = nil
-        needsSettings = false
-        needsTopUp = false
-        // Из звонка, где не хватило кредитов: кнопка «Пополнить баланс» — здесь, в чате.
-        if voiceScreen, let shortfall = callTopUp {
-            needsTopUp = true
-            paidShortfall = shortfall
-        }
-        callTopUp = nil
-        phase = .idle
-        typing = true
-        voiceScreen = false
-        lastSpokeAt = Date()
-    }
-
-    /// Снова голосом (кнопка микрофона в панели).
-    func stopTyping() {
-        guard typing else { return }
-        listen()
-    }
-
-    /// Написанная фраза — как сказанная: помощник отвечает голосом и текстом и делает дело.
-    func send(typed text: String) {
-        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, !sampleMode, panelOpen else { return }
-        collapseTask?.cancel()
-        turn += 1
-        listenID += 1
-        stopRecognition()
-        voice.stop()
-        typing = true
-        problem = nil
-        needsSettings = false
-        needsTopUp = false
-        heardSomething = true
-        transcript = String(clean.prefix(AssistantLimits.text))
-        lastSpokeAt = Date()
-        phase = .thinking
-        let said = transcript
-        Task { await handle(said, typed: true) }
-    }
-
-    /// Siri: просьбе нужен экран (студия, скан, функция) — приложение открылось, помощник продолжает здесь: говорит
-    /// ответ и делает, дальше — обычный разговор голосом. Ответ сервера уже есть: второй раз не спрашиваем.
-    func continueFromSiri(said: String, reply: AssistantReply, request: AssistantRequest) {
-        guard !sampleMode else { return }
-        let myTurn = openForSiri(said: said)
-        Task {
-            // Приложение могло только запуститься: дать экранам и хранилищу появиться.
-            _ = await waitUntil(seconds: 4, { HelperCenter.shared.store != nil })
-            try? await Task.sleep(for: .milliseconds(400))
-            guard turn == myTurn, panelOpen else { return }
-            await perform(reply, said: said, request: request, turn: myTurn)
-        }
-    }
-
-    /// Нет согласия на обработку нейросетью, а окно согласия есть только в открытом приложении: приложение открылось —
-    /// фраза из Siri уходит в панель, как будто её сказали здесь, и окно согласия покажется над панелью.
-    /// `refusedAt` — Siri уже получила отказ: ещё несколько секунд проверка отвечает «нет» без окна (`askServer`).
-    func askFromSiri(said: String, refusedAt: Date?) {
-        guard !sampleMode else { return }
-        // Siri пообещала окно согласия: открытая панель без согласия забывает отказ (иначе фраза ушла бы в простые
-        // команды), а недавний отказ — свой или Siri — пережидается один раз.
-        let retry = [refusedAt, consentRefusedAt].compactMap { $0 }.max()
-        let myTurn = openForSiri(said: said)
-        leaveNoConsent()
-        Task {
-            _ = await waitUntil(seconds: 4, { HelperCenter.shared.store != nil })
-            try? await Task.sleep(for: .milliseconds(400))
-            guard turn == myTurn, panelOpen else { return }
-            await handle(said, typed: true, source: .voice, consentRetry: retry)
-        }
-    }
-
-    /// Панель для фразы из Siri: новая или продолженная беседа, фраза в панели, помощник «думает». Возвращает номер хода.
-    private func openForSiri(said: String) -> Int {
-        prepare()
-        collapseTask?.cancel()
-        if !panelOpen {
-            panelOpen = true
-            if Date().timeIntervalSince(lastActivity) > 15 * 60 { startFreshConversation() }
-            if !keepSheetTurns { sheetFrom = history.count }
-            keepSheetTurns = false
-            outcome = nil
-            usedStudio = false
-            offline = false
-            leaveNoConsent()
-            awaitingReply = false
-            quickFailures = 0
-        }
-        dropHeld()
-        droppedHeld = nil
-        // Siri получила ответ сервера — согласие уже есть: панель тоже выходит из «Без согласия».
-        if noConsent, AIConsent.shared.isGranted { leaveNoConsent() }
-        if !bus.assistantOpen { bus.assistantOpen = true }
-        typing = false
-        ignoredInARow = 0
-        needsTopUp = false
-        problem = nil
-        needsSettings = false
-        heardSomething = true
-        transcript = String(said.prefix(AssistantLimits.text))
-        journalSaid = said
-        journalSource = .voice
-        turn += 1
-        listenID += 1
-        stopRecognition()
-        voice.stop()
-        lastSpokeAt = Date()
-        lastActivity = Date()
-        phase = .thinking
-        return turn
-    }
-
-    /// Касание шара в панели или на экране.
-    func orbTapped() {
-        QAPerf.step("nika_orb")
-        Haptics.tap()
-        guard panelOpen else { listen(); return }
-        switch phase {
-        case .listening:
-            if transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                // Звонок кнопкой на шаре не кончается — только «Завершить».
-                if !voiceScreen { endConversation() }
-            } else {
-                finishUtterance()
-            }
-        case .idle, .thinking, .speaking:
-            listen()
-        }
-    }
-
-    /// Закончить разговор: микрофон и речь — стоп, панель сворачивается. Начатые действия доделываются.
-    func endConversation() {
-        turn += 1
-        listenID += 1
-        collapseTask?.cancel()
-        stopRecognition()
-        voice.stop()
-        stopAudio()
-        phase = .idle
-        panelOpen = false
-        typing = false
-        voiceScreen = false
+    /// Закрыли: на экране — шар. О разговоре помним 15 минут; начатая запись доделается.
+    private func closed() {
         awaitingReply = false
-        dropHeld()
-        droppedHeld = nil
         paidAgreed = nil
         voiceCineAt = nil
         fillerSpeaking = false
-        ignoredInARow = 0
-        if bus.assistantOpen { bus.assistantOpen = false }
         transcript = ""
-        problem = nil
-        needsSettings = false
-        needsTopUp = false
-        focusCleared = false
-        memoryOffer = []
-        callSuspended = false
-        callNote = nil
-        callTopUp = nil
-        dozing = false
         pendingLatency = nil
-        recognizerCache = nil
+        writing = ""
+        dropHeld()
     }
 
-    // MARK: Звонок: «Чат», перерывы, возвращение
+    // MARK: Кнопки и касания
 
-    /// Касание затемнения над листом закрывает лист — кроме звонка: его кончают только «Чат» и «Завершить».
-    func scrimTapped() {
-        guard !voiceScreen || typing else { return }
-        endConversation()
+    /// Шар на экране, тело плашки. Прежние имена остались: их зовут чужие экраны.
+    func orbTapped() {
+        Haptics.tap()
+        send(.tapped)
+    }
+    func openSheet() { orbTapped() }
+
+    /// «Говорить», «Спросить голосом», ссылка, виджет.
+    func listen() {
+        Haptics.selection()
+        dropKeyboard()
+        send(.talk)
     }
 
-    /// Первое открытие Ники: следить за сетью (распознавание и ответы без связи) и прочитать последний замер скорости.
-    private func prepare() {
-        guard !prepared else { return }
-        prepared = true
-        pathMonitor.pathUpdateHandler = { [weak self] path in
-            let ok = path.status == .satisfied
-            Task { @MainActor in self?.online = ok }
+    func endConversation() { send(.close) }
+
+    /// «Спросить Нику про …» (поиск): переписка, фраза уходит как написанная.
+    func ask(_ text: String) {
+        dropKeyboard()
+        send(typed: text)
+    }
+
+    /// Написали: ответ — текстом, микрофон выключен.
+    func send(typed text: String) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, !sampleMode else { return }
+        if stage.size != .chat { send(.chat) }
+        begin(String(clean.prefix(AssistantLimits.text)), typed: true)
+    }
+
+    /// Чужая клавиатура прячет Нику: позвали кнопкой рядом с полем — клавиатура уходит, Ника появляется.
+    private func dropKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        if stage.away.contains(.keyboard) { send(.back(.keyboard)) }
+    }
+
+    /// Кнопка плашки, панели или переписки — одни и те же.
+    func press(_ button: NikaCall.Button) {
+        Haptics.tap()
+        switch button {
+        case .yes: answerTapped(yes: true)
+        case .no: answerTapped(yes: false)
+        case .pick(let index, _): pickTapped(index)
+        case .undo: undoLast()
+        case .show: showLast()
+        case .topUp: topUp()
+        case .turnOnAI: giveConsent()
+        case .again: if let retry { retry() } else { send(.talk) }
+        case .write, .read: send(.chat)
+        case .allowMic: openSettings()
         }
-        pathMonitor.start(queue: DispatchQueue(label: "assistant.network"))
-        loadLatency()
     }
 
-    /// Последний замер скорости — и для настроек помощника, если их открыли до первого разговора.
-    func loadLatency() {
-        if latency == nil { latency = VoiceLatency.history.last }
+    func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
-    /// Шары Ники движутся, пока она слушает речь (или говорит — это `NikaMotion` узнаёт от голоса сам).
-    private func orbMotionChanged() {
-        NikaMotion.shared.setListening(phase == .listening && !dozing)
+    private func showLast() { if let lastPlace { go(lastPlace) } }
+
+    private func topUp() { go(.credits) }
+
+    /// Открыть по кнопке самой Ники: «Показать», «Пополнить», «Память».
+    private func go(_ place: AppPlace) {
+        guard stage.size != .orb, !sampleMode else { return }
+        retry = { [weak self] in self?.go(place) }
+        Task {
+            switch await open(place) {
+            case .made(let made): send(.did(.shown, made.outcome.title, detail: "", undo: false))
+            case .failed(let why, let card): send(.message(card ?? .failed(Self.lowerFirst(why))))
+            }
+        }
     }
 
-    /// «Чат» в голосовом режиме: микрофон и речь — стоп, та же беседа перепиской (реплики звонка уже в ней).
-    func switchToChat() {
-        guard voiceScreen else { return }
-        startTyping()
+    /// Касание примера в панели — как сказанная фраза.
+    func sayExample(_ phrase: String) {
+        guard stage.size != .orb, !sampleMode else { return }
+        Haptics.tap()
+        begin(phrase, typed: false)
     }
 
-    /// Идёт звонок: панель открыта голосом и не переключена на переписку.
-    private var inCall: Bool { panelOpen && voiceScreen && !typing && !sampleMode }
-
-    /// Приложение ушло в фон или звук забрала система (звонок, Siri): звонок замирает и отпускает микрофон, обычный
-    /// разговор кончается, как раньше. Переписка остаётся открытой: ответ на отправленный вопрос не теряется.
-    private func interrupted() {
-        guard inCall else {
-            if panelOpen, !engineRunning, typing || phase == .idle { voice.stop() } else { endConversation() }
+    /// «Озвучить» под ответом в переписке; ещё раз — замолчать. Микрофон не включается.
+    func readAloud(_ text: String) {
+        guard !sampleMode else { return }
+        turn += 1
+        let mine = turn
+        if stage.busy == .speaking {
+            voice.stop()
+            replied(mine)
             return
         }
-        suspendCall()
+        Task {
+            saying += 1
+            await voice.say(text)
+            saying -= 1
+            replied(mine)
+        }
     }
 
-    /// Звонок замирает: микрофон и речь отпущены, круг прерван. Продолжит `resumeCall` — приложение снова на экране,
-    /// перерыв звука кончился, панель снова видна.
-    private func suspendCall() {
+    /// VoiceOver, двойное касание двумя пальцами: пауза и продолжить.
+    func magicTap() {
+        Haptics.tap()
+        send(stage.size == .orb || stage.size == .chat ? .talk : .mic)
+    }
+
+    /// «Память» и «Позвать человека» — из переписки: она сворачивается, черновик цел.
+    func openMemory() { go(.nikaSettings) }
+    func openSupport() {
+        guard stage.size != .orb, !sampleMode else { return }
+        Task { if case .failed(let why, let card) = await execute(.support(operator: true)) { send(.message(card ?? .failed(Self.lowerFirst(why)))) } }
+    }
+
+    /// «Разговоры»: листом поверх приложения — продолжить, начать новый, удалить.
+    func openConversations() {
+        guard !sampleMode, let top = AssistantOverlay.shared.appTopController() else { return }
+        send(.fold)
+        let holder = PresentedSheetHolder()
+        let sheet = UIHostingController(rootView: AssistantConversationsView { holder.controller?.dismiss(animated: true) }.tint(Theme.accent))
+        holder.controller = sheet
+        top.present(sheet, animated: true)
+    }
+
+    // MARK: - Слух
+
+    /// Микрофон: сначала одно окно согласия на ИИ, потом вопросы iPhone. Закрыли, пока спрашивали, — не включаем.
+    private func startMic() {
+        AssistantClient.warmUp()
+        ear.warmUp()
+        guard AIConsent.shared.record == nil else {
+            ear.start()
+            return
+        }
+        Task {
+            if await AIConsent.require(.voice) == false { refusedConsent() }
+            guard stage.ear == .opening else { return }
+            ear.start()
+        }
+    }
+
+    private func heard(_ news: NikaEar.News) {
+        switch news {
+        case .on: send(.micOn)
+        case .failed(let why): send(.micFailed(Self.refusal(why)))
+        case .heard:
+            // Ответ уже пришёл, и дело делается: слова человека — следующая просьба, а не продолжение этой.
+            guard !working else { return }
+            send(.heard)
+        case .phrase(let text, let ended):
+            pendingLatency = (spokeEnd: min(ended, Date()), detected: Date(), reply: nil)
+            begin(text, typed: false)
+        case .unclear: send(.unclear)
+        case .away(let why): send(.away(why))
+        case .back(let why): send(.back(why))
+        }
+    }
+
+    private static func refusal(_ why: NikaEar.Refusal) -> NikaCall.State {
+        switch why {
+        case .denied: return .micDenied
+        case .busy: return .micBusy
+        case .noNetwork: return .failed("нет интернета")
+        case .unavailable: return .failed("распознавание молчит")
+        }
+    }
+
+    /// Имена, которые распознаванию полезно знать: комнаты, объекты, места приложения (первые 50 — главные).
+    private func hintNames() -> [String] {
+        var out = bus.studioRooms
+        if let store {
+            out += store.floorPlans.prefix(20).map { $0.name.tr }
+            out += store.listedObjects.prefix(10).map(\.displayName)
+            out += store.projectTeam.prefix(10).map(\.name)
+        }
+        out += AppGuide.places.map { $0.ru.tr }
+        return out
+    }
+
+    // MARK: - Фраза
+
+    /// Новая фраза — сказанная или написанная.
+    private func begin(_ text: String, typed: Bool, source: AIActionSource? = nil, consentRetry: Date? = nil) {
+        send(.asked)
         turn += 1
-        listenID += 1
-        collapseTask?.cancel()
-        stopRecognition()
-        voice.stop()
-        stopAudio()
-        dozing = false
-        pendingLatency = nil
-        fillerSpeaking = false
-        phase = .idle
-        callSuspended = true
+        readsScreen = false
+        caution = nil
+        transcript = text
+        lastActivity = Date()
+        retry = { [weak self] in self?.begin(text, typed: typed) }
+        journalSaid = text
+        journalSource = source ?? (typed ? .text : .voice)
+        let mine = turn
+        Task { await handle(text, typed: typed, consentRetry: consentRetry, turn: mine) }
+    }
+    private(set) var lastActivity = Date.distantPast
+
+    /// Порядок один: ответ на вопрос → просьба к самой Нике → голос → «отмени» → шум → сервер или телефон.
+    private func handle(_ text: String, typed: Bool, consentRetry: Date? = nil, turn mine: Int) async {
+        if await answered(text, typed: typed, turn: mine) { return }
+        if let wish = wish(text) {
+            await obey(wish, turn: mine)
+            return
+        }
+        if let wish = AssistantSpeech.voiceWish(text) {
+            await askVoice(wish, said: text, turn: mine)
+            return
+        }
+        if !undoSteps.isEmpty, AssistantSpeech.isUndo(text) {
+            await undoSpoken(said: text, turn: mine)
+            return
+        }
+        // «Посмотри на фото»: камера, а потом — вопрос с ценой на кнопке.
+        if AssistantSpeech.wantsPhoto(text) {
+            replied(mine)
+            send(.chat)
+            NikaPhotoPicker.shared.camera()
+            return
+        }
+        // «Угу», «ну», обрывок в одну букву — не просьба: молча слушаем дальше и не тратим кредиты.
+        if !typed, AssistantSpeech.isNoise(text, expectingReply: awaitingReply) {
+            replied(mine)
+            return
+        }
+        if noConsent, AIConsent.shared.isGranted { leaveNoConsent() }
+        if noConsent {
+            await handleAlone(text, turn: mine)
+            return
+        }
+        lastAsked = Asked(text: text, typed: typed)
+        offline = false
+        let request = makeRequest(text, typed: typed)
+        let filler = startFiller(after: Self.fillerDelay, turn: mine)
+        do {
+            let reply = try await askServer(request, consentRetry: consentRetry, turn: mine)
+            filler.cancel()
+            guard turn == mine else { return }
+            ear.answered()
+            pendingLatency?.reply = Date()
+            await letFillerFinish(turn: mine)
+            guard turn == mine else { return }
+            // Говорили не с ней (между собой, по телефону, телевизор) — молчит и слушает дальше.
+            if !reply.addressed, reply.actions.isEmpty {
+                transcript = ""
+                send(.notForMe)
+                return
+            }
+            learn(reply, said: text)
+            await carryOut(works(of: reply), reply: reply, said: text, request: request, turn: mine)
+        } catch {
+            filler.cancel()
+            guard turn == mine else { return }
+            ear.answered()
+            await letFillerFinish(turn: mine)
+            guard turn == mine else { return }
+            await answerAlone(text, error: error, turn: mine)
+        }
     }
 
-    /// Перерыв кончился, приложение снова на экране: звонок слушает дальше (новые наушники, маршрут — микрофон заново).
-    private func resumeCall() {
-        guard callSuspended, inCall, !panelIsHidden else { return }
-        guard UIApplication.shared.applicationState == .active else { return }
-        callSuspended = false
-        turn += 1
-        lastSpokeAt = Date()
-        Task { await beginListening() }
+    // MARK: Просьба к самой Нике
+
+    private func wish(_ text: String) -> NikaWish? {
+        let screen = AssistantScreens.shared.top?.title ?? HelperCenter.shared.screen
+        let editing = bus.studioMode != nil || AssistantScreens.shared.top?.id == "plan"
+        return NikaWish.parse(text, name: AssistantMemory.shared.name, screen: screen.tr, editing: editing,
+                              compact: stage.size == .pill, asked: awaitingReply)
     }
 
-    /// Первый звук ответа (не «Секунду…»): замер «конец фразы → первый звук» — в журнал и настройки.
+    private func obey(_ wish: NikaWish, turn mine: Int) async {
+        ear.answered()
+        transcript = ""
+        send(.wish(wish))
+        switch wish {
+        case .thanks:
+            await say(Self.farewell(male))
+            replied(mine)
+        case .again:
+            await say(lastWords)
+            replied(mine)
+        case .back: tell(door.back(), nowhere: "Вы в начале раздела")
+        case .closeScreen(let name):
+            guard let id = AppGuide.id(named: name) ?? AppGuide.id(named: HelperCenter.shared.screen), let place = AppGuide.destination(id) else {
+                tell(door.back(), nowhere: "Уже закрыто")
+                return
+            }
+            tell(door.close(place), nowhere: "Уже закрыто")
+        case .fold, .close, .mute, .hush, .unfold: break
+        }
+    }
+
+    private func tell(_ left: NikaDoor.Left, nowhere: String) {
+        switch left {
+        case .done: break
+        case .busy: send(.message(.busy))
+        case .nowhere: send(.did(.told, nowhere.tr, detail: "", undo: false))
+        }
+    }
+
+    // MARK: Голос Ники: сменить — только после «да»
+
+    private func askVoice(_ wish: AssistantSpeech.VoiceWish, said: String, turn mine: Int) async {
+        ear.answered()
+        let next: String
+        switch wish {
+        case .male: next = "male"
+        case .female: next = "female"
+        case .other: next = male ? "female" : "male"
+        }
+        guard next != HumanVoice.voiceSetting else {
+            let words = (male ? "Я и так говорю мужским голосом." : "Я и так говорю женским голосом.").tr
+            remember(user: said, assistant: words)
+            await say(words)
+            replied(mine)
+            return
+        }
+        let words = (next == "male" ? "Говорить мужским голосом?" : "Говорить женским голосом?").tr
+        let held = Held(said: said, act: { [weak self] in await self?.changeVoice(next) })
+        await ask(Question(spoken: words, state: .confirm(words, yes: "Сменить"), held: held), noted: false, turn: mine)
+    }
+
+    private func changeVoice(_ next: String) async {
+        HumanVoice.choose(next)
+        warmUpVoice()
+        refreshLine()
+        let mine = turn
+        let words = (next == "male" ? "Готово, теперь говорю мужским голосом." : "Готово, теперь говорю женским голосом.").tr
+        appendAssistant(words)
+        await say(words)
+        replied(mine)
+    }
+
+    // MARK: Говорить
+
+    /// Ответ целиком одним куском: вслух — в разговоре, текстом — в переписке и в перерыве.
+    private func say(_ words: String) async {
+        guard !words.isEmpty else { return }
+        lastWords = words
+        guard stage.aloud, stage.size != .orb else { return }
+        saying += 1
+        if offline { await voice.sayOffline(words) } else { await voice.say(words) }
+        saying -= 1
+    }
+
+    /// И договорила, и доделала — один раз за просьбу. Перебили или закрыли — не шлём.
+    private func replied(_ mine: Int, spoken: Bool = false) {
+        guard turn == mine else { return }
+        transcript = ""
+        let silent = spoken && stage.aloud && voice.unspoken && held == nil && stage.news == nil
+        send(.replied)
+        if readsScreen {
+            readsScreen = false
+            door.readScreen()
+        }
+        if silent {
+            send(.message(.silent(HumanVoice.speaksAnswers ? "голос не ответил" : "голос выключен")))
+        }
+    }
+
+    /// Первый звук: «Говорю» — только когда и правда слышно. «Секунду…» — не ответ.
     private func firstSound() {
-        guard let pending = pendingLatency, !fillerSpeaking else { return }
+        guard saying > 0, !fillerSpeaking else { return }
+        send(.sounded)
+        guard let pending = pendingLatency else { return }
         pendingLatency = nil
-        let now = Date()
+        let at = Date()
         let measured = VoiceLatency(pause: pending.detected.timeIntervalSince(pending.spokeEnd),
                                     server: pending.reply.map { $0.timeIntervalSince(pending.detected) },
-                                    voice: now.timeIntervalSince(pending.reply ?? pending.detected),
-                                    total: now.timeIntervalSince(pending.spokeEnd), at: now, call: voiceScreen)
+                                    voice: at.timeIntervalSince(pending.reply ?? pending.detected),
+                                    total: at.timeIntervalSince(pending.spokeEnd), at: at, call: true)
         VoiceLatency.record(measured)
         latency = measured
     }
 
-    /// Панель спрятана (экран камеры, «Поделиться», системное окно) или снова видна. Спрятана — микрофон не держим:
-    /// слушает — сразу, говорит или думает — когда договорит (afterTurn). Звонок при этом замирает и, когда панель снова
-    /// видна, слушает дальше: его кончают только «Чат» и «Завершить». Обычный разговор кончается.
-    func panelHidden(_ hidden: Bool) {
-        panelIsHidden = hidden
-        guard panelOpen else { return }
-        guard hidden else {
-            resumeCall()
-            return
-        }
-        guard phase == .listening || phase == .idle else { return }
-        if inCall { suspendCall() } else { endConversation() }
+    /// Последний замер скорости — и для настроек, если их открыли до первого разговора.
+    func loadLatency() {
+        if latency == nil { latency = VoiceLatency.history.last }
     }
 
-    /// «Забыть всё» в настройках: нить разговора тоже.
-    func forgetConversation() {
-        removeAllConversations()
-        lastActivity = .distantPast
-        dropHeld()
-        droppedHeld = nil
-        undoSteps = []
-        journalSaid = ""
-        memoryOffer = []
-        // «Забыть всё»: и просьба, отложенная до согласия, — тоже.
-        consentPendingPhrase = nil
-        consentPendingSource = .voice
-    }
-
-    // MARK: Слушать
-
-    private func beginListening() async {
-        let myTurn = turn
-        let replay = replayNextListen
-        let replayFrom = replaySince
-        replayNextListen = false
-        replaySince = nil
-        stopRecognition()
-        dozing = false
-        pendingLatency = nil
-        problem = nil
-        needsSettings = false
-        needsTopUp = false
-        guard !panelIsHidden else {
-            if inCall { suspendCall() } else { endConversation() }
-            return
-        }
-        guard await ensurePermissions(), turn == myTurn, panelOpen, !typing else { return }
-        guard let recognizer = speechRecognizer() else {
-            await explain("Распознавание речи на этом языке недоступно.", settings: false, turn: myTurn)
-            return
-        }
-        let onDevice = recognizesOnDevice(recognizer)
-        guard recognizer.isAvailable || onDevice else {
-            await explain(online ? "Распознавание речи сейчас недоступно. Попробуйте через минуту." : "Нет интернета — без него я плохо слышу. Проверьте связь.",
-                          settings: false, turn: myTurn)
-            return
-        }
-        do { try startAudio() } catch {
-            await explain("Микрофон сейчас занят другим приложением.", settings: false, turn: myTurn)
-            return
-        }
-        guard turn == myTurn, panelOpen else { return }
-        listenID += 1
-        transcript = ""
-        carried = ""
-        listenStartedAt = Date()
-        lastChangeAt = Date()
-        lastLoudAt = .distantPast
-        phase = .listening
-        bus.assistantListening = true
-        // В звонке круг повторяется после каждого ответа — вибрация только у обычного разговора.
-        if !voiceScreen { Haptics.selection() }
-        startRecognition(recognizer, onDevice: onDevice, replay: replay, from: replayFrom)
-        startWatchdog(listenID)
-    }
-
-    /// Распознаватель языка речи: один на разговор (сменили язык приложения — новый).
-    private func speechRecognizer() -> SFSpeechRecognizer? {
-        let locale = Self.speechLocale
-        if let cached = recognizerCache, cached.locale.identifier == locale.identifier { return cached }
-        recognizerCache = SFSpeechRecognizer(locale: locale)
-        return recognizerCache
-    }
-
-    /// Сервер Apple распознаёт русскую речь гораздо лучше телефона (на телефоне Ника чаще слышала не то и не открывала
-    /// нужное) — на устройстве только без интернета. И в звонке тоже.
-    private func recognizesOnDevice(_ recognizer: SFSpeechRecognizer) -> Bool {
-        recognizer.supportsOnDeviceRecognition && !online
-    }
-
-    private func startRecognition(_ recognizer: SFSpeechRecognizer, onDevice: Bool, replay: Bool = false, from: TimeInterval? = nil) {
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        request.shouldReportPartialResults = true
-        request.requiresOnDeviceRecognition = onDevice
-        recognizingOnDevice = onDevice
-        request.addsPunctuation = true
-        request.taskHint = .dictation
-        request.contextualStrings = contextualStrings()
-        recognitionSerial += 1
-        let serial = recognitionSerial
-        self.request = request
-        tap.setRequest(request, replay: replay, from: from)
-        recognition = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            let text = result?.bestTranscription.formattedString
-            let isFinal = result?.isFinal ?? false
-            let failed = error != nil
-            Task { @MainActor in self?.recognized(text, final: isFinal, failed: failed, serial: serial) }
-        }
-    }
-
-    private func recognized(_ text: String?, final isFinal: Bool, failed: Bool, serial: Int) {
-        guard serial == recognitionSerial, phase == .listening else { return }
-        if let text, !text.isEmpty {
-            quickFailures = 0
-            let full = carried.isEmpty ? text : carried + " " + text
-            if deaf { deaf = false; callNote = nil }
-            if full != transcript {
-                transcript = full
-                lastChangeAt = Date()
-                heardSomething = true
-            }
-        }
-        guard isFinal || failed else { return }
-        let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Человек ещё говорит (распознавание оборвалось само, а пауза не кончилась) — слушаем дальше, сказанное копим.
-        let stillTalking = !said.isEmpty
-            && Date().timeIntervalSince(lastChangeAt) < AssistantPhraseEnd.pause(for: said, call: voiceScreen, onDevice: recognizingOnDevice,
-                                                                                 expectingReply: awaitingReply)
-        if !said.isEmpty && !stillTalking {
-            finishUtterance()
-            return
-        }
-        carried = said
-        // Распознавание падает сразу (нет связи с сервисом Apple, диктовка выключена) — не крутим его без остановки:
-        // пауза растёт (0,4 → 0,8 → 1,6 → 3,2 с), после пяти сбоев подряд помощник объясняет, что случилось.
-        guard failed, said.isEmpty, Date().timeIntervalSince(listenStartedAt) < 1.5 else {
-            restartRecognition()
-            return
-        }
-        quickFailures += 1
-        // Звонок сам не кончается: распознавание пробуем снова, не чаще раза в 3,2 с, — и пишем под шаром, почему тихо.
-        if voiceScreen, quickFailures == 5 {
-            deaf = true
-            callNote = "Распознавание речи не отвечает. Можно написать — кнопка «Чат»".tr
-        }
-        guard quickFailures < 5 || voiceScreen else {
-            quickFailures = 0
-            let myTurn = turn
-            let text = online ? "Не получается распознать речь — сервис распознавания не отвечает. Попробуйте через минуту или напишите мне: кнопка с клавиатурой вверху."
-                              : "Нет интернета — без него я плохо слышу. Проверьте связь или напишите мне: кнопка с клавиатурой вверху."
-            Task { await explain(text, settings: false, turn: myTurn) }
-            return
-        }
-        restartRecognition(after: min(3.2, 0.4 * pow(2, Double(min(quickFailures, 5) - 1))))
-    }
-
-    /// Новое распознавание без остановки микрофона — тихо слушаем дальше (после сбоя — с паузой).
-    private func restartRecognition(after delay: Double = 0) {
-        guard let recognizer = speechRecognizer() else { return }
-        tap.setRequest(nil)
-        request?.endAudio()
-        recognition?.cancel()
-        listenStartedAt = Date()
-        guard delay > 0 else {
-            startRecognition(recognizer, onDevice: recognizesOnDevice(recognizer))
-            return
-        }
-        // Пока пауза — старые ответы распознавания не принимаем.
-        recognitionSerial += 1
-        request = nil
-        recognition = nil
-        let id = listenID
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard let self, self.listenID == id, self.phase == .listening, self.request == nil else { return }
-            self.listenStartedAt = Date()
-            self.startRecognition(recognizer, onDevice: self.recognizesOnDevice(recognizer))
-        }
-    }
-
-    /// Конец фразы: пауза после последнего слова (дольше, если фраза оборвалась на «и», «в», «потом»). Молчание разговор не заканчивает.
-    private func startWatchdog(_ id: Int) {
-        watchdog?.cancel()
-        // Звонок проверяет паузу чаще: 50 мс вместо 100 — конец фразы замечается раньше.
-        let tick = voiceScreen ? 50 : 100
-        watchdog = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(tick))
-                guard let self, self.listenID == id, self.phase == .listening else { return }
-                self.checkEndOfUtterance()
-            }
-        }
-    }
-
-    private func checkEndOfUtterance() {
-        let now = Date()
-        let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        let quiet = now.timeIntervalSince(lastLoudAt)
-        let waited = now.timeIntervalSince(listenStartedAt)
-        if said.isEmpty {
-            if voiceScreen {
-                // Звонок: тишина его не кончает — Ника молча ждёт. 20 с без голоса — распознавание «дремлет»
-                // (CPU почти ноль), микрофон меряет громкость; голос будит распознавание (`wake`). Не раньше: ответ
-                // Нике обдумывают и дольше 8 с, и начало такой фразы не должно зависеть от пробуждения.
-                if dozing { return }
-                if waited > 15 && quiet > 20 && request != nil { doze(); return }
-                if waited > 50 && quiet > 1.0 && request != nil { restartRecognition() }
-                return
-            }
-            // Молчание не обрывает разговор сразу: панель открыта — слушаем. Распознавание живёт около минуты —
-            // перезапускаем заранее. 3 минуты без обращений к помощнику — микрофон выключается, панель сворачивается.
-            if now.timeIntervalSince(lastSpokeAt) > Self.idleLimit {
-                Haptics.selection()
-                endConversation()
-                return
-            }
-            if waited > 50 && quiet > 1.0 && request != nil { restartRecognition() }
-            return
-        }
-        if waited > 55 && now.timeIntervalSince(lastChangeAt) > 0.6 && request != nil { carried = said; restartRecognition(); return }
-        // Звонок: ~1,2 с тишины после последнего слова — конец фразы (обрыв на «и», «в» — 2,0 с, одно слово — 1,8 с);
-        // обычный разговор — 1,7–2,9 с. Правило и его проверки — `AssistantPhraseEnd` (Tests/AssistantBrain).
-        if AssistantPhraseEnd.isEnd(said, call: voiceScreen, onDevice: recognizingOnDevice, expectingReply: awaitingReply,
-                                    sinceChange: now.timeIntervalSince(lastChangeAt), quiet: quiet) {
-            finishUtterance()
-        }
-    }
-
-    /// Долгая тишина в звонке: распознавание останавливается, микрофон и громкость остаются.
-    private func doze() {
-        recognitionSerial += 1
-        tap.setRequest(nil)
-        request?.endAudio()
-        recognition?.cancel()
-        request = nil
-        recognition = nil
-        carried = ""
-        dozing = true
-        tap.keepRecent()
-    }
-
-    /// Человек заговорил в тишине: распознавание просыпается и сразу получает последние 0,8 с звука — первое слово
-    /// не теряется.
-    private func wake() {
-        guard dozing, phase == .listening, let recognizer = speechRecognizer() else { return }
-        dozing = false
-        listenStartedAt = Date()
-        lastChangeAt = Date()
-        startRecognition(recognizer, onDevice: recognizesOnDevice(recognizer), replay: true)
-    }
-
-    private func finishUtterance() {
-        let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Когда человек замолчал: последний громкий звук (если он был недавно), иначе последнее новое слово.
-        let now = Date()
-        let spokeEnd = now.timeIntervalSince(lastLoudAt) < 4 ? max(lastLoudAt, listenStartedAt) : lastChangeAt
-        stopRecognition()
-        guard !said.isEmpty else { phase = .idle; return }
-        phase = .thinking
-        pendingLatency = (spokeEnd: min(spokeEnd, now), detected: now, reply: nil)
-        Task { await handle(said) }
-    }
-
-    private func stopRecognition() {
-        watchdog?.cancel()
-        watchdog = nil
-        dozing = false
-        recognitionSerial += 1
-        tap.setRequest(nil)
-        request?.endAudio()
-        recognition?.cancel()
-        request = nil
-        recognition = nil
-        if bus.assistantListening { bus.assistantListening = false }
-        if bus.assistantLevel != 0 { bus.assistantLevel = 0 }
-    }
-
-    // MARK: Микрофон и звук
-
-    /// Запись и речь — в одной сессии и в одном движке с эхоподавлением: помощник не слышит сам себя, человек может его
-    /// перебить, а голос Ники весь звонок звучит одинаково.
-    private func startAudio() throws {
-        let sound = VoiceSession.shared
-        sound.onBorrow = { [weak self] taken in self?.soundBorrowed(taken) }
-        // Движок уже идёт — режим прежний, каким бы он ни был: сменить его посреди звонка — сменить громкость и тембр.
-        try sound.begin(.call, processing: !engineRunning || voiceProcessing)
-        guard !engineRunning else { return }
-        do {
-            try startEngine(processing: true)
-        } catch {
-            // Без эхоподавления режим звонка только убавляет громкость — обычный режим.
-            try sound.begin(.call, processing: false)
-            try startEngine(processing: false)
-        }
-        engineRunning = true
-    }
-
-    private func startEngine(processing: Bool) throws {
-        let input = engine.inputNode
-        if processing != voiceProcessing {
-            do {
-                try input.setVoiceProcessingEnabled(processing)
-                voiceProcessing = processing
-            } catch {
-                if processing { throw error }
-            }
-            if voiceProcessing {
-                // Музыку других приложений в разговоре приглушать как можно меньше: речь Ники — уже не «посторонний звук».
-                var ducking = input.voiceProcessingOtherAudioDuckingConfiguration
-                ducking.enableAdvancedDucking = false
-                ducking.duckingLevel = .min
-                input.voiceProcessingOtherAudioDuckingConfiguration = ducking
-            }
-        }
-        // Речь Ники — в этом же движке, до его запуска. Формат выхода — какой сейчас у телефона: после наушников он другой.
-        voice.join(engine)
-        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw VoiceError.noInput }
-        let tap = self.tap
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in tap.consume(buffer) }
-        engine.prepare()
-        do {
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            throw error
-        }
-    }
-
-    /// Микрофон и речь замолкают сразу, а сам движок останавливается не на главном потоке: панель уходит без задержки.
-    private func stopAudio() {
-        voice.leave()
-        if engineRunning { engine.inputNode.removeTap(onBus: 0) }
-        VoiceSession.shared.end(.call, stopping: engineRunning ? engine : nil)
-        engineRunning = false
-    }
-
-    /// Диктовка или видео со звуком взяли звук на время: звонок замирает и продолжается, когда они кончились.
-    private func soundBorrowed(_ taken: Bool) {
-        if taken {
-            if inCall { suspendCall() } else { stopAudio() }
-        } else {
-            resumeCall()
-        }
-    }
-
-    private enum VoiceError: Error { case noInput }
-
-    private func ensurePermissions() async -> Bool {
-        let myTurn = turn
-        var speech = SFSpeechRecognizer.authorizationStatus()
-        if speech == .notDetermined {
-            speech = await withCheckedContinuation { continuation in
-                SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
-            }
-        }
-        guard speech == .authorized else {
-            await explain("Мне нужно разрешение на распознавание речи — включите его в Настройках, и поговорим.", settings: true, turn: myTurn)
-            return false
-        }
-        var microphone = AVAudioApplication.shared.recordPermission == .granted
-        if !microphone, AVAudioApplication.shared.recordPermission == .undetermined {
-            microphone = await AVAudioApplication.requestRecordPermission()
-        }
-        guard microphone else {
-            await explain("Мне нужен доступ к микрофону — включите его в Настройках, и поговорим.", settings: true, turn: myTurn)
-            return false
-        }
-        return true
-    }
-
-    /// Помощник объясняет по‑человечески, что ему нужно, — подписью и голосом.
-    private func explain(_ text: String, settings: Bool, turn myTurn: Int) async {
-        guard turn == myTurn else { return }
-        stopRecognition()
-        problem = text.tr
-        needsSettings = settings
-        phase = .speaking
-        Haptics.warning()
-        await sayLocal(text.tr, emotion: "sorry")
-        guard turn == myTurn else { return }
-        phase = .idle
-        stopAudio()
-        // Звонок сам не закрывается: объяснение остаётся в чате, микрофон снова — кнопкой.
-        if voiceScreen {
-            voiceScreen = false
-            return
-        }
-        scheduleCollapse(after: settings ? 14 : 8)
-    }
-
-    fileprivate func receive(level: Double) {
-        switch phase {
-        case .listening:
-            // Шару хватает шага 0,05: в тишине громкость почти не меняется — и шар с полосой вкладок не перерисовываются
-            // 20 раз в секунду.
-            let shown = (level * 20).rounded() / 20
-            if bus.assistantLevel != shown { bus.assistantLevel = shown }
-            let threshold = max(0.38, ambient + 0.15)
-            // Дремлющее распознавание будит и тихий голос (порог ниже): лишнее пробуждение (кашель, дверь) само
-            // задремлет через 20 с, а пропущенное слово — потеря.
-            if dozing, level > max(0.25, ambient + 0.08) { wake() }
-            if level > threshold {
-                lastLoudAt = Date()
-            } else {
-                ambient = ambient * 0.96 + level * 0.04
-            }
-        case .speaking where voice.isSpeaking && bargeInAllowed:
-            bargeInCheck(level)
-        default:
-            break
-        }
-    }
-
-    /// Человек заговорил поверх помощника (громче эха речи дольше 0,3 с) — помощник замолкает и слушает.
-    private func bargeInCheck(_ level: Double) {
-        let now = Date()
-        let threshold = max(0.55, min(0.85, echoFloor + 0.2))
-        guard now.timeIntervalSince(speechStartedAt) > 0.4 else {
-            echoFloor = max(echoFloor * 0.9, level * 0.9)
-            return
-        }
-        if level > threshold {
-            if loudSince == nil { loudSince = now }
-            if let since = loudSince, now.timeIntervalSince(since) >= 0.3 {
-                loudSince = nil
-                Haptics.tap()
-                // Человек говорит уже 0,3 с: распознавание начнёт с его первых слов, а не с середины фразы, — и не с
-                // хвоста речи Ники перед ними (с 0,15 с до начала громкого звука).
-                replayNextListen = voiceScreen
-                replaySince = ProcessInfo.processInfo.systemUptime - now.timeIntervalSince(since) - 0.15
-                listen()
-            }
-        } else {
-            loudSince = nil
-            echoFloor = echoFloor * 0.92 + level * 0.08
-        }
-    }
-
-    private static var speechLocale: Locale {
-        Locale(identifier: HumanVoice.speechLocale(HumanVoice.languageCode))
-    }
-
-    // MARK: Думать и отвечать
-
-    /// source — как дали фразу, для журнала «Что делал ИИ» (nil — по `typed`: текстом или голосом).
-    private func handle(_ text: String, typed: Bool = false, source: AIActionSource? = nil, consentRetry: Date? = nil) async {
-        let myTurn = turn
-        lastActivity = Date()
-        journalSaid = text
-        journalSource = source ?? (typed ? .text : .voice)
-        // Помощник спросил «делаем?»: «да» — делает, «нет» — ничего не трогает (без сервера и кредитов). Другая фраза —
-        // новая просьба: вопрос снят, отложенное не делается.
-        let answering = held != nil
-        if let waiting = held {
-            if Date().timeIntervalSince(waiting.at) > Self.heldLimit {
-                dropHeld()
-            } else {
-                // Платное (рендер, кино‑прогулка) — только чистое «да»: «давай потом», «да, но дешевле» денег не тратят.
-                switch AssistantConfirm.answer(text, strict: waiting.renderCredits != nil || waiting.start != nil, about: confirmQuestion) {
-                case .yes:
-                    lastSpokeAt = Date()
-                    await confirmHeld(said: text, turn: myTurn)
-                    return
-                case .no:
-                    lastSpokeAt = Date()
-                    await declineHeld(said: text, turn: myTurn)
-                    return
-                case .other:
-                    // «Э‑э», «ну» — не ответ: вопрос остаётся, слушаем дальше. Другая фраза — новая просьба.
-                    if !typed, AssistantSpeech.isNoise(text, expectingReply: false) {
-                        keepListening(turn: myTurn)
-                        return
-                    }
-                    dropHeld()
-                    droppedHeld = waiting
-                }
-            }
-        }
-        // Без согласия «好了，我同意» — согласие, а не «пока».
-        if Self.isGoodbye(text), !(noConsent && AssistantSpeech.asksForConsent(text)) {
-            lastSpokeAt = Date()
-            await goodbye(turn: myTurn)
-            return
-        }
-        // «Говори мужским голосом», «смени голос» — сразу, без сервера помощника.
-        if let wish = AssistantSpeech.voiceWish(text) {
-            lastSpokeAt = Date()
-            await changeVoiceSpoken(wish, said: text, turn: myTurn)
-            return
-        }
-        // «Отмени», «верни как было» после действия помощника — сразу, без сервера и кредитов.
-        if canUndo, AssistantSpeech.isUndo(text) {
-            lastSpokeAt = Date()
-            await undoSpoken(said: text, turn: myTurn)
-            return
-        }
-        // «Угу», «ну», «так», обрывок в одну букву — не просьба: молча слушаем дальше и не тратим кредиты.
-        // На вопрос помощника короткое «да» или «нет» — ответ, его отправляем.
-        if !typed, AssistantSpeech.isNoise(text, expectingReply: awaitingReply) {
-            keepListening(turn: myTurn)
-            return
-        }
-        // Согласия на обработку нейросетью нет — до конца разговора фраза не уходит с телефона: простые команды — сами.
-        // Согласие уже дали (кнопкой в панели или в настройках) — снова обычный разговор.
-        if noConsent, AIConsent.shared.isGranted { leaveNoConsent() }
-        if noConsent {
-            lastSpokeAt = Date()
-            outcome = nil
-            // «Даю согласие», «согласен» — окно согласия: «Разрешить» человек нажимает сам. «Добавь задачу получить
-            // согласие соседей» — команда: её выполним сами. На вопрос помощника «согласна, но только пять тысяч» — ответ
-            // на вопрос, а не про согласие: окно не навязываем.
-            let onlyConsent = AssistantSpeech.isOnlyConsent(text)
-            if AssistantSpeech.asksForConsent(text), deviceSteps(text).isEmpty, !answering || onlyConsent {
-                // «Я согласен, посчитай смету» — кроме согласия есть просьба: после «Разрешить» её разберёт сервер.
-                if !onlyConsent {
-                    consentPendingPhrase = text
-                    consentPendingSource = journalSource
-                }
-                await offerConsent(turn: myTurn)
-                return
-            }
-            phase = .thinking
-            await fallback(text, noConsent: true, turn: myTurn)
-            return
-        }
-        phase = .thinking
-        offline = false
-        outcome = nil
-        let request = makeRequest(text, typed: typed)
-        let filler = startFiller(after: fillerDelay, turn: myTurn)
-        do {
-            let reply = try await askServer(request, consentRetry: consentRetry, turn: myTurn)
-            filler.cancel()
-            guard turn == myTurn else { return }
-            if pendingLatency != nil { pendingLatency?.reply = Date() }
-            if !reply.addressed, reply.actions.isEmpty {
-                // Говорили не с помощником (между собой, по телефону, телевизор) — он молчит и слушает дальше.
-                ignoredInARow += 1
-                await letFillerFinish(turn: myTurn)
-                keepListening(turn: myTurn)
-                return
-            }
-            ignoredInARow = 0
-            lastSpokeAt = Date()
-            await letFillerFinish(turn: myTurn)
-            guard turn == myTurn else { return }
-            await perform(reply, said: text, request: request, turn: myTurn)
-        } catch {
-            filler.cancel()
-            guard turn == myTurn else { return }
-            lastSpokeAt = Date()
-            await letFillerFinish(turn: myTurn)
-            guard turn == myTurn else { return }
-            // Не дали согласия на обработку нейросетью — тоже не «нет связи»: простые команды разберём сами.
-            if error is AIConsentDeclined {
-                consentRefusedAt = Date()
-                await fallback(text, noConsent: true, turn: myTurn)
-                return
-            }
-            // Кончились кредиты или дневной лимит — это не «нет связи»: простые команды выполним сами и скажем как есть.
-            // Ошибка самого сервера при живой сети — тоже не «нет связи»: Ника говорит живым голосом, а не молчит.
-            await fallback(text, refusal: Self.refusal(error), connectionLost: !online || Self.lostConnection(error), turn: myTurn)
-        }
-    }
-
-    /// Запрос к серверу. `consentRetry` — фраза пришла из Siri, которая не смогла спросить согласие (окно — только в
-    /// открытом приложении): несколько секунд после её отказа проверка согласия отвечает «нет» без окна. Отказ пришёл
-    /// мгновенно (окна не было) — дождаться конца этих секунд и спросить ещё раз, уже с окном.
-    private func askServer(_ request: AssistantRequest, consentRetry refusedAt: Date?, turn myTurn: Int) async throws -> AssistantReply {
-        let started = Date()
-        let reply: AssistantReply
-        do {
-            reply = try await AssistantClient.ask(request)
-        } catch let error as AIConsentDeclined {
-            guard let refusedAt, Date().timeIntervalSince(started) < AIConsentRefusal.unseenWithin else { throw error }
-            let quiet = AIConsent.quietAfterDecline + 0.5
-            let wait = refusedAt.addingTimeInterval(quiet).timeIntervalSinceNow
-            guard wait > 0 else { throw error }
-            try? await Task.sleep(for: .seconds(min(wait, quiet)))
-            guard turn == myTurn, panelOpen else { throw error }
-            reply = try await AssistantClient.ask(request)
-        }
-        // Сервер ответил — связь есть: дальше снова живой голос, а не голос iPhone работы без сервера.
-        voice.serverAnswered()
-        return reply
-    }
-
-    // MARK: Согласие на обработку нейросетью
-
-    /// Новый разговор или согласие дали: снова обычный разговор с сервером.
-    private func leaveNoConsent() {
-        noConsent = false
-        noConsentExplained = false
-        consentRefusedAt = nil
-        consentPendingPhrase = nil
-    }
-
-    /// Кнопка «Дать согласие» в панели (после отказа): окно согласия.
-    func giveConsent() {
-        guard noConsent, phase != .thinking else { return }
-        Haptics.tap()
-        collapseTask?.cancel()
-        // Кнопка видна и пока помощник слушает: микрофон — стоп, дальше окно согласия (кнопка сразу прячется).
-        turn += 1
-        listenID += 1
-        stopRecognition()
-        voice.stop()
-        transcript = ""
-        lastSpokeAt = Date()
-        lastActivity = Date()
-        phase = .thinking
-        let myTurn = turn
-        Task { await offerConsent(turn: myTurn) }
-    }
-
-    /// Окно согласия по просьбе человека. «Разрешить» — помощник отвечает на просьбу, которую без согласия не понял, или
-    /// слушает; «Не сейчас» — остаются простые команды. Голосом согласие не дают: в окне нужно нажать самому.
-    private func offerConsent(turn myTurn: Int) async {
-        guard offeringTurn != myTurn else { return }
-        offeringTurn = myTurn
-        defer { if offeringTurn == myTurn { offeringTurn = nil } }
-        phase = .thinking
-        // Только что отказали — несколько секунд проверка отвечает «нет» без окна: дождаться их конца.
-        if let refused = consentRefusedAt {
-            let quiet = AIConsent.quietAfterDecline + 0.3
-            let wait = refused.addingTimeInterval(quiet).timeIntervalSinceNow
-            if wait > 0 { try? await Task.sleep(for: .seconds(min(wait, quiet))) }
-        }
-        guard turn == myTurn, panelOpen else { return }
-        let granted = await AIConsent.require(.voice)
-        guard turn == myTurn, panelOpen else { return }
-        guard granted else {
-            consentRefusedAt = Date()
-            afterTurn(expectReply: false, turn: myTurn)
-            return
-        }
-        let phrase = consentPendingPhrase
-        let source = consentPendingSource
-        leaveNoConsent()
-        if let phrase {
-            transcript = phrase
-            offeringTurn = nil
-            await handle(phrase, typed: true, source: source)
-            return
-        }
-        beginSpeaking()
-        Haptics.success()
-        await voice.say("Спасибо! Теперь я понимаю любые просьбы.".tr, emotion: "good")
-        afterTurn(expectReply: true, turn: myTurn)
+    /// Частые фразы — заранее живым голосом: звучат сразу и без связи.
+    private func warmUpVoice() {
+        voice.warmUp((Self.fillers + Self.farewells(male) + ["Готово."]).map(\.tr))
     }
 
     private static let fillers = ["Секунду…", "Так, сейчас посмотрю.", "Минутку."]
+    /// Сервер обычно отвечает за 2–3 с: раньше заполнитель лишь отодвинул бы ответ.
+    private static let fillerDelay = 3.0
+    private static func farewells(_ male: Bool) -> [String] {
+        ["Пожалуйста! Если что — я рядом.", "Хорошо. Я рядом, если понадоблюсь.", male ? "Всегда рад помочь!" : "Всегда рада помочь!"]
+    }
+    private static func farewell(_ male: Bool) -> String { (farewells(male).randomElement() ?? "Пожалуйста!").tr }
 
-    /// Через сколько секунд раздумий сервера звучит «секунду»: обычно он отвечает за 2–3 с — раньше заполнитель лишь
-    /// отодвинул бы ответ (он ждёт, пока «секунду» договорит). В звонке тишина заметнее — чуть раньше, чем в разговоре.
-    private var fillerDelay: Double { voiceScreen ? 3.0 : 3.2 }
-
-    /// Сервер думает дольше обычного — короткое «секунду», как сказал бы человек. Ответ его не ждёт (`letFillerFinish`).
-    private func startFiller(after delay: Double, turn myTurn: Int) -> Task<Void, Never> {
+    /// Сервер думает дольше обычного — короткое «секунду», как сказал бы человек.
+    private func startFiller(after delay: Double, turn mine: Int) -> Task<Void, Never> {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             // Окно согласия на экране — человек читает: не перебиваем.
-            guard let self, !Task.isCancelled, self.turn == myTurn, self.phase == .thinking, AIConsent.shared.asking == nil else { return }
+            guard let self, !Task.isCancelled, self.turn == mine, self.stage.busy == .thinking, self.stage.aloud, AIConsent.shared.asking == nil else { return }
             self.fillerSpeaking = true
             await self.voice.say((Self.fillers.randomElement() ?? "Секунду…").tr)
             self.fillerSpeaking = false
         }
     }
 
-    /// Ответ пришёл, а «секунду» уже звучит — дать ей договорить (не дольше 0,8 с). Ещё не зазвучала (звук качается) —
-    /// не ждём: речь ответа сама её остановит, и ответ не опаздывает из‑за заполнителя.
-    private func letFillerFinish(turn myTurn: Int) async {
+    /// Ответ пришёл, а «секунду» уже звучит — дать договорить, но не дольше 0,8 с.
+    private func letFillerFinish(turn mine: Int) async {
         let deadline = Date().addingTimeInterval(0.8)
-        while fillerSpeaking, voice.isSounding, turn == myTurn, Date() < deadline {
+        while fillerSpeaking, voice.isSounding, turn == mine, Date() < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
         fillerSpeaking = false
     }
 
-    /// Фраза была не к помощнику или это шум — слушаем дальше молча. Три таких подряд — люди говорят между собой:
-    /// микрофон выключается, панель скоро свернётся (коснуться шара — снова слушает).
-    private func keepListening(turn myTurn: Int) {
-        guard turn == myTurn, panelOpen else { return }
-        transcript = ""
-        if typing {
-            phase = .idle
-            return
+    // MARK: - Ответ на вопрос Ники
+
+    /// «Да» — делает, «нет» — ничего не трогает, «второе» — выбирает. Другая фраза — новая просьба: вопрос остаётся на месте.
+    private func answered(_ text: String, typed: Bool, turn mine: Int) async -> Bool {
+        guard let waiting = held else { return false }
+        if !waiting.options.isEmpty {
+            if let option = NikaBook.pick(text, from: waiting.options) {
+                note(user: text)
+                await choose(option, turn: mine)
+                return true
+            }
+            guard AssistantConfirm.answer(text) == .no else { return false }
+            await decline(said: text, aloud: true, turn: mine)
+            return true
         }
-        // Звонок не отдыхает: посторонняя речь — Ника молча слушает дальше.
-        guard ignoredInARow < 3 || voiceScreen else {
-            ignoredInARow = 0
-            stopRecognition()
-            phase = .idle
-            stopAudio()
-            scheduleCollapse(after: 8)
-            return
+        // Платное — только чистое «да»: «давай потом», «да, но дешевле» денег не тратят.
+        switch AssistantConfirm.answer(text, strict: waiting.renderCredits != nil || voicePaid, about: question) {
+        case .yes:
+            // Спросили давно — «да» могло быть кому‑то ещё: дальше только кнопкой.
+            guard typed || !waiting.buttonOnly && stage.hearsYes(at: now) else {
+                held?.buttonOnly = true
+                await say("Подтвердите кнопкой.".tr)
+                replied(mine)
+                return true
+            }
+            await confirm(said: text, turn: mine)
+            return true
+        case .no:
+            await decline(said: text, aloud: true, turn: mine)
+            return true
+        case .other:
+            guard !typed, AssistantSpeech.isNoise(text, expectingReply: false) else { return false }
+            replied(mine)
+            return true
         }
-        Task { await beginListening() }
+    }
+    /// Вопрос о съёмке прогулки: цена есть, а рендера в ней нет.
+    private var voicePaid: Bool { if case .price? = stage.ask?.state { return true } else { return false } }
+
+    private func answerTapped(yes: Bool) {
+        guard held != nil, !sampleMode else { return }
+        // Вопрос мог ещё звучать: сначала таблица (она замолчит и сменит номер просьбы), потом — номер.
+        send(.answered(yes))
+        turn += 1
+        voice.stop()
+        let mine = turn, said = (yes ? "Да, сделать" : "Не надо").tr
+        Task { if yes { await confirm(said: said, turn: mine) } else { await decline(said: said, aloud: false, turn: mine) } }
     }
 
-    /// Связи с сервером нет на самом деле: телефон без сети, сервер недоступен по сети или не настроен в сборке. Долгий
-    /// ответ ИИ, ошибка сервера, непонятный ответ — связь есть: живой голос работает.
+    private func pickTapped(_ index: Int) {
+        guard let options = held?.options, options.indices.contains(index), !sampleMode else { return }
+        send(.answered(true))
+        turn += 1
+        voice.stop()
+        let mine = turn
+        note(user: options[index].title)
+        Task { await choose(options[index], turn: mine) }
+    }
+
+    /// Выбрали, о какой вещи речь, — дальше обычным путём: перед деньгами всё равно спросит.
+    private func choose(_ option: NikaBook.Option, turn mine: Int) async {
+        guard let waiting = held else { return }
+        ear.answered()
+        dropHeld()
+        send(.answered(true))
+        journalSaid = waiting.said
+        journalSource = waiting.source
+        let works = [Work(deed: option.deed)] + waiting.works
+        await carryOut(works, reply: nil, said: waiting.said, request: nil, noted: true, turn: mine)
+    }
+
+    /// «Да»: делаем отложенное. Слова помощника уже готовы — они о сделанном.
+    private func confirm(said: String, turn mine: Int) async {
+        guard let waiting = held else { return }
+        ear.answered()
+        dropHeld()
+        send(.answered(true))
+        note(user: said)
+        // В журнал — исходная просьба, а не «да».
+        journalSaid = waiting.said
+        journalSource = waiting.source
+        if let act = waiting.act {
+            await act()
+            // Своё действие без слов: просьба кончилась здесь.
+            if turn == mine, stage.busy == .thinking { replied(mine) }
+            return
+        }
+        paidAgreed = waiting.renderCredits
+        defer { paidAgreed = nil }
+        let works = waiting.works.map { work in
+            var work = work
+            work.agreed = true
+            return work
+        }
+        await finish(works, reply: waiting.reply, said: waiting.said, request: waiting.request, noted: true, turn: mine)
+    }
+
+    /// «Нет»: ничего не трогаем. Кнопкой — молча, голосом — двумя словами.
+    private func decline(said: String, aloud: Bool, turn mine: Int) async {
+        guard let waiting = held else { return }
+        ear.answered()
+        dropHeld()
+        waiting.refused?()
+        send(.answered(false))
+        let words = waiting.quiet ? "" : waiting.declined ?? "Хорошо, ничего не меняю.".tr
+        remember(user: said, assistant: words)
+        guard aloud, !words.isEmpty else {
+            transcript = ""
+            return
+        }
+        await say(words)
+        replied(mine)
+    }
+
+    private func dropHeld() {
+        held = nil
+        question = nil
+        plan = []
+    }
+
+    /// Спросить: вопрос голосом, на плашке и в переписке. `noted` — фраза человека уже в разговоре.
+    private func ask(_ next: Question, noted: Bool, turn mine: Int) async {
+        held = next.held
+        question = next.spoken
+        plan = planSteps(next.held)
+        awaitingReply = true
+        if noted { appendAssistant(next.spoken) } else { remember(user: next.held.said, assistant: next.spoken) }
+        send(.question(next.state))
+        guard held != nil else { return }
+        await say(next.spoken)
+        replied(mine)
+    }
+
+    // MARK: - Просьба целиком
+
+    private func works(of reply: AssistantReply) -> [Work] {
+        let context = context(), screens = AssistantScreens.shared
+        return reply.actions.map { action in
+            // Открытый экран умеет это сам («Закупка», смета, студия) — делает он: у него свой список и своя отмена.
+            guard !screens.handles(action.name) else { return Work(action: action) }
+            return Work(action: action, command: AssistantActionMapper.command(action, context: context), deed: AssistantActionMapper.deed(action, context: context))
+        }
+    }
+
+    /// Что мешает сделать сразу: открыт занятый экран, нет ни одной комнаты, непонятно о чём речь, деньги и удаление.
+    private enum Stop { case busy, room, deed(NikaDeed), risk }
+
+    private func stop(_ work: Work) -> Stop? {
+        let place = work.deed == nil ? work.command.flatMap { self.place(of: $0) } : nil
+        // Пока думала, человек открыл выбор файла, «Поделиться» или камеру: закрыть их ради просьбы нельзя.
+        let occupied = AppNavigator.shared.busy || stage.away.contains(.system) || stage.away.contains(.camera)
+        if occupied, place != nil || opensSheet(work) { return .busy }
+        if let place, door.needsRoom(place) { return .room }
+        guard !work.agreed else { return nil }
+        if let deed = work.deed { return asks(deed) ? .deed(deed) : nil }
+        return Self.needsYes(risk(work)) ? .risk : nil
+    }
+
+    private func asks(_ deed: NikaDeed) -> Bool {
+        guard let store else { return false }
+        if case .reach = deed { return false }
+        let ready = NikaDesk.ready(deed, store: store)
+        if case .ask = ready { return true }
+        return NikaDesk.risk(ready) != nil
+    }
+
+    private func risk(_ work: Work) -> AssistantRisk? {
+        guard work.deed == nil else { return nil }
+        if let action = work.action { return AssistantRisk.of(action, context: context()) }
+        return work.command.flatMap { AssistantRisk.of($0) }
+    }
+
+    /// Безопасное — сразу; дошли до того, о чём надо спросить, — спрашиваем, остальное ждёт «да».
+    private func carryOut(_ works: [Work], reply: AssistantReply?, said: String, request: AssistantRequest?, noted: Bool = false, turn mine: Int) async {
+        guard let cut = works.firstIndex(where: { stop($0) != nil }) else {
+            await finish(works, reply: reply, said: said, request: request, noted: noted, turn: mine)
+            return
+        }
+        if cut > 0 {
+            let done = await runAll(Array(works[..<cut]), turn: mine)
+            guard turn == mine else { return }
+            if let failure = done.failure {
+                await tellFailure(failure, said: said, noted: noted, turn: mine)
+                return
+            }
+        }
+        let rest = Array(works[cut...])
+        // Пока делали первое, второе могло стать ясным: студия открылась, комната появилась.
+        guard let why = stop(rest[0]) else {
+            await carryOut(rest, reply: reply, said: said, request: request, noted: noted, turn: mine)
+            return
+        }
+        let base = Held(works: rest, reply: reply, request: request, said: said, source: journalSource)
+        switch why {
+        case .busy:
+            let words = "Сначала закончите здесь".tr
+            if noted { appendAssistant(words) } else { remember(user: said, assistant: words) }
+            send(.message(.busy))
+            await say(words)
+            replied(mine)
+        case .room: await ask(roomFirst(base), noted: noted, turn: mine)
+        case .deed(let deed): await askDeed(deed, base, noted: noted, turn: mine)
+        case .risk: await askRisk(base, noted: noted, turn: mine)
+        }
+    }
+
+    /// Ни одной комнаты, а просят её дизайн, 3D или прогулку: чужой пример вместо своей комнаты не показываем.
+    private func roomFirst(_ base: Held) -> Question {
+        var held = Held(said: base.said, source: base.source, act: { [weak self] in _ = await self?.open(.addRoom) })
+        held.declined = "Хорошо.".tr
+        let words = "Сначала нужна комната".tr
+        return Question(spoken: words + ". " + "Добавить?".tr, state: .confirm(words, yes: "Добавить комнату"), held: held)
+    }
+
+    /// «Что из этого: Аванс или Первый этап?» · «Отметить оплату: Аванс, 40 000 ₽?»
+    private func askDeed(_ deed: NikaDeed, _ base: Held, noted: Bool, turn mine: Int) async {
+        guard let store else { return }
+        var held = base
+        let ready = NikaDesk.ready(deed, store: store)
+        switch ready {
+        case .ask(let words, let options):
+            held.options = options
+            held.works.removeFirst()
+            await ask(Question(spoken: words, state: .choice(words, options.map(\.title)), held: held), noted: noted, turn: mine)
+        case .go(let exact, let amount):
+            held.works[0].deed = exact
+            guard let risk = NikaDesk.risk(ready) else { return }
+            let words = Self.question(for: [risk], store: store)
+            let title = String(format: "Отметить %@?".tr, CalculationEngine.money(amount ?? 0))
+            var name = ""
+            if case .mark(let mark) = exact { name = (mark.name ?? "").tr }
+            await ask(Question(spoken: words, state: .confirm(title, detail: name, yes: risk.yes), held: held), noted: noted, turn: mine)
+        case .no(let why): await tellFailure(why, said: base.said, noted: noted, turn: mine)
+        }
+    }
+
+    /// Удаление, стены, бюджет, траты, платный рендер.
+    private func askRisk(_ base: Held, noted: Bool, turn mine: Int) async {
+        var next = base
+        let risks = base.works.compactMap { risk($0) }
+        // На «делаем?» ответили своими словами, а сервер вернул ровно те же действия — это согласие. Платное — только «да».
+        if let waiting = held, Date().timeIntervalSince(waiting.at) <= Self.heldLimit, !risks.contains(where: \.isPaid),
+           AssistantRisk.same(waiting.works.compactMap { risk($0) }, risks) {
+            dropHeld()
+            send(.answered(true))
+            next.works = next.works.map { work in var work = work; work.agreed = true; return work }
+            await finish(next.works, reply: base.reply, said: base.said, request: base.request, noted: noted, turn: mine)
+            return
+        }
+        switch await paidGate(risks) {
+        case .stop(let words, let need):
+            guard turn == mine else { return }
+            if noted { appendAssistant(words) } else { remember(user: base.said, assistant: words) }
+            if let need {
+                let balance = BillingCenter.shared.me?.credits ?? 0
+                unpaid = lastAsked.map(waiting)
+                send(.message(.credits(need: CreditsText.count(need), have: balance)))
+            } else {
+                send(.message(.failed("")))
+            }
+            await say(words)
+            replied(mine)
+        case .ask(let credits):
+            guard turn == mine else { return }
+            next.renderCredits = credits
+            next.declined = Self.declinedWords(risks)
+            let words = Self.question(for: risks, store: store, renderCredits: credits)
+            await ask(Question(spoken: words, state: Self.card(risks, words: words, credits: credits, store: store), held: next), noted: noted, turn: mine)
+        }
+    }
+
+    /// Вопрос на плашке: коротко, что случится, и слово на кнопке — о том же.
+    private static func card(_ risks: [AssistantRisk], words: String, credits: Int?, store: AppStore?) -> NikaCall.State {
+        if !risks.isEmpty, risks.allSatisfy({ $0 == .render }), let credits, credits > 0 {
+            let price = CreditsText.count(credits)
+            return .price("Рендер".tr + " · " + price, button: "Сделать".tr + " · " + price)
+        }
+        guard risks.count == 1, let risk = risks.first else { return .confirm(words, yes: "Сделать") }
+        switch risk {
+        case .spend(let value, let item):
+            let article = item.map { store?.ledger.article(like: $0) ?? $0 } ?? PurchaseArticle.other
+            let title = String(format: "Записать %@?".tr, CalculationEngine.money(value))
+            return .confirm(title, detail: String(format: "статья «%@»".tr, article.tr), yes: risk.yes)
+        case .deleteRoom: return .erase(words)
+        case .render, .cineTour: return .confirm(words, yes: "Сделать")
+        default: return .confirm(words, yes: risk.yes)
+        }
+    }
+
+    /// Сделать и сказать: речь и дела идут вместе, итог — на плашке.
+    private func finish(_ works: [Work], reply: AssistantReply?, said: String, request: AssistantRequest?, noted: Bool, turn mine: Int) async {
+        guard let reply else {
+            let done = await runAll(works, turn: mine)
+            var words = "Готово.".tr
+            if let failure = done.failure { words = Self.failed(failure) } else if let last = done.said { words = last }
+            if let warning = caution { words += " " + warning }
+            caution = nil
+            // Закрыли посередине: начатое доделано, итог остаётся в разговоре.
+            if noted { appendAssistant(words) } else { remember(user: said, assistant: words) }
+            guard turn == mine else { return }
+            if done.failure != nil { Haptics.warning() } else { Haptics.success() }
+            await say(words)
+            replied(mine, spoken: true)
+            return
+        }
+        // Вопрос Ники — ответ ждём уже с первого слова: «да» или «3» поверх вопроса — ответ, а не шум.
+        let expects = AssistantSpeech.expectsReply(reply), words = reply.say
+        awaitingReply = expects
+        if noted { appendAssistant(words) } else { remember(user: said, assistant: words) }
+        // Только ответила — число на виду: «412 000 ₽».
+        if works.isEmpty, let figure = NikaCall.figure(words, tr: { $0.tr }) {
+            send(.did(.told, figure.title, detail: figure.detail, undo: false))
+        }
+        let speech = Task { await self.say(words) }
+        let done = await runAll(works, turn: mine)
+        await speech.value
+        guard turn == mine else { return }
+        // «Узнать» (что стоит в комнате) или неудача — второй круг: Ника говорит итог своими словами.
+        let queried = request.map { request in works.contains { work in work.action.map { AssistantToolCatalog.isQuery($0.name, in: request.tools) } ?? false } } ?? false
+        if let request, reply.reportsResults, !done.results.isEmpty, queried || done.failure != nil {
+            await report(done.results, spoken: words, said: said, request: request, turn: mine)
+            return
+        }
+        if let failure = done.failure {
+            let failed = Self.failed(failure)
+            appendAssistant(failed)
+            await say(failed)
+        } else if words.isEmpty {
+            guard !works.isEmpty else {
+                send(.unclear)
+                return
+            }
+            await say(done.said ?? "Готово.".tr)
+        }
+        if let warning = caution {
+            caution = nil
+            appendAssistant(warning)
+            await say(warning)
+        }
+        replied(mine, spoken: true)
+    }
+
+    private static func failed(_ why: String) -> String { String(format: "Не получилось: %@.".tr, lowerFirst(why)) }
+
+    private func tellFailure(_ why: String, said: String, noted: Bool, turn mine: Int) async {
+        let words = Self.failed(why)
+        if noted { appendAssistant(words) } else { remember(user: said, assistant: words) }
+        send(.message(.failed(Self.lowerFirst(why))))
+        Haptics.warning()
+        await say(words)
+        replied(mine)
+    }
+
+    // MARK: Дела по порядку
+
+    /// Что вышло. `did` nil — на экране ничего не поменялось (вопрос к данным, вид): плашку не трогаем.
+    private struct Made {
+        var outcome: AssistantOutcome
+        var did: NikaStage.Did?
+        var undo: UndoStep?
+        var place: AppPlace?
+        /// Что вернётся по «Отменить».
+        var name = ""
+    }
+    private enum ActionResult {
+        case made(Made)
+        /// Почему не вышло; `card` — своя плашка («Сначала закончите здесь»), nil — «Не получилось» и причина.
+        case failed(String, card: NikaCall.State? = nil)
+    }
+
+    private struct Done {
+        var results: [AssistantResult] = []
+        var failure: String?
+        /// Итог словами — для просьбы, которую разобрал телефон.
+        var said: String?
+    }
+
+    /// Дела по порядку до первой неудачи. Закрыли или заговорили о другом: записи доделываем, экраны больше не открываем.
+    private func runAll(_ works: [Work], turn mine: Int) async -> Done {
+        var out = Done()
+        guard !works.isEmpty else { return out }
+        working = true
+        var steps: [UndoStep] = []
+        // Фраза и способ — этой просьбы: пока идут долгие шаги, человек может сказать следующее.
+        let said = journalSaid, source = journalSource
+        for work in works {
+            if turn != mine, work.deed == nil, work.command.flatMap({ place(of: $0) }) != nil || opensSheet(work) { break }
+            // Имя для журнала — до действия: экран может закрыться (план сохранён).
+            let tool = journalName(work)
+            let result = await run(work)
+            let entry = tool.flatMap { journal($0, result, said: said, source: source, title: work.title.tr) }
+            let name = work.action?.name ?? ""
+            switch result {
+            case .made(let made):
+                if let undo = made.undo {
+                    steps.append(undo.with(entry: entry))
+                    undoSteps = steps
+                    undoName = steps.count == 1 ? made.name : ""
+                }
+                if made.place != nil { lastPlace = made.place }
+                let title = made.outcome.title, detail = made.outcome.detail ?? ""
+                if let did = made.did {
+                    let text = NikaCall.split(title)
+                    send(.did(did, text.title, detail: text.detail.isEmpty ? detail : text.detail, undo: !steps.isEmpty, show: made.place != nil))
+                }
+                if !title.isEmpty { out.said = title.last?.isPunctuation == true ? title : title + "." }
+                let whole = [title, detail].filter { !$0.isEmpty }.joined(separator: ". ")
+                out.results.append(AssistantResult(name: name, ok: true, text: whole))
+            case .failed(let why, let card):
+                out.results.append(AssistantResult(name: name, ok: false, text: why))
+                out.failure = why
+                if turn == mine { send(.message(card ?? .failed(Self.lowerFirst(why)))) }
+            }
+            if out.failure != nil { break }
+        }
+        working = false
+        return out
+    }
+
+    private func run(_ work: Work) async -> ActionResult {
+        if let deed = work.deed { return perform(deed) }
+        let risk = risk(work)
+        if risk?.isPaid == true {
+            if let blocked = paidWithoutProject { return .failed(blocked) }
+            if let blocked = await paidBlocked() { return .failed(blocked) }
+        }
+        armPaid(risk)
+        let screens = AssistantScreens.shared
+        if let action = work.action, screens.handles(action.name) { return await run(action, on: screens) }
+        guard let command = work.command else { return .failed("Это я пока не умею".tr) }
+        return await execute(command)
+    }
+
+    /// Действие открытого экрана: студия возвращает своим «назад», остальные — снимком «до».
+    private func run(_ action: AssistantAction, on screens: AssistantScreens) async -> ActionResult {
+        let studio = screens.top?.id == "studio", tools = screens.top?.tools ?? []
+        let edits = !studio && AssistantJournal.recordsScreenAction(action.name, tools: tools)
+        let before = edits ? AssistantScreenSnapshot.take(screens.top, store: store) : nil
+        guard let result = await screens.perform(action) else { return .failed("Это на этом экране не получилось".tr) }
+        guard result.ok else { return .failed(result.title) }
+        let quiet = AssistantToolCatalog.isQuery(action.name, in: tools)
+        if studio { return .made(Made(outcome: result, did: quiet ? nil : .shown, undo: result.undoable ? .studio : nil, name: result.title)) }
+        if let before, let undo = before.finish(store: store) {
+            return .made(Made(outcome: result, did: .shown, undo: .data(.snapshot(project: store?.activeProjectID, id: undo), entry: nil), name: NikaCall.split(result.title).title))
+        }
+        return .made(Made(outcome: result, did: quiet ? nil : .shown))
+    }
+
+    // MARK: Дело объекта — с любого экрана
+
+    private func perform(_ deed: NikaDeed) -> ActionResult {
+        guard let store else { return .failed("Не получилось сохранить".tr) }
+        if case .reach(let reach) = deed { return self.reach(reach) }
+        switch NikaDesk.ready(deed, store: store) {
+        case .no(let why): return .failed(why)
+        // Спросить надо было раньше (`stop`): сюда доходит только ясное дело.
+        case .ask(let words, _): return .failed(words)
+        case .go(let exact, _):
+            guard let done = NikaDesk.perform(exact, store: store) else { return .failed("Это уже поменяли".tr) }
+            let place = done.place.flatMap { AppGuide.destination($0) }
+            let name = NikaCall.split(done.title).detail
+            let outcome = AssistantOutcome(title: done.title, detail: done.detail, ok: true, undoable: true)
+            return .made(Made(outcome: outcome, did: .saved, undo: .deed(done.undo, entry: nil), place: place, name: name.isEmpty ? done.title : name))
+        }
+    }
+
+    /// Позвонить и написать: карточка человека. Набирает и отправляет он сам.
+    private func reach(_ reach: NikaReach) -> ActionResult {
+        guard let store else { return .failed("Не получилось открыть раздел".tr) }
+        let who = reach.name.map(NikaPeople.title) ?? VoiceContactMatcher.whoText(role: reach.role, trade: reach.trade)
+        let people = NikaDesk.people(reach, store: store)
+        // Карточка — листом: Ника сначала маленькая, иначе легла бы на него.
+        send(.opening("Открываю…".tr))
+        guard bus.contact(reach) else { return .failed("Не получилось открыть раздел".tr) }
+        AssistantOverlay.shared.look()
+        let lost = male ? "Не нашёл: %@" : "Не нашла: %@"
+        let title = people.isEmpty ? String(format: lost.tr, who) : String(format: "Вот: %@".tr, people.count == 1 ? people[0].name : who)
+        return .made(Made(outcome: AssistantOutcome(title: title, detail: nil, ok: true, undoable: false), did: .shown))
+    }
+
+    // MARK: Открыть
+
+    /// Место команды; nil — экрана она не меняет или открывает его внутри студии.
+    private func place(of command: AssistantCommand) -> AppPlace? {
+        switch command {
+        case .openTab(let tab): return AppGuide.destination(AppGuide.tabID(tab))
+        case .openFeature(let id): return AppGuide.id(named: id).flatMap { AppGuide.destination($0) }
+        case .openRoom: return .allRooms
+        case .openStudio, .studio: return bus.studioMode == nil ? .studio : nil
+        case .openDemo: return bus.studioMode != nil && bus.studioIsDemo ? nil : .example
+        case .scan(let kind):
+            switch kind {
+            case .house: return .houseOutside
+            case .ar: return .ruler
+            case .photo: return .panorama
+            default: return .scanRoom
+            }
+        case .help(let topic): return topic?.isEmpty ?? true ? .help : nil
+        case .support: return .support
+        case .stores(let query): return query?.isEmpty ?? true ? .stores : nil
+        case .tour: return .tab(.home)
+        default: return nil
+        }
+    }
+
+    /// Свой лист поверх открытого экрана: калькулятор с числами, человек, магазины по запросу.
+    private func opensSheet(_ work: Work) -> Bool {
+        if case .reach? = work.deed { return true }
+        guard work.deed == nil else { return false }
+        switch work.command {
+        case .calculator, .contact, .stores: return true
+        default: return false
+        }
+    }
+
+    /// Открыть: сначала Ника маленькая, потом экран. Закрыли её, пока думала, — просьбы больше нет.
+    @discardableResult private func open(_ place: AppPlace, opening: String? = nil, opened: String? = nil) async -> ActionResult {
+        guard stage.size != .orb else { return .failed("") }
+        let name = AppGuide.places.first { AppGuide.destination($0.id)?.key == place.key }?.ru
+        let going = opening ?? name.map { AppGuide.opening($0) { $0.tr } } ?? "Открываю…".tr
+        let done = opened ?? name.map { AppGuide.opened($0, male: male) { $0.tr } } ?? "Готово".tr
+        send(.opening(going))
+        let result = await door.open(place)
+        // Экран сменился: место шара, плашки и закреплённых кнопок — сразу, а не со следующим опросом.
+        AssistantOverlay.shared.look()
+        switch result {
+        case .shown:
+            readsScreen = true
+            caution = Self.warns(place, said: journalSaid)
+            return .made(Made(outcome: AssistantOutcome(title: done, detail: nil, ok: true, undoable: false), did: .shown))
+        case .busy: return .failed("Сначала закончите здесь".tr, card: .busy)
+        case .needsCamera: return .failed("Нужен доступ к камере".tr)
+        case .failed: return .failed("Экран не открылся".tr)
+        }
+    }
+    /// Договорила «Открыла…» — VoiceOver читает новый экран с заголовка.
+    private var readsScreen = false
+    /// Спросили, где нельзя сверлить: после ответа — обязательно про детектор, чьими бы словами ни был ответ.
+    private var caution: String?
+
+    private static func warns(_ place: AppPlace, said: String) -> String? {
+        guard place.key == AppPlace.networks.key else { return nil }
+        let words = said.lowercased()
+        let drills = ["сверл", "штроб", "drill", "taladr", "钻"].contains { words.contains($0) }
+        return drills ? "Это расчёт, а не снимок стены. Перед сверлением проверьте детектором.".tr : nil
+    }
+
+    private func execute(_ command: AssistantCommand) async -> ActionResult {
+        let done = AppGuide.opened(command, male: male) { $0.tr }
+        switch command {
+        case .openTab, .openFeature, .scan, .openDemo, .help(nil):
+            guard let place = place(of: command) else {
+                if case .openDemo = command { return .made(Made(outcome: AssistantOutcome(title: done ?? "", detail: nil, ok: true, undoable: false), did: .shown)) }
+                return .failed("Такой функции пока нет".tr)
+            }
+            if place == .nika {
+                send(.wish(.unfold))
+                return .made(Made(outcome: AssistantOutcome(title: "", detail: nil, ok: true, undoable: false)))
+            }
+            return await open(place, opened: done)
+        case .openRoom(let name, let part):
+            guard let store else { return .failed("Не получилось открыть раздел".tr) }
+            let found = AppGuide.roomPlace(name, part: part, in: store)
+            guard let place = found.place else { return .failed(found.trouble ?? "Не получилось открыть раздел".tr) }
+            let title = AssistantVocabulary.roomTitle(name) ?? name
+            return await open(place, opening: "Открываю: %@".tr.replacingOccurrences(of: "%@", with: title), opened: done)
+        case .openStudio(let project, let mode): return await openStudio(project, mode: mode)
+        case .studio(let studioCommand):
+            if bus.studioMode == nil {
+                let opened = await openStudio(nil, mode: nil)
+                if case .failed = opened { return opened }
+            }
+            guard let result = await sendStudio(studioCommand) else { return .failed("Студия не ответила".tr) }
+            guard result.ok else { return .failed(result.title) }
+            return .made(Made(outcome: result, did: .shown, undo: result.undoable ? .studio : nil, name: result.title))
+        case .calculator(let kind, let values):
+            guard let calc = CalculationKind(rawValue: kind) else { return .failed("Не нашёл такой калькулятор".tr) }
+            send(.opening(AppGuide.opening("Калькуляторы") { $0.tr }))
+            bus.presentCalculator(calc, values: values.mapValues(Self.number))
+            return .made(Made(outcome: AssistantOutcome(title: done ?? "", detail: nil, ok: true, undoable: false), did: .shown))
+        case .contact(let role, let trade, let message):
+            return reach(NikaReach(name: nil, role: role, trade: trade, message: message, text: nil))
+        case .stores:
+            if let place = place(of: command) { return await open(place, opened: done) }
+            guard bus.perform(command) else { return .failed("Не получилось открыть раздел".tr) }
+            return .made(Made(outcome: AssistantOutcome(title: done ?? "", detail: nil, ok: true, undoable: false), did: done == nil ? nil : .shown))
+        case .budget(let value): return apply(.budget(value))
+        case .spend(let value, let item): return apply(.spend(value, item: item.map { store?.ledger.article(like: $0) ?? $0 } ?? PurchaseArticle.other))
+        case .task(let text): return perform(.task(text, when: nil, who: nil))
+        case .note(let text): return apply(.note(text))
+        case .objectKind(let kind, let floor): return apply(.kind(ProjectKind(rawValue: kind) ?? .house, floor: floor))
+        case .help, .ask: return .failed("Без связи с сервером на вопросы не отвечу".tr)
+        case .support(let toOperator):
+            let opened = await open(.support, opened: done)
+            if toOperator, case .made = opened { SupportCenter.shared.callOperator() }
+            return opened
+        case .tour:
+            guard await AppNavigator.shared.closeWindows() else { return .failed("Сначала закончите здесь".tr, card: .busy) }
+            HelperCenter.shared.startTour()
+            return .made(Made(outcome: AssistantOutcome(title: "", detail: nil, ok: true, undoable: false)))
+        case .cancel:
+            // Сервер понял просьбу свернуться или замолчать: о ней самой, экран не меняем.
+            send(.wish(.fold))
+            return .made(Made(outcome: AssistantOutcome(title: "", detail: nil, ok: true, undoable: false)))
+        }
+    }
+
+    /// Студия на названной комнате или на последней; открыта — перейти к комнате и виду, а не закрывать.
+    private func openStudio(_ project: String?, mode: AssistantStudioMode?) async -> ActionResult {
+        let name = project?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let shown = Made(outcome: AssistantOutcome(title: "Вот студия".tr, detail: nil, ok: true, undoable: false), did: .shown)
+        if bus.studioMode != nil, name.isEmpty || AssistantScreenText.match(name, in: bus.studioRooms) != nil {
+            if let mode { _ = await sendStudio(.mode(mode)) }
+            return .made(shown)
+        }
+        var room: UUID?
+        if !name.isEmpty, let store {
+            if let found = matchingPlan(name) {
+                room = found
+            } else if AssistantScreenText.match(name, in: [store.projectDisplayName]) == nil {
+                // Не комната и не открытый объект — может быть, другой: «открой проект Дача».
+                let others = store.listedObjects.filter { $0.id != store.activeProjectID }
+                guard let index = AssistantScreenText.match(name, in: others.map(\.displayName)) else { return .failed(String(format: "Не нашёл проект «%@»".tr, name)) }
+                store.selectProject(others[index].id)
+                guard !store.floorPlans.isEmpty else { return .failed("В этом проекте нет комнат".tr) }
+            }
+        }
+        let place = room.map { AppPlace.studioRoom($0) } ?? .studio
+        let result = await open(place, opening: "Открываю студию".tr, opened: "Вот студия".tr)
+        if case .made = result, let mode { _ = await sendStudio(.mode(mode)) }
+        return result
+    }
+
+    private func matchingPlan(_ name: String) -> UUID? {
+        guard let plans = store?.floorPlans, !plans.isEmpty else { return nil }
+        // Комната или квартира целиком, в любом падеже: «открой спальню», «открой дачу».
+        if let index = AssistantScreenText.match(name, in: plans.map { $0.name.tr }) { return plans[index].id }
+        return AssistantScreenText.match(name, in: plans.map { $0.apartmentName ?? "" }).map { plans[$0].id }
+    }
+
+    private func sendStudio(_ command: StudioCommand) async -> AssistantOutcome? {
+        let serial = outcomeSerial
+        bus.studio.send(command)
+        let answered = await waitUntil(seconds: 6, { self.outcomeSerial != serial })
+        return answered ? lastStudioOutcome : nil
+    }
+
+    private func waitUntil(seconds: Double, _ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !condition() {
+            if Date() > deadline { return false }
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+        return true
+    }
+
+    /// Трата, бюджет, запись в дневник, тип объекта.
+    private func apply(_ action: VoiceAction) -> ActionResult {
+        guard let store else { return .failed("Не получилось сохранить".tr) }
+        let undo = AssistantDataUndo.apply(action, store: store)
+        var title = action.title.tr, detail: String?, name = NikaCall.split(title).detail, place: AppPlace?
+        switch action {
+        case .spend(let value, let item):
+            name = CalculationEngine.money(value)
+            title = String(format: (male ? "Записал %@" : "Записала %@").tr, name)
+            detail = item.tr
+            place = .spending
+        case .budget: place = .tab(.money)
+        case .note: place = .diary
+        case .task: place = .tasks
+        case .kind: place = nil
+        }
+        let outcome = AssistantOutcome(title: title, detail: detail, ok: true, undoable: undo != nil)
+        return .made(Made(outcome: outcome, did: .saved, undo: undo.map { .data($0, entry: nil) }, place: place, name: name.isEmpty ? title : name))
+    }
+
+    // MARK: - Второй круг: что вышло — своими словами
+
+    /// «В спальне кровать, шкаф и комод», «Ковра там нет — может, в гостиной?». Новых кругов из него не бывает.
+    private func report(_ results: [AssistantResult], spoken: String, said: String, request: AssistantRequest, turn mine: Int) async {
+        var next = request
+        next.capabilities = AssistantSpeech.capabilities.filter { $0 != "ignore" }
+        next.results = AssistantLimits.results(results)
+        next.spoken = spoken
+        // Одна фраза — одно списание: сервер узнаёт второй круг по ключу первого; у него самого свой ключ (для повтора).
+        next.parentKey = request.requestKey
+        next.requestKey = UUID().uuidString
+        let filler = startFiller(after: spoken.isEmpty ? 0.6 : Self.fillerDelay, turn: mine)
+        do {
+            let reply = try await AssistantClient.ask(next)
+            filler.cancel()
+            await letFillerFinish(turn: mine)
+            guard turn == mine else { return }
+            learn(reply, said: said)
+            await carryOut(works(of: reply), reply: reply, said: said, request: nil, noted: true, turn: mine)
+        } catch {
+            filler.cancel()
+            await letFillerFinish(turn: mine)
+            guard turn == mine else { return }
+            // Второй круг не удался — итог по делу: что не вышло или что узнали.
+            let failure = results.first { !$0.ok }
+            let known = AssistantLimits.clip(results.map(\.text).filter { !$0.isEmpty }.joined(separator: ". "), 400)
+            let words = failure.map { Self.failed($0.text) } ?? known
+            appendAssistant(words)
+            await say(words)
+            replied(mine, spoken: true)
+        }
+    }
+
+    // MARK: - Без сервера: правила на телефоне
+
+    /// Сервер не ответил, отказал или не дали согласия: простые просьбы — сами, иначе — честно, почему.
+    private func answerAlone(_ text: String, error: Error, turn mine: Int) async {
+        if let need = error as? NikaPayNeeded {
+            await askCredit(need, said: text, turn: mine)
+            return
+        }
+        if error is AIConsentDeclined {
+            refusedConsent()
+            await handleAlone(text, turn: mine)
+            return
+        }
+        let refusal = Self.refusal(error)
+        offline = refusal == nil && (!AppNetwork.shared.online || Self.lostConnection(error))
+        let works = deviceWorks(text)
+        guard works.isEmpty else {
+            await carryOut(works, reply: nil, said: text, request: nil, turn: mine)
+            return
+        }
+        if AssistantParser.spendWithoutAmount(text) {
+            await askAmount(said: text, turn: mine)
+            return
+        }
+        let words: String, card: NikaCall.State
+        if let refusal {
+            let credits = refusal.status == 402 && !refusal.message.lowercased().contains("приостановлен")
+            let balance = BillingCenter.shared.me?.credits ?? 0
+            if credits {
+                unpaid = lastAsked.map(waiting)
+                words = "Кредиты на балансе закончились, а без них я понимаю только простые просьбы — например, «открой смету».".tr
+                card = .credits(need: nil, have: balance)
+            } else {
+                words = refusal.message + " " + "Простые просьбы — например, «открой смету» — понимаю и так.".tr
+                card = .failed("лимит на сегодня")
+            }
+        } else if offline {
+            words = "Нет связи с сервером, поэтому сейчас я понимаю только простые просьбы. Например: «открой смету» или «покажи в 3D».".tr
+            card = .offline
+        } else {
+            words = "Сервер не ответил. Повторите через минуту — простые просьбы понимаю и так.".tr
+            card = .failed("сервер не ответил")
+        }
+        remember(user: text, assistant: words)
+        send(.message(card))
+        await say(words)
+        replied(mine)
+    }
+
+    /// Разговор без согласия на ИИ: фраза не уходит с телефона.
+    private func handleAlone(_ text: String, turn mine: Int) async {
+        ear.answered()
+        let works = deviceWorks(text)
+        // «Даю согласие» — окно: «Разрешить» человек нажимает сам. «Я согласен, посчитай смету» — кроме согласия есть просьба.
+        if works.isEmpty, AssistantSpeech.asksForConsent(text) {
+            if !AssistantSpeech.isOnlyConsent(text) { consentPending = (text, journalSource) }
+            await offerConsent(turn: mine)
+            return
+        }
+        lastAsked = Asked(text: text, typed: stage.typing)
+        guard works.isEmpty else {
+            await carryOut(works, reply: nil, said: text, request: nil, turn: mine)
+            return
+        }
+        if AssistantParser.spendWithoutAmount(text) {
+            await askAmount(said: text, turn: mine)
+            return
+        }
+        consentPending = (text, journalSource)
+        let short = "Без согласия на ИИ понимаю только простые просьбы — например, «открой смету».".tr
+        let words = noConsentExplained ? short : short + " " + "Передумаете — нажмите «Включить».".tr
+        noConsentExplained = true
+        remember(user: text, assistant: words)
+        send(.message(.aiOff))
+        await say(words)
+        replied(mine)
+    }
+
+    /// «Купил 20 мешков цемента» — количество не сумма: спросить, сколько заплатили, и сразу слушать ответ.
+    private func askAmount(said: String, turn mine: Int) async {
+        let words = "Сколько заплатили? Скажите вместе с суммой, например: «потратил 4500 на цемент».".tr
+        remember(user: said, assistant: words)
+        awaitingReply = true
+        await say(words)
+        replied(mine)
+    }
+
+    /// Что из фразы выполнит телефон: вопрос и справка по теме — не в счёт, на них нужен сервер.
+    private func deviceWorks(_ text: String) -> [Work] {
+        let plan = AssistantParser.parse(text, context: context())
+        guard plan.confidence >= 0.5 else { return [] }
+        var out: [Work] = []
+        for step in plan.steps {
+            if step.deed == nil {
+                if case .ask = step.command { continue }
+                if case .help(let topic?) = step.command, !topic.isEmpty { continue }
+            }
+            out.append(Work(command: step.command, deed: step.deed, title: step.title))
+        }
+        return out
+    }
+
+    /// Связи с сервером нет на самом деле. Долгий ответ, ошибка сервера, непонятный ответ — связь есть.
     static func lostConnection(_ error: Error) -> Bool {
         if case .noServer? = error as? AssistantClientError { return true }
         guard let error = error as? URLError else { return false }
@@ -1417,158 +1572,192 @@ import os
         return (status, message)
     }
 
-    private func perform(_ reply: AssistantReply, said: String, request: AssistantRequest, turn myTurn: Int) async {
-        learn(reply, said: said)
-        // Удаление, стены, бюджет, траты — только после «да»: безопасное до них — сразу, остальное ждёт ответа.
-        if let cut = firstHeld(reply.actions) {
-            await hold(reply, at: cut, said: said, request: request, turn: myTurn)
-            return
-        }
-        droppedHeld = nil
-        remember(user: said, assistant: reply.say)
-        await finish(reply, actions: reply.actions, said: said, request: request, turn: myTurn)
+    // MARK: Согласие на ИИ
+
+    private func refusedConsent() {
+        noConsent = true
+        consentRefusedAt = Date()
     }
 
-    /// Сказать ответ и сделать действия; дальше — второй круг (если нужен) или следующий шаг разговора.
-    /// request nil — второго круга не будет (это уже доклад итогов).
-    private func finish(_ reply: AssistantReply, actions: [AssistantAction], said: String, request: AssistantRequest?, turn myTurn: Int) async {
-        beginSpeaking()
-        // Вопрос Ники — ответ ждём уже с первого слова: «да» или «3», сказанные поверх вопроса, — ответ, а не шум.
-        let expects = AssistantSpeech.expectsReply(reply)
-        awaitingReply = expects
-        let words = reply.say
-        let speech = Task { if !words.isEmpty { await self.voice.say(words, emotion: reply.emotion) } }
-        let (results, ends) = await runActions(actions)
-        await speech.value
-        guard turn == myTurn, panelOpen else { return }
-        if ends {
-            endConversation()
-            return
-        }
-        // «Узнать» (что стоит в комнате, какие размеры) или что‑то не вышло — второй круг: помощник говорит итог
-        // своими словами («В спальне кровать, шкаф и комод», «Ковра там нет — может, в гостиной?»).
-        let asked = request.map { request in actions.contains { AssistantToolCatalog.isQuery($0.name, in: request.tools) } } ?? false
-        if let request, reply.reportsResults, !results.isEmpty, asked || results.contains(where: { !$0.ok }) {
-            await report(results, spoken: words, said: said, request: request, turn: myTurn)
-            return
-        }
-        if let failure = results.first(where: { !$0.ok }) {
-            let failed = String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text))
-            appendAssistant(failed)
-            await voice.say(failed, emotion: "sorry")
-            guard turn == myTurn else { return }
-        } else if words.isEmpty {
-            await voice.say("Готово.".tr, emotion: "good")
-            guard turn == myTurn else { return }
-        }
-        afterTurn(expectReply: expects, turn: myTurn)
+    /// Согласие дали или разговор новый: снова обычный.
+    private func leaveNoConsent() {
+        noConsent = false
+        noConsentExplained = false
+        consentRefusedAt = nil
+        consentPending = nil
+        aside = []
     }
 
-    /// Выполнить действия по порядку: итог каждого — для подписи, «Отменить» и второго круга.
-    private func runActions(_ actions: [AssistantAction]) async -> (results: [AssistantResult], ends: Bool) {
-        guard !actions.isEmpty else { return ([], false) }
-        working = true
-        var results: [AssistantResult] = []
-        var ends = false
-        var steps: [UndoStep] = []
-        // Фраза и способ — этого ответа: пока идут долгие шаги, человек может сказать следующее.
-        let said = journalSaid, source = journalSource
-        for action in actions {
-            // Имя для журнала — до действия: экран может закрыться (план сохранён).
-            let journalTool = journalName(action)
-            let done = await run(action)
-            let entry = journalTool.flatMap { journal($0, done, said: said, source: source) }
-            switch done {
-            case .done(let result, let undo):
-                if let result {
-                    outcome = result
-                    if let undo { steps.append(.data(undo, entry: entry)) } else if result.undoable { steps.append(.studio) }
-                    undoSteps = steps
-                }
-                let text = [result?.title, result?.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
-                results.append(AssistantResult(name: action.name, ok: true, text: text))
-            case .failed(let message):
-                results.append(AssistantResult(name: action.name, ok: false, text: message))
-            case .ended:
-                ends = true
-            }
-            if ends { break }
-        }
-        working = false
-        if results.allSatisfy(\.ok) { Haptics.success() } else { Haptics.warning() }
-        return (results, ends)
+    /// «Включить» на плашке и в переписке.
+    func giveConsent() {
+        guard !sampleMode else { return }
+        turn += 1
+        voice.stop()
+        let mine = turn
+        Task { await offerConsent(turn: mine) }
     }
 
-    /// Второй круг: что вышло с действиями — помощник докладывает итог по‑человечески. Новых кругов из него не бывает.
-    private func report(_ results: [AssistantResult], spoken: String, said: String, request: AssistantRequest, turn myTurn: Int) async {
-        var next = request
-        next.capabilities = AssistantSpeech.capabilities.filter { $0 != "ignore" }
-        next.results = AssistantLimits.results(results)
-        next.spoken = spoken
-        // Одна фраза — одно списание: сервер узнаёт второй круг по ключу первого; у самого второго круга свой ключ (для повтора).
-        next.parentKey = request.requestKey
-        next.requestKey = UUID().uuidString
-        phase = .thinking
-        // Первый круг ничего не сказал («узнать» с пустой фразой) — пока думает второй, короткое «сейчас посмотрю».
-        let filler = startFiller(after: spoken.isEmpty ? 0.6 : fillerDelay, turn: myTurn)
+    /// Окно согласия по просьбе человека: «Разрешить» — Ника отвечает на просьбу, которую без согласия не поняла.
+    private func offerConsent(turn mine: Int) async {
+        let granted = await AIConsent.require(.voice, askAgain: true)
+        guard turn == mine else { return }
+        guard granted else {
+            refusedConsent()
+            replied(mine)
+            return
+        }
+        let pending = consentPending
+        leaveNoConsent()
+        if let pending {
+            begin(pending.phrase, typed: stage.typing, source: pending.source)
+            return
+        }
+        Haptics.success()
+        let words = "Спасибо! Теперь я понимаю любые просьбы.".tr
+        appendAssistant(words)
+        send(.did(.told, "Готово".tr, detail: "", undo: false))
+        await say(words)
+        replied(mine)
+    }
+
+    // MARK: Запрос к серверу
+
+    /// `consentRetry` — фраза пришла из Siri, которая не смогла показать окно согласия: дождаться конца её отказа и спросить.
+    private func askServer(_ request: AssistantRequest, consentRetry refusedAt: Date?, turn mine: Int) async throws -> AssistantReply {
+        let started = Date()
+        let reply: AssistantReply
         do {
-            let reply = try await AssistantClient.ask(next)
-            filler.cancel()
-            guard turn == myTurn, panelOpen else { return }
-            await letFillerFinish(turn: myTurn)
-            guard turn == myTurn, panelOpen else { return }
-            learn(reply, said: said)
-            // Доклад предлагает удалить или записать — тоже только после «да» (третьего круга не будет).
-            if let cut = firstHeld(reply.actions) {
-                await hold(reply, at: cut, said: said, request: nil, turn: myTurn)
+            reply = try await AssistantClient.ask(request, pay: .agreedOnly)
+        } catch let error as AIConsentDeclined {
+            guard let refusedAt, Date().timeIntervalSince(started) < AIConsentRefusal.unseenWithin else { throw error }
+            let quiet = AIConsent.quietAfterDecline + 0.5
+            let wait = refusedAt.addingTimeInterval(quiet).timeIntervalSinceNow
+            guard wait > 0 else { throw error }
+            try? await Task.sleep(for: .seconds(min(wait, quiet)))
+            guard turn == mine else { throw error }
+            reply = try await AssistantClient.ask(request, pay: .agreedOnly)
+        }
+        // Сервер ответил — связь есть: дальше снова живой голос.
+        voice.serverAnswered()
+        return reply
+    }
+
+    private func makeRequest(_ text: String, typed: Bool) -> AssistantRequest {
+        let context = context(), memory = AssistantMemory.shared
+        let top = AssistantScreens.shared.top
+        let screen: AssistantScreenInfo
+        // Выключенное в «Что видит Ника» (деньги) не уходит и с экраном.
+        if let top {
+            screen = AssistantScreenInfo(id: top.id, title: top.title, details: Self.clip(memory.access.screenDetails(id: top.id, details: top.details()), 3900))
+        } else {
+            let helper = HelperCenter.shared
+            screen = AssistantScreenInfo(id: "app", title: helper.screen, details: Self.clip(memory.access.screenDetails(id: nil, details: helper.screenDetails), 3900))
+        }
+        // Инструменты экрана, общие и студии (студию Ника откроет сама), без повторов, не больше 90.
+        var tools: [AssistantTool] = []
+        var names = Set<String>()
+        for tool in (top?.tools ?? []) + AssistantToolCatalog.global(context: context) + AssistantToolCatalog.studio {
+            guard tools.count < 90, names.insert(tool.name).inserted else { continue }
+            tools.append(tool)
+        }
+        let turns = history.suffix(12).map { AssistantTurn(role: $0.role, text: String($0.text.prefix(500))) }
+        let persona = AssistantPersona(voice: HumanVoice.voiceSetting, name: memory.name, address: memory.addressCode)
+        // Написанное, ответ на её вопрос и фраза с именем — всегда ей: «посторонней речью» сервер их не сочтёт.
+        let toNika = typed || awaitingReply || AssistantSpeech.names(memory.name, in: text)
+        let capabilities = toNika ? AssistantSpeech.capabilities.filter { $0 != "ignore" } : AssistantSpeech.capabilities
+        return AssistantRequest(text: String(text.prefix(1000)), history: Array(turns), memory: memory.promptFacts(), screen: screen,
+                                tools: tools, persona: persona, language: HumanVoice.languageCode, requestKey: UUID().uuidString,
+                                capabilities: capabilities, app: store.map { AssistantKnowledge.snapshot($0) } ?? "")
+    }
+
+    private static func clip(_ text: String, _ limit: Int) -> String {
+        text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
+    }
+
+    private func context() -> AssistantContext {
+        let plans = store?.floorPlans.map(\.name) ?? []
+        let objects = store?.listedObjects.map(\.displayName) ?? []
+        var context = AssistantContext(screen: AssistantScreens.shared.top?.title ?? HelperCenter.shared.screen,
+                                       studioOpen: bus.studioMode != nil, studioMode: bus.studioMode, currentRoom: bus.studioRoom,
+                                       roomNames: bus.studioRooms.isEmpty ? plans : bus.studioRooms, projectNames: plans + objects,
+                                       english: !AppLanguage.isRussian,
+                                       features: AppGuide.names(whole: store?.objectKind.wholeTitle) { $0.tr })
+        context.imperial = Units.imperial
+        context.deeds = true
+        context.said = journalSaid
+        context.assistantName = AssistantMemory.shared.name
+        return context
+    }
+
+    // MARK: - Деньги: вопрос о кредите и платное
+
+    /// Бесплатные вопросы на сегодня кончились: спросить один раз в день, до «да» ничего не списывается.
+    private func askCredit(_ need: NikaPayNeeded, said: String, turn mine: Int) async {
+        guard !NikaPay.shared.declinedRecently else {
+            let works = deviceWorks(said)
+            if !works.isEmpty {
+                await carryOut(works, reply: nil, said: said, request: nil, turn: mine)
                 return
             }
-            appendAssistant(reply.say)
-            beginSpeaking()
-            let expects = AssistantSpeech.expectsReply(reply)
-            awaitingReply = expects
-            let words = reply.say
-            let speech = Task { if !words.isEmpty { await self.voice.say(words, emotion: reply.emotion) } }
-            let (more, ends) = await runActions(reply.actions)
-            await speech.value
-            guard turn == myTurn, panelOpen else { return }
-            if ends {
-                endConversation()
-                return
+            remember(user: said, assistant: NikaPayText.declined)
+            await say(NikaPayText.declined)
+            replied(mine)
+            return
+        }
+        let typed = stage.typing
+        var held = Held(said: said, source: journalSource, act: { [weak self] in
+            NikaPay.shared.agree(need.price)
+            self?.begin(said, typed: typed)
+        })
+        held.declined = NikaPayText.declined
+        let detail = String(format: "дальше %@ за ответ".tr, CreditsText.count(need.price))
+        let state = NikaCall.State.confirm("Бесплатные вопросы кончились", detail: detail, yes: "Продолжить", no: "Не сейчас")
+        await ask(Question(spoken: NikaPayText.spoken(price: need.price), state: state, held: held), noted: false, turn: mine)
+    }
+
+    /// Баланс вырос, а просьба ждала кредитов: «Продолжим?».
+    private func balanceChanged(_ credits: Int?) {
+        guard let credits, let waiting = unpaid, credits > waiting.balance else { return }
+        unpaid = nil
+        resume = waiting
+    }
+    /// Просьба, которую можно продолжить: спрашиваем, когда на плашке ничего важного.
+    private var resume: Unpaid?
+
+    private func waiting(_ asked: Asked) -> Unpaid {
+        Unpaid(title: asked.text, balance: BillingCenter.shared.me?.credits ?? 0) { [weak self] in self?.begin(asked.text, typed: asked.typed) }
+    }
+
+    /// Раз в секунду: «Продолжим?» и «Запомнить это?» — когда Ника свободна, а «Отменить» уже ушло.
+    private func offerLater() {
+        guard held == nil, stage.busy == .no, stage.visible, stage.size != .orb else { return }
+        // «Кредиты кончились» ещё на плашке, а баланс уже вырос — вопрос встаёт на его место.
+        var short = false
+        if case .credits? = stage.news?.state { short = resume != nil }
+        guard stage.news == nil || short else { return }
+        if let asked = resume {
+            resume = nil
+            offer(NikaCall.State.confirm("Продолжим?", detail: asked.title, yes: "Продолжить"), words: "Продолжим?".tr, act: { asked.act() })
+        } else if !memoryOffer.isEmpty, !awaitingReply {
+            let facts = memoryOffer
+            let text = facts.joined(separator: "; ")
+            let act: @MainActor () async -> Void = { [weak self] in
+                AssistantMemory.shared.apply(remember: facts, forget: [])
+                self?.memoryOffer = []
+                Haptics.success()
+                self?.send(.did(.told, (self?.male == true ? "Запомнил" : "Запомнила").tr, detail: text, undo: false))
             }
-            if let failure = more.first(where: { !$0.ok }) {
-                let failed = String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text))
-                appendAssistant(failed)
-                await voice.say(failed, emotion: "sorry")
-                guard turn == myTurn else { return }
-            }
-            afterTurn(expectReply: expects, turn: myTurn)
-        } catch {
-            filler.cancel()
-            guard turn == myTurn, panelOpen else { return }
-            await letFillerFinish(turn: myTurn)
-            guard turn == myTurn, panelOpen else { return }
-            // Второй круг не удался — итог по делу: что не вышло или что узнали.
-            let failed = results.first { !$0.ok }
-            let words = failed.map { String(format: "Не всё получилось: %@.".tr, Self.lowerFirst($0.text)) }
-                ?? AssistantLimits.clip(results.map(\.text).filter { !$0.isEmpty }.joined(separator: ". "), 400)
-            beginSpeaking()
-            if !words.isEmpty {
-                appendAssistant(words)
-                await voice.say(words, emotion: failed == nil ? "neutral" : "sorry")
-            }
-            guard turn == myTurn else { return }
-            afterTurn(expectReply: false, turn: myTurn)
+            offer(NikaCall.State.confirm("Запомнить это?", detail: text, yes: "Запомнить"), words: "Запомнить это?".tr, act: act)
+            held?.refused = { [weak self] in self?.memoryOffer = [] }
         }
     }
 
-    // MARK: «Делаем?» — то, что трудно вернуть
-
-    /// Первое действие, которое делается только после «да». Без загруженного баланса платное не запускается вовсе
-    /// (`paidBlocked`).
-    private func firstHeld(_ actions: [AssistantAction]) -> Int? {
-        let context = context()
-        return actions.firstIndex { Self.needsYes(AssistantRisk.of($0, context: context)) }
+    /// Вопрос без голоса: человек ничего не просил, говорить поверх тишины незачем.
+    private func offer(_ state: NikaCall.State, words: String, act: @escaping @MainActor () async -> Void) {
+        held = Held(source: .voice, act: act, quiet: true)
+        question = words
+        send(.question(state))
+        send(.replied)
     }
 
     /// Спросить «делаем?» перед этим: удаление, стены, бюджет, траты и платный рендер (вопрос с ценой). Кино‑прогулку
@@ -1599,7 +1788,7 @@ import os
 
     /// Перед вопросом о рендере: баланс не загрузился — не спрашиваем и не запускаем; кредитов не хватает — говорим,
     /// сколько нужно, и кнопка «Пополнить баланс». `.ask` — цена для вопроса (nil — рендера в вопросе нет или он бесплатный).
-    private enum PaidGate { case ask(renderCredits: Int?), stop(String) }
+    private enum PaidGate { case ask(renderCredits: Int?), stop(String, need: Int? = nil) }
 
     private func paidGate(_ risks: [AssistantRisk]) async -> PaidGate {
         guard risks.contains(.render) else { return .ask(renderCredits: nil) }
@@ -1608,10 +1797,8 @@ import os
         switch Self.renderPrice() {
         case .credits(let need):
             if let balance = BillingCenter.shared.me?.credits, balance < need {
-                needsTopUp = true
-                paidShortfall = true
-                return .stop(String(format: "На рендер HD нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.".tr,
-                                    CreditsText.count(need), CreditsText.count(balance)))
+                let words = String(format: "На рендер нужно %@, а на балансе %@.".tr, CreditsText.count(need), CreditsText.count(balance))
+                return .stop(words, need: need)
             }
             return .ask(renderCredits: need)
         case .pack:
@@ -1621,174 +1808,9 @@ import os
         }
     }
 
-    /// Платное не спросили (баланс не загрузился, не хватает кредитов): сказать почему — и ничего не делать.
-    private func sayPaidStop(_ words: String, firstRound: Bool, said: String, onDevice: Bool = false, turn myTurn: Int) async {
-        if firstRound { remember(user: said, assistant: words) } else { appendAssistant(words) }
-        beginSpeaking()
-        Haptics.warning()
-        if onDevice { await sayLocal(words, emotion: "sorry") } else { await voice.say(words, emotion: "sorry") }
-        guard turn == myTurn else { return }
-        afterPaidStop(turn: myTurn)
-    }
-
-    /// После «не хватает кредитов» панель ждёт с кнопкой «Пополнить баланс» (новое слушание её бы убрало);
-    /// иначе — обычный следующий шаг разговора.
-    private func afterPaidStop(turn myTurn: Int) {
-        guard needsTopUp else { afterTurn(expectReply: false, turn: myTurn); return }
-        guard turn == myTurn, panelOpen else { return }
-        awaitingReply = false
-        lastSpokeAt = Date()
-        phase = .idle
-        guard !typing else { return }
-        noteTopUpInCall()
-        stopAudio()
-        scheduleCollapse(after: 20)
-    }
-
-    /// Кредитов не хватило в звонке: текста и кнопок там нет, а голос без кредитов может молчать — строка под шаром, куда нажать.
-    private func noteTopUpInCall() {
-        guard voiceScreen, needsTopUp else { return }
-        callTopUp = paidShortfall
-        callNote = "Нужны кредиты — нажмите «Чат», чтобы пополнить".tr
-    }
-
     /// Только рендер в вопросе — на «нет» так и сказать.
     private static func declinedWords(_ risks: [AssistantRisk]) -> String? {
         !risks.isEmpty && risks.allSatisfy { $0 == .render } ? "Хорошо, без рендера.".tr : nil
-    }
-
-    /// В ответе есть то, что трудно вернуть: безопасное до него (открыть студию) — сразу, остальное — после «да».
-    /// request nil — это доклад итогов (второй круг): фраза человека уже в разговоре, третьего круга не будет.
-    private func hold(_ reply: AssistantReply, at cut: Int, said: String, request: AssistantRequest?, turn myTurn: Int) async {
-        let safe = Array(reply.actions[..<cut])
-        let rest = Array(reply.actions[cut...])
-        if !safe.isEmpty {
-            let (results, ends) = await runActions(safe)
-            guard turn == myTurn, panelOpen else { return }
-            if ends {
-                if request != nil { remember(user: said, assistant: "") }
-                endConversation()
-                return
-            }
-            if let failure = results.first(where: { !$0.ok }) {
-                // Не открылась студия, не нашлась комната — дальше не спрашиваем, говорим как есть.
-                let words = String(format: "Не всё получилось: %@.".tr, Self.lowerFirst(failure.text))
-                if request != nil { remember(user: said, assistant: words) } else { appendAssistant(words) }
-                beginSpeaking()
-                await voice.say(words, emotion: "sorry")
-                guard turn == myTurn else { return }
-                afterTurn(expectReply: false, turn: myTurn)
-                return
-            }
-        }
-        let context = context()
-        let risks = rest.compactMap { AssistantRisk.of($0, context: context) }
-        // На «делаем?» человек ответил своими словами, а сервер вернул ровно те же действия — это согласие: делаем без
-        // второго вопроса. Платное — только после «да» на вопрос с ценой.
-        let repeated = droppedHeld.map { dropped in
-            Date().timeIntervalSince(dropped.at) <= Self.heldLimit
-                && AssistantRisk.same(dropped.actions.compactMap { AssistantRisk.of($0, context: context) }, risks)
-        } ?? false
-        droppedHeld = nil
-        if repeated, !risks.contains(where: \.isPaid) {
-            if request != nil { remember(user: said, assistant: reply.say) } else { appendAssistant(reply.say) }
-            await finish(reply, actions: rest, said: said, request: request, turn: myTurn)
-            return
-        }
-        switch await paidGate(risks) {
-        case .stop(let words):
-            guard turn == myTurn, panelOpen else { return }
-            await sayPaidStop(words, firstRound: request != nil, said: said, turn: myTurn)
-        case .ask(let credits):
-            guard turn == myTurn, panelOpen else { return }
-            let question = Self.question(for: risks, store: store, renderCredits: credits)
-            await ask(question, held: Held(actions: rest, reply: reply, request: request, said: said, renderCredits: credits,
-                                           declined: Self.declinedWords(risks), source: journalSource),
-                      firstRound: request != nil, turn: myTurn)
-        }
-    }
-
-    /// Спросить «делаем?»: вопрос голосом и в панели («Да», «Не надо»); ответ — голосом, текстом или кнопкой.
-    private func ask(_ question: String, held next: Held, firstRound: Bool, turn myTurn: Int) async {
-        held = next
-        confirmQuestion = question
-        plan = planSteps(next)
-        // Ответ ждём сразу: «да», сказанное поверх вопроса, — тоже ответ.
-        awaitingReply = true
-        if firstRound { remember(user: next.said, assistant: question) } else { appendAssistant(question) }
-        beginSpeaking()
-        await voice.say(question, emotion: "neutral")
-        guard turn == myTurn else { return }
-        afterTurn(expectReply: true, turn: myTurn)
-    }
-
-    /// «Да»: делаем отложенное и говорим, что сделали (слова помощника уже готовы — они о сделанном).
-    private func confirmHeld(said: String, turn myTurn: Int) async {
-        guard let waiting = held else { return }
-        dropHeld()
-        if !noConsent { history.append(AssistantTurn(role: "user", text: said)) }
-        // В журнал «Что делал ИИ» — исходная просьба, а не «да», и как её дали.
-        journalSaid = waiting.said
-        journalSource = waiting.source
-        outcome = nil
-        // Кино‑прогулка: съёмку начинает её экран; ход виден там и на плашке задач.
-        if let start = waiting.start {
-            start()
-            Haptics.success()
-            let words = "Снимаю видеоролик прогулки — это 2–3 минуты, можно свернуть.".tr
-            appendAssistant(words)
-            beginSpeaking()
-            await voice.say(words, emotion: "good")
-            guard turn == myTurn else { return }
-            afterTurn(expectReply: false, turn: myTurn)
-            return
-        }
-        // «Да» на рендер с ценой: студия получит согласие вместе с командой и не спросит второй раз.
-        paidAgreed = waiting.renderCredits
-        defer { paidAgreed = nil }
-        if let reply = waiting.reply {
-            appendAssistant(reply.say)
-            await finish(reply, actions: waiting.actions, said: waiting.said, request: waiting.request, turn: myTurn)
-        } else {
-            await runSteps(waiting.steps, turn: myTurn)
-        }
-    }
-
-    /// «Нет»: ничего не трогаем.
-    private func declineHeld(said: String, turn myTurn: Int) async {
-        let declined = held?.declined
-        dropHeld()
-        let words = declined ?? "Хорошо, ничего не меняю.".tr
-        remember(user: said, assistant: words)
-        beginSpeaking()
-        await voice.say(words, emotion: "neutral")
-        guard turn == myTurn else { return }
-        afterTurn(expectReply: false, turn: myTurn)
-    }
-
-    private func dropHeld() {
-        held = nil
-        confirmQuestion = nil
-    }
-
-    /// Кнопки «Да» и «Не надо» в панели — как сказанные слова.
-    func confirmTapped() { answerTapped(yes: true) }
-    func declineTapped() { answerTapped(yes: false) }
-
-    private func answerTapped(yes: Bool) {
-        guard held != nil, !sampleMode else { return }
-        Haptics.tap()
-        collapseTask?.cancel()
-        turn += 1
-        listenID += 1
-        stopRecognition()
-        voice.stop()
-        transcript = ""
-        lastSpokeAt = Date()
-        lastActivity = Date()
-        let myTurn = turn
-        let said = (yes ? "Да, сделать" : "Не надо").tr
-        Task { if yes { await confirmHeld(said: said, turn: myTurn) } else { await declineHeld(said: said, turn: myTurn) } }
     }
 
     /// «Убрать “ковёр” и стену 3?», «Записать трату 4 500 ₽ — “Плитка”?», «Рендер HD — 4 кредита. Делаем?» — что именно
@@ -1861,11 +1883,6 @@ import os
         }
     }
 
-    static func upperFirst(_ text: String) -> String {
-        guard let first = text.first else { return text }
-        return first.uppercased() + text.dropFirst()
-    }
-
     /// Платное (рендер, кино‑прогулка) — только когда баланс известен: без него цену не знает никто. Пару секунд ждём
     /// баланс, не пришёл — просим повторить. Сборка без сервера оплаты — бесплатно. nil — можно.
     private func paidBlocked() async -> String? {
@@ -1902,238 +1919,303 @@ import os
         }
     }
 
-    /// Экран кино‑прогулки, открытой голосом, спрашивает цену здесь: «Кино‑прогулка — 24 кредита. Снимаем?»; «да» —
-    /// `start`. Бесплатно — сразу `start`. Не хватает кредитов — говорим и кнопка «Пополнить баланс». false — спросит
-    /// сам экран: открыли касанием, панель закрыта или занята, цена или баланс неизвестны.
+    /// Экран съёмки прогулки, открытый голосом, спрашивает цену здесь: «Видеоролик прогулки — 24 кредита. Снимаем?»; «да» — `start`.
+    /// Бесплатно — сразу. false — спросит сам экран: открыли касанием, Ника закрыта или занята, цена неизвестна.
     func askPaid(_ paid: AssistantPaid, credits: Int?, start: @escaping () -> Void) -> Bool {
         guard paid == .cineTour, let at = voiceCineAt, Date().timeIntervalSince(at) < 90 else { return false }
         voiceCineAt = nil
-        guard panelOpen, !sampleMode, held == nil, !working, phase != .thinking,
-              phase != .listening || transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard stage.size != .orb, !sampleMode, held == nil else { return false }
         let billing = BillingCenter.shared
         if AIServerConfig.marketURL == nil || billing.me?.enabled == false || credits == 0 {
             start()
             return true
         }
         guard let me = billing.me, let credits else { return false }
-        collapseTask?.cancel()
-        turn += 1
-        listenID += 1
-        stopRecognition()
-        transcript = ""
-        lastActivity = Date()
-        let myTurn = turn
-        let words: String
-        if me.credits < credits {
-            needsTopUp = true
-            paidShortfall = true
-            words = String(format: "На видеоролик прогулки нужно %@, а на балансе %@. Пополнить можно кнопкой ниже.".tr,
-                           CreditsText.count(credits), CreditsText.count(me.credits))
-            appendAssistant(words)
-        } else {
-            words = String(format: "Видеоролик прогулки — %@. Снимаем?".tr, CreditsText.count(credits))
-            held = Held(said: "", start: start, declined: "Хорошо, не снимаю.".tr)
-            confirmQuestion = words
-            awaitingReply = true
-            appendAssistant(words)
-        }
-        let asking = held != nil
-        Task {
-            // Договорить начатое («Открываю кино‑прогулку») — потом вопрос.
-            _ = await waitUntil(seconds: 6) { !self.voice.isSpeaking }
-            guard turn == myTurn, panelOpen else { return }
-            beginSpeaking()
-            if !asking { Haptics.warning() }
-            await voice.say(words, emotion: asking ? "neutral" : "sorry")
-            guard turn == myTurn else { return }
-            if asking { afterTurn(expectReply: true, turn: myTurn) } else { afterPaidStop(turn: myTurn) }
-        }
+        Task { await askCine(credits: credits, balance: me.credits, start: start) }
         return true
     }
 
-    /// Ответ — и что дальше: ждёт ответа или «слушать дальше» — снова слушает; иначе панель скоро свернётся.
-    /// Человек пишет — ждём следующую фразу, микрофон не включаем.
-    private func afterTurn(expectReply: Bool, turn myTurn: Int) {
-        guard turn == myTurn, panelOpen else { return }
-        if panelIsHidden {
-            if inCall { suspendCall() } else { endConversation() }
+    private func askCine(credits: Int, balance: Int, start: @escaping () -> Void) async {
+        // Договорить начатое («Открываю съёмку») — потом вопрос.
+        _ = await waitUntil(seconds: 6) { self.stage.busy == .no }
+        guard stage.size != .orb, held == nil else { return }
+        let mine = turn, price = CreditsText.count(credits)
+        guard balance >= credits else {
+            let words = String(format: "На видеоролик прогулки нужно %@, а на балансе %@.".tr, price, CreditsText.count(balance))
+            appendAssistant(words)
+            send(.message(.credits(need: price, have: balance)))
+            await say(words)
+            replied(mine)
             return
         }
-        awaitingReply = expectReply
-        lastSpokeAt = Date()
-        if typing {
-            phase = .idle
+        let words = String(format: "Видеоролик прогулки — %@. Снимаем?".tr, price)
+        var held = Held(act: { [weak self] in
+            start()
+            await self?.filming()
+        })
+        held.declined = "Хорошо, не снимаю.".tr
+        let state = NikaCall.State.price("Видеоролик".tr + " · " + price, button: "Сделать".tr + " · " + price)
+        await ask(Question(spoken: words, state: state, held: held), noted: true, turn: mine)
+    }
+
+    /// Съёмку начал её экран; ход виден там и на плашке задач.
+    private func filming() async {
+        let mine = turn
+        Haptics.success()
+        // Сколько ждать и можно ли свернуть — одни слова на всё приложение.
+        let wait = AIWait.walkVideo.text { $0.tr }
+        let words = "Снимаю видеоролик".tr + ". " + wait.time + " " + wait.app
+        appendAssistant(words)
+        send(.did(.shown, "Снимаю видеоролик".tr, detail: "", undo: false))
+        await say(words)
+        replied(mine)
+    }
+
+    // MARK: - Вопрос с фото
+
+    /// «Спросить · 3 кредита»: цену показала сама кнопка, нажатие и есть согласие на неё.
+    func ask(_ text: String, photo: UIImage) {
+        guard !sampleMode else { return }
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = clean.isEmpty ? "Что на этом фото?".tr : String(clean.prefix(AssistantLimits.text))
+        if stage.size != .chat { send(.chat) }
+        look(question, photo: photo, launch: AILaunch(.photoQuestion, price: BillingCenter.shared.price(.photoQuestion)), again: false)
+    }
+
+    /// `again` — «Повторить»: тем же запуском, поэтому готовый ответ сервер отдаст без второй оплаты.
+    private func look(_ question: String, photo: UIImage, launch: AILaunch, again: Bool) {
+        send(.asked)
+        turn += 1
+        let mine = turn
+        retry = { [weak self] in self?.look(question, photo: photo, launch: launch, again: true) }
+        Task { await looking(question, photo: photo, launch: launch, again: again, turn: mine) }
+    }
+
+    private func looking(_ question: String, photo: UIImage, launch: AILaunch, again: Bool, turn mine: Int) async {
+        guard await AIConsent.require(.photo) else {
+            // Ничего не ушло: вопрос и снимок — снова в поле.
+            NikaDraft.shared.text = question
+            NikaDraft.shared.photo = photo
+            guard turn == mine else { return }
+            replied(mine)
+            send(.message(.aiOff))
             return
         }
-        // Звонок: сразу снова слушает, что бы ни стояло в «Слушать дальше». Голос не прозвучал — ответ ждёт в чате.
-        if voiceScreen {
-            callTopUp = nil
-            deaf = false
-            if !HumanVoice.speaksAnswers {
-                // «Отвечать голосом» выключено: в звонке нет текста — иначе непонятно, почему тихо.
-                callNote = "Ответы голосом выключены — ответ в чате".tr
-            } else if voice.silentReason != nil {
-                callNote = "Голос не ответил — ответ в чате".tr
-            } else {
-                // Без связи новые фразы не звучат (готовые — звучат): пусть будет видно, почему Ника промолчала.
-                callNote = offline && voice.unspoken ? "Нет связи — ответ в чате".tr : nil
+        guard let store else { return }
+        if noConsent { leaveNoConsent() }
+        let previous = questionsAndAnswers
+        if !again {
+            history.append(AssistantTurn(role: "user", text: question))
+            if let talk = currentConversation, let name = NikaPhotos.save(photo, in: talk) { history[history.count - 1].photo = name }
+        }
+        let talk = currentConversation, context = AIAssistantContext.general.withCity(store.projectCity)
+        let words = "Смотрю на снимок".tr
+        send(.looking(words))
+        var answer = "", shown = Date.distantPast, beat = Date()
+        do {
+            guard let stream = await launch.run({ store.streamAssistant(question: question, context: context, history: previous, image: photo) }) else {
+                throw AssistantClientError.noServer
             }
-            Task { await beginListening() }
+            for try await chunk in stream {
+                answer += chunk
+                guard turn == mine else { continue }
+                if Date().timeIntervalSince(shown) > 0.1 {
+                    writing = answer
+                    shown = Date()
+                }
+                if Date().timeIntervalSince(beat) > 20 {
+                    beat = Date()
+                    send(.looking(words))
+                }
+            }
+            if turn == mine { writing = "" }
+            // Закрыли или спросили другое: ответ оплачен — он всё равно ложится в свой разговор.
+            keep(answer, in: talk)
+            guard turn == mine else { return }
+            if answer.isEmpty { send(.message(.failed("сервер не ответил"))) }
+            replied(mine)
+        } catch {
+            guard turn == mine else { return }
+            writing = ""
+            replied(mine)
+            send(.message(photoTrouble(error, question: question, photo: photo, launch: launch)))
+        }
+    }
+
+    private func photoTrouble(_ error: Error, question: String, photo: UIImage, launch: AILaunch) -> NikaCall.State {
+        if error is AIConsentDeclined { return .aiOff }
+        if error is NikaPayDeclined { return .failed("цена изменилась, кредиты целы") }
+        if case .server(let status, _)? = error as? AssistantClientError, status == 402 {
+            let balance = BillingCenter.shared.me?.credits ?? 0
+            unpaid = Unpaid(title: question, balance: balance) { [weak self] in self?.look(question, photo: photo, launch: launch, again: true) }
+            return .credits(need: BillingCenter.shared.price(.photoQuestion).credits.map { CreditsText.count($0) }, have: balance)
+        }
+        let lost = !AppNetwork.shared.online || Self.lostConnection(error)
+        return .failed(lost ? "нет интернета" : "сервер не ответил")
+    }
+
+    private func keep(_ answer: String, in talk: UUID?) {
+        guard !answer.isEmpty else { return }
+        if talk == currentConversation {
+            appendAssistant(answer)
+        } else if let at = conversations.firstIndex(where: { $0.id == talk }) {
+            conversations[at].turns.append(AssistantTurn(role: "assistant", text: answer))
+            conversations[at].updated = Date()
+            AssistantConversation.save(conversations)
+        }
+    }
+
+    /// Прежние вопросы с ответами — чтобы «а тут?» было понятно.
+    private var questionsAndAnswers: [(question: String, answer: String)] {
+        var out: [(question: String, answer: String)] = [], question: String?
+        for turn in history.suffix(16) {
+            if turn.role == "user" {
+                question = turn.text
+            } else if let asked = question {
+                out.append((question: asked, answer: turn.text))
+                question = nil
+            }
+        }
+        return out
+    }
+
+    /// «Записать замечанием»: снимок и слова ответа. «Показать» откроет его, «Отменить» уберёт вместе со снимком.
+    func remark(_ answer: String, photo name: String) {
+        guard let store, !sampleMode, let talk = currentConversation, let image = NikaPhotos.image(name, in: talk) else { return }
+        let words = NikaBook.remarkWords(answer)
+        var room: FloorPlan?
+        if case .room(let id, _)? = door.here { room = store.floorPlans.first { $0.id == id } }
+        let result = perform(.remark(words.title, room: room?.name))
+        switch result {
+        case .failed(let why, let card): send(.message(card ?? .failed(Self.lowerFirst(why))))
+        case .made(let made):
+            guard case .deed(let undo, _)? = made.undo, case .remark(let id)? = undo.steps.first else { return }
+            let entry = journal("nika.remark", result, said: words.title, source: .text, title: made.outcome.title)
+            let photo = try? store.addProjectPhoto(image, caption: words.title, roomID: room?.id, wall: nil, hidden: nil)
+            store.updateWorks { works in
+                guard let index = works.remarks.firstIndex(where: { $0.id == id }) else { return }
+                works.remarks[index].beforePhoto = photo
+                works.remarks[index].detail = words.rest
+            }
+            undoSteps = (photo.map { [.photo($0)] } ?? []) + [.deed(undo, entry: entry)]
+            undoName = made.name
+            lastPlace = made.place
+            Haptics.success()
+            let title = NikaCall.split(made.outcome.title)
+            send(.did(.saved, title.title, detail: title.detail, undo: true, show: made.place != nil))
+        }
+    }
+
+    /// «Отправить» под ответом: слова, а у вопроса с фото — и снимок.
+    func share(_ answer: String, photo name: String?) {
+        var items: [Any] = []
+        if let name, let talk = currentConversation, let image = NikaPhotos.image(name, in: talk) { items.append(image) }
+        items.append(answer)
+        ContactActions.share(items)
+    }
+
+    // MARK: - Отменить
+
+    /// Кнопка на плашке — 10 секунд; в переписке — под последним ответом.
+    var canUndo: Bool {
+        guard let last = undoSteps.last else { return false }
+        if case .studio = last { return bus.studioMode != nil }
+        return true
+    }
+
+    func undoLast() {
+        Task {
+            guard let words = await revertLast(said: nil) else { return }
+            send(.did(.told, NikaCall.split(words).title, detail: NikaCall.split(words).detail, undo: false))
+        }
+    }
+
+    /// «Отмени», «верни как было» — без сервера, весь разговор: называет, что вернула.
+    private func undoSpoken(said: String, turn mine: Int) async {
+        ear.answered()
+        guard let words = await revertLast(said: said) else {
+            replied(mine)
             return
         }
-        if expectReply || Self.continuous {
-            Task { await beginListening() }
-        } else {
-            phase = .idle
-            stopAudio()
-            // Открывается видеоролик прогулки — панель ждёт его вопроса о цене («Видеоролик прогулки — 24 кредита. Снимаем?»).
-            let cineComing = voiceCineAt.map { Date().timeIntervalSince($0) < 60 } ?? false
-            scheduleCollapse(after: cineComing ? 30 : (noConsent ? 15 : (canUndo || usedStudio ? 12 : 7)))
+        remember(user: said, assistant: words)
+        let shown = NikaCall.split(words)
+        send(.did(.told, shown.title, detail: shown.detail, undo: false))
+        await say(words)
+        replied(mine)
+    }
+
+    /// Вернуть последнюю просьбу целиком, с последнего шага к первому: только своё — правки человека после неё не трогаем.
+    private func revertLast(said: String?) async -> String? {
+        let steps = undoSteps, name = undoName
+        undoSteps = []
+        guard !steps.isEmpty, let store else { return nil }
+        var reverted = 0
+        for step in steps.reversed() {
+            switch step {
+            case .data(let undo, let entry):
+                if undo.revert(entry: entry, store: store) { reverted += 1 }
+            case .deed(let undo, let entry):
+                let ok = entry.map { AIActionLog.shared.entry($0) == nil ? NikaDesk.revert(undo, store: store) : AIActionLog.shared.undo($0) } ?? NikaDesk.revert(undo, store: store)
+                if ok { reverted += 1 }
+            case .photo(let id):
+                store.deleteProjectPhoto(file: "project-\(id.uuidString).jpg")
+                reverted += 1
+            case .studio:
+                guard bus.studioMode != nil, let studio = await sendStudio(.undo), studio.ok else { continue }
+                AIActionLog.shared.record(source: said == nil ? .text : journalSource, tool: "studio.undo", title: studio.title, said: said ?? "",
+                                          project: store.activeProjectID, undo: nil)
+                reverted += 1
+            }
+        }
+        if reverted == 0 { return "Это уже поменяли — возвращать нечего".tr }
+        guard reverted == steps.count else {
+            return String(format: "Вернулось не всё: %lld из %lld — остальное уже поменяли".tr, reverted, steps.count)
+        }
+        guard !name.isEmpty else { return (male ? "Вернул как было" : "Вернула как было").tr }
+        return String(format: (male ? "Вернул: %@" : "Вернула: %@").tr, name)
+    }
+
+    // MARK: Журнал «Что делал ИИ»
+
+    /// Имя действия для журнала; nil — переход, вид, вопрос или платное (`AssistantJournal`).
+    private func journalName(_ work: Work) -> String? {
+        if let deed = work.deed {
+            if case .reach = deed { return nil }
+            return "nika." + NikaDesk.name(deed)
+        }
+        let screens = AssistantScreens.shared
+        // Открытая студия — тоже экран, но её правки те же, что и без неё: имя — по команде.
+        if let action = work.action, screens.handles(action.name) {
+            if screens.top?.id != "studio" { return AssistantJournal.recordsScreenAction(action.name, tools: screens.top?.tools ?? []) ? action.name : nil }
+            return AssistantActionMapper.command(action, context: context()).flatMap { AssistantJournal.tool(for: $0) }
+        }
+        return work.command.flatMap { AssistantJournal.tool(for: $0) }
+    }
+
+    /// Что сделано или почему не вышло, фраза, объект и как вернуть — на этом iPhone. Возвращает строку, если её можно отменить.
+    private func journal(_ tool: String, _ result: ActionResult, said: String, source: AIActionSource, title fallback: String) -> UUID? {
+        // Пример — не объект человека и не сохраняется.
+        if tool.hasPrefix("studio."), bus.studioIsDemo { return nil }
+        AssistantDataUndo.installJournalUndo()
+        NikaDesk.installJournalUndo()
+        let log = AIActionLog.shared, project = store?.activeProjectID
+        switch result {
+        case .made(let made):
+            let title = made.outcome.title.isEmpty ? fallback : made.outcome.title
+            // «Купленного в списке нет», «Правок нет — сохранять нечего» — ничего не поменялось.
+            guard !title.isEmpty, !AssistantJournal.isUnchanged(title, tr: { $0.tr }) else { return nil }
+            let undo = made.undo?.journal(project: project)
+            let entry = log.record(source: source, tool: tool, title: title, said: said, project: project, undo: undo)
+            return undo == nil ? nil : entry.id
+        case .failed(let message, _):
+            log.record(source: source, tool: tool, title: message, said: said, ok: false, project: project)
+            return nil
         }
     }
 
-    private func beginSpeaking() {
-        // Звонок: движок мог остановиться, пока Ника думала, — речь звучит в нём.
-        if voiceScreen, !typing, !engineRunning { try? startAudio() }
-        phase = .speaking
-        speechStartedAt = Date()
-        echoFloor = 0
-        loudSince = nil
-        // Без эхоподавления динамик слышен в микрофоне — перебивать голосом можно только в наушниках.
-        bargeInAllowed = !typing && engineRunning && (voiceProcessing || Self.headphonesConnected())
-        // Звонок: пока Ника говорит, микрофон копит последние 0,8 с — перебили, и первые слова человека не теряются.
-        if voiceScreen, bargeInAllowed, request == nil { tap.keepRecent() }
-    }
+    // MARK: Память
 
-    private static func headphonesConnected() -> Bool {
-        let ports: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio, .usbAudio]
-        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { ports.contains($0.portType) }
-    }
-
-    /// Сменился маршрут звука (наушники, AirPods, машина): движок останавливается сам — поднимаем его заново,
-    /// не чаще трёх раз за 10 секунд (иначе — объясняем). Начатая фраза не теряется: уходит помощнику как есть.
-    private func engineConfigurationChanged() {
-        guard engineRunning, !engine.isRunning else { return }
-        engineRunning = false
-        bargeInAllowed = false
-        guard panelOpen, !typing, phase != .idle else { return }
-        let now = Date()
-        engineRestarts = engineRestarts.filter { now.timeIntervalSince($0) < 10 } + [now]
-        let myTurn = turn
-        // Думает или говорит: движок — сразу снова, речь продолжается с того же места.
-        if phase != .listening, engineRestarts.count <= 3, (try? startAudio()) != nil {
-            voice.revive()
-            if phase == .speaking { bargeInAllowed = voiceProcessing || Self.headphonesConnected() }
-            return
-        }
-        guard phase == .listening else { return }
-        guard engineRestarts.count <= 3 else {
-            Task { await explain("Микрофон то появляется, то пропадает. Проверьте наушники и коснитесь шара ещё раз.", settings: false, turn: myTurn) }
-            return
-        }
-        if transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Task { await beginListening() }
-        } else {
-            finishUtterance()
-        }
-    }
-
-    private func remember(user: String, assistant: String) {
-        // Звонок продолжается без текста: реплики тихо копятся в беседе — в «Чате» она видна целиком.
-        // Без согласия на обработку нейросетью реплики не копятся в нити: она уходит на сервер с будущими запросами.
-        if noConsent {
-            lastActivity = Date()
-            return
-        }
-        history.append(AssistantTurn(role: "user", text: user))
-        appendAssistant(assistant)
-    }
-
-    /// Слова помощника — в нить разговора (второй круг дописывает итог к той же реплике человека).
-    private func appendAssistant(_ text: String) {
-        if !text.isEmpty, !noConsent { history.append(AssistantTurn(role: "assistant", text: text)) }
-        if history.count > 100 {
-            let extra = history.count - 100
-            history.removeFirst(extra)
-            sheetFrom = max(0, sheetFrom - extra)
-        }
-        lastActivity = Date()
-    }
-
-    private func goodbye(turn myTurn: Int) async {
-        beginSpeaking()
-        let male = HumanVoice.voiceSetting == "male"
-        let phrases = male ? Self.farewellsMale : Self.farewellsFemale
-        await voice.say((phrases.randomElement() ?? "Хорошо.").tr, emotion: "good")
-        guard turn == myTurn else { return }
-        // «Спасибо, всё» в звонке — попрощалась и молча ждёт: звонок кончают только кнопки «Чат» и «Завершить».
-        if voiceScreen {
-            afterTurn(expectReply: false, turn: myTurn)
-            return
-        }
-        endConversation()
-    }
-
-    private static let farewellsFemale = ["Пожалуйста! Если что — я рядом.", "Хорошо. Я рядом, если понадоблюсь.", "Всегда рада помочь!"]
-    private static let farewellsMale = ["Пожалуйста! Если что — я рядом.", "Хорошо. Я рядом, если понадоблюсь.", "Всегда рад помочь!"]
-
-    /// «Спасибо», «всё», «пока», «хватит» — вся фраза прощальная (а не «спасибо, а теперь убери ковёр»).
-    static func isGoodbye(_ text: String) -> Bool {
-        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
-        if ["谢谢", "再见", "好了", "就这样"].contains(where: { lower.contains($0) }), lower.count <= 8 { return true }
-        let words = lower.split { !$0.isLetter }.map(String.init)
-        guard !words.isEmpty, words.count <= 6 else { return false }
-        let strong: Set<String> = ["спасибо", "спасибочки", "пока", "все", "хватит", "достаточно", "отбой", "стоп", "thanks", "thank", "bye",
-                                   "goodbye", "stop", "gracias", "adios", "adiós", "basta"]
-        let soft: Set<String> = ["ну", "ладно", "окей", "ок", "хорошо", "большое", "тебе", "вам", "на", "этом", "сейчас", "это", "пожалуйста",
-                                 "да", "нет", "пока", "you", "that", "s", "all", "ok", "okay", "for", "now", "muchas", "nada", "eso", "es", "todo", "por", "ahora"]
-        return words.contains { strong.contains($0) } && words.allSatisfy { strong.contains($0) || soft.contains($0) }
-    }
-
-    // MARK: Запрос к серверу
-
-    private func makeRequest(_ text: String, typed: Bool) -> AssistantRequest {
-        let context = context()
-        // «Смотрю на» сброшено — ни описания экрана, ни его инструментов: вопрос ко всему приложению.
-        let top = focusCleared ? nil : AssistantScreens.shared.top
-        let screen: AssistantScreenInfo
-        if focusCleared {
-            screen = AssistantScreenInfo(id: "app", title: "Всё приложение", details: "")
-        } else if let top {
-            // Выключенное в «Что видит Ника» (деньги) не уходит и с экраном.
-            let details = AssistantMemory.shared.access.screenDetails(id: top.id, details: top.details())
-            screen = AssistantScreenInfo(id: top.id, title: top.title, details: Self.clip(details, 3900))
-        } else {
-            let helper = HelperCenter.shared
-            // На экранах сметы в описании — суммы: деньги в «Что видит» выключены — описание не уходит.
-            let details = AssistantMemory.shared.access.money ? helper.screenDetails : ""
-            screen = AssistantScreenInfo(id: "app", title: helper.screen, details: Self.clip(details, 3900))
-        }
-        // Инструменты экрана, общие и студии (студию помощник откроет сам, если нужно), без повторов, не больше 90.
-        var tools: [AssistantTool] = []
-        var names = Set<String>()
-        for tool in (top?.tools ?? []) + AssistantToolCatalog.global(context: context) + AssistantToolCatalog.studio {
-            guard tools.count < 90, names.insert(tool.name).inserted else { continue }
-            tools.append(tool)
-        }
-        let turns = history.suffix(12).map { AssistantTurn(role: $0.role, text: String($0.text.prefix(500))) }
-        let memory = AssistantMemory.shared
-        let persona = AssistantPersona(voice: HumanVoice.voiceSetting, name: memory.name, address: memory.addressCode)
-        // Написанное — всегда к помощнику: «посторонняя речь» только для голоса. Голосом — тоже к ней, когда Ника только
-        // что спросила (это ответ ей) или её назвали по имени: такую фразу сервер не должен молча отбросить.
-        // Ответы в звонке — обычной длины, как у первой Ники: обрезанные до одной‑двух фраз звучали глупее и непонятнее.
-        let toNika = typed || awaitingReply || AssistantSpeech.names(memory.name, in: text)
-        let capabilities = toNika ? AssistantSpeech.capabilities.filter { $0 != "ignore" } : AssistantSpeech.capabilities
-        return AssistantRequest(text: String(text.prefix(1000)), history: Array(turns), memory: memory.promptFacts(), screen: screen,
-                                tools: tools, persona: persona, language: HumanVoice.languageCode, requestKey: UUID().uuidString,
-                                capabilities: capabilities, app: store.map { AssistantKnowledge.snapshot($0) } ?? "")
-    }
-
-    private static func clip(_ text: String, _ limit: Int) -> String {
-        text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
-    }
-
-    /// Факты из ответа: забыть — сразу, запомнить — карточкой «Запомнить это?» (или сразу, если просили «запомни»).
+    /// Факты из ответа: забыть — сразу, запомнить — вопросом «Запомнить это?» (или сразу, если просили «запомни»).
     private func learn(_ reply: AssistantReply, said: String) {
         let memory = AssistantMemory.shared
         let offer = memory.learn(remember: reply.remember, forget: reply.forget, said: said)
@@ -2141,694 +2223,109 @@ import os
         memoryOffer = AssistantMemoryOffer.offer(offer, pending: memoryOffer, known: memory.memory.facts.map(\.text))
     }
 
-    /// «Да» на «Запомнить это?».
-    func acceptMemory() {
-        guard !memoryOffer.isEmpty else { return }
-        AssistantMemory.shared.apply(remember: memoryOffer, forget: [])
+    /// «Забыть всё» в настройках: нить разговора и отложенное — тоже.
+    func forgetConversation() {
+        removeAllConversations()
+        lastActivity = .distantPast
+        dropHeld()
+        undoSteps = []
+        journalSaid = ""
+        lastWords = ""
+        lastAsked = nil
         memoryOffer = []
-        Haptics.success()
-    }
-
-    /// «Не надо» на «Запомнить это?».
-    func declineMemory() {
-        memoryOffer = []
-        Haptics.tap()
-    }
-
-    private func context() -> AssistantContext {
-        let plans = store?.floorPlans.map(\.name) ?? []
-        var context = AssistantContext(screen: AssistantScreens.shared.top?.title ?? HelperCenter.shared.screen,
-                                studioOpen: bus.studioMode != nil,
-                                studioMode: bus.studioMode,
-                                currentRoom: bus.studioRoom,
-                                roomNames: bus.studioRooms.isEmpty ? plans : bus.studioRooms,
-                                projectNames: plans + (store?.objects.map(\.displayName) ?? []),
-                                english: !AppLanguage.isRussian,
-                                features: AppGuide.names { $0.tr })
-        context.imperial = Units.imperial
-        return context
-    }
-
-    /// Подсказки распознаванию: комнаты, проекты, функции и частые слова ремонта — их речь узнаёт точнее.
-    private func contextualStrings() -> [String] {
-        var out: [String] = []
-        var seen = Set<String>()
-        func add(_ raw: String) {
-            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard text.count >= 2, text.count <= 40, out.count < 100, seen.insert(text.lowercased()).inserted else { return }
-            out.append(text)
-        }
-        bus.studioRooms.forEach(add)
-        store?.floorPlans.prefix(20).forEach { add($0.name) }
-        add(AssistantMemory.shared.name)
-        (HumanVoice.languageCode == "ru" ? Self.russianWords : Self.englishWords).forEach(add)
-        AppGuide.places.forEach { add($0.ru.tr) }
-        return out
-    }
-
-    private static let russianWords = [
-        "убери ковёр", "добавь стену", "поставь диван", "сдвинь к окну", "покажи в 3D", "отмени", "студия", "смета", "калькулятор",
-        "гостиная", "спальня", "кухня", "ванная", "санузел", "прихожая", "детская", "кабинет", "балкон", "гардеробная",
-        "ковёр", "диван", "кровать", "шкаф", "комод", "тумба", "стеллаж", "стол", "стул", "кресло", "холодильник", "посудомойка",
-        "ламинат", "паркет", "плитка", "обои", "краска", "потолок", "плинтус", "подоконник", "радиатор", "розетка", "короб", "ниша",
-        "балка", "арка", "проём", "стена", "окно", "дверь", "прораб", "оператор", "ёлочкой", "сантиметров", "метра",
-    ]
-    private static let englishWords = [
-        "remove the rug", "add a wall", "move the sofa", "show in 3D", "undo", "studio", "estimate", "living room", "bedroom", "kitchen",
-        "bathroom", "hallway", "rug", "sofa", "bed", "wardrobe", "laminate", "tiles", "wallpaper", "ceiling", "skirting", "window", "door",
-    ]
-
-    // MARK: Действия
-
-    private enum ActionResult {
-        /// undo — как вернуть именно это действие (трата, бюджет, задача, запись): приходит с итогом, а не через общее
-        /// состояние — пока ждали студию, другой ход мог сделать своё.
-        case done(AssistantOutcome?, undo: AssistantDataUndo? = nil)
-        case failed(String)
-        /// Действие уводит из разговора (поддержка, экскурсия, камера, «отмена»).
-        case ended
-    }
-
-    private func run(_ action: AssistantAction) async -> ActionResult {
-        let risk = AssistantRisk.of(action, context: context())
-        if risk?.isPaid == true {
-            if let blocked = paidWithoutProject { return .failed(blocked) }
-            if let blocked = await paidBlocked() { return .failed(blocked) }
-        }
-        armPaid(risk)
-        let screens = AssistantScreens.shared
-        if screens.handles(action.name) {
-            let inStudio = screens.top?.id == "studio"
-            if inStudio { usedStudio = true }
-            // Правка экрана (объект, деньги, работы, смета, закупка): снимок до — чтобы «Вернуть» после любого действия.
-            let edits = !inStudio && AssistantJournal.recordsScreenAction(action.name, tools: screens.top?.tools ?? [])
-            let before = edits ? AssistantScreenSnapshot.take(screens.top, store: store) : nil
-            guard var result = await screens.perform(action) else { return .failed("Это на этом экране не получилось".tr) }
-            guard result.ok else { return .failed(result.title) }
-            if inStudio { return .done(result) }
-            result.undoable = false
-            // Что‑то поменялось — «Вернуть»: только изменённое и только если его с тех пор не трогали.
-            if let before, let undo = before.finish(store: store) {
-                result.undoable = true
-                return .done(result, undo: .snapshot(project: store?.activeProjectID, id: undo))
-            }
-            return .done(result)
-        }
-        guard let command = AssistantActionMapper.command(action, context: context()) else {
-            return .failed("Это я пока не умею".tr)
-        }
-        return await execute(command)
-    }
-
-    /// Имя действия для журнала «Что делал ИИ»; nil — переход, вид, вопрос или платное (`AssistantJournal`).
-    private func journalName(_ action: AssistantAction) -> String? {
-        let screens = AssistantScreens.shared
-        // Открытая студия — тоже экран, но её правки те же, что и без неё: имя — по команде.
-        if screens.handles(action.name), screens.top?.id != "studio" {
-            return AssistantJournal.recordsScreenAction(action.name, tools: screens.top?.tools ?? []) ? action.name : nil
-        }
-        return AssistantActionMapper.command(action, context: context()).flatMap { AssistantJournal.tool(for: $0) }
-    }
-
-    /// Записать действие в журнал (на этом iPhone): что сделано или почему не вышло, фраза, объект и как вернуть.
-    /// Возвращает строку, если её можно отменить.
-    @discardableResult
-    private func journal(_ tool: String, _ done: ActionResult, said: String, source: AIActionSource, title fallback: String? = nil) -> UUID? {
-        // Пример «Дом в соснах» — не объект человека и не сохраняется.
-        if tool.hasPrefix("studio."), bus.studioIsDemo { return nil }
-        AssistantDataUndo.installJournalUndo()
-        let log = AIActionLog.shared
-        let project = store?.activeProjectID
-        switch done {
-        case .done(let result, let change):
-            guard let title = [result?.title, fallback].compactMap({ $0 }).first(where: { !$0.isEmpty }) else { return nil }
-            // «Купленного в списке нет», «Правок нет — сохранять нечего» — ничего не поменялось.
-            if AssistantJournal.isUnchanged(title, tr: { $0.tr }) { return nil }
-            let undo = change?.journal
-            let entry = log.record(source: source, tool: tool, title: title, said: said, project: project, undo: undo)
-            return undo == nil ? nil : entry.id
-        case .failed(let message):
-            log.record(source: source, tool: tool, title: message, said: said, ok: false, project: project)
-            return nil
-        case .ended:
-            return nil
-        }
-    }
-
-    private func execute(_ command: AssistantCommand) async -> ActionResult {
-        switch command {
-        case .openTab(let tab):
-            guard store != nil else { return .failed("Не получилось открыть раздел".tr) }
-            await clearModals()
-            await AppNavigator.shared.go(AppGuide.destination(AppGuide.tabID(tab)) ?? .tab(.home)).value
-            return .done(nil)
-        case .openRoom(let name, let part):
-            guard let store else { return .failed("Не получилось открыть раздел".tr) }
-            await clearModals()
-            return AppGuide.openRoom(name, part: part, in: store).map { .failed($0) } ?? .done(nil)
-        case .openFeature(let id):
-            guard AppGuide.place(id) != nil else { return .failed("Такой функции пока нет".tr) }
-            await openFeature(id)
-            // Человек ушёл в функцию — разговор заканчивается, когда помощник договорит. Звонок остаётся панелью над
-            // функцией, как у первой Ники (камера прячет панель — звонок замирает и продолжается, когда она закрыта).
-            return inCall ? .done(nil) : .ended
-        case .openStudio(let project, let mode):
-            var named = project
-            // Назвали проект или комнату: такой нет — говорим, а не открываем пример как свой; студия открыта на другом — переходим.
-            if let project, !project.trimmingCharacters(in: .whitespaces).isEmpty, store?.floorPlans.isEmpty == false,
-               !(bus.studioMode != nil && AssistantScreenText.match(project, in: bus.studioRooms) != nil) {
-                if matchingPlan(project) != nil {
-                    if bus.studioMode != nil { await clearModals() }
-                } else if let store, AssistantScreenText.match(project, in: [store.projectDisplayName]) == nil {
-                    // Не комната и не открытый объект — может быть, другой объект: «открой проект Дача».
-                    let others = store.objects.filter { $0.id != store.activeProjectID }
-                    guard let index = AssistantScreenText.match(project, in: others.map(\.displayName)) else {
-                        return .failed(String(format: "Не нашёл проект «%@»".tr, project))
-                    }
-                    if bus.studioMode != nil { await clearModals() }
-                    store.selectProject(others[index].id)
-                    guard !store.floorPlans.isEmpty else { return .failed("В этом проекте нет комнат".tr) }
-                    named = nil
-                } else {
-                    named = nil
-                }
-            }
-            usedStudio = true
-            if bus.studioMode != nil {
-                if let mode { _ = await sendStudio(.mode(mode)) }
-                return .done(nil)
-            }
-            return await ensureStudio(project: named, mode: mode) ? .done(nil) : .failed("Студия не открылась".tr)
-        case .studio(let studioCommand):
-            usedStudio = true
-            guard await ensureStudio(project: nil, mode: nil) else { return .failed("Студия не открылась".tr) }
-            guard let result = await sendStudio(studioCommand) else { return .failed("Студия не ответила".tr) }
-            return result.ok ? .done(result) : .failed(result.title)
-        case .scan(let kind):
-            guard store != nil else { return .failed("Не получилось открыть скан".tr) }
-            if kind == .photo {
-                await openFeature("photoScan")
-                return inCall ? .done(nil) : .ended
-            }
-            await clearModals()
-            let place: AppPlace = kind == .house ? .houseOutside : (kind == .ar ? .ruler : .scanRoom)
-            await AppNavigator.shared.go(place).value
-            // Камера на весь экран — разговор заканчивается, когда помощник договорит; звонок замирает, пока камера
-            // прячет панель, и слушает дальше, когда скан закрыт.
-            return inCall ? .done(nil) : .ended
-        case .calculator(let kind, let values):
-            guard let calc = CalculationKind(rawValue: kind) else { return .failed("Не нашёл такой калькулятор".tr) }
-            bus.presentCalculator(calc, values: values.mapValues(Self.number))
-            return .done(nil)
-        case .openDemo:
-            usedStudio = true
-            if bus.studioMode == nil || !bus.studioIsDemo {
-                await clearModals()
-                bus.openStudio(demo: true)
-                guard await waitUntil(seconds: 8, { self.bus.studioMode != nil }) else { return .failed("Студия не открылась".tr) }
-            }
-            return .done(nil)
-        case .budget(let value):
-            return apply(.budget(value))
-        case .spend(let value, let item):
-            return apply(.spend(value, item: item.map { store?.ledger.article(like: $0) ?? $0 } ?? PurchaseArticle.other))
-        case .task(let text):
-            return apply(.task(text))
-        case .note(let text):
-            return apply(.note(text))
-        case .objectKind(let kind, let floor):
-            return apply(.kind(ProjectKind(rawValue: kind) ?? .house, floor: floor))
-        case .contact, .stores:
-            bus.perform(command)
-            return .done(nil)
-        case .help(let topic):
-            if let topic, !topic.isEmpty { return .failed("Без связи с сервером на вопросы не отвечу".tr) }
-            await clearModals()
-            HelperCenter.shared.startTour()
-            return .ended
-        case .ask:
-            return .failed("Без связи с сервером на вопросы не отвечу".tr)
-        case .support(let toOperator):
-            // Помощник поддержки (текстовый чат) или сразу форма оператору; чат уже открыт — без второго листа.
-            await clearModals(keepHelper: true)
-            if toOperator { SupportCenter.shared.callOperator() } else { HelperCenter.shared.open() }
-            return .ended
-        case .tour:
-            await clearModals()
-            HelperCenter.shared.startTour()
-            return .ended
-        case .cancel:
-            voice.stop()
-            // «Стоп» в звонке — замолчать и слушать дальше: звонок кончают только кнопки.
-            return voiceScreen ? .done(nil) : .ended
-        }
-    }
-
-    private func apply(_ action: VoiceAction) -> ActionResult {
-        guard let store else { return .failed("Не получилось сохранить".tr) }
-        let undo = AssistantDataUndo.apply(action, store: store)
-        return .done(AssistantOutcome(title: action.title.tr, detail: nil, ok: true, undoable: undo != nil), undo: undo)
-    }
-
-    /// Место приложения по id (`AppGuide`).
-    private func openFeature(_ id: String) async {
-        await clearModals()
-        guard let id = AppGuide.id(named: id), let place = AppGuide.destination(id) else { return }
-        await AppNavigator.shared.go(place).value
-    }
-
-    /// Убрать то, что закроет переход: текстовый чат, листы помощника, окно поверх вкладок и (если нужно) студию.
-    private func clearModals(keepStudio: Bool = false, keepHelper: Bool = false) async {
-        var waited = false
-        if !keepHelper, HelperCenter.shared.isOpen {
-            HelperCenter.shared.isOpen = false
-            waited = true
-        }
-        if bus.dismissAssistantSheets() { waited = true }
-        if !keepStudio, bus.studioMode != nil || bus.studioRequest != nil {
-            bus.studioRequest = nil
-            _ = await waitUntil(seconds: 2, { self.bus.studioMode == nil })
-            waited = true
-        }
-        if AppNavigator.shared.window != nil {
-            AppNavigator.shared.window = nil
-            waited = true
-        }
-        if waited { try? await Task.sleep(for: .milliseconds(450)) }
-    }
-
-    private func matchingPlan(_ project: String?) -> UUID? {
-        guard let plans = store?.floorPlans, !plans.isEmpty else { return nil }
-        guard let project = project?.trimmingCharacters(in: .whitespaces), !project.isEmpty else { return plans.first?.id }
-        // Комната или квартира целиком, в любом падеже: «открой спальню», «открой дачу».
-        if let index = AssistantScreenText.match(project, in: plans.map { $0.name.tr }) { return plans[index].id }
-        return AssistantScreenText.match(project, in: plans.map { $0.apartmentName ?? "" }).map { plans[$0].id }
-    }
-
-    /// Открыть студию, если она закрыта, и дождаться, пока она опубликует режим.
-    private func ensureStudio(project: String?, mode: AssistantStudioMode?) async -> Bool {
-        if bus.studioMode != nil { return true }
-        await clearModals(keepStudio: true)
-        let planID = matchingPlan(project)
-        bus.openStudio(planID: planID, demo: planID == nil, mode: mode)
-        return await waitUntil(seconds: 8, { self.bus.studioMode != nil })
-    }
-
-    private func sendStudio(_ command: StudioCommand) async -> AssistantOutcome? {
-        let serial = outcomeSerial
-        bus.studio.send(command)
-        let answered = await waitUntil(seconds: 6, { self.outcomeSerial != serial })
-        return answered ? lastStudioOutcome : nil
-    }
-
-    private func waitUntil(seconds: Double, _ condition: () -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition() {
-            if Date() > deadline { return false }
-            try? await Task.sleep(for: .milliseconds(120))
-        }
-        return true
-    }
-
-    // MARK: Без сервера: правила на устройстве
-
-    /// Сервер не ответил (нет связи) или отказал (кредиты, лимит), или нет согласия на обработку нейросетью (`noConsent`):
-    /// простые команды разбираем правилами на устройстве.
-    private func fallback(_ text: String, refusal: (status: Int, message: String)? = nil, noConsent: Bool = false, connectionLost: Bool = true,
-                          turn myTurn: Int) async {
-        offline = refusal == nil && !noConsent && connectionLost
-        if noConsent {
-            self.noConsent = true
-            consentPendingPhrase = nil
-        }
-        let steps = deviceSteps(text)
-        remember(user: text, assistant: "")
-        guard !steps.isEmpty else {
-            if let refusal {
-                await refuse(refusal, turn: myTurn)
-                return
-            }
-            beginSpeaking()
-            // «Купил 20 мешков цемента» — количество не сумма: спросить, сколько заплатили, и сразу слушать ответ.
-            if AssistantParser.spendWithoutAmount(text) {
-                let question = "Сколько заплатили? Скажите вместе с суммой, например: «потратил 4500 на цемент».".tr
-                appendAssistant(question)
-                await sayLocal(question, emotion: "neutral")
-                guard turn == myTurn else { return }
-                afterTurn(expectReply: true, turn: myTurn)
-                return
-            }
-            let words: String
-            if !noConsent {
-                words = "Не получается связаться с сервером, поэтому сейчас я понимаю только простые команды. Например: «открой смету» или «покажи в 3D».".tr
-            } else if noConsentExplained {
-                consentPendingPhrase = text
-                consentPendingSource = journalSource
-                words = "Без согласия на обработку нейросетью понимаю только простые команды — например, «открой смету».".tr
-            } else {
-                consentPendingPhrase = text
-                consentPendingSource = journalSource
-                noConsentExplained = true
-                words = "Без согласия на обработку нейросетью я понимаю только простые команды — например, «открой смету». Передумаете — скажите «даю согласие» или нажмите кнопку ниже.".tr
-            }
-            // И текстом: в чате ответ должен быть виден, даже если голос не прозвучал или выключен.
-            appendAssistant(words)
-            await sayLocal(words, emotion: "sorry")
-            afterTurn(expectReply: false, turn: myTurn)
-            return
-        }
-        // Удаление, бюджет, траты, платный рендер — и без сервера только после «да»: безопасное до них — сразу.
-        if let cut = steps.firstIndex(where: { Self.needsYes(AssistantRisk.of($0.command)) }) {
-            let safe = Array(steps[..<cut])
-            if !safe.isEmpty {
-                let done = await executeSteps(safe)
-                guard turn == myTurn, panelOpen else { return }
-                if done.ends { endConversation(); return }
-                if let failure = done.failure {
-                    let words = String(format: "Не получилось: %@.".tr, Self.lowerFirst(failure))
-                    appendAssistant(words)
-                    beginSpeaking()
-                    await sayLocal(words, emotion: "sorry")
-                    afterTurn(expectReply: false, turn: myTurn)
-                    return
-                }
-            }
-            let rest = Array(steps[cut...])
-            let risks = rest.compactMap { AssistantRisk.of($0.command) }
-            let credits: Int?
-            switch await paidGate(risks) {
-            case .stop(let words):
-                guard turn == myTurn, panelOpen else { return }
-                await sayPaidStop(words, firstRound: false, said: text, onDevice: true, turn: myTurn)
-                return
-            case .ask(let price):
-                guard turn == myTurn, panelOpen else { return }
-                credits = price
-            }
-            let question = Self.question(for: risks, store: store, renderCredits: credits)
-            held = Held(steps: rest, said: text, renderCredits: credits, declined: Self.declinedWords(risks), source: journalSource)
-            confirmQuestion = question
-            awaitingReply = true
-            appendAssistant(question)
-            beginSpeaking()
-            await sayLocal(question, emotion: "neutral")
-            guard turn == myTurn else { return }
-            afterTurn(expectReply: true, turn: myTurn)
-            return
-        }
-        await runSteps(steps, turn: myTurn)
-    }
-
-    /// Что из фразы выполнят правила на устройстве: вопрос и справка по теме — не в счёт (на них нужен сервер).
-    private func deviceSteps(_ text: String) -> [AssistantStep] {
-        let plan = AssistantParser.parse(text, context: context())
-        guard plan.confidence >= 0.5 else { return [] }
-        return plan.steps.filter {
-            switch $0.command {
-            case .ask: return false
-            case .help(let topic): return topic == nil || topic?.isEmpty == true
-            default: return true
-            }
-        }
-    }
-
-    /// Шаги разбора на телефоне по порядку — и короткий итог голосом устройства.
-    private func runSteps(_ steps: [AssistantStep], turn myTurn: Int) async {
-        beginSpeaking()
-        let done = await executeSteps(steps)
-        guard turn == myTurn else { return }
-        if done.failure == nil { Haptics.success() } else { Haptics.warning() }
-        let title = done.last?.title ?? steps.last.map { $0.title.tr } ?? ""
-        let words: String
-        if let failure = done.failure {
-            words = String(format: "Не получилось: %@.".tr, Self.lowerFirst(failure))
-        } else if title.isEmpty {
-            words = "Готово.".tr
-        } else {
-            words = String(format: "Готово: %@.".tr, Self.lowerFirst(title))
-        }
-        appendAssistant(words)
-        await sayLocal(words, emotion: done.failure == nil ? "good" : "sorry")
-        guard turn == myTurn else { return }
-        if done.ends { endConversation(); return }
-        afterTurn(expectReply: false, turn: myTurn)
-    }
-
-    /// Выполнить шаги до первой неудачи или до шага, который уводит из разговора.
-    private func executeSteps(_ steps: [AssistantStep]) async -> (last: AssistantOutcome?, failure: String?, ends: Bool) {
-        working = true
-        defer { working = false }
-        var last: AssistantOutcome?
-        var made: [UndoStep] = []
-        let said = journalSaid, source = journalSource
-        for step in steps {
-            let risk = AssistantRisk.of(step.command)
-            if risk?.isPaid == true {
-                if let blocked = paidWithoutProject { return (last, blocked, false) }
-                if let blocked = await paidBlocked() { return (last, blocked, false) }
-            }
-            armPaid(risk)
-            let done = await execute(step.command)
-            let entry = AssistantJournal.tool(for: step.command).flatMap { journal($0, done, said: said, source: source, title: step.title.tr) }
-            switch done {
-            case .done(let result, let undo):
-                if let result {
-                    last = result
-                    outcome = result
-                    if let undo { made.append(.data(undo, entry: entry)) } else if result.undoable { made.append(.studio) }
-                    undoSteps = made
-                }
-            case .failed(let message):
-                return (last, message, false)
-            case .ended:
-                return (last, nil, true)
-            }
-        }
-        return (last, nil, false)
-    }
-
-    /// Кредиты кончились или лимит на сегодня: говорим как есть, в панели — текст и кнопка «Пополнить баланс».
-    private func refuse(_ refusal: (status: Int, message: String), turn myTurn: Int) async {
-        let credits = refusal.status == 402 && !refusal.message.lowercased().contains("приостановлен")
-        let words = credits
-            ? "Кредиты на балансе закончились, а без них я понимаю только простые команды — например, «открой смету». Пополнить баланс можно кнопкой ниже.".tr
-            : refusal.message + " " + "Простые команды — например, «открой смету» — понимаю и так.".tr
-        problem = refusal.message
-        needsTopUp = credits
-        paidShortfall = false
-        // В звонке текста нет: слова останутся в беседе — их видно в «Чате».
-        if voiceScreen { appendAssistant(words) }
-        beginSpeaking()
-        Haptics.warning()
-        await sayLocal(words, emotion: "sorry")
-        guard turn == myTurn, panelOpen else { return }
-        awaitingReply = false
-        lastSpokeAt = Date()
-        phase = .idle
-        // Пишет — панель не сворачиваем посреди фразы.
-        guard !typing else { return }
-        if voiceScreen, !credits, voice.silentReason != nil { callNote = "Голос не ответил — ответ в чате".tr }
-        noteTopUpInCall()
-        stopAudio()
-        scheduleCollapse(after: credits ? 20 : 12)
+        consentPending = nil
     }
 
     // MARK: План просьбы
 
     /// Шаги отложенного: действия сервера (с ценой рендера) или шаги разбора на телефоне.
     private func planSteps(_ held: Held) -> [AssistantPlanStep] {
-        guard !held.actions.isEmpty else {
-            return held.steps.map { AssistantPlanStep(title: $0.title, credits: nil, byAI: false) }
-        }
+        guard held.act == nil, held.options.isEmpty else { return [] }
+        let actions = held.works.compactMap(\.action)
+        guard !actions.isEmpty else { return held.works.map { AssistantPlanStep(title: $0.title.tr, credits: nil, byAI: false) } }
         let tools = held.request?.tools ?? AssistantScreens.shared.top?.tools ?? []
-        return AssistantStepPlan.steps(held.actions, context: context(), tools: tools, renderCredits: held.renderCredits) {
+        return AssistantStepPlan.steps(actions, context: context(), tools: tools, renderCredits: held.renderCredits) {
             Self.phrase($0, store: self.store, renderCredits: held.renderCredits)
         }
     }
 
-    /// Карточка плана вместо простого вопроса: шагов больше одного или есть работа нейросети.
-    var showsPlan: Bool { confirmQuestion != nil && AssistantStepPlan.showsCard(plan) }
+    /// Карточка плана вместо простого вопроса: шагов больше одного или есть работа ИИ.
+    var showsPlan: Bool { question != nil && AssistantStepPlan.showsCard(plan) }
 
-    /// Кредитов на балансе (nil — не загрузился).
-    var creditBalance: Int? { BillingCenter.shared.me?.credits }
-
-    // MARK: На что смотрит помощник
-
-    /// «Смотрю на: …» — комната студии, экран с инструментами или раздел приложения; nil — сброшено.
-    var focusTitle: String? {
-        guard !focusCleared else { return nil }
-        if bus.studioMode != nil, let room = bus.studioRoom, !room.isEmpty { return room }
-        if let top = AssistantScreens.shared.top, !top.title.isEmpty { return top.title.tr }
-        let screen = HelperCenter.shared.screen
-        return screen.isEmpty ? nil : screen.tr
+    /// «Вижу: Кухня» — комната студии; на других экранах не пишем.
+    var focusRoom: String? {
+        guard bus.studioMode != nil, let room = bus.studioRoom, !room.isEmpty else { return nil }
+        return room
     }
 
-    /// Крестик у «Смотрю на»: дальше в этом разговоре — без привязки к экрану.
-    func clearFocus() {
-        Haptics.tap()
-        focusCleared = true
+    // MARK: - Нить разговора
+
+    private func note(user text: String) {
+        lastActivity = Date()
+        if noConsent { aside.append(AssistantTurn(role: "user", text: text)) } else { history.append(AssistantTurn(role: "user", text: text)) }
     }
 
-    /// «Разговоры»: сохранённые разговоры листом поверх приложения — продолжить, начать новый, удалить.
-    func openConversations() {
-        Haptics.tap()
-        endConversation()
-        guard let top = AssistantOverlay.shared.appTopController() else { return }
-        let holder = PresentedSheetHolder()
-        let sheet = UIHostingController(rootView: AssistantConversationsView { holder.controller?.dismiss(animated: true) }.tint(Theme.accent))
-        holder.controller = sheet
-        top.present(sheet, animated: true)
+    private func remember(user: String, assistant: String) {
+        if !user.isEmpty { note(user: user) }
+        transcript = ""
+        appendAssistant(assistant)
     }
 
-    /// «Пополнить баланс»: «Тарифы и баланс» листом поверх приложения (в окне помощника касания уходили бы мимо).
-    func openBilling() {
-        Haptics.tap()
-        endConversation()
-        guard let store, let top = AssistantOverlay.shared.appTopController() else { return }
-        // Данные приложения — тем же объектом: «История списаний» внутри читает их и без него падала.
-        let sheet = UIHostingController(rootView: NavigationStack { BillingView() }.tint(Theme.accent).environmentObject(store))
-        top.present(sheet, animated: true)
-    }
-
-    /// «Что помнит и что видит» (кнопка в шапке листа Ники): листом поверх приложения.
-    func openMemory() {
-        Haptics.tap()
-        endConversation()
-        guard let top = AssistantOverlay.shared.appTopController() else { return }
-        // «Что помнит и что видит» по макету; голос, имя и приватность — в его меню «Ещё».
-        let holder = PresentedSheetHolder()
-        let sheet = UIHostingController(rootView: NavigationStack {
-            NikaMemoryView { holder.controller?.dismiss(animated: true) }
-        }.tint(Theme.accent))
-        holder.controller = sheet
-        top.present(sheet, animated: true)
-    }
-
-    /// «Позвать человека»: «Поддержка» листом поверх приложения.
-    func openSupport() {
-        Haptics.tap()
-        endConversation()
-        guard let top = AssistantOverlay.shared.appTopController() else { return }
-        let sheet = UIHostingController(rootView: NavigationStack { SupportView() }.tint(Theme.accent))
-        top.present(sheet, animated: true)
-    }
-
-    // MARK: Кнопки панели
-
-    /// Можно отменить последнее действие в студии.
-    /// Можно отменить последнее действие помощника: трату, бюджет, задачу, запись журнала или шаг в студии.
-    var canUndo: Bool {
-        guard outcome != nil, let last = undoSteps.last else { return false }
-        if case .studio = last { return bus.studioMode != nil }
-        return true
-    }
-
-    func undoLast() {
-        Haptics.tap()
-        collapseTask?.cancel()
-        Task {
-            guard let result = await revertLast(said: nil) else { return }
-            if phase == .idle || phase == .listening {
-                if phase == .listening { stopRecognition() }
-                beginSpeaking()
-                let myTurn = turn
-                await voice.say(Self.undoWords(result), emotion: result.ok ? "good" : "sorry")
-                afterTurn(expectReply: false, turn: myTurn)
-            }
-        }
-    }
-
-    /// «Отмени», «верни как было» — без сервера: последнее действие помощника возвращается сразу.
-    private func undoSpoken(said: String, turn myTurn: Int) async {
-        guard let result = await revertLast(said: said) else { return }
-        let words = Self.undoWords(result)
-        remember(user: said, assistant: words)
-        beginSpeaking()
-        await voice.say(words, emotion: result.ok ? "good" : "sorry")
-        guard turn == myTurn else { return }
-        afterTurn(expectReply: false, turn: myTurn)
-    }
-
-    /// Вернуть последнее: трату, бюджет, задачу, запись — точечно (правки человека после неё не трогаем); иначе — шаг
-    /// назад в студии. nil — возвращать нечего.
-    /// said — «отмени» голосом или текстом; nil — кнопка «Отменить».
-    private func revertLast(said: String?) async -> AssistantOutcome? {
-        let steps = undoSteps
-        undoSteps = []
-        // Просьба из нескольких дел: с последнего к первому. Шаги студии — пока она открыта.
-        if steps.count > 1 {
-            guard let store else { return nil }
-            var reverted = 0
-            for step in steps.reversed() {
-                switch step {
-                case .data(let undo, let entry):
-                    if undo.revert(entry: entry, store: store) { reverted += 1 }
-                case .studio:
-                    guard bus.studioMode != nil, let studio = await sendStudio(.undo), studio.ok else { continue }
-                    journal("studio.undo", .done(studio), said: said ?? "", source: said == nil ? (typing ? .text : .voice) : journalSource)
-                    reverted += 1
-                }
-            }
-            let ok = reverted == steps.count
-            let title = ok ? "" : (reverted == 0 ? "Это уже поменяли — возвращать нечего".tr
-                                   : String(format: "Вернулось не всё: %lld из %lld — остальное уже поменяли".tr, reverted, steps.count))
-            let result = AssistantOutcome(title: title, detail: nil, ok: ok, undoable: false)
-            outcome = result
-            return result
-        }
-        if case .data(let undo, let entry)? = steps.first {
-            guard let store else { return nil }
-            let ok = undo.revert(entry: entry, store: store)
-            let result = AssistantOutcome(title: ok ? "" : "Это уже поменяли — возвращать нечего".tr, detail: nil, ok: ok, undoable: false)
-            outcome = result
-            return result
-        }
-        guard bus.studioMode != nil, let studio = await sendStudio(.undo) else { return nil }
-        let result = AssistantOutcome(title: studio.title, detail: studio.detail, ok: studio.ok, undoable: false)
-        // Шаг студии вернули — в журнале строка «Отменено», как когда «отмени» разбирает сервер.
-        journal("studio.undo", studio.ok ? .done(result) : .failed(studio.title), said: said ?? "",
-                source: said == nil ? (typing ? .text : .voice) : journalSource)
-        outcome = result
-        return result
-    }
-
-    private static func undoWords(_ result: AssistantOutcome) -> String {
-        guard result.ok else { return result.title }
-        return (HumanVoice.voiceSetting == "male" ? "Вернул как было." : "Вернула как было.").tr
-    }
-
-    func showIn3D() {
-        Haptics.tap()
-        collapseTask?.cancel()
-        Task {
-            if bus.studioMode == nil {
-                _ = await ensureStudio(project: nil, mode: .inside)
-            } else {
-                _ = await sendStudio(.mode(.inside))
-            }
-            if phase == .idle { scheduleCollapse(after: 6) }
-        }
-    }
-
-    func openSettings() {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        UIApplication.shared.open(url)
-        endConversation()
-    }
-
-    private func scheduleCollapse(after seconds: Double) {
-        collapseTask?.cancel()
-        // Звонок сам не сворачивается: сказала, что могла (нет кредитов, отказ), — и снова слушает.
-        if voiceScreen, panelOpen, !typing, !sampleMode {
-            if phase == .idle { Task { await beginListening() } }
+    /// Слова помощника — в нить (второй круг дописывает итог к той же реплике человека). Без согласия на ИИ нить не копится:
+    /// она уходит на сервер с будущими запросами, — реплики остаются рядом, только на экране.
+    private func appendAssistant(_ text: String) {
+        lastActivity = Date()
+        guard !text.isEmpty else { return }
+        let reply = AssistantTurn(role: "assistant", text: text)
+        guard !noConsent else {
+            aside = aside.suffix(20) + [reply]
             return
         }
-        let myTurn = turn
-        collapseTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard let self, !Task.isCancelled, self.turn == myTurn, self.phase == .idle, !self.voice.isSpeaking, !self.working else { return }
-            self.endConversation()
+        history.append(reply)
+        if history.count > 100 { history.removeFirst(history.count - 100) }
+    }
+
+    // MARK: - Siri
+
+    /// Siri: просьбе нужен экран — приложение открылось, Ника продолжает здесь плашкой. Микрофон сам не включается: человек
+    /// говорил с Siri. Ответ сервера уже есть, второй раз не спрашиваем.
+    func continueFromSiri(said: String, reply: AssistantReply, request: AssistantRequest) {
+        guard !sampleMode else { return }
+        let mine = fromSiri(said)
+        Task {
+            // Приложение могло только запуститься: дать экранам и хранилищу появиться.
+            _ = await waitUntil(seconds: 4, { HelperCenter.shared.store != nil })
+            try? await Task.sleep(for: .milliseconds(400))
+            guard turn == mine else { return }
+            learn(reply, said: said)
+            await carryOut(works(of: reply), reply: reply, said: said, request: request, turn: mine)
         }
+    }
+
+    /// Нет согласия на ИИ, а окно согласия есть только в открытом приложении: фраза из Siri идёт сюда, как сказанная здесь.
+    /// `refusedAt` — Siri уже получила отказ: ещё несколько секунд проверка отвечает «нет» без окна (`askServer`).
+    func askFromSiri(said: String, refusedAt: Date?) {
+        guard !sampleMode else { return }
+        let retry = [refusedAt, consentRefusedAt].compactMap { $0 }.max()
+        let mine = fromSiri(said)
+        leaveNoConsent()
+        Task {
+            _ = await waitUntil(seconds: 4, { HelperCenter.shared.store != nil })
+            try? await Task.sleep(for: .milliseconds(400))
+            guard turn == mine else { return }
+            await handle(said, typed: true, consentRetry: retry, turn: mine)
+        }
+    }
+
+    private func fromSiri(_ said: String) -> Int {
+        send(.siri)
+        dropHeld()
+        turn += 1
+        transcript = String(said.prefix(AssistantLimits.text))
+        journalSaid = said
+        journalSource = .voice
+        lastActivity = Date()
+        return turn
     }
 
     // MARK: Мелочи
@@ -2846,38 +2343,31 @@ import os
         return first.lowercased() + trimmed.dropFirst()
     }
 
-    #if DEBUG
-    /// Снимки экрана: помощник делает (`running = true`) или уже сделал, без микрофона и студии.
-    func showSample(running: Bool) {
-        endConversation()
-        sampleMode = true
-        panelOpen = true
-        transcript = "Поставь диван у окна в гостиной и покажи в 3D".tr
-        heardSomething = true
-        usedStudio = true
-        working = running
-        outcome = running ? nil : AssistantOutcome(title: "диван у окна в гостиной".tr, detail: "+54 900 ₽ в смете".tr, ok: true, undoable: true)
-        phase = running ? .speaking : .idle
-        voice.showSample((running ? "Ставлю диван у окна в гостиной и открываю 3D." : "Готово: диван у окна в гостиной.").tr)
+    static func upperFirst(_ text: String) -> String {
+        guard let first = text.first else { return text }
+        return first.uppercased() + text.dropFirst()
     }
 
-    /// Снимки экрана: «Скорость ответа» с примером замеров (последний 2,1 с, обычно 2,1 с).
+    #if DEBUG
+    /// Снимки экрана: Ника в нужном виде без микрофона, речи и сети.
+    func showSample(_ events: [NikaStage.Event], turns: [AssistantTurn] = []) {
+        sampleMode = false
+        var sample = NikaStage()
+        for event in events { _ = sample.on(event, at: now) }
+        stage = sample
+        line = sample.line(at: now + 1, name: AssistantMemory.shared.name, male: male)
+        bus.nika = sample.size
+        if !turns.isEmpty { history = turns }
+        sampleMode = true
+    }
+
+    /// Снимки экрана: «Скорость ответа» с примером замеров.
     func showLatencySample() {
         let now = Date()
         for total in [1.9, 2.4, 2.1] {
             VoiceLatency.record(VoiceLatency(pause: 0.8, server: total - 1.2, voice: 0.4, total: total, at: now, call: true))
         }
         latency = VoiceLatency.history.last
-    }
-
-    /// Снимки экрана: голосовой режим (звонок) без микрофона — шар и «Слушаю».
-    func showCallSample() {
-        endConversation()
-        sampleMode = true
-        panelOpen = true
-        voiceScreen = true
-        heardSomething = true
-        phase = .listening
     }
     #endif
 }
@@ -2933,124 +2423,6 @@ struct VoiceLatency: Codable, Equatable {
         formatter.maximumFractionDigits = 1
         formatter.minimumIntegerDigits = 1
         return String(format: "%@ с".tr, formatter.string(from: NSNumber(value: max(0, value))) ?? "0")
-    }
-}
-
-// MARK: - Микрофон на аудиопотоке: буферы — распознаванию, громкость — шару и перебиванию
-
-final class VoiceTap: @unchecked Sendable {
-    private let lock = NSLock()
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var lastLevelAt: TimeInterval = 0
-    private var monoFormat: AVAudioFormat?
-    /// Последние ~0,8 с звука (и когда записан, systemUptime), пока распознавание «дремлет» (звонок в тишине) или
-    /// говорит Ника: проснулось или её перебили — получает их первыми.
-    private var recent: [(buffer: AVAudioPCMBuffer, at: TimeInterval)] = []
-    private var recentFrames: AVAudioFrameCount = 0
-    private var keepsRecent = false
-    /// Громкость 0…1 не чаще 20 раз в секунду (ставится один раз до запуска микрофона).
-    var onLevel: (@Sendable (Double) -> Void)?
-
-    /// `replay` — сначала отдать новому распознаванию звук последних ~0,8 с (первое слово после тишины или перебивания не
-    /// теряется); `from` — только записанный с этой секунды (перебили: с начала речи человека, без хвоста речи Ники).
-    /// Новое распознавание всегда начинает хвост заново; остановка (nil) его не трогает — его заберёт следующее.
-    func setRequest(_ request: SFSpeechAudioBufferRecognitionRequest?, replay: Bool = false, from: TimeInterval? = nil) {
-        lock.lock()
-        self.request = request
-        if let request {
-            if replay { for kept in recent where kept.at >= (from ?? 0) { request.append(kept.buffer) } }
-            recent = []
-            recentFrames = 0
-            keepsRecent = false
-        }
-        lock.unlock()
-    }
-
-    /// Распознавание задремало или Ника заговорила в звонке: с этой минуты копить хвост звука (до следующего распознавания).
-    func keepRecent() {
-        lock.lock()
-        keepsRecent = true
-        lock.unlock()
-    }
-
-    func consume(_ buffer: AVAudioPCMBuffer) {
-        let now = ProcessInfo.processInfo.systemUptime
-        lock.lock()
-        let target = request
-        let keeping = keepsRecent
-        lock.unlock()
-        if let target {
-            target.append(mono(buffer))
-        } else if keeping, let copy = Self.copy(mono(buffer)) {
-            // Распознавания нет — копим короткий хвост звука для пробуждения.
-            lock.lock()
-            recent.append((copy, now))
-            recentFrames += copy.frameLength
-            let keep = AVAudioFrameCount(copy.format.sampleRate * 0.8)
-            while recentFrames > keep, recent.count > 1 {
-                recentFrames -= recent.removeFirst().buffer.frameLength
-            }
-            lock.unlock()
-        }
-        guard now - lastLevelAt >= 0.05 else { return }
-        lastLevelAt = now
-        onLevel?(Self.level(of: buffer))
-    }
-
-    /// С эхоподавлением на некоторых iPhone вход многоканальный — распознаванию отдаём первый канал.
-    private func mono(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
-        let format = buffer.format
-        guard format.channelCount > 1, format.commonFormat == .pcmFormatFloat32, !format.isInterleaved,
-              let source = buffer.floatChannelData else { return buffer }
-        if monoFormat?.sampleRate != format.sampleRate {
-            monoFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)
-        }
-        guard let monoFormat, let out = AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: buffer.frameLength),
-              let destination = out.floatChannelData else { return buffer }
-        out.frameLength = buffer.frameLength
-        destination[0].update(from: source[0], count: Int(buffer.frameLength))
-        return out
-    }
-
-    /// Копия буфера: движок может переиспользовать память буфера после обратного вызова.
-    private static func copy(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        let format = buffer.format
-        guard format.commonFormat == .pcmFormatFloat32, let source = buffer.floatChannelData,
-              let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
-              let destination = out.floatChannelData else { return nil }
-        out.frameLength = buffer.frameLength
-        let channels = format.isInterleaved ? 1 : Int(format.channelCount)
-        let samples = Int(buffer.frameLength) * (format.isInterleaved ? Int(format.channelCount) : 1)
-        for channel in 0..<channels { destination[channel].update(from: source[channel], count: samples) }
-        return out
-    }
-
-    static func level(of buffer: AVAudioPCMBuffer) -> Double {
-        guard let data = buffer.floatChannelData?[0] else { return 0 }
-        let count = Int(buffer.frameLength)
-        guard count > 0 else { return 0 }
-        var sum: Float = 0
-        var samples = 0
-        var i = 0
-        while i < count { sum += data[i] * data[i]; samples += 1; i += 4 }
-        let rms = (sum / Float(max(samples, 1))).squareRoot()
-        let db = 20 * log10(max(rms, 0.000_01))
-        return Double(min(max((db + 50) / 40, 0), 1))
-    }
-}
-
-// MARK: - Панель отдельным экраном (снимки экрана; в приложении панель живёт в окне AssistantOverlay)
-
-struct VoiceAssistantSheet: View {
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                Theme.background.ignoresSafeArea()
-                NikaSheet(maxHeight: max(220, geo.size.height - 16))
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 8)
-            }
-        }
     }
 }
 
@@ -3252,6 +2624,7 @@ extension VoiceAssistantModel {
         conversationsDeleted = []
         conversations = Array((conversations + kept).prefix(50))
         if changed { AssistantConversation.save(conversations) }
+        NikaPhotos.sweep(keeping: conversations.map(\.id))
     }
 
     /// Нить поменялась — в сохранённый разговор (первая реплика начинает новый); не больше 50 разговоров.
@@ -3275,13 +2648,18 @@ extension VoiceAssistantModel {
     private func startFreshConversation() {
         currentConversation = nil
         history.removeAll()
+        aside = []
+        undoSteps = []
+        lastPlace = nil
+        unpaid = nil
+        resume = nil
     }
 
     /// «Новый разговор».
     func newConversation() {
         Haptics.tap()
+        send(.chat)
         startFreshConversation()
-        outcome = nil
         lastActivity = Date()
     }
 
@@ -3289,11 +2667,9 @@ extension VoiceAssistantModel {
     func continueConversation(_ id: UUID) {
         guard let saved = conversations.first(where: { $0.id == id }) else { return }
         Haptics.tap()
+        send(.chat)
         currentConversation = id
         history = Array(saved.turns.suffix(100))
-        sheetFrom = 0
-        keepSheetTurns = true
-        outcome = nil
         lastActivity = Date()
     }
 
@@ -3305,7 +2681,7 @@ extension VoiceAssistantModel {
         if !conversationsLoaded { conversationsDeleted.insert(id) }
         AssistantConversation.save(conversations)
         guard let gone else { return }
-        UndoCenter.shared.deleted(.conversation) { [self] in
+        UndoCenter.shared.deleted(.conversation, gone: { NikaPhotos.remove(id) }) { [self] in
             conversationsDeleted.remove(id)
             conversations.putBack(gone, at: index)
             AssistantConversation.save(conversations)
@@ -3317,6 +2693,7 @@ extension VoiceAssistantModel {
         conversations.removeAll()
         if !conversationsLoaded { conversationsCleared = true }
         AssistantConversation.save(conversations)
+        NikaPhotos.sweep(keeping: [])
     }
 }
 

@@ -70,18 +70,6 @@ struct MaketCountBadge: View {
     }
 }
 
-/// Значок функции по имени ролика ("scan" → `shelf-scan`). `badge` — красный счётчик в углу.
-struct MaketGlassIcon: View {
-    let name: String
-    var size: CGFloat = 64
-    var badge: Int = 0
-    var delay: Double = 0
-
-    var body: some View {
-        MaketShelfClipIcon(name: name, size: size, badge: badge, playing: true)
-    }
-}
-
 /// Кнопка функции на полке: ролик, название и короткая подпись.
 struct MaketGlassFunction: Identifiable {
     let id: String
@@ -89,6 +77,8 @@ struct MaketGlassFunction: Identifiable {
     let title: String
     let note: String
     var badge = 0
+    /// Подпись о просроченном — красным.
+    var alarm = false
     let action: () -> Void
 }
 
@@ -175,8 +165,12 @@ struct MaketClipShelf: View {
     /// Ролики играют на всех плитках полки, пока она на экране; ушла с экрана, «Уменьшение движения» или
     /// энергосбережение — плитки стоят на кадре с итогом, плееров нет.
     private var playing: Bool {
-        onScreen && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        onScreen && turn.current == id && ClipRules.autoplays(reduceMotion: reduceMotion)
     }
+
+    /// Играет одна полка на экране: двадцать роликов разом мешают читать.
+    @ObservedObject private var turn = ShelfTurn.shared
+    @State private var id = UUID()
 
     var body: some View {
         let grid = Array(repeating: GridItem(.flexible(), spacing: 9, alignment: .top), count: perRow)
@@ -194,6 +188,9 @@ struct MaketClipShelf: View {
         .background(ScreenFrameReader { width = $0.width })
         .softCard()
         .modifier(MaketShelfVisibility(visible: $onScreen))
+        .onChange(of: onScreen) { _, on in turn.set(id, visible: on) }
+        .onAppear { if onScreen { turn.set(id, visible: true) } }
+        .onDisappear { turn.set(id, visible: false) }
     }
 
     private func cell(_ item: MaketGlassFunction) -> some View {
@@ -203,7 +200,7 @@ struct MaketClipShelf: View {
                 Text(item.title.tr).maketFont(titleSize, .heavy, relativeTo: .subheadline).tracking(-0.4).foregroundStyle(Theme.ink)
                     .lineLimit(2).minimumScaleFactor(0.85)
                 if !item.note.isEmpty {
-                    Text(item.note.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                    Text(item.note.tr).font(.footnote.weight(.medium)).foregroundStyle(item.alarm ? Theme.danger : Theme.muted)
                         .lineLimit(2).minimumScaleFactor(0.85)
                 }
                 if let cost = price(item.id) {
@@ -327,6 +324,20 @@ struct MaketShelfClipIcon: View {
     }
 }
 
+/// Чья очередь играть: первая полка на экране держит её, пока видна; ушла — следующая из видимых.
+@MainActor final class ShelfTurn: ObservableObject {
+    static let shared = ShelfTurn()
+    @Published private(set) var current: UUID?
+    private var visible: [UUID] = []
+
+    func set(_ id: UUID, visible on: Bool) {
+        visible.removeAll { $0 == id }
+        if on { visible.append(id) }
+        let next = current.flatMap { visible.contains($0) ? $0 : nil } ?? visible.first
+        if next != current { current = next }
+    }
+}
+
 /// Полка на экране: на iOS 18+ — по прокрутке (ушла из вида — ролик стоит, плеер отдан), раньше — по появлению.
 private struct MaketShelfVisibility: ViewModifier {
     @Binding var visible: Bool
@@ -339,25 +350,6 @@ private struct MaketShelfVisibility: ViewModifier {
                 .onAppear { visible = true }
                 .onDisappear { visible = false }
         }
-    }
-}
-
-/// Кольцо готовности (карточки объектов).
-struct MaketProgressRing: View {
-    let progress: Double
-    var size: CGFloat = 46
-    var lineWidth: CGFloat = 6
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Theme.track, lineWidth: lineWidth)
-            Circle().trim(from: 0, to: min(max(progress, 0), 1))
-                .stroke(Theme.fill, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(width: size, height: size)
-        .accessibilityElement()
-        .accessibilityLabel(Text(verbatim: "\(Int((progress * 100).rounded())) %"))
     }
 }
 
@@ -387,32 +379,6 @@ struct MaketBadge: View {
             .fixedSize()
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(filled ? Theme.fill : Theme.accentTint, in: MaketPlate(limit: Theme.Radius.tag))
-    }
-}
-
-/// Значок и бейдж рядом, а если в ширину не влезают (узкий iPhone, длинный язык, крупный шрифт) — бейдж под значком.
-struct MaketBadgedRow<Leading: View>: View {
-    let badge: String?
-    var filled = false
-    var spacing: CGFloat = 6
-    @ViewBuilder let leading: () -> Leading
-
-    var body: some View {
-        if let badge {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: spacing) {
-                    leading()
-                    Spacer(minLength: spacing)
-                    MaketBadge(title: badge, filled: filled)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    leading()
-                    MaketBadge(title: badge, filled: filled)
-                }
-            }
-        } else {
-            leading()
-        }
     }
 }
 

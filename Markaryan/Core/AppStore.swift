@@ -1301,6 +1301,7 @@ extension SmetaProBackup {
 
     /// То же для задач и комнат: у открытого объекта они в самом хранилище, у остальных — в своём объекте.
     func updateTasks(of id: UUID, _ change: (inout [ProjectTask]) -> Void) { updateList(of: id, \.projectTasks, \.tasks, change) }
+    func updatePhotos(of id: UUID, _ change: (inout [ProjectPhoto]) -> Void) { updateList(of: id, \.projectPhotos, \.projectPhotos, change) }
     func updatePlans(of id: UUID, _ change: (inout [FloorPlan]) -> Void) { updateList(of: id, \.floorPlans, \.floorPlans, plans: true, change) }
 
     private func updateList<Item>(of id: UUID, _ open: ReferenceWritableKeyPath<AppStore, [Item]>, _ stored: WritableKeyPath<ProjectWorkspace, [Item]>,
@@ -2182,6 +2183,16 @@ extension AppStore {
     /// Схема уже в смете, ещё нет или с тех пор что‑то поправили — по этому кнопка под суммой.
     func networksInEstimate(_ money: EngineeringMoney) -> EngineeringMoney.InEstimate {
         money.inEstimate(objectPriceSettings) { roomWorks(for: $0) }
+    }
+
+    /// «Ещё … — примерно, в комнатах без дизайна»: электрика и сантехника сметы больше суммы схемы, когда у части комнат
+    /// нет дизайна. Считает смету объекта — звать из `.task`, не при перерисовке; nil — разницы нет.
+    func networksRest(_ money: EngineeringMoney) -> Double? {
+        guard floorPlans.contains(where: { $0.proposals.isEmpty }), let quote = objectQuote() else { return nil }
+        let groups = quote.groups.filter { ["Электрика", "Сантехника"].contains($0.group) }
+        let whole = groups.reduce(0.0) { $0 + $1.total }, scheme = networksTotal(money)
+        let rest = whole - scheme.work - scheme.materials
+        return rest >= 1000 ? rest : nil
     }
 
     /// «В смету» и «Обновить в смете»: группы «Электрика» и «Сантехника» сметы — по этой схеме, той же суммой. Возвращает
