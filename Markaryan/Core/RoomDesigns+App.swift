@@ -234,9 +234,15 @@ enum DesignText {
     struct Job: Equatable {
         let request: Request
         let startedAt: Date
-        /// Почему не вышло; nil — ещё делается.
+        /// Собирает сам iPhone — простой вариант, бесплатно.
+        var simple = false
+        /// Почему не вышло и вернулись ли кредиты; nil — ещё делается.
         var failure: String?
+        /// Не хватило кредитов: вместо «Сделать ещё раз» — «Пополнить».
+        var needsCredits = false
         var isRunning: Bool { failure == nil }
+        /// Вторая кнопка рядом с ошибкой — «Простой вариант · бесплатно» (`startSimple`). Правку словами без ИИ не сделать.
+        var offersSimple: Bool { failure != nil && !simple && request.correction == nil }
     }
 
     @Published private(set) var jobs: [UUID: Job] = [:]
@@ -249,21 +255,46 @@ enum DesignText {
     /// Ошибку прочитали или запускают снова.
     func clear(_ planID: UUID) { if !isRunning(planID) { jobs[planID] = nil } }
 
-    /// Запустить. `image` — план с номерами стен для ИИ, `open` — как вернуться к комнате с плашки задач.
+    /// ИИ сейчас не ответит: нет связи или он не подключён. Тогда до нажатия на кнопке — не цена, а «Простой вариант ·
+    /// бесплатно», и запускает она `startSimple`.
+    static func onlySimple(_ store: AppStore) -> Bool { store.claudeClient == nil || !MaketNetwork.shared.online }
+
+    /// «Простой вариант · бесплатно»: мебель по правилам ставит сам iPhone — без ИИ, связи и кредитов. false — эту комнату
+    /// уже делают.
+    @discardableResult
+    func startSimple(_ request: Request, plan: FloorPlan, store: AppStore) -> Bool {
+        guard !isRunning(plan.id) else { return false }
+        jobs[plan.id] = Job(request: request, startedAt: Date(), simple: true)
+        Task {
+            await Task.yield()
+            guard let result = OfflineDesigner.propose(plan: plan, style: request.style, purpose: request.purpose, wishes: request.wishes) else {
+                jobs[plan.id]?.failure = "Не удалось расставить предметы в этом помещении. Проверьте скан.".tr
+                return
+            }
+            jobs[plan.id] = nil
+            if store.addDesign(result, planID: plan.id) {
+                store.track("design_offline")
+                store.registerMeaningfulAction()
+            }
+        }
+        return true
+    }
+
+    /// Запустить ИИ. `image` — план с номерами стен для него, `open` — как вернуться к комнате с плашки задач. Не вышло —
+    /// причина и возврат кредитов остаются в `Job.failure`: простой вариант сам, без спроса, на место дизайна не встаёт.
     /// false — эту комнату уже делают: второго запроса и второй оплаты нет.
     @discardableResult
     func start(_ request: Request, plan: FloorPlan, image: UIImage?, store: AppStore, open: (@MainActor () -> Void)? = nil) -> Bool {
         guard !isRunning(plan.id) else { return false }
-        jobs[plan.id] = Job(request: request, startedAt: Date(), failure: nil)
+        jobs[plan.id] = Job(request: request, startedAt: Date())
         let task = "roomdesign-" + plan.id.uuidString
         LiveProgress.shared.start(task, kind: "render", title: "Дизайн комнаты".tr, symbol: "wand.and.stars", stage: "ИИ подбирает мебель и отделку…".tr,
                                   place: plan.name.tr, expected: Self.expected, open: open,
                                   retry: { [weak self] in _ = self?.start(request, plan: plan, image: image, store: store, open: open) })
         Task {
             do {
-                // Правка словами без ИИ невозможна; новый дизайн без связи соберёт сам iPhone — бесплатно.
                 let result = try await store.generateDesign(for: plan, planImage: image, style: request.style, purpose: request.purpose,
-                                                            wishes: request.wishes, allowOffline: request.correction == nil)
+                                                            wishes: request.wishes, allowOffline: false)
                 jobs[plan.id] = nil
                 guard store.addDesign(result, planID: plan.id) else {
                     LiveProgress.shared.finish(task, stage: "Комнату удалили — дизайн не применён".tr, failed: true)
@@ -278,6 +309,7 @@ enum DesignText {
                     if error is AIConsentDeclined { HelperCenter.shared.failed(error) }
                     return
                 }
+                jobs[plan.id]?.needsCredits = (error as? ClaudeError)?.needsTopUp == true
                 jobs[plan.id]?.failure = error.localizedDescription
                 LiveProgress.shared.finish(task, stage: "Дизайн не получился".tr, failed: true)
                 HelperCenter.shared.failed(error)

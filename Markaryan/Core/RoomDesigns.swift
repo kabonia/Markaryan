@@ -18,6 +18,14 @@ struct DesignVariant: Identifiable {
     var id: UUID { proposal.id }
 }
 
+extension DesignProposal {
+    /// Вариант собрал сам iPhone — подпись «Простой вариант, бесплатно». У вариантов ИИ, сделанных ранней версией, модель
+    /// тоже не записана, поэтому смотрим и на описание: встроенный дизайнер начинает его одинаково.
+    var isSimple: Bool { designModel == nil && summary.hasPrefix(OfflineDesigner.summaryStart) }
+    /// За вариант платили: его сделал ИИ — и записано, какой.
+    var isPaid: Bool { designModel != nil }
+}
+
 extension FloorPlan {
     /// Варианты комнаты, новые первыми. Порядок и номера — по дате создания: выбрали другой — карточки не прыгают.
     var designVariants: [DesignVariant] {
