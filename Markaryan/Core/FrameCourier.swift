@@ -17,9 +17,9 @@ final class FrameCourier: NSObject, URLSessionDataDelegate {
     var systemCompletion: (() -> Void)?
 
     private let lock = NSLock()
-    private var queue: FrameQueue
+    private var queue = FrameQueue()
     /// Название работы для уведомления: «Видеоролик прогулки».
-    private var titles: [String: String]
+    private var titles: [String: String] = [:]
     private var bodies: [Int: Data] = [:]
     private var pace = 17
     private var watching = false
@@ -36,11 +36,26 @@ final class FrameCourier: NSObject, URLSessionDataDelegate {
 
     private struct Saved: Codable { var queue: FrameQueue; var titles: [String: String] }
 
+    /// Список есть, а прочитать его пока нельзя (iPhone включили и ещё не разблокировали): поверх не пишем, читаем снова.
+    private var unread = false
+
     private override init() {
-        let saved = (try? Data(contentsOf: Self.list)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
-        queue = saved?.queue ?? FrameQueue()
-        titles = saved?.titles ?? [:]
         super.init()
+        load()
+    }
+
+    /// Прочитать список; то, что успели добавить, пока он был закрыт, остаётся.
+    private func load() {
+        guard let data = try? Data(contentsOf: Self.list) else {
+            unread = FileManager.default.fileExists(atPath: Self.list.path)
+            return
+        }
+        unread = false
+        guard let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
+        let late = queue.parcels
+        queue = saved.queue
+        for parcel in late { _ = queue.add(parcel) }
+        titles = saved.titles.merging(titles) { $1 }
     }
 
     // MARK: Файлы: Application Support/FrameQueue
@@ -69,10 +84,11 @@ final class FrameCourier: NSObject, URLSessionDataDelegate {
     /// Изменить список и записать его. Возвращает то, что вернул блок.
     private func edit<T>(_ change: (inout FrameQueue) -> T) -> T {
         lock.lock(); defer { lock.unlock() }
+        if unread { load() }
         let result = change(&queue)
         let jobs = Set(queue.parcels.map(\.job))
         titles = titles.filter { jobs.contains($0.key) }
-        if let data = try? JSONEncoder().encode(Saved(queue: queue, titles: titles)) { try? data.write(to: Self.list, options: .atomic) }
+        if !unread, let data = try? JSONEncoder().encode(Saved(queue: queue, titles: titles)) { try? data.write(to: Self.list, options: .atomic) }
         return result
     }
 

@@ -57,10 +57,7 @@ enum UserMaterialFiles {
     private static var listURL: URL { folder.appendingPathComponent("materials.json") }
     private static let cache = NSCache<NSString, UIImage>()
 
-    static func list() -> [UserMaterial] {
-        guard let data = try? Data(contentsOf: listURL) else { return [] }
-        return (try? JSONDecoder().decode([UserMaterial].self, from: data)) ?? []
-    }
+    static func list() -> [UserMaterial] { StoreFiles.list(UserMaterial.self, at: listURL) }
 
     static func save(_ list: [UserMaterial]) {
         if let data = try? JSONEncoder().encode(list) { try? data.write(to: listURL, options: .atomic) }
@@ -149,9 +146,12 @@ enum UserMaterialFiles {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("WallMaterials", isDirectory: true)
         guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil), !files.isEmpty else { return }
         for file in files where file.pathExtension == "jpg" {
-            if let image = UIImage(contentsOfFile: file.path) { add(image: image, name: "", uses: [.wall], width: 30, height: 30, price: nil) }
+            // Снимок не открылся или на новый нет места — прежний остаётся, перенесём в следующий раз.
+            guard let image = UIImage(contentsOfFile: file.path),
+                  add(image: image, name: "", uses: [.wall], width: 30, height: 30, price: nil) != nil else { continue }
+            try? FileManager.default.removeItem(at: file)
         }
-        try? FileManager.default.removeItem(at: folder)
+        if (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? FileManager.default.removeItem(at: folder) }
     }
 
     func delete(_ id: UUID) {
