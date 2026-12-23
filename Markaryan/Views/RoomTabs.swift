@@ -49,9 +49,20 @@ struct RoomDimsTab: View {
         }
     }
 
-    /// «розетки, короба, балки» или сколько их уже отмечено.
+    /// Что уже нашли: «Проверить: 1 · 2 короба, балка»; деталей нет — ровные ли пол и стены; скана не было — что сюда вписать.
     private var details: String {
-        plan.features.isEmpty ? "короба, балки, розетки, неровности" : String(format: "Отмечено: %lld".tr, plan.features.count)
+        guard !plan.features.isEmpty else { return evenness ?? "короба, балки, розетки, неровности" }
+        let check = plan.features.filter { $0.needsCheck && !$0.confirmed }.count
+        let found = PlanFeatures.summary(plan.features)
+        return check > 0 ? String(format: "Проверить: %lld".tr, check) + " · " + found : found
+    }
+
+    /// Самое неровное по скану: «Пол: перепад 12 мм».
+    private var evenness: String? {
+        let lines = (plan.survey?.lines(in: plan) ?? []).filter { $0.id != "height" }
+        guard !lines.isEmpty else { return nil }
+        let rough = lines.filter { $0.grade != .good }.sorted { $0.grade > $1.grade }
+        return rough.isEmpty ? "Скан: пол, стены и углы ровные" : rough.prefix(2).map { $0.title + ": " + $0.value }.joined(separator: " · ")
     }
 
     private var perimeter: Double { RoomWalls.list(plan).reduce(0) { $0 + $1.length } }
@@ -140,12 +151,13 @@ enum RoomOpeningsText {
     }
 }
 
-/// «Как снято, в 3D»: цветная модель съёмки «План + 3D». Собирается — видно ход, не сохранилась — снять заново.
+/// «Как снято, в 3D»: цветная модель съёмки «План + 3D». Собирается — видно ход, не сохранилась — снять заново или убрать строку.
 private struct RoomAsTakenRow: View {
     let plan: FloorPlan
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var jobs = RoomScan3DJobs.shared
     @State private var viewing = false
+    @State private var asking = false
 
     var body: some View {
         if let link = plan.scan3D {
@@ -159,11 +171,24 @@ private struct RoomAsTakenRow: View {
                 MaketActionRow(symbol: "cube.transparent", title: "Как снято, в 3D", detail: "комната в цвете; мебель можно скрыть") { viewing = true }
                     .fullScreenCover(isPresented: $viewing) { RoomScan3DViewer(plan: plan) }
             } else {
-                MaketActionRow(symbol: "cube.transparent", title: "Как снято, в 3D", detail: "модель не сохранилась — снять комнату заново") {
-                    RoomRetaking.shared.start(plan.id, model: true)
-                }
+                MaketActionRow(symbol: "cube.transparent", title: "Как снято, в 3D", detail: "модель не сохранилась — снять заново или убрать") { asking = true }
+                    .confirmationDialog("3D‑модель не сохранилась", isPresented: $asking, titleVisibility: .visible) {
+                        Button("Переснять эту комнату") { RoomRetaking.shared.start(plan.id, model: true) }
+                        Button("Убрать", role: .destructive) { forget(link) }
+                        Button("Отмена", role: .cancel) {}
+                    } message: {
+                        Text("Приложение закрыли, пока модель собиралась, или её файлов нет на этом устройстве. Переснимите эту комнату — дизайн, фото и записи останутся.")
+                    }
             }
         }
+    }
+
+    /// Убираем только ссылку на модель, которой нет: размеры и дизайн комнаты те же.
+    private func forget(_ link: RoomScan3D) {
+        guard var fresh = store.floorPlans.first(where: { $0.id == plan.id }) else { return }
+        RoomScan3DStore.remove(link.folder)
+        fresh.scan3D = nil
+        store.savePlan(fresh)
     }
 }
 

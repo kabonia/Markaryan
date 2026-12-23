@@ -651,54 +651,7 @@ extension RoomSurvey {
     }
 }
 
-/// Карточка на странице комнаты: что нашли («2 короба, балка, арка, ступень 12 см…») и «Все детали (N)».
-struct PlanFeaturesCard: View {
-    let features: [PlanFeature]
-    /// Геометрия помещения по лидару — строкой под деталями (неровности, завал, углы).
-    var survey: RoomSurvey? = nil
-    /// План комнаты — чтобы стены в строке назвать буквами.
-    var plan: FloorPlan? = nil
-
-    /// «Пол: перепад 12 мм · Стена 2: завал 9 мм» — что заметно неровно (до двух пунктов), или «всё ровно».
-    private var surveyText: String? {
-        guard let survey else { return nil }
-        let lines = (plan.map { survey.lines(in: $0) } ?? survey.lines()).filter { $0.id != "height" }
-        guard !lines.isEmpty else { return nil }
-        let rough = lines.filter { $0.grade != .good }.sorted { $0.grade > $1.grade }
-        if rough.isEmpty { return "Скан: пол, стены и углы ровные".tr }
-        return rough.prefix(2).map { $0.title + ": " + $0.value }.joined(separator: " · ")
-    }
-
-    var body: some View {
-        HStack(spacing: 14) {
-            GradientIconTile("square.3.layers.3d", palette: .teal, size: 50)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Детали помещения").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                Text(features.isEmpty ? "Короба, балки, арки, ступени, плинтусы — добавьте, если они есть".tr : PlanFeatures.summary(features))
-                    .font(.subheadline).foregroundStyle(features.isEmpty ? Theme.muted : Theme.inkSecondary)
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    .lineLimit(4)
-                if let surveyText {
-                    Label(surveyText, systemImage: "ruler").font(.footnote).foregroundStyle(Theme.muted)
-                        .lineLimit(2)
-                }
-                HStack(spacing: 6) {
-                    Text(features.isEmpty ? "Добавить детали".tr : String(format: "Все детали (%lld)".tr, features.count))
-                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                    let check = features.filter { $0.needsCheck && !$0.confirmed }.count
-                    if check > 0 { StatusTag(String(format: "Проверить: %lld".tr, check), kind: .warning, icon: "questionmark") }
-                }
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
-        }
-        .padding(14)
-        .softCard()
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// «Детали помещения» комнаты: план со знаками деталей и полный список с правкой. Правки сохраняются в план.
+/// «Детали комнаты»: план со знаками деталей и полный список с правкой. Правки сохраняются в план.
 struct PlanFeaturesScreen: View {
     @EnvironmentObject private var store: AppStore
     let planID: FloorPlan.ID
@@ -744,9 +697,9 @@ struct PlanFeaturesScreen: View {
             }
         }
         .screenBackground(mesh: false)
-        .navigationTitle("Детали помещения")
+        .navigationTitle("Детали комнаты")
         .navigationBarTitleDisplayMode(.inline)
-        .helperScreen("Детали помещения", details: plan.map { PlanFeatureText.listing($0.features) } ?? "")
+        .helperScreen("Детали комнаты", details: plan.map { PlanFeatureText.listing($0.features) } ?? "")
     }
 
     private var binding: Binding<[PlanFeature]> {

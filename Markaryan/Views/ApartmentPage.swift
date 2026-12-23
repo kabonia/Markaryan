@@ -57,7 +57,7 @@ private struct ApartmentPageBody: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 topBar(summary)
-                maket(floor?.level)
+                maket(floor)
                 if summary.floors.count > 1, let floor { floors(summary, now: floor.level) }
                 if let room = summary.rooms.first(where: { $0.id == selected }) { picked(room) }
                 numbers(summary)
@@ -109,13 +109,15 @@ private struct ApartmentPageBody: View {
 
     // MARK: Макет
 
-    private func maket(_ level: Int?) -> some View {
-        let layout = MaketLayout.cached(apartment.rooms, level: level)
+    private func maket(_ floor: ApartmentSummary.Floor?) -> some View {
+        let layout = MaketLayout.cached(apartment.rooms, level: floor?.level)
+        // Номер на плане — тот же, что в списке под макетом.
+        let numbers = Dictionary((floor?.rooms ?? []).map { ($0.id, $0.number) }, uniquingKeysWith: { first, _ in first })
         let insets = EdgeInsets(top: 12, leading: threeD ? 4 : 30, bottom: 12, trailing: 4)
         return ZStack(alignment: .topTrailing) {
             MaketModelView(layout: layout, rooms: threeD ? MaketRoomInfo.all(plans: apartment.rooms, tasks: store.projectTasks, works: store.objectWorks) : [],
                            threeD: threeD, selected: $selected, showChips: threeD, insets: insets)
-                .overlay { if !threeD { ApartmentNumbers(layout: layout, selected: selected, insets: insets) } }
+                .overlay { if !threeD { ApartmentNumbers(layout: layout, numbers: numbers, selected: selected, insets: insets) } }
             MaketSegments(selection: $threeD, items: [(false, "2D", nil), (true, "3D", nil)])
         }
         .frame(height: 330)
@@ -263,6 +265,7 @@ private struct ApartmentRoomRow: View {
 /// Номера и имена на плане: номер — всегда, имя — только если помещается в комнату целиком; остальное — в списке под макетом.
 private struct ApartmentNumbers: View {
     let layout: MaketLayout
+    let numbers: [UUID: Int]
     let selected: UUID?
     let insets: EdgeInsets
 
@@ -275,9 +278,9 @@ private struct ApartmentNumbers: View {
                                height: max(10, box.size.height - insets.top - insets.bottom))
             // Та же проекция, что у макета без ярлыков.
             let projection = MaketProjection(layout: layout, threeD: false, angle: 0, frame: frame, top: 4)
-            ForEach(Array(layout.rooms.enumerated()), id: \.element.id) { index, room in
+            ForEach(layout.rooms) { room in
                 VStack(spacing: 2) {
-                    Text(verbatim: "\(index + 1)").maketFont(13, .heavy, relativeTo: .footnote, digits: true)
+                    Text(verbatim: "\(numbers[room.id] ?? 0)").maketFont(13, .heavy, relativeTo: .footnote, digits: true)
                         .foregroundStyle(room.id == selected ? Theme.onSelectedChip : Theme.onScene)
                         .frame(width: 26, height: 26).background(room.id == selected ? Theme.selectedChip : Theme.photoTag, in: Circle())
                     if fits(room, projection) {

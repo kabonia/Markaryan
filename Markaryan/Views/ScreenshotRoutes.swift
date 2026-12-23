@@ -39,7 +39,8 @@ enum ScreenshotRoute {
         let sample = "maket-a2-"
         guard route.hasPrefix(sample) else { return false }
         let name = String(route.dropFirst(sample.count))
-        return MaketA2Route.places[name] != nil || ["room", "flat"].contains(name)
+        // Страница комнаты ставит себе всё сама (`RoomShot`): второй стек вокруг дал бы вторую шапку.
+        return MaketA2Route.places[name] != nil || name.hasPrefix("room") || ["flat", "wall", "variant", "compare"].contains(name)
     }
 
     static func sampleHouse(lShape: Bool = false) -> HouseResult { DemoContent.house(lShape: lShape) }

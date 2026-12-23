@@ -428156,6 +428156,29 @@
         }
       }
     },
+    "модель не сохранилась — снять заново или убрать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the model wasn't saved — scan again or remove it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el modelo no se guardó: escanéalo otra vez o quítalo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型未保存：重新扫描或移除"
+          }
+        }
+      }
+    },
     "Ваша комната в этом стиле": {
       "extractionState": "manual",
       "localizations": {
