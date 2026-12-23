@@ -172,12 +172,12 @@ enum StudioHousePreset: String, CaseIterable, Identifiable {
             facades[level] = facade
         }
         built.root.name = "hsite"
-        // Трава за участком — до горизонта (её край прячет дымка неба студии), дом не висит над пустотой.
+        // Земля за участком (бетон, как вокруг макета) — до горизонта (её край прячет дымка неба студии), дом не висит над пустотой.
         let meadow = SCNFloor()
         meadow.reflectivity = 0
         let grass = SCNMaterial()
         grass.lightingModel = .physicallyBased
-        grass.diffuse.contents = UIColor(red: 0.42, green: 0.56, blue: 0.31, alpha: 1)
+        grass.diffuse.contents = TwinTextures.ground(.day)
         grass.roughness.contents = 1
         meadow.materials = [grass]
         let meadowNode = SCNNode(geometry: meadow)

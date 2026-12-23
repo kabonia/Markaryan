@@ -3,513 +3,324 @@ import SceneKit
 import ModelIO
 import SceneKit.ModelIO
 
-/// «Мои сканы дома»: статус обработки каждого скана на сервере; готовый — открывается макетом.
-struct HouseScansView: View {
+// MARK: - «Дом снаружи» по номеру скана
+
+/// Страница дома (`.house(номер)`): готовый — сразу с iPhone, даже без связи; считается — ход и сколько ждать;
+/// не вышло — почему и что нажать.
+struct HousePage: View {
+    let id: String
+    @ObservedObject private var center = HouseScanCenter.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var scans: [HouseScanUploader.Remote] = []
-    @State private var error: String?
-    @State private var loaded = false
-    /// Сканы, которые были в обработке при прошлом опросе: стали готовы — сообщаем.
-    @State private var waiting: Set<String> = []
-    @State private var editing = false
-    @State private var toDelete: HouseScanUploader.Remote?
+    @Environment(\.openPlace) private var open
+    @State private var asked = false
+    @State private var problem: String?
+
+    var body: some View {
+        Group {
+            if let page = center.page(id) {
+                if let house = HouseScanCenter.result(page.scan), page.scan.isReady {
+                    HouseTwinEntry(result: house, page: page)
+                } else {
+                    plain { state(page.scan) }
+                }
+            } else if asked, center.loaded {
+                plain { missing }
+            } else {
+                plain { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            }
+        }
+        .task { await center.refresh(); asked = true }
+        .alert("Не получилось удалить", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("Понятно", role: .cancel) {}
+        } message: { Text(verbatim: problem ?? "") }
+    }
+
+    private func plain<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .screenBackground()
+            .navigationTitle("Дом снаружи")
+            .navigationBarTitleDisplayMode(.inline)
+            .hidesFloatingTabBar()
+    }
+
+    @ViewBuilder private func state(_ scan: HouseScanRemote) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if scan.isFailed {
+                    MaketEmptyState(clip: "housescan", title: "Макет не получился", text: HouseScanCenter.failure(scan), button: "Снять заново", icon: "arrow.clockwise") { open(.houseOutside) }
+                    Button { Task { await remove(scan) } } label: { SecondaryActionLabel(title: "Удалить", icon: "trash") }.buttonStyle(PressScaleStyle(scale: 0.98))
+                } else {
+                    HouseWaitCard(scan: scan)
+                    Button { dismiss() } label: { SecondaryActionLabel(title: "Вернуться", icon: "chevron.left") }.buttonStyle(PressScaleStyle(scale: 0.98))
+                }
+            }
+            .padding(20).readableWidth()
+        }
+    }
+
+    private func remove(_ scan: HouseScanRemote) async {
+        if let words = await center.delete(scan) { problem = words } else { dismiss() }
+    }
+
+    @ViewBuilder private var missing: some View {
+        if let words = center.problem {
+            MaketEmptyState(clip: "house", title: "Макет дома не загрузился", text: words, button: "Повторить", icon: "arrow.clockwise", page: true) {
+                asked = false
+                Task { await center.refresh(); asked = true }
+            }
+        } else {
+            MaketEmptyState(clip: "house", title: "Этого макета больше нет", text: "Его удалили. Снимите дом ещё раз — макет появится здесь.",
+                            button: "Снять дом", icon: "viewfinder", page: true) { open(.houseOutside) }
+        }
+    }
+}
+
+/// Макет считается: ход, сколько ждать и где он появится.
+struct HouseWaitCard: View {
+    let scan: HouseScanRemote
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Собираем макет дома").maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
+            MaketRuler(progress: max(0.04, scan.progress ?? 0))
+            Text(verbatim: HouseScanCenter.stage(scan)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHero)
+            Text("Обычно 1–3 минуты. Можно уйти и свернуть приложение — пришлём уведомление, а макет появится здесь же.")
+                .font(.subheadline).foregroundStyle(Theme.onHeroMuted).fixedSize(horizontal: false, vertical: true)
+        }
+        .maketHero()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Дом без контура стен: макет не собрать, но всё, что снято, — на месте.
+struct HouseBareView: View {
+    let result: HouseResult
+    let page: HouseScanBook.Page?
+    @Environment(\.openPlace) private var open
+    @State private var asScanned = false
+    @State private var estimating = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                MaketEmptyState(clip: "housescan", title: "Мало снято для макета", text: "Стены не замкнулись. Обойдите дом ещё раз со всех сторон.",
+                                button: "Снять заново", icon: "arrow.clockwise") { open(.houseOutside) }
+                HouseSizesSection(twin: nil, result: result, page: page, onSend: nil)
+                if page?.scan.hasModel == true {
+                    Button { asScanned = true } label: { SecondaryActionLabel(title: "Как снято, в 3D", icon: "cube") }.buttonStyle(PressScaleStyle(scale: 0.98))
+                }
+                Button { HouseEstimateDoor.prepare(result, finish: nil); estimating = true } label: { SecondaryActionLabel(title: "Посчитать дом", icon: "rublesign.circle") }.buttonStyle(PressScaleStyle(scale: 0.98))
+                ShareLink(item: HouseTexts.sizes(result)) { SecondaryActionLabel(title: "Отправить размеры", icon: "paperplane") }.buttonStyle(PressScaleStyle(scale: 0.98))
+            }
+            .padding(20).readableWidth()
+        }
+        .screenBackground()
+        .navigationTitle("Дом снаружи")
+        .navigationBarTitleDisplayMode(.inline)
+        .hidesFloatingTabBar()
+        .navigationDestination(isPresented: $estimating) { HouseEstimateDoor() }
+        .sheet(isPresented: $asScanned) { if let page { HouseAsScanned(id: page.scan.id) } }
+    }
+}
+
+/// «Как снято, в 3D»: модель дома прямо из скана, без отделки.
+struct HouseAsScanned: View {
+    let id: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var url: URL?
+    @State private var problem: String?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if !loaded { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
-                    if loaded && scans.isEmpty && error == nil {
-                        // Пустой список: что здесь будет и как это получить.
-                        VStack(spacing: 10) {
-                            GradientIconTile("house.lodge.fill", palette: .green, size: 60)
-                            Text("Макетов дома пока нет").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                                .multilineTextAlignment(.center)
-                            Text("Обойдите дом с iPhone в разделе «Макет дома снаружи» — через пару минут здесь появится макет с размерами стен и крыши.")
-                                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(22)
-                        .frame(maxWidth: .infinity)
-                        .softCard()
-                    }
-                    ForEach(scans) { scan in
-                        HStack(spacing: 10) {
-                            if editing {
-                                Button { toDelete = scan } label: {
-                                    Image(systemName: "minus.circle.fill").font(.title2).foregroundStyle(Theme.danger)
-                                }
-                                .accessibilityLabel("Удалить")
-                            }
-                            if scan.status == "ready", scan.result != nil, !editing {
-                                NavigationLink { HouseResultView(scan: scan) } label: { HouseScanRow(scan: scan) }
-                                    .buttonStyle(PremiumCardPressStyle())
-                            } else {
-                                HouseScanRow(scan: scan)
-                            }
-                        }
-                        .contextMenu {
-                            Button(role: .destructive) { toDelete = scan } label: { Label("Удалить макет", systemImage: "trash") }
-                        }
-                    }
-                    if let error {
-                        // Ошибка простыми словами и что делать.
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label("Не получилось загрузить макеты", systemImage: "exclamationmark.triangle")
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                            Text(error.tr).font(.footnote).foregroundStyle(Theme.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text("Проверьте интернет и потяните список вниз, чтобы попробовать ещё раз.")
-                                .font(.footnote).foregroundStyle(Theme.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .softCard(radius: 18)
-                    }
+            ZStack {
+                if let url {
+                    HouseModelView(url: url).ignoresSafeArea(edges: .bottom)
+                } else if let problem {
+                    MaketEmptyState(symbol: "cube", title: "Модель не загрузилась", text: problem, button: "Повторить", icon: "arrow.clockwise", page: true) { Task { await load() } }
+                } else {
+                    ProgressView()
                 }
-                .padding(20)
-                .readableWidth()
             }
-            .screenBackground(mesh: false)
-            .navigationTitle("Мои макеты дома")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .screenBackground()
+            .overlay(alignment: .bottom) {
+                if let url {
+                    ShareLink(item: url) { MaketButtonFace(title: "Отправить файл", icon: "paperplane", kind: .second, wide: false) }
+                        .buttonStyle(PressScaleStyle(scale: 0.97)).padding(20)
+                }
+            }
+            .navigationTitle("Как снято, в 3D")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if !scans.isEmpty { Button(editing ? "Готово" : "Изменить") { withAnimation { editing.toggle() } } }
-                }
-                ToolbarItem(placement: .topBarTrailing) { Button("Закрыть") { dismiss() } }
-            }
-            .confirmationDialog("Удалить макет дома? Размеры и 3D‑модель удалятся с сервера.", isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }), titleVisibility: .visible) {
-                Button("Удалить", role: .destructive) { if let scan = toDelete { Task { await delete(scan) } } }
-                Button("Отмена", role: .cancel) { toDelete = nil }
-            } message: {
-                Text("Оплаченный макет останется в «Профиль → История кредитов → Оплаченные».")
-            }
-            .refreshable { await refresh() }
-            .task {
-                BackgroundAI.askForNotificationsOnce()
-                // Пока экран открыт — обновляем каждые 10 с, если что-то в обработке.
-                while !Task.isCancelled {
-                    await refresh()
-                    let busy = scans.contains { $0.status == "queued" || $0.status == "processing" }
-                    try? await Task.sleep(for: .seconds(busy ? 10 : 60))
-                }
-            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
         }
+        .task { await load() }
     }
 
-    private func delete(_ scan: HouseScanUploader.Remote) async {
-        toDelete = nil
-        guard let uploader = HouseScanUploader() else { return }
-        withAnimation { scans.removeAll { $0.id == scan.id } }
-        // Оплаченный макет — в «Оплаченные»: 3D‑модель (скачается, если её ещё нет на iPhone) и размеры.
-        if scan.hasModel { _ = try? await uploader.model(scan.id) }
-        DataDeletionCenter.archiveHouseScan(id: scan.id, result: scan.result)
-        do {
-            try await uploader.delete(scan.id)
-            DataLedger.hide(.houseScan, key: scan.id)
-            ObjectLinks.shared.unlink(.houseScan, id: scan.id)
-            DataDeletionCenter.announce()
-            Haptics.success()
-        } catch {
-            self.error = error.localizedDescription
-            await refresh()
-        }
-    }
-
-    private func refresh() async {
-        guard let uploader = HouseScanUploader() else { error = "Сервис макетов сейчас недоступен."; loaded = true; return }
-        do {
-            let fresh = try await uploader.list()
-            for scan in fresh where waiting.contains(scan.id) && scan.status == "ready" {
-                Haptics.success()
-                BackgroundAI.notify(title: "Макет дома готов", body: "Откройте «Мои макеты дома», чтобы посмотреть размеры и 3D‑модель.")
-            }
-            waiting = Set(fresh.filter { $0.status == "queued" || $0.status == "processing" }.map(\.id))
-            let hidden = DataLedger.hiddenKeys(.houseScan)
-            scans = fresh.filter { !hidden.contains($0.id) }
-            error = nil
-        } catch {
-            self.error = error.localizedDescription
-        }
-        loaded = true
+    private func load() async {
+        problem = nil
+        guard let uploader = HouseScanUploader() else { problem = "Сервис макетов сейчас недоступен."; return }
+        do { url = try await uploader.model(id) } catch { problem = error.localizedDescription }
     }
 }
 
-struct HouseScanRow: View {
-    let scan: HouseScanUploader.Remote
+// MARK: - Раздел «Размеры»
 
-    private var date: String {
-        guard let raw = scan.createdAt, let date = ISO8601DateFormatter.withFraction.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) else { return "Скан".tr }
-        return date.formatted(date: .abbreviated, time: .shortened)
-    }
+struct HouseSizesSection: View {
+    let twin: HouseTwin?
+    let result: HouseResult?
+    let page: HouseScanBook.Page?
+    /// «Отправить» — белой кнопкой под размерами; nil — у экрана своя.
+    let onSend: (() -> Void)?
+    @State private var part = Part.walls
 
-    private var statusText: String {
-        switch scan.status {
-        case "uploading": return "Загрузка не закончена — откройте «Макет дома снаружи» и нажмите «Отправить»"
-        case "queued": return scan.queuePosition.map { $0 > 1 ? String(format: "В очереди: %lld".tr, $0) : "Скоро начнём" } ?? "В очереди"
-        case "processing": return scan.message ?? "Обрабатываем…"
-        case "ready":
-            if let w = scan.result?.footprint?.gableWidth?.value, let l = scan.result?.footprint?.length?.value {
-                return String(localized: "Готово · \(Units.length(w)) × \(Units.length(l))")
-            }
-            return "Готово"
-        case "failed": return scan.message ?? "Не получилось"
-        default: return scan.message ?? scan.status
-        }
+    enum Part: String, CaseIterable { case walls, roof, openings, areas }
+
+    private var house: HouseResult { result ?? HouseResult() }
+
+    /// Четыре вкладки: значок над словом — «Размеры, Крыша, Проёмы, Площади» видны целиком.
+    private var parts: [MaketChoice<Part>] {
+        var list = [MaketChoice(id: Part.walls, symbol: "ruler", title: "Стены", detail: ""), MaketChoice(id: Part.roof, symbol: "triangle", title: "Крыша", detail: "")]
+        if !(house.openings ?? []).isEmpty { list.append(MaketChoice(id: Part.openings, symbol: "window.vertical.closed", title: "Окна", detail: "")) }
+        list.append(MaketChoice(id: Part.areas, symbol: "square.dashed", title: "Площади", detail: ""))
+        return list
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            GradientIconTile(scan.status == "ready" ? "house.lodge.fill" : scan.status == "failed" ? "exclamationmark.triangle.fill" : "hourglass",
-                             palette: scan.status == "ready" ? .green : scan.status == "failed" ? .pink : .amber, size: 44)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(date).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                Text(statusText.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-                if scan.status == "processing", let p = scan.progress { ProgressView(value: p) }
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(Array((house.warnings ?? []).compactMap(\.text).enumerated()), id: \.offset) { _, text in
+                Label(text.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.accentDeep)
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            Spacer(minLength: 0)
-            if scan.status == "ready" { Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint) }
-        }
-        .padding(14).softCard(radius: Theme.Radius.card)
-    }
-}
-
-extension ISO8601DateFormatter {
-    static let withFraction: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-}
-
-/// Макет дома: 3D‑модель, размеры с метками достоверности, крыша, площади для сметы, проверка по участку.
-struct HouseResultView: View {
-    @EnvironmentObject private var store: AppStore
-    let scan: HouseScanUploader.Remote
-    @State private var modelURL: URL?
-    @State private var modelError: String?
-    /// Единицы: м или футы (по стране iPhone, можно переключить).
-    @State private var imperial = Units.imperial
-    @State private var snapshotter = SceneSnapshotter()
-    @State private var proStudio = false
-    /// Какая карточка цифр открыта: 0 — размеры, 1 — крыша, 2 — проёмы, 3 — площади.
-    @State private var section = 0
-    /// Плитка «Двойник» в сетке действий открывает двойник дома.
-    @State private var openTwin = false
-
-    private var result: HouseResult { scan.result ?? HouseResult() }
-    private var unitTitle: String { imperial ? "Футы" : "Метры" }
-
-    /// Вкладки цифр обмера; «Проёмы» — только когда окна и двери найдены.
-    private var sectionTabs: [StudioTab<Int>] {
-        var tabs: [StudioTab<Int>] = [StudioTab(0, "Размеры", "ruler"), StudioTab(1, "Крыша", "triangle")]
-        if !(result.openings ?? []).isEmpty { tabs.append(StudioTab(2, "Проёмы", "window.vertical.closed")) }
-        tabs.append(StudioTab(3, "Площади", "square.dashed"))
-        return tabs
-    }
-
-    @ViewBuilder private var sectionContent: some View {
-        switch section {
-        case 0: dimensions
-        case 1: roof
-        case 2: openings
-        default: areas
-        }
-    }
-
-    /// Что делать с макетом дальше: двойник, студия, смета и картинка, сохранение в проект.
-    @ViewBuilder private var nextBlock: some View {
-        SectionTitle(eyebrow: "Что дальше", title: "Двойник, студия и смета").padding(.top, 6).id("next")
-        NavigationLink { HouseTwinEntry(result: result) } label: { HouseTwinCard() }
-            .buttonStyle(PremiumCardPressStyle())
-        Button { Haptics.tap(); proStudio = true } label: { ProStudioCard(subtitle: "Дом снаружи: фасад, кровля, окна, забор, участок и солнце по часам — и фотореализм этого вида.") }
-            .buttonStyle(PremiumCardPressStyle())
-            .fullScreenCover(isPresented: $proStudio) { ProStudioScreen(house: result, startOutside: true) }
-        HouseNextSteps(result: result, snapshotter: snapshotter, hasModel: scan.hasModel, imperial: imperial)
-        SaveToObjectButton(kind: .houseScan, id: scan.id, title: "Макет дома снаружи",
-                           subtitle: result.footprintArea.map { "Пятно застройки \(Units.area($0))" })
-    }
-
-    /// Цифры обмера — по вкладкам, а не четырьмя карточками подряд.
-    @ViewBuilder private var measuresBlock: some View {
-        SectionTitle(eyebrow: "Из скана", title: "Размеры дома").padding(.top, 6).id("measures")
-        PillSegmented(selection: $section.animation(.spring(response: 0.4, dampingFraction: 0.86)),
-                      segments: sectionTabs.map { PillSegment($0.title, value: $0.value, icon: $0.icon) }, style: .neutral)
-        sectionContent
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
-            .id(section)
-    }
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(Array((result.warnings ?? []).enumerated()), id: \.offset) { _, warning in
-                        if let text = warning.text {
-                            Label(text.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.ink)
-                                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        }
+            MaketNumbers(items: numbers)
+            if result == nil, let twin { plain(twin) } else {
+                MaketModeSwitch(parts, selection: $part)
+                Group {
+                    switch part {
+                    case .walls: walls
+                    case .roof: roof
+                    case .openings: openings
+                    case .areas: areas
                     }
-                    header.appearStagger(index: 0)
-                    model.appearStagger(index: 1)
-                    statsRow.appearStagger(index: 2)
-                    actionsGrid(proxy).appearStagger(index: 3)
-                    StepsBar(steps: ["Обход", "Макет", "3D и рендер", "Смета"], current: 1,
-                             hint: "Проверьте размеры, затем откройте двойник дома или посчитайте смету.")
-                    FeatureGuideCard(.houseResult)
-                    nextBlock
-                    // Перерисовать цифры в новых единицах; смета и картинка выше остаются.
-                    VStack(alignment: .leading, spacing: 18) { measuresBlock }.id(imperial)
-                    parcel
-                    quality
-                }
-                .padding(20)
-                .readableWidth()
-            }
-        }
-        .screenBackground()
-        .navigationDestination(isPresented: $openTwin) { HouseTwinEntry(result: result) }
-        .navigationTitle("Макет дома")
-        .featureIntro(.houseResult)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await loadModel() }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { imperial.toggle(); Units.imperial = imperial } label: {
-                    Label(unitTitle.tr, systemImage: "arrow.left.arrow.right").labelStyle(.titleAndIcon)
-                }
-                .font(.subheadline.weight(.semibold))
-                .accessibilityHint(Text("Переключить метры и футы"))
-            }
-        }
-    }
-
-    // MARK: 3D
-
-    private var model: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous)
-        return ZStack {
-            shape.fill(Theme.panelRaised)
-            if let modelURL {
-                HouseModelView(url: modelURL, snapshotter: snapshotter).clipShape(shape)
-                    .transition(.opacity)
-            } else if let modelError {
-                VStack(spacing: 10) {
-                    GradientIconTile("cube.transparent", palette: .slate, size: 52)
-                    Text(modelError.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                }
-                .padding()
-            } else {
-                VStack(spacing: 10) {
-                    GradientIconTile("cube.fill", palette: .teal, size: 52).shimmer()
-                    ProgressView().tint(Theme.accent)
                 }
             }
-        }
-        .frame(height: 320)
-        .animation(.easeInOut(duration: 0.35), value: modelURL)
-        .softCard(radius: Theme.Radius.hero, raised: true)
-        .overlay(alignment: .bottomLeading) {
-            // Подсказка жестов — только когда модель на экране.
-            if modelURL != nil {
-                Label("Крутите пальцем, щипок — масштаб", systemImage: "hand.draw")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12).padding(.vertical, 7).glassSurface(in: MaketPlate()).padding(12)
-                    .allowsHitTesting(false)
+            if let onSend {
+                Button { Haptics.tap(); onSend() } label: { SecondaryActionLabel(title: "Отправить", icon: "paperplane") }.buttonStyle(PressScaleStyle(scale: 0.98))
             }
-        }
-        .overlay(alignment: .topLeading) {
-            if modelURL != nil { StatusTag("3D‑модель", kind: .accent, icon: "cube.fill").padding(12).allowsHitTesting(false) }
-        }
-    }
-
-    // MARK: Шапка, цифры, действия
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            KickerLabel("Макет дома снаружи", icon: "house.lodge.fill")
-            Text(result.shapeTitle.map { "\($0.tr) дом" } ?? "Макет дома".tr).screenTitleStyle()
-            Text(result.roofTitle.tr).captionStyle()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Три главные цифры обмера крупно.
-    private var statsRow: some View {
-        LazyVGrid(columns: AdaptiveGrid.stats, spacing: 10) {
-            HouseStatTile(symbol: "square.dashed", palette: .green, value: result.footprintArea.map { Units.area($0) } ?? "—", title: "Пятно застройки")
-            HouseStatTile(symbol: "triangle.fill", palette: .orange, value: result.roofArea.map { Units.area($0) } ?? "—", title: "Кровля")
-            HouseStatTile(symbol: "arrow.up.and.down", palette: .blue, value: result.eaveHeight?.value.map { Units.length($0) } ?? "—", title: "Высота до карниза")
-        }
-    }
-
-    /// Быстрые действия с объёмными плитками.
-    private func actionsGrid(_ proxy: ScrollViewProxy) -> some View {
-        LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-            IconTileButton("Двойник", symbol: "house.fill", palette: .teal, caption: "3D‑копия дома", featured: true) { openTwin = true }
-            IconTileButton("Студия", symbol: "cube.transparent.fill", palette: .violet, caption: "фасад и кровля") { proStudio = true }
-            IconTileButton("Размеры", symbol: "ruler.fill", palette: .blue, caption: "все цифры") {
-                section = 0
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { proxy.scrollTo("measures", anchor: .top) }
-            }
-            IconTileButton("Смета", symbol: "rublesign.circle.fill", palette: .amber, caption: "материалы и цена") {
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { proxy.scrollTo("next", anchor: .top) }
+            ForEach(twin?.notes ?? [], id: \.self) { note in
+                Label(note.tr, systemImage: "info.circle").font(.subheadline).foregroundStyle(Theme.muted)
             }
         }
     }
 
-    private func loadModel() async {
-        guard scan.hasModel, let uploader = HouseScanUploader() else { modelError = "3D‑модели нет — только размеры."; return }
-        do { modelURL = try await uploader.model(scan.id) } catch { modelError = error.localizedDescription }
+    private var numbers: [(value: String, label: String)] {
+        let floors = twin.map { $0.attic ? String(format: "%lld + мансарда".tr, $0.floors) : "\($0.floors)" }
+        var list = [(value: (house.footprintArea ?? twin?.footprintArea).map { Units.area($0, digits: 0) } ?? "—", label: "застройка".tr),
+                    (value: (house.roofArea ?? twin?.roofArea).map { Units.area($0, digits: 0) } ?? "—", label: "крыша".tr)]
+        if let floors { list.append((value: floors, label: "этажей".tr)) }
+        return list
     }
 
-    // MARK: Размеры
-
-    private var dimensions: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Размеры").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-            if let shape = result.shapeTitle, let sides = result.footprint?.polygon?.sides {
-                Text("\(shape.tr) дом: стороны \(sides.map { Units.length($0) }.joined(separator: " · "))")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            }
-            MeasureRow(title: result.roof?.type == "gable" ? "Ширина торца" : "Ширина дома", measure: result.footprint?.gableWidth, unit: "м")
-            MeasureRow(title: "Длина дома", measure: result.footprint?.length, unit: "м")
-            MeasureRow(title: "Высота до карниза", measure: result.eaveHeight, unit: "м")
-            if let control = result.control, let tape = control.tape, let delta = control.deltaCm {
-                HStack {
-                    Image(systemName: abs(delta) <= 3 ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(abs(delta) <= 3 ? Theme.success : Theme.gold)
-                    Text("Рулетка \(Units.length(tape)) — макет \(Units.delta(cm: delta))")
-                        .font(.footnote)
-                }
-            }
-            if let side = result.blockedSide, let tape = side.tape, let delta = side.deltaCm {
-                HStack {
-                    Image(systemName: abs(delta) <= 5 ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(abs(delta) <= 5 ? Theme.success : Theme.gold)
-                    Text("Недоступная сторона: введено \(Units.length(tape)) — достроено \(Units.delta(cm: delta))")
-                        .font(.footnote)
-                }
-            }
-            HStack(spacing: 14) {
-                Legend(color: Theme.success, text: "измерено")
-                Legend(color: Theme.gold, text: "по фото")
-                Legend(color: Theme.muted, text: "предположение")
-            }
-            .padding(.top, 2)
+    /// Дом открыт с плашки задач: обмера под рукой нет, цифры — из самого макета.
+    private func plain(_ twin: HouseTwin) -> some View {
+        HouseCard("Размеры") {
+            HouseFact("Периметр", Units.run(twin.perimeter))
+            HouseFact("Высота до карниза", Units.length(twin.eave))
+            HouseFact("Высота конька", Units.length(twin.ridge))
+            HouseFact("Уклон крыши", "\(HouseTakeoff.fmt(twin.pitchDeg, 0))°")
+            HouseFact("Фасады без окон и дверей", Units.area(twin.wallNet))
         }
-        .padding(18).softCard()
     }
 
-    // MARK: Крыша
+    private var walls: some View {
+        HouseCard("Стены") {
+            if let shape = house.shapeTitle, let sides = house.footprint?.polygon?.sides {
+                Text(String(format: "%@ дом: стороны %@".tr, shape.tr, sides.map { Units.length($0) }.joined(separator: " · "))).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            MeasureRow(title: house.roof?.type == "gable" ? "Ширина торца" : "Ширина дома", measure: house.footprint?.gableWidth, unit: "м")
+            MeasureRow(title: "Длина дома", measure: house.footprint?.length, unit: "м")
+            MeasureRow(title: "Высота до карниза", measure: house.eaveHeight, unit: "м")
+            if let control = house.control, let tape = control.tape, let delta = control.deltaCm {
+                check(abs(delta) <= 3, String(format: "Рулетка %@ — макет %@".tr, Units.length(tape), Units.delta(cm: delta)))
+            }
+            if let side = house.blockedSide, let tape = side.tape, let delta = side.deltaCm {
+                check(abs(delta) <= 5, String(format: "Недоступная сторона: введено %@ — достроено %@".tr, Units.length(tape), Units.delta(cm: delta)))
+            }
+            FlowLayout(spacing: 14) {
+                Legend(color: MeasureRow.color(0), text: "измерено")
+                Legend(color: MeasureRow.color(1), text: "по фото")
+                Legend(color: MeasureRow.color(2), text: "предположение")
+            }
+            Text("Перед закупкой сверьте одну стену рулеткой.").font(.subheadline).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private func check(_ good: Bool, _ text: String) -> some View {
+        Label { Text(verbatim: text).font(.subheadline).foregroundStyle(Theme.ink) } icon: {
+            Image(systemName: good ? "checkmark.seal.fill" : "exclamationmark.triangle.fill").foregroundStyle(good ? Theme.success : Theme.warning)
+        }
+    }
 
     private var roof: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Крыша").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-            Text(result.roofTitle.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-            Text("Входит в этот макет: высота и уклон — по стенам и фото обхода, кровля и детали — по снимкам крыши.")
-                .font(.footnote).foregroundStyle(Theme.muted)
-            MeasureRow(title: "Высота конька", measure: result.roof?.ridgeHeight, unit: "м")
-            MeasureRow(title: "Уклон", measure: result.roof?.pitchDeg, unit: "°", digits: 1)
-            if let left = result.roof?.pitchLeftDeg, let right = result.roof?.pitchRightDeg, result.roof?.symmetric == false {
-                Text("Скаты разные: \(ParcelRules.format(left, digits: 1))° и \(ParcelRules.format(right, digits: 1))°").font(.footnote).foregroundStyle(Theme.muted)
+        HouseCard("Крыша") {
+            Text(house.roofTitle.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            MeasureRow(title: "Высота конька", measure: house.roof?.ridgeHeight, unit: "м")
+            MeasureRow(title: "Уклон", measure: house.roof?.pitchDeg, unit: "°", digits: 1)
+            if let left = house.roof?.pitchLeftDeg, let right = house.roof?.pitchRightDeg, house.roof?.symmetric == false {
+                Text(String(format: "Скаты разные: %@° и %@°".tr, ParcelRules.format(left, digits: 1), ParcelRules.format(right, digits: 1))).font(.subheadline).foregroundStyle(Theme.muted)
             }
-            if result.hasOverhangs {
-                MeasureRow(title: "Свес по карнизу", measure: result.roof?.overhangEave, unit: "м")
-                MeasureRow(title: "Свес по фронтону", measure: result.roof?.overhangGable, unit: "м")
+            if house.hasOverhangs {
+                MeasureRow(title: "Свес по карнизу", measure: house.roof?.overhangEave, unit: "м")
+                MeasureRow(title: "Свес по фронтону", measure: house.roof?.overhangGable, unit: "м")
             }
-            if let a = result.roofArea { infoLine(result.hasOverhangs ? "Площадь кровли (со свесами)" : "Площадь кровли", Units.area(a)) }
-            if let photo = result.roof?.byPhoto {
-                if let covering = photo.covering, !covering.isEmpty { infoLine("Кровля", covering) }
-                if let color = photo.color, !color.isEmpty { infoLine("Цвет", color) }
-                let details = (photo.details ?? []).compactMap { d -> String? in
-                    guard let ru = d.ru, !ru.isEmpty else { return nil }
-                    let count = (d.count ?? 0) > 1 ? " ×\(Int(d.count ?? 0))" : ""
-                    return d.seen == false ? "\(ru)\(count) (" + "предположение".tr + ")" : "\(ru)\(count)"
-                }
-                if !details.isEmpty { infoLine("На крыше", details.joined(separator: ", ")) }
-                if let hidden = photo.hidden, !hidden.isEmpty { infoLine("Не попало в кадр", hidden.joined(separator: "; ")) }
+            if let photo = house.roof?.byPhoto {
+                if let covering = photo.covering, !covering.isEmpty { HouseFact("Кровля сейчас", covering) }
+                if let color = photo.color, !color.isEmpty { HouseFact("Цвет", color) }
+                let details = (photo.details ?? []).compactMap(Self.detail)
+                if !details.isEmpty { HouseFact("На крыше", details.joined(separator: ", ")) }
+                if let hidden = photo.hidden, !hidden.isEmpty { HouseFact("Не попало в кадр", hidden.joined(separator: "; ")) }
             }
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
     }
 
-    // MARK: Окна и двери
+    private static func detail(_ d: HouseResult.Detail) -> String? {
+        guard let ru = d.ru, !ru.isEmpty else { return nil }
+        let count = (d.count ?? 0) > 1 ? " ×\(Int(d.count ?? 0))" : ""
+        return ru + count + (d.seen == false ? " (" + "предположение".tr + ")" : "")
+    }
 
-    @ViewBuilder private var openings: some View {
-        let list = result.openings ?? []
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Окна и двери").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-                if let s = result.openingsSummary {
-                    Text("Окон: \(s.windows ?? 0) · дверей: \(s.doors ?? 0) · площадь проёмов \(Units.area(s.area ?? 0))")
-                        .font(.subheadline.weight(.semibold))
-                }
-                ForEach(list) { o in
-                    HStack {
-                        Circle().fill(o.source == "photo" ? Theme.fill : Theme.muted).frame(width: 8, height: 8)
-                        Text(o.title.tr).font(.footnote)
-                        Spacer()
-                        Text("\(Units.length(o.width ?? 0)) × \(Units.length(o.height ?? 0))")
-                            .font(.footnote.weight(.semibold).monospacedDigit())
-                        if let sill = o.sill, sill > 0.15 {
-                            Text("низ \(Units.length(sill))").font(.footnote).foregroundStyle(Theme.muted)
-                        }
+    private var openings: some View {
+        HouseCard("Окна и двери") {
+            if let s = house.openingsSummary {
+                Text(String(format: "Окон: %lld, дверей: %lld".tr, s.windows ?? 0, s.doors ?? 0) + " · " + Units.area(s.area ?? 0)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            }
+            ForEach(house.openings ?? []) { o in
+                HStack(spacing: 8) {
+                    Circle().fill(MeasureRow.color(o.source == "photo" ? 1 : 2)).frame(width: 8, height: 8)
+                    Text(o.title.tr).font(.subheadline).foregroundStyle(Theme.ink)
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("\(Units.length(o.width ?? 0)) × \(Units.length(o.height ?? 0))").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.ink)
+                        if let sill = o.sill, sill > 0.15 { Text(String(format: "от земли %@".tr, Units.length(sill))).font(.footnote).foregroundStyle(Theme.muted) }
                     }
                 }
-                Text("Размеры — по фото и стенам, снятым iPhone Pro (±2–3 см). Окно, отмеченное на одном фото, — с серой меткой: проверьте рулеткой.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                .accessibilityElement(children: .combine)
             }
-            .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
+            Text("Точность — 2–3 см. Серая метка — окно попало в один кадр: проверьте рулеткой.").font(.subheadline).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
-
-    // MARK: Площади для сметы
 
     private var areas: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Площади для сметы").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-            if let a = result.footprintArea { infoLine("Пятно застройки", Units.area(a)) }
-            if let p = result.perimeter { infoLine("Периметр (отмостка, цоколь)", Units.run(p)) }
-            if let a = result.roofArea { infoLine(result.hasOverhangs ? "Кровля (со свесами)" : "Кровля (без свесов)", Units.area(a)) }
-            if let a = result.facadeArea { infoLine("Фасады всего", Units.area(a)) }
-            if !(result.openings ?? []).isEmpty, let a = result.facadeNetArea { infoLine("Фасады без окон и дверей", Units.area(a)) }
-            if let g = result.gutterLength { infoLine("Водосточный жёлоб", Units.run(g)) }
-            if let facade = result.roof?.byPhoto?.facade, !facade.isEmpty { infoLine("Стены сейчас", facade) }
-        }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
-    }
-
-    // MARK: Участок
-
-    @ViewBuilder private var parcel: some View {
-        if let stored = ParcelStore.load(store.activeProjectID), let building = result.siteBuilding(parcel: stored) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(String(format: "Участок %@".tr, stored.cadNumber)).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-                ForEach(ParcelRules.check(parcel: stored, buildings: [building])) { FindingRow(finding: $0) }
-                Text("Предварительно: дом поставлен на карту по GPS и компасу (±5–15 м). Точная привязка — по двум углам участка, на этапе «Участок».")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            }
-        }
-    }
-
-    private var quality: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let q = result.quality {
-                Text("Кадров с лидаром: \(q.framesWithDepth ?? 0) из \(q.frames ?? 0); смазанных отброшено: \(q.rejectedBlurry ?? 0); обработка \(Int(q.seconds ?? 0)) с.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            }
-        }
-    }
-
-    private func infoLine(_ title: String, _ value: String) -> some View {
-        HStack(alignment: .top) {
-            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
-            Spacer(minLength: 12)
-            Text(value).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
+        HouseCard("Площади") {
+            if let a = house.footprintArea { HouseFact("Пятно застройки", Units.area(a)) }
+            if let p = house.perimeter { HouseFact("Периметр (отмостка, цоколь)", Units.run(p)) }
+            if let a = house.roofArea { HouseFact(house.hasOverhangs ? "Кровля (со свесами)" : "Кровля (без свесов)", Units.area(a)) }
+            if let a = house.facadeArea { HouseFact("Фасады всего", Units.area(a)) }
+            if !(house.openings ?? []).isEmpty, let a = house.facadeNetArea { HouseFact("Фасады без окон и дверей", Units.area(a)) }
+            if let g = house.gutterLength { HouseFact("Водосточный жёлоб", Units.run(g)) }
+            if let facade = house.roof?.byPhoto?.facade, !facade.isEmpty { HouseFact("Стены сейчас", facade) }
         }
     }
 }
@@ -520,13 +331,10 @@ struct MeasureRow: View {
     let unit: String
     var digits = 2
 
-    private var color: Color {
-        switch measure?.trust ?? 2 {
-        case 0: return Theme.success
-        case 1: return Theme.gold
-        default: return Theme.muted
-        }
-    }
+    private var color: Color { Self.color(measure?.trust ?? 2) }
+
+    /// Измерено, по фото, предположение — одни цвета у меток и у подписи под ними.
+    static func color(_ trust: Int) -> Color { trust == 0 ? Theme.success : (trust == 1 ? Theme.pick : Theme.faint) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -544,29 +352,9 @@ struct MeasureRow: View {
                 }
             }
             if let measure, measure.value != nil {
-                Text(measure.note.map { "\(measure.sourceTitle): \($0)" } ?? measure.sourceTitle).font(.footnote).foregroundStyle(Theme.muted).padding(.leading, 16)
+                Text(verbatim: [measure.sourceTitle.tr, measure.note?.tr].compactMap { $0 }.joined(separator: ": ")).font(.footnote).foregroundStyle(Theme.muted).padding(.leading, 16)
             }
         }
-    }
-}
-
-/// Плитка цифры обмера: объёмная иконка, крупное значение, подпись.
-private struct HouseStatTile: View {
-    let symbol: String
-    let palette: IconPalette
-    let value: String
-    let title: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            GradientIconTile(symbol, palette: palette, size: 34)
-            Text(value).font(.system(.headline, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
-            Text(title.tr).font(.captionSmall).foregroundStyle(Theme.muted).lineLimit(2)
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 20)
     }
 }
 
@@ -575,6 +363,176 @@ struct Legend: View {
     let text: String
     var body: some View {
         HStack(spacing: 5) { Circle().fill(color).frame(width: 7, height: 7); Text(text.tr).font(.footnote).foregroundStyle(Theme.muted) }
+    }
+}
+
+// MARK: - Дома списком
+
+/// Снятые дома объекта: неотправленные, те, что считаются, готовые и неудачные — с одной кнопкой у каждого. Пусто — ничего
+/// не показывает. Стоит на «Доме», во «Всех комнатах» и под съёмкой; второго списка домов в приложении нет.
+struct HouseScansInline: View {
+    /// Чьи дома; nil — открытого объекта.
+    var object: UUID? = nil
+    var title: String? = "Дома"
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var center = HouseScanCenter.shared
+    @ObservedObject private var links = ObjectLinks.shared
+    @State private var deleting: HouseScanRemote?
+    @State private var erasing: HouseScanStore.Pending?
+    @State private var moving: HouseScanRemote?
+    @State private var problem: String?
+
+    private var owner: UUID? { object ?? store.activeProjectID }
+
+    var body: some View {
+        let pages = center.pages(in: owner)
+        VStack(alignment: .leading, spacing: 10) {
+            if !pages.isEmpty || !center.unsent.isEmpty {
+                if let title { SectionHeader(title) }
+                ForEach(center.unsent) { scan in HouseUnsentRow(scan: scan, sending: center.sending) { erasing = scan } failed: { problem = $0 } }
+                ForEach(pages, id: \.scan.id) { page in row(page.scan) }
+            }
+        }
+        .task { center.reloadUnsent(); await center.refresh() }
+        .confirmationDialog("Удалить макет дома? Размеры и 3D‑модель сотрутся.", isPresented: shown($deleting), titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) { if let scan = deleting { Task { problem = await center.delete(scan) } } }
+            Button("Отмена", role: .cancel) {}
+        } message: { if deleting?.isReady == true { Text("Оплаченный макет останется в «Оплаченных».") } }
+        .confirmationDialog("Удалить неотправленный скан? Кадры сотрутся с iPhone.", isPresented: shown($erasing), titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) { if let scan = erasing { center.deleteUnsent(scan) } }
+            Button("Отмена", role: .cancel) {}
+        }
+        .alert("Не получилось", isPresented: shown($problem)) { Button("Понятно", role: .cancel) {} } message: { Text(verbatim: problem ?? "") }
+        .sheet(item: $moving) { scan in
+            NavigationStack {
+                ObjectPickerSheet(title: "В какой объект", current: links.object(of: .houseScan, id: scan.id), linkKind: .houseScan) { target in
+                    links.link(.houseScan, id: scan.id, to: target, title: "Дом снаружи".tr)
+                    if target == store.activeProjectID { store.scheduleKindRefresh() }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func shown<T>(_ value: Binding<T?>) -> Binding<Bool> { Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } }) }
+
+    private func row(_ scan: HouseScanRemote) -> some View {
+        HStack(spacing: 8) {
+            PlaceLink(place: .house(scan.id)) { HouseScanRow(scan: scan) }.buttonStyle(PressScaleStyle(scale: 0.98))
+            Menu {
+                Button { moving = scan } label: { Label("В другой объект", systemImage: "folder") }
+                Button(role: .destructive) { deleting = scan } label: { Label("Удалить", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).quietPlate()
+            }
+            .accessibilityLabel(Text("Ещё"))
+        }
+        .padding(12).softCard()
+    }
+}
+
+/// «Дома» во «Всех комнатах»: снятые дома, «Дом из комнат» и съёмка — под списком комнат.
+struct HousesOfObject: View {
+    let object: UUID
+    @EnvironmentObject private var store: AppStore
+
+    /// Дом собирают из комнат, когда их хотя бы две; у квартиры дома нет.
+    private var fromRooms: Bool { store.objectKind.hasExterior && store.plans(in: object).count >= 2 }
+    private var canScan: Bool { store.objectKind.hasExterior && RoomWay.scans }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HouseScansInline(object: object)
+            if object == store.activeProjectID ?? AppStore.looseWorkID, fromRooms || canScan {
+                MaketActionGroup {
+                    if fromRooms { PlaceRow(.houseFromRooms, "square.on.square.dashed", "Дом из комнат", "собрать дом из снятых комнат", clip: "apartment", last: !canScan) }
+                    if canScan { PlaceRow(.houseOutside, "house", "Снять дом снаружи", "обойдите дом с камерой", clip: "housescan", last: true) }
+                }
+            }
+        }
+        .padding(.top, 8)
+    }
+}
+
+/// Снято, но не отправлено: «Отправить» и «Удалить» на виду.
+private struct HouseUnsentRow: View {
+    let scan: HouseScanStore.Pending
+    let sending: HouseScanCenter.Sending?
+    let erase: () -> Void
+    let failed: (String) -> Void
+    @Environment(\.openPlace) private var open
+
+    private var mine: HouseScanCenter.Sending? { sending?.folder == scan.folder ? sending : nil }
+
+    private var note: String {
+        if let mine { return mine.text.tr }
+        if scan.state.sendWhenOn == true { return "Отправим сами, когда обработка заработает.".tr }
+        if scan.state.status == "uploading" { return "Загрузка прервалась — продолжим с того же места.".tr }
+        return "Скан на iPhone, макет ещё не заказан.".tr
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                GradientIconTile("icloud.and.arrow.up", size: 48, clip: "housescan")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Скан дома не отправлен").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text(verbatim: scan.state.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.muted)
+                    Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let mine {
+                MaketRuler(progress: mine.share, height: 14)
+            } else {
+                HStack(spacing: 10) {
+                    MaketButton(title: "Отправить", icon: "icloud.and.arrow.up", fill: true) { send() }
+                    MaketButton(title: "Удалить", icon: nil, primary: false, action: erase)
+                }
+            }
+        }
+        .padding(14).softCard()
+    }
+
+    private func send() {
+        Task {
+            switch await HouseScanCenter.shared.send(scan.folder, frames: scan.state.frames, object: scan.state.object) {
+            case .sent(let remote): open(.house(remote.id))
+            case .later: failed("Обработка сейчас выключена у нас. Скан сохранён — отправим сами, когда заработает.".tr)
+            case .short: open(.credits)
+            case .trouble(let words, _): failed(words)
+            }
+        }
+    }
+}
+
+struct HouseScanRow: View {
+    let scan: HouseScanRemote
+
+    private var title: String { scan.date.map { "Дом снаружи".tr + " · " + $0.formatted(.dateTime.day().month(.wide)) } ?? "Дом снаружи".tr }
+
+    private var note: String {
+        if scan.isReady {
+            guard let w = scan.result?.footprint?.gableWidth?.value, let l = scan.result?.footprint?.length?.value else { return "Готов".tr }
+            return Units.length(w) + " × " + Units.length(l)
+        }
+        if scan.isFailed { return HouseScanCenter.failure(scan) }
+        if scan.status == "uploading" { return "Загрузка не закончена".tr }
+        return HouseScanCenter.stage(scan) + " · " + "обычно 1–3 минуты".tr
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            GradientIconTile(scan.isFailed ? "exclamationmark.triangle" : "house", size: 48, clip: scan.isFailed ? nil : "house")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(verbatim: note).font(.subheadline).foregroundStyle(scan.isFailed ? Theme.danger : Theme.muted).fixedSize(horizontal: false, vertical: true)
+                if scan.isWorking { MaketRuler(progress: max(0.04, scan.progress ?? 0), height: 12) }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -610,7 +568,7 @@ struct HouseModelView: UIViewRepresentable {
         let asset = MDLAsset(url: url)
         let scene = SCNScene(mdlAsset: asset)
         let material = SCNMaterial()
-        material.diffuse.contents = UIColor(red: 0.90, green: 0.87, blue: 0.80, alpha: 1)
+        material.diffuse.contents = UIColor(red: 0.88, green: 0.88, blue: 0.86, alpha: 1)
         material.lightingModel = .physicallyBased
         material.roughness.contents = 0.85
         material.isDoubleSided = true

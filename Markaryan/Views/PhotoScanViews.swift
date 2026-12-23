@@ -4,9 +4,10 @@ import SceneKit
 import ModelIO
 import QuickLook
 import QuickLookThumbnailing
+import UniformTypeIdentifiers
 
-// MARK: - «Скан предметов и участка» (раньше «Фото‑3D скан»): фотореалистичная 3D‑копия предмета, кучи, двора (Apple Object Capture, сборка прямо на iPhone),
-// а дальше — польза: замеры пальцем, объём кучи по касанию, тонны и рейсы вывоза, AR, выгрузка в Unreal/Blender, ИИ‑стили.
+// MARK: - «Предмет в 3D»: 3D‑копия предмета, кучи или двора (Apple Object Capture, сборка прямо на iPhone), модели из файлов,
+// а дальше — польза: замеры пальцем, объём кучи по касанию, тонны и рейсы вывоза, примерка камерой, файлы и рендер.
 
 struct PhotoScanItem: Codable, Identifiable, Hashable {
     var id: UUID
@@ -104,310 +105,505 @@ struct PhotoScanItem: Codable, Identifiable, Hashable {
     static var areaSupported: Bool { if #available(iOS 18.0, *) { return captureSupported } else { return false } }
 }
 
+// MARK: Мои 3D‑модели: снятые и из файла — одним списком
+
+/// Модель человека: снята камерой или загружена из файла.
+enum OwnModel: Identifiable, Hashable {
+    case scanned(PhotoScanItem)
+    case file(ImportedModels.Meta)
+
+    var id: String {
+        switch self {
+        case .scanned(let item): return "scan-" + item.id.uuidString
+        case .file(let meta): return "file-" + meta.key
+        }
+    }
+    var title: String {
+        switch self {
+        case .scanned(let item): return item.title.tr
+        case .file(let meta): return meta.name
+        }
+    }
+    var date: Date {
+        switch self {
+        case .scanned(let item): return item.createdAt
+        case .file(let meta): return meta.createdAt
+        }
+    }
+
+    /// Все модели, новые сверху.
+    @MainActor static func all() -> [OwnModel] {
+        (PhotoScanStore.list().map(OwnModel.scanned) + ImportedModels.all().map(OwnModel.file)).sorted { $0.date > $1.date }
+    }
+}
+
+extension ImportedModels {
+    static func rename(_ key: String, to name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, var meta = meta(key) else { return }
+        meta.name = clean
+        if let data = try? JSONEncoder().encode(meta) { try? data.write(to: directory(key).appendingPathComponent("meta.json"), options: .atomic) }
+    }
+
+    /// Удалить с возможностью вернуть: папка модели уезжает во временную. nil — не вышло, модель на месте.
+    static func setAside(_ key: String) -> URL? {
+        let aside = FileManager.default.temporaryDirectory.appendingPathComponent("model-aside-" + UUID().uuidString, isDirectory: true)
+        guard (try? FileManager.default.moveItem(at: directory(key), to: aside)) != nil else { return nil }
+        remove(key)
+        return aside
+    }
+    static func putBack(_ key: String, from aside: URL) { try? FileManager.default.moveItem(at: aside, to: directory(key)) }
+}
+
+/// Своя модель — в комнату: в её дизайн, в настоящем размере и на свободное место.
+@MainActor enum ModelToRoom {
+    /// false — комнаты больше нет.
+    static func place(_ meta: ImportedModels.Meta, in planID: UUID, store: AppStore) -> Bool {
+        guard var plan = store.floorPlans.first(where: { $0.id == planID }) else { return false }
+        var piece = DesignFurniture(name: meta.name, kind: meta.mount.kind, x: 0, y: 0, width: meta.width, depth: meta.depth, rotation: 0, height: meta.height)
+        piece.asset = meta.key
+        let ceiling = plan.ceilingHeight > 1.5 ? plan.ceilingHeight : 2.7
+        switch meta.mount {
+        case .wall: piece.elevation = max(0.05, min(ceiling - meta.height - 0.05, 1.5 - meta.height / 2))
+        case .ceiling: piece.elevation = max(0.05, ceiling - meta.height - 0.01)
+        case .floor, .flat: break
+        }
+        if plan.proposals.isEmpty {
+            // Комната без дизайна: предметы, которые видел скан, становятся мебелью — как при первой правке в 3D‑студии.
+            var own = DesignProposal()
+            own.title = "Мой дизайн".tr
+            own.furniture = ProStudioController.scannedFurniture(plan)
+            own.layoutVersion = 2
+            plan.proposals.append(own)
+        }
+        let last = plan.proposals.count - 1
+        plan.proposals[last].furniture.append(FurnitureEditor.placeNew(piece, plan: plan, furniture: plan.proposals[last].furniture))
+        plan.proposals[last].editedAt = Date()
+        plan.editedAt = Date()
+        store.savePlan(plan)
+        store.track("model_to_room")
+        return true
+    }
+}
+
+/// В какую комнату поставить модель. Комнат нет — «Добавить комнату».
+private struct ModelRoomPicker: View {
+    let meta: ImportedModels.Meta
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if store.floorPlans.isEmpty {
+                        MaketEmptyState(clip: "scan", title: "Комнат пока нет", text: "Модель сохранена. Добавьте комнату — и поставьте её туда.", button: "Добавить комнату", icon: "plus") { go(.addRoom) }
+                    } else {
+                        MaketActionGroup {
+                            ForEach(store.floorPlans) { plan in
+                                MaketActionRow(symbol: "square.split.bottomrightquarter", title: plan.name.tr, detail: Units.area(plan.area), separator: plan.id != store.floorPlans.last?.id, clip: "apartment") {
+                                    if ModelToRoom.place(meta, in: plan.id, store: store) { Haptics.success(); go(.studioRoom(plan.id)) }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(20).readableWidth()
+            }
+            .screenBackground()
+            .navigationTitle("В какую комнату?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    /// Навигатор сам закроет этот лист и откроет студию, когда он уйдёт.
+    private func go(_ place: AppPlace) { AppNavigator.shared.go(place) }
+}
+
+/// Модель из файла: посмотреть, покрутить и поставить в комнату.
+private struct ImportedModelView: View {
+    let meta: ImportedModels.Meta
+    let place: () -> Void
+    @State private var scene: SCNScene?
+    @State private var failed = false
+    @State private var arURL: URL?
+
+    private var size: String { [meta.width, meta.depth, meta.height].map { Units.length($0) }.joined(separator: " × ") }
+
+    var body: some View {
+        ZStack {
+            if let scene {
+                SceneView(scene: scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
+                    .accessibilityLabel(Text(verbatim: meta.name)).accessibilityHint(Text("Крутите и приближайте пальцами"))
+            } else if failed {
+                MaketEmptyState(symbol: "cube", title: "Модель не открылась", text: "Файл повреждён. Удалите модель и загрузите её ещё раз.", page: true)
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottomLeading) {
+            if scene != nil {
+                Label(size, systemImage: "ruler").font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate()).padding(14).allowsHitTesting(false)
+            }
+        }
+        .maketPinned {
+            PrimaryButton(title: "Поставить в комнату", icon: "plus") { place() }.disabled(scene == nil)
+            if ["usdz", "reality"].contains((meta.file as NSString).pathExtension.lowercased()) {
+                MaketButton(title: "Примерить у себя", icon: "arkit", primary: false, fill: true) { arURL = ImportedModels.file(meta) }
+            }
+        }
+        .screenBackground()
+        .navigationTitle(meta.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .hidesFloatingTabBar()
+        .quickLookPreview($arURL)
+        .task {
+            let node = ImportedModels.node(meta.key, width: meta.width, depth: meta.depth, height: meta.height)
+            guard let node else { failed = true; return }
+            let made = SCNScene()
+            made.background.contents = UIColor(Theme.background)
+            made.rootNode.addChildNode(node)
+            scene = made
+        }
+    }
+}
+
 // MARK: Список и запуск
 
 struct PhotoScanHubView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var items: [PhotoScanItem] = []
+    @Environment(\.openPlace) private var open
+    @State private var models: [OwnModel] = []
     @State private var unfinished: [PhotoScanStore.Unfinished] = []
     @State private var resuming: PhotoScanStore.Unfinished?
     @State private var deleting: PhotoScanStore.Unfinished?
+    @State private var removing: PhotoScanItem?
     @State private var capture: CaptureRequest?
     @State private var opened: PhotoScanItem?
+    @State private var openedFile: ImportedModels.Meta?
     @State private var lidar = false
+    @State private var showLocked = false
+    @State private var showFiles = false
+    @State private var importing: Importing?
+    @State private var placing: ImportedModels.Meta?
+    @State private var renaming: OwnModel?
+    @State private var newName = ""
+    @State private var problem: String?
     /// Куча или яма: после сборки модель открывается сразу с инструментом «Объём».
     @State private var openTool: PhotoModelView.Tool = .look
     struct CaptureRequest: Identifiable { let id = UUID(); let area: Bool; var heap = false }
+    struct Importing: Identifiable { let id = UUID(); let url: URL; var toRoom = false }
+
+    private var pro: Bool { PhotoScanStore.captureSupported }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                hero
-                StepsBar(steps: ["Снять", "iPhone соберёт", "Мерить и править"], current: items.isEmpty ? 0 : 2,
-                         hint: items.isEmpty ? "выберите ниже, что снимаете, и обойдите это по кругу" : "откройте модель — меряйте, правьте, выгружайте")
-                    .padding(14).softCard(radius: 22)
-                FeatureGuideCard(.photoScan)
+            VStack(alignment: .leading, spacing: 14) {
                 if !unfinished.isEmpty { unfinishedSection }
-                // Что снимаем: у каждого входа — что это и зачем в жизни.
-                SectionHeader("Что снимаем")
-                if !PhotoScanStore.captureSupported {
-                    InfoNote(text: "Предметы и участок в 3D снимает iPhone Pro (12 Pro и новее). На этом iPhone работают «Панорама 360°» и «Размеры по фото» — они ниже. Готовые 3D‑модели открываются на любом iPhone.")
-                }
-                Group {
-                    ways
-                    // Панорама 360° — на любом iPhone (как у 3D‑сканеров): комната, двор, объект из одной точки.
-                    PanoramaSection()
-                    if !PhotoScanStore.captureSupported { photoRoomLink }
-                    roomScanLink
-                }
-                uses
-                if !items.isEmpty {
-                    SectionHeader("Мои 3D‑модели")
-                    LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            Button { openTool = .look; opened = item } label: { PhotoScanTile(item: item) }
-                                .buttonStyle(PremiumCardPressStyle())
-                                .appearStagger(index: index)
-                                .contextMenu {
-                                    Button(role: .destructive) { PhotoScanStore.delete(item.id); withAnimation { items = PhotoScanStore.list() } } label: { Label("Удалить", systemImage: "trash") }
-                                }
-                        }
-                    }
-                }
+                if pro { shoot; fileRow; myModels } else { ordinary }
+                after
             }
             .padding(20)
             .readableWidth()
         }
         .scrollIndicators(.hidden)
         .screenBackground()
-        .navigationTitle("Скан предметов и участка").navigationBarTitleDisplayMode(.inline)
-        .featureIntro(.photoScan)
-        .fullScreenCover(item: $resuming, onDismiss: { reload() }) { draft in
-            PhotoCaptureView(resume: draft) { item in
-                reload()
-                openTool = draft.heap ? .volume : .look
-                opened = item
-                store.registerMeaningfulAction()
-            }
-        }
-        .confirmationDialog("Удалить кадры этой съёмки?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible) {
+        .navigationTitle("Предмет в 3D").navigationBarTitleDisplayMode(.inline)
+        .featureIntro(.photoScan, auto: false)
+        .hidesFloatingTabBar()
+        .modifier(HubCovers(resuming: $resuming, capture: $capture, lidar: $lidar, reload: reload, done: done))
+        .confirmationDialog("Удалить кадры этой съёмки?", isPresented: shown($deleting), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
                 if let deleting { PhotoScanStore.deleteUnfinished(deleting.id) }
-                deleting = nil
                 withAnimation { reload() }
             }
-            Button("Отмена", role: .cancel) { deleting = nil }
+            Button("Отмена", role: .cancel) {}
         }
-        .fullScreenCover(item: $capture, onDismiss: { reload() }) { req in
-            PhotoCaptureView(area: req.area, heap: req.heap) { item in
-                items = PhotoScanStore.list()
-                openTool = req.heap ? .volume : .look
-                opened = item
-                store.registerMeaningfulAction()
+        .confirmationDialog("Удалить 3D‑модель?", isPresented: shown($removing), titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) { if let removing { PhotoScanStore.delete(removing.id); withAnimation { reload() } } }
+            Button("Отмена", role: .cancel) {}
+        }
+        .alert("Название модели", isPresented: shown($renaming)) {
+            TextField("Например, «Куча песка у ворот»", text: $newName)
+            Button("Сохранить") { rename() }
+            Button("Отмена", role: .cancel) {}
+        }
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { picked($0) }
+        .sheet(item: $importing) { draft in
+            NavigationStack {
+                ModelImportSheet(url: draft.url, use: draft.toRoom ? .room : .library) { meta in
+                    importing = nil
+                    reload()
+                    // Лист загрузки ещё закрывается: следующий — когда он уйдёт.
+                    if draft.toRoom { Task { try? await Task.sleep(for: .milliseconds(500)); placing = meta } }
+                }
             }
         }
-        .fullScreenCover(isPresented: $lidar) {
-            LidarScanView { item in
-                items = PhotoScanStore.list()
-                openTool = .look
-                opened = item
-                store.registerMeaningfulAction()
-                store.track("lidar_scan_saved")
-            }
-        }
-        .navigationDestination(item: $opened) { item in PhotoModelView(item: item, initialTool: openTool) { items = PhotoScanStore.list() } }
+        .sheet(item: $placing) { ModelRoomPicker(meta: $0) }
+        .navigationDestination(item: $opened) { item in PhotoModelView(item: item, initialTool: openTool) { reload() } }
+        .navigationDestination(item: $openedFile) { meta in ImportedModelView(meta: meta) { placing = meta } }
         .onAppear { reload() }
     }
 
+    private func shown<T>(_ value: Binding<T?>) -> Binding<Bool> { Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } }) }
+
     private func reload() {
-        items = PhotoScanStore.list()
+        models = OwnModel.all()
         unfinished = PhotoScanStore.unfinished()
     }
+
+    /// Съёмка кончилась — модель сразу на экране.
+    private func done(_ item: PhotoScanItem, _ tool: PhotoModelView.Tool) {
+        reload()
+        openTool = tool
+        opened = item
+        store.registerMeaningfulAction()
+    }
+
+    // MARK: iPhone Pro: что снимаем
+
+    private var shoot: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Обойдите предмет с камерой — iPhone сам соберёт 3D‑модель. Бесплатно, 2–10 минут.").font(.subheadline).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
+                MaketTile(clip: "shelf-photo3d", title: "Предмет", note: "мебель, техника, деталь") { capture = CaptureRequest(area: false) }
+                MaketTile(clip: "clip-pile", title: "Куча или яма", note: "сколько кубов и машин") { capture = CaptureRequest(area: false, heap: true) }
+                yardTile
+                MaketTile(clip: "shelf-scan", title: "Быстрый скан", note: "место как есть, за минуту") { lidar = true }
+            }
+        }
+    }
+
+    @ViewBuilder private var yardTile: some View {
+        if PhotoScanStore.areaSupported {
+            MaketTile(clip: "shelf-fence", title: "Двор", note: "участок, фасад, площадка") { capture = CaptureRequest(area: true) }
+        } else {
+            MaketTile(clip: "shelf-fence", title: "Двор", note: "нужна iOS 18", playing: false) { problem = "Двор снимается на iOS 18. Обновите iPhone: Настройки, «Основные», «Обновление ПО»." }
+        }
+    }
+
+    // MARK: Обычный iPhone: сначала то, что здесь работает
+
+    @ViewBuilder private var ordinary: some View {
+        myModels
+        MaketActionGroup {
+            MaketActionRow(symbol: "folder", title: "Загрузить из файла", detail: "USDZ, GLB, OBJ, STL — для комнаты или участка", separator: true, clip: "box") { showFiles = true }
+            PlaceRow(.roomByPhotos, "camera", "Размеры по фото", "комната по нескольким снимкам", clip: "photo", price: "vision")
+            PlaceRow(.panorama, "pano", "Панорама", "комната или двор вокруг вас", clip: "photo3d", last: true)
+        }
+        if let problem { MaketDisabledReason(problem, symbol: "exclamationmark.triangle") }
+        MaketActionGroup {
+            MaketActionRow(symbol: "lock", title: "Ещё 4 способа — на iPhone Pro", detail: showLocked ? "нужен датчик глубины: iPhone 12 Pro и новее" : "предмет, куча или яма, двор, быстрый скан") {
+                withAnimation(.snappy) { showLocked.toggle() }
+            }
+        }
+        if showLocked { locked }
+    }
+
+    private var locked: some View {
+        HouseCard("На iPhone Pro") {
+            lockedRow("Предмет", "3D‑копия мебели, техники или детали: примерить в комнате, показать мастеру.")
+            lockedRow("Куча или яма", "Сколько кубометров, тонн и машин на вывоз.")
+            lockedRow("Двор", "Замеры и перепады высот участка.")
+            lockedRow("Быстрый скан", "Комната или уголок двора как есть, за минуту.")
+        }
+    }
+
+    private func lockedRow(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+            Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var fileRow: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            MaketActionGroup {
+                MaketActionRow(symbol: "folder", title: "Загрузить из файла", detail: "USDZ, GLB, OBJ, STL — для комнаты или участка", clip: "box") { showFiles = true }
+            }
+            if let problem { MaketDisabledReason(problem, symbol: "exclamationmark.triangle") }
+        }
+    }
+
+    private func picked(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result else { return }
+        do {
+            switch try ImportedModels.read(urls) {
+            case .model(let url): problem = nil; importing = Importing(url: url)
+            case .image: problem = "Это картинка, а нужна 3D‑модель: USDZ, GLB, glTF, OBJ, STL или PLY."
+            }
+        } catch { problem = error.localizedDescription }
+    }
+
+    // MARK: Мои модели
+
+    @ViewBuilder private var myModels: some View {
+        SectionHeader("Мои 3D‑модели", note: models.isEmpty ? nil : "\(models.count)").padding(.top, 4)
+        if models.isEmpty {
+            Text(pro ? "Пока пусто. Снимите предмет или загрузите файл — модель появится здесь." : "Пока пусто. Загрузите файл — модель появится здесь.")
+                .font(.subheadline).foregroundStyle(Theme.muted)
+        } else {
+            LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
+                ForEach(models) { model in tile(model) }
+            }
+        }
+    }
+
+    private func tile(_ model: OwnModel) -> some View {
+        Button { Haptics.tap(); show(model) } label: { OwnModelTile(model: model) }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+            .overlay(alignment: .topTrailing) {
+                Menu { actions(model) } label: {
+                    Image(systemName: "ellipsis").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44)
+                        .glassPanel(in: MaketPlate(), chip: true)
+                }
+                .padding(8)
+                .accessibilityLabel(Text(String(format: "Ещё: %@".tr, model.title)))
+            }
+            .contextMenu { actions(model) }
+    }
+
+    @ViewBuilder private func actions(_ model: OwnModel) -> some View {
+        Button { place(model) } label: { Label("Поставить в комнату", systemImage: "square.and.arrow.down.on.square") }
+        Button { newName = model.title; renaming = model } label: { Label("Переименовать", systemImage: "pencil") }
+        Button(role: .destructive) { remove(model) } label: { Label("Удалить", systemImage: "trash") }
+    }
+
+    private func show(_ model: OwnModel) {
+        switch model {
+        case .scanned(let item): openTool = .look; opened = item
+        case .file(let meta): openedFile = meta
+        }
+    }
+
+    private func place(_ model: OwnModel) {
+        switch model {
+        // У снятой модели сначала спросим, где она стоит и как повёрнута, — потом комната.
+        case .scanned(let item): importing = Importing(url: PhotoScanStore.model(item.id), toRoom: true)
+        case .file(let meta): placing = meta
+        }
+    }
+
+    private func rename() {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let model = renaming else { return }
+        switch model {
+        case .scanned(var item): item.title = name; PhotoScanStore.save(item)
+        case .file(let meta): ImportedModels.rename(meta.key, to: name)
+        }
+        reload()
+    }
+
+    private func remove(_ model: OwnModel) {
+        switch model {
+        case .scanned(let item): removing = item
+        case .file(let meta):
+            guard let aside = ImportedModels.setAside(meta.key) else { problem = "Не получилось удалить модель. Попробуйте ещё раз."; return }
+            withAnimation { reload() }
+            Haptics.tap()
+            UndoCenter.shared.offer(String(format: "Удалили: %@".tr, meta.name)) { ImportedModels.putBack(meta.key, from: aside); withAnimation { reload() } }
+        }
+    }
+
+    // MARK: Незаконченное и что дальше
 
     /// Кадры есть, а модели нет: собрать по ним или удалить.
     private var unfinishedSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeader("Незаконченные съёмки")
+            SectionHeader("Съёмка не закончена")
             ForEach(unfinished) { draft in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 12) {
-                        GradientIconTile(draft.area ? "map.fill" : (draft.heap ? "mountain.2.fill" : "cube.fill"), palette: .amber, size: 42)
+                        GradientIconTile(draft.area ? "map" : (draft.heap ? "mountain.2" : "cube"), size: 48)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text((draft.area ? "Территория" : (draft.heap ? "Куча или яма" : "Предмет")).tr)
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text((draft.area ? "Двор" : (draft.heap ? "Куча или яма" : "Предмет")).tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                             Text(verbatim: draft.createdAt.formatted(date: .abbreviated, time: .shortened) + " · " + String(format: "кадров: %lld".tr, draft.shots))
-                                .font(.footnote).foregroundStyle(Theme.muted)
+                                .font(.subheadline).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 0)
                     }
-                    Text((draft.enough ? "Съёмка прервалась, кадры сохранились — модель соберётся по ним." 
-                                       : "Кадров мало для модели (нужно от 20) — снимите заново, а эти удалите.").tr)
-                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text((draft.enough ? "Кадры сохранились — модель соберётся по ним." : "Кадров мало, нужно от 20. Удалите эти и снимите заново.").tr)
+                        .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
-                        if draft.enough, PhotoScanStore.captureSupported {
-                            MaketButton(title: "Собрать модель", icon: "cube", fill: true) { resuming = draft }
-                        }
-                        MaketButton(title: "Удалить", icon: "trash", primary: false) { deleting = draft }
+                        if draft.enough, pro { MaketButton(title: "Собрать модель", icon: "cube", fill: true) { resuming = draft } }
+                        MaketButton(title: "Удалить", icon: nil, primary: false) { deleting = draft }
                     }
                 }
-                .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard()
             }
         }
     }
 
-    private var hero: some View {
-        ZStack(alignment: .bottomLeading) {
-            FeatureScene(kind: .capture, fps: 24).frame(height: 240)
-            VStack(alignment: .leading, spacing: 6) {
-                HeroTag(title: "Скан предметов и участка")
-                Text("3D‑копия предмета, кучи или двора").maketFont(26, .heavy, relativeTo: .title).tracking(-0.6).foregroundStyle(.white)
-                Text("Собирается на iPhone за минуты и бесплатно — с фотографической текстурой и размерами в метрах.")
-                    .font(.footnote).foregroundStyle(.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [.clear, Theme.heroShade], startPoint: .top, endPoint: .bottom))
+    private var after: some View {
+        HouseCard("Что можно с моделью") {
+            lockedRow("Измерить", "Коснитесь двух точек — длина, перепад высот, площадь.")
+            lockedRow("Посчитать кучу или яму", "Одно касание — кубометры, тонны, машины и цена вывоза.")
+            lockedRow("Примерить и отправить", "Поставить у себя через камеру, отдать ссылкой или файлом.")
+            Button("Комнату снимайте в «Скане комнаты»") { open(.scanRoom) }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
         }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 14)
-    }
-
-    /// Способы съёмки: у каждого — что это, зачем и что нужно. На iPhone без датчика глубины строки видны, но приглушены.
-    private var ways: some View {
-        let noDevice: String? = PhotoScanStore.captureSupported ? nil : "Нужен iPhone Pro (12 Pro и новее)"
-        let noArea: String? = noDevice ?? (PhotoScanStore.areaSupported ? nil : "Нужна iOS 18 — обновите iPhone в «Настройках»")
-        let noLidar: String? = LidarScanModel.supported ? nil : "Нужен iPhone Pro (12 Pro и новее)"
-        return VStack(spacing: 10) {
-            startRow(icon: "cube.fill", palette: .blue, title: "Предмет", what: "Мебель, техника, деталь, декор.",
-                     why: "Зачем: примерить в комнате через камеру, показать покупателю или мастеру, отдать в 3D‑редактор.",
-                     meta: "Нужен iPhone Pro · бесплатно · сборка 2–10 мин", disabledReason: noDevice) {
-                capture = CaptureRequest(area: false)
-            }
-            startRow(icon: "mountain.2.fill", palette: .orange, title: "Куча или яма", what: "Песок, щебень, грунт, мусор, котлован.",
-                     why: "Зачем: узнать кубометры и тонны, сколько нужно машин и сколько стоит вывоз.",
-                     meta: "Нужен iPhone Pro · бесплатно · сборка 2–10 мин", disabledReason: noDevice) {
-                capture = CaptureRequest(area: false, heap: true)
-            }
-            startRow(icon: "map.fill", palette: .green, title: "Территория", what: "Двор, участок, фасад, площадка.",
-                     why: "Зачем: замеры и перепады высот, план работ, показать место подрядчику.",
-                     meta: "Нужен iPhone Pro и iOS 18 · бесплатно · сборка 2–10 мин", disabledReason: noArea) {
-                capture = CaptureRequest(area: true)
-            }
-            // Быстрый 3D‑скан: сетка на глазах, цвет с кадров (iPhone/iPad с датчиком глубины).
-            startRow(icon: "bolt.fill", palette: .violet, title: "Быстрый 3D‑скан",
-                     what: "Цветная 3D‑модель помещения или места за минуту: сетка растёт на глазах.",
-                     why: "Зачем: быстро снять комнату, уголок двора или фасад как есть — без плана и размеров стен.",
-                     meta: "Нужен iPhone Pro · бесплатно · готово за минуту, качество проще", disabledReason: noLidar) {
-                lidar = true
-            }
-        }
-    }
-
-    /// «Размеры по фото» — комната на любом iPhone, когда снимать в 3D нечем.
-    private var photoRoomLink: some View {
-        NavigationLink {
-            PhotoRoomView()
-        } label: {
-            HStack(alignment: .top, spacing: 14) {
-                GradientIconTile("camera.aperture", palette: .violet, size: 42)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Размеры по фото").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text("1–3 фото из угла — ИИ оценит длину, ширину и высоту. Любой iPhone.").font(.footnote).foregroundStyle(Theme.muted)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    PaidNote(kind: "vision")
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint)
-            }
-            .padding(14).softCard(radius: 22)
-        }
-        .buttonStyle(PremiumCardPressStyle())
-    }
-
-    /// Комнаты — не сюда: у них свой скан с точным планом и цветной моделью.
-    private var roomScanLink: some View {
-        Button { Haptics.tap(); store.showRoomScan = true } label: {
-            HStack(alignment: .top, spacing: 14) {
-                GradientIconTile("camera.metering.matrix", palette: .slate, size: 42)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Комнату, квартиру или дом внутри снимайте в «Скане комнаты»").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text(LocalizedStringKey(RoomScanView.lidarAvailable
-                         ? "Там точный план с размерами и цветная 3D‑модель комнаты как есть."
-                         : "На этом iPhone точного скана нет — там предложим другой способ: по фото, обвести пол камерой или ввести размеры."))
-                        .font(.footnote).foregroundStyle(Theme.muted)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint)
-            }
-            .padding(14).softCard(radius: 22)
-        }
-        .buttonStyle(PremiumCardPressStyle())
-    }
-
-    private var uses: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Что можно с моделью").font(.cardTitle).foregroundStyle(Theme.ink)
-            useRow("cube.transparent", "Объём кучи или ямы одним касанием", "Песок, щебень, грунт, мусор, котлован: кубометры, тонны, сколько КамАЗов и цена вывоза.")
-            useRow("ruler", "Замеры пальцем по модели", "Длина, перепад высот, площадь стены или ската по точкам — когда рулеткой не достать.")
-            useRow("arkit", "Примерить и выгрузить", "Поставить модель у себя в комнате через камеру, выгрузить файл для SketchUp, Blender и других программ.")
-            useRow("wand.and.stars", "Картинка от ИИ", "Тот же вид как в игре, в кино, ночью, зимой или после ремонта. Платно — цена видна до нажатия.")
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
-    }
-
-    private func useRow(_ icon: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            GradientIconTile(icon, palette: Self.palette(for: icon), size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private static func palette(for icon: String) -> IconPalette {
-        switch icon {
-        case "cube.transparent": return .orange
-        case "ruler": return .blue
-        case "arkit": return .teal
-        default: return .violet
-        }
-    }
-
-    /// Вход в съёмку: что снимаем, зачем это в жизни и что нужно (`meta`). Все строки — русские ключи.
-    /// С `disabledReason` строка видна, но не нажимается: вместо требований — причина с замком.
-    private func startRow(icon: String, palette: IconPalette, title: String, what: String, why: String, meta: String,
-                          disabledReason: String? = nil, action: @escaping () -> Void) -> some View {
-        let enabled = disabledReason == nil
-        return Button { Haptics.tap(); action() } label: {
-            HStack(alignment: .top, spacing: 14) {
-                GradientIconTile(icon, palette: palette, size: 50).opacity(enabled ? 1 : 0.45)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title.tr).font(.cardTitle).foregroundStyle(enabled ? Theme.ink : Theme.muted)
-                    Text(what.tr).font(.footnote).foregroundStyle(enabled ? Theme.ink : Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text(why.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    if let disabledReason {
-                        Label(disabledReason.tr, systemImage: "lock.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
-                    } else {
-                        Text(meta.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
-                    }
-                }
-                Spacer(minLength: 0)
-                Image(systemName: enabled ? "chevron.right" : "lock.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.faint).padding(.top, 4)
-            }
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
-        }
-        .buttonStyle(PremiumCardPressStyle())
-        .disabled(!enabled)
-        .accessibilityElement(children: .combine)
     }
 }
 
-struct PhotoScanTile: View {
-    let item: PhotoScanItem
-    @State private var thumb: UIImage?
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Theme.panelRaised)
-                if let thumb { Image(uiImage: thumb).resizable().scaledToFit().padding(6).transition(.opacity) } else { SkeletonBlock(height: 120, radius: 16) }
+/// Съёмка поверх экрана — отдельным модификатором: иначе тело экрана компилятору не по силам.
+private struct HubCovers: ViewModifier {
+    @Binding var resuming: PhotoScanStore.Unfinished?
+    @Binding var capture: PhotoScanHubView.CaptureRequest?
+    @Binding var lidar: Bool
+    let reload: () -> Void
+    let done: (PhotoScanItem, PhotoModelView.Tool) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(item: $resuming, onDismiss: reload) { draft in
+                PhotoCaptureView(resume: draft) { done($0, draft.heap ? .volume : .look) }
             }
-            .frame(height: 120)
-            Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-            Text(item.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.muted)
+            .fullScreenCover(item: $capture, onDismiss: reload) { request in
+                PhotoCaptureView(area: request.area, heap: request.heap) { done($0, request.heap ? .volume : .look) }
+            }
+            .fullScreenCover(isPresented: $lidar) { LidarScanView { done($0, .look) } }
+    }
+}
+
+private struct OwnModelTile: View {
+    let model: OwnModel
+    @State private var thumb: UIImage?
+
+    private var note: String {
+        switch model {
+        case .scanned(let item): return item.createdAt.formatted(date: .abbreviated, time: .omitted)
+        case .file: return "из файла".tr
         }
-        .padding(10).softCard(radius: 22)
-        .animation(.easeOut(duration: 0.3), value: thumb != nil)
-        .task {
-            let request = QLThumbnailGenerator.Request(fileAt: PhotoScanStore.model(item.id), size: CGSize(width: 300, height: 240), scale: 2, representationTypes: .thumbnail)
-            if let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { thumb = rep.uiImage }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                Theme.panelRaised
+                if let thumb { Image(uiImage: thumb).resizable().scaledToFit().padding(8) } else { Image(systemName: "cube").font(.title).foregroundStyle(Theme.faint) }
+            }
+            .frame(height: 124).frame(maxWidth: .infinity).clipped()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: model.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
+                Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .softCard(radius: 16)
+        .accessibilityElement(children: .combine)
+        .task(id: model.id) {
+            switch model {
+            case .file(let meta): thumb = ImportedModels.thumbnail(meta.key)
+            case .scanned(let item):
+                let request = QLThumbnailGenerator.Request(fileAt: PhotoScanStore.model(item.id), size: CGSize(width: 300, height: 240), scale: 2, representationTypes: .thumbnail)
+                if let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { thumb = made.uiImage }
+            }
         }
     }
 }
@@ -548,7 +744,7 @@ struct PhotoScanTile: View {
         }
         // При пересборке — та же запись (название могли поменять — берём сохранённое).
         let item = existing.map { PhotoScanStore.item($0.id.uuidString) ?? $0 }
-            ?? PhotoScanItem(id: id, title: (area ? "Территория" : "Предмет").tr, area: area, createdAt: Date())
+            ?? PhotoScanItem(id: id, title: (area ? "Двор" : "Предмет").tr, area: area, createdAt: Date())
         PhotoScanStore.save(item)
         try? FileManager.default.removeItem(at: checkpoints)
         Haptics.success()
@@ -586,6 +782,7 @@ struct PhotoCaptureView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var store: AppStore
     @StateObject private var model: PhotoCaptureModel
+    @StateObject private var buzz = ScanBuzz()
     @State private var confirmClose = false
     /// Крестик во время съёмки, когда кадры уже есть.
     @State private var confirmDiscard = false
@@ -614,7 +811,7 @@ struct PhotoCaptureView: View {
     }
 
     /// Что снимаем — в шапке съёмки.
-    private var captureTitle: String { model.area ? "Территория" : (heap ? "Куча или яма" : "Предмет") }
+    private var captureTitle: String { model.area ? "Двор" : (heap ? "Куча или яма" : "Предмет") }
     private var captureIcon: String { model.area ? "map.fill" : (heap ? "mountain.2.fill" : "cube.fill") }
 
     var body: some View {
@@ -632,6 +829,8 @@ struct PhotoCaptureView: View {
                 }
                 .padding(.top, 70).padding(.bottom, 30)
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: feedback(s.feedback))
+                .onChange(of: feedback(s.feedback)) { _, tip in if let tip { buzz.feel(tip, warning: true) } }
+                .onChange(of: s.userCompletedScanPass) { _, whole in if whole { buzz.feel("круг", warning: false, done: true) } }
             }
             switch model.phase {
             case .processing(let f): processing(f)
@@ -640,23 +839,23 @@ struct PhotoCaptureView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            HStack {
-                Label(captureTitle.tr, systemImage: captureIcon)
-                    .font(.headline).foregroundStyle(isCapturing ? .white : Theme.ink)
-                    .padding(.horizontal, 16).frame(minHeight: 44)
-                    .glassSurface(in: MaketPlate(), tone: isCapturing ? .dark : .light)
-                Spacer()
-                CircleGlassButton("xmark", label: "Закрыть", tone: isCapturing ? .dark : .light) {
+            HStack(spacing: 10) {
+                CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: isCapturing ? .dark : .light) {
                     if case .processing = model.phase { confirmClose = true }
                     // Снятые кадры крестик стёр бы без вопроса.
                     else if !model.fromPhotos, model.hasShots { confirmDiscard = true }
                     else { model.cancel(); dismiss() }
                 }
+                Label(captureTitle.tr, systemImage: captureIcon)
+                    .font(.headline).foregroundStyle(isCapturing ? Theme.onScene : Theme.ink)
+                    .padding(.horizontal, 16).frame(minHeight: 48)
+                    .glassSurface(in: MaketPlate(), tone: isCapturing ? .dark : .light)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 20).padding(.top, 6)
+            .padding(.horizontal, 16).padding(.top, 6)
         }
         .holdsScreen(!model.fromPhotos && model.hasShots)
-        .confirmationDialog("Закрыть съёмку? Снятые кадры удалятся.", isPresented: $confirmDiscard, titleVisibility: .visible) {
+        .confirmationDialog("Закрыть съёмку? Снятое сотрётся.", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Удалить и закрыть", role: .destructive) { model.cancel(); dismiss() }
             Button("Продолжить", role: .cancel) {}
         }
@@ -700,37 +899,35 @@ struct PhotoCaptureView: View {
             case .initializing:
                 ProgressView().tint(.white).controlSize(.large)
             case .ready:
-                Text((model.area ? "Встаньте в начале обхода и нажмите «Начать». Идите медленно, снимая всё вокруг." : "Наведите центр экрана на предмет и нажмите «Найти предмет».").tr)
+                Text((model.area ? "Встаньте в начале обхода. Идите медленно, снимая всё вокруг." : "Наведите центр экрана на предмет и нажмите «Найти предмет».").tr)
                     .modifier(CaptureHint())
-                captureButton(model.area ? "Начать" : "Найти предмет") {
+                captureButton(model.area ? "Начать скан двора" : "Найти предмет") {
                     if model.area { s.startCapturing() } else { _ = s.startDetecting() }
                 }
             case .detecting:
-                Text("Подгоните рамку под предмет — потяните за края. Затем «Начать съёмку».").modifier(CaptureHint())
-                captureButton("Начать съёмку") { s.startCapturing() }
+                Text("Подгоните рамку под предмет — потяните за края.").modifier(CaptureHint())
+                captureButton("Начать скан предмета") { s.startCapturing() }
             case .capturing:
                 Group {
-                    if s.isPaused { Text("Пауза — кадры не снимаются. Перейдите куда нужно и нажмите «Продолжить»; начните с уже снятого места, чтобы кадры перекрывались.") }
+                    if s.isPaused { Text("Пауза. Продолжите с уже снятого места, чтобы кадры перекрывались.") }
                     else if s.userCompletedScanPass { Text("Круг пройден. Ещё круг выше или ниже — модель будет точнее.") }
-                    else if model.area { Text("Идите медленно, снимайте с перекрытием. Лишнее — людей, машины, небо — нейросеть уберёт сама. Кадров: \(s.numberOfShotsTaken)") }
+                    else if model.area { Text(String(format: "Идите медленно. Людей и машины в кадр не берите — лишнее сотрёте потом. Кадров: %lld".tr, s.numberOfShotsTaken)) }
                     else if s.numberOfShotsTaken < 20 { Text(String(format: "Медленно обходите по кругу. Кадров: %lld из 20 — потом можно собирать.".tr, s.numberOfShotsTaken)) }
                     else { Text(String(format: "Медленно обходите по кругу. Кадров: %lld — можно собирать или снять ещё круг.".tr, s.numberOfShotsTaken)) }
                 }
                 .modifier(CaptureHint())
-                // Почему «Готово» пока серая: на паузе или кадров меньше 20.
+                // Почему «Собрать модель» пока серая: на паузе или кадров меньше 20.
                 if let reason = finishBlocked(s) {
-                    Label(reason.tr, systemImage: "info.circle").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: MaketPlate())
+                    Label(reason.tr, systemImage: "info.circle").modifier(CaptureHint())
                 }
                 HStack(spacing: 10) {
                     captureButton(s.isPaused ? "Продолжить" : "Пауза", filled: false) {
                         if s.isPaused { s.resume() } else { s.pause() }
                     }
-                    .frame(maxWidth: 140)
                     if s.userCompletedScanPass && !model.area && !s.isPaused { captureButton("Ещё круг", filled: false) { s.beginNewScanPass() } }
-                    captureButton("Готово — собрать модель", filled: s.numberOfShotsTaken >= 20 && !s.isPaused) { s.finish() }
-                        .disabled(s.numberOfShotsTaken < 20 || s.isPaused)
                 }
+                captureButton("Собрать модель", filled: s.numberOfShotsTaken >= 20 && !s.isPaused) { s.finish() }
+                    .disabled(s.numberOfShotsTaken < 20 || s.isPaused)
             case .finishing:
                 ProgressView().tint(.white)
                 Text("Сохраняем кадры…").modifier(CaptureHint())
@@ -745,7 +942,7 @@ struct PhotoCaptureView: View {
     private func finishBlocked(_ s: ObjectCaptureSession) -> String? {
         if s.isPaused { return "На паузе собрать нельзя — нажмите «Продолжить»." }
         // Для предмета счёт «из 20» уже в подсказке выше; здесь — для территории и после пройденного круга.
-        if s.numberOfShotsTaken < 20 && (model.area || s.userCompletedScanPass) { return "«Готово» включится после 20 кадров." }
+        if s.numberOfShotsTaken < 20 && (model.area || s.userCompletedScanPass) { return "Собрать можно после 20 кадров." }
         return nil
     }
 
@@ -772,8 +969,8 @@ struct PhotoCaptureView: View {
                 .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 14)
                 .padding(.horizontal, 24)
             ProgressRing(progress: f, size: 96, lineWidth: 7, caption: "готово")
-            Text("Собираем фото‑модель…").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
-            Text("Всё считается на iPhone, бесплатно. Обычно 2–10 минут — не сворачивайте приложение.").font(.footnote).foregroundStyle(Theme.muted)
+            Text("Собираем 3D‑модель…").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+            Text("Обычно 2–10 минут, бесплатно. Не сворачивайте приложение: модель собирается прямо на iPhone.").font(.subheadline).foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center).padding(.horizontal, 40)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(MeshBackground())
@@ -816,7 +1013,7 @@ struct PhotoCaptureView: View {
     }
     var body: some View {
         VStack(spacing: 16) {
-            InfoNote(text: "Съёмка работает на iPhone Pro (12 Pro и новее).")
+            InfoNote(text: "Снять предмет можно на iPhone Pro, начиная с 12 Pro.")
             Button("Закрыть") { dismiss() }
         }
         .padding(30)
@@ -827,14 +1024,14 @@ struct PhotoCaptureView: View {
 private struct CaptureHint: ViewModifier {
     var warning = false
     func body(content: Content) -> some View {
-        // Подсказки над камерой: светлое стекло и тёмный текст; предупреждение — красная плашка с белым текстом.
-        content.font(.subheadline.weight(.semibold)).foregroundStyle(warning ? Color.white : Theme.ink).multilineTextAlignment(.center)
+        // Подсказки над камерой: графитовая плашка и белый текст; предупреждение — красная.
+        content.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene).multilineTextAlignment(.center)
             .padding(.horizontal, 16).padding(.vertical, 11)
             .background {
                 if warning {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.Day.danger)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.Day.danger)
                 } else {
-                    Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous), tone: .dark)
                 }
             }
     }
@@ -1019,7 +1216,8 @@ struct PhotoModelSceneView: UIViewRepresentable {
         view.allowsCameraControl = true
         view.autoenablesDefaultLighting = true
         view.antialiasingMode = .multisampling4X
-        view.backgroundColor = UIColor(Theme.scene)
+        // Бетон днём, графит вечером — как у макета дома и комнаты.
+        view.backgroundColor = UIColor(Theme.background)
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.inertiaEnabled = true
         Self.frame(view, controller: controller)
@@ -1089,6 +1287,8 @@ struct PhotoModelView: View {
     @State private var preparing = false
     @State private var confirmDeletePhotos = false
     struct SharedLink: Identifiable { let id = UUID(); let url: URL }
+    @State private var toRoom: ModelImportDraft?
+    @State private var placing: ImportedModels.Meta?
     @AppStorage("photoScan.material") private var materialIndex = 0
     @AppStorage("photoScan.tripPrice") private var tripPrice = 0.0
 
@@ -1124,8 +1324,8 @@ struct PhotoModelView: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
-                .frame(height: 420).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-                .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 14)
+                .frame(height: 380).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
+                .softCard(radius: Theme.Radius.hero)
                 .animation(.spring(response: 0.35, dampingFraction: 0.85), value: tool)
                 PillSegmented(selection: $tool, segments: [
                     PillSegment("Смотреть", value: Tool.look, icon: "hand.draw"),
@@ -1135,6 +1335,7 @@ struct PhotoModelView: View {
                 .onChange(of: tool) { _, _ in controller.clear() }
                 toolCard.animation(.spring(response: 0.35, dampingFraction: 0.85), value: controller.points.count)
                 actions
+                if let note { Label(note.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
                 if let styled {
                     Image(uiImage: styled).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .transition(.opacity.combined(with: .scale(scale: 0.97)))
@@ -1143,15 +1344,14 @@ struct PhotoModelView: View {
                     if let styledTime { PerfDoneLabel(text: styledTime) }
                     SavePictureToObjectButton(image: styled, title: title)
                 }
-                if let note { Text(note.tr).font(.footnote).foregroundStyle(Theme.danger) }
+                more
                 SaveToObjectButton(kind: .photoScan, id: item.id.uuidString, title: title, subtitle: item.createdAt.formatted(date: .abbreviated, time: .omitted))
-                manageRow
             }
             .padding(16)
             .readableWidth()
         }
         .scrollIndicators(.hidden)
-        .screenBackground(mesh: false)
+        .screenBackground()
         .hidesFloatingTabBar()
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -1176,12 +1376,22 @@ struct PhotoModelView: View {
         .confirmationDialog("Удалить 3D‑модель?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { PhotoScanStore.delete(item.id); onChange(); dismiss() }
         } message: {
-            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
+            Text("Картинки этой модели останутся в «Фото и файлах».")
         }
         .confirmationDialog("Вернуть модель, какой она была до правки?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Вернуть исходную") { restoreOriginal() }
         }
         .sheet(item: $modelLink) { link in ActivityShareSheet(items: [link.url]) }
+        .sheet(item: $toRoom) { draft in
+            NavigationStack {
+                ModelImportSheet(url: draft.url) { meta in
+                    toRoom = nil
+                    // Лист загрузки ещё закрывается: выбор комнаты — когда он уйдёт.
+                    Task { try? await Task.sleep(for: .milliseconds(500)); placing = meta }
+                }
+            }
+        }
+        .sheet(item: $placing) { ModelRoomPicker(meta: $0) }
         .fullScreenCover(isPresented: $rebuilding) {
             PhotoCaptureView(rebuild: item) { _ in
                 controller.reload(url: PhotoScanStore.model(item.id))
@@ -1211,7 +1421,7 @@ struct PhotoModelView: View {
         case .look:
             VStack(alignment: .leading, spacing: 6) {
                 Text("Крутите одним пальцем, приближайте двумя.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("«Замер» — касайтесь точек на модели. «Объём» — коснитесь кучи: границу найдём сами.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("«Замер» — касайтесь точек на модели. «Объём» — коснитесь кучи: границу найдём сами.").font(.subheadline).foregroundStyle(Theme.muted)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
         case .measure:
@@ -1230,16 +1440,16 @@ struct PhotoModelView: View {
                     .contentTransition(.numericText())
                 let horizontal = P2(x: b.x - a.x, z: b.z - a.z).length
                 Text(Self.segmentInfo(horizontal: horizontal, rise: abs(b.y - a.y)))
-                    .font(.footnote).foregroundStyle(Theme.muted)
+                    .font(.subheadline).foregroundStyle(Theme.muted)
                 if pts.count > 2 {
-                    Text(Self.polygonInfo(pts)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(Self.polygonInfo(pts)).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text((pts.isEmpty ? "Коснитесь первой точки на модели." : "Теперь вторую — покажем расстояние.").tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("Точность — как у модели: обычно 1–2 см на метр. Для закупки перепроверяйте рулеткой.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("Точность — как у модели: обычно 1–2 см на метр. Для закупки перепроверяйте рулеткой.").font(.subheadline).foregroundStyle(Theme.muted)
             }
             if !pts.isEmpty {
-                Button { controller.clear() } label: { Label("Начать заново", systemImage: "arrow.counterclockwise") }.font(.footnote.weight(.semibold))
+                Button { controller.clear() } label: { Label("Начать заново", systemImage: "arrow.counterclockwise") }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
@@ -1252,11 +1462,11 @@ struct PhotoModelView: View {
                 let loose = controller.pit ? h.volume * MeshMeasure.swell : h.volume
                 let small = MeshMeasure.trucks(loose, body: Self.truckSmall), big = MeshMeasure.trucks(loose, body: Self.truckBig)
                 Label((controller.pit ? "Яма / котлован — объём выемки" : "Куча — объём над землёй").tr, systemImage: controller.pit ? "arrow.down.to.line" : "arrow.up.to.line")
-                    .font(.footnote.weight(.bold)).foregroundStyle(Theme.gold)
+                    .font(.footnote.weight(.bold)).foregroundStyle(Theme.warning)
                 HStack(alignment: .firstTextBaseline) {
                     Text(Units.volume(h.volume)).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Spacer()
-                    Text("≈ " + Units.weight(h.volume * material.density)).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(Theme.orange)
+                    Text("≈ " + Units.weight(h.volume * material.density)).font(.system(.title3, design: .rounded, weight: .semibold)).foregroundStyle(Theme.ink)
                 }
                 Menu {
                     ForEach(Self.materials.indices, id: \.self) { i in
@@ -1265,32 +1475,32 @@ struct PhotoModelView: View {
                 } label: {
                     materialField
                 }
-                Text("От материала зависят тонны и число машин.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("От материала зависят тонны и число машин.").font(.subheadline).foregroundStyle(Theme.muted)
                 Divider()
                 HStack(spacing: 10) {
                     truckTile(Self.truckLabel(small: true), small)
                     truckTile(Self.truckLabel(small: false), big)
                 }
                 HStack {
-                    Text("Рейс".tr + " " + Self.truckLabel(small: true)).font(.footnote).foregroundStyle(Theme.muted)
+                    Text("Рейс".tr + " " + Self.truckLabel(small: true)).font(.subheadline).foregroundStyle(Theme.muted)
                     TextField("Цена", value: $tripPrice, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: 110)
-                    Text(CalculationEngine.currencySymbol).font(.footnote).foregroundStyle(Theme.muted)
+                    Text(CalculationEngine.currencySymbol).font(.subheadline).foregroundStyle(Theme.muted)
                     Spacer()
                     Text("Вывоз".tr + " ≈ " + CalculationEngine.money(Double(small) * tripPrice)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 }
                 if controller.pit {
-                    Text("Грунт в кузове рыхлее: машины посчитаны с коэффициентом разрыхления 1,25.").font(.footnote).foregroundStyle(Theme.muted)
+                    Text("Грунт в кузове рыхлее: машины посчитаны с коэффициентом разрыхления 1,25.").font(.subheadline).foregroundStyle(Theme.muted)
                 }
-                Text(heapFacts(h)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                ShareLink(item: heapText(h, material: material, trucks: small)) { Label("Отправить расчёт", systemImage: "square.and.arrow.up").font(.footnote.weight(.semibold)) }.buttonStyle(.quiet)
+                Text(heapFacts(h)).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                ShareLink(item: heapText(h, material: material, trucks: small)) { Label("Отправить расчёт", systemImage: "paperplane").font(.subheadline.weight(.semibold)) }.buttonStyle(.quiet)
             } else if controller.heapMissed {
                 Text("Здесь не видно ни кучи, ни ямы — коснитесь ближе к вершине кучи или ко дну ямы.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("Земля вокруг кучи должна попасть в съёмку хотя бы на полметра.").font(.footnote).foregroundStyle(Theme.muted)
+                Text("Земля вокруг кучи должна попасть в съёмку хотя бы на полметра.").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
                 Text("Коснитесь кучи или ямы на модели.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Границу найдём сами — по склонам, и на участке с уклоном тоже. Покажем кубометры, тонны, сколько машин и цену вывоза; для ямы — объём выемки с учётом разрыхления грунта.")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
@@ -1300,7 +1510,7 @@ struct PhotoModelView: View {
     private var materialField: some View {
         let current: String = Self.materialTitle(min(materialIndex, Self.materials.count - 1), separator: " · ")
         return HStack(spacing: 10) {
-            Text("Материал").font(.footnote).foregroundStyle(Theme.muted)
+            Text("Материал").font(.subheadline).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
             Text(current).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
             Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -1312,10 +1522,10 @@ struct PhotoModelView: View {
 
     private func truckTile(_ body: String, _ trips: Int) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "truck.box.fill").foregroundStyle(Theme.orange)
+            Image(systemName: "truck.box.fill").foregroundStyle(Theme.ink)
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(trips) × \(body)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).monospacedDigit()
-                Text("рейсов с запасом").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                Text("рейсов с запасом").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
@@ -1385,113 +1595,74 @@ struct PhotoModelView: View {
     /// Есть исходник до правки руками — можно вернуть модель, какой она была.
     private var hasOriginal: Bool { FileManager.default.fileExists(atPath: PhotoScanStore.original(item.id).path) }
 
+    /// На виду — три дела; остальное строками в «Ещё».
     private var actions: some View {
         VStack(spacing: 10) {
-            Button { editing = true } label: { SecondaryActionLabel(title: "Править: стереть лишнее, замазать, срезать низ", icon: "eraser") }
-                .buttonStyle(PremiumPressStyle())
-            if hasOriginal {
-                Button { Haptics.tap(); confirmRestore = true } label: {
-                    Label("Вернуть модель, какой она была до правки", systemImage: "arrow.uturn.backward")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.quiet)
+            PrimaryButton(title: linking ? "Загружаем модель…" : "Отправить ссылку", icon: "link") { Task { await shareLink() } }.disabled(linking)
+            HStack(spacing: 10) {
+                MaketButton(title: "Примерить у себя", icon: nil, primary: false, fill: true) { arURL = PhotoScanStore.model(item.id) }
+                MaketButton(title: "Править", icon: nil, primary: false, fill: true) { editing = true }
             }
-            shareActions
-            if let photos { qualityCard(photos) }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Картинка от ИИ по этому виду модели").font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
+            Text("По ссылке модель откроется на любом телефоне без приложения, 30 дней.")
+                .font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var more: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Ещё")
+            MaketActionGroup {
+                MaketActionRow(symbol: "square.and.arrow.down.on.square", title: "Поставить в комнату", detail: "в настоящем размере", separator: true, clip: "studio") { toRoom = ModelImportDraft(url: PhotoScanStore.model(item.id)) }
+                Menu { formats } label: {
+                    MaketActionRowLabel(symbol: "doc", title: preparing ? "Готовим файл…" : "Отправить файлом", detail: "для SketchUp, печати, сайтов", separator: true, clip: "send")
+                }
+                .disabled(preparing)
                 Menu {
                     ForEach(Self.styles, id: \.0) { style in Button(style.0.tr) { Task { await restyle(style.1) } } }
                 } label: {
-                    SecondaryActionLabel(title: styling ? "Рисуем…" : "Выбрать вид: как в игре, кино, ночь…", icon: "wand.and.stars")
+                    MaketActionRowLabel(symbol: "wand.and.stars", title: styling ? "Рисуем…" : "Рендер этого вида", detail: "ночь, зима, после ремонта, кино", value: renderPrice, valueKind: .assistant,
+                                        separator: photos != nil || hasOriginal, clip: "render")
                 }
                 .disabled(styling)
-                LockedPriceNote(frames: 1)
+                if photos != nil { MaketActionRow(symbol: "arrow.clockwise", title: "Собрать ещё раз", detail: "вышла плохо? по тем же кадрам, бесплатно", separator: true) { rebuilding = true } }
+                if let photos { macRow(photos) }
+                if hasOriginal { MaketActionRow(symbol: "arrow.uturn.backward", title: "Вернуть, как было до правки") { confirmRestore = true } }
             }
-        }
-    }
-
-    /// Как отдать модель: примерить у себя, выгрузить файл, ссылка; под кнопками — чем файл отличается от ссылки.
-    private var shareActions: some View {
-        VStack(spacing: 10) {
-            Button { Task { await shareLink() } } label: {
-                SecondaryActionLabel(title: linking ? "Загружаем модель…" : "Ссылка на 3D‑модель", icon: "link")
-            }
-            .buttonStyle(PremiumPressStyle())
-            .disabled(linking)
-            HStack(spacing: 10) {
-                Button { arURL = PhotoScanStore.model(item.id) } label: { SecondaryActionLabel(title: "Примерить у себя", icon: "arkit") }
-                ShareLink(item: shareURL ?? PhotoScanStore.model(item.id)) { SecondaryActionLabel(title: "Выгрузить 3D‑модель", icon: "arrow.down.doc") }
-            }
-            .buttonStyle(PremiumPressStyle())
-            Menu {
-                Button { deliver(export("obj")) } label: { Label("Для SketchUp (OBJ)", systemImage: "shippingbox") }
-                Button { deliver(export("stl")) } label: { Label("Для 3D‑печати (STL)", systemImage: "printer") }
-                Button { deliver(export("ply")) } label: { Label("Для точных замеров (PLY)", systemImage: "circle.grid.3x3") }
-                Button { deliver(namedCopy()) } label: { Label("Для iPhone и Mac (USDZ)", systemImage: "arkit") }
-                Button { Task { await exportGLB() } } label: { Label("Для программ и сайтов (GLB)", systemImage: "cube") }
-            } label: {
-                SecondaryActionLabel(title: preparing ? "Готовим файл…" : "Другой формат", icon: "shippingbox")
-            }
-            .disabled(preparing)
-            .buttonStyle(PremiumPressStyle())
+            .buttonStyle(PressScaleStyle(scale: 0.98))
             if let objURL {
-                ShareLink(item: objURL) {
-                    Label(String(format: "Файл %@ готов — отправить ещё раз".tr, objURL.pathExtension.uppercased()), systemImage: "square.and.arrow.up")
-                        .font(.footnote.weight(.semibold)).frame(minHeight: 44)
-                }
-                .buttonStyle(.quiet)
+                ShareLink(item: objURL) { Label(String(format: "Файл %@ готов — отправить ещё раз".tr, objURL.pathExtension.uppercased()), systemImage: "paperplane") }
+                    .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             }
-            Text("Ссылка — просто посмотреть на телефоне, без приложения, 30 дней. Файл — для тех, у кого есть 3D‑программа. Размеры — в метрах.")
-                .font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        }
+        .confirmationDialog("Удалить кадры съёмки?", isPresented: $confirmDeletePhotos, titleVisibility: .visible) {
+            Button("Удалить кадры", role: .destructive) { PhotoScanStore.deletePhotos(item.id); photos = nil }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Собрать модель заново по ним будет нельзя. Сама модель останется.")
         }
     }
 
-    /// Кадры съёмки ещё на iPhone: собрать заново или отдать на Mac; освободить место — с вопросом.
-    private func qualityCard(_ photos: (url: URL, megabytes: Int)) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Модель вышла плохой?").font(.cardTitleSmall).foregroundStyle(Theme.ink)
-            Text("Соберите её заново по тем же кадрам — без новой съёмки, бесплатно.")
-                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            Button { rebuilding = true } label: { SecondaryActionLabel(title: "Собрать ещё раз", icon: "arrow.clockwise") }
-                .buttonStyle(PremiumPressStyle())
-            Divider().padding(.vertical, 4)
-            Text("Нужно качество выше?").font(.cardTitleSmall).foregroundStyle(Theme.ink)
-            Text("На iPhone модель облегчённая. Отправьте кадры на Mac — в бесплатной программе Reality Composer Pro соберётся подробная.")
-                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            ShareLink(item: photos.url) { SecondaryActionLabel(title: "Отправить кадры на Mac", icon: "desktopcomputer") }
-                .buttonStyle(PremiumPressStyle())
-            Button { Haptics.tap(); confirmDeletePhotos = true } label: {
-                Label(String(format: "Освободить %lld МБ".tr, photos.megabytes), systemImage: "trash")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
-                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(PremiumPressStyle())
-            .confirmationDialog("Удалить кадры съёмки?", isPresented: $confirmDeletePhotos, titleVisibility: .visible) {
-                Button("Удалить кадры", role: .destructive) { PhotoScanStore.deletePhotos(item.id); self.photos = nil }
-                Button("Отмена", role: .cancel) {}
-            } message: {
-                Text("Пересобрать модель и отправить кадры на Mac будет нельзя. Сама модель останется.")
-            }
-        }
-        .padding(14).softCard(radius: 22)
+    private var renderPrice: String? {
+        guard BillingCenter.shared.me?.enabled == true else { return nil }
+        return GeometryLockedRender.credits(frames: 1).map(HouseTexts.upTo)
     }
 
-    /// Переименовать и удалить — на виду внизу экрана (то же есть в меню «…»).
-    private var manageRow: some View {
-        HStack(spacing: 20) {
-            Button { Haptics.tap(); newTitle = title; renaming = true } label: {
-                Label("Переименовать", systemImage: "pencil").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-                    .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            Button { Haptics.tap(); confirmDelete = true } label: {
-                Label("Удалить модель", systemImage: "trash").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
-                    .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            Spacer(minLength: 0)
+    @ViewBuilder private var formats: some View {
+        Button { deliver(namedCopy()) } label: { Label("Для iPhone и Mac (USDZ)", systemImage: "arkit") }
+        Button { Task { await exportGLB() } } label: { Label("Для программ и сайтов (GLB)", systemImage: "cube") }
+        Button { deliver(export("obj")) } label: { Label("Для SketchUp (OBJ)", systemImage: "shippingbox") }
+        Button { deliver(export("stl")) } label: { Label("Для 3D‑печати (STL)", systemImage: "printer") }
+        Button { deliver(export("ply")) } label: { Label("Для точных замеров (PLY)", systemImage: "circle.grid.3x3") }
+    }
+
+    /// Кадры съёмки ещё на iPhone: на Mac из них соберётся подробная модель; не нужны — освободить место.
+    private func macRow(_ photos: (url: URL, megabytes: Int)) -> some View {
+        Menu {
+            ShareLink(item: photos.url) { Label("Отправить кадры на Mac", systemImage: "desktopcomputer") }
+            Button(role: .destructive) { confirmDeletePhotos = true } label: { Label(String(format: "Удалить кадры, освободить %lld МБ".tr, photos.megabytes), systemImage: "trash") }
+        } label: {
+            MaketActionRowLabel(symbol: "photo.stack", title: "Кадры съёмки", detail: "на Mac из них соберётся подробная модель", value: String(format: "%lld МБ".tr, photos.megabytes), separator: hasOriginal)
         }
-        .buttonStyle(.quiet)
     }
 
     /// Файл другого формата готов — сразу открываем окно отправки; ниже остаётся ссылка «отправить ещё раз».
@@ -1501,7 +1672,7 @@ struct PhotoModelView: View {
     }
 
     static let styles: [(String, String)] = [
-        ("Как в игре (Unreal Engine)", "Turn this 3D scan view into a cinematic AAA video game screenshot in Unreal Engine 5 style: dramatic lighting, volumetric light, ultra detailed, keep the same composition, objects and geometry."),
+        ("Как в игре", "Turn this 3D scan view into a cinematic AAA video game screenshot in Unreal Engine 5 style: dramatic lighting, volumetric light, ultra detailed, keep the same composition, objects and geometry."),
         ("Кино", "Turn this 3D scan view into a cinematic movie still: anamorphic lens, film grain, golden hour light, keep the same composition, objects and geometry."),
         ("Ночь с фонарями", "Show this same scene at night with warm street lights and soft lamps, photorealistic, keep the same composition, objects and geometry."),
         ("Зима", "Show this same scene in winter with fresh snow and soft overcast light, photorealistic, keep the same composition, objects and geometry."),

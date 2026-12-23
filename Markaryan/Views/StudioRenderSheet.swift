@@ -1106,6 +1106,8 @@ struct StudioRenderRun {
 
     /// Дом снаружи: точные проходы с камеры вида в рамке пропорции (компас спрятан: ИИ превращает его в предмет).
     @MainActor private static func outsideSketch(_ twin: TwinSceneController, studio: ProStudioController, aspect: StudioRenderAspect) async -> SketchPasses? {
+        // Кадр для ИИ — с небом и травой участка, а не с бетоном вокруг макета.
+        twin.shootsPhoto = true; defer { twin.shootsPhoto = false }
         let screen = twin.cameraRig.view?.bounds.size ?? studio.view?.bounds.size ?? CGSize(width: 3, height: 4)
         let frame = StudioAspectFrame.rect(aspect: aspect, in: screen, insets: studio.stageInsets)
         if let device = MTLCreateSystemDefaultDevice(),

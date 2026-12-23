@@ -465,7 +465,7 @@ struct HomeView: View {
         case .smeta: DocEstimateHubView()
         case .plan(let plan): PlaceView(.room(plan.id))
         case .walk: MyFilesView()
-        case .house(let house): HouseResultView(scan: house)
+        case .house(let house): HousePage(id: house.id)
         }
     }
 

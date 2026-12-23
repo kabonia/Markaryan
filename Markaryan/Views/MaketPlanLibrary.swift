@@ -240,6 +240,7 @@ struct MaketPlanLibraryView: View {
                     .maketGlass(radius: 26)
                     addRow
                 }
+                HousesOfObject(object: workspaceID)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)

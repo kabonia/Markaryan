@@ -128,7 +128,7 @@ enum ScreenshotRoute {
         } else if route == "kp" || route == "kpco" {
             ProposalPreviewRoute(company: route == "kpco")
         } else if route == "housescans" {
-            HouseScansView()
+            ScrollView { HouseScansInline().padding(20) }.screenBackground()
         } else if route == "parcel" {
             ParcelView()
         } else if route == "housescan" {
@@ -136,7 +136,7 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("twin") {
             NavigationStack {
                 HouseTwinEntry(result: Self.sampleHouse(lShape: route.contains("L")),
-                               initialTab: route.contains("energy") ? .energy : route.contains("roof") ? .takeoff : route.contains("draw") ? .drawings : .model)
+                               section: HouseSection.allCases.first { route.hasSuffix($0.rawValue) } ?? (route.contains("roof") ? .materials : route.contains("draw") ? .drawings : .finish))
             }
         } else if route == "photoscan" {
             let _ = UserDefaults.standard.set(true, forKey: "intro.hidden.photoScan")
@@ -378,12 +378,7 @@ enum ScreenshotRoute {
         } else if route == "tour-offer" {
             RootView().onAppear { HelperCenter.shared.offerTour() }
         } else if route == "houseresult" {
-    let scan: HouseScanUploader.Remote? = {
-        var s = try? JSONDecoder().decode(HouseScanUploader.Remote.self, from: Data(#"{"id":"demo","status":"ready","hasModel":false}"#.utf8))
-        s?.result = Self.sampleHouse()
-        return s
-    }()
-    if let scan { NavigationStack { HouseResultView(scan: scan) } }
+            NavigationStack { HouseTwinEntry(result: Self.sampleHouse(), section: .sizes) }
         } else if route == "renderresult" { NavigationStack { RenderResultView(image: UIImage(named: "DemoPinesHero") ?? UIImage(), title: "Дом в соснах") }
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route == "myfiles" { NavigationStack { MyFilesView() }

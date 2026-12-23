@@ -55,13 +55,20 @@ enum HouseScanHint: Equatable {
         case .findHouse: return "Наведите камеру на дом"
         case .lowLight: return "Мало света или деталей — наведите на стену с фактурой"
         case .slower: return "Медленнее — кадры смазываются"
-        case .stepBack: return "Отойдите — дом не помещается в кадр"
+        case .stepBack: return "Отойдите: до стены меньше 3 м"
         case .closer: return "Подойдите ближе — до стены больше 20 м"
         case .raiseCamera: return "Поднимите камеру — снимите крышу и фронтон"
         case .keepGoing: return "Хорошо! Идите дальше по кругу"
         case .gap(let side): return "Осталось снять:".tr + " " + side.tr
-        case .done: return "Дом снят со всех сторон — можно нажимать «Готово»"
+        case .done: return "Дом снят — нажмите «Готово»"
         case .hot: return "Телефон перегрелся — сделайте паузу на минуту в тени"
+        }
+    }
+    /// Что‑то не так: пока не поправить, снимается плохо. Остальное — просто что делать дальше.
+    var isWarning: Bool {
+        switch self {
+        case .lowLight, .slower, .stepBack, .closer, .hot: return true
+        case .findHouse, .raiseCamera, .keepGoing, .gap, .done: return false
         }
     }
     var icon: String {
@@ -710,6 +717,10 @@ enum HouseScanStore {
         var frames: Int = 0
         var bytes: Int64 = 0
         var createdAt = Date()
+        /// Сервер был выключен: скан отправим сами, как только он заработает.
+        var sendWhenOn: Bool?
+        /// Объект, в котором снимали: туда ляжет макет.
+        var object: UUID?
         /// Ключ скана для сервера: повтор создания с тем же ключом возвращает тот же скан без второй оплаты.
         var clientKey: String?
     }
@@ -765,7 +776,7 @@ enum HouseScanStore {
         }
     }
 
-    /// Сканы, которые ещё не дошли до сервера (новые сверху); отправленные смотрим в «Мои макеты дома».
+    /// Сканы, которые ещё не дошли до сервера (новые сверху); отправленные — в HouseScanCenter.
     static func pending() -> [Pending] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.compactMap { folder in state(of: folder).map { Pending(folder: folder, state: $0) } }
@@ -841,36 +852,7 @@ private extension Data {
 
 /// Загрузка scan.zip частями по 8 МБ с докачкой (сервер помнит полученные части).
 struct HouseScanUploader {
-    struct Remote: Decodable, Identifiable {
-        let id: String
-        let status: String
-        let parts: Int
-        let partBytes: Int
-        let received: [Int]
-        let message: String?
-        var progress: Double?
-        var createdAt: String?
-        var queuePosition: Int?
-        var hasModel = false
-        /// Макет (house.json обработчика); разбирается мягко — новые поля сервера не ломают старое приложение.
-        var result: HouseResult?
-
-        private enum CodingKeys: String, CodingKey { case id, status, parts, partBytes, received, message, progress, createdAt, queuePosition, hasModel, result }
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            id = try c.decode(String.self, forKey: .id)
-            status = try c.decode(String.self, forKey: .status)
-            parts = (try? c.decode(Int.self, forKey: .parts)) ?? 0
-            partBytes = (try? c.decode(Int.self, forKey: .partBytes)) ?? 8 * 1_048_576
-            received = (try? c.decode([Int].self, forKey: .received)) ?? []
-            message = try? c.decode(String.self, forKey: .message)
-            progress = try? c.decode(Double.self, forKey: .progress)
-            createdAt = try? c.decode(String.self, forKey: .createdAt)
-            queuePosition = try? c.decode(Int.self, forKey: .queuePosition)
-            hasModel = (try? c.decode(Bool.self, forKey: .hasModel)) ?? false
-            result = try? c.decode(HouseResult.self, forKey: .result)
-        }
-    }
+    typealias Remote = HouseScanRemote
 
     private struct ScanList: Decodable { let scans: [Remote] }
 
@@ -881,6 +863,15 @@ struct HouseScanUploader {
         let (data, response) = try await URLSession.shared.data(for: req)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ClaudeError.api("Сервер не ответил. Проверьте интернет.") }
         return try JSONDecoder().decode(ScanList.self, from: data).scans
+    }
+
+    /// «Дождаться макета» одним запросом до конца (до 15 минут). Прежний сервер ответит отказом — тогда спрашиваем сами.
+    func waiting(_ id: String) -> URLRequest {
+        var ask = request("v1/ai/house/scans/\(id)/wait", method: "POST")
+        ask.timeoutInterval = 900
+        ask.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        ask.httpBody = Data(#"{"until":"end"}"#.utf8)
+        return ask
     }
 
     func status(_ id: String) async throws -> Remote { try await call(request("v1/ai/house/scans/\(id)", method: "GET")) }

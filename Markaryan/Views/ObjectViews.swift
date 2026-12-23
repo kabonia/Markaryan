@@ -164,7 +164,7 @@ struct ObjectLinkedItems: View {
             } message: { Text(verbatim: scanProblem ?? "") }
             .sheet(item: $openedScan) { scan in
                 NavigationStack {
-                    HouseResultView(scan: scan)
+                    HousePage(id: scan.id)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Готово") { openedScan = nil } } }
                 }
             }

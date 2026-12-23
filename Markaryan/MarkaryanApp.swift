@@ -98,6 +98,7 @@ import Combine
                 // Подлинность приложения для запросов к ИИ (App Attest) — тихо, в фоне, раз в несколько дней.
                 Task { await AppIntegrity.refreshIfNeeded() }
                 DocEstimateCenter.shared.resumeAll()
+                HouseScanCenter.shared.resume()
             }
         }
         // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
@@ -483,8 +484,7 @@ private struct TaskPresentations: ViewModifier {
                 case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
                 case .house(let twin, let look):
                     NavigationStack {
-                        HouseTwinView(twin: twin, look: look, initialTab: .model) {}
-                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
+                        HouseOutsideView(twin: twin, look: look)
                     }
                 }
             }

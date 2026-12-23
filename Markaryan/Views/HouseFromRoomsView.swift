@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - «Дом из комнат»: 4 шага — комнаты → сборка → фасад → студия. Комнаты встают по общим стенам и дверям
+// MARK: - «Дом из комнат»: 4 шага — комнаты → сборка → фасад → 3D. Комнаты встают по общим стенам и дверям
 // (HouseAssembly), этажи — друг над другом, снаружи — скан с улицы или фасад по комнатам. Ход сохраняется с объектом.
 
 /// Ход мастера и готовый фасад: в UserDefaults по объекту (комнаты с позами — в самих планах объекта).
@@ -52,6 +52,10 @@ enum HouseFromRoomsStore {
     @Published var scanResult: HouseResult?
     @Published var scanFit: HouseAssembly.ScanFit?
     @Published var notice: String?
+    /// Комнаты стоят так, как их поставил человек: сборка заново сначала спросит.
+    @Published private(set) var arranged = false
+    /// Места до «Собрать заново» — «Вернуть как было»; пусто — возвращать нечего.
+    @Published private(set) var before: (poses: [UUID: PlanPlacement], loose: Set<UUID>)?
     @Published private(set) var demo: Bool
     private(set) var objectID = AppStore.looseWorkID
     private var loaded = false
@@ -92,6 +96,8 @@ enum HouseFromRoomsStore {
             return kept
         }
         assembled = keepsPlaces || (house != nil && plans.contains { $0.apartmentID == house })
+        // Дом уже собран и сохранён — его расстановка принята человеком.
+        if !keepsPlaces, assembled { arranged = true }
         if assembled {
             // Новые комнаты (не из дома) — рядом с домом, справа.
             let isPlaced: (HouseAssembly.Room) -> Bool = { keepsPlaces ? known[$0.id] != nil : $0.group == house }
@@ -131,14 +137,18 @@ enum HouseFromRoomsStore {
 
     // MARK: Сборка
 
-    func autoAssemble() {
+    /// Собрать комнаты по стенам и дверям. `keeping` — новые комнаты встают к дому, а уже стоящие не двигаются
+    /// друг относительно друга; без него — всё заново.
+    func autoAssemble(keeping: Bool = false) {
         guard !working, !included.isEmpty else { return }
         working = true
-        let house = progress.apartmentID
-        // Уже собранный дом собирается заново — комнаты по одной; комнаты одного скана — вместе.
+        let house = progress.apartmentID ?? UUID()
+        let wasAssembled = assembled
+        let old = (poses: Dictionary(rooms.map { ($0.id, $0.pose) }, uniquingKeysWith: { first, _ in first }), loose: loose)
+        // Собирается заново — комнаты по одной; комнаты одного скана — вместе.
         let input = included.map { room -> HouseAssembly.Room in
             var r = room
-            if house != nil, r.group == house { r.group = nil }
+            if keeping { r.group = loose.contains(room.id) ? nil : house } else if r.group == house { r.group = nil }
             return r
         }
         let box = HouseBuildBox(value: (input, progress.options))
@@ -151,14 +161,27 @@ enum HouseFromRoomsStore {
                 for i in rooms.indices { if let pose = poses[rooms[i].id] { rooms[i].pose = pose } }
                 loose = result.loose
                 assembled = true
+                before = wasAssembled ? old : nil
+                if !keeping { arranged = false }
             }
             working = false
             refresh()
             if result.loose.isEmpty { Haptics.success() } else { Haptics.warning() }
-            notice = result.loose.isEmpty
-                ? String(format: "Собрали: совпало дверей — %lld. Поправьте пальцем, если нужно.".tr, result.doors)
-                : String(format: "Не нашли стыка для комнат: %lld — поставьте их пальцем.".tr, result.loose.count)
+            if !result.loose.isEmpty { notice = String(format: "Не нашли стыка для комнат: %lld — поставьте их пальцем.".tr, result.loose.count) }
         }
+    }
+
+    /// «Вернуть как было»: места комнат до последней сборки.
+    func putBack() {
+        guard let before else { return }
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.84)) {
+            for i in rooms.indices { if let pose = before.poses[rooms[i].id] { rooms[i].pose = pose } }
+            loose = before.loose
+            self.before = nil
+            arranged = true
+        }
+        Haptics.tap()
+        refresh()
     }
 
     func move(_ id: UUID, to pose: PlanPlacement) {
@@ -176,6 +199,8 @@ enum HouseFromRoomsStore {
             if snap.door { Haptics.success() } else { Haptics.selection() }
         }
         assembled = true
+        arranged = true
+        before = nil
         refresh()
     }
 
@@ -227,21 +252,38 @@ enum HouseFromRoomsStore {
     var house: HouseResult? {
         if progress.scanID != nil, let scanResult { return scanResult }
         guard let exterior else { return nil }
-        return HouseAssembly.houseResult(exterior, roof: progress.roof, pitch: progress.pitch, facade: progress.facade, covering: progress.covering)
+        var house = HouseAssembly.houseResult(exterior, roof: progress.roof, pitch: progress.pitch, facade: progress.facade, covering: progress.covering)
+        house.key = finishKey
+        return house
     }
 
+    /// Отделка этого дома хранится у дома: по ней же он выглядит на странице «Дом снаружи» и в 3D‑студии.
+    private var finishKey: String? { progress.apartmentID.map { "rooms-" + $0.uuidString } }
+
+    /// Фасад или кровлю выбрали здесь — это и есть отделка дома; цвета остаются прежними.
+    func saveFinish() {
+        guard !demo, progress.scanID == nil, let key = finishKey, let house else { return }
+        var finish = HouseTwinEntry.look(house).finish
+        if let old = HouseFinishStore.load([key]) { finish.wallColor = old.wallColor; finish.roofColor = old.roofColor; finish.frameColor = old.frameColor }
+        HouseFinishStore.save(finish, key: key)
+    }
+
+    /// Снятые дома: сначала те, что уже на iPhone, потом свежие с сервера.
     func loadScans() async {
-        guard !demo, let uploader = HouseScanUploader() else { return }
-        scansLoading = true
-        let list = (try? await uploader.list()) ?? []
-        scans = list.filter { $0.status == "ready" && HouseAssembly.scanOutline($0.result ?? HouseResult()).count >= 3 }
+        guard !demo else { return }
+        let center = HouseScanCenter.shared
+        let usable = { center.pages(in: self.objectID).map(\.scan).filter { $0.isReady && HouseAssembly.scanOutline($0.result ?? HouseResult()).count >= 3 } }
+        scans = usable()
+        scansLoading = scans.isEmpty
+        await center.refresh()
+        scans = usable()
         scansLoading = false
     }
 
     /// Совместить скан с улицы с комнатами: комнаты переходят в его координаты (макет, рельеф и окна — как сняты).
     func align(_ scan: HouseScanUploader.Remote) {
         // Уже совмещён — повторное нажатие не двигает комнаты ещё раз (фасад мог ещё не пересчитаться).
-        guard progress.scanID != scan.id || scanResult == nil, let result = scan.result, let exterior else { return }
+        guard progress.scanID != scan.id || scanResult == nil, let result = HouseScanCenter.result(scan), let exterior else { return }
         let outline = HouseAssembly.scanOutline(result)
         guard let fit = HouseAssembly.fitScan(outline, toInner: exterior.inner, scanOpenings: HouseAssembly.scanOpenings(result),
                                               openings: exterior.openings.map(\.center)) else { return }
@@ -314,7 +356,9 @@ enum HouseFromRoomsStore {
             return copy
         }
         guard let ext = HouseAssembly.exterior(moved, options: progress.options) else { return nil }
-        return HouseAssembly.houseResult(ext, roof: progress.roof, pitch: progress.pitch, facade: progress.facade, covering: progress.covering)
+        var house = HouseAssembly.houseResult(ext, roof: progress.roof, pitch: progress.pitch, facade: progress.facade, covering: progress.covering)
+        house.key = finishKey
+        return house
     }
 
     func complete(_ step: Int) {
@@ -334,9 +378,11 @@ struct HouseStudioLaunch: Identifiable {
 
 struct HouseFromRoomsView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var open
     @StateObject private var model: HouseFromRoomsModel
     @State private var step: Int
-    @State private var scanningRoom = false
+    /// Ушли добавлять комнату: готовая вернёт сюда, к сборке, а не на свою страницу.
+    @State private var adding = false
     @State private var scanningHouse = false
     @State private var studio: HouseStudioLaunch?
     @State private var showHow = false
@@ -365,7 +411,7 @@ struct HouseFromRoomsView: View {
         .navigationTitle("Дом из комнат")
         .navigationBarTitleDisplayMode(.inline)
         .hidesFloatingTabBar()
-        .helperScreen("Дом из комнат", details: "Сканы комнат → дом: сборка по стенам и дверям, этажи, фасад, крыша и студия.")
+        .helperScreen("Дом из комнат", details: "Комнаты → дом: сборка по стенам и дверям, этажи, фасад, крыша и 3D.")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if model.demo { DemoBadge() }
@@ -380,7 +426,10 @@ struct HouseFromRoomsView: View {
             }
             if step >= 3, model.exterior == nil { model.buildExterior() }
         }
-        .fullScreenCover(isPresented: $scanningRoom, onDismiss: { model.reload(store) }) { RoomScanView() }
+        // Комнату добавили любым способом — она уже в списке сборки.
+        .onChange(of: store.floorPlans.map(\.id)) { _, _ in model.reload(store) }
+        .onChange(of: store.planToOpen) { _, id in if id != nil { comeBack { store.planToOpen = nil } } }
+        .onChange(of: store.apartmentToOpen) { _, id in if id != nil { comeBack { store.apartmentToOpen = nil } } }
         .fullScreenCover(isPresented: $scanningHouse, onDismiss: { Task { await model.loadScans() } }) { HouseScanView() }
         // В студии план могли изменить, добавить или убрать комнату — мастер перечитывает объект.
         .fullScreenCover(item: $studio, onDismiss: { model.reloadAfterStudio(store) }) { launch in
@@ -395,6 +444,15 @@ struct HouseFromRoomsView: View {
         } message: {
             Text(model.notice ?? "")
         }
+    }
+
+    /// Новая комната просит открыть её страницу. Пока собираем дом, вместо этого возвращаемся к сборке.
+    private func comeBack(_ swallow: () -> Void) {
+        guard adding else { return }
+        adding = false
+        swallow()
+        model.reload(store)
+        AppNavigator.shared.open(.houseFromRooms)
     }
 
     @ViewBuilder private var content: some View {
@@ -423,7 +481,7 @@ struct HouseFromRoomsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HouseRoomsStepIntro(step: 1, showHow: $showHow)
-                    HouseRoomsListStep(model: model, onScan: { scanningRoom = true }, onDemo: { model.loadDemo(assembled: false) })
+                    HouseRoomsListStep(model: model, onAdd: { adding = true; open(.addRoom) }, onDemo: { model.loadDemo(assembled: false) })
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
                 .readableWidth()
@@ -434,8 +492,8 @@ struct HouseFromRoomsView: View {
     private var nextTitle: String {
         switch step {
         case 2: return "К фасаду"
-        case 3: return "Дальше — в студию"
-        case 4: return "Открыть в студии"
+        case 3: return "Дальше"
+        case 4: return "Открыть в 3D"
         default: return model.assembled ? "К сборке" : "Собрать дом"
         }
     }
@@ -468,8 +526,9 @@ struct HouseFromRoomsView: View {
             PrimaryButton(title: nextTitle, icon: nextIcon) { next() }
                 .disabled(!canGoNext)
         }
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
-        .background(.bar)
+        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 10)
+        .background { Theme.background.ignoresSafeArea(edges: .bottom) }
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
     private func go(to target: Int) {
@@ -512,7 +571,7 @@ private struct HouseRoomsStepper: View {
     var onTap: (Int) -> Void
 
     private static let items: [(String, String)] = [("Комнаты", "viewfinder"), ("Сборка", "square.on.square.dashed"),
-                                                    ("Фасад", "house"), ("Студия", "cube.transparent")]
+                                                    ("Фасад", "house"), ("В 3D", "cube.transparent")]
 
     var body: some View {
         VStack(spacing: 8) {
@@ -554,7 +613,7 @@ private struct HouseRoomsStepper: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(current ? Theme.onAccent : (finished ? Theme.accent : Theme.muted))
         }
-        .frame(width: 38, height: 38)
+        .frame(width: 44, height: 44)
         .shadow(color: current ? Theme.cardShadow : .clear, radius: 8, y: 4)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: step)
     }
@@ -574,7 +633,7 @@ private struct HouseRoomsStepText {
         switch step {
         case 2:
             return HouseRoomsStepText(title: "Соберите дом", benefit: "Комнаты встают к соседям по общим стенам и дверям — как пазл.",
-                                      todo: ["Нажмите «Собрать автоматически»", "Поправьте пальцем: перетащите или поверните комнату",
+                                      todo: ["Комнаты встали сами — проверьте", "Поправьте пальцем: перетащите или поверните комнату",
                                              "Переключайте этажи — второй встанет над первым"],
                                       tip: "Комната прилипает к стене соседа сама — вы почувствуете щелчок.", icon: "square.on.square.dashed", palette: .violet)
         case 3:
@@ -583,14 +642,14 @@ private struct HouseRoomsStepText {
                                              "Выберите крышу и отделку фасада"],
                                       tip: "Скан с улицы точнее: толщина стен и крыша — как на самом деле.", icon: "house", palette: .orange)
         case 4:
-            return HouseRoomsStepText(title: "Откройте в студии", benefit: "Весь дом в 3D: этажи, комнаты внутри и фасад снаружи — дизайн, смета и прогулка.",
-                                      todo: ["Сохраним дом в объект", "В студии — весь дом: внутри и снаружи", "Меняйте отделку, мебель и фасад"],
+            return HouseRoomsStepText(title: "Дом готов", benefit: "Весь дом в 3D: этажи, комнаты внутри и фасад снаружи.",
+                                      todo: ["Дом сохранён в объекте", "Внутри и снаружи — в 3D‑студии", "Меняйте отделку, мебель и фасад"],
                                       tip: "Дом сохраняется с объектом — к любому шагу можно вернуться.", icon: "cube.transparent", palette: .teal)
         default:
-            return HouseRoomsStepText(title: "Отсканируйте комнаты", benefit: "Каждая комната — точный план с окнами и дверями. Из них соберём весь дом.",
-                                      todo: ["Снимите каждую комнату лидаром — по одной или подряд", "Укажите этаж каждой комнаты",
+            return HouseRoomsStepText(title: "Измерьте комнаты", benefit: "Из планов комнат соберём весь дом: этажи, фасад и крышу.",
+                                      todo: ["Измерьте каждую комнату — сканом, камерой или рулеткой", "Укажите этаж каждой комнаты",
                                              "Лишнее (сарай, соседняя квартира) — выключите"],
-                                      tip: "Снимайте с открытыми дверями: по проёму с двух сторон комнаты встанут на место сами.", icon: "viewfinder", palette: .blue)
+                                      tip: "Отметьте двери: по проёму с двух сторон комнаты встанут на место сами.", icon: "viewfinder", palette: .blue)
         }
     }
 }
@@ -624,18 +683,18 @@ private struct HouseRoomsStepIntro: View {
                     }
                 }
                 Label {
-                    Text(text.tip.tr).font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                    Text(text.tip.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 } icon: {
-                    Image(systemName: "lightbulb.fill").foregroundStyle(Theme.assistant)
+                    Image(systemName: "lightbulb.fill").foregroundStyle(Theme.accentDeep)
                 }
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { showHow.toggle() }; Haptics.tap() } label: {
                 Label((showHow ? "Скрыть" : "Как это работает").tr, systemImage: showHow ? "chevron.up" : "play.circle.fill")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    .font(.subheadline.weight(.semibold))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.quiet)
             if showHow {
                 HouseRoomsHowItWorks(step: step)
                     .frame(height: compact ? 120 : 150)
@@ -736,7 +795,7 @@ private struct HouseRoomsHowItWorks: View {
         base.addLine(to: CGPoint(x: w * 0.9, y: ground))
         context.stroke(base, with: .color(Theme.muted.opacity(0.5)), lineWidth: 1.5)
         let wall = CGRect(x: x0, y: ground - wallHeight, width: width, height: wallHeight)
-        context.fill(Path(wall), with: .color(Color(red: 0.93, green: 0.91, blue: 0.87)))
+        context.fill(Path(wall), with: .color(Theme.rgb(0xE9E8E4)))
         context.stroke(Path(wall), with: .color(Theme.ink.opacity(0.6)), lineWidth: 1.5)
         let roofShare = CGFloat(ease(t * 2 - 1))
         if roofShare > 0 {
@@ -745,7 +804,7 @@ private struct HouseRoomsHowItWorks: View {
             roof.addLine(to: CGPoint(x: w / 2, y: wall.minY - h * 0.3 * roofShare))
             roof.addLine(to: CGPoint(x: x0 + width + 10, y: wall.minY))
             roof.closeSubpath()
-            context.fill(roof, with: .color(Color(red: 0.25, green: 0.27, blue: 0.3)))
+            context.fill(roof, with: .color(Theme.rgb(0x3F454C)))
             for i in 0..<3 where wallHeight > h * 0.3 {
                 let wx = x0 + width * (0.15 + 0.3 * CGFloat(i))
                 let window = CGRect(x: wx, y: ground - wallHeight * 0.75, width: width * 0.12, height: wallHeight * 0.42)
@@ -776,7 +835,7 @@ private struct HouseRoomsHowItWorks: View {
             roof.addLine(to: CGPoint(x: w * 0.78, y: h * 0.42 - h * 0.26))
             roof.addLine(to: CGPoint(x: w * 0.22, y: h * 0.42 - h * 0.26))
             roof.closeSubpath()
-            context.fill(roof, with: .color(Color(red: 0.25, green: 0.27, blue: 0.3).opacity(0.85)))
+            context.fill(roof, with: .color(Theme.rgb(0x3F454C).opacity(0.85)))
         }
     }
 }
@@ -785,7 +844,7 @@ private struct HouseRoomsHowItWorks: View {
 
 private struct HouseRoomsListStep: View {
     @ObservedObject var model: HouseFromRoomsModel
-    var onScan: () -> Void
+    var onAdd: () -> Void
     var onDemo: () -> Void
 
     var body: some View {
@@ -798,7 +857,7 @@ private struct HouseRoomsListStep: View {
                     HouseRoomRow(room: room, included: !model.progress.excluded.contains(room.id),
                                  onToggle: { model.toggle(room.id) }, onLevel: { model.setLevel(room.id, $0) })
                 }
-                Button(action: onScan) { SecondaryActionLabel(title: "Сканировать комнату", icon: "plus.viewfinder") }
+                Button(action: onAdd) { SecondaryActionLabel(title: "Добавить комнату", icon: "plus") }
                     .buttonStyle(PremiumPressStyle())
                     .disabled(model.demo)
             }
@@ -806,18 +865,12 @@ private struct HouseRoomsListStep: View {
     }
 
     private var emptyCard: some View {
-        VStack(spacing: 14) {
-            GradientIconTile("viewfinder", palette: .blue, size: 64)
-            Text("Пока нет комнат").font(.cardTitle).foregroundStyle(Theme.ink)
-            Text("Отсканируйте первую комнату — минута на комнату. Можно все подряд, не выходя из скана.")
-                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            PrimaryButton(title: "Сканировать комнату", icon: "viewfinder", action: onScan)
+        VStack(alignment: .leading, spacing: 10) {
+            MaketEmptyState(clip: "apartment", title: "Пока нет комнат", text: "Добавьте первую: сканом, по фото, по размерам или нарисуйте. Каждая займёт пару минут.",
+                            button: "Добавить комнату", icon: "plus", action: onAdd)
             Button(action: onDemo) { SecondaryActionLabel(title: "Показать на примере", icon: "play.fill") }
                 .buttonStyle(PremiumPressStyle())
         }
-        .padding(20)
-        .frame(maxWidth: .infinity)
-        .softCard()
     }
 }
 
@@ -833,8 +886,8 @@ private struct HouseRoomRow: View {
                 .frame(width: 52, height: 52)
                 .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
-                Text(room.name).font(.cardTitleSmall).foregroundStyle(included ? Theme.ink : Theme.faint).lineLimit(1)
-                Text(Units.area(room.area)).font(.captionMedium.monospacedDigit()).foregroundStyle(Theme.muted)
+                Text(room.name).font(.headline.weight(.heavy)).foregroundStyle(included ? Theme.ink : Theme.faint).lineLimit(2)
+                Text(Units.area(room.area)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 6)
             Menu {
@@ -848,14 +901,13 @@ private struct HouseRoomRow: View {
                     Text(String(format: "Этаж %lld".tr, room.level + 1)).font(.footnote.weight(.semibold))
                     Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
                 }
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 10).frame(height: 32)
-                .background(Theme.accentTint, in: MaketPlate())
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .quietPlate()
             }
             .disabled(!included)
             Toggle("", isOn: Binding(get: { included }, set: { _ in onToggle() }))
                 .labelsHidden()
-                .tint(Theme.accent)
                 .accessibilityLabel(Text(String(format: "В доме: %@".tr, room.name)))
         }
         .padding(12)
@@ -890,6 +942,7 @@ private struct HouseRoomThumb: View {
 private struct HouseRoomsAssembleStep: View {
     @ObservedObject var model: HouseFromRoomsModel
     @Binding var showHow: Bool
+    @State private var askAgain = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -919,24 +972,38 @@ private struct HouseRoomsAssembleStep: View {
         }
     }
 
+    /// Сборка — обычной кнопкой: жёлтая внизу ведёт дальше, и одним касанием расстановку человека не меняем.
     private var tools: some View {
-        HStack(spacing: 8) {
+        VStack(alignment: .trailing, spacing: 8) {
             if let id = model.selected {
-                CircleGlassButton("rotate.right", label: "Повернуть на 90°") { model.rotate(id) }
+                CircleGlassButton("rotate.right", label: "Повернуть на 90°", size: 48) { model.rotate(id) }
             }
-            Button { model.autoAssemble() } label: {
-                HStack(spacing: 6) {
-                    if model.working { ProgressView().tint(Theme.onAccent) } else { Image(systemName: "wand.and.stars") }
-                    Text((model.working ? "Собираю…" : "Собрать автоматически").tr).font(.subheadline.weight(.bold))
+            if model.before != nil {
+                plate("Вернуть как было", "arrow.uturn.backward") { model.putBack() }
+            }
+            if model.working {
+                HStack(spacing: 8) { ProgressView(); Text("Собираем…").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink) }
+                    .padding(.horizontal, 14).frame(minHeight: 48).glassPanel(in: MaketPlate(), chip: true)
+            } else if model.assembled, !model.loose.isEmpty {
+                plate("Поставить новые", "wand.and.stars") { model.autoAssemble(keeping: true) }
+            } else {
+                plate(model.assembled ? "Собрать заново" : "Собрать дом", "wand.and.stars") {
+                    if model.arranged { askAgain = true } else { model.autoAssemble() }
                 }
-                .foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 14).frame(height: 44)
-                .background(Theme.accentGradient, in: MaketPlate())
-                .shadow(color: Theme.cardShadow, radius: 10, y: 6)
             }
-            .buttonStyle(.pressScale)
-            .disabled(model.working)
         }
+        .confirmationDialog("Собрать заново? Ваша расстановка изменится.", isPresented: $askAgain, titleVisibility: .visible) {
+            Button("Собрать заново") { model.autoAssemble() }
+            Button("Отмена", role: .cancel) {}
+        } message: { Text("Её можно будет вернуть кнопкой «Вернуть как было».") }
+    }
+
+    private func plate(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button { Haptics.tap(); action() } label: {
+            Label(title.tr, systemImage: symbol).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14).frame(minHeight: 48).glassPanel(in: MaketPlate(), chip: true)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.96))
     }
 }
 
@@ -1041,14 +1108,14 @@ private struct HouseAssemblyCanvas: View {
             let xs = points.map(\.x), ys = points.map(\.y)
             let roomWidth = (xs.max() ?? center.x) - (xs.min() ?? center.x) - 6
             let roomHeight = (ys.max() ?? center.y) - (ys.min() ?? center.y) - 4
-            let name = context.resolve(Text(room.name).font(.caption2.weight(.semibold)).foregroundColor(Theme.ink))
-            let area = context.resolve(Text(Units.area(room.area)).font(.caption2.monospacedDigit()).foregroundColor(Theme.muted))
+            let name = context.resolve(Text(room.name).font(.footnote.weight(.semibold)).foregroundColor(Theme.ink))
+            let area = context.resolve(Text(Units.area(room.area)).font(.footnote.monospacedDigit()).foregroundColor(Theme.muted))
             let nameSize = name.measure(in: CGSize(width: 1000, height: 100))
             let areaSize = area.measure(in: CGSize(width: 1000, height: 100))
             let nameFits = nameSize.width <= roomWidth && nameSize.height <= roomHeight
             if nameFits && areaSize.width <= roomWidth && nameSize.height + areaSize.height + 2 <= roomHeight {
-                context.draw(name, at: CGPoint(x: center.x, y: center.y - 7))
-                context.draw(area, at: CGPoint(x: center.x, y: center.y + 8))
+                context.draw(name, at: CGPoint(x: center.x, y: center.y - nameSize.height / 2 - 1))
+                context.draw(area, at: CGPoint(x: center.x, y: center.y + areaSize.height / 2 + 1))
             } else if nameFits {
                 context.draw(name, at: center)
             } else if areaSize.width <= roomWidth && areaSize.height <= roomHeight {
@@ -1094,7 +1161,7 @@ private struct HouseRoomsFacadeStep: View {
             roomsCard
             if let house = model.house {
                 NavigationLink { HouseTwinEntry(result: house) } label: {
-                    SecondaryActionLabel(title: "Открыть 3D‑фасад и править", icon: "cube.transparent")
+                    SecondaryActionLabel(title: "Посмотреть дом в 3D", icon: "cube.transparent")
                 }
                 .buttonStyle(PremiumPressStyle())
             }
@@ -1109,8 +1176,8 @@ private struct HouseRoomsFacadeStep: View {
             HStack(spacing: 12) {
                 GradientIconTile("camera.viewfinder", palette: .amber, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Сканировать с улицы").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text("Обойдите дом — стены, крыша и окна как на самом деле").font(.footnote).foregroundStyle(Theme.muted)
+                    Text("Снять дом снаружи").font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text("Обойдите дом — стены, крыша и окна как на самом деле").font(.subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -1127,11 +1194,15 @@ private struct HouseRoomsFacadeStep: View {
                 Text(String(format: "Совпадение с комнатами: %lld %% · стены ≈ %@".tr, Int((fit.match * 100).rounded()), Units.length(fit.wallThickness)))
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
             }
-            Button(action: onScan) { SecondaryActionLabel(title: model.scans.isEmpty ? "Сканировать с улицы" : "Новый скан с улицы", icon: "house.lodge") }
-                .buttonStyle(PremiumPressStyle())
-                .disabled(model.demo)
-                // Обработки сканов на сервере нет — новый скан не предлагаем (готовые сканы выше остаются).
-                .aiFeature("houseScan")
+            if HouseScanRecorder.canScanHouse {
+                Button(action: onScan) { SecondaryActionLabel(title: model.scans.isEmpty ? "Начать скан дома" : "Снять ещё раз", icon: "viewfinder") }
+                    .buttonStyle(PremiumPressStyle())
+                    .disabled(model.demo)
+                    // Обработки сканов на сервере нет — новый скан не предлагаем (готовые сканы выше остаются).
+                    .aiFeature("houseScan")
+            } else {
+                MaketDisabledReason("Дом снаружи снимает iPhone Pro. Здесь фасад построим по комнатам — ниже.")
+            }
         }
         .padding(16)
         .softCard()
@@ -1142,9 +1213,9 @@ private struct HouseRoomsFacadeStep: View {
             Image(systemName: model.progress.scanID == scan.id ? "checkmark.circle.fill" : "house.lodge.fill")
                 .foregroundStyle(model.progress.scanID == scan.id ? Theme.success : Theme.accent)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Макет дома снаружи").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(verbatim: "Дом снаружи".tr + (scan.date.map { " · " + $0.formatted(.dateTime.day().month(.wide)) } ?? "")).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 if let area = scan.result?.footprintArea {
-                    Text(String(format: "Пятно застройки %@".tr, Units.area(area))).font(.footnote).foregroundStyle(Theme.muted)
+                    Text(String(format: "Пятно застройки %@".tr, Units.area(area))).font(.subheadline).foregroundStyle(Theme.muted)
                 }
             }
             Spacer()
@@ -1160,7 +1231,7 @@ private struct HouseRoomsFacadeStep: View {
                 GradientIconTile("square.3.layers.3d", palette: .green, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Построить по комнатам").font(.cardTitle).foregroundStyle(Theme.ink)
-                    Text("Без скана: стены по контуру комнат, окна на своих местах").font(.footnote).foregroundStyle(Theme.muted)
+                    Text("Без скана: стены по контуру комнат, окна на своих местах").font(.subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -1194,13 +1265,13 @@ private struct HouseRoomsFacadeStep: View {
 
     private var roofPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Крыша").font(.captionMedium).foregroundStyle(Theme.muted)
+            Text("Крыша").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
             PillSegmented(selection: Binding(get: { model.progress.roof }, set: { kind in
                 model.progress.roof = kind
                 model.progress.pitch = kind.defaultPitch
             }), segments: HouseAssembly.RoofKind.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
             HStack {
-                Text("Уклон").font(.footnote).foregroundStyle(Theme.muted)
+                Text("Уклон").font(.subheadline).foregroundStyle(Theme.muted)
                 Slider(value: $model.progress.pitch, in: model.progress.roof.pitchRange, step: 1)
                     .tint(Theme.fill)
                 Text("\(Int(model.progress.pitch))°").font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.ink)
@@ -1211,28 +1282,16 @@ private struct HouseRoomsFacadeStep: View {
 
     private var materialPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Фасад").font(.captionMedium).foregroundStyle(Theme.muted)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(HouseAssembly.FacadeMaterial.allCases) { material in
-                        GlassChip(material.title, icon: model.progress.facade == material ? "checkmark" : nil,
-                                  selected: model.progress.facade == material) { model.progress.facade = material }
-                    }
-                }
-                .padding(.vertical, 2)
+            Text("Фасад").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
+            HouseChips(options: HouseAssembly.FacadeMaterial.allCases.map { ($0.rawValue, $0.title) }, selected: model.progress.facade.rawValue) { id in
+                if let picked = HouseAssembly.FacadeMaterial(rawValue: id) { model.progress.facade = picked; model.saveFinish() }
             }
-            Text("Кровля").font(.captionMedium).foregroundStyle(Theme.muted)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(HouseAssembly.RoofCovering.allCases) { covering in
-                        GlassChip(covering.title, icon: model.progress.covering == covering ? "checkmark" : nil,
-                                  selected: model.progress.covering == covering) { model.progress.covering = covering }
-                    }
-                }
-                .padding(.vertical, 2)
+            Text("Кровля").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
+            HouseChips(options: HouseAssembly.RoofCovering.allCases.map { ($0.rawValue, $0.title) }, selected: model.progress.covering.rawValue) { id in
+                if let picked = HouseAssembly.RoofCovering(rawValue: id) { model.progress.covering = picked; model.saveFinish() }
             }
             HStack {
-                Text("Наружные стены").font(.footnote).foregroundStyle(Theme.muted)
+                Text("Наружные стены").font(.subheadline).foregroundStyle(Theme.muted)
                 Spacer()
                 Stepper(value: Binding(get: { model.progress.options.exterior }, set: { value in
                     model.progress.options.exterior = value
@@ -1257,7 +1316,7 @@ private struct HouseRoomsFacadeStep: View {
 
     private func figure(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
             Text(value).font(.headline.monospacedDigit()).foregroundStyle(Theme.ink)
                 .contentTransition(.numericText())
         }
@@ -1395,14 +1454,14 @@ private struct HouseRoomsStudioStep: View {
                     stat("Пятно застройки", model.exterior.map { Units.area($0.footprintArea) } ?? "—", icon: "house")
                 }
                 Text(model.progress.scanID != nil ? "Снаружи — скан с улицы, совмещённый с комнатами.".tr : String(format: "Снаружи — по комнатам: крыша %@, фасад — %@.".tr, model.progress.roof.title.tr.lowercased(), model.progress.facade.title.tr.lowercased()))
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)
             .softCard()
             VStack(alignment: .leading, spacing: 10) {
-                Text("В студии").font(.cardTitle).foregroundStyle(Theme.ink)
-                row("square.3.layers.3d", "2D‑план всего дома по этажам — правка стен, дверей и окон")
-                row("cube.transparent", "3D внутри: мебель, отделка, свет — комната за комнатой")
+                Text("Что дальше").font(.cardTitle).foregroundStyle(Theme.ink)
+                row("square.3.layers.3d", "План всего дома по этажам — правка стен, дверей и окон")
+                row("cube.transparent", "Внутри: мебель, отделка и свет — комната за комнатой")
                 row("house", "Снаружи: фасад, кровля, окна, участок и солнце по часам")
                 row("rublesign", "Смета и закупка по всему дому")
             }
@@ -1415,7 +1474,7 @@ private struct HouseRoomsStudioStep: View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: icon).font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
             Text(value).font(.metric).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -1437,7 +1496,7 @@ private struct HouseRoomsStudioStep: View {
 struct HouseFromRoomsNudge: View {
     @EnvironmentObject private var store: AppStore
     @AppStorage("houseRoomsNudgeHidden") private var hidden = ""
-    @State private var open = false
+    @Environment(\.openPlace) private var open
 
     private var objectID: UUID { store.activeProjectID ?? AppStore.looseWorkID }
 
@@ -1447,17 +1506,17 @@ struct HouseFromRoomsNudge: View {
         let progress = HouseFromRoomsStore.progress(objectID)
         if progress.done.contains(4) { return nil }
         if progress.done.contains(2) { return ("Дом собран — постройте фасад", "Крыша, окна и отделка — по комнатам или по скану с улицы") }
-        return (String(format: "Отсканировано комнат: %lld → соберите дом".tr, count), "Комнаты встанут по стенам и дверям, потом — фасад и студия")
+        return (String(format: "Комнат: %lld — соберите дом".tr, count), "Комнаты встанут по стенам и дверям, потом — фасад и крыша")
     }
 
     var body: some View {
         if let message {
-            Button { Haptics.tap(); open = true } label: {
+            Button { Haptics.tap(); open(.houseFromRooms) } label: {
                 HStack(spacing: 12) {
                     GradientIconTile("square.on.square.dashed", palette: .violet, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(message.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                        Text(message.subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                        Text(message.subtitle.tr).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 4)
@@ -1477,12 +1536,6 @@ struct HouseFromRoomsNudge: View {
                         .tapArea(4)
                 }
                 .accessibilityLabel(Text("Скрыть"))
-            }
-            .fullScreenCover(isPresented: $open) {
-                NavigationStack {
-                    HouseFromRoomsView()
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { open = false } } }
-                }
             }
         }
     }
