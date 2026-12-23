@@ -11420,13 +11420,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "PDF, link for the builder, walkthrough"
+            "value": "PDF, link for the tradesman, walkthrough"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "PDF, enlace al operario, recorrido"
+            "value": "PDF, enlace para el profesional, recorrido"
           }
         },
         "zh-Hans": {
@@ -25010,7 +25010,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "There are no stores in “My crafts & stores” yet — find one on the map or type the name."
+            "value": "There are no stores in “My tradespeople and stores” yet — find one on the map or type the name."
           }
         },
         "es": {
@@ -26228,7 +26228,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add to my crafts"
+            "value": "Add to My tradespeople"
           }
         },
         "es": {
@@ -26251,7 +26251,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In my crafts"
+            "value": "In My tradespeople"
           }
         },
         "es": {
@@ -57069,13 +57069,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A tradesperson's day ≈ %@ — 2026 guide for your region"
+            "value": "A tradesman's day ≈ %@ — 2026 guide for your region"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jornada de un operario ≈ %@: referencia 2026 para su región"
+            "value": "Jornada de un profesional ≈ %@: referencia 2026 para su región"
           }
         },
         "zh-Hans": {
@@ -61766,7 +61766,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stage days come from the section's labour cost and a craftsman's day rate in your city (a guide); you can adjust them. Public holidays are counted, moved days off are not."
+            "value": "Stage days come from the section's labour cost and a tradesman's day rate in your city (a guide); you can adjust them. Public holidays are counted, moved days off are not."
           }
         },
         "es": {
@@ -63391,19 +63391,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add tasks for workers — deadlines, photos and payments will show here"
+            "value": "Add tasks for the tradesmen — deadlines, photos and payments will show here"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añade tareas para los operarios: plazos, fotos y pagos aparecerán aquí"
+            "value": "Añade tareas para los profesionales: plazos, fotos y pagos aparecerán aquí"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "为工人添加任务，期限、照片和付款都会显示在这里"
+            "value": "为师傅添加任务，期限、照片和付款都会显示在这里"
           }
         }
       }
@@ -63459,19 +63459,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a worker to the Team — the issue will go to them"
+            "value": "Add a tradesman to the Team — the issue will go to them"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añade un operario al «Equipo»: la observación le llegará"
+            "value": "Añade un profesional al «Equipo»: la observación le llegará"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在“团队”中添加工人，问题会发给他"
+            "value": "在“团队”中添加师傅，问题会发给他"
           }
         }
       }
@@ -63573,19 +63573,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a site manager or worker — call in one tap"
+            "value": "Add a site manager or tradesman — call in one tap"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añade un jefe de obra u operario: llama con un toque"
+            "value": "Añade un jefe de obra o un profesional: llama con un toque"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加工长或工人，一键拨打电话"
+            "value": "添加工长或师傅，一键拨打电话"
           }
         }
       }
@@ -63756,7 +63756,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add the person to the site team or to “My crafts & stores” — then I can call by voice."
+            "value": "Add the person to the site team or to “My tradespeople and stores” — then I can call by voice."
           }
         },
         "es": {
@@ -81721,7 +81721,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From “My crafts & stores”"
+            "value": "From “My tradespeople and stores”"
           }
         },
         "es": {
@@ -86266,7 +86266,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The proposal is a commercial offer for the client. The table opens in Excel, Numbers and Google Sheets. “Scope of work without prices” lets a craftsman name his own price."
+            "value": "The proposal is a commercial offer for the client. The table opens in Excel, Numbers and Google Sheets. “Scope of work without prices” lets a tradesman name his own price."
           }
         },
         "es": {
@@ -109613,7 +109613,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Got a craftsman's estimate? Compare the offer"
+            "value": "Got a tradesman's estimate? Compare the offer"
           }
         },
         "es": {
@@ -109704,13 +109704,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Builders and stores"
+            "value": "Tradesmen and stores"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Operarios y tiendas"
+            "value": "Profesionales y tiendas"
           }
         },
         "zh-Hans": {
@@ -109818,13 +109818,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link for the builder"
+            "value": "Link for the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enlace para el operario"
+            "value": "Enlace para el profesional"
           }
         },
         "zh-Hans": {
@@ -113775,7 +113775,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A “metal-plastic” window is a PVC profile with steel reinforcement. Choose the type and price of each window and door in the list; measuring and craftsmen are there too."
+            "value": "A “metal-plastic” window is a PVC profile with steel reinforcement. Choose the type and price of each window and door in the list; measuring and tradesmen are there too."
           }
         },
         "es": {
@@ -122157,7 +122157,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Find a craftsman"
+            "value": "Find a tradesman"
           }
         },
         "es": {
@@ -127783,19 +127783,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not accepted — the issue goes back to the worker with your photo"
+            "value": "Not accepted — the issue goes back to the tradesman with your photo"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No aceptada: la observación vuelve al operario con tu foto"
+            "value": "No aceptada: la observación vuelve al profesional con tu foto"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不通过——问题会连同你的照片退回给工人"
+            "value": "不通过——问题会连同你的照片退回给师傅"
           }
         }
       }
@@ -146147,19 +146147,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Worker's reply"
+            "value": "Tradesman's reply"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Respuesta del operario"
+            "value": "Respuesta del profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工人回复"
+            "value": "师傅的回复"
           }
         }
       }
@@ -153536,19 +153536,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Worker reports"
+            "value": "Tradesman's reports"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Informes del operario"
+            "value": "Informes del profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工人报告"
+            "value": "师傅的日报"
           }
         }
       }
@@ -169895,13 +169895,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invite a builder or family"
+            "value": "Invite a tradesman or family"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invitar a un operario o a la familia"
+            "value": "Invitar a un profesional o a la familia"
           }
         },
         "zh-Hans": {
@@ -186290,19 +186290,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Site manager, workers, designer"
+            "value": "Site manager, tradesmen, designer"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jefe de obra, operarios, diseñador"
+            "value": "Jefe de obra, profesionales, diseñador"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工长、工人、设计师"
+            "value": "工长、师傅、设计师"
           }
         }
       }
@@ -189585,7 +189585,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Works by trade. The labour price is the estimate guide, visible only to you: it is not included in the message to the craftsman."
+            "value": "Works by trade. The labour price is the estimate guide, visible only to you: it is not included in the message to the tradesman."
           }
         },
         "es": {
@@ -189608,7 +189608,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Works by trade. The labour price is the market price and only you see it: it is not included in the message to the craftsman."
+            "value": "Works by trade. The labour price is the market price and only you see it: it is not included in the message to the tradesman."
           }
         },
         "es": {
@@ -189631,7 +189631,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Works by trade. The labour price is the city market or the 2026 guide, visible only to you: it is not included in the message to the craftsman."
+            "value": "Works by trade. The labour price is the city market or the 2026 guide, visible only to you: it is not included in the message to the tradesman."
           }
         },
         "es": {
@@ -220854,7 +220854,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved to “My crafts”"
+            "value": "Saved to “My tradespeople”"
           }
         },
         "es": {
@@ -251259,7 +251259,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Photos go to AI only for your task — with the price shown before start. Builders see only their own."
+            "value": "Photos go to AI only for your task — with the price shown before start. Tradesmen see only their own."
           }
         },
         "es": {
@@ -254607,7 +254607,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The labour price is a guide and visible only to you: the craftsman gets the scope without prices, so he names his own."
+            "value": "The labour price is a guide and visible only to you: the tradesman gets the scope without prices, so he names his own."
           }
         },
         "es": {
@@ -254630,7 +254630,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The labour price is the market price in your city and visible only to you: the craftsman gets the scope without prices, so he names his own."
+            "value": "The labour price is the market price in your city and visible only to you: the tradesman gets the scope without prices, so he names his own."
           }
         },
         "es": {
@@ -254653,7 +254653,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The labour price is the market price in your city or, where there is none, the 2026 guide; visible only to you: the craftsman gets the scope without prices, so he names his own."
+            "value": "The labour price is the market price in your city or, where there is none, the 2026 guide; visible only to you: the tradesman gets the scope without prices, so he names his own."
           }
         },
         "es": {
@@ -260075,19 +260075,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What the worker did — in their words or from a message"
+            "value": "What the tradesman did — in their words or from a message"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qué hizo el operario, según él o su mensaje"
+            "value": "Qué hizo el profesional, según él o su mensaje"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工人做了什么——口述或消息内容"
+            "value": "师傅做了什么——口述或消息内容"
           }
         }
       }
@@ -260121,19 +260121,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What was done, how many people, photos and tomorrow's plan — from the worker or your own eyes."
+            "value": "What was done, how many people, photos and tomorrow's plan — from the tradesman or your own eyes."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo hecho en el día, cuántas personas, fotos y plan para mañana, según el operario o lo que ves tú."
+            "value": "Lo hecho en el día, cuántas personas, fotos y plan para mañana, según el profesional o lo que ves tú."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当天完成的工作、人数、照片和明天的计划——来自工人或你自己的观察。"
+            "value": "当天完成的工作、人数、照片和明天的计划——来自师傅或你自己的观察。"
           }
         }
       }
@@ -271533,19 +271533,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "returned to worker"
+            "value": "returned to the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "devuelta al operario"
+            "value": "devuelta al profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已退回工人"
+            "value": "已退回师傅"
           }
         }
       }
@@ -276791,19 +276791,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "waiting for worker's signature"
+            "value": "waiting for the tradesman's signature"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "falta la firma del operario"
+            "value": "falta la firma del profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "等待工人签字"
+            "value": "等待师傅签字"
           }
         }
       }
@@ -283100,7 +283100,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "craftsman"
+            "value": "tradesman"
           }
         },
         "es": {
@@ -283123,13 +283123,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the tradesperson fixed it"
+            "value": "the tradesman fixed it"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "el operario lo corrigió"
+            "value": "el profesional lo corrigió"
           }
         },
         "zh-Hans": {
@@ -283307,13 +283307,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "builders are invited by link"
+            "value": "tradesmen are invited by link"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "a los operarios se les invita con enlace"
+            "value": "a los profesionales se les invita con un enlace"
           }
         },
         "zh-Hans": {
@@ -303889,19 +303889,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "with the worker"
+            "value": "with the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "con el operario"
+            "value": "con el profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工人处理中"
+            "value": "师傅处理中"
           }
         }
       }
@@ -305172,19 +305172,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "sent to worker"
+            "value": "sent to the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "enviada al operario"
+            "value": "enviada al profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已发给工人"
+            "value": "已发给师傅"
           }
         }
       }
@@ -314312,19 +314312,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send to worker"
+            "value": "Send to the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enviar al operario"
+            "value": "Enviar al profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发给工人"
+            "value": "发给师傅"
           }
         }
       }
@@ -314358,19 +314358,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Return to worker"
+            "value": "Return to the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Devolver al operario"
+            "value": "Devolver al profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "退回工人"
+            "value": "退回师傅"
           }
         }
       }
@@ -314519,19 +314519,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "send to worker"
+            "value": "send to the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "enviar al operario"
+            "value": "enviar al profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发给工人"
+            "value": "发给师傅"
           }
         }
       }
@@ -314542,19 +314542,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "waiting for the worker"
+            "value": "waiting for the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "esperando al operario"
+            "value": "esperando al profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "等待工人"
+            "value": "等待师傅"
           }
         }
       }
@@ -315301,19 +315301,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the worker has already signed"
+            "value": "the tradesman has already signed"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "el operario ya firmó"
+            "value": "el profesional ya firmó"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工人已签字"
+            "value": "师傅已签字"
           }
         }
       }
@@ -315324,7 +315324,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Report: %@"
+            "value": "Acceptance report: %@"
           }
         },
         "es": {
@@ -315347,19 +315347,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the worker's signature is missing"
+            "value": "the tradesman's signature is missing"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "falta la firma del operario"
+            "value": "falta la firma del profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "缺少工人签字"
+            "value": "缺少师傅签字"
           }
         }
       }
@@ -319619,6 +319619,52 @@
         }
       }
     },
+    "Изменить отчёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit report"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar informe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑报告"
+          }
+        }
+      }
+    },
+    "Его замечания и задачи": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Their issues and tasks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus observaciones y tareas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "他的问题和任务"
+          }
+        }
+      }
+    },
     "Предмет в 3D": {
       "extractionState": "manual",
       "localizations": {
@@ -319936,7 +319982,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld 个未关闭"
+            "value": "%lld 个未解决"
           }
         }
       }
@@ -320200,19 +320246,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link for the worker, no costs shown"
+            "value": "Link for the tradesman, no costs shown"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enlace para el operario, sin importes"
+            "value": "Enlace para el profesional, sin importes"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "给工人的链接（不含金额）"
+            "value": "给师傅的链接（不含金额）"
           }
         }
       }
@@ -320706,7 +320752,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scan after the work, %@"
+            "value": "Scan after renovation, %@"
           }
         },
         "es": {
@@ -320902,7 +320948,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "检查已修好的：%lld"
+            "value": "检查整改：%lld"
           }
         }
       }
@@ -320913,19 +320959,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send to worker: %lld"
+            "value": "Send to the tradesman: %lld"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enviar al operario: %lld"
+            "value": "Enviar al profesional: %lld"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发给工人：%lld"
+            "value": "发给师傅：%lld"
           }
         }
       }
@@ -320936,7 +320982,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign the report"
+            "value": "Sign the acceptance report"
           }
         },
         "es": {
@@ -320948,7 +320994,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "签验收报告"
+            "value": "签署验收报告"
           }
         }
       }
@@ -320959,19 +321005,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Get the worker's signature"
+            "value": "Get the tradesman's signature"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pedir la firma del operario"
+            "value": "Pedir la firma del profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请工人签字"
+            "value": "请师傅签字"
           }
         }
       }
@@ -321810,19 +321856,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send the report to the worker"
+            "value": "Send the report to the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enviar el acta al operario"
+            "value": "Enviar el acta al profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把验收报告发给工人"
+            "value": "把验收报告发给师傅"
           }
         }
       }
@@ -321856,7 +321902,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scan after the work"
+            "value": "Scan after renovation"
           }
         },
         "es": {
@@ -321902,19 +321948,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With the worker"
+            "value": "With the tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con el operario"
+            "value": "Con el profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工人处理中"
+            "value": "师傅处理中"
           }
         }
       }
@@ -321984,6 +322030,236 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查清单"
+          }
+        }
+      }
+    },
+    "Начать проверку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start the check"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar la revisión"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始检查"
+          }
+        }
+      }
+    },
+    "Продолжить проверку · %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep checking · %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir revisando · %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续检查 · %lld/%lld"
+          }
+        }
+      }
+    },
+    "Продолжить проверку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep checking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir revisando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续检查"
+          }
+        }
+      }
+    },
+    "Подписать, не закончив проверку?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign before the check is finished?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Firmar sin terminar la revisión?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查未完成就签字？"
+          }
+        }
+      }
+    },
+    "Проверено по списку: %lld из %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked on the list: %lld of %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisado en la lista: %lld de %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清单已检查 %lld/%lld。"
+          }
+        }
+      }
+    },
+    "Уже сделано": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already done"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya está hecho"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成"
+          }
+        }
+      }
+    },
+    "Мы уже здесь": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We're already here"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya estamos aquí"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经到这一步"
+          }
+        }
+      }
+    },
+    "Предыдущие этапы останутся позади.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The earlier stages will be marked as past."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las etapas anteriores quedarán atrás."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之前的阶段会标记为已过。"
+          }
+        }
+      }
+    },
+    "этап пропущен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stage skipped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "etapa omitida"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过此阶段"
+          }
+        }
+      }
+    },
+    "Что принимаем?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What are you checking?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué vas a revisar?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验收哪里？"
           }
         }
       }
@@ -322385,19 +322661,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hand the phone to the worker to sign with a finger."
+            "value": "Hand the phone to the tradesman to sign with a finger."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pásale el teléfono al operario para que firme con el dedo."
+            "value": "Pásale el teléfono al profesional para que firme con el dedo."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把手机交给工人，用手指签字。"
+            "value": "把手机交给师傅，用手指签字。"
           }
         }
       }
@@ -322661,19 +322937,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With a link, a worker sees only their own part. With the project code, everything is visible, money included."
+            "value": "With a link, a tradesman sees only their own part. With the project code, everything is visible, money included."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con un enlace, el operario ve solo lo suyo. Con el código del proyecto se ve todo, también el dinero."
+            "value": "Con un enlace, el profesional ve solo lo suyo. Con el código del proyecto se ve todo, también el dinero."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "通过链接，工人只能看到自己的部分；通过项目代码可以看到全部，包括金额。"
+            "value": "通过链接，师傅只能看到自己的部分；通过项目代码可以看到全部，包括金额。"
           }
         }
       }
@@ -323111,6 +323387,1018 @@
           "stringUnit": {
             "state": "translated",
             "value": "邀请"
+          }
+        }
+      }
+    },
+    "Адрес, размеры комнат и планы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address, room dimensions and plans"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección, medidas y planos de las habitaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地址、房间尺寸和平面图"
+          }
+        }
+      }
+    },
+    "Материалы и этапы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materials and stages"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Materiales y etapas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料和阶段"
+          }
+        }
+      }
+    },
+    "Завтра в %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow at %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mañana a las %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天 %@"
+          }
+        }
+      }
+    },
+    "Сегодня в %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today at %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoy a las %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天 %@"
+          }
+        }
+      }
+    },
+    "Вы просили напомнить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You asked for a reminder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordatorio que pediste"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您设置的提醒"
+          }
+        }
+      }
+    },
+    "Закрыть запрос пока нельзя. Его можно скрыть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request can't be closed yet. You can hide it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no se puede cerrar la solicitud. Puedes ocultarla."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法关闭这条询价，可以先隐藏它。"
+          }
+        }
+      }
+    },
+    "Мастер: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tradesman: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profesional: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅：%@"
+          }
+        }
+      }
+    },
+    "Выбран по ценам: «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chosen by price: “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegido por precio: «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比价后选定：“%@”"
+          }
+        }
+      }
+    },
+    "Погода на стройке": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Job site weather"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pronóstico en la obra"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工地天气"
+          }
+        }
+      }
+    },
+    "Не нашли «%@» на карте. Выберите город из списка или укажите адрес объекта в паспорте.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn't find “%@” on the map. Choose a city from the list or enter the address in the project profile."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontramos «%@» en el mapa. Elige una ciudad de la lista o indica la dirección en la ficha del proyecto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地图上找不到“%@”。请从列表中选择城市，或在项目档案中填写地址。"
+          }
+        }
+      }
+    },
+    "Выберите город или укажите адрес объекта в паспорте — покажем погоду там.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a city or enter the address in the project profile, and the weather there will show here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una ciudad o indica la dirección en la ficha del proyecto y verás aquí el pronóstico."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择城市或在项目档案中填写地址，这里就会显示当地天气。"
+          }
+        }
+      }
+    },
+    "Адрес, размеры комнат, планы и рендеры": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address, room dimensions, plans and renders"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección, medidas de las habitaciones, planos y renders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地址、房间尺寸、平面图和效果图"
+          }
+        }
+      }
+    },
+    "Что увидят мастера": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What tradesmen will see"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que verán los profesionales"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅会看到的内容"
+          }
+        }
+      }
+    },
+    "Не вошли: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left out: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No entraron: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未包含：%@"
+          }
+        }
+      }
+    },
+    "Отправить запрос": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send request"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar solicitud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送询价"
+          }
+        }
+      }
+    },
+    "Выбрать другого": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir a otro"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另选一位"
+          }
+        }
+      }
+    },
+    "Выбрать другого мастера?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another tradesman?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Elegir a otro profesional?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另选一位师傅？"
+          }
+        }
+      }
+    },
+    "Сумма и имя в смете поменяются, в команде будет новый мастер.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The amount and name in the estimate will change, and the new tradesman will join the team."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiarán el importe y el nombre en el presupuesto, y el nuevo profesional entrará en el equipo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算中的金额和姓名会更换，团队中将换成新师傅。"
+          }
+        }
+      }
+    },
+    "Итог приёмки уже отправлен. Рейтинг останется у прежнего мастера.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The acceptance result has already been sent. The rating stays with the previous tradesman."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El resultado de la recepción ya se envió. La valoración se queda con el profesional anterior."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验收结果已提交，评分仍归原来的师傅。"
+          }
+        }
+      }
+    },
+    "Закрыть запрос": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close request"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar solicitud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭询价"
+          }
+        }
+      }
+    },
+    "Закрыть запрос?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the request?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar la solicitud?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭询价？"
+          }
+        }
+      }
+    },
+    "Новых цен по ссылке не пришлют. Полученные останутся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No new prices will come through the link. The ones you have stay."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No llegarán más precios por el enlace. Los recibidos se conservan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接将不再接收新报价，已收到的会保留。"
+          }
+        }
+      }
+    },
+    "Удалить запрос": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete request"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar solicitud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除询价"
+          }
+        }
+      }
+    },
+    "Удалить запрос?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the request?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar la solicitud?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除询价？"
+          }
+        }
+      }
+    },
+    "Ссылка перестанет открываться, присланные цены сотрутся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link will stop working and the prices received will be erased."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace dejará de funcionar y se borrarán los precios recibidos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接将失效，已收到的报价会被删除。"
+          }
+        }
+      }
+    },
+    "Скрыт на этом iPhone. По ссылке цену ещё могут прислать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden on this iPhone. Prices can still arrive through the link."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oculta en este iPhone. Aún pueden llegar precios por el enlace."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在此 iPhone 上隐藏，但仍可能通过链接收到报价。"
+          }
+        }
+      }
+    },
+    "Запрос закрыт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request closed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitud cerrada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "询价已关闭"
+          }
+        }
+      }
+    },
+    "Названные по телефону": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quoted by phone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dados por teléfono"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电话报价"
+          }
+        }
+      }
+    },
+    "Нет связи. Данные от %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline. Data from %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión. Datos del %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无网络。数据更新于 %@"
+          }
+        }
+      }
+    },
+    "Новые цены: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New prices: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios nuevos: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新报价：%lld"
+          }
+        }
+      }
+    },
+    "Изменить и в «Моих мастерах»?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change it in “My tradespeople” too?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cambiarlo también en «Mis profesionales»?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时在“我的师傅”中修改？"
+          }
+        }
+      }
+    },
+    "Рядом на карте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearby on the map"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca en el mapa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地图上附近的"
+          }
+        }
+      }
+    },
+    "Поискать на площадках": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search on listing sites"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en portales de anuncios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在各平台查找"
+          }
+        }
+      }
+    },
+    "Напомним накануне в %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll remind you the day before at %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te avisaremos el día anterior a las %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将在前一天 %@ 提醒您"
+          }
+        }
+      }
+    },
+    "Напомним накануне и за час": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll remind you the day before and an hour ahead"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te avisaremos el día anterior y una hora antes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将在前一天和提前一小时提醒您"
+          }
+        }
+      }
+    },
+    "Напомним в это время": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll remind you at this time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te avisaremos a esa hora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到时会提醒您"
+          }
+        }
+      }
+    },
+    "Другое время": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra hora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他时间"
+          }
+        }
+      }
+    },
+    "Время": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间"
+          }
+        }
+      }
+    },
+    "Когда это было": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When it was"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuándo fue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发生时间"
+          }
+        }
+      }
+    },
+    "Изменить запись": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit entry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar entrada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑记录"
+          }
+        }
+      }
+    },
+    "Изменить цену": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit price"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar precio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改价格"
+          }
+        }
+      }
+    },
+    "Во весь экран": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla completa"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全屏查看"
+          }
+        }
+      }
+    },
+    "Фото %lld из %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo %lld of %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto %lld de %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片 %lld/%lld"
+          }
+        }
+      }
+    },
+    "город не выбран": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no city chosen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ciudad sin elegir"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未选择城市"
           }
         }
       }
@@ -326312,6 +327600,29 @@
         }
       }
     },
+    "ждут вас: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for you: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "te esperan: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等您处理：%lld"
+          }
+        }
+      }
+    },
     "Электрика и трубы": {
       "extractionState": "manual",
       "localizations": {
@@ -326588,25 +327899,48 @@
         }
       }
     },
+    "имя и телефон": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "name and phone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nombre y teléfono"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "姓名和电话"
+          }
+        }
+      }
+    },
     "Добавить мастера": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a worker"
+            "value": "Add a tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir operario"
+            "value": "Añadir profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加工人"
+            "value": "添加师傅"
           }
         }
       }
@@ -326640,19 +327974,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "workers, Saturdays and start date"
+            "value": "tradesmen, Saturdays and start date"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "operarios, sábados y fecha de inicio"
+            "value": "profesionales, sábados y fecha de inicio"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工人、周六和开工日期"
+            "value": "师傅、周六和开工日期"
           }
         }
       }
@@ -326663,7 +327997,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Will we make the deadline"
+            "value": "Will we make the deadline?"
           }
         },
         "es": {
@@ -326675,7 +328009,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "能否按期完成"
+            "value": "能否按期完成？"
           }
         }
       }
@@ -326755,19 +328089,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a worker"
+            "value": "Choose a tradesman"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige un operario"
+            "value": "Elige un profesional"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择工人"
+            "value": "选择师傅"
           }
         }
       }
@@ -327376,19 +328710,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No issues — accept the work. Any issues — send them to the worker."
+            "value": "No issues — accept the work. Any issues — send them to the tradesman."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin observaciones, acepta el trabajo. Si las hay, envíalas al operario."
+            "value": "Sin observaciones, acepta el trabajo. Si las hay, envíalas al profesional."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有问题就验收；有问题就发给工人。"
+            "value": "没有问题就验收；有问题就发给师傅。"
           }
         }
       }
@@ -327504,6 +328838,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "制定施工进度"
+          }
+        }
+      }
+    },
+    "из сметы или вручную": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from the estimate or by hand"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desde el presupuesto o a mano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从预算生成或手动添加"
           }
         }
       }

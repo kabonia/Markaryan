@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import UIKit
 
@@ -12,12 +13,21 @@ extension AppStore {
     /// Комнаты объекта: id → название на языке интерфейса.
     var roomNames: [UUID: String] { Dictionary(floorPlans.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }) }
 
+    /// Объект целиком — его словом (русский ключ): «Вся квартира», «Весь дом», «Всё помещение».
+    private var wholeName: String {
+        switch objectKind {
+        case .apartment: return "Вся квартира"
+        case .house: return "Весь дом"
+        case .premises: return "Всё помещение"
+        }
+    }
+
     /// Место приёмки: комната, а без неё — объект целиком.
     func acceptancePlace(_ roomID: UUID?) -> AcceptancePlace {
         guard let plan = roomID.flatMap({ id in floorPlans.first { $0.id == id } }) else {
             // Комнату удалили — её акт и замечания остаются её, а не всего объекта.
             if let roomID { return AcceptancePlace(roomID: roomID, name: objectWorks.acts.first { $0.roomID == roomID }?.room ?? "Комната".tr) }
-            return AcceptancePlace(roomID: nil, name: "Весь объект".tr, kind: .whole)
+            return AcceptancePlace(roomID: nil, name: wholeName.tr, kind: .whole, rooms: floorPlans.map { acceptancePlace($0.id) })
         }
         let kind: AcceptancePlace.Kind
         switch RoomKind.detect(plan: plan, proposal: plan.proposals.last) {
@@ -41,17 +51,20 @@ extension AppStore {
         floorPlans.sorted { $0.createdAt < $1.createdAt }.map { acceptancePlace($0.id) } + [acceptancePlace(nil)]
     }
 
-    /// Какую комнату открыть с плитки «Приёмка»: первую ещё не принятую.
+    /// Какую комнату открыть с плитки «Приёмка» — ту, где пора (`RoomAcceptance.first`). Объект целиком — когда комнат нет
+    /// или его акт уже начат.
     var acceptanceToOpen: AcceptancePlace {
-        let places = acceptancePlaces
-        return places.first { roomAcceptance($0.roomID).state != .accepted } ?? places.first ?? acceptancePlace(nil)
+        let names = roomNames
+        let today = objectWorks.events(on: Date()).filter { WorksWaiting.isAcceptance($0.title) }.map { acceptancePlace(WorksWaiting.roomID($0, rooms: names)).id }
+        let list = acceptancePlaces.map { roomAcceptance($0.roomID) }.filter { $0.place.roomID != nil || $0.act != nil }
+        return RoomAcceptance.first(list, planned: Set(today)) ?? acceptancePlace(nil)
     }
 
     /// Состояние приёмки комнаты: чек‑лист, замечания, акт (`renewed` — начали новый акт после подписанного).
     func roomAcceptance(_ roomID: UUID?, renewed: Bool = false) -> RoomAcceptance { objectWorks.acceptance(of: acceptancePlace(roomID), renewed: renewed) }
 
     /// Название комнаты замечания: живое, а если комнату удалили — записанное.
-    func roomName(of remark: Remark) -> String { remark.roomID.flatMap { roomNames[$0] } ?? remark.room }
+    func roomName(of remark: Remark) -> String { remark.roomID.flatMap { roomNames[$0] } ?? remark.room.tr }
 
     // MARK: Кто делает
 
@@ -94,10 +107,11 @@ extension AppStore {
         return added
     }
 
-    /// Галочка или проблема в чек‑листе; проблема — с текстом и фото из формы замечания.
+    /// Галочка или проблема в чек‑листе; проблема — с текстом и фото из формы замечания. Мастер из формы — как выбрал
+    /// человек: убрал его там — сами обратно не ставим.
     @discardableResult
     func checkPoint(_ point: AcceptancePoint, ok: Bool, in place: AcceptancePlace, draft: RemarkDraft? = nil) -> Remark? {
-        let worker = self.worker(at: place)
+        let worker = draft == nil ? self.worker(at: place) : nil
         var remark: Remark?
         updateWorks { remark = $0.record(.pointCheck(point, room: place.name, ok: ok), in: place, draft: draft, worker: worker) }
         if draft?.due != nil { TaskReminders.askIfNeeded() }
@@ -107,14 +121,17 @@ extension AppStore {
     /// Снять ошибочную отметку «В порядке».
     func uncheckPoint(_ point: AcceptancePoint, in place: AcceptancePlace) { updateWorks { $0.uncheck(point, in: place) } }
 
-    /// Скан готовой комнаты сравнили с планом: что не по плану — одним замечанием с картой отклонений (`photo`).
+    /// Скан готовой комнаты сравнили с планом: что не по плану — одним замечанием с картой отклонений (`photo`). `scan` —
+    /// какой скан сравнивали (`FloorPlan.id`): вывод запомнится у него; nil — последний скан комнаты.
     @discardableResult
-    func addPlanCheck(_ differences: [String], compared: Int, photo: UIImage?, in place: AcceptancePlace) -> Remark? {
+    func addPlanCheck(_ differences: [String], compared: Int, photo: UIImage?, in place: AcceptancePlace, scan: UUID? = nil) -> Remark? {
         let photoID = keepCheckPhoto(photo, place: place), worker = self.worker(at: place)
         var remark: Remark?
         updateWorks { book in
             remark = book.recordPlan(differences, compared: compared, in: place, photo: photoID, worker: worker)
-            if let index = book.scans.firstIndex(where: { $0.roomID == place.roomID }) { book.scans[index].issues = differences.count }
+            if let index = book.scans.firstIndex(where: { $0.roomID == place.roomID && (scan == nil || $0.plan?.id == scan) }) {
+                book.scans[index].issues = differences.count
+            }
         }
         return remark
     }
@@ -174,14 +191,25 @@ extension AppStore {
         updateWorks { $0.markSent(ids, to: member.map { RemarkWorker(id: $0.id, name: $0.name) }) }
     }
 
-    /// Что отправить мастеру: текст с комнатой, местом и сроком и файлы фото.
-    func remarkMessage(_ ids: [UUID], remind: Bool = false) -> (text: String, photos: [URL]) {
+    /// Что отправить мастеру: текст с комнатой, местом и сроком и файлы фото. Только что снятое фото ещё пишется на диск —
+    /// дожидаемся его, иначе сразу после «Сохранить и отправить» мастеру ушёл бы один текст.
+    func remarkMessage(_ ids: [UUID], remind: Bool = false) async -> (text: String, photos: [URL]) {
+        await photosReady(objectWorks.remarks.filter { ids.contains($0.id) }.flatMap(\.photosToSend))
         let remarks = objectWorks.remarks.filter { ids.contains($0.id) }
         let text = RemarkMessage.text(remarks, object: projectDisplayName, remind: remind, room: { roomName(of: $0) })
+        return (text, photoFiles(remarks.sorted { $0.number < $1.number }.flatMap(\.photosToSend)))
+    }
+
+    /// Отчёт за день — слова и снимки: раньше уходили только слова.
+    func reportMessage(_ report: DailyReport) async -> (text: String, photos: [URL]) {
+        await photosReady(report.photos)
+        return (ReportMessage.text(report), photoFiles(report.photos))
+    }
+
+    /// Файлы снимков объекта, без повторов; удалённый снимок пропускаем.
+    private func photoFiles(_ ids: [UUID]) -> [URL] {
         var seen = Set<UUID>()
-        let files = remarks.sorted { $0.number < $1.number }.flatMap(\.photosToSend).filter { seen.insert($0).inserted }
-            .compactMap { id in projectPhotos.first { $0.id == id } }.compactMap { projectPhotoURL($0) }
-        return (text, files)
+        return ids.filter { seen.insert($0).inserted }.compactMap { id in projectPhotos.first { $0.id == id } }.compactMap { projectPhotoURL($0) }
     }
 
     /// Удалить замечание; возвращает, что вернёт «Отменить» (`restoreRemark`).
@@ -286,6 +314,14 @@ extension AppStore {
         return Calendar.current.date(byAdding: .month, value: months, to: accepted)
     }
 
+    /// «Мы уже здесь»: всё до этого этапа — позади. Возвращает, что отметили: «Отменить» снимет эти отметки (`markStage(_, nil)`).
+    @discardableResult
+    func reachStage(_ stage: ObjectStage) -> [ObjectStage] {
+        let marks = stagePath.marks(before: stage)
+        updateWorks { book in for mark in marks { book.markStage(mark.stage, mark.state) } }
+        return marks.map(\.stage)
+    }
+
     /// «Уже сделано», «Не нужно» или nil — вернуть. Возвращают и старую веху «Плана стройки»: иначе этап остался бы пройденным.
     func markStage(_ stage: ObjectStage, _ state: StageMark.State?) {
         updateWorks { $0.markStage(stage, state) }
@@ -302,6 +338,26 @@ extension AppStore {
         let jobs = projectTasks.filter { $0.status == .inProgress }
             .map { SiteJob(id: $0.id, title: $0.title, worker: $0.assignee, phone: $0.assigneePhone ?? "") }
         return objectWorks.onSite(day, team: team, jobs: jobs)
+    }
+
+    /// Дела участника — карточка человека в «Команде».
+    func duties(of member: ObjectTeamMember) -> (remarks: [Remark], works: [WorkItem], tasks: [ProjectTask]) {
+        let own = objectWorks.duties(of: member.id, name: member.name)
+        return (own.remarks, own.works, projectTasks.filter { $0.status != .done && ContractorKit.same($0.assignee, member.name) })
+    }
+
+    /// С чего начать на пустой вкладке «Работы»: сначала человек, потом график.
+    enum WorksStart {
+        /// «Кто делает ремонт?» — «Добавить мастера», «Найти мастера».
+        case master
+        /// «Составьте график работ» — «Начать».
+        case schedule
+    }
+
+    /// nil — работы уже ведут.
+    var worksStart: WorksStart? {
+        guard objectWorks.schedule.isEmpty else { return nil }
+        return masters.isEmpty && !objectWorks.isUnderway ? .master : .schedule
     }
 
     /// Что может войти в график из сметы — для вопроса «Что войдёт в график».
@@ -374,28 +430,178 @@ extension AppStore {
     /// Что ждёт человека в открытом объекте — одна функция для «Работ» и для «Дальше» на «Доме» (`isPressing`).
     /// `purchase` — напоминание о закупке: список лежит файлом, его читают в фоне.
     func waiting(now: Date = Date(), purchase: WaitingSource.Purchase? = nil) -> [WaitingItem] {
+        activeWorkspace.map { waiting(in: $0, now: now, purchase: purchase) } ?? []
+    }
+
+    /// То же про любой объект — «ждут вас: 2» в «Моих объектах» (`isPressing`).
+    func waiting(in workspace: ProjectWorkspace, now: Date = Date(), purchase: WaitingSource.Purchase? = nil) -> [WaitingItem] {
         var source = WaitingSource()
-        source.works = objectWorks
-        source.rooms = roomNames
-        let stages = paymentStages, amounts = PaymentStage.amounts(stages, total: paymentContractSum)
-        source.payments = stages.enumerated().map { index, stage in
-            WaitingSource.Payment(id: stage.id, name: stage.payee.isEmpty ? stage.title.tr : stage.payee,
-                                  amount: index < amounts.count && amounts[index] > 0 ? CalculationEngine.money(amounts[index]) : "",
-                                  due: stage.due, paid: paymentPaid(stage) != nil)
+        source.works = workspace.works ?? ObjectWorks()
+        source.rooms = Dictionary(workspace.floorPlans.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first })
+        let amounts = workspace.paymentAmounts
+        source.payments = (workspace.paymentStages ?? []).enumerated().map { index, stage in
+            // Оплачено — есть трата по этому платежу (как `paymentPaid` у открытого объекта).
+            let paid = workspace.budgetItems.contains { $0.id == ProjectWorkspace.paymentBudgetID(stage) && $0.actual > 0 }
+            return WaitingSource.Payment(id: stage.id, name: stage.payee.isEmpty ? stage.title.tr : stage.payee,
+                                         amount: index < amounts.count && amounts[index] > 0 ? CalculationEngine.money(amounts[index]) : "",
+                                         due: stage.due, paid: paid)
         }
-        source.jobs = waitingJobs
-        source.offers = TenderCenter.shared.offers(for: inObject ? activeProjectID : nil)
+        source.jobs = workspace.tasks.map(Self.waitingJob)
+        // Запросы цен без объекта показываем только у открытого: иначе они считались бы у каждого.
+        source.offers = TenderCenter.shared.offers(for: workspace.id == Self.looseWorkID ? nil : workspace.id, loose: workspace.id == activeProjectID)
         source.purchase = purchase
         return WorksWaiting.items(source, now: now)
     }
 
     /// Подписи под плитками «Работ».
     func worksDigest(now: Date = Date()) -> WorksDigest {
-        WorksDigest(works: objectWorks, rooms: roomNames, team: projectTeam.count, jobs: waitingJobs, now: now)
+        WorksDigest(works: objectWorks, rooms: roomNames, team: projectTeam.count,
+                    jobs: projectTasks.map(Self.waitingJob), now: now)
     }
 
-    private var waitingJobs: [WaitingSource.Job] {
-        projectTasks.map { WaitingSource.Job(id: $0.id, title: $0.title, due: $0.dueDate, done: $0.status == .done) }
+    private static func waitingJob(_ task: ProjectTask) -> WaitingSource.Job {
+        // Срока нет, а напомнить просили — дело на день напоминания.
+        let clock = task.clock ?? (task.dueDate == nil ? task.remindAt : nil)
+        return WaitingSource.Job(id: task.id, title: task.title, due: task.dueDate ?? task.remindAt, done: task.status == .done,
+                                 clock: clock?.formatted(date: .omitted, time: .shortened) ?? "")
+    }
+
+    // MARK: Мастера выбрали по ценам
+
+    /// Что было в объекте до выбора мастера — для «Отменить».
+    struct WinnerRecord {
+        var line: ProjectBudgetItem
+        /// Строка сметы до выбора; nil — её не было.
+        var before: ProjectBudgetItem?
+        /// Кого добавили в команду и кого убрали.
+        var added: ObjectTeamMember?
+        var removed: ObjectTeamMember?
+    }
+
+    /// Мастера выбрали: сумма и имя — в смету объекта, человек — в команду. Запрос цен другого объекта записываем в него, а не
+    /// в открытый; объекта уже нет — nil, никуда не пишем. `old` — кого заменили: его строка и место в команде переходят к
+    /// новому, если дел за ним ещё нет.
+    @discardableResult
+    func recordWinner(_ bid: TenderBid, of tender: Tender, replacing old: TenderBid? = nil) -> WinnerRecord? {
+        withinObject(of: tender) { putWinner(bid, of: tender, replacing: old) }
+    }
+
+    /// «Отменить» выбор: строка сметы и команда — как были. Оплаченное не трогаем.
+    func undoWinner(_ record: WinnerRecord, of tender: Tender) {
+        _ = withinObject(of: tender) {
+            if let index = budgetItems.firstIndex(where: { $0.id == record.line.id }) {
+                let paid = budgetItems[index].actual
+                if var before = record.before {
+                    before.actual = paid
+                    budgetItems[index] = before
+                } else if paid == 0 {
+                    budgetItems.remove(at: index)
+                }
+            }
+            if let added = record.added { projectTeam.removeAll { $0.id == added.id } }
+            if let removed = record.removed, !projectTeam.contains(where: { $0.id == removed.id }) { projectTeam.append(removed) }
+        }
+    }
+
+    private func withinObject<T>(of tender: Tender, _ change: () -> T) -> T? {
+        guard let object = TenderCenter.shared.object(of: tender), object != activeProjectID else { return change() }
+        return objectName(object) == nil ? nil : SmetaIntentStore.within(object, store: self, change)
+    }
+
+    private func putWinner(_ bid: TenderBid, of tender: Tender, replacing old: TenderBid?) -> WinnerRecord {
+        let id = "tender-\(tender.id)"
+        let before = budgetItems.first { $0.id == id }
+        // Строку могли переименовать: своё название остаётся, а с именем прежнего мастера — меняется.
+        let renamed = before.map { line in old.map { !line.title.contains($0.name) } ?? true } ?? false
+        var line = ProjectBudgetItem(id: id, title: renamed ? before?.title ?? "" : String(format: "Мастер: %@".tr, bid.name))
+        (line.planned, line.actual, line.included) = (bid.total, before?.actual ?? 0, before?.included ?? true)
+        if let index = budgetItems.firstIndex(where: { $0.id == id }) { budgetItems[index] = line } else { budgetItems.append(line) }
+        var record = WinnerRecord(line: line, before: before)
+        // В команду — только объекта, из которого спрашивали цены.
+        let object = TenderCenter.shared.object(of: tender)
+        guard inObject, object == nil || object == activeProjectID else { return record }
+        func index(_ phone: String) -> Int? {
+            guard let key = PhoneRU.normalize(phone) else { return nil }
+            return projectTeam.firstIndex { $0.phone.flatMap(PhoneRU.normalize) == key }
+        }
+        if let old, old.id != bid.id, let at = index(old.phone), isFree(projectTeam[at], of: tender) { record.removed = projectTeam.remove(at: at) }
+        guard index(bid.phone) == nil else { return record }
+        let firm = bid.company?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let member = ObjectTeamMember(name: bid.name, role: (firm.isEmpty ? ContactRole.master : ContactRole.brigade).rawValue,
+                                      phone: PhoneRU.normalize(bid.phone) ?? bid.phone, note: String(format: "Выбран по ценам: «%@»".tr, tender.title),
+                                      contactID: ContactsBook.shared.find(phone: bid.phone)?.id)
+        projectTeam.append(member)
+        record.added = member
+        return record
+    }
+
+    /// Человека добавил сам выбор по этому запросу, и работ, замечаний и задач за ним нет — его место свободно.
+    private func isFree(_ member: ObjectTeamMember, of tender: Tender) -> Bool {
+        let notes = ["Выбран по ценам: «%@»", "Подрядчик по тендеру «%@»"].map { String(format: $0.tr, tender.title) }
+        guard let note = member.note, notes.contains(note) else { return false }
+        let own = duties(of: member)
+        return own.remarks.isEmpty && own.works.isEmpty && own.tasks.isEmpty
+    }
+
+    // MARK: Итог разговора
+
+    /// О чём договорились по телефону — задачами со своим часом: «Перезвонить» напомнит ровно в это время, «Приезд» —
+    /// накануне и за час.
+    func addCallTasks(_ call: PendingCall, agreed: String, visit: Date?, callBack: Date?) {
+        let notes = agreed.trimmingCharacters(in: .whitespacesAndNewlines)
+        var added: [ProjectTask] = []
+        if let callBack {
+            added.append(ProjectTask(title: CallRecap.callBackTask(call), assignee: call.name, dueDate: callBack, notes: notes,
+                                     assigneePhone: call.phone).reminding(at: callBack))
+        }
+        if let visit {
+            added.append(ProjectTask(title: CallRecap.visitTask(call), assignee: call.name, dueDate: visit, notes: notes,
+                                     assigneePhone: call.phone).reminding(at: nil))
+        }
+        guard !added.isEmpty else { return }
+        projectTasks.insert(contentsOf: added, at: 0)
+    }
+}
+
+// MARK: - «Мои мастера» и объекты
+
+/// Карточку поправили в книге — копии имени и номера в командах и задачах всех объектов едут следом, откуда бы ни правили.
+@MainActor enum ContactFollower {
+    private static var token: AnyCancellable?
+    private static var known: [CraftContact] = []
+
+    static func start(_ store: AppStore) {
+        let book = ContactsBook.shared
+        known = book.contacts
+        token = book.$contacts.dropFirst().sink { [weak store] next in
+            let changes = ContactChange.list(from: known, to: next)
+            known = next
+            guard !changes.isEmpty else { return }
+            // Значение приходит чуть раньше, чем книга его запишет, — объекты правим следующим шагом.
+            Task { @MainActor in store?.contactsChanged(changes) }
+        }
+    }
+}
+
+extension ContactsBook {
+    /// Исправить названную цену. `index` — из `CraftContact.datedQuotes`.
+    func setQuote(_ quote: CraftQuote, at index: Int, of id: UUID) {
+        guard var card = contact(id), card.setQuote(quote, at: index) else { return }
+        upsert(card)
+    }
+
+    /// Удалить названную цену; возвращает её — для «Отменить» (`restoreQuote`).
+    @discardableResult
+    func removeQuote(at index: Int, of id: UUID) -> CraftQuote? {
+        guard var card = contact(id), let removed = card.removeQuote(at: index) else { return nil }
+        upsert(card)
+        return removed
+    }
+
+    func restoreQuote(_ quote: CraftQuote, at index: Int, of id: UUID) {
+        guard var card = contact(id) else { return }
+        card.insertQuote(quote, at: index)
+        upsert(card)
     }
 }
 
@@ -476,6 +682,9 @@ struct LocalAcceptance {
     /// на полпути, второй перенос найдёт те же файлы, а не сделает новые.
     func move(into workspace: inout ProjectWorkspace, photoFolder: URL) {
         let rooms = Dictionary(workspace.floorPlans.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let jobs = defectTasks(in: workspace)
+        // Комнату вписывали словами — как в плане или как она называлась на языке интерфейса.
+        func room(_ text: String) -> UUID? { ObjectWorks.room(named: text, in: rooms) ?? ObjectWorks.room(named: text, in: rooms.mapValues(\.tr)) }
         var photos: [UUID: UUID] = [:]
         for check in checks {
             guard let file = check.imageFile else { continue }
@@ -486,12 +695,46 @@ struct LocalAcceptance {
             photos[check.id] = check.id
             guard !workspace.projectPhotos.contains(where: { $0.id == check.id }) else { continue }
             var photo = ProjectPhoto(id: check.id, createdAt: check.date, caption: String(format: "Приёмка: %@".tr, check.room.tr), filename: filename)
-            photo.roomID = ObjectWorks.room(named: check.room, in: rooms)
+            photo.roomID = room(check.room)
             workspace.projectPhotos.append(photo)
         }
         var book = workspace.works ?? ObjectWorks()
-        book.adopt(checks, rooms: rooms, photos: photos)
-        workspace.works = book.isEmpty ? nil : book
+        book.adopt(checks.map { check in
+            var next = check
+            next.roomID = check.roomID ?? room(check.room)
+            return next
+        }, rooms: rooms, photos: photos, tasks: jobs.mapValues(\.task))
+        workspace.works = book.isBlank ? nil : book
+        // Открытая задача «Устранить: …» стала замечанием с тем же мастером и сроком — второй раз в «Задачах» она не нужна.
+        let gone = Set(jobs.values.filter { !$0.task.done }.map(\.id))
+        workspace.tasks.removeAll { gone.contains($0.id) }
+        for id in gone { workspace.bury(ProjectWorkspace.SyncKey.task + id.uuidString) }
+    }
+
+    /// Задачи, которые прошлая версия завела кнопкой «Замечания → задачи бригаде»: проверка → её задача.
+    private func defectTasks(in workspace: ProjectWorkspace) -> [UUID: (id: UUID, task: OldDefectTask)] {
+        var found: [UUID: (id: UUID, task: OldDefectTask)] = [:]
+        var used = Set<UUID>()
+        for check in checks where check.isOpen {
+            let titles = [String(format: "Устранить: %@ (%@)".tr, check.title.tr, check.room.tr), "Устранить: \(check.title) (\(check.room))"]
+            guard let task = workspace.tasks.first(where: { titles.contains($0.title) && !used.contains($0.id) }) else { continue }
+            used.insert(task.id)
+            var old = OldDefectTask(due: task.dueDate, words: Self.ownWords(task.notes, about: check), started: task.status == .inProgress,
+                                    done: task.status == .done, date: task.createdAt)
+            let name = task.assignee.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty { old.worker = RemarkWorker(id: workspace.team?.first { ContractorKit.same($0.name, name) }?.id, name: name) }
+            found[check.id] = (task.id, old)
+        }
+        return found
+    }
+
+    /// Что человек дописал в заметку задачи сам: замер, пояснение и норму приложение ставило туда за него.
+    private static func ownWords(_ notes: String, about check: AcceptanceCheck) -> String {
+        let auto = [check.detail, check.norm.tr, AcceptanceCheck.plainNorm(check.norm).tr].flatMap { $0.components(separatedBy: "\n") }
+        let measure = "Отклонение %@ · допуск %@".tr.components(separatedBy: "%@").first ?? ""
+        return notes.components(separatedBy: "\n").filter { line in
+            !line.trimmingCharacters(in: .whitespaces).isEmpty && !auto.contains(line) && (measure.isEmpty || !line.hasPrefix(measure))
+        }.joined(separator: "\n")
     }
 
     /// Новые записи уже на диске — старые больше не нужны. Снимок, который не скопировался, остаётся на месте.
@@ -518,6 +761,13 @@ extension ProjectWorkspace {
         var book = works ?? ObjectWorks()
         for item in found {
             book.scans.append(RoomAfterScan(roomID: item.room, date: item.scan.createdAt, plan: item.scan))
+            // Замечания, акты и фото, записанные на лишнюю комнату, — туда же: иначе остались бы без комнаты. Стены у скана
+            // свои, их номера настоящей комнате не подходят.
+            book.reassign(room: item.scan.id, to: item.room, name: floorPlans.first { $0.id == item.room }?.name ?? "")
+            for index in projectPhotos.indices where projectPhotos[index].roomID == item.scan.id {
+                projectPhotos[index].roomID = item.room
+                projectPhotos[index].wall = nil
+            }
             floorPlans.removeAll { $0.id == item.scan.id }
             // Иначе общий объект вернул бы эту «комнату» с сервера.
             bury(SyncKey.plan + item.scan.id.uuidString)

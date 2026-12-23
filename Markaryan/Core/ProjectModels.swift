@@ -60,7 +60,27 @@ struct ProjectTask: Codable, Identifiable, Equatable {
     let id: UUID
     var title: String
     var assignee: String
-    var dueDate: Date?
+    /// Срок. Перенесли — своё время напоминания едет вместе с ним: иначе «перезвонить» осталось бы на прежнем дне.
+    var dueDate: Date? {
+        didSet {
+            guard dueDate != oldValue else { return }
+            if let after = dueDate {
+                if let before = oldValue, let moment = remindAt { remindAt = moment.addingTimeInterval(after.timeIntervalSince(before)) }
+            } else {
+                (remindAt, timed) = (nil, nil)
+            }
+            timeSetAt = Date()
+        }
+    }
+    /// Когда напомнить, если человек выбрал сам («Перезвонить сегодня в 18:30»); nil — накануне в 9:00 (TaskMoments).
+    var remindAt: Date? = nil {
+        didSet { if remindAt != oldValue { timeSetAt = Date() } }
+    }
+    /// В сроке важен и час: мастер приедет к 8:00. У остальных задач время в `dueDate` случайное — показывать его нельзя.
+    var timed: Bool? = nil
+    /// Когда поставили или поменяли срок либо время напоминания: задаче на сегодня, записанной днём, утреннее напоминание
+    /// уже не поможет. Прежняя версия приложения этого поля не пишет — по нему видно и чужую правку без времени.
+    var timeSetAt: Date? = nil
     var status: ProjectTaskStatus
     var notes: String
     let createdAt: Date
@@ -74,6 +94,7 @@ struct ProjectTask: Codable, Identifiable, Equatable {
         self.title = title
         self.assignee = assignee
         self.dueDate = dueDate
+        timeSetAt = dueDate == nil ? nil : createdAt
         self.status = status
         self.notes = notes
         self.createdAt = createdAt
@@ -83,6 +104,7 @@ struct ProjectTask: Codable, Identifiable, Equatable {
 
     fileprivate enum CodingKeys: String, CodingKey {
         case id, title, assignee, dueDate, status, notes, createdAt, assigneePhone, assigneeTelegram
+        case remindAt, timed, timeSetAt
     }
 }
 
@@ -192,7 +214,8 @@ struct ProjectWorkspace: Codable, Identifiable {
 
 struct DiaryEntry: Codable, Identifiable, Equatable {
     let id: UUID
-    let date: Date
+    /// Когда это было. Записать могли и на следующий день — поэтому дату можно поправить.
+    var date: Date
     var text: String
     init(id: UUID = UUID(), date: Date = .now, text: String) {
         self.id = id
@@ -545,6 +568,9 @@ extension ProjectTask {
         title = LossyDecoding.value(c, .title, "")
         assignee = LossyDecoding.value(c, .assignee, "")
         dueDate = LossyDecoding.optional(c, .dueDate)
+        remindAt = LossyDecoding.optional(c, .remindAt)
+        timed = LossyDecoding.optional(c, .timed)
+        timeSetAt = LossyDecoding.optional(c, .timeSetAt)
         // Статус из новой версии, которого эта не знает, — «к выполнению», а не потеря задачи.
         let decodedStatus: ProjectTaskStatus? = LossyDecoding.optional(c, .status)
         status = decodedStatus ?? .planned
@@ -553,6 +579,27 @@ extension ProjectTask {
         createdAt = decodedCreated ?? Date()
         assigneePhone = LossyDecoding.optional(c, .assigneePhone)
         assigneeTelegram = LossyDecoding.optional(c, .assigneeTelegram)
+    }
+
+    /// Час срока («приедет к 8:00»); nil — у задачи только день.
+    var clock: Date? { timed == true ? dueDate : nil }
+
+    /// Та же задача со своим часом: `timed` — час важен и в самом сроке, `remindAt` — когда напомнить.
+    func reminding(at moment: Date?, timed: Bool = true) -> ProjectTask {
+        var next = self
+        next.remindAt = moment
+        next.timed = timed ? true : nil
+        next.timeSetAt = timeSetAt ?? next.timeSetAt
+        return next
+    }
+
+    /// Время задачи `own` — если срок у них один. Соавтор на прежней версии времени не знает и стирает его при сохранении.
+    func keepingTime(of own: ProjectTask) -> ProjectTask {
+        guard timeSetAt == nil, own.timeSetAt != nil, dueDate == own.dueDate else { return self }
+        var next = self
+        (next.remindAt, next.timed) = (own.remindAt, own.timed)
+        next.timeSetAt = own.timeSetAt
+        return next
     }
 }
 
@@ -780,6 +827,7 @@ extension ProjectWorkspace {
             if m.assigneeTelegram == nil { m.assigneeTelegram = mine.assigneeTelegram }
             return m
         }
+        out.tasks = out.tasks.map { task in localTasks[task.id].map { task.keepingTime(of: $0) } ?? task }
         out.budgetItems = list(SyncKey.budget, local.budgetItems, remote.budgetItems, key: { $0.id }) { l, r in
             var m = r
             m.actual = max(l.actual, r.actual)
@@ -914,6 +962,12 @@ extension ProjectWorkspace {
                         notes: task.notes, createdAt: mode == .restore ? task.createdAt : Date(),
                         assigneePhone: task.assigneePhone, assigneeTelegram: task.assigneeTelegram)
         }
+        // Объект из файла — и своё время напоминаний; у дубля и шаблона сроков нет вовсе.
+        if mode == .restore {
+            for (index, task) in tasks.enumerated() where task.remindAt != nil || task.timed == true {
+                out.tasks[index] = out.tasks[index].reminding(at: task.remindAt, timed: task.timed == true)
+            }
+        }
         if mode != .restore {
             out.milestones = milestones.map { milestone in
                 var reset = milestone
@@ -931,7 +985,7 @@ extension ProjectWorkspace {
             out.projectPhotos = []
             out.money = nil
             // Шаблон: график работ остаётся (снова «ждёт»), замечания, отчёты и акты — нет.
-            out.works = works?.template
+            out.works = works?.template.starting(on: Date())
             // Шаблон — без оплат по договору: график остаётся, этапы снова не оплачены.
             out.budgetItems = budgetItems.filter { !$0.id.hasPrefix(Self.paymentBudgetPrefix) }.map { item in
                 var clean = item

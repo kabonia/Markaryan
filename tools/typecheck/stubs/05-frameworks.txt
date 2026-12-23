@@ -44,6 +44,12 @@ class SFSpeechRecognitionResult: NSObject { var isFinal: Bool { get }; var bestT
 class SFTranscription: NSObject { var formattedString: String { get } }
 class SFSpeechRecognitionTask: NSObject { func cancel(); func finish(); var isCancelled: Bool { get } }
 class UNUserNotificationCenter: NSObject { class func current() -> UNUserNotificationCenter; var delegate: (any UNUserNotificationCenterDelegate)?; func requestAuthorization(options: UNAuthorizationOptions = []) async throws -> Bool; func requestAuthorization(options: UNAuthorizationOptions = [], completionHandler: @escaping (Bool, Error?) -> Void); func notificationSettings() async -> UNNotificationSettings; func getNotificationSettings(completionHandler: @escaping (UNNotificationSettings) -> Void); func add(_ r: UNNotificationRequest) async throws; func add(_ r: UNNotificationRequest, withCompletionHandler: ((Error?) -> Void)? = nil); func removePendingNotificationRequests(withIdentifiers: [String]); func removeDeliveredNotifications(withIdentifiers: [String]); func removeAllPendingNotificationRequests(); func getPendingNotificationRequests(completionHandler: @escaping ([UNNotificationRequest]) -> Void); func pendingNotificationRequests() async -> [UNNotificationRequest] }
+class UNNotificationAction: NSObject { init(identifier: String, title: String, options: UNNotificationActionOptions = []) }
+struct UNNotificationActionOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let foreground: UNNotificationActionOptions; static let destructive: UNNotificationActionOptions; static let authenticationRequired: UNNotificationActionOptions }
+class UNNotificationCategory: NSObject { init(identifier: String, actions: [UNNotificationAction], intentIdentifiers: [String], options: UNNotificationCategoryOptions = []) }
+struct UNNotificationCategoryOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let customDismissAction: UNNotificationCategoryOptions }
+extension UNUserNotificationCenter { func setNotificationCategories(_ c: Set<UNNotificationCategory>) }
+extension UNMutableNotificationContent { var categoryIdentifier: String { get set } }
 protocol UNUserNotificationCenterDelegate: AnyObject { }
 class UNNotificationSettings: NSObject { var authorizationStatus: UNAuthorizationStatus { get } }
 enum UNAuthorizationStatus: Int { case notDetermined, denied, authorized, provisional, ephemeral }

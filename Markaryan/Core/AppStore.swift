@@ -160,8 +160,8 @@ extension SmetaProBackup {
             // Разрешение на уведомления спрашиваем, только когда человек сам поставил или поменял срок задачи,
             // а не при запуске (раньше системный вопрос всплывал поверх «Проекта» через 1,5 с без объяснения).
             if !isRestoringWorkspace {
-                let before = Dictionary(oldValue.map { ($0.id, $0.dueDate) }, uniquingKeysWith: { first, _ in first })
-                if projectTasks.contains(where: { $0.dueDate != nil && $0.status != .done && before[$0.id] != .some($0.dueDate) }) {
+                let before = Dictionary(oldValue.map { ($0.id, [$0.dueDate, $0.remindAt]) }, uniquingKeysWith: { first, _ in first })
+                if projectTasks.contains(where: { ($0.dueDate ?? $0.remindAt) != nil && $0.status != .done && before[$0.id] != [$0.dueDate, $0.remindAt] }) {
                     TaskReminders.askIfNeeded()
                 }
             }
@@ -177,7 +177,13 @@ extension SmetaProBackup {
         }
     }
     /// Команда открытого объекта: прораб, дизайнер, мастера, магазины, УК (хранится в ProjectWorkspace.team).
-    @Published var projectTeam: [ObjectTeamMember] = [] { didSet { persistActiveWorkspace() } }
+    @Published var projectTeam: [ObjectTeamMember] = [] {
+        didSet {
+            persistActiveWorkspace()
+            // Участника переименовали — новое имя и в его работах с замечаниями (`ObjectWorks.namePeople`).
+            if !isRestoringWorkspace, Self.names(of: oldValue) != Self.names(of: projectTeam) { updateWorks { _ in } }
+        }
+    }
     /// Plan to open right after a scan or AR contour is saved.
     @Published var planToOpen: FloorPlan.ID?
     /// An apartment to show after a multi-room scan.
@@ -225,6 +231,8 @@ extension SmetaProBackup {
     /// Комнаты менялись после последней отметки.
     private var plansDirty = false
     private var stampTask: Task<Void, Never>?
+    /// Фото, которые ещё пишутся на диск (`photosReady`).
+    private var savingPhotos: [UUID: Task<Void, Never>] = [:]
     /// Тип объекта распознался заново (данные изменились): «Похоже, это дом — …». Показывает ObjectKindAskChip.
     @Published var kindNotice: String?
     private var kindRefreshTask: Task<Void, Never>?
@@ -303,6 +311,7 @@ extension SmetaProBackup {
         migrateWorkspaceExtras()
         migrateAcceptance()
         exchangeSharedObject()
+        Task { [weak self] in if let self { ContactFollower.start(self) } }
         Task { [weak self] in await self?.refreshAICapabilities() }
     }
 
@@ -568,22 +577,42 @@ extension SmetaProBackup {
         return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : (name == "Новый объект" ? name.tr : name)
     }
 
-    /// Перенести план комнаты (со всеми концепциями и рендерами) в другой объект.
+    /// Перенести план комнаты (со всеми концепциями и рендерами) в другой объект — вместе с её фото, замечаниями,
+    /// проверками, сканами после ремонта и актами: иначе они остались бы у комнаты, которой в этом объекте уже нет.
     func moveFloorPlan(_ planID: FloorPlan.ID, to target: UUID) {
         guard target != activeProjectID, let plan = floorPlans.first(where: { $0.id == planID }),
               projectWorkspaces.contains(where: { $0.id == target }) else { return }
         // Работы комнаты (расчёт материалов) переезжают вместе с ней: у прежнего объекта их уберёт отметка удаления.
         let works = roomWorks(for: planID)
+        var records = ObjectWorks()
+        updateWorks { records = $0.take(room: planID) }
+        let used = records.photoIDs
+        let photos = projectPhotos.filter { $0.roomID == planID || used.contains($0.id) }
+        if !photos.isEmpty { projectPhotos.removeAll { photo in photos.contains { $0.id == photo.id } } }
         floorPlans.removeAll { $0.id == planID }
         if let index = projectWorkspaces.firstIndex(where: { $0.id == target }) {
-            projectWorkspaces[index].floorPlans.append(plan)
+            var home = projectWorkspaces[index]
+            home.floorPlans.append(plan)
+            // Комната могла уехать отсюда раньше: отметка новее «удалено», иначе общий объект убрал бы её при слиянии.
+            home.touch(ProjectWorkspace.SyncKey.plan + planID.uuidString)
             if let works {
-                var all = projectWorkspaces[index].roomWorks ?? [:]
+                var all = home.roomWorks ?? [:]
                 all[planID.uuidString] = works
-                projectWorkspaces[index].roomWorks = all
+                home.roomWorks = all
+                home.touch(ProjectWorkspace.SyncKey.works + planID.uuidString)
             }
+            if !records.isEmpty {
+                var book = home.works ?? ObjectWorks()
+                book.join(records)
+                home.works = book
+                home.touch(WorksKey.book)
+                for key in records.syncKeys { home.touch(key) }
+            }
+            home.projectPhotos.insert(contentsOf: photos, at: 0)
+            projectWorkspaces[index] = home
         }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        syncReminders()
     }
 
     private func restoreWorkspace(_ workspace: ProjectWorkspace) {
@@ -864,10 +893,27 @@ extension SmetaProBackup {
     func toggleChecklist(_ id: String) {
         if checklistDone.contains(id) { checklistDone.remove(id) } else { checklistDone.insert(id) }
     }
-    func addDiary(_ text: String) {
+    /// Запись в журнал решений. `date` — когда это было: о разговоре часто вспоминают на следующий день.
+    func addDiary(_ text: String, date: Date = .now) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
-        diary.insert(DiaryEntry(text: clean), at: 0)
+        place(DiaryEntry(date: date, text: clean))
+    }
+
+    /// Поправить запись: слова и день. Пустой текст ничего не меняет — для этого есть «Удалить».
+    func editDiary(_ id: UUID, text: String, date: Date) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, var entry = diary.first(where: { $0.id == id }), entry.text != clean || entry.date != date else { return }
+        (entry.text, entry.date) = (clean, date)
+        place(entry)
+    }
+
+    /// Запись — на место по дате: свежие сверху. Одним присваиванием, чтобы сохранение и отметка правки были одни.
+    private func place(_ entry: DiaryEntry) {
+        var list = diary
+        list.removeAll { $0.id == entry.id }
+        list.insert(entry, at: list.firstIndex { $0.date <= entry.date } ?? list.endIndex)
+        diary = list
     }
     func rememberInputs(_ values: [String: String], for kind: CalculationKind) {
         var copy = values
@@ -945,11 +991,17 @@ extension SmetaProBackup {
         let object = activeProjectID
         let input = HouseBuildBox(value: image)
         let url = folder.appendingPathComponent(filename)
-        Task { [weak self] in
+        savingPhotos[id] = Task { [weak self] in
             let saved = await Task.detached(priority: .userInitiated) { Self.writePhoto(input.value, to: url) }.value
             self?.photoSaved(photo, ok: saved, object: object)
+            self?.savingPhotos[id] = nil
         }
         return id
+    }
+
+    /// Дождаться, пока эти фото запишутся: файл нужен сразу, например для сообщения мастеру.
+    func photosReady(_ ids: [UUID]) async {
+        for id in ids { await savingPhotos[id]?.value }
     }
 
     /// Файл записан: фото — в тот объект, где его добавляли (даже если уже открыли другой).
@@ -1017,7 +1069,7 @@ extension SmetaProBackup {
     /// Напоминания по срокам задач всех объектов (раньше — только открытого: смена объекта стирала напоминания
     /// остальных). Когда объектов несколько, в напоминании и название объекта. Ближайшие сроки — первыми.
     private func syncReminders() {
-        let today = Calendar.current.startOfDay(for: Date())
+        let now = Date(), today = Calendar.current.startOfDay(for: now)
         let named = objects.count > 1
         var open: [ProjectTask] = []
         for workspace in projectWorkspaces {
@@ -1025,7 +1077,8 @@ extension SmetaProBackup {
             let tasks = isActive ? projectTasks : workspace.tasks
             let name = isActive ? projectDisplayName : workspace.displayName
             for task in tasks where task.status != .done {
-                guard let due = task.dueDate, due >= today else { continue }
+                // Срок позади, а своё время напоминания ещё впереди — тоже напомнить.
+                guard (task.dueDate ?? .distantPast) >= today || (task.remindAt ?? .distantPast) > now else { continue }
                 var reminder = task
                 if named, workspace.id != Self.looseWorkID { reminder.title = task.title + " · " + name }
                 open.append(reminder)
@@ -1034,7 +1087,9 @@ extension SmetaProBackup {
             for remark in workspace.works?.remarks ?? [] where !remark.isClosed && !remark.awaitsCheck {
                 guard let due = remark.due, due >= today else { continue }
                 let title = String(format: "Замечание %lld: %@".tr, remark.number, remark.title)
-                open.append(ProjectTask(id: remark.id, title: named && workspace.id != Self.looseWorkID ? title + " · " + name : title, dueDate: due))
+                let phone = (workspace.team ?? []).first { $0.id == remark.assigneeID }?.phone
+                open.append(ProjectTask(id: remark.id, title: named && workspace.id != Self.looseWorkID ? title + " · " + name : title, dueDate: due,
+                                        createdAt: remark.editedAt ?? remark.createdAt, assigneePhone: phone))
             }
         }
         open.sort { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
@@ -1120,9 +1175,11 @@ extension SmetaProBackup {
         guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
         var book = projectWorkspaces[index].works ?? ObjectWorks()
         change(&book)
-        book.nameRooms(roomNames)
+        // Имя — как в плане, без перевода: у второго участника язык может быть другим, и каждая правка меняла бы все записи.
+        book.nameRooms(Dictionary(floorPlans.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
+        book.namePeople(Self.names(of: projectTeam))
         book.tidy()
-        let next: ObjectWorks? = book.isEmpty ? nil : book
+        let next: ObjectWorks? = book.isBlank ? nil : book
         guard projectWorkspaces[index].works != next else { return }
         let due = projectWorkspaces[index].works?.remarks.map(\.due), nextDue = next?.remarks.map(\.due)
         let closed = projectWorkspaces[index].works?.remarks.map(\.status), nextClosed = next?.remarks.map(\.status)
@@ -1154,6 +1211,55 @@ extension SmetaProBackup {
         // Старые записи убираем, только когда новые уже на диске.
         flush()
         moved.forEach { $0.forget(photoFolder: folder) }
+    }
+
+    private static func names(of team: [ObjectTeamMember]) -> [UUID: String] {
+        Dictionary(team.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Карточку в «Моих мастерах» поправили — у участников команд и исполнителей задач во всех объектах станет то же.
+    func contactsChanged(_ changes: [ContactChange]) {
+        guard !changes.isEmpty else { return }
+        func follow(_ team: [ObjectTeamMember]) -> [ObjectTeamMember] {
+            team.map { member in
+                var next = member
+                for change in changes where change.concerns(contact: next.contactID, phone: next.phone, telegram: next.telegram) {
+                    if next.contactID != nil { next.contactID = change.new.id }
+                    (next.name, next.phone, next.telegram) = change.applied(name: next.name, phone: next.phone, telegram: next.telegram)
+                    break
+                }
+                return next
+            }
+        }
+        func follow(_ tasks: [ProjectTask]) -> [ProjectTask] {
+            tasks.map { task in
+                var next = task
+                for change in changes where change.concerns(contact: nil, phone: task.assigneePhone, telegram: task.assigneeTelegram) {
+                    (next.assignee, next.assigneePhone, next.assigneeTelegram) =
+                        change.applied(name: task.assignee, phone: task.assigneePhone, telegram: task.assigneeTelegram)
+                    break
+                }
+                return next
+            }
+        }
+        let team = follow(projectTeam), tasks = follow(projectTasks)
+        if team != projectTeam { projectTeam = team }
+        if tasks != projectTasks { projectTasks = tasks }
+        var edited = false
+        for index in projectWorkspaces.indices where projectWorkspaces[index].id != activeProjectID {
+            let before = projectWorkspaces[index]
+            var next = before
+            next.team = before.team.map { follow($0) }
+            next.tasks = follow(before.tasks)
+            guard next.team != before.team || next.tasks != before.tasks else { continue }
+            next.works?.namePeople(Self.names(of: next.team ?? []))
+            next.recordChanges(from: before, plansChanged: false)
+            projectWorkspaces[index] = next
+            edited = true
+        }
+        guard edited else { return }
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        syncReminders()
     }
 
     /// Общий объект: правки второго человека — при каждом входе в приложение, свои недосланные — при выходе.
@@ -1605,6 +1711,16 @@ extension SmetaProBackup {
         userRegion = region
         track("region_\(region.source.rawValue)")
         Task { await refreshPriceBook(silent: true) }
+        Task { await locateRegion() }
+    }
+
+    /// Город вписан вручную — без точки на карте: узнаём её один раз, для погоды и ближайшего города с ценами. Нет связи —
+    /// при следующем открытии погоды.
+    func locateRegion() async {
+        guard let region = userRegion, region.latitude == nil || region.longitude == nil else { return }
+        guard let point = await LocationService.point(of: region), userRegion == region else { return }
+        userRegion = UserRegion(city: region.city, region: region.region, latitude: (point.latitude * 100).rounded() / 100,
+                                longitude: (point.longitude * 100).rounded() / 100, source: region.source)
     }
 
     /// - Parameter silent: background refresh (launch) never shows alerts; only a manual refresh reports the result.
