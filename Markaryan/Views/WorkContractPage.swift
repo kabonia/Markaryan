@@ -561,25 +561,6 @@ struct ContractPDFPage: View {
     }
 }
 
-struct ContractPDFView: UIViewRepresentable {
-    let url: URL
-
-    func makeUIView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.displayMode = .singlePageContinuous
-        view.displayDirection = .vertical
-        view.autoScales = true
-        view.backgroundColor = .clear
-        view.document = PDFDocument(url: url)
-        return view
-    }
-
-    func updateUIView(_ view: PDFView, context: Context) {
-        guard view.document?.documentURL != url else { return }
-        view.document = PDFDocument(url: url)
-    }
-}
-
 /// «Образец»: заполненный договор с вымышленными людьми — видно, что получится, пока своего ещё нет.
 struct ContractSampleView: View {
     @EnvironmentObject private var store: AppStore

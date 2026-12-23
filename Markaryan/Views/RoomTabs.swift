@@ -303,13 +303,18 @@ struct RoomWorksTab: View {
 
     var body: some View {
         let deals = store.roomDeals(plan.id)
-        let remarks = store.roomRemarks(plan.id)
+        let remarks = store.roomRemarks(plan.id), open = remarks.filter { !$0.isClosed }.sorted { $0.number < $1.number }
         MaketActionGroup {
             PlaceRow(.acceptRoom(plan.id), "checkmark.shield", "Приёмка", "чек‑лист и акт", clip: "shield")
-            if !remarks.isEmpty {
-                PlaceRow(.remarks, "exclamationmark.bubble", "Замечания", left(remarks), clip: "remarks")
+            // Общий список — всего объекта; открытые этой комнаты стоят ниже, на этой же странице.
+            if !remarks.isEmpty, open.isEmpty {
+                PlaceRow(.remarks, "exclamationmark.bubble", "Замечания", "все исправлены", clip: "remarks")
             }
-            PlaceRow(.newRemark(plan.id), "camera", "Добавить замечание", "снимите, что исправить", clip: "photo", last: true)
+            PlaceRow(.newRemark(plan.id), "camera", "Снять замечание", "снимите, что исправить", clip: "photo", last: true)
+        }
+        if !open.isEmpty {
+            SectionHeader("Замечания", note: "\(open.count)")
+            RemarkRows(remarks: open)
         }
         let count = deals.tasks.count + deals.jobs.count
         if count == 0 {
@@ -322,11 +327,6 @@ struct RoomWorksTab: View {
                 MaketActionRow(symbol: "plus", title: String(format: "Добавить работу в «%@»".tr, plan.name.tr), chevron: false, action: addWork)
             }
         }
-    }
-
-    private func left(_ remarks: [Remark]) -> String {
-        let count = remarks.filter { !$0.isClosed }.count
-        return count == 0 ? "все исправлены".tr : String(format: "открыто %lld".tr, count)
     }
 
     private func row(_ job: WorkItem) -> some View {

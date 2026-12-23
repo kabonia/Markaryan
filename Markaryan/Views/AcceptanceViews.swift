@@ -269,6 +269,7 @@ struct FlatnessScanView: View {
                                   : "Не получилось измерить: подойдите ближе, включите свет и не двигайте телефон.")
                     .font(.subheadline).foregroundStyle(Theme.danger)
             }
+            if failed, cameraDenied { MaketLink("Открыть настройки") { PhoneSettings.app() } }
             PrimaryButton(title: measuring ? "Меряем… не двигайте" : "Измерить", icon: "ruler") {
                 if cameraDenied { failed = true; Haptics.warning(); return }
                 measuring = true; failed = false

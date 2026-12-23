@@ -504,7 +504,9 @@ struct SignatureSheet: View {
                 for (index, item) in [("Хозяин".tr, act.ownerSignature, act.ownerSignedAt), (act.executor.isEmpty ? "Мастер".tr : act.executor, act.executorSignature, act.executorSignedAt)].enumerated() {
                     let x = margin + CGFloat(index) * (half + 20)
                     if let data = item.1, let image = UIImage(data: data) {
-                        image.draw(in: CGRect(x: x, y: y, width: half, height: 70))
+                        // Подпись — в своих пропорциях: сплющенная не похожа на настоящую.
+                        let k = min(half / max(image.size.width, 1), 70 / max(image.size.height, 1))
+                        image.draw(in: CGRect(x: x, y: y + 70 - image.size.height * k, width: image.size.width * k, height: image.size.height * k))
                     }
                     UIColor(Theme.paperStroke).setFill()
                     UIRectFill(CGRect(x: x, y: y + 74, width: half, height: 1))

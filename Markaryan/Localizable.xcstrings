@@ -443796,6 +443796,52 @@
         }
       }
     },
+    "Лист не открылся. Вернитесь назад и откройте его ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page didn’t open. Go back and open it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La hoja no se abrió. Vuelva atrás y ábrala otra vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面没能打开。请返回后重新打开。"
+          }
+        }
+      }
+    },
+    "Угол стен %@ и %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corner of walls %@ and %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esquina de las paredes %@ y %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙 %@ 与墙 %@ 的转角"
+          }
+        }
+      }
+    },
     "Измерьте рулеткой стену %@ — поправим план": {
       "extractionState": "manual",
       "localizations": {

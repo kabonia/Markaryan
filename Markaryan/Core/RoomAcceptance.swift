@@ -195,6 +195,14 @@ extension AcceptanceCheck {
         AcceptanceCheck(kind: .look, room: room, title: "Осмотрел сам, замечаний нет", detail: "", norm: "Визуальный осмотр", ok: true)
     }
 
+    /// Показание уровня — одна точка одной стены, а не осмотр: чек‑лист комнаты оно не закрывает.
+    static func reading(room: String, title: String, detail: String) -> AcceptanceCheck {
+        AcceptanceCheck(kind: .look, room: room, title: title, detail: detail, norm: "", ok: true)
+    }
+
+    /// Хозяин осмотрел место сам. Записи с подробностями (показание уровня, вид из новой версии) — просто проверки.
+    var isWholeLook: Bool { kind == .look && detail.isEmpty }
+
     /// Старые замеры лидаром хранили норму с номером таблицы СП — номера таблиц не пишем: такие подписи заменяем
     /// ориентиром того же вида проверки (он переведён), остальные тексты не трогаем.
     static func plainNorm(_ norm: String) -> String {
@@ -487,7 +495,7 @@ extension ObjectWorks {
         let visits = inside.map { seen($0, fully: false) }
         let inspected = place.roomID != nil ? !checks.isEmpty
             : checks.contains { $0.roomID == nil } || (!visits.isEmpty && visits.allSatisfy { $0 != nil })
-        let looked = checks.contains { $0.kind == .look && $0.roomID == place.roomID }
+        let looked = checks.contains { $0.isWholeLook && $0.roomID == place.roomID }
             || (!inside.isEmpty && inside.allSatisfy { seen($0, fully: true) != nil })
 
         let state: RoomAcceptance.State

@@ -513,8 +513,12 @@ private struct WindowCloseFace: View {
 struct CrewLinkPlace: View {
     var member: UUID? = nil
     @Environment(\.openPlace) private var open
+    @State private var adding = false
 
-    var body: some View { CrewLinkView(member: member, open: { open(AppPlace($0)) }, addMember: { open(.team) }) }
+    // «Добавить мастера» — то же окно, что в «Команде»; добавленный сразу встаёт в этот список.
+    var body: some View {
+        CrewLinkView(member: member, open: { open(AppPlace($0)) }, addMember: { adding = true }).addsMaster($adding)
+    }
 }
 
 /// «Договор с мастером»: внутренние переходы — местами приложения.

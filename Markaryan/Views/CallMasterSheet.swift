@@ -537,7 +537,7 @@ struct CallMasterSheet: View {
         }
         Button { ContactActions.share([message]) { if $0 { afterSend() } } } label: { Label("Другое приложение", systemImage: "square.and.arrow.up") }
         Button {
-            guard let url = CraftsmanBriefPDF.make(brief) else { return }
+            guard let url = CraftsmanBriefPDF.make(brief) else { HelperCenter.shared.failed(ActFileError.noSpace); return }
             ContactActions.share([url]) { if $0 { afterSend() } }
         } label: { Label("Задание (PDF)", systemImage: "doc.richtext") }
         Button { ContactActions.copy(message); flash("Текст скопирован") } label: { Label("Скопировать", systemImage: "doc.on.doc") }

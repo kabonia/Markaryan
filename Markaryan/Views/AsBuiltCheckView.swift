@@ -781,7 +781,7 @@ enum AsBuiltText {
         case .wallMissing: return names.name(f.number) + " — " + "нет в скане".tr
         case .wallExtra: return String(format: "Лишняя стена %d".tr, f.number)
         case .corner:
-            if let other = f.wall { return String(format: "Угол стен %d и %d".tr, f.number, other) }
+            if let other = f.wall { return String(format: "Угол стен %@ и %@".tr, names.mark(f.number), names.mark(other)) }
             return String(format: "Угол %d".tr, f.number)
         case .opening, .openingKind, .openingMissing, .openingExtra:
             let name = String(format: (f.isDoor ? "Дверь %d" : "Окно %d").tr, f.number)
