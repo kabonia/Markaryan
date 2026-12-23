@@ -124,6 +124,8 @@ struct PhotoDesignView: View {
             take(image)
         }
         .onAppear(perform: enter)
+        .onAppear { center.watching += 1 }
+        .onDisappear { center.watching -= 1 }
         .onReceive(center.finished) { id in if id == record?.id { refresh() } else { library = PhotoDesignLibrary.all() } }
         .confirmationDialog("Удалить этот дизайн с iPhone?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { if let item = confirmDelete { remove(item) }; confirmDelete = nil }
@@ -634,6 +636,8 @@ struct PhotoDesignView: View {
     @Published private(set) var failures: [UUID: String] = [:]
     /// Работа над этим дизайном кончилась (получилось или нет).
     let finished = PassthroughSubject<UUID, Never>()
+    /// Сколько экранов «Дизайна по фото» открыто: ход, картинку и ошибку они показывают сами, иначе скажет общая плашка.
+    var watching = 0
     /// Ключ варианта, ответ на который не дошёл (связь, срок): тот же запрос ещё раз забирает готовую картинку без второй оплаты.
     private var pending: [UUID: (signature: String, key: String)] = [:]
 
@@ -677,14 +681,23 @@ struct PhotoDesignView: View {
                 }
                 store.track("photo_design")
                 store.registerMeaningfulAction()
+                HelperCenter.shared.worked("Дизайн по фото")
                 Haptics.success()
+                if watching == 0 {
+                    UndoCenter.shared.saved("Дизайн по фото готов", button: "Открыть") {
+                        PhotoDesignView.next = PhotoDesignView.Entry(record: id)
+                        AppNavigator.shared.go(.designPhoto)
+                    }
+                }
             } catch {
                 let stopped = error is CancellationError || (error as? RenderStop) == .cancelled
                 PerfLog.record(kind: .photoDesign, seconds: Date().timeIntervalSince(started), outcome: stopped ? .stopped : .failed, started: started)
                 // Сервер ответил отказом — картинки нет, следующий запуск новый; обрыв связи — ключ остаётся.
                 if error is ClaudeError { pending[id] = nil }
                 failures[id] = error.localizedDescription
-                HelperCenter.shared.failed(error, action: "Дизайн по фото")
+                if watching > 0 { HelperCenter.shared.noted(error, action: "Дизайн по фото") } else {
+                    HelperCenter.shared.failed(error, action: "Дизайн по фото") { [weak self] in self?.start(ask, record: record, store: store) }
+                }
                 Haptics.warning()
             }
         }

@@ -224,7 +224,7 @@ struct AIAssistantView: View {
                     }
                     Haptics.success()
                 } catch {
-                    self.error = error.localizedDescription; HelperCenter.shared.failed(error)
+                    self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Вопрос Нике")
                     if let index = messages.firstIndex(where: { $0.id == answer.id }), messages[index].text.isEmpty { messages.remove(at: index) }
                 }
                 streamingID = nil
@@ -233,7 +233,7 @@ struct AIAssistantView: View {
                     let reply = try await store.askAssistant(question: question, context: fullContext, history: previous)
                     messages.append(AssistantChatMessage(role: .assistant, text: reply.answer, links: reply.localLinks))
                     Haptics.success()
-                } catch { self.error = error.localizedDescription; HelperCenter.shared.failed(error) }
+                } catch { self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Вопрос Нике") }
             }
             isLoading = false
         }

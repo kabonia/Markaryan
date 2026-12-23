@@ -2581,7 +2581,7 @@ struct WalkthroughView: View {
             // Отменили сами — подсказка уже на экране.
         } catch {
             note = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Видеоролик прогулки")
+            HelperCenter.shared.noted(error, action: "Видеоролик прогулки")
             photoTour = PhotoTourCover(frames: frames, notice: Self.framesNotice)
         }
     }
@@ -2680,7 +2680,7 @@ struct WalkthroughView: View {
         } catch {
             note = error.localizedDescription
             LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true, action: "Открыть".tr)
-            HelperCenter.shared.failed(error, action: "Видеоролик прогулки")
+            HelperCenter.shared.noted(error, action: "Видеоролик прогулки")
             refreshPrices()
         }
     }

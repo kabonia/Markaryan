@@ -345,6 +345,8 @@ enum PlanFromImage {
     static func clear(_ object: UUID) { try? FileManager.default.removeItem(at: folder(object)) }
 
     func begin(_ object: UUID) { failures[object] = nil; reading.insert(object) }
+    /// Сколько экранов «План по картинке» открыто.
+    var watching = 0
     func end(_ object: UUID, failure: String? = nil) { failures[object] = failure; reading.remove(object) }
 }
 
@@ -432,9 +434,12 @@ struct PlanFromImageView: View {
         .navigationTitle("План по картинке").navigationBarTitleDisplayMode(.inline)
         .hidesFloatingTabBar()
         .onAppear {
+            drafts.watching += 1
             if object == nil { object = store.activeProjectID ?? AppStore.looseWorkID }
             restore()
         }
+        .onDisappear { drafts.watching -= 1 }
+        .showsResult(plans.isEmpty ? nil : ResultAddress(.planImage, object: object))
         // Чтение, начатое до выхода с экрана, закончилось — показываем его результат или ошибку.
         .onChange(of: busy) { _, now in if !now { restore() } }
         .confirmationDialog("Удалить прочитанный план? Новое чтение — снова платно.", isPresented: $confirmRestart, titleVisibility: .visible) {
@@ -499,7 +504,8 @@ struct PlanFromImageView: View {
         } catch {
             self.error = error.localizedDescription
             drafts.end(object, failure: error.localizedDescription)
-            HelperCenter.shared.failed(error, action: "План по картинке")
+            // Экран открыт — ошибка уже на нём; ушли — скажет общее сообщение.
+            if drafts.watching > 0 { HelperCenter.shared.noted(error, action: "План по картинке") } else { HelperCenter.shared.failed(error, action: "План по картинке") }
         }
     }
 

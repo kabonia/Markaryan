@@ -85,6 +85,8 @@ struct FacadeView: View {
         .navigationTitle("Фасад дома").helperScreen("Фасад дома")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: restore)
+        .onAppear { center.watching += 1 }
+        .onDisappear { center.watching -= 1 }
         .onReceive(center.painted) { image in add(image) }
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)
@@ -344,6 +346,8 @@ struct FacadeView: View {
     private(set) var last: Ask?
     private(set) var results: [UIImage] = []
     let painted = PassthroughSubject<UIImage, Never>()
+    /// Экран открыт: ход, картинку и ошибку показывает он сам, иначе скажет общая плашка.
+    var watching = 0
     /// Ответ не дошёл (связь, срок): тот же запрос с тем же ключом забирает готовое без второй оплаты.
     private var pending: (signature: String, key: String)?
 
@@ -374,10 +378,16 @@ struct FacadeView: View {
                 painted.send(image)
                 store.track("visualization_created")
                 store.registerMeaningfulAction()
+                HelperCenter.shared.worked("Фасад дома")
+                if watching == 0 {
+                    UndoCenter.shared.saved("Фасад дома нарисован", button: "Открыть") { AppNavigator.shared.go(.facade) }
+                }
             } catch {
                 if error is ClaudeError { pending = nil }
                 failure = error.localizedDescription
-                HelperCenter.shared.failed(error, action: "Фасад дома")
+                if watching > 0 { HelperCenter.shared.noted(error, action: "Фасад дома") } else {
+                    HelperCenter.shared.failed(error, action: "Фасад дома") { [weak self] in self?.start(ask, store: store) }
+                }
                 Haptics.warning()
             }
         }

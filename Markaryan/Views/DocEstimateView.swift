@@ -461,7 +461,7 @@ struct DocEstimateNewView: View {
             }
         } catch {
             self.error = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Посчитать позиции в документах")
+            HelperCenter.shared.noted(error, action: "Посчитать позиции в документах")
         }
     }
 
@@ -487,7 +487,7 @@ struct DocEstimateNewView: View {
             } else {
                 // Оценка устарела или сервер её потерял — посчитать заново.
                 quote = nil; self.quoteID = nil
-                HelperCenter.shared.failed(failure, action: "Запустить смету по документам")
+                HelperCenter.shared.noted(failure, action: "Запустить смету по документам")
             }
         } catch let declined as AIConsentDeclined {
             // «Не сейчас» в окне согласия: смета не запущена, ничего не списано, оценка остаётся.

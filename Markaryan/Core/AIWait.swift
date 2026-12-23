@@ -24,6 +24,8 @@ enum AIWait: String, CaseIterable, Sendable {
     /// Где человек найдёт результат, если уйдёт с экрана.
     enum Place: Sendable {
         case room, files, money, shopping, designs, walk, house
+        /// Останется на этом же экране: можно уйти и вернуться.
+        case kept
         /// Результат есть, только пока открыт этот экран.
         case here
     }
@@ -73,13 +75,14 @@ enum AIWait: String, CaseIterable, Sendable {
 
     var place: Place {
         switch self {
-        case .roomDesign, .render, .renderEdit, .roomLook, .presentation, .planPhoto, .scanDetails, .stylePreview: return .room
+        case .roomDesign, .render, .renderEdit, .roomLook, .presentation, .scanDetails, .stylePreview: return .room
         case .quoteCheck, .photoCount, .roomSize, .materialPrices, .picture: return .files
         case .photoDesign, .facade: return .designs
         case .smeta: return .money
         case .shopPrices: return .shopping
         case .walkVideo, .photo360: return .walk
         case .house360, .housePhotos, .houseOutside: return .house
+        case .planPhoto: return .kept
         case .receipt, .defects, .ownMaterial: return .here
         }
     }
@@ -126,6 +129,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .designs: return "Можно уйти с экрана — картинка сохранится здесь и в «Моих рендерах»."
         case .walk: return "Экран можно спрятать — готовое останется в этой прогулке."
         case .house: return "Экран можно спрятать — готовое останется у этого дома."
+        case .kept: return "Можно уйти с экрана: вернётесь — результат будет здесь."
         case .here: return "Побудьте на этом экране — результат появится здесь."
         }
     }

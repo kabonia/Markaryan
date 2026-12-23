@@ -327,7 +327,7 @@ struct HouseVisualCard: View {
             Haptics.success()
         } catch {
             pictureError = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Визуализация дома")
+            HelperCenter.shared.noted(error, action: "Рендер")
         }
     }
 

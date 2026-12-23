@@ -592,14 +592,14 @@ struct ProjectPhotoDiaryView: View {
     }
     private func save(_ image: UIImage) {
         do { try store.addProjectPhoto(image, caption: caption); caption = ""; error = nil; Haptics.success() }
-        catch { self.error = error.localizedDescription; HelperCenter.shared.failed(error) }
+        catch { self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Добавить фото") }
     }
     private func importPhoto(_ selected: PhotosPickerItem?) async {
         guard let selected else { return }
         do {
             guard let data = try await selected.loadTransferable(type: Data.self), let image = UIImage(data: data) else { throw ProjectPhotoError.encoding }
             save(image); item = nil
-        } catch { self.error = error.localizedDescription; HelperCenter.shared.failed(error) }
+        } catch { self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Добавить фото") }
     }
 }
 
