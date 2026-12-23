@@ -380,7 +380,7 @@ struct FacadeView: View {
                 store.registerMeaningfulAction()
                 HelperCenter.shared.worked("Фасад дома")
                 if watching == 0 {
-                    UndoCenter.shared.saved("Фасад дома нарисован", button: "Открыть") { AppNavigator.shared.go(.facade) }
+                    UndoCenter.shared.ready("Фасад дома нарисован") { AppNavigator.shared.go(.facade) }
                 }
             } catch {
                 if error is ClaudeError { pending = nil }

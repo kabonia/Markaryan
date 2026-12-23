@@ -685,7 +685,7 @@ struct PhotoDesignView: View {
                 HelperCenter.shared.worked("Дизайн по фото")
                 Haptics.success()
                 if watching == 0 {
-                    UndoCenter.shared.saved("Дизайн по фото готов", button: "Открыть") {
+                    UndoCenter.shared.ready("Дизайн по фото готов") {
                         PhotoDesignView.next = PhotoDesignView.Entry(record: id)
                         AppNavigator.shared.go(.designPhoto)
                     }

@@ -107,5 +107,11 @@ let variant = ResultAddress(.design, id: a.uuidString, part: b.uuidString)
 check(variant.covers(variant) && !variant.covers(ResultAddress(.design, id: a.uuidString, part: a.uuidString)) && !variant.covers(roomPage),
       "a chosen variant is not another variant")
 
+// Без номера различает объект: «Фото и файлы» и закупка другого объекта на этом экране не видны.
+let photos = ResultAddress(.photos, object: a)
+check(photos.covers(ResultAddress(.photos, object: a)) && !photos.covers(ResultAddress(.photos, object: b)) && photos.covers(ResultAddress(.photos)), "photos of this object only")
+check(!ResultAddress(.shops, object: a).covers(ResultAddress(.shops, object: b)), "shops of another object")
+check(ResultAddress(.remark, id: "1", object: a).covers(ResultAddress(.remark, id: "1", object: b)), "a numbered record is known by its number")
+
 print("ResultAddress: \(passed) checks passed" + (failures > 0 ? ", \(failures) failed" : ""))
 exit(failures == 0 ? 0 : 1)
