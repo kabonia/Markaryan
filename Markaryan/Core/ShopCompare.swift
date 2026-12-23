@@ -636,13 +636,15 @@ struct ShopAdvice: Equatable, Sendable {
     /// Ради меньшей выгоды лишний магазин не добавляли.
     let trip: Double
     let scores: [ShopScore]
+    /// На скольких одинаковых позициях сравнили магазины (`ShopScore.common`); 0 — сравнивать не с чем.
+    let shared: Int
 
     static func make(_ table: ShopTable) -> ShopAdvice {
         let count = table.rows.count, shops = table.shops, priced = table.priced
         let coverage = Dictionary(uniqueKeysWithValues: shops.map { shop in (shop.id, Set(priced.filter { $0.offer(in: shop.id) != nil }.map(\.id))) })
         let fullest = coverage.values.map(\.count).max() ?? 0
         func empty(_ gap: Gap, scores: [ShopScore] = []) -> ShopAdvice {
-            ShopAdvice(count: count, gap: gap, one: nil, fullest: fullest, many: nil, lowest: false, same: nil, trip: 0, scores: scores)
+            ShopAdvice(count: count, gap: gap, one: nil, fullest: fullest, many: nil, lowest: false, same: nil, trip: 0, scores: scores, shared: 0)
         }
         guard count > 0 else { return empty(.nothingToBuy) }
         guard !priced.isEmpty else { return empty(.noPrices) }
@@ -671,7 +673,7 @@ struct ShopAdvice: Equatable, Sendable {
             same = Same(items: ids.count, saving: one.plan.total - many.total(for: ids))
         }
         return ShopAdvice(count: count, gap: nil, one: one, fullest: fullest, many: many, lowest: across.goods <= lowestGoods + 1, same: same,
-                          trip: trip, scores: scores)
+                          trip: trip, scores: scores, shared: rivals.ids.count > 1 ? rivals.common.count : 0)
     }
 
     /// Магазины, у которых есть почти весь список, и позиции, общие для всех них.

@@ -109,7 +109,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShopPric
 
 # «Сравнить магазины»: магазин по адресу и имени, фасовки, чеки, один магазин и набор из нескольких, устаревшие цены, «Купить здесь».
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ShopCompare.swift" Tests/ShopCompare/main.swift -o "$OUT/markaryan-shop-compare-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ShopCompare.swift" "$CORE/ShopWords.swift" Tests/ShopCompare/main.swift -o "$OUT/markaryan-shop-compare-tests"
 "$OUT/markaryan-shop-compare-tests"
 
 # Студия 2D: привязки, размеры, проёмы и колонны на плане.

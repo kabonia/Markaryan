@@ -489,7 +489,43 @@ do {
     check(store.load("p")?.shops.prices.count == 1 && store.load("p")?.items[0].status == .inCart, "экран со старым списком не стёр найденное")
 }
 
-// 14. Скорость: 60 позиций, 25 магазинов.
+// 14. Слова: сколько, почём, откуда; сообщение по магазинам; незаконченный поиск.
+do {
+    check(ShopWords.items(1) == "1 позиция" && ShopWords.items(14) == "14 позиций" && ShopWords.items(22) == "22 позиции", "позиции")
+    check(ShopWords.items(14, of: 18) == "14 из 18 позиций" && ShopWords.items(1, of: 21) == "1 из 21 позиции", "из скольких")
+    check(ShopWords.shops(1) == "1 магазин" && ShopWords.shops(4) == "4 магазина" && ShopWords.shops(11) == "11 магазинов", "магазины")
+    var list = makeList([("Плиточный клей", 118, "кг", "мешок 25 кг"), ("Кабель ВВГнг 3×2,5", 45, "м", nil), ("Саморез", 40, "шт", nil), ("Сифон", 1, "шт", nil)])
+    list.price("Плиточный", lemana, 489, size: 25)
+    list.price("Кабель", petrovich, 98, source: .own)
+    list.price("Саморез", petrovich, 1.2)
+    list.shops.setDelivery(990, shop: "petrovich", now: now)
+    let table = list.table(), glue = table.row("Плиточный"), screw = table.row("Саморез")
+    check(ShopWords.each(glue.best!, glue.need) == "489 ₽ за мешок 25 кг", ShopWords.each(glue.best!, glue.need))
+    check(ShopWords.each(screw.best!, screw.need).replacingOccurrences(of: ".", with: ",") == "1,2 ₽ за шт", ShopWords.each(screw.best!, screw.need))
+    check(ShopWords.count(glue.best!, glue.need) == "5 мешков по 25 кг" && ShopWords.need(glue.need) == "нужно 118 кг", "сколько взять и сколько нужно")
+    check(ShopWords.source(glue.best!.price).hasPrefix("с сайта, ") && ShopWords.source(table.row("Кабель").best!.price).hasPrefix("вписали вы, "), "откуда цена")
+    let text = ShopWords.message(list, table, table.plan(across: ["lemanapro", "petrovich"]))
+    let digits = text.filter { !$0.isWhitespace || $0 == "\n" }
+    check(digits.contains("ЛеманаПРО—1позиция,2445₽") && digits.contains("Петрович—2позиции,5448₽") && digits.contains("•доставка—990₽"), text)
+    check(text.contains("Без цены:\n• Сифон — нужно 1 шт") && digits.contains("Всего7893₽"), text)
+    check(table.sitesToAsk == ["petrovich.ru", "lemanapro.ru"], "сначала — где позиций больше")
+
+    var ticket = ShopTicket(city: city, asks: ShopAsk.all(table.rows.map(\.need)), at: now)
+    check(ticket.key("a") == ticket.key("a") && ticket.key("a") != ticket.key("b") && ticket.key("a").count < 40, "ключ — по содержанию")
+    let same = ticket.key("a")
+    ticket.at = days(1)
+    ticket.prefer = ["x.ru"]
+    check(ticket.key("a") == same && !ticket.resumes(now: now), "завтра это уже новый поиск")
+    ticket.at = now.addingTimeInterval(-600)
+    check(ticket.resumes(now: now), "закрыли приложение на десять минут — продолжим")
+    ticket.failed = true
+    check(!ticket.resumes(now: now), "не вышло — только по кнопке")
+    ticket.city = "Омск"
+    check(ticket.key("a") != same, "другой город — другой поиск")
+    check(try! JSONDecoder().decode(ShopTicket.self, from: JSONEncoder().encode(ticket)) == ticket, "билет переживает перезапуск")
+}
+
+// 15. Скорость: 60 позиций, 25 магазинов.
 do {
     var list = makeList((0..<60).map { ("Товар\($0)", 1, "шт", nil) })
     for (index, item) in list.items.enumerated() {
