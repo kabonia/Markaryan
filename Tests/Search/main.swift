@@ -119,6 +119,13 @@ let paid = AppCatalog.all.filter { $0.price != nil }
 check(Set(paid.map(\.spot)) == [.planPhoto, .importRoom, .roomByPhotos, .houseOutside, .roomDesign, .designPhoto, .facade, .materials, .movie, .estimateDocs,
                                 .designPrice, .compareShops, .scanReceipt, .quoteCheck, .countPhoto, .cad, .nika], "платные функции: \(paid.map(\.title))")
 check(paid.allSatisfy { $0.price == $0.showcase || ["planPhoto", "atLaunch"].contains($0.price ?? "") }, "id цены: \(paid.map { ($0.title, $0.price ?? "") })")
+// За каждой платной функцией — работа, по которой пишется цена; иначе плитка промолчала бы о кредитах.
+for item in AppCatalog.all { check((item.price == nil) == (item.work == nil && !item.isPricedAtLaunch), "цена и работа: \(item.title)") }
+check(AppCatalog.function(.movie)?.isPricedAtLaunch == true && AppCatalog.function(.cad)?.isPricedAtLaunch == true, "цена по длине и по файлам — перед запуском")
+// Способы начать ведут на одноимённые места, и имя плитки — имя функции в каталоге.
+for way in FirstRun.Way.allCases {
+    check(AppCatalog.function(AppPlace(way))?.title == way.title, "«\(way.title)» — то же слово в каталоге")
+}
 let proOnly = Set(AppCatalog.all.filter(\.needsPro).map(\.spot))
 check(proOnly == [.houseOutside, .item3D, .comparePlan], "нужен iPhone Pro: \(proOnly.map(\.name).sorted())")
 let someRoom = UUID()

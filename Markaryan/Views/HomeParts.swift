@@ -97,14 +97,20 @@ struct MaketRoomPicture: View {
             .background(Theme.panelRaised)
             .clipped()
             .accessibilityHidden(true)
-            .task(id: plan.map(ObjectModelSnapshot.key)) { await load(plan) }
+            .task(id: stamp(plan)) { await load(plan) }
+    }
+
+    /// Рендер выбранного варианта мог появиться и без правки комнаты.
+    private func stamp(_ plan: FloorPlan?) -> String {
+        guard let plan else { return "" }
+        return plan.lookStamp + (store.roomPicture(plan)?.lastPathComponent ?? "")
     }
 
     private func load(_ plan: FloorPlan?) async {
         guard let plan else { return }
-        let id = plan.id
+        let url = store.roomPicture(plan)
         let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            RoomLookStore.load(id) ?? ObjectModelSnapshot.cached(plan)
+            url.flatMap { RenderThumbnails.thumbnail($0) } ?? ObjectModelSnapshot.cached(plan)
         }.value
         if let ready { show(ready); return }
         let made = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
@@ -145,5 +151,17 @@ struct RoomSketch: View {
         let window = opening.kind == .window
         context.stroke(gap, with: .color(window ? Theme.panelRaised : Theme.fill), lineWidth: 5)
         if window { context.stroke(gap, with: .color(Theme.muted), lineWidth: 1.5) }
+    }
+}
+
+/// Пустой объект: картинка заставки вместо макета. Зовут прежние экраны этапа и обмера, пока их не заменили.
+struct MaketEmptyPlot: View {
+    var size: CGFloat = 220
+
+    var body: some View {
+        Image("SiteApartment").resizable().scaledToFill()
+            .frame(width: size * 1.6, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .accessibilityHidden(true)
     }
 }

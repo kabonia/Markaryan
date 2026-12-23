@@ -392,9 +392,7 @@ private struct WalkPresentations: ViewModifier {
                 if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
             }
             .sheet(item: $nav.note) { kind in
-                LauncherNoteSheet(kind: kind, onScan: { nav.open(.scanRoom) }, onContinue: { nav.watchDemo(kind) })
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
+                LauncherNoteSheet(kind: kind, onOpen: { nav.open($0) }, onContinue: { nav.watchDemo(kind) })
             }
     }
 }

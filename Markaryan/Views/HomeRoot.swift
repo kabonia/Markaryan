@@ -347,15 +347,20 @@ private struct HomeRooms: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader("Комнаты", actionTitle: String(format: "Все · %lld".tr, store.floorPlans.count + houses.count)) { open(.allRooms) }
-                TilePairs(items: tiles) { tile in face(tile) }
+                rooms
             }
         }
     }
 
-    @ViewBuilder private func face(_ tile: Tile) -> some View {
+    private var rooms: some View {
+        let steps = store.roomSteps()
+        return TilePairs(items: tiles) { tile in face(tile, steps: steps) }
+    }
+
+    @ViewBuilder private func face(_ tile: Tile, steps: [UUID: RoomStep]) -> some View {
         switch tile {
         case .room(let plan):
-            HomeRoomTile(title: plan.name.tr, line: line(plan), state: states[plan.id] ?? .notStarted) {
+            HomeRoomTile(title: plan.name.tr, line: line(plan, step: steps[plan.id]), state: states[plan.id] ?? .notStarted) {
                 MaketRoomPicture(planID: plan.id)
             } action: { open(.room(plan.id)) }
         case .house(let link):
@@ -367,16 +372,14 @@ private struct HomeRooms: View {
         }
     }
 
-    /// «18,4 м² · в работе»; работ ещё нет — что с дизайном.
-    private func line(_ plan: FloorPlan) -> String {
+    /// «18,4 м² · дальше: смета» — тот же следующий шаг, что на странице комнаты.
+    private func line(_ plan: FloorPlan, step: RoomStep?) -> String {
         let area = Units.area(plan.area, digits: 1)
-        let state = states[plan.id] ?? .notStarted
-        if state != .notStarted { return area + " · " + state.title.tr }
-        return plan.proposals.isEmpty ? area : area + " · " + "дизайн готов".tr
+        return step.map { area + " · " + $0.short.tr } ?? area
     }
 }
 
-/// Плитка комнаты: картинка, имя и строка «18,4 м² · в работе» с точкой состояния.
+/// Плитка комнаты: картинка, имя и строка «18,4 м² · дальше: смета»; точка — работа идёт (жёлтая), сделана или принята (зелёная).
 private struct HomeRoomTile<Picture: View>: View {
     let title: String
     let line: String
@@ -411,7 +414,7 @@ private struct HomeRoomTile<Picture: View>: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(verbatim: title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.85)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if let dot { Circle().fill(dot).frame(width: 8, height: 8).accessibilityHidden(true) }
+                if let dot { Circle().fill(dot).frame(width: 8, height: 8).accessibilityLabel(Text(state.title.tr)) }
                 Text(verbatim: line).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2)
             }
         }

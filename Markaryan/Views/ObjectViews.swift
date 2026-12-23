@@ -1,71 +1,5 @@
 import SwiftUI
 
-/// Выбор объекта: «Сохранить в объект» из любого места; можно сразу создать новый.
-struct ObjectPickerSheet: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    let title: String
-    var current: UUID? = nil
-    /// Что сохраняем: обмер дома подсказывает объект «Дом».
-    var linkKind: ObjectLinks.Kind? = nil
-    let onPick: (UUID) -> Void
-    @State private var newName = ""
-
-    var body: some View {
-        MaketList {
-            if linkKind == .houseScan {
-                Section {
-                    HStack(spacing: 12) {
-                        GradientIconTile(ProjectKind.house.symbolFill, palette: ProjectKind.house.palette, size: 34)
-                        Text("Макет дома — создать объект «Дом»?").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Spacer(minLength: 0)
-                        Button("Создать") {
-                            let id = store.addObject(name: "Дом", kind: .house)
-                            onPick(id); Haptics.success(); dismiss()
-                        }
-                        .font(.subheadline.weight(.bold))
-                    }
-                }
-            }
-            Section {
-                HStack {
-                    TextField("Новый объект, например «Дача»", text: $newName)
-                    Button("Создать") {
-                        let id = store.addObject(name: newName, kind: linkKind == .houseScan ? .house : nil)
-                        onPick(id); Haptics.success(); dismiss()
-                    }
-                    .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            if !store.objects.isEmpty {
-                Section("Мои объекты") {
-                    ForEach(store.objects) { object in
-                        Button {
-                            onPick(object.id); Haptics.success(); dismiss()
-                        } label: {
-                            HStack(spacing: 12) {
-                                GradientIconTile(object.kind.symbolFill, palette: object.id == current ? object.kind.palette : .slate, size: 34)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text((object.passport.name.isEmpty || object.passport.name == "Мой объект") ? "Мой объект".tr : object.passport.name).foregroundStyle(Theme.ink)
-                                    HStack(spacing: 6) {
-                                        ObjectKindBadge(kind: object.kind)
-                                        if !object.passport.address.isEmpty { Text(object.passport.address).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
-                                    }
-                                }
-                                Spacer()
-                                if object.id == current { Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.accent) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
-    }
-}
-
 /// Кнопка «В объект» / «В объекте «Дача»» для результата вне плана комнаты.
 struct SaveToObjectButton: View {
     @EnvironmentObject private var store: AppStore
@@ -96,46 +30,6 @@ struct SaveToObjectButton: View {
             links.autoLink(kind, id: id, title: title, subtitle: subtitle, store: store)
             if kind == .houseScan { store.scheduleKindRefresh() }
         }
-    }
-}
-
-/// На главной: где сейчас сохраняется работа — в объекте или «без объекта»; переключение одним нажатием.
-struct ObjectContextChip: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var newObject = false
-    @State private var newName = ""
-
-    var body: some View {
-        Menu {
-            Button { store.workWithoutObject() } label: {
-                Label("Без объекта", systemImage: store.inObject ? "tray" : "checkmark")
-            }
-            ForEach(store.objects) { object in
-                Button { store.selectProject(object.id) } label: {
-                    Label((object.passport.name.isEmpty || object.passport.name == "Мой объект") ? "Мой объект".tr : object.passport.name,
-                          systemImage: object.id == store.activeProjectID ? "checkmark" : "building.2")
-                }
-            }
-            Divider()
-            Button { newObject = true } label: { Label("Новый объект", systemImage: "plus") }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: store.inObject ? "building.2.fill" : "tray.fill").font(.caption)
-                Text(store.inObject ? store.projectDisplayName : "Без объекта".tr).font(.footnote.weight(.semibold)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-            }
-            .foregroundStyle(store.inObject ? Theme.onAccent : Theme.ink)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(store.inObject ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panel), in: MaketPlate())
-            .overlay(MaketPlate().strokeBorder(store.inObject ? Color.white.opacity(0.3) : Theme.hairline, lineWidth: 1))
-            .shadow(color: store.inObject ? Theme.cardShadow : Theme.cardShadow, radius: 8, y: 4)
-        }
-        .accessibilityLabel(store.inObject ? "Объект: \(store.projectDisplayName)" : "Работа без объекта")
-        .alert("Новый объект", isPresented: $newObject) {
-            TextField("Например, дача", text: $newName)
-            Button("Создать") { store.startObject(name: newName); newName = "" }
-            Button("Отмена", role: .cancel) { newName = "" }
-        } message: { Text("Всё, что вы сделаете дальше, сохранится в этот объект.") }
     }
 }
 
