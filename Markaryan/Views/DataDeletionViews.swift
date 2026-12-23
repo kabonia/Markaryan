@@ -72,8 +72,8 @@ struct DeleteProjectSheet: View {
 
     private var paidText: String {
         summary.paid > 0
-            ? String(format: "Оплаченные результаты (%lld) перейдут в «Профиль → История кредитов → Оплаченные». Открыть, сохранить или удалить навсегда — там.".tr, summary.paid)
-            : "Всё оплаченное — рендеры, 360°, прогулки, сметы — после удаления хранится в «Профиль → История кредитов → Оплаченные».".tr
+            ? String(format: "Оплаченного здесь: %lld. Всё останется в «Кредитах», в списке «Удалённые», — там можно открыть, сохранить или удалить навсегда.".tr, summary.paid)
+            : DataDeletion.paidStays.tr
     }
 
     private var buttons: some View {
@@ -151,9 +151,6 @@ extension View {
 
     /// Меню «Удалить» по долгому нажатию + подтверждение (карточки «Недавних», плитки). nil — без меню.
     func deleteMenu(_ item: DeletableItem?, title: String) -> some View { modifier(DeleteMenuModifier(item: item, title: title)) }
-
-    /// Плашка «Удалено · Вернуть» снизу экрана.
-    func undoDeleteToast(_ queue: UndoDeleteQueue) -> some View { modifier(UndoDeleteToastModifier(queue: queue)) }
 }
 
 // MARK: Карточка: «Удалить» в меню
@@ -173,109 +170,16 @@ private struct DeleteMenuModifier: ViewModifier {
                 }
                 .confirmationDialog(String(format: "Удалить «%@»?".tr, title), isPresented: $asking, titleVisibility: .visible) {
                     Button("Удалить", role: .destructive) {
-                        withAnimation(reduceMotion ? nil : .snappy) { DataDeletionCenter.delete(item, store: store) }
+                        withAnimation(reduceMotion ? nil : .snappy) { UndoCenter.shared.delete(item, title: title, store: store) }
                         Haptics.success()
                     }
                     Button("Отмена", role: .cancel) {}
                 } message: {
-                    if DataDeletionCenter.isPaid(item) { Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».") }
+                    if DataDeletionCenter.isPaid(item) { Text(DataDeletion.paidStays.tr) }
                 }
         } else {
             content
         }
-    }
-}
-
-// MARK: «Удалено · Вернуть»
-
-/// Отложенное удаление: элемент сразу пропадает из списка, через 4 с удаляется по‑настоящему; «Вернуть» — отменить.
-@MainActor final class UndoDeleteQueue: ObservableObject {
-    struct Pending: Identifiable, Equatable {
-        let id: String
-        let title: String
-    }
-
-    @Published private(set) var pending: Pending?
-    /// Что не показывать в списке (удаляется или уже удалено).
-    @Published private(set) var hidden: Set<String> = []
-    private var commit: (() -> Void)?
-    private var timer: Task<Void, Never>?
-    /// «Уменьшение движения» — без анимации.
-    private var motion: Animation? { UIAccessibility.isReduceMotionEnabled ? nil : .snappy }
-
-    func delete(id: String, title: String, commit: @escaping () -> Void) {
-        flush()
-        withAnimation(motion) {
-            hidden.insert(id)
-            pending = Pending(id: id, title: title)
-        }
-        self.commit = commit
-        Haptics.success()
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled else { return }
-            self?.flush()
-        }
-    }
-
-    func undo() {
-        timer?.cancel()
-        commit = nil
-        withAnimation(motion) {
-            if let id = pending?.id { hidden.remove(id) }
-            pending = nil
-        }
-        Haptics.tap()
-    }
-
-    /// Удалить сейчас (истекло время, новое удаление, ушли с экрана).
-    func flush() {
-        timer?.cancel()
-        let run = commit
-        commit = nil
-        if pending != nil { withAnimation(motion) { pending = nil } }
-        run?()
-    }
-}
-
-private struct UndoDeleteToastModifier: ViewModifier {
-    @ObservedObject var queue: UndoDeleteQueue
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .bottom) {
-                if let pending = queue.pending {
-                    UndoDeleteToast(title: pending.title) { queue.undo() }
-                        .padding(.bottom, 12)
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                        .id(pending.id)
-                }
-            }
-            .onDisappear { queue.flush() }
-    }
-}
-
-struct UndoDeleteToast: View {
-    let title: String
-    var onUndo: () -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "trash.fill").font(.subheadline).foregroundStyle(Theme.muted)
-            Text(String(format: "«%@» удалено".tr, title)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-            Spacer(minLength: 4)
-            Button(action: onUndo) {
-                Text("Вернуть").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.accentGradient, in: MaketPlate())
-            }
-            .buttonStyle(PremiumPressStyle())
-        }
-        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
-        .glassCard(radius: 26)
-        .padding(.horizontal, 16)
-        .accessibilityElement(children: .combine)
-        .accessibilityAction(named: Text("Вернуть"), onUndo)
     }
 }
 

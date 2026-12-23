@@ -54,6 +54,8 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case photos
         /// Что сейчас происходит с задачей (не получилось — причина и «Повторить»): id — номер задачи.
         case process
+        /// Экран без своей вещи — куда ведёт совет: id — имя из `ResultAddress.screens`, part — комната, object — объект.
+        case screen
         /// Честный раздел, когда самого результата нет: id — вид задачи (smeta, render, walk).
         case section
     }
@@ -88,11 +90,11 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case .film: return "Смотреть ролик"
         case .walk: return "Гулять"
         case .planImage: return "Открыть план"
-        case .answer, .saved, .work, .remark, .report, .act, .priceRequest, .photos, .shops: return "Открыть"
+        case .answer, .saved, .work, .remark, .report, .act, .priceRequest, .photos, .shops, .screen: return "Открыть"
         case .payment: return "Открыть платёж"
         case .task: return "Открыть задачу"
         case .shopping: return "Открыть закупку"
-        case .houseScans: return "Открыть макеты"
+        case .houseScans: return id == nil ? "Открыть макеты" : "Открыть дом"
         case .ticket: return "Открыть обращение"
         case .process: return "Что случилось"
         case .section: return id == "smeta" ? "К списку смет" : "К рендерам"
@@ -102,6 +104,8 @@ struct ResultAddress: Codable, Hashable, Sendable {
     /// Экран с этим адресом показывает и `other`: тот же результат; комната без варианта (`part` nil) — любой свой вариант.
     func covers(_ other: ResultAddress?) -> Bool {
         guard let other else { return false }
+        // У «Фото и файлов» и закупки номера нет — различает объект: чужие здесь не видны.
+        if let object, let theirs = other.object, object != theirs, id == nil { return false }
         return self == other || (place == other.place && id == other.id && part == nil)
     }
 

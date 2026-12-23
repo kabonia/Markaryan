@@ -238,12 +238,12 @@ enum TenderLoadResult { case found, missing, failed }
     }
 
     /// Присланные цены — для общей таблицы с названными по телефону (`PriceBoard.groups`).
-    func priceRows(for object: UUID?) -> [PriceRow] {
+    func priceRows(for object: UUID?) -> [MasterPrice] {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return tenders.filter { self.object(of: $0) == object }.flatMap { tender in
             tender.bids.filter { $0.total > 0 && $0.total.isFinite }.map { bid in
-                PriceRow(source: .offer(tender: tender.id, bid: bid.id), name: bid.name, phone: bid.phone, amount: bid.total, scope: tender.title,
+                MasterPrice(source: .offer(tender: tender.id, bid: bid.id), name: bid.name, phone: bid.phone, amount: bid.total, scope: tender.title,
                          days: bid.days, date: iso.date(from: bid.at), trades: tender.trades(of: bid))
             }
         }
@@ -258,6 +258,7 @@ enum TenderLoadResult { case found, missing, failed }
     func markSeen(_ tender: Tender) {
         guard news(tender) > 0, let mark = TenderNews.mark(tender.bids.map(\.at)) else { return }
         UserDefaults.standard.set(mark, forKey: "tenderSeen.\(tender.id)")
+        NewsCenter.read(ResultAddress(.priceRequest, id: tender.id))
         objectWillChange.send()
     }
 

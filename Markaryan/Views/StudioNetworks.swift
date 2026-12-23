@@ -208,28 +208,34 @@ enum StudioNetworks {
     }
 }
 
-// MARK: - Плашка слоя «Сети»
+// MARK: - Карточка «Электрика и трубы» поверх плана и 3D
 
-/// Плашка слоя «Сети» под верхними кнопками студии: итог проверки по нормам, легенда (касание убирает или возвращает
-/// слой на плане и в 3D) и «Щиток и проверка» — экран «Инженерные сети» объекта.
+/// Итог проверки, что показано (касание убирает или возвращает вид сети) и одна кнопка: есть замечания — «Проверить 17 мест»,
+/// сразу к их списку; нет — «Щиток». Крестик убирает сети с плана.
 struct StudioNetworksCard: View {
     @ObservedObject var studio: ProStudioController
-    let open: () -> Void
+    /// true — открыть список замечаний, false — щиток.
+    let open: (Bool) -> Void
+
+    private var count: Int { studio.networkDrawing.errors + studio.networkDrawing.warnings }
 
     var body: some View {
         let drawing = studio.networkDrawing
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "bolt.horizontal.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.accent)
-                Text(title(drawing)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(1)
-                if studio.networksBusy { ProgressView().controlSize(.mini) }
+                Image(systemName: "bolt.horizontal.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.accent)
+                    .accessibilityHidden(true)
+                Text(title(drawing).tr).maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                if studio.networksBusy { ProgressView().controlSize(.small) }
                 Spacer(minLength: 4)
                 Button { Haptics.tap(); studio.layers.networks = false } label: {
-                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 26, height: 26).quietPlate(in: Circle())
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                        .frame(width: 32, height: 32).quietPlate(in: Circle())
+                        .tapArea(6)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Text("Скрыть сети"))
+                .accessibilityLabel(Text("Убрать электрику и трубы с плана"))
             }
             if !drawing.layers.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -238,30 +244,36 @@ struct StudioNetworksCard: View {
                     }
                 }
             }
-            Button { Haptics.tap(); open() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "checklist").font(.system(size: 13, weight: .bold))
-                    Text("Щиток и проверка").maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+            if !drawing.isEmpty {
+                Button { Haptics.tap(); open(count > 0) } label: {
+                    HStack(spacing: 6) {
+                        Text(verbatim: count > 0 ? String(format: Self.places(count).tr, count) : "Щиток и вся схема".tr)
+                            .maketFont(15, .bold, relativeTo: .subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .quietPlate()
+                    .contentShape(MaketPlate())
                 }
-                .foregroundStyle(Theme.accentDeep)
-                .padding(.horizontal, 12).frame(height: 34)
-                .background(Theme.accentTint, in: MaketPlate())
-                .contentShape(MaketPlate())
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
-        .padding(10)
-        .frame(maxWidth: 300, alignment: .leading)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(12)
+        .frame(maxWidth: 320, alignment: .leading)
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+    }
+
+    /// «Проверить 1 место», «Проверить 3 места», «Проверить 17 мест».
+    static func places(_ n: Int) -> String {
+        StudioWords.form(n, "Проверить %lld место", "Проверить %lld места", "Проверить %lld мест")
     }
 
     private func title(_ drawing: StudioNetworkDrawing) -> String {
-        if studio.networksBusy && drawing.layers.isEmpty { return "Сети · считаем…".tr }
-        if drawing.errors > 0 { return String(format: "Сети · ошибок: %lld".tr, drawing.errors) }
-        if drawing.warnings > 0 { return String(format: "Сети · замечаний: %lld".tr, drawing.warnings) }
-        return "Сети · по нормам".tr
+        if studio.networksBusy && drawing.layers.isEmpty { return "Электрика и трубы · считаем…" }
+        return count > 0 ? "Электрика и трубы" : "Электрика и трубы · по нормам"
     }
 
     private func chip(_ layer: EngLayer) -> some View {
@@ -271,11 +283,11 @@ struct StudioNetworksCard: View {
             if on { studio.networksHidden.insert(layer) } else { studio.networksHidden.remove(layer) }
         } label: {
             HStack(spacing: 5) {
-                Circle().fill(EngPalette.color(layer)).frame(width: 8, height: 8)
-                Text(LocalizedStringKey(layer.chip)).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1)
+                Circle().fill(EngPalette.color(layer)).frame(width: 9, height: 9)
+                Text(LocalizedStringKey(layer.chip)).maketFont(14, .semibold, relativeTo: .subheadline).lineLimit(1)
             }
             .foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
-            .padding(.horizontal, 9).frame(height: 28)
+            .padding(.horizontal, 11).frame(minHeight: 44)
             .background(Theme.panel.opacity(on ? 1 : 0.45), in: MaketPlate())
             .overlay(MaketPlate().strokeBorder(on ? EngPalette.color(layer).opacity(0.55) : Theme.stroke, lineWidth: 1))
             .opacity(on ? 1 : 0.7)

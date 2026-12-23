@@ -547,6 +547,8 @@ struct ARTransfer: Identifiable {
     let kind: CalculationKind
     let key: String
     let value: Double
+    /// Остальное, что уже известно: высота стены, вычтенные окна и двери. Поле формы → число.
+    var extra: [String: Double] = [:]
 }
 
 // MARK: - Чтение без потерь
@@ -1153,7 +1155,7 @@ enum PlanChange {
     static func sameStorage(_ a: FloorPlan, _ b: FloorPlan) -> Bool {
         guard a.id == b.id, a.name == b.name, a.editedAt == b.editedAt, a.ceilingHeight == b.ceilingHeight,
               a.modelFilename == b.modelFilename, a.scan3D == b.scan3D, a.apartmentID == b.apartmentID, a.apartmentName == b.apartmentName,
-              a.level == b.level, a.createdAt == b.createdAt, a.source == b.source, a.placement == b.placement, a.measure == b.measure else { return false }
+              a.level == b.level, a.createdAt == b.createdAt, a.source == b.source, a.placement == b.placement, a.measure == b.measure, a.kind == b.kind else { return false }
         return sameBuffer(a.segments, b.segments) && sameBuffer(a.objects, b.objects) && sameBuffer(a.proposals, b.proposals)
             && sameBuffer(a.floorPolygon, b.floorPolygon) && sameBuffer(a.columns, b.columns) && sameBuffer(a.features, b.features)
     }

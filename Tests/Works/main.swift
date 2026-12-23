@@ -36,6 +36,16 @@ check(old.remarks[1].path.map(\.title) == ["нашли", "исправлено",
 check(old.remarks[2].isClosed && old.remarks[2].steps.second == .reopen, "закрытое можно вернуть")
 check(old.nextRemarkNumber == 4, "номера продолжаются")
 check(old.acts[0].isDraft && !old.acts[0].isSigned && old.acts[0].signedAt == nil, "акт, созданный касанием, — черновик без даты")
+var cleaned = old
+cleaned.acts[0].autoWorks = nil
+cleaned.acts[0].works = ""
+cleaned.acts[0].executor = ""
+cleaned.tidy()
+check(cleaned.acts.count == old.acts.count - 1 && !cleaned.acts.contains { $0.id == old.acts[0].id }, "пустой черновик прошлой версии убрали")
+cleaned = old
+cleaned.acts[0].works = "Плитка"
+cleaned.tidy()
+check(cleaned.acts.count == old.acts.count, "слова в старом черновике могли быть человека — оставили")
 check(old.acts[1].signedByBoth && !old.acts[1].isDraft && old.acts[1].signedAt == t0 + 4 * day + 60, "подписанный акт — с днём второй подписи")
 check(old.reports[0].isOwn && !old.reports[0].awaitsAccept && old.reports[1].awaitsAccept, "свой отчёт никого не ждёт")
 let again = try! JSONDecoder().decode(ObjectWorks.self, from: JSONEncoder().encode(old))
@@ -578,6 +588,25 @@ debt.works.remarks[0].assignee = "Иван"
 check(WorksWaiting.items(debt, now: t0, calendar: utc).filter { $0.target == .remark(debt.works.remarks[0].id) }.map(\.kind) == [.remarkSend], "не отправлено и срок сегодня — одна строка")
 busy.works.schedule.removeFirst()
 check(WorksWaiting.items(busy, now: t0, calendar: utc, day: dm).contains { $0.title == "По графику уже готово: Стяжка" }, "одна опоздавшая работа — по имени")
+// Договор: отправили — ждёт подписи; только что — тихо, через два дня или когда работы уже завтра — сейчас.
+var paper = WaitingSource()
+var deal = WorkContract(number: 3, date: t0)
+deal.master.name = " Олег "
+paper.works.contracts = [deal]
+check(WorksWaiting.items(paper, now: t0, calendar: utc, day: dm).isEmpty, "черновик договора не ждёт")
+deal.markSent(at: t0)
+deal.start = t0 + 10 * day
+paper.works.contracts = [deal]
+items = WorksWaiting.items(paper, now: t0, calendar: utc, day: dm)
+check(items.map(\.title) == ["Договор № 3 ждёт подписи"] && items[0].subtitle == "Олег · отправлен \(dm(t0))" && items[0].target == .contract(deal.id)
+      && items[0].urgency == .soon && !items[0].isPressing, "отправили сегодня: \(items)")
+items = WorksWaiting.items(paper, now: t0 + 2 * day, calendar: utc, day: dm)
+check(items.count == 1 && items[0].urgency == .today && items[0].isPressing && !items[0].isStale, "два дня без подписи — пора спросить")
+check(WorksWaiting.items(paper, now: t0 + 20 * day, calendar: utc, day: dm).first?.isStale == true, "забытый договор не занимает первую строку")
+paper.works.contracts[0].start = t0 + day
+check(WorksWaiting.items(paper, now: t0, calendar: utc, day: dm).first?.urgency == .today, "работы завтра — подписать сейчас")
+paper.works.contracts[0].markSigned(on: t0, copy: nil, now: t0)
+check(WorksWaiting.items(paper, now: t0 + 3 * day, calendar: utc, day: dm).isEmpty, "подписан — не ждёт")
 check(WorksWaiting.offers(1) == "1 мастер прислал цены" && WorksWaiting.offers(11) == "11 мастеров прислали цены" && WorksWaiting.offers(22) == "22 мастера прислали цены", "склонение")
 check(["Приемка кухни", "Final walkthrough", "Recepción de obra", "验收"].allSatisfy(WorksWaiting.isAcceptance) && !WorksWaiting.isAcceptance("Доставка"), "приёмка на любом языке")
 

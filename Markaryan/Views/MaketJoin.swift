@@ -1,6 +1,7 @@
 import SwiftUI
 
 // MARK: - «Открыть по коду»: чужой объект по коду хозяина или свой — из файла копии
+// Код набирают в обычном поле: его видят «Вставить» и VoiceOver. Разбор кода и сообщения с ним — `ObjectCode` (Core/FirstRun.swift).
 
 struct MaketJoinByCodeSheet: View {
     @EnvironmentObject private var store: AppStore
@@ -8,107 +9,114 @@ struct MaketJoinByCodeSheet: View {
     @State private var busy = false
     @State private var error: String?
     @State private var pickingFile = false
+    @State private var showsParts = false
     /// Имя для остальных участников: спрашиваем один раз и только по желанию.
     @State private var name = MemberName.suggested
     @State private var asksName = !MemberName.asked
     @FocusState private var focused: Bool
 
-    /// Код объекта — 8 букв и цифр.
-    private let length = 8
+    private var whole: Bool { ObjectCode.isWhole(code) }
+    private var left: Int { ObjectCode.length - code.count }
 
     var body: some View {
-        ScrollView { content.padding(20).readableWidth() }
-            .scrollBounceBehavior(.basedOnSize)
+        ScrollView { content.padding(16).readableWidth(720) }
             .scrollDismissesKeyboard(.interactively)
             .maketPinned { openButton }
             .screenBackground()
-            .navigationTitle("Открыть по коду")
+            .navigationTitle(Text("Открыть по коду"))
             .navigationBarTitleDisplayMode(.inline)
-            .presentationDetents([.height(600), .large])
+            .helperScreen("Открыть по коду")
             .opensBackupFile($pickingFile)
+            .holdsScreen(busy)
+            .sheet(isPresented: $showsParts) { SharedObjectSheet(mine: false) }
             .onAppear { focused = true }
     }
 
     @ViewBuilder private var openButton: some View {
         PrimaryButton(title: busy ? "Открываем…" : "Открыть", icon: "arrow.right") { Task { await open() } }
-            .disabled(busy || code.count < length)
-        if !busy && code.count < length {
-            // Почему «Открыть» пока недоступна.
-            MaketDisabledReason(String(format: "Введите код полностью: осталось знаков — %lld.".tr, length - code.count))
+            .disabled(busy || !whole)
+        // Почему «Открыть» пока недоступна.
+        if !busy, !whole {
+            MaketDisabledReason(code.isEmpty ? "Введите код — 8 букв и цифр." : String(format: "Осталось знаков: %lld.".tr, left))
         }
     }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Увидите комнаты, работы и деньги чужого объекта и сможете вести его вместе с хозяином. Код — 8 букв и цифр, его присылает хозяин.")
-                .captionStyle()
-                .fixedSize(horizontal: false, vertical: true)
-            ZStack {
-                TextField("", text: $code)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .keyboardType(.asciiCapable)
-                    .focused($focused)
-                    .opacity(0.02)
-                    .onChange(of: code) { _, value in
-                        let clean = String(value.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(length))
-                        if clean != value { code = clean }
-                        error = nil
-                    }
-                HStack(spacing: 6) {
-                    ForEach(0..<length, id: \.self) { index in
-                        let chars = Array(code)
-                        let filled = index < chars.count
-                        Text(filled ? String(chars[index]) : " ")
-                            .font(.title2.weight(.bold)).monospaced().foregroundStyle(Theme.ink)
-                            .frame(maxWidth: .infinity).frame(height: 54)
-                            .glassPanel(in: RoundedRectangle(cornerRadius: 12, style: .continuous), chip: true)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .strokeBorder(filled || index == chars.count ? Theme.accent : Theme.stroke, lineWidth: filled ? 1.5 : 1)
-                            }
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { focused = true }
-            }
-            if let error {
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("Не получилось открыть объект", systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.danger)
-                    Text(verbatim: error).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if asksName { MemberNameField(name: $name) }
+            Text("Код присылает хозяин объекта: 8 букв и цифр.").font(.body).foregroundStyle(Theme.muted)
+            field
+            if let error { problem(error) }
+            if asksName { MemberNameField(name: $name).padding(16).softCard() }
             MaketActionGroup {
-                MaketActionRow(symbol: "doc", title: "Открыть файл копии", detail: "объект, сохранённый файлом .smetapro") { pickingFile = true }
+                MaketActionRow(symbol: "eye", title: "Что вам будет видно", detail: "комнаты, работы и деньги объекта", separator: true, clip: "team") { showsParts = true }
+                MaketActionRow(symbol: "doc", title: "Открыть файл копии", detail: "объект, сохранённый файлом", clip: "archive") { pickingFile = true }
             }
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "person.2").font(.headline).foregroundStyle(Theme.accentDeep)
-                    .frame(width: 40, height: 40).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Что вам будет видно").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                    Text("Комнаты, работы, бюджет и траты. Правки одного видят все участники. Фото, рендеры и файлы смет у каждого остаются свои.")
-                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(12)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
+    private var field: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return VStack(alignment: .leading, spacing: 10) {
+            TextField("Код объекта", text: $code, prompt: Text(verbatim: "AB12CD34").foregroundColor(Theme.faint))
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .keyboardType(.asciiCapable)
+                .submitLabel(.go)
+                .focused($focused)
+                .maketFont(32, .black, relativeTo: .title, digits: true).tracking(4)
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 12).frame(minHeight: 72)
+                .background(Theme.panel, in: shape)
+                .overlay { shape.strokeBorder(whole ? Theme.fill : Theme.outline, lineWidth: whole ? 3 : 1.5) }
+                .accessibilityLabel(Text("Код объекта"))
+                .onChange(of: code) { _, value in
+                    // Вставили всё сообщение — код достаём из него.
+                    let clean = value.count > ObjectCode.length + 2 ? ObjectCode.find(in: value) ?? ObjectCode.typed(value) : ObjectCode.typed(value)
+                    if clean != value { code = clean }
+                    if !clean.isEmpty { error = nil }
+                }
+                .onSubmit { if whole { Task { await open() } } }
+            Button { paste() } label: { SecondaryActionLabel(title: "Вставить код", icon: "doc.on.clipboard") }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .disabled(busy)
+        }
+    }
+
+    private func problem(_ text: String) -> some View {
+        Label { Text(verbatim: text).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+            .font(.headline).foregroundStyle(Theme.danger)
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    private func paste() {
+        Haptics.tap()
+        guard let found = ObjectCode.find(in: UIPasteboard.general.string ?? "") else {
+            Haptics.warning()
+            error = "Кода в буфере нет. Скопируйте сообщение хозяина и вернитесь сюда.".tr
+            return
+        }
+        error = nil
+        code = found
+        focused = false
+    }
+
     private func open() async {
+        guard !busy, whole else { return }
         busy = true
         defer { busy = false }
+        error = nil
         if asksName { MemberName.save(name) }
         do {
             try await ObjectSync.join(code, store: store)
             Haptics.success()
             // Открытый объект — сразу на «Доме», окна закрываются сами.
+            busy = false
             AppNavigator.shared.go(.tab(.home))
         } catch {
             Haptics.warning()
-            self.error = error.localizedDescription
+            self.error = error is URLError ? "Нет связи с сервером. Проверьте интернет и повторите.".tr : error.localizedDescription
         }
     }
 }

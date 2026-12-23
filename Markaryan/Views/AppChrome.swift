@@ -384,7 +384,7 @@ struct BalanceChip: View {
 
     var body: some View {
         if Self.hasServer && billing.me?.enabled != false {
-            let credits = billing.me?.credits
+            let credits = billing.shownCredits
             VStack(spacing: -1) {
                 Text(verbatim: credits.map { $0.formatted() } ?? "…")
                     .maketFont(19, .black, relativeTo: .headline, digits: true)
@@ -411,7 +411,7 @@ struct BalanceChip: View {
 
     /// «Баланс: 21 кредит. Пополнить» — русские формы по числу; на других языках — ключ каталога.
     private var accessibilityText: String {
-        guard let credits = billing.me?.credits else { return "Баланс загружается…".tr }
+        guard let credits = billing.shownCredits else { return "Баланс загружается…".tr }
         if AppLanguage.isRussian { return "Баланс: " + CreditsText.count(credits) + ". Пополнить" }
         return String(format: "Баланс: %lld кредитов. Пополнить".tr, credits)
     }
@@ -446,15 +446,8 @@ struct AvatarButton: View {
         .accessibilityValue(unread > 0 ? Text("Новых ответов поддержки: \(unread)") : Text(verbatim: ""))
     }
 
-    /// Первая буква: имя из приветствия на «Доме», иначе подписант или компания из «Реквизитов для КП»; пусто — имени нет.
-    private var initial: String {
-        let profile = company.profile
-        let known = [name, profile.signerName, profile.company]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
-        guard let letter = known?.first(where: { $0.isLetter }) else { return "" }
-        return String(letter).uppercased()
-    }
+    /// Первая буква имени — то же имя, что в «Профиле» и приветствии (`UserName`); имени нет — значок человека.
+    private var initial: String { UserName.letter(own: name, signer: company.profile.signerName) ?? "" }
 }
 
 /// Сама плитка с буквой имени (без имени — значок человека): шапка вкладок, профиль, меню.

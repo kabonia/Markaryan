@@ -408,4 +408,9 @@ check(ActPhotos.sorted(shots, taken: \.taken, added: \.added).map(\.name) == ["�
 func label(_ shot: Shot) -> String { ActPhotos.date(taken: shot.taken, added: shot.added) { "\(Int($0.timeIntervalSince1970 / 86_400)) дек." } }
 check(shots.map(label) == ["добавлено 22 дек.", "14 дек.", "12 дек.", "14 дек."], "The upload day is never shown as the shooting day")
 
+// Предложение заказчику — только этого объекта; у старых записей нет источника — узнаём по названию сметы.
+check(ObjectDocs.owns(source: "object-1", title: "Смета", keys: ["object-1"], titles: []), "own proposal")
+check(!ObjectDocs.owns(source: "object-2", title: "Смета", keys: ["object-1"], titles: ["Смета"]), "another object's proposal stays out")
+check(ObjectDocs.owns(source: nil, title: "Квартира", keys: [], titles: ["Квартира"]) && !ObjectDocs.owns(source: nil, title: "", keys: [], titles: [""]), "old records by the estimate title")
+
 print("Send kit tests: \(passed) passed")

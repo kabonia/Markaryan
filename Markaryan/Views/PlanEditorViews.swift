@@ -32,7 +32,8 @@ struct FurnitureEditorView: View {
     @State private var dragging: (index: Int, offset: PlanPoint)?
     @State private var showCatalog = false
     @State private var loaded = false
-    @State private var confirmDiscard = false
+    /// Расстановка сохраняется сама, как в большой студии: чуть погодя после правки и при выходе.
+    @State private var saving: Task<Void, Never>?
     @State private var sizing: Int?
     /// «Подобрать товар» для предмета с этим номером.
     @State private var shopping: Int?
@@ -74,6 +75,8 @@ struct FurnitureEditorView: View {
     @State private var renders: [UIImage] = []
     @State private var renderIndex = 0
     @State private var renderBusy = false
+    /// Идёт правка отмеченного места, а не новый рендер.
+    @State private var renderFixing = false
     @State private var renderMark: CGPoint?
     @State private var renderEdit = false
     /// «По вашему фото» из листа правки: выбор фото открывается, когда лист уже закрылся (иначе iOS его не покажет).
@@ -99,7 +102,7 @@ struct FurnitureEditorView: View {
     var body: some View {
         Group {
             if let plan, let proposal { editor(plan, proposal) }
-            else { MaketEmptyState(symbol: "trash", title: "Концепция удалена", page: true) }
+            else { MaketEmptyState(symbol: "trash", title: "Вариант дизайна удалён", page: true) }
         }
         .background(Theme.background)
         .navigationTitle("Студия комнаты").helperScreen("Студия комнаты")
@@ -111,29 +114,21 @@ struct FurnitureEditorView: View {
         .toolbar(expanded ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(expanded)
         .toolbar {
-            // Название комнаты и подпись «Студия комнаты» в две строки: рядом с «Отмена», «?» и «Сохранить» одна длинная строка обрезалась до «Студия…».
+            // Название комнаты и подпись «Студия комнаты» в две строки: рядом с «?» и «Готово» одна длинная строка обрезалась до «Студия…».
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
                     Text(plan.map { $0.name.isEmpty ? "Комната".tr : $0.name } ?? "Комната".tr)
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.75)
-                    // Между «Отмена» и «? Сохранить» по‑русски подпись не влезала («Студия ком…») — чуть мельче, но целиком.
                     Text("Студия комнаты").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             }
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Отмена") { if changed { confirmDiscard = true } else { dismiss() } }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Сохранить") { save() }.disabled(!changed)
-            }
+            ToolbarItem(placement: .confirmationAction) { Button("Готово") { save() } }
         }
-        .holdsScreen(changed)
-        .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button("Не сохранять", role: .destructive) { dismiss() }
-        }
+        .onChange(of: furniture) { _, _ in saveSoon() }
+        .onDisappear { saving?.cancel(); persist() }
         .sheet(isPresented: Binding(get: { sizing != nil }, set: { if !$0 { sizing = nil } })) {
             if let index = sizing, furniture.indices.contains(index) {
                 NavigationStack { sizeSheet(index) }.presentationDetents([.medium])
@@ -251,7 +246,7 @@ struct FurnitureEditorView: View {
                         if expanded && mode != .render { floatingBar(plan, walls: walls) }
                     }
                 }
-                .overlay { if recognizing { busy("ИИ смотрит на фото…") } }
+                .overlay { if recognizing { AIWaitCard(.ownMaterial, stage: "Узнаём предмет").overScene() } }
                 .frame(maxHeight: .infinity)
             if !expanded {
                 if mode == .render {
@@ -544,19 +539,8 @@ struct FurnitureEditorView: View {
         .accessibilityHint("Закрыть")
     }
 
-    private func busy(_ text: String, detail: String? = nil) -> some View {
-        VStack(spacing: 12) {
-            ProgressView().tint(Theme.accent).controlSize(.large)
-            Text(text.tr).font(.headline).foregroundStyle(Theme.ink)
-            if let detail {
-                Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            }
-        }
-        .padding(.horizontal, 26).padding(.vertical, 22)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .shadow(color: Theme.glassShadow, radius: 18, y: 10)
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.18))
+    private var renderWait: some View {
+        AIWaitCard(renderFixing ? .renderEdit : .render, stage: renderFixing ? "Меняем отмеченное место" : "Рисуем рендер").overScene()
     }
 
     // MARK: По фото: ИИ понимает, что это, — поставить в комнату, на стены или пол, на предмет или на рендер
@@ -745,7 +729,7 @@ struct FurnitureEditorView: View {
                     let rect = Self.fitted(image.size, in: geo.size)
                     Image(uiImage: image).resizable().scaledToFit().frame(width: geo.size.width, height: geo.size.height)
                     if let mark = renderMark {
-                        Circle().strokeBorder(Theme.goldLight, lineWidth: 3).frame(width: rect.width * 0.18, height: rect.width * 0.18)
+                        Circle().strokeBorder(Theme.fill, lineWidth: 4).frame(width: rect.width * 0.18, height: rect.width * 0.18)
                             .position(x: rect.minX + mark.x * rect.width, y: rect.minY + mark.y * rect.height)
                     }
                     Color.clear.contentShape(Rectangle())
@@ -776,10 +760,10 @@ struct FurnitureEditorView: View {
                             .padding(.horizontal, 24)
                         // Цена и время — до нажатия.
                         LockedPriceNote(frames: 1)
-                        Text("Обычно 30–60 секунд").font(.footnote).foregroundStyle(Theme.muted)
+                        Text(verbatim: AIWait.render.text(tr: { $0.tr }).time).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
-                if renderBusy { busy("Рисуем рендер…", detail: "Обычно 30–60 секунд") }
+                if renderBusy { renderWait }
             }
         }
         .onAppear { loadRenders() }
@@ -803,6 +787,7 @@ struct FurnitureEditorView: View {
         return VStack(alignment: .leading, spacing: 10) {
             StepsBar(steps: ["Сделайте рендер", "Коснитесь места на фото", "Опишите замену"], current: step, hint: hints[step])
             if renders.count > 1 { renderGallery }
+            if !renders.isEmpty { SavedLine(text: "Сохранено у комнаты и в «Фото и файлы»") }
         }
         .padding(.horizontal, 16)
     }
@@ -966,193 +951,26 @@ struct FurnitureEditorView: View {
     /// Сдвинул кадр или оставил след круга — до 3 попыток с точной поправкой; иначе лучший вариант с пометкой.
     private func applyRenderEdit() {
         guard renders.indices.contains(renderIndex), let mark = renderMark else { return }
-        let current = renders[renderIndex]
-        let fov = renderFOV[ObjectIdentifier(current)] ?? Self.estimatedFOV(current)
-        let marked = Self.marked(current, at: mark)
-        let text = editText
-        let reference = editReference
-        let plan = store.floorPlans.first { $0.id == planID }
-        let concept = plan?.proposals.first { $0.id == proposalID }
+        let current = renders[renderIndex], text = editText, reference = editReference
+        let fov = renderFOV[ObjectIdentifier(current)]
         renderEdit = false
         renderBusy = true
+        renderFixing = true
         Task {
-            defer { renderBusy = false }
-            // Согласие — до перевода запроса: окно называет то, что уйдёт нейросети, — фото рендера.
-            guard await AIConsent.require(.photo) else { return }
-            var instruction = await store.englishPrompt(text)
-            var references: [MaterialReference] = []
-            if let reference {
-                references = [reference.reference(placement: MaterialChoice(ru: "в отмеченное место", en: "inside the red circle"))]
-                if instruction.isEmpty { instruction = "put the product from reference image 2 here" }
-            }
-            let lead = "Image 1 is a finished photorealistic photo of this room; the red circle marks the only area to change."
-            let facts = plan.map { lead + " " + Room3DBuilder.facts(plan: $0, proposal: concept) } ?? lead
-            let liveID = "render-\(proposalID.uuidString)"
-            LiveProgress.shared.start(liveID, kind: "render", title: "Правка рендера".tr, symbol: "wand.and.stars", stage: "Меняем отмеченное место…".tr,
-                                      place: plan?.name, expected: 45)
-            let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
-            let edits = references
-            let job = RenderJobState.shared("plan-" + proposalID.uuidString)
-            var recipe = RenderRecipe(feature: .roomEdit, view: .interior, fov: fov, aspect: LockedShots.aspect(of: current))
-            recipe.outside = .sketch
-            recipe.allowDecor = false
-            recipe.edit = instruction
-            // Попыток не больше, чем в цене на кнопке: кадр и запас перерисовок задачи на один кадр.
-            // Свой запуск: рендер комнаты того же дизайна, начатый рядом, не тратит и не пополняет запас этой правки.
-            let editRun = job.begin(frames: 1)
-            let maxAttempts = 1 + GeometryLockedRender.retryBudget(frames: 1)
-            var best: (image: UIImage, score: Double)?
-            var accepted: UIImage?
+            defer { renderBusy = false; renderFixing = false }
             do {
-                // Закреплённый движок дома отверг запрос или временно недоступен — та же попытка движками сервера по порядку.
-                var useAuto = false
-                var engineRetried = false
-                var attempt = 1
-                attempts: while attempt <= maxAttempts {
-                    try Task.checkCancellation()
-                    recipe.attempt = attempt
-                    let asked = recipe
-                    let key = requestKey + ":a\(attempt)"
-                    let engine = useAuto ? nil : job.engine
-                    let seed = (job.seed + attempt - 1) % 2_147_483_648
-                    let rendered: RenderedImage
-                    do {
-                        rendered = try await RenderRetry.run {
-                            try await store.recipeRender(marked, recipe: asked, facts: facts, products: edits, engine: engine,
-                                                         seed: seed, requestKey: key)
-                        }
-                    } catch {
-                        if error is CancellationError { throw error }
-                        if let rejected = error as? RenderEngineRejected, engine != nil, !engineRetried {
-                            // Движка нет на сервере — закрепление дома снимается; временный сбой — только эта правка идёт с подстраховкой.
-                            if !rejected.transient { job.unpin() }
-                            useAuto = true
-                            engineRetried = true
-                            continue attempts
-                        }
-                        // Уже есть вариант — показываем его; нет ни одного — это ошибка правки.
-                        if best == nil { throw error }
-                        break attempts
-                    }
-                    PerfTrack.answer(requestKey: key, engine: rendered.title, credits: rendered.chargedCredits)
-                    // Совмещение и вклейка по пикселям — не на главном потоке (большой рендер иначе подвешивает экран).
-                    let result = rendered.image
-                    let check = await Task.detached(priority: .userInitiated) {
-                        Self.editComposite(original: current, result: result, mark: mark)
-                    }.value
-                    let score = check.recall - 5 * check.red
-                    if score > (best?.score ?? -.infinity) { best = (check.image, score) }
-                    if check.recall >= 0.85 && check.red <= 0.02 {
-                        accepted = check.image
-                        break attempts
-                    }
-                    var fixes: [String] = []
-                    if check.recall < 0.85 { fixes.append("Keep everything outside the red circle exactly as in image 1; no shift, no zoom.") }
-                    if check.red > 0.02 { fixes.append("Remove the red circle completely.") }
-                    recipe.fix = fixes.joined(separator: " ")
-                    guard attempt < maxAttempts, editRun.useRetry() else { break attempts }
-                    attempt += 1
-                }
-                guard let picture = accepted ?? best?.image else { throw ClaudeError.badResponse }
-                // Правка не легла точно — в журнале скорости итог «лучший вариант».
-                if accepted == nil { PerfTrack.answer(requestKey: requestKey, engine: nil, credits: nil, attempts: 0, outcome: .best) }
+                guard let result = try await RoomPictureEdit.apply(to: current, at: mark, text: text, reference: reference, planID: planID,
+                                                                   proposalID: proposalID, fov: fov, store: store) else { return }
                 renderUndo.append(current)
-                renders[renderIndex] = picture
-                renderFOV[ObjectIdentifier(picture)] = fov
-                StudioRenders.save(picture, proposal: proposalID, fov: fov)
-                let title = "Визуализация".tr
-                Task.detached(priority: .utility) { _ = MyFiles.add(picture, to: .renders, title: title) }
+                renders[renderIndex] = result.image
+                renderFOV[ObjectIdentifier(result.image)] = result.fov
                 editText = ""
                 editReference = nil
                 renderMark = nil
-                if accepted == nil { notice = "Правка легла неточно — показан лучший вариант. Не нравится — «Отменить правку»." }
-                LiveProgress.shared.finish(liveID, stage: "Рендер изменён".tr, action: "Смотреть".tr)
+                if !result.exact { notice = RoomPictureEdit.inexact }
             } catch {
                 notice = error.localizedDescription
-                HelperCenter.shared.offerTopUp(error)
-                LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
             }
-        }
-    }
-
-    /// Угол обзора кадра без записанного угла (рендеры прошлых версий, кадры презентации): камера комнаты по умолчанию —
-    /// 72° по вертикали (`Room3DBuilder`), пересчитанные в горизонтальный угол по пропорции самого кадра.
-    static func estimatedFOV(_ image: UIImage) -> Double {
-        let aspect = Double(image.size.width / max(1, image.size.height))
-        let half = tan(72 * Double.pi / 360) * max(0.01, aspect)
-        return 2 * atan(half) * 180 / Double.pi
-    }
-
-    /// Ответ ИИ на правку → кадр, где изменено только место в круге.
-    /// recall — доля линий исходника вне 1,3 r, которые нашлись в ответе после совмещения (кадр не сдвинут и не увеличен);
-    /// red — доля красных точек на кольце 0,85–1,15 r (ИИ не стёр круг‑метку).
-    nonisolated static func editComposite(original: UIImage, result: UIImage, mark: CGPoint) -> (image: UIImage, recall: Double, red: Double) {
-        let size = CGSize(width: original.size.width * original.scale, height: original.size.height * original.scale)
-        let fitted = LockedShots.filled(result, size: size)
-        let radius = size.width * 0.09
-        var recall = 0.0, dx = 0.0, dy = 0.0, scale = 1.0
-        if let reference = RenderSketch.gray(original), let candidate = RenderSketch.gray(fitted) {
-            let edges = RenderVerifier.edges(reference)
-            // Внутри круга ИИ и должен был всё поменять: считаются только линии дальше 1,3 r от центра.
-            var outside = GrayMap(width: reference.width, height: reference.height, fill: 0)
-            let k = Double(reference.width) / Double(max(1, size.width))
-            let cx = Double(mark.x) * Double(reference.width), cy = Double(mark.y) * Double(reference.height)
-            let limit = Double(radius) * k * 1.3
-            for y in 0..<outside.height {
-                for x in 0..<outside.width {
-                    let ox = Double(x) + 0.5 - cx, oy = Double(y) + 0.5 - cy
-                    if ox * ox + oy * oy > limit * limit { outside.values[y * outside.width + x] = 1 }
-                }
-            }
-            let fit = RenderVerifier.register(reference: edges, candidate: candidate, mask: outside)
-            recall = fit.recall
-            dx = fit.dx
-            dy = fit.dy
-            scale = fit.scale
-        }
-        let registered = RenderSketch.register(fitted, to: size, dx: dx, dy: dy, scale: scale)
-        let center = CGPoint(x: mark.x * size.width, y: mark.y * size.height)
-        let disk = RenderSketch.diskMask(size: size, center: center, radius: radius * 1.12, feather: radius * 0.25)
-        let composite = RenderSketch.composite(base: original, over: registered, mask: disk, matchGain: false)
-        return (composite, recall, redShare(registered, mark: mark))
-    }
-
-    /// Доля «красной метки» на кольце 0,85–1,15 r вокруг отмеченного места (r = 0,09 ширины, как у `marked`).
-    nonisolated static func redShare(_ image: UIImage, mark: CGPoint) -> Double {
-        let width = 512
-        let height = max(1, Int((Double(width) * Double(image.size.height / max(1, image.size.width))).rounded()))
-        guard let pixels = RenderSketch.rgba(image, width: width, height: height), pixels.count >= width * height * 4 else { return 0 }
-        let r = Double(width) * 0.09
-        let cx = Double(mark.x) * Double(width), cy = Double(mark.y) * Double(height)
-        var ring = 0, red = 0
-        let y0 = max(0, Int(cy - r * 1.15) - 1), y1 = min(height - 1, Int(cy + r * 1.15) + 1)
-        let x0 = max(0, Int(cx - r * 1.15) - 1), x1 = min(width - 1, Int(cx + r * 1.15) + 1)
-        guard y0 <= y1, x0 <= x1 else { return 0 }
-        for y in y0...y1 {
-            for x in x0...x1 {
-                let d = hypot(Double(x) + 0.5 - cx, Double(y) + 0.5 - cy)
-                guard d >= r * 0.85, d <= r * 1.15 else { continue }
-                ring += 1
-                let i = (y * width + x) * 4
-                let R = Double(pixels[i]) / 255, G = Double(pixels[i + 1]) / 255, B = Double(pixels[i + 2]) / 255
-                if R > 0.6, G < 0.35, B < 0.35, R - max(G, B) > 0.3 { red += 1 }
-            }
-        }
-        return ring > 0 ? Double(red) / Double(ring) : 0
-    }
-
-    /// Красный круг в отмеченном месте (для ИИ: «менять здесь»).
-    static func marked(_ image: UIImage, at point: CGPoint) -> UIImage {
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        let size = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            image.draw(in: CGRect(origin: .zero, size: size))
-            let radius = size.width * 0.09
-            let center = CGPoint(x: point.x * size.width, y: point.y * size.height)
-            context.cgContext.setStrokeColor(UIColor.red.cgColor)
-            context.cgContext.setLineWidth(max(4, size.width * 0.006))
-            context.cgContext.strokeEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
         }
     }
 
@@ -1178,7 +996,7 @@ struct FurnitureEditorView: View {
         return Button { change { if furniture.indices.contains(selected) { furniture[selected].material = material?.id } } } label: {
             HStack(spacing: 5) {
                 if let material { Circle().fill(Color(hex: material.hex) ?? .gray).frame(width: 12, height: 12).overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 1)) }
-                Text((material?.name ?? "Как в концепции").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text((material?.name ?? "Как в дизайне").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: MaketPlate())
@@ -1354,7 +1172,7 @@ struct FurnitureEditorView: View {
         .accessibilityHint(Text(product == nil ? "Подобрать товар".tr : "Товар выбран — изменить".tr))
     }
 
-    /// Лист «Подобрать товар»: правка из листа — один шаг «Отменить»; в концепцию — кнопкой «Сохранить» вверху.
+    /// Лист «Подобрать товар»: правка из листа — один шаг «Отменить»; в вариант дизайна попадает сама.
     private func shopSheet(_ index: Int, plan: FloorPlan) -> some View {
         let fallback: DesignFurniture = furniture[index]
         let item = Binding<DesignFurniture>(get: { furniture.indices.contains(index) ? furniture[index] : fallback },
@@ -1362,7 +1180,7 @@ struct FurnitureEditorView: View {
         return FurnitureShopSheet(item: item, roomName: plan.name, roomKind: proposal?.roomKind,
                                   context: FurnitureFitContext(plan: plan, furniture: furniture, index: index)) { updated in
             if let product = updated.product, product != fallback.product {
-                notice = String(format: "Товар выбран: %@".tr, product.title) + ". " + "Сохраните, чтобы товар остался в концепции".tr
+                notice = String(format: "Товар выбран: %@".tr, product.title)
             } else if updated.product == nil, fallback.product != nil {
                 notice = "Выбор товара убран".tr
             }
@@ -1377,7 +1195,7 @@ struct FurnitureEditorView: View {
                     Image(systemName: "paintpalette").font(.caption).frame(width: 30, height: 30).background(Theme.panelRaised, in: Circle())
                         .overlay(Circle().strokeBorder(furniture[selected].color == nil ? Theme.gold : Theme.stroke, lineWidth: 2)).tapArea(7)
                 }
-                .buttonStyle(.plain).accessibilityLabel("Цвет по концепции")
+                .buttonStyle(.plain).accessibilityLabel("Цвет как в дизайне")
                 ForEach(Self.colors, id: \.0) { hex, name in
                     Button { change { furniture[selected].color = hex } } label: {
                         Circle().fill(Color(hex: hex) ?? .gray).frame(width: 30, height: 30)
@@ -1537,7 +1355,23 @@ struct FurnitureEditorView: View {
     }
 
     private func save() {
-        guard var plan, let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) else { return }
+        persist()
+        Haptics.success()
+        dismiss()
+    }
+
+    private func saveSoon() {
+        guard changed else { return }
+        saving?.cancel()
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            persist()
+        }
+    }
+
+    private func persist() {
+        guard changed, var plan, let index = plan.proposals.firstIndex(where: { $0.id == proposalID }) else { return }
         // Метка «изменено» — только когда мебель правда поменялась: иначе готовая презентация считалась устаревшей
         // и главная кнопка проекта предлагала платно «Обновить рендер и PDF» после простого «Сохранить».
         if plan.proposals[index].furniture != furniture { plan.proposals[index].editedAt = Date() }
@@ -1545,13 +1379,12 @@ struct FurnitureEditorView: View {
         if plan.proposals[index].layoutVersion == nil { plan.proposals[index].layoutVersion = 2 }
         store.savePlan(plan)
         store.track("furniture_edited")
-        Haptics.success()
-        dismiss()
     }
 }
 
 // MARK: - The plan by hand
 
+/// «Все размеры»: каждая стена, потолок, окна и двери строками — и сводка площадей.
 /// Corrections of the plan: wall lengths, the ceiling, doors and windows, square corners. The furniture of every
 /// concept moves with the walls. Nothing is saved until «Сохранить».
 struct PlanEditorView: View {
@@ -1570,7 +1403,6 @@ struct PlanEditorView: View {
     @State private var wallNumber = 1
     @State private var showWallLength = false
     @State private var showCeiling = false
-    @State private var valueText = ""
     @State private var opening: OpeningDraft?
     @State private var confirmDiscard = false
     @State private var wallToRemove: Int?
@@ -1607,13 +1439,13 @@ struct PlanEditorView: View {
             else { ProgressView().tint(Theme.orange).frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .background(Theme.background)
-        .navigationTitle("Правка плана").helperScreen("Правка плана")
-        .assistantScreen("planEditor", title: "Правка плана".tr, tools: Self.assistantTools,
+        .navigationTitle("Все размеры").helperScreen("Все размеры")
+        .assistantScreen("planEditor", title: "Все размеры".tr, tools: Self.assistantTools,
                          details: { assistantDetails }, handle: { action in voiceHandle(action) })
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Отмена") { if history.isEmpty { dismiss() } else { confirmDiscard = true } }
+                Button(history.isEmpty ? "Закрыть" : "Отменить") { if history.isEmpty { dismiss() } else { confirmDiscard = true } }
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Сохранить") { save() }.disabled(history.isEmpty)
@@ -1625,25 +1457,19 @@ struct PlanEditorView: View {
         }
         // Есть несохранённые правки — свайп вниз лист не закрывает: «Отмена» спросит «Выйти без сохранения?».
         .interactiveDismissDisabled(!history.isEmpty)
-        .confirmationDialog(wallToRemove.map { String(format: "Убрать стену %lld?".tr, $0) } ?? "", isPresented: Binding(get: { wallToRemove != nil }, set: { if !$0 { wallToRemove = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(wallToRemove.map { String(format: "Убрать: %@?".tr, wallTitle($0)) } ?? "", isPresented: Binding(get: { wallToRemove != nil }, set: { if !$0 { wallToRemove = nil } }), titleVisibility: .visible) {
             Button("Убрать стену", role: .destructive) {
-                if let number = wallToRemove { apply({ try PlanEditor.removeWall($0, number: number) }, notice: String(format: "Стена %lld убрана.".tr, number)) }
+                if let number = wallToRemove { apply({ try PlanEditor.removeWall($0, number: number) }, notice: String(format: "Убрано: %@.".tr, wallTitle(number))) }
                 wallToRemove = nil
             }
         } message: {
             Text("Её двери и окна уйдут вместе с ней, пол останется. Отменить можно кнопкой «Отменить последнюю правку».")
         }
-        .alert("Длина стены \(wallNumber)", isPresented: $showWallLength) {
-            TextField("Метры, например 3,42", text: $valueText).keyboardType(.decimalPad)
-            Button("Сохранить") { applyWallLength() }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Дальняя часть комнаты сдвинется вдоль стены, мебель и проёмы — вместе с ней.")
+        .sheet(isPresented: $showWallLength) {
+            MaketNumberSheet(title: wallTitle(wallNumber), hint: "длина по рулетке, от угла до угла", initial: wallLength(wallNumber)) { applyWallLength($0) }
         }
-        .alert("Высота потолка", isPresented: $showCeiling) {
-            TextField("Метры, например 2,7", text: $valueText).keyboardType(.decimalPad)
-            Button("Сохранить") { applyCeiling() }
-            Button("Отмена", role: .cancel) {}
+        .sheet(isPresented: $showCeiling) {
+            MaketNumberSheet(title: "Потолок".tr, hint: "от пола до потолка", initial: draft?.ceilingHeight ?? 2.7) { applyCeiling($0) }
         }
         .sheet(item: $opening) { item in
             NavigationStack {
@@ -1671,37 +1497,52 @@ struct PlanEditorView: View {
         }
     }
 
+    /// «Стена А» — та же буква, что на макете комнаты.
+    private func wallTitle(_ number: Int) -> String {
+        guard let draft, let side = WallNames(draft).side(number) else { return "Перегородка".tr }
+        return MaketWalls.title(side)
+    }
+
+    private func wallLength(_ number: Int) -> Double { draft.flatMap { plan in PlanWalls.numbered(plan).first { $0.number == number }?.length } ?? 0 }
+
+    private func editWall(_ number: Int) {
+        wallNumber = number
+        showWallLength = true
+    }
+
     private func content(_ plan: FloorPlan) -> some View {
         let walls = PlanWalls.numbered(plan)
+        let names = WallNames(plan)
+        let report = MeasureReport(plan)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                FloorPlanCanvas(plan: plan, proposal: nil, wallNumbers: true)
-                    .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                MaketPlanDrawing(polygon: plan.outline, openings: plan.segments.filter { $0.kind != .wall }, partitions: plan.partitions,
+                                 columns: plan.columns, checked: report.checked,
+                                 title: Units.area(plan.area, digits: 1)) { side in
+                    if let wall = walls.first(where: { names.side($0.number) == side }) { editWall(wall.number) }
+                }
+                .frame(height: 300)
+                .softCard()
+                RoomTapeRow(report: report) { side in if let wall = walls.first(where: { names.side($0.number) == side }) { editWall(wall.number) } }
 
-                Text("Стены").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                SectionHeader("Стены")
                 ForEach(walls, id: \.number) { wall in
-                    row(title: "Стена \(wall.number)", value: "\(PlanEditor.meters(wall.length)) м", icon: "ruler", onDelete: { wallToRemove = wall.number }) {
-                        wallNumber = wall.number
-                        valueText = PlanEditor.meters(wall.length)
-                        showWallLength = true
+                    let checked = names.side(wall.number).map(report.checked.contains) == true
+                    row(title: wallTitle(wall.number), value: Units.length(wall.length) + (checked ? " ✓" : ""), icon: "ruler", onDelete: { wallToRemove = wall.number }) {
+                        editWall(wall.number)
                     }
                 }
-                row(title: "Высота потолка", value: "\(PlanEditor.meters(plan.ceilingHeight)) м", icon: "arrow.up.and.down") {
-                    valueText = PlanEditor.meters(plan.ceilingHeight)
-                    showCeiling = true
-                }
+                row(title: "Высота потолка", value: (plan.measure?.ceilingGuessed == true ? "≈ " : "") + Units.length(plan.ceilingHeight), icon: "arrow.up.and.down") { showCeiling = true }
                 Button { straighten() } label: { SecondaryActionLabel(title: "Выпрямить углы", icon: "square.dashed") }
                     .buttonStyle(PremiumPressStyle())
 
                 let rows = openingRows(plan)
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Двери и окна").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                    Text("Окна и двери").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     if rows.contains(where: { $0.spec.kind != .opening }) {
                         Button { Haptics.tap(); showOpenings = true } label: {
-                            Text("Все окна и двери").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 32)
+                            Text("Виды и цены").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 44)
                         }
                         .buttonStyle(.quiet)
                     }
@@ -1721,7 +1562,7 @@ struct PlanEditorView: View {
                 .buttonStyle(PremiumPressStyle())
 
                 if !plan.objects.isEmpty {
-                    Text("Предметы со скана").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).padding(.top, 6)
+                    SectionHeader("Предметы со скана")
                     ForEach(plan.objects) { object in
                         HStack(spacing: 12) {
                             Image(systemName: "shippingbox").foregroundStyle(Theme.orange).frame(width: 24)
@@ -1729,7 +1570,7 @@ struct PlanEditorView: View {
                             Spacer(minLength: 8)
                             Text("\(PlanEditor.meters(object.width)) × \(PlanEditor.meters(object.depth)) м").font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
                             Button { removeObject(object.id, name: object.name) } label: {
-                                Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).frame(width: 34, height: 34).tapArea(5)
+                                Image(systemName: "trash").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).frame(width: 44, height: 44)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Убрать \(object.name)")
@@ -1740,12 +1581,30 @@ struct PlanEditorView: View {
                     }
                     Text("Уберите то, чего в комнате не будет: дизайн расставит мебель на освободившемся месте.").font(.footnote).foregroundStyle(Theme.muted)
                 }
-                InfoNote(text: "Стены нумеруются по часовой стрелке от входа. Мебель всех концепций двигается вместе со стенами; 3D‑модель скана (USDZ) остаётся исходной.")
+                totals(plan)
+                InfoNote(text: "Мебель дизайна двигается вместе со стенами. Модель «Как снято, в 3D» остаётся прежней.")
             }
             .padding(20)
         }
         // Результат правки и «Отменить» — всегда на виду, а не в начале и в конце длинной страницы.
         .safeAreaInset(edge: .bottom, spacing: 0) { statusBar }
+    }
+
+    /// Площади, периметр, плинтус, откосы — для закупки и мастера; всё это можно отправить текстом.
+    @ViewBuilder private func totals(_ plan: FloorPlan) -> some View {
+        let rows = PlanMeasurements.list(plan)
+        let groups = rows.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
+        ForEach(groups, id: \.self) { group in
+            MeasurementGroupCard(title: group, rows: rows.filter { $0.group == group })
+        }
+        ShareLink(item: PlanMeasurementsView.shareText(plan)) { SecondaryActionLabel(title: "Отправить размеры текстом", icon: "square.and.arrow.up") }
+            .buttonStyle(PremiumPressStyle())
+        MaketActionGroup {
+            PlaceLink(place: .materialsRoom(plan.id)) {
+                MaketActionRowLabel(symbol: "function", title: "Сколько купить", detail: "размеры комнаты уже подставлены")
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+        }
     }
 
     /// Что получилось (или почему нет) и кнопка «Отменить последнюю правку» — закреплены внизу экрана.
@@ -1804,27 +1663,29 @@ struct PlanEditorView: View {
     }
 
     private func openingRows(_ plan: FloorPlan) -> [OpeningRow] {
-        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city)
         return plan.segments.filter { $0.kind != .wall }.compactMap { segment in
             guard let spec = PlanEditor.spec(of: segment.id, in: plan) else { return nil }
             let title = segment.kind == .window ? "Окно" : (segment.kind == .door ? "Дверь" : "Проём")
             // Всё, что нужно знать: где (стена, от угла) и какой (ширина, высота, от пола).
-            var detail = String(format: "Стена %lld · от угла %@ м".tr, spec.wall, PlanEditor.meters(spec.from))
+            var detail = wallTitle(spec.wall) + " · " + String(format: "от угла %@ м".tr, PlanEditor.meters(spec.from))
             detail += "\n" + String(format: "Ширина %@ · высота %@ м".tr, PlanEditor.meters(spec.width), PlanEditor.meters(spec.height))
             if segment.kind == .window { detail += String(format: " · от пола %@ м".tr, PlanEditor.meters(spec.sill)) }
             return OpeningRow(id: segment.id, title: title, detail: detail, icon: segment.kind == .window ? "window.vertical.closed" : (segment.kind == .door ? "door.left.hand.open" : "rectangle.dashed"), spec: spec,
-                              typeLine: Self.typeLine(segment, factor: factor))
+                              typeLine: Self.typeLine(segment, lines: store.openingLines(segment).lines))
         }
     }
 
     /// Тип и цена проёма одной строкой; у проёма без двери — nil.
-    static func typeLine(_ segment: PlanSegment, factor: Double) -> String? {
+    /// `lines` — те же строки, что в «Окнах и дверях» и в смете; без них — ориентир по региону.
+    static func typeLine(_ segment: PlanSegment, factor: Double = 1, lines: [OpeningPriceLine]? = nil) -> String? {
         guard segment.kind == .window || segment.kind == .door else { return nil }
         guard let label = OpeningLabels.typeLabel(segment, localized: true) else { return "Тип не выбран".tr }
-        let total = OpeningCatalog.lines(for: segment, wallThickness: 0, factor: factor).reduce(0) { $0 + $1.total }
+        let priced = lines ?? OpeningCatalog.lines(for: segment, wallThickness: 0, factor: factor)
+        let total = priced.reduce(0) { $0 + $1.total }
         guard total > 0 else { return label }
-        // Цена не с сервера — с пометкой «ориентир 2026» (подробно — в листе «Тип и цена»).
-        let guide: String = "ориентир 2026".tr
+        // Своя цена по счёту — без «примерно».
+        if lines != nil, segment.ownPrice != nil { return label + " · " + CalculationEngine.money(total) }
+        let guide: String = "примерно".tr
         return label + " · ≈ " + CalculationEngine.money(total) + ", " + guide
     }
 
@@ -1904,21 +1765,32 @@ struct PlanEditorView: View {
             notice = text
             Haptics.success()
         } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.failed(error)
+            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Все размеры")
             notice = nil
             Haptics.warning()
         }
     }
 
-    private func applyWallLength() {
-        guard let length = PlanEditor.parseMeters(valueText) else { error = "Введите длину числом, например 3,42."; return }
-        let number = wallNumber
-        apply({ try PlanEditor.setWallLength($0, wall: number, to: length) }, notice: String(format: "Стена %lld: %@ м.".tr, number, PlanEditor.meters(length)))
+    /// Длина по рулетке: стена отмечается сверенной, приблизительный план с первой стены подгоняется целиком. false — не сошлось.
+    private func applyWallLength(_ length: Double) -> Bool {
+        guard let current = draft else { return false }
+        let number = wallNumber, count = history.count
+        if let side = WallNames(current).side(number), let result = MaketTape.check(current, wall: side, length: length) {
+            apply({ _ in result.plan }, notice: MeasureWords.outcome(result.outcome, wall: side))
+        } else {
+            apply({ try PlanEditor.setWallLength($0, wall: number, to: length) }, notice: wallTitle(number) + " · " + Units.length(length))
+        }
+        return history.count > count
     }
 
-    private func applyCeiling() {
-        guard let height = PlanEditor.parseMeters(valueText) else { error = "Введите высоту числом, например 2,7."; return }
-        apply({ try PlanEditor.setCeilingHeight($0, to: height) }, notice: String(format: "Потолок: %@ м.".tr, PlanEditor.meters(height)))
+    private func applyCeiling(_ height: Double) -> Bool {
+        let count = history.count
+        apply({ plan in
+            var edited = try PlanEditor.setCeilingHeight(plan, to: height)
+            edited.measure?.ceilingGuessed = nil
+            return edited
+        }, notice: "Потолок".tr + ": " + Units.length(height))
+        return history.count > count
     }
 
     private func straighten() {
@@ -1932,7 +1804,7 @@ struct PlanEditorView: View {
             notice = String(format: "Выпрямлено углов: %lld.".tr, result.corners)
             Haptics.success()
         } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.failed(error)
+            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Все размеры")
             notice = nil
             Haptics.warning()
         }
@@ -1963,7 +1835,7 @@ struct PlanEditorView: View {
         draft = edited
         error = nil
         let name = spec.kind == .window ? "Окно" : (spec.kind == .door ? "Дверь" : "Проём")
-        notice = id == nil ? String(format: "%@ — на стене %lld.".tr, name.tr, spec.wall) : String(format: "%@: изменения внесены.".tr, name.tr)
+        notice = id == nil ? String(format: "%@ — %@.".tr, name.tr, wallTitle(spec.wall)) : String(format: "%@: изменения внесены.".tr, name.tr)
     }
 
     private func removeOpening(_ id: UUID) {
@@ -2054,7 +1926,14 @@ struct OpeningFormView: View {
     @State private var loaded = false
 
     var body: some View {
-        MaketForm {
+        let names = plan.map(WallNames.init)
+        return MaketForm {
+            if let side = walls.first(where: { $0.number == wall }) {
+                Section {
+                    OpeningWallSketch(length: side.length, ceiling: ceiling, opening: sketch(side.length), fits: sketch(side.length).offset + sketch(side.length).width <= side.length + 0.005)
+                        .frame(height: 150)
+                } footer: { Text("Отступ меряйте от угла с жёлтой точкой.") }
+            }
             Section {
                 Picker("Что это", selection: $kind) {
                     Text("Дверь").tag(PlanSegment.Kind.door)
@@ -2064,12 +1943,12 @@ struct OpeningFormView: View {
                 .pickerStyle(.segmented)
                 Picker("Стена", selection: $wall) {
                     ForEach(walls, id: \.number) { side in
-                        Text("Стена \(side.number) · \(PlanEditor.meters(side.length)) м").tag(side.number)
+                        Text(names?.title(side) ?? Units.length(side.length)).tag(side.number)
                     }
                 }
             }
             Section {
-                field("От начала стены", text: $from)
+                field("От угла", text: $from)
                 field("Ширина", text: $width)
                 field("Высота", text: $height)
                 if kind == .window {
@@ -2080,7 +1959,7 @@ struct OpeningFormView: View {
             } header: {
                 Text("Размеры, м")
             } footer: {
-                Text(String(format: "«От начала» — по ходу нумерации стен, как на плане. Можно вводить в сантиметрах: 80 — это 0,8 м. Потолок здесь — %@ м.".tr, PlanEditor.meters(ceiling)))
+                Text(String(format: "Можно вводить в сантиметрах: 80 — это 0,8 м. Потолок здесь — %@ м.".tr, PlanEditor.meters(ceiling)))
             }
             if kind == .window || kind == .door { typeSection }
             if let error {
@@ -2117,6 +1996,13 @@ struct OpeningFormView: View {
         }
     }
 
+    /// Проём с введёнными размерами — для рисунка стены.
+    private func sketch(_ length: Double) -> MaketOpeningDraft {
+        MaketOpeningDraft(kind: kind, wall: 0, offset: PlanEditor.parseMeters(from) ?? initial.from, width: PlanEditor.parseMeters(width) ?? initial.width,
+                          height: PlanEditor.parseMeters(height) ?? initial.height,
+                          sill: kind == .window ? (floorWindow ? 0 : PlanEditor.parseMeters(sill) ?? initial.sill) : 0)
+    }
+
     /// Заголовок по тому, что выбрано сейчас в «Что это».
     private var title: String {
         switch kind {
@@ -2146,7 +2032,7 @@ struct OpeningFormView: View {
         } header: {
             Text("Тип")
         } footer: {
-            Text("Профиль, стеклопакет и створки окна, вид и материал двери — с ценой по ориентиру 2026.")
+            Text("Профиль, стеклопакет и створки окна, вид и материал двери — с примерной ценой.")
         }
     }
 
@@ -2206,7 +2092,7 @@ struct OpeningFormView: View {
             try onSave(spec)
             dismiss()
         } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.failed(error)
+            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Все размеры")
         }
     }
 }
@@ -2436,9 +2322,9 @@ extension FurnitureEditorView {
 
     /// Что видит помощник: комната, предметы с размерами, выбранный, стены и замечания расстановки.
     @MainActor var assistantDetails: String {
-        guard let plan else { return "Студия комнаты: концепция удалена." }
+        guard let plan else { return "Студия комнаты: вариант дизайна удалён." }
         func m(_ value: Double) -> String { PlanEditor.meters(value) }
-        var lines = ["Студия комнаты «\(plan.name.tr)», концепция «\(proposal?.title.tr ?? "")». Правки остаются после кнопки «Сохранить»."]
+        var lines = ["Студия комнаты «\(plan.name.tr)», вариант «\(proposal?.title.tr ?? "")». Правки сохраняются сами."]
         if let selected, furniture.indices.contains(selected) {
             let item = furniture[selected]
             lines.append("Выбран: \(item.name.tr) \(m(item.width))×\(m(item.depth)) м.")
@@ -2562,6 +2448,10 @@ extension PlanEditorView {
         var lines = ["Правка плана «\(plan.name.tr)»: черновик, правки остаются после кнопки «Сохранить» (несохранённых правок: \(history.count)). "
                      + "Площадь \(m(plan.area)) м², потолок \(m(plan.ceilingHeight)) м."]
         lines.append("Стены по часовой от входа: " + AssistantPlanVoice.wallLines(plan).joined(separator: "; ") + ".")
+        // На чертеже стены подписаны буквами, а инструменты принимают номера.
+        let names = WallNames(plan)
+        let letters = PlanWalls.numbered(plan).compactMap { wall in names.side(wall.number).map { "\(MaketWalls.letter($0)) — номер \(wall.number)" } }
+        lines.append("На экране у стен буквы, человек называет их так, в ответах говори буквой: " + letters.joined(separator: ", ") + ".")
         let openings = plan.segments.filter { $0.kind != .wall }.compactMap { segment -> String? in
             guard let spec = PlanEditor.spec(of: segment.id, in: plan) else { return nil }
             let kind = segment.kind == .window ? "окно" : (segment.kind == .door ? "дверь" : "проём без двери")
@@ -2598,10 +2488,12 @@ extension PlanEditorView {
     @MainActor func voiceHandle(_ action: AssistantAction) -> AssistantOutcome? {
         guard Self.assistantTools.contains(where: { $0.name == action.name }) else { return nil }
         guard let current = draft else { return AssistantScreenText.failed("План ещё загружается".tr) }
-        let walls = PlanWalls.numbered(current)
         func askWall(_ question: String) -> AssistantOutcome {
-            AssistantScreenText.failed(question, detail: String(format: "Скажите номер стены от 1 до %lld".tr, walls.count))
+            AssistantScreenText.failed(question, detail: "Назовите букву стены на плане".tr)
         }
+        let names = WallNames(current)
+        /// «Стена Б» — как на чертеже; у перегородки букв нет.
+        func called(_ number: Int) -> String { names.side(number).map { MaketWalls.title($0) } ?? "Перегородка".tr }
         switch action.name {
         case "plan.addWall":
             var share = action.number("at") ?? 0.5
@@ -2611,12 +2503,12 @@ extension PlanEditorView {
             return voiceApply("Стена добавлена".tr) { try PlanEditor.partition($0, axis: axis, at: share).plan }
         case "plan.removeWall":
             guard let number = action.int("number"), number > 0 else { return askWall("Какую стену убрать?".tr) }
-            return voiceApply(String(format: "Стена %lld убрана.".tr, number)) { try PlanEditor.removeWall($0, number: number) }
+            return voiceApply(String(format: "Убрано: %@".tr, called(number))) { try PlanEditor.removeWall($0, number: number) }
         case "plan.setWallLength":
             guard let number = action.int("number"), number > 0 else { return askWall("Какую стену поменять?".tr) }
             guard let meters = action.number("meters"), meters > 0 else { return AssistantScreenText.failed("Какая длина?".tr) }
             let length = meters > 50 ? meters / 100 : meters
-            return voiceApply(String(format: "Стена %lld: %@ м.".tr, number, PlanEditor.meters(length))) {
+            return voiceApply(called(number) + ": " + PlanEditor.meters(length) + " " + "м".tr) {
                 try PlanEditor.setWallLength($0, wall: number, to: length)
             }
         case "plan.setCeilingHeight":
@@ -2628,14 +2520,14 @@ extension PlanEditorView {
             case .failure(let problem):
                 return AssistantScreenText.failed(problem.localizedDescription)
             case .success(let opening):
-                return voiceApply(String(format: "%@ — на стене %lld.".tr, opening.name.tr, opening.side.number)) { try AssistantPlanVoice.adding(opening, to: $0) }
+                return voiceApply(opening.name.tr + " — " + called(opening.side.number)) { try AssistantPlanVoice.adding(opening, to: $0) }
             }
         case "plan.removeOpening":
             let found = AssistantPlanVoice.openings(kind: action.string("kind"), in: current, wall: action.int("wall"))
             guard !found.isEmpty else { return AssistantScreenText.failed("Такого проёма здесь нет".tr) }
             guard found.count == 1 else {
-                let numbers = Array(Set(found.map { $0.side.number })).sorted().map { String($0) }.joined(separator: ", ")
-                return AssistantScreenText.failed("Какой именно?".tr, detail: String(format: "Есть на стенах %@ — скажите номер стены".tr, numbers))
+                let numbers = Array(Set(found.map { $0.side.number })).sorted().map(called).joined(separator: ", ")
+                return AssistantScreenText.failed("Какой именно?".tr, detail: String(format: "Есть здесь: %@. На какой стене?".tr, numbers))
             }
             let target = found[0]
             return voiceApply(AssistantPlanVoice.removedTitle(target.opening.segment.kind).tr) { AssistantPlanVoice.removing(target, from: $0) }

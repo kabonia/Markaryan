@@ -260,19 +260,6 @@ extension AppStore {
         updateWorks { $0.refreshAct(id, place: place, sources: sources) }
     }
 
-    /// Акт для прежнего экрана, который открывает его по номеру: черновик тоже записывается. Новому экрану — `act(for:)`.
-    func openAct(_ roomID: UUID?) -> UUID {
-        let act = self.act(for: roomID)
-        updateWorks { book in
-            if let index = book.acts.firstIndex(where: { $0.id == act.id }) {
-                if !book.acts[index].isSigned { book.acts[index] = act }
-            } else {
-                book.acts.append(act)
-            }
-        }
-        return act.id
-    }
-
     // MARK: Этапы
 
     /// Путь открытого объекта из шести этапов: что видно по его данным и что отметил человек.
@@ -480,6 +467,12 @@ extension AppStore {
         withinObject(of: tender) { putWinner(bid, of: tender, replacing: old, answer: answer) }
     }
 
+    /// О чём спросить до выбора мастера: в плане объекта, для которого собирали цены, уже есть смета. nil — записываем сразу.
+    func winnerQuestion(_ bid: TenderBid, of tender: Tender) -> BudgetQuestion? {
+        let move = bidTransfer(id: "\(tender.id)", name: bid.name, sum: bid.total)
+        return withinObject(of: tender) { budgetQuestion(move) } ?? nil
+    }
+
     /// «Отменить» выбор: строка сметы и команда — как были. Оплаченное не трогаем.
     func undoWinner(_ record: WinnerRecord, of tender: Tender) {
         _ = withinObject(of: tender) {
@@ -594,61 +587,6 @@ extension ContactsBook {
         guard var card = contact(id) else { return }
         card.insertQuote(quote, at: index)
         upsert(card)
-    }
-}
-
-// MARK: - Проверки для экрана приёмки
-
-/// Проверки открытого объекта. Сами данные — в объекте (`ObjectWorks.checks`), уходят в резервную копию и соавторам.
-@MainActor final class AcceptanceStore: ObservableObject {
-    static let shared = AcceptanceStore()
-    private var store: AppStore { AppStore.main() }
-
-    var checks: [AcceptanceCheck] { store.objectWorks.checks }
-
-    /// Открыли экран: данные уже в объекте.
-    func load(object: UUID?) { objectWillChange.send() }
-
-    func add(_ check: AcceptanceCheck, image: UIImage?) { add([check], image: image) }
-
-    /// Проверки одного снимка: фото — у каждой.
-    func add(_ checks: [AcceptanceCheck], image: UIImage?) {
-        guard let first = checks.first else { return }
-        store.addChecks(checks, photo: image, in: place(first.room))
-        objectWillChange.send()
-    }
-
-    /// Ответ поиска дефектов по фото.
-    func add(_ reading: DefectReading, image: UIImage?, room: String) {
-        store.addDefects(reading, photo: image, in: place(room))
-        objectWillChange.send()
-    }
-
-    func toggleFixed(_ id: UUID) {
-        guard let check = checks.first(where: { $0.id == id }) else { return }
-        store.updateWorks { $0.setFixed(check: id, !check.fixed) }
-        objectWillChange.send()
-    }
-
-    func remove(_ id: UUID) {
-        store.updateWorks { $0.removeCheck(id) }
-        objectWillChange.send()
-    }
-
-    func image(_ check: AcceptanceCheck) -> UIImage? {
-        if let photo = store.projectPhotos.first(where: { $0.id == check.photoID }), let url = store.projectPhotoURL(photo) {
-            return UIImage(contentsOfFile: url.path)
-        }
-        // Снимок прошлой версии, который не удалось перенести.
-        return check.imageFile.flatMap { UIImage(contentsOfFile: LocalAcceptance.folder.appendingPathComponent($0).path) }
-    }
-
-    /// Название вписывают руками: не нашли такую комнату — оставляем слово человека, а проверку относим к объекту.
-    private func place(_ room: String) -> AcceptancePlace {
-        var place = store.acceptancePlace(named: room)
-        let text = room.trimmingCharacters(in: .whitespacesAndNewlines)
-        if place.roomID == nil, !text.isEmpty { place.name = text }
-        return place
     }
 }
 

@@ -439,7 +439,7 @@ MainActor.assumeIsolated {
     let diary = NikaDiary()
     var a = NikaStage(), b = NikaStage()
     var where_ = "acceptance"
-    func did(_ event: NikaStage.Event, at now: TimeInterval) {
+    @MainActor func did(_ event: NikaStage.Event, at now: TimeInterval) {
         b = a
         _ = b.on(event, at: now)
         diary.note(event, from: a, to: b, at: now) { where_ }

@@ -1,25 +1,24 @@
 import SwiftUI
 
-// MARK: - Хром студии: плавающие стеклянные кнопки поверх плана и 3D
-// Рельс справа, «Скажите, что сделать», «Отменить / Вернуть», нижняя карточка вкладок с высотами, меню над предметом.
-// Здесь — внешний вид и жесты; что делает каждая кнопка, решает ProStudio.swift.
+// MARK: - Хром студии: кнопки поверх плана и 3D
+// Столбик справа (четыре действия), «2D | 3D | Снаружи», голос, «Отменить / Вернуть», нижняя карточка разделов с высотами,
+// меню над предметом, сообщения. Здесь — вид и жесты; что делает каждая кнопка, решает ProStudio.swift.
 
 /// Размеры хрома студии.
 enum StudioChromeMetrics {
     /// Верхние кнопки и «Отменить / Вернуть».
-    static let button: CGFloat = 44
-    /// Ячейка рельса: значок и подпись 13 pt под ним (высота ниже, чем у `MaketToolLabel`: рельс из семи ячеек
-    /// помещается на iPhone SE вместе с ползунком высоты камеры).
-    static let railCellWidth: CGFloat = 72
-    static let railCell: CGFloat = 48
-    /// Ширина рельса справа: ячейка и поля по 4 pt.
+    static let button: CGFloat = 48
+    /// Ячейка столбика: значок и подпись 13 под ним.
+    static let railCellWidth: CGFloat = 76
+    static let railCell: CGFloat = 56
+    /// Ширина столбика справа: ячейка и поля по 4.
     static let railWidth: CGFloat = railCellWidth + 8
-    /// Полоса справа под рельс (рельс и отступы): меню предмета и подсказки туда не заходят.
+    /// Полоса справа под столбик (он сам и отступы): меню предмета и подсказки туда не заходят.
     static let railReserve: CGFloat = railWidth + 20
-    /// Верхние кнопки (× и «Скажите, что сделать») с отступом под ними.
-    static let topReserve: CGFloat = 56
+    /// Верхние кнопки с отступом под ними; отсюда же начинается столбик справа — верхняя строка занимает всю ширину.
+    static let topReserve: CGFloat = 60
     /// Скругление нижней карточки и листа.
-    static let cardRadius: CGFloat = 26
+    static let cardRadius: CGFloat = 22
 
     /// Высота рельса из `count` ячеек.
     static func railHeight(_ count: Int) -> CGFloat {
@@ -73,7 +72,7 @@ struct StudioRailIcon: View {
     let tint: Color
     let enabled: Bool
     let busy: Bool
-    /// Подпись 13 pt; с крупным шрифтом системы растёт до 15 — ячейка остаётся того же размера.
+    /// Подпись 13; с крупным шрифтом растёт до 16 — ячейка остаётся того же размера.
     @ScaledMetric(relativeTo: .footnote) private var captionSize: CGFloat = 13
 
     init(symbol: String, caption: String, tint: Color = Theme.ink, enabled: Bool = true, busy: Bool = false) {
@@ -85,23 +84,23 @@ struct StudioRailIcon: View {
     }
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 3) {
             Group {
                 if busy {
                     ProgressView().controlSize(.small).tint(Theme.accent)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(enabled ? tint : Theme.faint)
                 }
             }
-            .frame(height: 22)
+            .frame(height: 24)
             .accessibilityHidden(true)
             Text(caption.tr)
-                .font(.system(size: min(captionSize, 15), weight: .semibold))
+                .font(.system(size: min(captionSize, 16), weight: .bold))
                 .foregroundStyle(enabled ? Theme.inkSecondary : Theme.faint)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 2)
         .frame(width: StudioChromeMetrics.railCellWidth, height: StudioChromeMetrics.railCell)
@@ -141,7 +140,7 @@ struct StudioRailButton: View {
     }
 }
 
-/// Итог сметы на рельсе: «940», «184 тыс», «1,2 млн» (в английском — «1.2M»: разделитель — как у чисел приложения).
+/// Итог сметы на вкладке: «940», «184 тыс», «1,2 млн» (в английском — «1.2M»: разделитель — как у чисел приложения).
 enum StudioRailMoney {
     static func compact(_ value: Double) -> String {
         guard value.isFinite, value >= 1 else { return "" }
@@ -151,119 +150,10 @@ enum StudioRailMoney {
     }
 }
 
-/// «Смета» на рельсе: сверху итог («184 тыс», зелёным), пока смета пустая — знак валюты; снизу подпись «Смета».
-struct StudioRailEstimate: View {
-    let total: Double
-    var enabled = true
-    /// «+54 900 ₽» на 1,6 с после изменения — вместо суммы, в самой ячейке.
-    var delta: String? = nil
-    let action: () -> Void
-    /// Подпись — как у остальных ячеек рельса.
-    @ScaledMetric(relativeTo: .footnote) private var captionSize: CGFloat = 13
-
-    private var short: String { StudioRailMoney.compact(total) }
-
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            VStack(spacing: 2) {
-                Group {
-                    if let delta {
-                        Text(delta).maketFont(13, .heavy, relativeTo: .footnote).monospacedDigit()
-                            .foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 4).padding(.vertical, 2)
-                            .background(Theme.accentGradient, in: MaketPlate())
-                            .transition(.scale.combined(with: .opacity))
-                    } else if short.isEmpty {
-                        // Та же валюта, что во всех суммах сметы (CalculationEngine.money).
-                        Text(verbatim: CalculationEngine.currencySymbol).maketFont(17, .bold)
-                            .foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                    } else {
-                        Text(short).maketFont(13, .heavy, relativeTo: .footnote).monospacedDigit()
-                            .foregroundStyle(enabled ? Theme.accent : Theme.faint)
-                    }
-                }
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .frame(height: 22)
-                Text("Смета")
-                    .font(.system(size: min(captionSize, 15), weight: .semibold))
-                    .foregroundStyle(enabled ? Theme.inkSecondary : Theme.faint)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .padding(.horizontal, 2)
-            .frame(width: StudioChromeMetrics.railCellWidth, height: StudioChromeMetrics.railCell)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.88))
-        .disabled(!enabled)
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(Text("Смета"))
-        .accessibilityValue(Text(total >= 1 ? StudioMoney.full(total) : ""))
-    }
-}
-
-// MARK: - Верх: «Скажите, что сделать»
-
-/// Стеклянная капсула с маленьким шаром помощника: касание — помощник слушает.
-/// Подпись не меняется; после сохранения на пару секунд на шаре — зелёная галочка.
-struct StudioVoiceCapsule: View {
-    var saved = false
-    /// Только шар в круглой кнопке 44 pt (строка рендера: рядом стоит «2D | 3D | Снаружи»).
-    var compact = false
-    @ObservedObject private var bus = AssistantBus.shared
-    @ObservedObject private var voice = HumanVoice.shared
-
-    var body: some View {
-        Button(action: listen) {
-            HStack(spacing: 9) {
-                VoiceOrb(size: 24, listening: bus.assistantListening || voice.isSpeaking,
-                         level: bus.assistantListening ? bus.assistantLevel : voice.level)
-                    .frame(width: 26, height: 26)
-                    .overlay(alignment: .bottomTrailing) {
-                        if saved {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Theme.success)
-                                .background(Circle().fill(Theme.panel).padding(1))
-                                .offset(x: 4, y: 3)
-                                .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                if !compact {
-                    Text("Скажите, что сделать")
-                        .foregroundStyle(Theme.ink)
-                        .maketFont(14.5, .bold, relativeTo: .subheadline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
-            }
-            .padding(.leading, compact ? 0 : 9)
-            .padding(.trailing, compact ? 0 : 16)
-            .frame(width: compact ? StudioChromeMetrics.button : nil, height: StudioChromeMetrics.button)
-            .glassSurface(in: MaketPlate(), interactive: true)
-            .contentShape(MaketPlate())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.96))
-        // Пока капсула на экране, плавающий шар помощника не нужен.
-        .background { AssistantOrbProbe() }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(Text("Помощник"))
-        .accessibilityValue(saved ? Text("Сохранено") : Text(verbatim: ""))
-        .accessibilityHint(Text("Нажмите и скажите, что сделать"))
-        .accessibilityAction { listen() }
-    }
-
-    /// Как касание шара: панель закрыта — слушать (`VoiceAssistantModel.listen()`); слушает — закончить фразу.
-    private func listen() {
-        VoiceOrbButton.openVoice()
-    }
-}
-
 // MARK: - «2D | 3D | Снаружи» в верхней строке
 
-/// Белая капсула режимов в верхней строке студии (всегда на виду, и над рендером): сегменты 36 pt (касание — во всю
-/// высоту 44 pt), выбранный — зелёный, видно, где вы сейчас. Ширина — сколько осталось в строке.
+/// Графитовая плашка режимов в верхней строке студии (всегда на виду, и над рендером): выбранный — жёлтый. Ширина каждого —
+/// по длине слова: «Снаружи» шире, чем «2D», и в края не упирается.
 struct StudioModeSegment: View {
     struct Item: Identifiable, Equatable {
         let id: String
@@ -280,23 +170,26 @@ struct StudioModeSegment: View {
     @Namespace private var namespace
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(items) { item in
-                segment(item)
-            }
+        // Поля сжимаются, слова — нет: на узком iPhone и с крупным шрифтом подписи целые.
+        ViewThatFits(in: .horizontal) {
+            row(16)
+            row(11)
+            row(6)
         }
-        .padding(.horizontal, 4)
-        .frame(height: StudioChromeMetrics.button)
-        .frame(maxWidth: .infinity)
-        .background {
-            MaketPlate()
-                .fill(Theme.panel)
-                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 3)
-        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: selected)
     }
 
-    private func segment(_ item: Item) -> some View {
+    private func row(_ pad: CGFloat) -> some View {
+        HStack(spacing: 2) {
+            ForEach(items) { item in segment(item, pad: pad) }
+        }
+        .padding(.horizontal, 4)
+        .frame(height: StudioChromeMetrics.button)
+        .background(Theme.bar, in: MaketPlate())
+    }
+
+    private func segment(_ item: Item, pad: CGFloat) -> some View {
         let on = item.id == selected
         return Button {
             guard !on else { return }
@@ -304,12 +197,11 @@ struct StudioModeSegment: View {
             pick(item.id)
         } label: {
             Text(item.title.tr)
-                .maketFont(14, .heavy, relativeTo: .subheadline)
-                .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .frame(height: 36)
+                .maketFont(15, .heavy, relativeTo: .subheadline)
+                .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
+                .fixedSize()
+                .padding(.horizontal, pad)
+                .frame(minWidth: 36, minHeight: 40)
                 .background {
                     if on {
                         MaketPlate()
@@ -328,7 +220,7 @@ struct StudioModeSegment: View {
 
 // MARK: - «Отменить / Вернуть»
 
-/// Стеклянная капсула справа внизу: две кнопки 44 pt; недоступная — бледная.
+/// Плашка справа внизу: две кнопки 48; недоступная — бледная. Появляется после первой правки.
 struct StudioUndoPill: View {
     let canUndo: Bool
     let canRedo: Bool
@@ -349,7 +241,7 @@ struct StudioUndoPill: View {
     private func button(_ icon: String, _ label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(enabled ? Theme.ink : Theme.faint.opacity(0.7))
                 .frame(width: StudioChromeMetrics.button, height: StudioChromeMetrics.button)
                 .contentShape(Rectangle())
@@ -367,46 +259,62 @@ struct StudioTabItem: Identifiable, Equatable {
     let id: String
     let title: String
     let icon: String
+    /// Вместо значка — число («184 тыс» у «Сметы»); nil — значок.
+    var value: String? = nil
+    /// Русский ключ для VoiceOver, если он длиннее подписи.
+    var label: String? = nil
 }
 
-/// Одна строка вкладок: значок 21 pt и подпись 11,5 pt — одного размера у всех; длинная («Стены, проёмы»)
-/// переносится на вторую строку, а не мельчает. Выбранная — акцентный текст на светлой акцентной подложке.
+/// Одна строка разделов: значок и подпись 13 — одного размера у всех; длинная переносится, а не мельчает.
+/// Выбранный — жёлтый с чёрным. `onBar` — на графитовой карточке (лист свёрнут), иначе на белом листе.
 struct StudioTabRow: View {
     let items: [StudioTabItem]
     let selected: String?
+    var onBar = false
     let select: (String) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 2) {
             ForEach(items) { item in tab(item) }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func tab(_ item: StudioTabItem) -> some View {
         let on = item.id == selected
+        let ink: Color = on ? Theme.onAccent : (onBar ? Theme.onBar : Theme.inkSecondary)
         return Button { Haptics.selection(); select(item.id) } label: {
-            VStack(spacing: 3) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(height: 24)
+            VStack(spacing: 4) {
+                Group {
+                    if let value = item.value, !value.isEmpty {
+                        Text(value).maketFont(15, .heavy, relativeTo: .subheadline).monospacedDigit().minimumScaleFactor(0.7)
+                    } else {
+                        Image(systemName: item.icon).font(.system(size: 20, weight: .semibold))
+                    }
+                }
+                .lineLimit(1)
+                .frame(height: 24)
                 Text(item.title.tr)
-                    .maketFont(13, .semibold, relativeTo: .footnote)
+                    .maketFont(13, .bold, relativeTo: .footnote)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.9)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
+            .foregroundStyle(ink)
             .padding(.horizontal, 2)
-            .padding(.top, 6)
-            .padding(.bottom, 5)
+            .padding(.top, 7)
+            .padding(.bottom, 6)
             // Значки на одной линии: подпись в две строки растёт вниз.
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: .top)
             .background {
                 if on { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill) }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityLabel(Text((item.label ?? item.title).tr))
+        .accessibilityValue(Text(verbatim: item.value ?? ""))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -416,8 +324,8 @@ enum StudioSheetDetent: Equatable {
     case collapsed, half, full
 }
 
-/// Нижняя карточка вкладок. Свёрнута — плавающее стекло (скругление 26, 8 pt от краёв) со строкой вкладок без выбора;
-/// развёрнута — белый лист (скругление 26 сверху) на половину или весь экран: ручка, вкладки, содержимое.
+/// Нижняя карточка разделов. Свёрнута — графитовая плашка у нижнего края; развёрнута — белый лист на половину или весь экран:
+/// ручка, «Готово» (лист уходит вниз, студия остаётся), разделы, содержимое.
 /// Свёрнутую карточку тянут вверх — лист растёт из неё прямо под пальцем (вкладки остаются на месте); отпустили — к
 /// ближайшей высоте с учётом скорости. Развёрнутый лист тянется за ручку и строку вкладок. Ставьте в контейнер, который
 /// заходит под полоску «домой» (`ignoresSafeArea(.container, edges: .bottom)`): отступ снизу лист делает сам.
@@ -516,7 +424,7 @@ struct StudioBottomSheet<Content: View>: View {
     private var card: some View {
         VStack(spacing: 2) {
             grabber
-            StudioTabRow(items: tabs, selected: nil, select: select)
+            StudioTabRow(items: tabs, selected: nil, onBar: true, select: select)
                 .padding(.horizontal, 6)
         }
         .padding(.bottom, 6)
@@ -527,7 +435,8 @@ struct StudioBottomSheet<Content: View>: View {
                     .onChange(of: geo.size.height) { _, height in reportCard(height) }
             }
         }
-        .glassSurface(in: RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
+        .background(Theme.bar, in: RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
+        .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
         .padding(.horizontal, 8)
         .padding(.bottom, cardBottom)
@@ -576,7 +485,10 @@ struct StudioBottomSheet<Content: View>: View {
     private var sheet: some View {
         VStack(spacing: 0) {
             VStack(spacing: 2) {
-                grabber
+                ZStack(alignment: .trailing) {
+                    grabber
+                    doneButton
+                }
                 StudioTabRow(items: tabs, selected: selected, select: select)
                     .padding(.horizontal, 8)
             }
@@ -610,38 +522,49 @@ struct StudioBottomSheet<Content: View>: View {
 
     // MARK: Ручка
 
-    /// Касание ручки: свёрнуто → половина → весь экран → половина. VoiceOver: «Развернуть» и отдельно «Свернуть».
+    /// «Готово»: лист опускается, студия и сделанное остаются.
+    private var doneButton: some View {
+        Button { Haptics.tap(); setDetent(.collapsed) } label: {
+            Text("Готово").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .quietPlate()
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Касание ручки: свёрнутый лист поднимается наполовину, поднятый — опускается. Весь экран — потянуть вверх.
     private var grabber: some View {
-        MaketPlate()
-            .fill(Theme.faint.opacity(0.55))
+        let raised = detent != .collapsed || pulling
+        return MaketPlate()
+            .fill(raised ? Theme.faint.opacity(0.55) : Theme.onBar.opacity(0.35))
             .frame(width: 40, height: 5)
             .frame(maxWidth: .infinity)
-            .padding(.top, 7)
-            .padding(.bottom, 3)
+            .padding(.top, raised ? 12 : 7)
+            .padding(.bottom, raised ? 27 : 3)
             .contentShape(Rectangle())
             .onTapGesture { cycle() }
             .accessibilityElement()
-            .accessibilityLabel(Text(LocalizedStringKey(detent == .full ? "Свернуть" : "Развернуть")))
+            .accessibilityLabel(Text(LocalizedStringKey(detent == .collapsed ? "Развернуть" : "Свернуть")))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { cycle() }
             .accessibilityActions {
-                if detent != .collapsed {
-                    Button { setDetent(.collapsed) } label: { Text("Свернуть") }
+                if detent != .full {
+                    Button { setDetent(.full) } label: { Text("На весь экран") }
                 }
             }
     }
 
     private func cycle() {
         Haptics.selection()
-        switch detent {
-        case .collapsed: setDetent(.half)
-        case .half: setDetent(.full)
-        case .full: setDetent(.half)
-        }
+        setDetent(detent == .collapsed ? .half : .collapsed)
     }
 }
 
-// MARK: - Строка состояния слева сверху: «Стены закреплены», «Мебель скрыта · Показать», пример
+// MARK: - Строка состояния слева сверху: идёт работа, «Стены закреплены», «Мебель скрыта · Показать»
 
 /// Стеклянная капсула состояния под верхними кнопками: значок, текст и (необязательно) действие акцентом.
 /// Касание всей капсулы — действие. `busy` — идёт работа («Готовим чертежи…»): вместо значка крутилка.
@@ -659,13 +582,12 @@ struct StudioStatusChip: View {
 
     var body: some View {
         if statusOnly {
-            face
+            face(busy: true)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(text.tr))
         } else {
-            Button { Haptics.tap(); run() } label: { face }
+            Button { Haptics.tap(); run() } label: { face(busy: busy) }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
-                .tapArea(6)
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(Text(text.tr))
@@ -673,28 +595,67 @@ struct StudioStatusChip: View {
         }
     }
 
-    private var face: some View {
-        HStack(spacing: 6) {
+    private func face(busy: Bool) -> some View {
+        HStack(spacing: 8) {
             if busy {
-                ProgressView().controlSize(.mini).tint(Theme.accent)
+                ProgressView().controlSize(.small).tint(Theme.accent)
             } else {
-                Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.accent)
+                Image(systemName: icon).font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.accent)
             }
-            Text(text.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(text.tr).maketFont(14, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.leading).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             if let action {
-                Text(verbatim: "·").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
-                Text(action.tr).maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.accent).lineLimit(1)
+                Text(action.tr).maketFont(14, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent).lineLimit(1)
+                    .padding(.horizontal, 10).frame(minHeight: 30)
+                    .background(Theme.fill, in: MaketPlate())
+                    .layoutPriority(1)
             }
         }
-        .minimumScaleFactor(0.85)
-        .padding(.horizontal, 12)
-        .frame(height: 32)
+        .padding(.leading, 12)
+        .padding(.trailing, action == nil ? 12 : 7)
+        .padding(.vertical, 6)
+        .frame(minHeight: 44)
         .glassSurface(in: MaketPlate())
         .contentShape(MaketPlate())
     }
 }
 
-/// Тост с кнопкой отмены: «Удалено: диван · Отменить». Касание текста прячет тост.
+// MARK: - Сообщения студии
+
+/// Ошибка студии: сама не исчезает. `retry` — «Повторить»; nil — только крестик.
+struct StudioProblem: Identifiable {
+    let id = UUID()
+    let text: String
+    /// Сколько кредитов спишет повтор; nil — бесплатно или цену не знаем.
+    var price: Int? = nil
+    let retry: (() -> Void)?
+
+    /// «Повторить · 4 кредита»: цена — на кнопке, до запуска.
+    var retryTitle: String { price.map { "Повторить".tr + " · " + CreditsText.count($0) } ?? "Повторить".tr }
+}
+
+/// Короткий ответ студии: графитовая плашка с белым текстом 15 — целиком, сколько бы строк ни было. Касание прячет.
+struct StudioToastView: View {
+    let text: String
+    let hide: () -> Void
+
+    var body: some View {
+        Button(action: hide) {
+            Text(text.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onScene)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .frame(minHeight: 44)
+                .background(Theme.bar, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("Закрыть"))
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// «Удалено: диван · Отменить».
 struct StudioUndoToast: View {
     let text: String
     let undo: () -> Void
@@ -703,30 +664,100 @@ struct StudioUndoToast: View {
     var body: some View {
         HStack(spacing: 4) {
             Button(action: hide) {
-                Text(text).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
-                    .lineLimit(2)
-                    .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 9)
+                Text(text).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.onScene)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 10)
             }
             .buttonStyle(.plain)
             Button { Haptics.tap(); undo() } label: {
-                Text("Отменить").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.accent)
+                Text("Отменить").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.sceneAccent)
                     .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
-                    .background(Theme.accentTint, in: MaketPlate())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.94))
-            .tapArea(4)
-            .padding(.trailing, 4)
         }
-        .glassSurface(in: MaketPlate())
-        .padding(.horizontal, 24)
+        .frame(minHeight: 44)
+        .background(Theme.bar, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+/// Карточка, которая сама не уходит: ошибка с «Повторить», ответ без ИИ, начало в пустой комнате, находка по фото.
+/// Первая кнопка — жёлтая, вторая — белая; крестик закрывает.
+struct StudioCard<Extra: View>: View {
+    let icon: String
+    let title: String
+    var text: String? = nil
+    var danger = false
+    let close: (() -> Void)?
+    @ViewBuilder let extra: Extra
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: icon).font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(danger ? Theme.danger : Theme.accent)
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title.tr).maketFont(17, .heavy).foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let text {
+                        Text(text.tr).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+                if let close {
+                    Button { Haptics.tap(); close() } label: {
+                        Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.inkSecondary)
+                            .frame(width: 32, height: 32).quietPlate(in: Circle())
+                            .tapArea(6)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Закрыть"))
+                }
+            }
+            extra
+        }
+        .padding(14)
+        .frame(maxWidth: 420, alignment: .leading)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 6)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Кнопка внутри `StudioCard`: жёлтая или белая, во всю ширину, не ниже 48.
+struct StudioCardButton: View {
+    let title: String
+    var icon: String? = nil
+    var primary = false
+    let action: () -> Void
+
+    var body: some View {
+        Button { Haptics.tap(); action() } label: {
+            HStack(spacing: 7) {
+                if let icon { Image(systemName: icon).font(.system(size: 15, weight: .bold)) }
+                Text(title.tr).maketFont(16, .bold).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(primary ? Theme.onAccent : Theme.ink)
+            .background(primary ? Theme.fill : Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).strokeBorder(primary ? Color.clear : Theme.outline, lineWidth: 1.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 }
 
 // MARK: - Меню над выбранным предметом
 
-/// Слой с тёмным меню предмета: над рамкой предмета (`StudioAnchor`, глобальные координаты) — переведённой в координаты
+/// Слой с меню предмета: над рамкой предмета (`StudioAnchor`, глобальные координаты) — переведённой в координаты
 /// слоя; нет места сверху — под ней; всегда внутри свободной области (не под верхними кнопками, рельсом и листом).
 /// Касания мимо меню проходят насквозь. Рамка меняется до 30 раз в секунду — поэтому отдельный вид.
 struct StudioObjectMenuLayer: View {
@@ -736,8 +767,8 @@ struct StudioObjectMenuLayer: View {
     var more: () -> Void
     @ObservedObject private var anchor = StudioAnchor.shared
 
-    /// Размер тёмного меню: пять кнопок «значок + подпись» (по 54 pt) с полями.
-    static let size = CGSize(width: 290, height: 58)
+    /// Размер меню: пять кнопок «значок + подпись» с полями.
+    static let size = CGSize(width: 344, height: 66)
 
     var body: some View {
         GeometryReader { geo in

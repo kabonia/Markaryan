@@ -195,9 +195,9 @@ enum AppCatalog {
                     needsPro: true,
                     ru: "3d копия, 3d копия предмета, скан предмета, скан участка, отсканировать мебель, 3d модель предмета, куча песка, объём кучи, двор, котлован",
                     en: "3d copy of an object, scan an object, 3d copy, pile volume, yard", es: "objeto en 3d, escanear objeto, copia 3d, volumen del montón", zh: "物体三维, 扫描物体, 沙堆体积"),
-        AppFunction(spot: .parcel, section: .measure, title: "Участок", note: "площадь, выписка, можно ли строить", clip: "facadesite", showcase: "parcel",
-                    ru: "участок по егрн, егрн, кадастр, кадастровый номер, выписка, земля, границы участка, снт, можно ли строить",
-                    en: "land plot, parcel, land registry, cadastre, can i build", es: "parcela, catastro, terreno, límites", zh: "地块, 地籍, 土地边界"),
+        AppFunction(spot: .parcel, section: .measure, title: "Участок", note: "границы, дом, забор, можно ли строить", clip: "facadesite", showcase: "parcel",
+                    ru: "участок по егрн, егрн, кадастр, кадастровый номер, выписка, земля, границы участка, снт, можно ли строить, где поставить дом, отступ, отступы, расстояние до соседа, длина забора, баня, септик, план участка",
+                    en: "land plot, parcel, land registry, cadastre, can i build, setback, boundaries, site plan", es: "parcela, catastro, terreno, límites, retranqueo, plano de parcela", zh: "地块, 地籍, 土地边界, 退距"),
     ]
 
     // MARK: Дизайн

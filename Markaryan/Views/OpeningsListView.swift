@@ -32,7 +32,7 @@ struct OpeningsListView: View {
     }
 
     var body: some View {
-        let model = OpeningsListModel(plans: current, factor: factor)
+        let model = OpeningsListModel(plans: current) { store.openingLines($0).lines }
         let entrance = entranceIDs
         return SheetStack(on: !embedded) {
             ScrollView {
@@ -77,10 +77,6 @@ struct OpeningsListView: View {
         return plans.map { plan in store.floorPlans.first { $0.id == plan.id } ?? plan }
     }
 
-    private var factor: Double {
-        RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
-    }
-
     private var regionLabel: String {
         RegionPriceFactor.label(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
     }
@@ -113,18 +109,18 @@ struct OpeningsListView: View {
     // MARK: Экран
 
     private var empty: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "window.vertical.closed").font(.system(size: 40, weight: .semibold)).foregroundStyle(Theme.faint)
-            Text("В этих комнатах нет окон и дверей. Добавьте их на плане — здесь появятся типы, цены и ведомость для замерщика.")
-                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+        MaketEmptyState(symbol: "window.vertical.closed", title: plans.isEmpty ? "Сначала добавьте комнату" : "Окон и дверей ещё нет",
+                        text: plans.isEmpty ? "Окна и двери комнат соберутся здесь: виды, цены и список для замерщика."
+                                            : "Добавьте их на плане комнаты — здесь появятся виды, цены и список для замерщика.",
+                        button: plans.isEmpty ? "Добавить комнату" : (plans.count == 1 ? "Открыть комнату" : "Все комнаты"), icon: plans.isEmpty ? "plus" : "arrow.right") {
+            if !embedded { dismiss() }
+            AppNavigator.shared.open(plans.isEmpty ? .addRoom : (plans.count == 1 ? .room(plans[0].id, .dims) : .allRooms))
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
     }
 
     private func roomSection(_ room: OpeningsListModel.Room, entrance: Set<UUID>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(room.name).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+            Text(room.name.tr).font(.headline).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             ForEach(room.rows) { row in
                 OpeningsListRowView(row: row) { edit(row) }
@@ -350,7 +346,7 @@ struct OpeningsListView: View {
         } else if let city = city?.trimmingCharacters(in: .whitespacesAndNewlines), !city.isEmpty {
             lines += ["", String(format: "Город: %@".tr, city)]
         }
-        lines += ["", "Размеры по скану iPhone (±3 см), нужен точный замер.".tr]
+        lines += ["", String(format: "Размеры предварительные: %@. Нужен точный замер.".tr, model.measured)]
         return lines.joined(separator: "\n")
     }
 
@@ -459,7 +455,11 @@ struct OpeningsListModel {
     var doorsTotal: Double { lines.filter { $0.group == "Двери" }.reduce(0) { $0 + $1.total } }
     var total: Double { lines.reduce(0) { $0 + $1.total } }
 
-    init(plans: [FloorPlan], factor: Double) {
+    /// Чем обмерили комнаты — строкой для замерщика: «скан, ±2–3 см; по рулетке».
+    let measured: String
+
+    /// `price` — строки цены проёма: одни и те же в списке, карточке и смете.
+    init(plans: [FloorPlan], price: (PlanSegment) -> [OpeningPriceLine]) {
         // Общая дверь двух комнат: считается одна сторона, как в `OpeningCatalog.lines(for: plans)` — с выбранным
         // типом (обе с типом или обе без — первая); другая — дубль (её цена и счёт — там), марка — общая.
         var duplicateOf: [UUID: UUID] = [:]
@@ -494,6 +494,7 @@ struct OpeningsListModel {
         var marks: [UUID: String] = [:]
         var rooms: [Room] = []
         var windows = 0, doors = 0, untyped = 0
+        var lines: [OpeningPriceLine] = []
         for plan in plans {
             let openings = plan.segments.filter { $0.kind != .wall }
                 .enumerated().sorted { (order($0.element.kind), $0.offset) < (order($1.element.kind), $1.offset) }.map(\.element)
@@ -510,10 +511,9 @@ struct OpeningsListModel {
                 }
                 marks[segment.id] = mark
                 let duplicate = duplicateOf[segment.id]
-                let price = duplicate == nil && segment.kind != .opening
-                    ? OpeningCatalog.lines(for: segment, wallThickness: OpeningTwins.wallThickness(of: segment.id, in: plans) ?? 0, factor: factor).reduce(0) { $0 + $1.total }
-                    : 0
-                rows.append(Row(id: segment.id, planID: plan.id, roomName: plan.name, mark: mark, segment: segment, price: price,
+                let cost = duplicate == nil && segment.kind != .opening ? price(segment) : []
+                lines += cost
+                rows.append(Row(id: segment.id, planID: plan.id, roomName: plan.name, mark: mark, segment: segment, price: cost.reduce(0) { $0 + $1.total },
                                 sharedWith: duplicate.flatMap { roomOf[$0] }))
                 if duplicate == nil {
                     if segment.kind == .window { windows += 1; if segment.window == nil { untyped += 1 } }
@@ -523,7 +523,13 @@ struct OpeningsListModel {
             if !rows.isEmpty { rooms.append(Room(id: plan.id, name: plan.name, rows: rows)) }
         }
         self.rooms = rooms
-        self.lines = OpeningCatalog.lines(for: plans, factor: factor)
+        self.lines = lines
+        var words: [String] = []
+        for plan in plans where plan.segments.contains(where: { $0.kind != .wall }) {
+            let word = MeasureWords.short(plan)
+            if !words.contains(word) { words.append(word) }
+        }
+        self.measured = words.joined(separator: "; ")
         self.windowsCount = windows
         self.doorsCount = doors
         self.untypedCount = untyped
@@ -543,7 +549,7 @@ private struct OpeningsSummaryCard: View {
                 tile("Двери", icon: "door.left.hand.closed", count: model.doorsCount, total: model.doorsTotal)
             }
             HStack(alignment: .firstTextBaseline) {
-                Text("Всего, ориентир".tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                Text("Всего, примерно".tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                 Spacer(minLength: 8)
                 Text(model.total > 0 ? "≈ " + CalculationEngine.money(model.total) : "—")
                     .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
@@ -638,13 +644,13 @@ private struct OpeningsMeasureCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Замер и монтаж".tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+            Text("Кто поставит".tr).font(.headline).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("Окна и двери заказывают после замера: мастер проверит проёмы, откосы и подоконники. Отправьте ему ведомость — цену по смете в сообщение не ставим.")
+            Text("Перед заказом мастер приедет и замерит точно. Отправьте ему список — без ваших цен.")
                 .font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-            CallMasterButton(scope: scope, title: "Отправить ведомость замерщику")
-            MaketButtonRow {
-                ShareLink(item: text) { SecondaryActionLabel(title: "Поделиться", icon: "square.and.arrow.up") }
+            CallMasterButton(scope: scope, title: "Отправить список замерщику")
+            HStack(spacing: 10) {
+                ShareLink(item: text) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
                     .buttonStyle(PremiumPressStyle())
                 Button {
                     UIPasteboard.general.string = text
@@ -655,6 +661,8 @@ private struct OpeningsMeasureCard: View {
                 }
                 .buttonStyle(PremiumPressStyle())
             }
+            PlaceLink(place: .findMaster) { SecondaryActionLabel(title: "Найти мастера", icon: "person.crop.circle.badge.plus") }
+                .buttonStyle(PremiumPressStyle())
             if hasWindows { NearbyStoresButton(query: "пластиковые окна", title: "Оконные компании рядом") }
             if hasDoors { NearbyStoresButton(query: "межкомнатные двери", title: "Двери рядом") }
             Text("Компании рядом — из Apple Карт: звоните и стройте маршрут прямо из списка.")

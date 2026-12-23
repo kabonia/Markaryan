@@ -468,10 +468,14 @@ struct AssistantOrbProbe: UIViewRepresentable {
     func updateUIView(_ uiView: AssistantOrbProbeView, context: Context) {}
 }
 
-/// Метка закреплённой внизу кнопки: шар Ники встаёт над ней (`View.nikaOrbAvoids()`).
+/// Метка закреплённой внизу кнопки: шар Ники встаёт над ней (`View.nikaOrbAvoids()`). `skipsScrolled` — метка готовых кнопок
+/// приложения (`maketButtonPlate`): они бывают и в прокрутке, а там шар прыгал бы над каждой проезжающей.
 private struct NikaOrbAvoidProbe: UIViewRepresentable {
+    var skipsScrolled = false
+
     func makeUIView(context: Context) -> NikaOrbAvoidView {
         let view = NikaOrbAvoidView()
+        view.skipsScrolled = skipsScrolled
         view.isUserInteractionEnabled = false
         view.backgroundColor = .clear
         return view
@@ -481,15 +485,31 @@ private struct NikaOrbAvoidProbe: UIViewRepresentable {
 }
 
 final class NikaOrbAvoidView: UIView {
+    var skipsScrolled = false
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { AssistantOrbRegistry.shared.add(self) } else { AssistantOrbRegistry.shared.remove(self) }
+        guard window != nil else { AssistantOrbRegistry.shared.remove(self); return }
+        if skipsScrolled && isScrolled { return }
+        AssistantOrbRegistry.shared.add(self)
+    }
+
+    private var isScrolled: Bool {
+        var above = superview
+        while let view = above {
+            if view is UIScrollView { return true }
+            above = view.superview
+        }
+        return false
     }
 }
 
 extension View {
     /// Закреплённая внизу кнопка или их ряд: плавающий шар Ники их не закрывает — встаёт выше, даже если его туда перетащили.
     func nikaOrbAvoids() -> some View { background { NikaOrbAvoidProbe().accessibilityHidden(true) } }
+
+    /// То же само для каждой готовой кнопки приложения, если она не в прокрутке: экрану с кнопкой внизу ничего отмечать не нужно.
+    func nikaOrbAvoidsUnlessScrolled() -> some View { background { NikaOrbAvoidProbe(skipsScrolled: true).accessibilityHidden(true) } }
 }
 
 final class AssistantOrbProbeView: UIView {

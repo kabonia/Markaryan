@@ -30,6 +30,13 @@ check(MoneyText.short(9_500) == "9\(nb)500\(nb)₽", MoneyText.short(9_500))
 check(MoneyText.short(0) == "0\(nb)₽", MoneyText.short(0))
 check(MoneyText.short(999_600) == "1\(nb)млн\(nb)₽", "не «1 000 тыс.»: " + MoneyText.short(999_600))
 check(MoneyText.short(9_996_000) == "10\(nb)млн\(nb)₽", MoneyText.short(9_996_000))
+for (typed, sum) in [("9 554,50", 9_554.5), ("9554.5", 9_554.5), ("12,500", 12_500), ("12.500", 12_500), ("1.234.567", 1_234_567), ("1,234.50", 1_234.5),
+                      ("1.234,50", 1_234.5), ("0,500", 0.5), ("1234,500", 1_234.5), ("120 тыс", 120_000), ("1,2 млн", 1_200_000), ("1,250 млн ₽", 1_250_000), ("20к", 20_000),
+                      ("5 k", 5_000), ("150 000 ₽", 150_000), ("7", 7)] {
+    check(MoneyText.input(typed) == sum, "сумма из поля «\(typed)»: \(String(describing: MoneyText.input(typed)))")
+}
+check(MoneyText.input("") == nil && MoneyText.input("сколько") == nil && MoneyText.input("₽") == nil && MoneyText.input("99999999999999") == nil, "не сумма")
+check(MoneyText.field(0) == "" && MoneyText.field(9_554) == "9554" && MoneyText.input(MoneyText.field(9_554.5)) == 9_554.5, "сумма в поле")
 check(MoneyText.short(.nan) == "—" && MoneyText.span(1, .infinity) == "—" && MoneyText.fromTo(.nan, 1) == "—", "не число")
 check(MoneyText.full(320_000.4) == "320\(nb)000\(nb)₽", MoneyText.full(320_000.4))
 check(MoneyText.span(195_000, 265_000) == "195–265\(nb)тыс.\(nb)₽", MoneyText.span(195_000, 265_000))
@@ -603,6 +610,15 @@ CalculationEngine.locale = Locale(identifier: "en_US")
 hallway.segments = hallway.segments.map { var wall = $0; wall.height = 2.7; return wall }
 check(CalculationKind.paint.values(from: hallway)?["area"] == "37.8", "английский: число читается обратно: \(CalculationKind.paint.values(from: hallway) ?? [:])")
 CalculationEngine.locale = Locale(identifier: "ru_RU")
+
+// Плитка: упаковки считает калькулятор, здесь — размеры, запас на диагональ и затирка.
+check(TileCalc.sizes.map(\.title) == ["30×30", "30×60", "60×60"] && TileCalc.sizes.allSatisfy { $0.pack > 1 }, "размеры плитки")
+check(near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[2], reserve: 10), 0.4, 0.05) && near(TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 10), 0.9, 0.05), "мелкая плитка — затирки больше: \(TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 10))")
+check(TileCalc.groutKg(area: 0, size: TileCalc.sizes[0], reserve: 10) == 0 && TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 25) > TileCalc.groutKg(area: 10, size: TileCalc.sizes[0], reserve: 10), "диагональ — больше")
+// Размер возвращается вместе с расчётом: выбранный, по упаковке у старых расчётов, «Другой» — nil.
+check(TileCalc.size([TileCalc.key: "30×60", "package": "1,44"])?.title == "30×60", "выбранный размер плитки помнится")
+check(TileCalc.size(["package": "1,08"])?.title == "30×30" && TileCalc.size(["package": "1,44"])?.title == "60×60", "старый расчёт: размер — по упаковке")
+check(TileCalc.size([TileCalc.key: "", "package": "1,44"]) == nil && TileCalc.size(["package": "2"]) == nil && TileCalc.size([:]) == nil, "«Другой» размер")
 
 if failures > 0 { print("RepairQuote: ошибок — \(failures)"); exit(1) }
 print("RepairQuote: всё сходится")

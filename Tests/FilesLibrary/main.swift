@@ -206,7 +206,7 @@ check(find(.quote, "ООО Ремонт")?.note == "Цены ещё не све�
 check(find(.count, "Арматура")?.note == "1 шт." && find(.prices, "Ванная")?.note == "Цены материалов · Сочи" && find(.prices, "Ванная")?.objects == [flat], "count and room prices")
 check(find(.prices, "Плитка")?.objects.isEmpty == true && find(.prices, "Плитка")?.record == MaterialPriceRecord.owner(calculator: .tiles) && all.filter { $0.kind == .prices }.count == 2, "calculator prices are nobody's")
 check(find(.estimate, "Смета по чертежам")?.objects == [flat], "estimate by its link")
-check(all.filter { $0.kind == .market }.map(\.note) == ["Смета по рынку · Сочи"] && find(.market, "Ванная")?.record == second && find(.market, "Ванная")?.date == t2, "market estimate of a design")
+check(all.filter { $0.kind == .market }.map(\.note) == ["Цена этого дизайна · Сочи"] && find(.market, "Ванная")?.record == second && find(.market, "Ванная")?.date == t2, "market estimate of a design")
 check(find(.photo, "Фото")?.note == "Ванная" && find(.hidden, "Трассы за раковиной")?.room == bath && find(.photo, "Файл потерян")?.file == nil, "object photos")
 check(!all.contains { $0.title.contains("DS_Store") }, "system files are skipped")
 

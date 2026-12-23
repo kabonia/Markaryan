@@ -154,4 +154,38 @@ enum MoneyText {
         let pair = Pair(low, high, digits: true)
         return (pair.isSingle ? "" : pair.low, pair.highText)
     }
+
+    // MARK: Сумма из поля ввода
+
+    /// «9 554,50», «120 тыс», «1,2 млн» → рубли; nil — числа не разобрать. «12,500» и «12.500» — двенадцать тысяч пятьсот: ровно
+    /// три цифры после знака — это тысячи, копеек столько не бывает.
+    static func input(_ text: String) -> Double? {
+        let lower = text.lowercased()
+        var factor = 1.0
+        if ["млн", "милл", "mill", "百万"].contains(where: lower.contains) {
+            factor = 1_000_000
+        } else if ["тыс", "thous", "mil"].contains(where: lower.contains) || ["к", "k", "千"].contains(where: lower.trimmingCharacters(in: .whitespaces).hasSuffix) {
+            factor = 1_000
+        } else if lower.contains("万") {
+            factor = 10_000
+        }
+        var digits = lower.filter { ($0.isASCII && $0.isNumber) || $0 == "." || $0 == "," }
+        while let last = digits.last, !last.isNumber { digits.removeLast() }
+        guard digits.contains(where: \.isNumber) else { return nil }
+        if factor == 1, Set(digits.filter { !$0.isNumber }).count == 1 {
+            let parts = digits.split(whereSeparator: { !$0.isNumber })
+            let isGrouped = parts.count > 1 && parts[0].count <= 3 && parts[0] != "0" && parts.dropFirst().allSatisfy { $0.count == 3 }
+            if isGrouped { digits = parts.joined() }
+        }
+        guard let value = CalculationEngine.parse(digits).map({ $0 * factor }), value.isFinite, value < 1e12 else { return nil }
+        return (value * 100).rounded() / 100
+    }
+
+    /// Сумма для поля ввода: «9554», «9554,5» — без пробелов, чтобы её было легко поправить. Ноль — пустое поле.
+    static func field(_ value: Double) -> String {
+        guard value.isFinite, abs(value) >= 0.005 else { return "" }
+        let whole = value.rounded()
+        if abs(value - whole) < 0.005 { return String(format: "%.0f", whole) }
+        return String(format: "%.2f", value).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ",")
+    }
 }

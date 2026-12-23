@@ -68,8 +68,11 @@ import UIKit
         guard !isRunning(proposalID), let plan = store.planInAnyObject(planID),
               let proposal = plan.proposals.first(where: { $0.id == proposalID }) else { return false }
         jobs[proposalID] = Job(planID: planID, startedAt: Date(), total: shots.isEmpty ? Self.limit : shots.count, stage: "Готовим вид комнаты…".tr)
+        // Каждая картинка — свой запрос: дороже цены одной, показанной на кнопке, сервер не спишет.
+        let place = AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID)
+        let launch = AILaunch(.render, price: BillingCenter.shared.price(.render, frames: 1), place: place)
         Task {
-            let failure = await draw(proposal, plan: plan, wanted: shots, samples: samples, store: store, open: open)
+            let failure = await launch.run { await draw(proposal, plan: plan, wanted: shots, samples: samples, store: store, open: open) }
             jobs[proposalID]?.failure = failure
             if failure == nil { jobs[proposalID] = nil }
         }

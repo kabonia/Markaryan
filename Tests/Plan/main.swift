@@ -381,29 +381,10 @@ check(reloadedPresented.presentation == presented.presentation, "Saved presentat
 let forged = try aiDesign(#"{"title":"x","presentation":{"createdAt":0,"folder":"../../Documents","pdf":"a.pdf","pictures":[]},"items":[]}"#, bedroom, "Спальня")
 check(forged.presentation == nil, "An AI answer cannot point at files on the iPhone")
 
-// MARK: Room screen in three steps
+// MARK: Обмеры и материалы комнаты
 
-let fresh = PlanFlow(plan: bedroom, proposal: nil, hasPresentation: false, canRender: true)
-check(fresh.initialStep == .measure && fresh.done == [.measure], "A new scan opens on the measurements")
-check(PlanStep.allCases.allSatisfy { fresh.main(on: $0).action == .createDesign }, "Without a concept every step offers to create one")
-check(fresh.main(on: .measure).title == "Выбрать стиль и создать дизайн", "First design button")
 var designed = bedroom
 designed.proposals = [pair]
-let ready = PlanFlow(plan: designed, proposal: pair, hasPresentation: false, canRender: true)
-check(ready.initialStep == .design && ready.done == [.measure, .design], "A plan with a concept opens on the design")
-check(ready.main(on: .measure).action == .goTo(.design), "Measurements lead on to the design")
-check(ready.main(on: .design).action == .buildPresentation && ready.main(on: .result).action == .buildPresentation, "A concept leads to its render")
-let finished = PlanFlow(plan: designed, proposal: pair, hasPresentation: true, canRender: true)
-check(finished.initialStep == .result && finished.done == Set(PlanStep.allCases), "A finished render opens on the result")
-check(finished.main(on: .design).action == .goTo(.result) && finished.main(on: .result).action == .openPresentation, "After the render the result opens the PDF")
-let offline = PlanFlow(plan: designed, proposal: pair, hasPresentation: false, canRender: false)
-check(offline.main(on: .result).action == .buildPresentation, "Without picture engines the exact 3D model is still rendered")
-var emptyConcept = pair
-emptyConcept.furniture = []
-let emptyFlow = PlanFlow(plan: designed, proposal: emptyConcept, hasPresentation: false, canRender: true)
-check(emptyFlow.main(on: .design) == PlanMainButton(action: .createDesign, title: "Ещё вариант дизайна", icon: "wand.and.stars"), "A concept without a layout asks for another variant")
-check(PlanFlow(plan: designed, proposal: nil, hasPresentation: true, canRender: true).done == [.measure, .design], "No finished result without a selected concept")
-check(PlanStep.allCases.map(\.title) == ["Обмер", "Дизайн", "Результат"] && PlanStep.result.number == 3, "Step titles and numbers")
 
 let measured = PlanMeasurements.list(bedroom)
 check(measured.contains { $0.title == "Площадь пола" && abs($0.value - bedroom.area) < 1e-9 }, "Measurements: floor area from the scan")
@@ -645,14 +626,6 @@ let there = framed.screen(PlanPoint(x: 1.3, y: 2.7)), back = framed.plan(x: ther
 near(back.x, 1.3, "Screen to plan and back: x", 1e-9)
 near(back.y, 2.7, "Screen to plan and back: y", 1e-9)
 
-var stale = designed
-stale.proposals[0].presentation = SavedPresentation(createdAt: Date(timeIntervalSinceReferenceDate: 800_000_000), folder: "x", pdf: "a.pdf", pictures: [], engine: nil)
-stale.proposals[0].editedAt = Date(timeIntervalSinceReferenceDate: 800_000_100)
-let staleFlow = PlanFlow(plan: stale, proposal: stale.proposals[0], hasPresentation: true, canRender: true)
-check(staleFlow.presentationOutdated && !staleFlow.done.contains(.result), "A presentation made before an edit is out of date")
-check(staleFlow.main(on: .result) == PlanMainButton(action: .buildPresentation, title: "Обновить рендер и PDF", icon: "arrow.triangle.2.circlepath"), "…and the result offers to update it")
-stale.proposals[0].editedAt = Date(timeIntervalSinceReferenceDate: 700_000_000)
-check(!PlanFlow(plan: stale, proposal: stale.proposals[0], hasPresentation: true, canRender: true).presentationOutdated, "An older edit does not matter")
 
 // MARK: Walls drawn outward from the scanned line
 
@@ -713,7 +686,12 @@ check(bedSockets.count == 2 && bedSockets.allSatisfy { abs($0.position.x) < 1e-6
 check(bedSockets.map(\.position.y).sorted().enumerated().allSatisfy { index, y in abs(y - [0.75, 2.75][index]) < 0.06 }, "…at the sides of the bed head: \(bedSockets.map(\.position.y))")
 check(bedroomPower.sockets.filter { $0.height < 1.5 }.count >= 4, "At least one socket per 4 m of the perimeter: \(bedroomPower.sockets.count)")
 check(bedroomPower.sockets.allSatisfy { s in !(abs(s.position.y - 3) < 1e-6 && s.position.x > 0.9 && s.position.x < 1.9) && !(abs(s.position.y) < 1e-6 && s.position.x > 1.4 && s.position.x < 2.8) }, "No socket in the door or under the window")
-check(bedroomPower.lights.count == 6 && bedroomPower.lights.allSatisfy { bedroom.contains($0.position) }, "Six ceiling lights inside the room")
+// Lights by purpose and area, the same rule as the electrics scheme and the estimate: up to 16 m² of a living room — one.
+check(bedroomPower.lights.count == 1 && bedroomPower.lights.allSatisfy { bedroom.contains($0.position) }, "One ceiling light inside a small bedroom: \(bedroomPower.lights.count)")
+for (width, depth, kind, count) in [(5.0, 4.0, RoomKind.living, 2), (7.0, 5.5, .living, 4), (8.0, 7.0, .living, 6), (2.0, 2.0, .bathroom, 1), (4.0, 2.5, .bathroom, 2), (8.0, 1.5, .hall, 2)] {
+    let lights = ElectricPlanner.spotLights(rectangle("Комната", width, depth, doors: [], windows: []), room: kind)
+    check(lights.count == count && lights.allSatisfy { $0.x >= 0.4 && $0.x <= width - 0.4 && $0.y >= 0.4 && $0.y <= depth - 0.4 }, "Lights of \(kind) \(width) × \(depth) m: \(lights.count), \(count) expected, 40 cm off the walls")
+}
 check(bedroomPower.circuits.map(\.title) == ["Освещение", "Розетки"] && bedroomPower.circuits[1].breaker.contains("УЗО"), "Lighting and socket circuits, sockets through an RCD")
 check(bedroomPower.sockets.allSatisfy { s in bedroomWalls.contains { PlanMath.distance(s.position, toSegment: $0.start, $0.end) < 1e-6 } }, "Sockets sit on the walls")
 
@@ -739,7 +717,7 @@ check(livingPower.sockets.filter { $0.height < 1.5 }.count >= Int((lLiving.perim
 check(livingPower.count(.tvBlock) == 1, "A TV block behind the TV")
 let hallDesign = OfflineDesigner.propose(plan: hall, style: "Современный", purpose: "Прихожая", wishes: "")!
 check(ElectricPlanner.plan(for: hall, proposal: hallDesign, room: .hall).points.contains { $0.purpose == "у входа" && $0.kind == .socket }, "A socket by the entrance of the hall")
-check(ElectricPlanner.spotLights(room("Кладовка", [(0, 0), (1.2, 0), (1.2, 1.0), (0, 1.0)])).count == 1, "A small room gets one light in the middle")
+check(ElectricPlanner.spotLights(room("Кладовка", [(0, 0), (1.2, 0), (1.2, 1.0), (0, 1.0)]), room: .other).count == 1, "A small room gets one light in the middle")
 check(ElectricPlanner.plan(for: bedroom, proposal: nil, room: .bedroom).sockets.count >= 4, "Without a concept the room still gets its sockets")
 
 // MARK: Tiles

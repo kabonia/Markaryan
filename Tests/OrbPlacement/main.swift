@@ -27,7 +27,7 @@ check(rest([send], bottom: 120) == rest(bottom: 120), "already above — does no
 // Перетащили прямо на кнопку — тоже поднимается, а без неё возвращается.
 let dragged = Double((send.midY) / size.height)
 check(!covers(rest([send], y: dragged, bottom: 8), [send]), "a dragged orb leaves the button too")
-check(rest(y: dragged, bottom: 8).y == send.midY, "and comes back when the button is gone")
+check(rest(y: dragged, bottom: 8).y == min(send.midY, 763 - topY), "and comes back when the button is gone")
 check(rest([send], left: true, y: dragged, bottom: 8).x == leftX && !covers(rest([send], left: true, y: dragged, bottom: 8), [send]), "on the left as well")
 
 // Две кнопки друг над другом: «Оплатил» и под ней «Отменить».
@@ -65,6 +65,13 @@ check(rest(in: tiny).x.isFinite && rest(in: tiny).y.isFinite, "a tiny window")
 let window = CGRect(x: 0, y: 0, width: 390, height: 844)
 let low = CGRect(x: 20, y: 740, width: 350, height: 56), middle = CGRect(x: 20, y: 400, width: 350, height: 56), top = CGRect(x: 20, y: 90, width: 350, height: 56)
 check(OrbPlacement.pinned([top, middle, low], window: window, bottomInset: 34) == [low], "only the ones at the bottom")
+
+// Плашка задачи и «Отменить» — над вкладками, закреплённой кнопкой и друг над другом (окно 844, системное поле сверху 47, экран 763).
+check(OrbPlacement.bottom(base: 12, over: [], inset: 47, height: 763) == 12, "nothing below — near the edge")
+check(OrbPlacement.bottom(base: 12, over: [740], inset: 47, height: 763) == 78, "above the pinned button")
+check(OrbPlacement.bottom(base: 90, over: [790], inset: 47, height: 763) == 90, "already above it")
+check(OrbPlacement.bottom(base: 12, over: [740, 660], inset: 47, height: 763) == 158, "above the highest one")
+check(OrbPlacement.bottom(base: 12, over: [90], inset: 47, height: 763) == 12, "a button sliding away at the top is not the bottom")
 
 // Плашка «Удалено · Отменить».
 let orb = OrbPlacement.frame(rest())
