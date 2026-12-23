@@ -412,7 +412,7 @@ struct MarketEstimateView: View {
                     Text(proposal.title.tr).sectionTitleStyle().fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     Text(roomTitle).captionStyle()
                 }
-                if let started = prices.searching[proposal.id] { AIWaitCard(.materialPrices, startedAt: started, onHide: { dismiss() }) }
+                if let started = prices.searching[proposal.id] { AIWaitCard(.materialPrices, startedAt: started, place: .room, onHide: { dismiss() }) }
                 if let estimate { ready(estimate) } else if !loading { intro }
             }
             .padding(20)
