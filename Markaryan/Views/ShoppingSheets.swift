@@ -299,7 +299,9 @@ struct ShoppingItemEditor: View {
         } header: {
             Text("Количество")
         } footer: {
-            Text(String(format: "Пусто — по расчёту: %@ (с запасом).".tr, item.countText(autoCount)))
+            // Вещи запаса не берут — и не пишем, что он есть.
+            let reserved = item.reserveIncluded == true ? ShoppingClassifier.takesReserve(name: item.name, unit: item.unit) : reserve > 0 && item.takesListReserve
+            Text(String(format: (reserved ? "Пусто — по расчёту: %@ (с запасом)." : "Пусто — по расчёту: %@.").tr, item.countText(autoCount)))
         }
     }
 

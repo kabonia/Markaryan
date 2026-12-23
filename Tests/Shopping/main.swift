@@ -642,6 +642,23 @@ let primer = once.items.first { $0.name == "Грунтовка" }!
 check(primer.takesListReserve, "у строки сметы запас не учтён")
 check(primer.needText(reserve: once.reserve) == "нужно 10 л + запас 10 %", "подпись запаса: \(primer.needText(reserve: once.reserve) ?? "nil")")
 check(ShoppingList(projectKey: "new", title: "Новый").reservePercent == 0, "новый список — без общего запаса")
+// Запас — у того, что режут и бьют; вещи — ровно сколько нужно.
+do {
+    var list = ShoppingList(projectKey: "pieces", title: "Квартира", reservePercent: 5, now: t0)
+    let things: [(String, Double, String)] = [("Смеситель для раковины", 1, "шт"), ("Гофра для унитаза", 1, "шт"), ("Розетка с заземлением", 6, "шт"),
+                                              ("Дверь межкомнатная", 3, "компл"), ("Радиатор", 2, "шт"), ("Подрозетник", 20, "шт"), ("Окна ПВХ", 12, "м²"),
+                                              ("Люк ревизионный", 1, "шт"), ("Труба ПП", 1, "шт"), ("Блок розеток", 2, "шт"), ("Вытяжка кухонная", 1, "шт")]
+    let cut: [(String, Double, String, Double)] = [("Кирпич облицовочный", 1000, "шт", 1050), ("Профиль потолочный", 40, "шт", 42),
+                                                   ("Кабель ВВГнг 3×2,5", 45, "м", 48), ("Гипсокартон 2,5×1,2 м", 20, "лист", 21)]
+    let lines = things.map { ShoppingSourceLine(name: $0.0, quantity: $0.1, unit: $0.2) } + cut.map { ShoppingSourceLine(name: $0.0, quantity: $0.1, unit: $0.2) }
+    list.merge(lines, from: ShoppingImportSource(key: "s", title: "Смета"), now: t0)
+    for thing in things {
+        let item = list.items.first { $0.name == thing.0 }!
+        near(item.buyCount(reserve: list.reserve), thing.1, "без лишней штуки: " + thing.0)
+        check(item.needText(reserve: list.reserve) == nil, "про запас не пишем: " + thing.0)
+    }
+    for one in cut { near(list.items.first { $0.name == one.0 }!.buyCount(reserve: list.reserve), one.3, "с запасом: " + one.0) }
+}
 let legacyItem = #"{"name":"Клей","unit":"кг","quantity":10}"#
 let oldItem = try? JSONDecoder().decode(ShoppingItem.self, from: Data(legacyItem.utf8))
 check(oldItem != nil && oldItem?.storeName == nil && oldItem?.reserveIncluded == nil && oldItem?.takesListReserve == true, "старая позиция без новых полей")
