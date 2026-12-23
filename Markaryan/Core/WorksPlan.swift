@@ -266,8 +266,9 @@ struct GanttScale: Equatable {
             return GanttScale(step: .weeks(weeks), ticks: ticks)
         }
         // Месяцы: подпись над первым днём графика и над первым числом каждого следующего месяца — если помещается.
+        // Много лет бывает по опечатке в дате: шаг растёт, пока подписи не встанут, — но не бесконечно.
         var step = 1
-        while Double(step) * 28 * perDay < label, step < 12 { step += 1 }
+        while Double(step) * 28 * perDay < label, step < 1200 { step += 1 }
         var ticks = [first]
         var month = calendar.date(from: calendar.dateComponents([.year, .month], from: first)) ?? first
         while let next = calendar.date(byAdding: .month, value: step, to: month), next <= last {

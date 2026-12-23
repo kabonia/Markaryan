@@ -224,6 +224,8 @@ extension SmetaProBackup {
     /// Комнаты менялись после последней отметки.
     private var plansDirty = false
     private var stampTask: Task<Void, Never>?
+    /// Фото, которые ещё пишутся на диск (`photosReady`).
+    private var savingPhotos: [UUID: Task<Void, Never>] = [:]
     /// Тип объекта распознался заново (данные изменились): «Похоже, это дом — …». Показывает ObjectKindAskChip.
     @Published var kindNotice: String?
     private var kindRefreshTask: Task<Void, Never>?
@@ -559,22 +561,42 @@ extension SmetaProBackup {
         return name.isEmpty || name == "Мой объект" ? "Мой объект".tr : (name == "Новый объект" ? name.tr : name)
     }
 
-    /// Перенести план комнаты (со всеми концепциями и рендерами) в другой объект.
+    /// Перенести план комнаты (со всеми концепциями и рендерами) в другой объект — вместе с её фото, замечаниями,
+    /// проверками, сканами после ремонта и актами: иначе они остались бы у комнаты, которой в этом объекте уже нет.
     func moveFloorPlan(_ planID: FloorPlan.ID, to target: UUID) {
         guard target != activeProjectID, let plan = floorPlans.first(where: { $0.id == planID }),
               projectWorkspaces.contains(where: { $0.id == target }) else { return }
         // Работы комнаты (расчёт материалов) переезжают вместе с ней: у прежнего объекта их уберёт отметка удаления.
         let works = roomWorks(for: planID)
+        var records = ObjectWorks()
+        updateWorks { records = $0.take(room: planID) }
+        let used = records.photoIDs
+        let photos = projectPhotos.filter { $0.roomID == planID || used.contains($0.id) }
+        if !photos.isEmpty { projectPhotos.removeAll { photo in photos.contains { $0.id == photo.id } } }
         floorPlans.removeAll { $0.id == planID }
         if let index = projectWorkspaces.firstIndex(where: { $0.id == target }) {
-            projectWorkspaces[index].floorPlans.append(plan)
+            var home = projectWorkspaces[index]
+            home.floorPlans.append(plan)
+            // Комната могла уехать отсюда раньше: отметка новее «удалено», иначе общий объект убрал бы её при слиянии.
+            home.touch(ProjectWorkspace.SyncKey.plan + planID.uuidString)
             if let works {
-                var all = projectWorkspaces[index].roomWorks ?? [:]
+                var all = home.roomWorks ?? [:]
                 all[planID.uuidString] = works
-                projectWorkspaces[index].roomWorks = all
+                home.roomWorks = all
+                home.touch(ProjectWorkspace.SyncKey.works + planID.uuidString)
             }
+            if !records.isEmpty {
+                var book = home.works ?? ObjectWorks()
+                book.join(records)
+                home.works = book
+                home.touch(WorksKey.book)
+                for key in records.syncKeys { home.touch(key) }
+            }
+            home.projectPhotos.insert(contentsOf: photos, at: 0)
+            projectWorkspaces[index] = home
         }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        syncReminders()
     }
 
     private func restoreWorkspace(_ workspace: ProjectWorkspace) {
@@ -936,11 +958,17 @@ extension SmetaProBackup {
         let object = activeProjectID
         let input = HouseBuildBox(value: image)
         let url = folder.appendingPathComponent(filename)
-        Task { [weak self] in
+        savingPhotos[id] = Task { [weak self] in
             let saved = await Task.detached(priority: .userInitiated) { Self.writePhoto(input.value, to: url) }.value
             self?.photoSaved(photo, ok: saved, object: object)
+            self?.savingPhotos[id] = nil
         }
         return id
+    }
+
+    /// Дождаться, пока эти фото запишутся: файл нужен сразу, например для сообщения мастеру.
+    func photosReady(_ ids: [UUID]) async {
+        for id in ids { await savingPhotos[id]?.value }
     }
 
     /// Файл записан: фото — в тот объект, где его добавляли (даже если уже открыли другой).
@@ -1114,7 +1142,7 @@ extension SmetaProBackup {
         // Имя — как в плане, без перевода: у второго участника язык может быть другим, и каждая правка меняла бы все записи.
         book.nameRooms(Dictionary(floorPlans.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
         book.tidy()
-        let next: ObjectWorks? = book.isEmpty ? nil : book
+        let next: ObjectWorks? = book.isBlank ? nil : book
         guard projectWorkspaces[index].works != next else { return }
         let due = projectWorkspaces[index].works?.remarks.map(\.due), nextDue = next?.remarks.map(\.due)
         let closed = projectWorkspaces[index].works?.remarks.map(\.status), nextClosed = next?.remarks.map(\.status)

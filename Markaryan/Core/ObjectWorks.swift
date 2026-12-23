@@ -74,6 +74,10 @@ struct ObjectWorks: Codable, Equatable {
 }
 
 extension ObjectWorks {
+    /// Хранить нечего: ни записей, ни выданного номера. Единственное замечание удалили — номер всё равно помним: он уже мог
+    /// уйти мастеру.
+    var isBlank: Bool { isEmpty && lastNumber == 0 }
+
     /// Название комнаты — рядом с замечанием: переименовали — новое, удалили — остаётся последнее известное.
     mutating func nameRooms(_ names: [UUID: String]) {
         for index in remarks.indices {
@@ -321,9 +325,9 @@ struct DailyReport: Codable, Identifiable, Equatable {
         from = (try? c.decodeIfPresent(String.self, forKey: .from)) ?? ""
         to = (try? c.decodeIfPresent(String.self, forKey: .to)) ?? ""
         people = (try? c.decodeIfPresent(Int.self, forKey: .people)) ?? 1
-        lines = (try? c.decodeIfPresent([Line].self, forKey: .lines)) ?? []
+        lines = c.kept(.lines)
         needs = (try? c.decodeIfPresent(String.self, forKey: .needs)) ?? ""
-        photos = (try? c.decodeIfPresent([UUID].self, forKey: .photos)) ?? []
+        photos = c.kept(.photos)
         tomorrow = (try? c.decodeIfPresent(String.self, forKey: .tomorrow)) ?? ""
         accepted = (try? c.decodeIfPresent(Bool.self, forKey: .accepted)) ?? false
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()

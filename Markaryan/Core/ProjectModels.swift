@@ -931,7 +931,7 @@ extension ProjectWorkspace {
             out.projectPhotos = []
             out.money = nil
             // Шаблон: график работ остаётся (снова «ждёт»), замечания, отчёты и акты — нет.
-            out.works = works?.template
+            out.works = works?.template()
             // Шаблон — без оплат по договору: график остаётся, этапы снова не оплачены.
             out.budgetItems = budgetItems.filter { !$0.id.hasPrefix(Self.paymentBudgetPrefix) }.map { item in
                 var clean = item

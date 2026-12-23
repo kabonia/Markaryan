@@ -26,7 +26,7 @@ extension AppStore {
         guard let plan = roomID.flatMap({ id in floorPlans.first { $0.id == id } }) else {
             // Комнату удалили — её акт и замечания остаются её, а не всего объекта.
             if let roomID { return AcceptancePlace(roomID: roomID, name: objectWorks.acts.first { $0.roomID == roomID }?.room ?? "Комната".tr) }
-            return AcceptancePlace(roomID: nil, name: wholeName.tr, kind: .whole)
+            return AcceptancePlace(roomID: nil, name: wholeName.tr, kind: .whole, rooms: floorPlans.map { acceptancePlace($0.id) })
         }
         let kind: AcceptancePlace.Kind
         switch RoomKind.detect(plan: plan, proposal: plan.proposals.last) {
@@ -106,10 +106,11 @@ extension AppStore {
         return added
     }
 
-    /// Галочка или проблема в чек‑листе; проблема — с текстом и фото из формы замечания.
+    /// Галочка или проблема в чек‑листе; проблема — с текстом и фото из формы замечания. Мастер из формы — как выбрал
+    /// человек: убрал его там — сами обратно не ставим.
     @discardableResult
     func checkPoint(_ point: AcceptancePoint, ok: Bool, in place: AcceptancePlace, draft: RemarkDraft? = nil) -> Remark? {
-        let worker = self.worker(at: place)
+        let worker = draft == nil ? self.worker(at: place) : nil
         var remark: Remark?
         updateWorks { remark = $0.record(.pointCheck(point, room: place.name, ok: ok), in: place, draft: draft, worker: worker) }
         if draft?.due != nil { TaskReminders.askIfNeeded() }
@@ -119,14 +120,17 @@ extension AppStore {
     /// Снять ошибочную отметку «В порядке».
     func uncheckPoint(_ point: AcceptancePoint, in place: AcceptancePlace) { updateWorks { $0.uncheck(point, in: place) } }
 
-    /// Скан готовой комнаты сравнили с планом: что не по плану — одним замечанием с картой отклонений (`photo`).
+    /// Скан готовой комнаты сравнили с планом: что не по плану — одним замечанием с картой отклонений (`photo`). `scan` —
+    /// какой скан сравнивали (`FloorPlan.id`): вывод запомнится у него; nil — последний скан комнаты.
     @discardableResult
-    func addPlanCheck(_ differences: [String], compared: Int, photo: UIImage?, in place: AcceptancePlace) -> Remark? {
+    func addPlanCheck(_ differences: [String], compared: Int, photo: UIImage?, in place: AcceptancePlace, scan: UUID? = nil) -> Remark? {
         let photoID = keepCheckPhoto(photo, place: place), worker = self.worker(at: place)
         var remark: Remark?
         updateWorks { book in
             remark = book.recordPlan(differences, compared: compared, in: place, photo: photoID, worker: worker)
-            if let index = book.scans.firstIndex(where: { $0.roomID == place.roomID }) { book.scans[index].issues = differences.count }
+            if let index = book.scans.firstIndex(where: { $0.roomID == place.roomID && (scan == nil || $0.plan?.id == scan) }) {
+                book.scans[index].issues = differences.count
+            }
         }
         return remark
     }
@@ -186,8 +190,10 @@ extension AppStore {
         updateWorks { $0.markSent(ids, to: member.map { RemarkWorker(id: $0.id, name: $0.name) }) }
     }
 
-    /// Что отправить мастеру: текст с комнатой, местом и сроком и файлы фото.
-    func remarkMessage(_ ids: [UUID], remind: Bool = false) -> (text: String, photos: [URL]) {
+    /// Что отправить мастеру: текст с комнатой, местом и сроком и файлы фото. Только что снятое фото ещё пишется на диск —
+    /// дожидаемся его, иначе сразу после «Сохранить и отправить» мастеру ушёл бы один текст.
+    func remarkMessage(_ ids: [UUID], remind: Bool = false) async -> (text: String, photos: [URL]) {
+        await photosReady(objectWorks.remarks.filter { ids.contains($0.id) }.flatMap(\.photosToSend))
         let remarks = objectWorks.remarks.filter { ids.contains($0.id) }
         let text = RemarkMessage.text(remarks, object: projectDisplayName, remind: remind, room: { roomName(of: $0) })
         var seen = Set<UUID>()
@@ -521,6 +527,7 @@ struct LocalAcceptance {
     /// на полпути, второй перенос найдёт те же файлы, а не сделает новые.
     func move(into workspace: inout ProjectWorkspace, photoFolder: URL) {
         let rooms = Dictionary(workspace.floorPlans.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let jobs = defectTasks(in: workspace)
         // Комнату вписывали словами — как в плане или как она называлась на языке интерфейса.
         func room(_ text: String) -> UUID? { ObjectWorks.room(named: text, in: rooms) ?? ObjectWorks.room(named: text, in: rooms.mapValues(\.tr)) }
         var photos: [UUID: UUID] = [:]
@@ -541,8 +548,38 @@ struct LocalAcceptance {
             var next = check
             next.roomID = check.roomID ?? room(check.room)
             return next
-        }, rooms: rooms, photos: photos)
-        workspace.works = book.isEmpty ? nil : book
+        }, rooms: rooms, photos: photos, tasks: jobs.mapValues(\.task))
+        workspace.works = book.isBlank ? nil : book
+        // Открытая задача «Устранить: …» стала замечанием с тем же мастером и сроком — второй раз в «Задачах» она не нужна.
+        let gone = Set(jobs.values.filter { !$0.task.done }.map(\.id))
+        workspace.tasks.removeAll { gone.contains($0.id) }
+        for id in gone { workspace.bury(ProjectWorkspace.SyncKey.task + id.uuidString) }
+    }
+
+    /// Задачи, которые прошлая версия завела кнопкой «Замечания → задачи бригаде»: проверка → её задача.
+    private func defectTasks(in workspace: ProjectWorkspace) -> [UUID: (id: UUID, task: OldDefectTask)] {
+        var found: [UUID: (id: UUID, task: OldDefectTask)] = [:]
+        var used = Set<UUID>()
+        for check in checks where check.isOpen {
+            let titles = [String(format: "Устранить: %@ (%@)".tr, check.title.tr, check.room.tr), "Устранить: \(check.title) (\(check.room))"]
+            guard let task = workspace.tasks.first(where: { titles.contains($0.title) && !used.contains($0.id) }) else { continue }
+            used.insert(task.id)
+            var old = OldDefectTask(due: task.dueDate, words: Self.ownWords(task.notes, about: check), started: task.status == .inProgress,
+                                    done: task.status == .done, date: task.createdAt)
+            let name = task.assignee.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty { old.worker = RemarkWorker(id: workspace.team?.first { ContractorKit.same($0.name, name) }?.id, name: name) }
+            found[check.id] = (task.id, old)
+        }
+        return found
+    }
+
+    /// Что человек дописал в заметку задачи сам: замер, пояснение и норму приложение ставило туда за него.
+    private static func ownWords(_ notes: String, about check: AcceptanceCheck) -> String {
+        let auto = [check.detail, check.norm.tr, AcceptanceCheck.plainNorm(check.norm).tr].flatMap { $0.components(separatedBy: "\n") }
+        let measure = "Отклонение %@ · допуск %@".tr.components(separatedBy: "%@").first ?? ""
+        return notes.components(separatedBy: "\n").filter { line in
+            !line.trimmingCharacters(in: .whitespaces).isEmpty && !auto.contains(line) && (measure.isEmpty || !line.hasPrefix(measure))
+        }.joined(separator: "\n")
     }
 
     /// Новые записи уже на диске — старые больше не нужны. Снимок, который не скопировался, остаётся на месте.
@@ -569,6 +606,13 @@ extension ProjectWorkspace {
         var book = works ?? ObjectWorks()
         for item in found {
             book.scans.append(RoomAfterScan(roomID: item.room, date: item.scan.createdAt, plan: item.scan))
+            // Замечания, акты и фото, записанные на лишнюю комнату, — туда же: иначе остались бы без комнаты. Стены у скана
+            // свои, их номера настоящей комнате не подходят.
+            book.reassign(room: item.scan.id, to: item.room, name: floorPlans.first { $0.id == item.room }?.name ?? "")
+            for index in projectPhotos.indices where projectPhotos[index].roomID == item.scan.id {
+                projectPhotos[index].roomID = item.room
+                projectPhotos[index].wall = nil
+            }
             floorPlans.removeAll { $0.id == item.scan.id }
             // Иначе общий объект вернул бы эту «комнату» с сервера.
             bury(SyncKey.plan + item.scan.id.uuidString)

@@ -50,6 +50,15 @@ struct RemarkDraft: Equatable {
 
     var cleanTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// Без лишних пробелов и пустых строк по краям — так и хранится.
+    var trimmed: RemarkDraft {
+        var draft = self
+        draft.title = cleanTitle
+        draft.place = place.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft.detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        return draft
+    }
+
     /// Почему ещё нельзя сохранить (русский ключ); nil — можно. Кнопка серая — под ней эта причина.
     var problem: String? { cleanTitle.isEmpty ? "Напишите, что не так" : nil }
 
@@ -121,8 +130,21 @@ extension Remark {
 
     // MARK: Шаги
 
+    /// Замечание прошлой версии хранило только даты. Перед новым шагом переносим их в историю: иначе «ушло мастеру» и
+    /// «исправлено» пропали бы из пути, как только в нём появится первая запись.
+    private mutating func keepPast() { if log.isEmpty { log = pastByDates } }
+
+    private var pastByDates: [RemarkEvent] {
+        var events: [RemarkEvent] = []
+        if let sentAt { events.append(RemarkEvent(.sent, date: sentAt)) }
+        if let fixedAt { events.append(RemarkEvent(.fixed, date: fixedAt, note: fixNote, photo: afterPhoto)) }
+        if let closedAt, isClosed { events.append(RemarkEvent(.accepted, date: closedAt)) }
+        return events
+    }
+
     /// Сообщение ушло. Зовут только после того, как окно отправки сказало «отправлено».
     mutating func send(to worker: RemarkWorker? = nil, at date: Date = Date()) {
+        keepPast()
         if let worker {
             assigneeID = worker.id
             assignee = worker.name
@@ -134,6 +156,7 @@ extension Remark {
 
     /// Мастер исправил: фото «стало» и его ответ — ждёт проверки хозяина.
     mutating func fix(photo: UUID? = nil, note: String = "", at date: Date = Date()) {
+        keepPast()
         status = .fixed
         fixedAt = date
         if let photo { afterPhoto = photo }
@@ -143,6 +166,7 @@ extension Remark {
 
     /// Принято: замечание закрыто.
     mutating func accept(at date: Date = Date()) {
+        keepPast()
         status = .accepted
         closedAt = date
         log.append(RemarkEvent(.accepted, date: date))
@@ -160,13 +184,17 @@ extension Remark {
 
     /// Вернуть мастеру или, если уже закрыто, снова в работу. Фото прошлой попытки уходит в историю, а не пропадает.
     mutating func giveBack(note: String = "", photo: UUID? = nil, at date: Date = Date()) {
-        if let afterPhoto, !log.contains(where: { $0.photo == afterPhoto }) {
-            log.append(RemarkEvent(.fixed, date: fixedAt ?? date, note: fixNote, photo: afterPhoto))
-        }
+        keepPast()
+        // Прежние экраны писали фото и ответ мастера мимо истории.
+        let shown = afterPhoto == nil || log.contains { $0.photo == afterPhoto }
+        let told = fixNote.isEmpty || log.contains { $0.note == fixNote }
+        if !shown || !told { log.append(RemarkEvent(.fixed, date: fixedAt ?? date, note: fixNote, photo: afterPhoto)) }
         status = .returned
         returnedAt = date
         returnNote = note
         afterPhoto = nil
+        // Ответ про прошлую попытку остаётся в истории: к новой он не относится.
+        fixNote = ""
         fixedAt = nil
         closedAt = nil
         log.append(RemarkEvent(.returned, date: date, note: note, photo: photo))
@@ -197,14 +225,7 @@ extension Remark {
     /// Что уже было и чего ждём: «нашли → ушло мастеру → исправлено → вернули → …».
     var path: [PathStep] {
         var steps = [PathStep(title: "нашли", date: createdAt, photo: beforePhoto)]
-        var events = log
-        if events.isEmpty {
-            // Замечание прошлой версии: история — только по датам.
-            if let sentAt { events.append(RemarkEvent(.sent, date: sentAt)) }
-            if let fixedAt { events.append(RemarkEvent(.fixed, date: fixedAt, note: fixNote, photo: afterPhoto)) }
-            if let closedAt, isClosed { events.append(RemarkEvent(.accepted, date: closedAt)) }
-        }
-        for event in events {
+        for event in log.isEmpty ? pastByDates : log {
             let title: String
             switch event.kind {
             case .sent: title = "ушло мастеру"
@@ -228,7 +249,8 @@ enum RemarkMessage {
     /// «Замечание 3 · Санузел, пол у ванны · нет затирки · исправить до 25 дек».
     static func line(_ remark: Remark, room: String, day: (Date) -> String = RoomAcceptance.day) -> String {
         let head: String
-        if remark.status == .returned { head = String(format: "Замечание %lld не принято".tr, remark.number) }
+        // Тому, кто замечание ещё не видел (новый мастер, закрыли и вернули до отправки), «не принято» непонятно.
+        if remark.status == .returned, remark.sentAt != nil { head = String(format: "Замечание %lld не принято".tr, remark.number) }
         else { head = String(format: "Замечание %lld".tr, remark.number) }
         let place = [room, remark.place].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: ", ")
         let due = remark.due.map { String(format: "исправить до %@".tr, day($0)) } ?? ""
@@ -265,9 +287,9 @@ struct RemovedRemark: Equatable {
 extension ObjectWorks {
     @discardableResult
     mutating func add(_ draft: RemarkDraft, checkID: UUID? = nil, at date: Date = Date()) -> Remark {
-        let remark = Remark(number: nextRemarkNumber, title: draft.cleanTitle, roomID: draft.roomID, room: draft.room,
-                            place: draft.place.trimmingCharacters(in: .whitespacesAndNewlines),
-                            detail: draft.detail.trimmingCharacters(in: .whitespacesAndNewlines), severity: draft.severity,
+        let draft = draft.trimmed
+        let remark = Remark(number: nextRemarkNumber, title: draft.title, roomID: draft.roomID, room: draft.room,
+                            place: draft.place, detail: draft.detail, severity: draft.severity,
                             assigneeID: draft.assigneeID, assignee: draft.assignee, due: draft.due, beforePhoto: draft.photo,
                             checkID: checkID, createdAt: date)
         remarks.append(remark)
@@ -283,16 +305,23 @@ extension ObjectWorks {
 
     /// Правка замечания. Отправленное раньше — уже старое: мастеру надо отправить ещё раз; другому мастеру — заново.
     mutating func edit(_ id: UUID, with draft: RemarkDraft, at date: Date = Date()) {
-        guard draft.problem == nil else { return }
+        // Лишний пробел в конце — не правка: из‑за него замечание просилось бы к мастеру ещё раз.
+        let draft = draft.trimmed
+        guard draft.problem == nil, let before = remark(id).map({ RemarkDraft($0) }), before != draft else { return }
+        // Комнату замечания поправили — его проверка едет с ним, иначе в прежней осталась бы проблема без замечания.
+        if before.roomID != draft.roomID {
+            for index in checks.indices where checks[index].remarkID == id {
+                checks[index].roomID = draft.roomID
+                checks[index].room = draft.room
+            }
+        }
         change(id) { remark in
-            let before = RemarkDraft(remark)
-            guard before != draft else { return }
-            remark.title = draft.cleanTitle
-            remark.detail = draft.detail.trimmingCharacters(in: .whitespacesAndNewlines)
+            remark.title = draft.title
+            remark.detail = draft.detail
             remark.roomID = draft.roomID
             // Выбрали объект целиком — прежней комнаты у замечания больше нет.
             remark.room = draft.roomID == nil && before.roomID != nil ? "" : draft.room
-            remark.place = draft.place.trimmingCharacters(in: .whitespacesAndNewlines)
+            remark.place = draft.place
             remark.severity = draft.severity
             remark.due = draft.due
             remark.beforePhoto = draft.photo
@@ -336,7 +365,7 @@ extension ObjectWorks {
         if let at = checks.firstIndex(where: { $0.remarkID == id }) {
             removed.check = checks[at]
             removed.checkIndex = at
-            if checks[at].kind == .defect || checks[at].kind == .point { checks.remove(at: at) }
+            if !checks[at].ok, checks[at].kind == .defect || checks[at].kind == .point { checks.remove(at: at) }
         }
         tidy()
         return removed

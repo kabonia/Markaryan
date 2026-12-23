@@ -114,7 +114,7 @@ struct ObjectStagePath: Equatable {
     enum Status: Equatable {
         /// Пройден по данным объекта.
         case done
-        /// Человек отметил «Уже сделано».
+        /// Человек отметил «Уже сделано» — здесь или вехой старого «Плана стройки».
         case marked
         /// Человек отметил «Не нужно».
         case skipped
@@ -142,7 +142,6 @@ struct ObjectStagePath: Equatable {
 
     /// Сделано по данным — без отметок человека.
     func isDoneByFacts(_ stage: ObjectStage) -> Bool {
-        if let milestone = stage.milestone, facts.milestones.contains(milestone) { return true }
         switch stage {
         case .measure: return facts.rooms > 0
         case .design: return facts.designs > 0
@@ -153,8 +152,11 @@ struct ObjectStagePath: Equatable {
         }
     }
 
+    /// Отметил старой вехой «Плана стройки». Это слова человека, а не данные: такую отметку тоже можно вернуть.
+    private func isTicked(_ stage: ObjectStage) -> Bool { stage.milestone.map(facts.milestones.contains) ?? false }
+
     private func isBehind(_ stage: ObjectStage) -> Bool {
-        func passed(_ stage: ObjectStage) -> Bool { mark(stage) != nil || isDoneByFacts(stage) }
+        func passed(_ stage: ObjectStage) -> Bool { mark(stage) != nil || isTicked(stage) || isDoneByFacts(stage) }
         if passed(stage) || passed(.acceptance) { return true }
         // Ремонт идёт — обмер, дизайн, смету и закупку уже не ждём: раньше такой объект навсегда оставался «на дизайне».
         return stage.index < ObjectStage.works.index && (facts.worksStarted || passed(.works))
@@ -170,6 +172,7 @@ struct ObjectStagePath: Equatable {
         case .skipped: return .skipped
         case nil: break
         }
+        if isTicked(stage) { return .marked }
         if isBehind(stage) { return .passed }
         return stage == current ? .now : .ahead
     }
