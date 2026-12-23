@@ -443795,6 +443795,29 @@
           }
         }
       }
+    },
+    "Отдельно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por separado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分别"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -242,11 +242,16 @@ struct StudioPlanCanvas: View {
         }
     }
 
-    /// Выбранный предмет оказался под листом предмета — план сдвигается, предмет встаёт над листом (масштаб и
-    /// вписанный план не меняются). После обновления: только что поставленный предмет уже в модели холста.
+    /// Открыт лист предмета — предмет встаёт в свободной части экрана (`StudioPlanModel.reveal`); закрыли — план возвращается.
+    /// После обновления: только что поставленный предмет уже в модели холста.
     fileprivate func revealSelection() {
-        guard isActive, selectionBottom > 0, selection != nil, tool == .select, planLayers.furniture else { return }
-        let model = model, selection = selection, bottom = selectionBottom, top = insets.top
+        let model = model
+        guard selection != nil, selectionBottom > 0 else {
+            Task { @MainActor in model.settleSelection() }
+            return
+        }
+        guard isActive, tool == .select, planLayers.furniture else { return }
+        let selection = selection, bottom = selectionBottom, top = insets.top
         Task { @MainActor in model.reveal(selection, bottom: bottom, top: top) }
     }
 
@@ -1415,11 +1420,13 @@ final class StudioPlanModel: ObservableObject {
 
     private var fitScale: CGFloat { fitScale(in: freeRect) }
 
-    var transform: StudioPlanTransform {
+    var transform: StudioPlanTransform { transform(zoom: zoomValue, pan: panValue) }
+
+    private func transform(zoom: CGFloat, pan: CGSize) -> StudioPlanTransform {
         let free = freeRect
-        return StudioPlanTransform(screenCenter: CGPoint(x: free.midX + panValue.width, y: free.midY + panValue.height),
+        return StudioPlanTransform(screenCenter: CGPoint(x: free.midX + pan.width, y: free.midY + pan.height),
                                    planCenter: PlanPoint(x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2),
-                                   scale: fitScale * zoomValue)
+                                   scale: fitScale * zoom)
     }
 
     func fit(animated: Bool) {
@@ -1474,12 +1481,61 @@ final class StudioPlanModel: ObservableObject {
                       height: point.y - free.midY - CGFloat(anchor.y - center.y) * scale)
     }
 
-    /// Выбранный предмет ушёл под лист снизу (`bottom` — от нижнего края холста): план сдвигается вверх, чтобы предмет
-    /// с подписью размеров встал над листом, а меню над ним — ниже верхних кнопок (`top`). Масштаб не меняется.
+    /// План подстроен под выбранный предмет: вид до этого и после.
+    private var selectionLift: (zoom: CGFloat, pan: CGSize, toZoom: CGFloat, toPan: CGSize)?
+
+    /// Открыт лист предмета (`bottom` — его верх от нижнего края холста): предмет — посередине того, что осталось свободным, вместе с
+    /// меню над ним и подписью размеров под ним. План был вписан целиком — ещё и приближается, иначе предмет с ноготь; приблизил
+    /// человек — масштаб его, и пока предмет виден, вид не трогаем.
     func reveal(_ selection: ProStudioController.Selection?, bottom: CGFloat, top: CGFloat) {
-        guard drag.isFree, let rect = selectionRect(selection) else { return }
-        // Под предметом — подпись размеров и ручка поворота (~46 pt), над ним — тёмное меню (~58 pt).
-        reveal(rect, bottom: bottom + 46, top: top + 58)
+        guard drag.isFree, size.height > 0, let item = selectedItem(selection)?.item else { return }
+        // Над предметом — меню (~58 pt), под ним — подпись размеров и ручка поворота (~46 pt).
+        let area = CGRect(x: 16, y: top + 62, width: size.width - 32, height: size.height - bottom - 48 - top - 62)
+        guard area.width > 80, area.height > 40 else {
+            if let rect = selectionRect(selection) { reveal(rect, bottom: bottom + 46, top: top + 58) }
+            return
+        }
+        var base = (zoom: zoomValue, pan: panValue)
+        if let lift = selectionLift, stays(zoom: lift.toZoom, pan: lift.toPan) {
+            base = (lift.zoom, lift.pan)
+        } else if let lift = sheetLift, untouched(since: lift) {
+            base.pan = lift.before
+        }
+        let before = transform(zoom: base.zoom, pan: base.pan)
+        let corners = item.footprint.corners.map { before.screen($0) }
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        guard let left = xs.min(), let right = xs.max(), let up = ys.min(), let down = ys.max() else { return }
+        let rect = CGRect(x: left, y: up, width: max(1, right - left), height: max(1, down - up))
+        let whole = abs(base.zoom - 1) < 0.001
+        guard whole || !area.contains(rect) else {
+            settleSelection()
+            return
+        }
+        let closer = min(area.width * 0.5 / rect.width, area.height * 0.75 / rect.height)
+        let zoom = whole ? min(3, max(1, closer)) : base.zoom
+        let center = PlanPoint(x: item.footprint.corners.map(\.x).reduce(0, +) / 4, y: item.footprint.corners.map(\.y).reduce(0, +) / 4)
+        let target = pan(keeping: center, at: CGPoint(x: area.midX, y: area.midY), zoom: zoom)
+        selectionLift = (base.zoom, base.pan, zoom, target)
+        sheetLift = nil
+        guard !stays(zoom: zoom, pan: target) else { return }
+        set(zoom: zoom, pan: target, animated: true)
+    }
+
+    /// Лист предмета закрыт: план, который подвинули ради него и с тех пор не трогали, — на прежнее место.
+    func settleSelection() {
+        guard let lift = selectionLift else { return }
+        selectionLift = nil
+        guard drag.isFree, stays(zoom: lift.toZoom, pan: lift.toPan) else { return }
+        set(zoom: lift.zoom, pan: lift.pan, animated: true)
+    }
+
+    /// Вид стоит (или ещё едет) туда, куда его поставили.
+    private func stays(zoom: CGFloat, pan: CGSize) -> Bool {
+        func same(_ z: CGFloat, _ p: CGSize) -> Bool { abs(z - zoom) < 0.0001 && abs(p.width - pan.width) <= 1 && abs(p.height - pan.height) <= 1 }
+        if let lastTarget, !same(lastTarget.zoom, lastTarget.pan) { return false }
+        if same(zoomValue, panValue) { return true }
+        guard let animation, !animation.isCancelled else { return false }
+        return lastTarget != nil
     }
 
     /// Прямоугольник на экране уходит под лист или карточку снизу: план сдвигается вверх (не выше `top`).
