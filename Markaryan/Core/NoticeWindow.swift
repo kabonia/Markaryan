@@ -7,8 +7,7 @@ import UIKit
 // под студией. Поэтому у сообщений своё окно: над приложением и шаром Ники (normal+50), под согласием на ИИ (normal+100).
 // Касания мимо плашек проходят к экрану под ними; лист из сообщения («Пополнить») открывается у верхнего экрана приложения.
 //
-// Включить — одной строкой у корня, при появлении: `NoticeWindow.shared.install()`, и убрать с корня прежние наложения
-// (`HelperNoticeBanner()` и `.undoToastHost()`), иначе плашек будет две.
+// Включает корень (RootView): при появлении и при возвращении в приложение. Второго места для сообщений на корне нет.
 
 @MainActor final class NoticeWindow {
     static let shared = NoticeWindow()
@@ -95,28 +94,29 @@ struct AppToastView: View {
     let toast: AppToast
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: toast.kind.symbol).font(.body.weight(.bold)).foregroundStyle(Theme.accentTint).accessibilityHidden(true)
+        HStack(spacing: 10) {
+            Image(systemName: toast.kind.symbol).font(.headline.weight(.bold)).foregroundStyle(Theme.sceneAccent).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: toast.text).font(.subheadline.weight(.semibold))
-                if let note = toast.note { Text(verbatim: note).font(.footnote).opacity(0.75) }
+                if let note = toast.note { Text(verbatim: note).font(.footnote).opacity(0.8) }
             }
-            .foregroundStyle(Theme.panel)
+            .foregroundStyle(Theme.onScene)
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: .leading)
             Button { UndoCenter.shared.pressCurrent() } label: {
                 Group {
-                    if let button = toast.button { Text(button.tr).font(.subheadline.weight(.heavy)) } else { Image(systemName: "xmark").font(.footnote.weight(.bold)) }
+                    if let button = toast.button { Text(button.tr).font(.headline.weight(.heavy)) } else { Image(systemName: "xmark").font(.footnote.weight(.bold)) }
                 }
-                .foregroundStyle(Theme.accentTint)
-                .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+                .foregroundStyle(Theme.sceneAccent)
+                .padding(.horizontal, 14).frame(minWidth: 44, minHeight: 52)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PremiumPressStyle())
             .accessibilityLabel(Text((toast.button ?? "Закрыть").tr))
         }
-        .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 6)
-        .background(Theme.ink.opacity(0.94), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4)
+        .background(Theme.bar, in: MaketPlate())
+        .shadow(color: Theme.raisedShadow, radius: 12, x: 0, y: 6)
         .frame(maxWidth: 520)
         .gesture(DragGesture(minimumDistance: 12).onEnded { value in
             if value.translation.height > 16 { UndoCenter.shared.dismiss() }
