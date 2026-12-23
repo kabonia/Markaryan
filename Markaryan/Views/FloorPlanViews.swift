@@ -129,7 +129,9 @@ struct FloorPlanCanvas: View {
                     var normal = CGPoint(x: -(c.y - a.y), y: c.x - a.x)
                     let len = max(0.001, hypot(normal.x, normal.y)); normal = CGPoint(x: normal.x / len, y: normal.y / len)
                     // Put the label outside the room.
-                    if (mid.x + normal.x - center.x) * normal.x + (mid.y + normal.y - center.y) * normal.y < 0 { normal = CGPoint(x: -normal.x, y: -normal.y) }
+                    let outX: CGFloat = (mid.x + normal.x - center.x) * normal.x
+                    let outY: CGFloat = (mid.y + normal.y - center.y) * normal.y
+                    if outX + outY < 0 { normal = CGPoint(x: -normal.x, y: -normal.y) }
                     var label = CGPoint(x: mid.x + normal.x * (wallPoints + 9), y: mid.y + normal.y * (wallPoints + 9))
                     // Подпись вдоль стены (как на чертежах): у вертикальной стены — повёрнута и не уходит за край.
                     var angle = atan2(c.y - a.y, c.x - a.x)

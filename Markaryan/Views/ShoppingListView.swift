@@ -105,6 +105,9 @@ struct ShoppingListView: View {
                     if loaded { emptyState } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 80) }
                 } else {
                     hero
+                    if totals.needed + totals.inCart > 0 {
+                        MaketActionGroup { PlaceRow(.compareShops, "bag", "Где дешевле", "сравним магазины по этому списку", clip: "bag", last: true) }
+                    }
                     spendBanner
                     reminderCard
                     controls

@@ -71,6 +71,9 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
     /// Ссылка, как у операции в истории (по ней «Открыть» в истории находит архив).
     func archiveRef(key: String) -> String? {
         switch self {
+        // По этим ссылкам картинки возвращаются к варианту дизайна, если его вернули из «Оплаченных».
+        case .presentation: return "presentation:" + key
+        case .studioRender: return "renders:" + key
         case .walk: return (key.hasPrefix("house-") ? "house:" : "walk:") + key
         case .live360: return "live360:" + key
         case .docEstimate, .houseScan: return key

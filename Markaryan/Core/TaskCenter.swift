@@ -444,7 +444,7 @@ final class TaskCenter: ObservableObject {
     /// Раздел, где искать, если самого результата нет.
     private static func section(_ address: ResultAddress?) -> String {
         guard let address else { return "" }
-        return [.estimate, .payment, .shopping].contains(address.place) ? "smeta" : "render"
+        return [.estimate, .payment, .shopping, .shops].contains(address.place) ? "smeta" : "render"
     }
 
     /// Карточка процесса в Dynamic Island и на экране блокировки (smetapro://process/<вид>?id=<номер>): готовое — сразу

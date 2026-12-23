@@ -31,6 +31,8 @@ import UIKit
         case .planImage: return address.object.map(PlanImageDraft.exists) ?? false
         case .answer: return PaidAnswers.shared.ticket(key)?.state == .answered
         case .payment, .shopping: return address.object == nil || workspace(address.object) != nil
+        // Закупка есть и без объекта — у неё свой номер.
+        case .shops: return address.object == nil || address.object == AppStore.looseWorkID || workspace(address.object) != nil
         case .task: return id.flatMap(owner(ofTask:)) != nil
         case .work, .remark, .report, .act: return id.flatMap { owner(ofRecord: $0, address.place) } != nil
         case .photos: return address.object == nil || workspace(address.object) != nil
@@ -70,6 +72,7 @@ import UIKit
         case .saved: return .file(key)
         case .payment: return id.map { .payment($0) } ?? .payments
         case .shopping: return .shopping
+        case .shops: return .compareShops
         case .work: return id.map { .work($0) }
         case .remark: return id.map { .remark($0) }
         case .report: return id.map { .report($0) }
@@ -147,6 +150,7 @@ import UIKit
         case .estimate: place = .estimate
         case .payment: place = .payments
         case .shopping: place = .shopping
+        case .shops: place = .compareShops
         case .task: place = .tasks
         case .work: place = .schedule
         case .remark: place = .remarks

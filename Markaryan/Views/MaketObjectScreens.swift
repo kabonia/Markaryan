@@ -216,6 +216,7 @@ struct MaketObjectVariantsView: View {
 struct MaketObjectDocsView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     @ObservedObject private var links = ObjectLinks.shared
     @ObservedObject private var billing = BillingCenter.shared
     @State private var export: Set<ExportSendSheet.Format>?
@@ -266,6 +267,8 @@ struct MaketObjectDocsView: View {
 
                 section("Договор и приёмка")
                 VStack(spacing: 0) {
+                    docRow(symbol: "signature", title: "Договор с мастером".tr, note: "сроки, цена и платежи по этапам".tr) { open(.contracts) }
+                    Divider().overlay(Theme.hairline).padding(.leading, 62)
                     docRow(symbol: "banknote", title: "Платежи по договору".tr, note: "этапы, суммы и сроки".tr) {
                         MoneyHubSection.payments.open(in: store)
                     }

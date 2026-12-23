@@ -7,14 +7,6 @@ import Foundation
 // • комната запоминается под ключом: «На что ушли кредиты» пишет её второй строкой и открывает.
 // Без экрана и сети — Tests/Credits.
 
-/// Для чего запускали: комната, дом, чек — строкой, и где это открыть.
-struct AIPlace: Codable, Equatable, Hashable, Sendable {
-    /// «Кухня», «Дом снаружи» — как назвал человек (не переводится).
-    var title: String
-    var planID: UUID? = nil
-    var objectID: UUID? = nil
-}
-
 struct AILaunch: Equatable, Sendable {
     let work: AIWork
     /// Сколько кредитов человек разрешил, нажав кнопку с ценой; nil — точной цены не показывали.
@@ -79,13 +71,7 @@ struct AILaunch: Equatable, Sendable {
 /// Ключ запроса → работа и комната. Только на этом iPhone: серверу названия комнат не нужны. Нет записи (другой iPhone, старая
 /// сборка) — история показывает то, что знает сервер.
 enum AILaunchLog {
-    struct Entry: Codable, Equatable, Sendable {
-        var key: String
-        /// `AIWork.rawValue` — строкой: работу, которой эта сборка не знает, список переживёт.
-        var work: String
-        var place: AIPlace?
-        var at: Date
-    }
+    typealias Entry = AILaunchEntry
 
     static let storageKey = "ai.launches"
     /// Помним столько последних запросов — это месяцы работы и десятки килобайт.

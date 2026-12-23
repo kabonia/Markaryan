@@ -20,6 +20,7 @@ check(ResultAddress.of(task: "street360-rooms-abc") == ResultAddress(.walk, id: 
 check(ResultAddress.of(task: "house360-h1") == ResultAddress(.house, id: "h1", part: "360"), "house 360")
 check(ResultAddress.of(task: "housephotos-house-980-270") == ResultAddress(.house, id: "house-980-270", part: "photos"), "house photos")
 check(ResultAddress.of(task: "housescan-7f3a") == ResultAddress(.houseScans, id: "7f3a") && ResultAddress.of(task: "housescan-") == nil, "a finished house model opens that very house")
+check(ResultAddress.of(task: "shops-\(a.uuidString)") == ResultAddress(.shops, object: a) && ResultAddress.of(task: "shops-") == nil, "shop prices of an object")
 check(ResultAddress.of(task: "render-studio-1A2B3C4D") == nil, "a studio render is known only by its file")
 check(ResultAddress.of(task: "render-мусор") == nil && ResultAddress.of(task: "smeta-") == nil && ResultAddress.of(task: "demo") == nil, "unknown ids")
 

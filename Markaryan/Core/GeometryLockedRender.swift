@@ -75,7 +75,7 @@ struct LockedRenderResult {
 }
 
 extension LockedRenderResult {
-    /// Пометка к точному 3D‑кадру, уже переведённая: «ИИ исказил геометрию…» и, если сервер вернул кредиты за кадр,
+    /// Пометка к точному 3D‑кадру, уже переведённая: «ИИ нарисовал неточно…» и, если сервер вернул кредиты за кадр,
     /// «Кредиты за кадр возвращены: N». Для плашки хода — через « · », для подписи под кадром — с новой строки.
     func fallbackMessage(_ separator: String = "\n") -> String {
         [GeometryLockedRender.fallbackNote.tr, RenderRefund.note(refundedCredits), chargeNote].compactMap { $0 }.joined(separator: separator)
@@ -257,7 +257,7 @@ private struct LockedVerifyPrep: Sendable {
     /// Меньше этого на попытку не остаётся смысла: кадр 2K у движков — 10–95 с плюс отправка и проверка.
     nonisolated static let minAttemptTime: TimeInterval = 30
     /// Пометка у кадра, где показан точный 3D (экран показывает через .tr).
-    static let fallbackNote: String = "ИИ исказил геометрию — показан точный 3D‑кадр"
+    static let fallbackNote: String = "ИИ нарисовал неточно — показываем вид из 3D"
 
     /// Перерисовок на задачу из `frames` кадров: четверть кадров, округлённая вверх, но не меньше одной.
     /// Тот же запас и в цене (`credits`), и в работе (`RenderJobState.begin`) — списать больше показанного нельзя.
