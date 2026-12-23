@@ -29,7 +29,8 @@ struct EngineeringMoney: Equatable {
         for (room, own) in zip(plan.rooms, devices) {
             let electric = Self.electric(own, room: room), water = Self.plumbing(own, room: room)
             // Мат — 150 Вт на 1 м²; площадь — до десятых, как в закупке.
-            let area = (own.filter { $0.kind == .floorHeating }.compactMap(\.value).reduce(0, +) / 150 * 10).rounded() / 10
+            let watts: Double = own.filter { $0.kind == .floorHeating }.compactMap(\.value).reduce(0, +)
+            let area: Double = (watts / 150 * 10).rounded() / 10
             func work(itemized: Bool) -> [WorkQuantity] {
                 (electric.quantities(itemized: itemized) + [WorkQuantity(code: "el.floorHeating", quantity: area)])
                     .filter { $0.quantity > 0 }.map { WorkQuantity(code: $0.code, quantity: $0.quantity) }
