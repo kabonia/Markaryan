@@ -202,16 +202,9 @@ struct ScanGuideView<Extras: View>: View {
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity)
             }
-            HStack(spacing: 12) {
+            MaketButtonRow {
                 if let onManual {
-                    Button { Haptics.tap(); onManual() } label: {
-                        Label(manualTitle.tr, systemImage: manualIcon).font(.headline).foregroundStyle(Theme.ink)
-                            .lineLimit(1).minimumScaleFactor(0.85)
-                            .frame(minHeight: 54).padding(.horizontal, 18)
-                            .softCard(radius: 18)
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                    .fixedSize(horizontal: true, vertical: false)
+                    MaketButton(title: manualTitle, icon: manualIcon, primary: false) { onManual() }
                 }
                 if let onStart {
                     PrimaryButton(title: startTitle, icon: "viewfinder") { onStart() }

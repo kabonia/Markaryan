@@ -500,10 +500,9 @@ struct WallMaterialApplySheet: View {
                 }
             }
             .padding(20)
-            .padding(.bottom, 80)
         }
         .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             MaketButtonRow {
                 MaketButton(title: "В смету и закупку", icon: "cart.badge.plus", fill: true) {
                     WallMaterialApply.run(material, area: area, price: price, plan: plan, wall: wall, store: store)

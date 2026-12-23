@@ -52,15 +52,6 @@ enum FoldingRuler {
         return Pose(angles: angles, joints: joints)
     }
 
-    /// Живая заставка начинается с готового дома — с того же кадра, что показал системный экран запуска: дом быстро
-    /// разбирается в метр и складывается снова. `time` — доля ролика, ответ — положение для `pose(at:)`.
-    static func replay(at time: Double) -> Double {
-        let time = min(max(time, 0), 1)
-        return time < unfold ? 1 - eased(time / unfold) : (time - unfold) / (1 - unfold)
-    }
-    /// Доля ролика, за которую дом разбирается.
-    private static let unfold = 0.26
-
     /// Плавный разгон и торможение.
     private static func eased(_ value: Double) -> Double {
         let time = min(max(value, 0), 1)
@@ -68,13 +59,13 @@ enum FoldingRuler {
     }
 }
 
-/// Разметка картинки `LaunchMark` — первого кадра приложения: дом, название, линейка. Одна и та же картинка стоит в системном
+/// Разметка картинки `LaunchMark` — первого кадра приложения: сложенный метр, название, линейка. Одна и та же картинка стоит в системном
 /// экране запуска (Info.plist, UILaunchScreen) и в `SplashView`, по центру всего экрана; поверх неё приложение рисует только
 /// то, что движется. Картинку по этим же числам рисует tools/media/launch-mark.js — меняете здесь, меняйте и там.
 enum LaunchMark {
     static let width = 320.0
     static let height = 500.0
-    /// Дом: верх и ширина нижнего звена (от него — все размеры метра).
+    /// Место готового дома: верх и ширина нижнего звена (от него — все размеры метра). Сложенный метр стоит по его центру.
     static let houseTop = 12.0
     static let base = 212.0
     static let houseHeight = 317.0
@@ -88,10 +79,29 @@ enum LaunchMark {
     static let pad = 300.0 / 212.0
 }
 
-/// Живая заставка — раз в день: при первом запуске дня метр складывается, дальше сразу стоит готовый дом.
-enum SplashDay {
-    static func isDue(last: Date?, now: Date, calendar: Calendar = .current) -> Bool {
-        guard let last else { return true }
-        return !calendar.isDate(last, inSameDayAs: now)
+/// Экран загрузки при каждом холодном запуске. Метр складывается в дом, а приложение тем временем загружается за ним.
+/// Готово раньше — ролик доигрывает; дольше — готовый дом стоит, и под названием видно, что загрузка идёт.
+enum SplashPlan {
+    /// Длина ролика, с.
+    static let length = 1.45
+    /// Полоса доходит до конца не быстрее этого, с: иначе последний кусок не движется, а прыгает.
+    static let lastPush = 0.2
+
+    /// Открывать ли приложение. Не загрузилось — никогда; касание и готовый дом («Уменьшение движения») ролика не ждут.
+    static func opens(ready: Bool, elapsed: Double, tapped: Bool, still: Bool) -> Bool {
+        ready && (tapped || still || elapsed >= length)
+    }
+
+    /// Доля полосы, пока приложение не готово. Сколько осталось, заранее не знаем, поэтому полоса не доходит до конца
+    /// сама: за время ролика — до 0,8, дальше всё медленнее. Полная она, только когда приложение загрузилось.
+    static func fill(at elapsed: Double) -> Double {
+        guard elapsed > 0 else { return 0 }
+        if elapsed < length { return 0.8 * elapsed / length }
+        return 0.8 + 0.16 * (1 - exp(-(elapsed - length) / 4))
+    }
+
+    /// За сколько секунд полоса дойдёт до конца, когда приложение готово: вместе с роликом.
+    static func finish(elapsed: Double, tapped: Bool, still: Bool) -> Double {
+        tapped || still ? lastPush : max(length - elapsed, lastPush)
     }
 }

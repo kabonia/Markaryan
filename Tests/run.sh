@@ -23,12 +23,12 @@ fi
 # Имена роликов, картинок и SF Symbols из кода существуют: опечатка не ломает сборку, а оставляет пустую плитку.
 python3 tools/media_check.py
 
-# Заставка: складной метр складывается в замкнутый дом, звенья не растягиваются, живая заставка — раз в день.
+# Экран загрузки: складной метр складывается в замкнутый дом, звенья не растягиваются, приложение ждёт ролик и не дольше.
 swiftc -swift-version 5 -O "$CORE/FoldingRuler.swift" Tests/Splash/main.swift -o "$OUT/markaryan-splash-tests"
+"$OUT/markaryan-splash-tests"
 # Запуск и снимки: итог самопроверки есть в файле и при зависании, маршруты — с чистого листа, макет помещается в плитку.
 swiftc -swift-version 5 -O "$CORE/SelfTestLog.swift" "$CORE/MaketFit.swift" "$CORE/AppPlaces.swift" Tests/Launch/main.swift -o "$OUT/markaryan-launch-tests"
 "$OUT/markaryan-launch-tests"
-"$OUT/markaryan-splash-tests"
 
 # Строительный уровень: режим сам и без дрожания, углы и нужный уклон, что поднять, сглаживание, настройка в два положения.
 swiftc -swift-version 5 -O "$CORE/LevelMath.swift" Tests/Level/main.swift -o "$OUT/markaryan-level-tests"

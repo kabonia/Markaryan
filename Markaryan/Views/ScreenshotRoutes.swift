@@ -35,7 +35,7 @@ enum ScreenshotRoute {
     /// ещё одного NavigationStack: страницы уходили в наружный стек и накрывали вкладки, а `AppNavigator` сбрасывал
     /// внутренний — и на экране оставалась пустая белая страница со стрелкой.
     static func isWholeApp(_ route: String) -> Bool {
-        if ["root", "tour", "splash", "nav-selftest"].contains(route) || frame[route] != nil { return true }
+        if ["root", "tour", "nav-selftest"].contains(route) || frame[route] != nil { return true }
         let sample = "maket-a2-"
         guard route.hasPrefix(sample) else { return false }
         let name = String(route.dropFirst(sample.count))
@@ -159,8 +159,6 @@ enum ScreenshotRoute {
             DocEstimateHubView()
         } else if route == "docsnew" {
             DocEstimateNewView()
-        } else if route == "splash" {
-            SplashView()
         } else if route == "kp" || route == "kpco" {
             ProposalPreviewRoute(company: route == "kpco")
         } else if route == "housescans" {

@@ -5,7 +5,7 @@ import QuartzCore
 /// UI‑тест; в обычном запуске флага нет, и функции сразу выходят). Работает и в Release — скорость меряем там.
 /// То же для снимков экранов (`-screenshotRoute`, только отладка): итог — Documents/launch-times.txt, запуски подряд.
 /// Порядок запуска: app_init → delegate_launch → launch splash → splash_shown (кадр на экране) → store_init →
-/// app_opens → launch route или launch main.
+/// launch route или launch main (собрано под заставкой) → app_ready → app_opens.
 /// Пишет в tmp контейнера приложения файл qa-perf.log (время — секунды от 1970, как в steps.tsv теста):
 ///   launch <экран> <секунды от старта процесса> — первый кадр заставки, знакомства, главной;
 ///   mark <этап> <секунды от старта процесса> — этапы запуска (init приложения, AppDelegate, AppStore);
@@ -57,7 +57,7 @@ enum QAPerf {
 
     /// Включить сторож главного потока (раз за запуск).
     static func start() {
-            guard enabled else { return }
+        guard enabled else { return }
         if let route = UserDefaults.standard.string(forKey: "screenshotRoute") { write("маршрут " + route) }
         write(String(format: "start %.3f", Date().timeIntervalSince1970 - processStart))
         let thread = Thread {
@@ -81,7 +81,7 @@ enum QAPerf {
         }
         thread.qualityOfService = .userInteractive
         thread.start()
-        }
+    }
 
     /// Этап запуска: секунды от старта процесса (сразу, без ожидания кадра).
     static func mark(_ stage: String) {
@@ -91,7 +91,7 @@ enum QAPerf {
 
     /// Первый кадр экрана после запуска (один раз на экран).
     static func firstFrame(_ screen: String) {
-            guard enabled else { return }
+        guard enabled else { return }
         DispatchQueue.main.async {
             lock.lock(); let fresh = logged.insert("launch " + screen).inserted; lock.unlock()
             guard fresh else { return }
