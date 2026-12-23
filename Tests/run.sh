@@ -10,7 +10,7 @@ PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swif
 { echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanPaymentStage.swift"
 OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectMoney.swift $CORE/ShoppingList.swift $CORE/ObjectPurchase.swift $CORE/MoneyLedger.swift $CORE/BudgetSources.swift $CORE/PaymentMoments.swift $CORE/ObjectWorks.swift $CORE/AcceptanceMeasure.swift $CORE/RoomAcceptance.swift $CORE/RemarkFlow.swift $CORE/WorksPlan.swift $CORE/ObjectStages.swift $CORE/WorksWaiting.swift $CORE/WorksSync.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
 # Кредиты, «Оплаченные» и удаление: один набор на несколько блоков.
-CREDIT_FILES="$CORE/AIActionLog.swift $CORE/AIWork.swift $CORE/AIPrices.swift $CORE/AILaunch.swift $CORE/BillingModel.swift $CORE/NikaPay.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift Tests/Credits/Stubs.swift"
+CREDIT_FILES="$CORE/AIActionLog.swift $CORE/AIWork.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift"
 
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" Tests/main.swift -o "$OUT/markaryan-calc-tests"
 "$OUT/markaryan-calc-tests"
@@ -252,7 +252,7 @@ for name in "PhotoCount+App" "SavedResults+App"; do
   sed -e 's/^import SwiftUI$/import Foundation/' -e '/^import UIKit$/d' -e '/^import PDFKit$/d' "$CORE/$name.swift" > "$OUT/Paid$name.swift"
 done
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O ${SAVED_FILES% Tests/Credits/Stubs.swift*} ${SAVED_FILES#*Stubs.swift } "$CORE/FilesLibrary.swift" "$OUT/MarketEstimateRows.swift" "$OUT/PaidPhotoCount+App.swift" "$OUT/PaidSavedResults+App.swift" Tests/PaidWork/Stubs.swift Tests/PaidWork/main.swift -o "$OUT/markaryan-paid-work-tests"
+swiftc -swift-version 5 -O $SAVED_FILES "$CORE/FilesLibrary.swift" "$OUT/MarketEstimateRows.swift" "$OUT/PaidPhotoCount+App.swift" "$OUT/PaidSavedResults+App.swift" Tests/PaidWork/Stubs.swift Tests/PaidWork/main.swift -o "$OUT/markaryan-paid-work-tests"
 "$OUT/markaryan-paid-work-tests"
 # Комната по фото: окна и двери от ИИ — на своих стенах, стены считаются без них, стиль из «Дизайна по фото» — вариантом комнаты.
 # Calculator.swift есть в обоих списках: из второго берём всё после него.
