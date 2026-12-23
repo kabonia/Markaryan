@@ -787,7 +787,8 @@ struct PlanSketchView: View {
         let name = named.name.trimmingCharacters(in: .whitespacesAndNewlines)
         named.name = name.isEmpty ? "Моя квартира".tr : name
         let plans = Sketch.plans(named)
-        guard !plans.isEmpty else { return }
+        // Второе касание «Готово», пока экран закрывается, вторую квартиру не заведёт.
+        guard !plans.isEmpty, !finished else { return }
         // Нарисовано от руки: комнаты ждут проверки рулеткой.
         store.floorPlans.append(contentsOf: plans.map { $0.measured(.sketch) })
         UserDefaults.standard.set(PlanEditor.meters(sketch.ceilingHeight), forKey: "manualRoom.height")

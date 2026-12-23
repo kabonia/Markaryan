@@ -852,6 +852,9 @@ extension MaketRoomInfo {
 }
 
 extension WallNames {
+    /// «Стена А» по номеру из разбора скана; перегородка внутри комнаты буквы не имеет.
+    func name(_ number: Int) -> String { side(number).map(MaketWalls.title) ?? "Перегородка".tr }
+
     func title(_ wall: WallSide) -> String { MaketWalls.title(wall, names: self) }
 }
 

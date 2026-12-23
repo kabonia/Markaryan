@@ -382086,6 +382086,52 @@
           }
         }
       }
+    },
+    "Скан: пол, стены и углы ровные": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan: floor, walls and corners are even"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escaneo: suelo, paredes y esquinas rectos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描：地面、墙面和墙角均平整"
+          }
+        }
+      }
+    },
+    "Ровность по скану": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evenness from the scan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nivelación según el escaneo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描得出的平整度"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
