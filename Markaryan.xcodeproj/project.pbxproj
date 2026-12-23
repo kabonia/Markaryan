@@ -413,6 +413,7 @@
 		C16750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift */; };
 		C1148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift */; };
 		C12B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift */; };
+		C1414EAE48AF0B8B18834C3B /* Markaryan/Core/RoomTaste.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2414EAE48AF0B8B18834C3B /* Markaryan/Core/RoomTaste.swift */; };
 		C172FF1DE9A14030D704073E /* Markaryan/Core/DesignArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = C272FF1DE9A14030D704073E /* Markaryan/Core/DesignArchive.swift */; };
 		C18FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift */; };
 		C1EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift */; };
@@ -799,6 +800,7 @@
 		C26750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomWalls.swift; sourceTree = "<group>"; };
 		C2148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomMaketFaces.swift; sourceTree = "<group>"; };
 		C22B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomRetake.swift; sourceTree = "<group>"; };
+		C2414EAE48AF0B8B18834C3B /* Markaryan/Core/RoomTaste.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomTaste.swift; sourceTree = "<group>"; };
 		C272FF1DE9A14030D704073E /* Markaryan/Core/DesignArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/DesignArchive.swift; sourceTree = "<group>"; };
 		C28FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/RoomMove+App.swift"; sourceTree = "<group>"; };
 		C2EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomMove.swift; sourceTree = "<group>"; };
@@ -1266,6 +1268,7 @@
 				C26750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift */,
 				C2148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift */,
 				C22B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift */,
+				C2414EAE48AF0B8B18834C3B /* Markaryan/Core/RoomTaste.swift */,
 				C272FF1DE9A14030D704073E /* Markaryan/Core/DesignArchive.swift */,
 				C28FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift */,
 				C2EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift */,
@@ -2103,6 +2106,7 @@
 				C16750DE16E3682DD10C9D9B /* Markaryan/Core/RoomWalls.swift in Sources */,
 				C1148DC8973D0CC4CC9F6EDE /* Markaryan/Core/RoomMaketFaces.swift in Sources */,
 				C12B00E954FB1E4E50FF1051 /* Markaryan/Core/RoomRetake.swift in Sources */,
+				C1414EAE48AF0B8B18834C3B /* Markaryan/Core/RoomTaste.swift in Sources */,
 				C172FF1DE9A14030D704073E /* Markaryan/Core/DesignArchive.swift in Sources */,
 				C18FECA02DCD03CDE673694C /* Markaryan/Core/RoomMove+App.swift in Sources */,
 				C1EF2E1192880290920BFC0B /* Markaryan/Core/RoomMove.swift in Sources */,

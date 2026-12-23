@@ -139,6 +139,14 @@ extension AppStore {
 
     // MARK: Варианты дизайна
 
+    /// Лист стиля: «Как в гостиной» — другие комнаты с дизайном, и вкусы, которые помнит помощник (их можно снять). Выключено
+    /// «Запоминать, что вам нравится» — пусто. Дописать в пожелания — `DesignTastes.wishes`.
+    func designHints(_ planID: FloorPlan.ID?) -> (examples: [RoomExample], tastes: [String]) {
+        let memory = AssistantMemory.shared
+        guard memory.learns else { return ([], []) }
+        return (RoomExample.list(for: planID, in: floorPlans), DesignTastes.pick(memory.memory.facts.map(\.text)))
+    }
+
     /// Выбрать вариант дизайна комнаты: с этого момента его берут прогулка, 360°, ролик, студия, чертежи и смета. Из студии —
     /// тоже отсюда: `savePlan` порядок вариантов не меняет.
     @discardableResult
