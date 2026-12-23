@@ -195,7 +195,8 @@ let pano = DataDeletion.remove(.panorama, key: "p2", title: "Панорама")
 check(pano.archived == 0 && pano.removed == 1 && !exists("Panoramas/p2"), "free panorama")
 
 // Ключи настроек объекта и комнаты.
-check(DataDeletion.defaultsKeys(project: objectA).count == 6 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
+check(DataDeletion.defaultsKeys(project: objectA).count == 7 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
+check(DataDeletion.defaultsKeys(project: objectA).contains("engineering.\(objectA.uuidString)"), "electrics and pipes of the object go with it")
 check(DataDeletion.defaultsKeys(plan: plan) == ["roomWorks.\(plan.uuidString)"], "room keys")
 
 // Личное вне объектов: память помощника и кэш его голоса — стираются «Забыть всё» и удалением всех данных.

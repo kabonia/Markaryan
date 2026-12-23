@@ -144,7 +144,8 @@ enum SavedResults {
 extension SavedResults {
     /// Ответ пришёл, когда экрана уже не было (приложение закрывали): дописать его в запись — без нового запроса и второй
     /// оплаты. `request` — ключ, с которым запрос ушёл; `body` — его тело: у поиска цен там позиции; `answer` — то, что
-    /// просил экран. nil — ключ не наш, записи уже нет или ответ не читается.
+    /// просил экран. nil — ключ не наш, записи уже нет или ответ не читается. Тот же ответ второй раз ничего не меняет:
+    /// правки человека важнее.
     static func deliver(_ answer: Data, request ref: String, body: [String: Any] = [:]) -> (kind: SavedResultKind, id: UUID)? {
         guard let target = owner(ofRequest: ref) else { return nil }
         func read<Answer: Decodable>(_ type: Answer.Type) -> Answer? { try? decoder().decode(type, from: answer) }
@@ -154,30 +155,42 @@ extension SavedResults {
             guard !asks.isEmpty, let found = read(MarketEstimate.self) else { return nil }
             return (asks, found)
         }
+        /// Пока ответ шёл, город сменили и цены нового уже нашли — прежним городом их не затираем.
+        func late(_ asks: [PriceAsk], _ found: MarketEstimate, after known: FoundPrices?, of owner: String) -> Bool {
+            guard let known, !known.entries.isEmpty, !known.isFor(found.city) else { return false }
+            return FoundPrices.requestKey(owner, city: found.city, asks: asks, after: known) != ref
+        }
         let saved: Bool
         switch target.kind {
         case .quote:
             guard var record = load(QuoteCheckRecord.self, target.id) else { return nil }
             if ref == record.readKey {
+                guard record.isDraft else { return target }
                 guard let reading = read(QuoteReading.self), !reading.lines.isEmpty else { return nil }
                 record.reading = reading
             } else {
                 guard let prices = market() else { return nil }
+                guard !late(prices.asks, prices.found, after: record.prices, of: record.readKey) else { return target }
                 record.merge(prices.asks, prices.found)
             }
             saved = save(record)
         case .count:
-            guard var record = load(PhotoCountRecord.self, target.id), let answer = read(CountAnswer.self),
+            guard var record = load(PhotoCountRecord.self, target.id),
                   let part = record.parts.first(where: { record.requestKey($0) == ref }) else { return nil }
+            guard part.awaits else { return target }
+            guard let answer = read(CountAnswer.self) else { return nil }
             record.apply(answer, to: part.id)
             saved = save(record)
         case .sizes:
-            guard var record = load(RoomSizesRecord.self, target.id), let answer = read(PhotoRoomReading.self) else { return nil }
+            guard var record = load(RoomSizesRecord.self, target.id) else { return nil }
+            guard record.isDraft else { return target }
+            guard let answer = read(PhotoRoomReading.self) else { return nil }
             record.fill(answer)
             saved = save(record)
         case .prices:
             guard let prices = market() else { return nil }
             var record = load(MaterialPriceRecord.self, target.id) ?? MaterialPriceRecord(owner: target.id, city: prices.found.city)
+            guard !late(prices.asks, prices.found, after: record.prices, of: request(.prices, target.id)) else { return target }
             record.prices.merge(prices.asks, prices.found.items, city: prices.found.city)
             saved = save(record)
         }

@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Проверка сметы мастера: прочитанная смета против цен города. Чтение и поиск цен — два отдельных платных шага,
 // поэтому каждый сохраняется сразу: прочитали — уже на диске, нашли цены — дописали. Сервер ищет цены не больше чем
 // по 40 позициям за раз: сначала сверяем самые дорогие, остальные честно числятся «не сверяли», а не «цену не нашли».
-// Запросы и хранение — QuoteCheck+App.swift. Только Foundation (Tests/SavedResults).
+// Запросы и хранение — SavedResults+App.swift. Только Foundation (Tests/SavedResults).
 
 struct QuoteLine: Codable, Hashable {
     var name: String
@@ -36,8 +36,10 @@ struct QuoteLine: Codable, Hashable {
         name = title
         kind = (try? c.decode(String.self, forKey: .kind)) == "work" ? "work" : "material"
         unit = ((try? c.decode(String.self, forKey: .unit)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        quantity = LooseNumber.read(c, .quantity) ?? 1
-        price = LooseNumber.read(c, .price, signed: true) ?? 0
+        let amount = LooseNumber.read(c, .quantity, signed: true) ?? 1, each = LooseNumber.read(c, .price, signed: true) ?? 0
+        // Скидку пишут и минусом у количества: «−1 × 10 000» — минус остаётся у цены, иначе она прибавится к итогу.
+        quantity = abs(amount)
+        price = amount < 0 ? -abs(each) : each
     }
 }
 
@@ -203,8 +205,18 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
 
     // MARK: Вывод
 
+    /// Строки сметы и как о каждой спросить рынок. «Плинтус, м» бывает и материалом, и работой, а цены у них разные: работу
+    /// тогда так и называем, иначе её сравнили бы с ценой материала.
+    private var items: [(line: QuoteLine, ask: PriceAsk)] {
+        let goods = Set(lines.filter { $0.kind != "work" }.map(\.key))
+        return lines.map { line in
+            let name = line.kind == "work" && goods.contains(line.key) ? line.name + " — работа" : line.name
+            return (line, PriceAsk(name: name, kind: line.kind, unit: line.unit, quantity: line.quantity))
+        }
+    }
+
     var verdicts: [QuoteVerdict] {
-        lines.enumerated().map { QuoteVerdict(id: $0.offset, line: $0.element, market: prices?.entries[$0.element.key]?.row) }
+        items.enumerated().map { QuoteVerdict(id: $0.offset, line: $0.element.line, market: prices?.entries[$0.element.ask.key]?.row) }
     }
 
     /// Сначала завышенные (по размеру переплаты), потом подозрительно дешёвые, остальное — как в смете.
@@ -258,7 +270,8 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
         /// Прочитали, а цены ещё не искали.
         case unchecked
         case over(Double)
-        /// Переплаты не видно; `all` — сверили всё, что можно.
+        /// Переплаты не видно; `all` — сверили всё, и цены нашлись хотя бы для половины суммы: иначе «цены обычные» — слишком
+        /// смело.
         case fair(all: Bool)
         /// Ни одной цены рынка не нашлось.
         case nothing
@@ -272,7 +285,7 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
         if all == 0 { return .noPrices }
         if left == all { return .unchecked }
         if overpay > 0 { return .over(overpay) }
-        return comparedCount == 0 ? .nothing : .fair(all: left == 0)
+        return comparedCount == 0 ? .nothing : .fair(all: left == 0 && checkedShare >= 0.5)
     }
 
     /// Чья смета: фирма из сметы или «Смета мастера».
@@ -290,21 +303,22 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
         }
     }
 
-    /// Сколько сверили: «Сверили 40 из 100 позиций — это 92 % суммы сметы». nil — сверять ещё не начинали или сверили всё.
+    /// Сколько сверили: «Сверили 40 из 100 позиций — это 92 % суммы сметы». Позиция, которой цену не нашли, не сверена.
+    /// nil — сверять ещё не начинали, ни одной цены не нашли или сверили всё.
     func progress(_ text: ResultText) -> String? {
-        let all = askCount, asked = all - waiting.count
-        guard asked > 0, asked < all else { return nil }
-        return String(format: text.tr("Сверили %lld из %lld позиций — это %lld %% суммы сметы"), asked, all, Int((checkedShare * 100).rounded(.down)))
+        let all = asks, found = all.filter { prices?.entry($0)?.row.hasPrice == true }.count
+        guard found > 0, found < all.count else { return nil }
+        return String(format: text.tr("Сверили %lld из %lld позиций — это %lld %% суммы сметы"), found, all.count, Int((checkedShare * 100).rounded(.down)))
     }
 
     // MARK: Что ещё сверить
 
     /// Все позиции с ценой — одинаковые одной строкой, самые дорогие первыми: на них и бывает переплата.
     private var asks: [PriceAsk] {
-        let priced = lines.filter { $0.price > 0 }
+        let priced = items.filter { $0.line.price > 0 }
         var sums: [String: Double] = [:]
-        for line in priced { sums[line.key, default: 0] += line.total }
-        return FoundPrices.unique(priced.map { PriceAsk(name: $0.name, kind: $0.kind, unit: $0.unit, quantity: $0.quantity) })
+        for item in priced { sums[item.ask.key, default: 0] += item.line.total }
+        return FoundPrices.unique(priced.map(\.ask))
             .enumerated().sorted { a, b in
                 let x = sums[a.element.key] ?? 0, y = sums[b.element.key] ?? 0
                 return x != y ? x > y : a.offset < b.offset
@@ -336,12 +350,12 @@ struct QuoteCheckRecord: SavedRecord, Hashable {
         prices = all
     }
 
-    /// Доля суммы сметы, которую уже сверили, 0…1.
+    /// Доля суммы сметы, которой нашлась цена рынка, 0…1.
     var checkedShare: Double {
         let priced = verdicts.filter { $0.level != .blank }
         let all = priced.reduce(0) { $0 + $1.line.total }
         guard all > 0 else { return 0 }
-        return priced.reduce(0) { $0 + ($1.level == .skipped ? 0 : $1.line.total) } / all
+        return priced.reduce(0) { $0 + ($1.marketUnit == nil ? 0 : $1.line.total) } / all
     }
 
     /// Ключ чтения: повтор после обрыва связи или закрытия приложения сервер отдаёт без второй оплаты.

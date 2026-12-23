@@ -55,6 +55,10 @@ check(reading.lines[2].kind == "material", "unknown kind is a material")
 check(reading.lines[3].price == -10_000, "discount keeps its minus")
 check(reading.lines[4].price == 0 && reading.lines[4].quantity == 1, "impossible numbers are dropped, not crashed on")
 check(reading.possiblyMissing == ["Грунтовка"], "empty hints skipped")
+// Скидка минусом у количества («−1 × 10 000») уменьшает итог, а не прибавляется к нему.
+let minus = decode(QuoteReading.self, #"{"lines":[{"name":"Работы","kind":"work","unit":"","quantity":1,"price":50000},{"name":"Скидка","kind":"work","unit":"","quantity":-1,"price":10000},{"name":"Скидка 2","kind":"work","unit":"","quantity":"-2","price":"-500"}]}"#)!
+check(minus.lines.map(\.total) == [50_000, -10_000, -1_000] && near(QuoteCheckRecord(reading: minus).quoteTotal, 39_000), "a discount by quantity: \(minus.lines.map(\.total))")
+check(QuoteCheckRecord(reading: minus).askCount == 1, "a discount is not asked")
 let bare = decode(QuoteReading.self, #"{"lines":[],"contractor":"","total":0}"#)!
 check(bare.contractor == nil && bare.total == nil && bare.lines.isEmpty, "empty answer")
 check(!QuoteReading.schema.isEmpty && !PhotoRoomReading.schema.isEmpty, "schemas are valid JSON")
@@ -92,6 +96,7 @@ let second = big.nextBatch()
 check(second.count == 40 && second.first?.name == "Работа 59", "next batch goes on")
 big.merge(second, answer(second.map { _ in row("", nil) }), at: june)
 check(big.count(.unknown) == 40 && big.waiting.count == 20 && big.prices?.since() == may, "searched and not found")
+check(big.progress(text) == "Сверили 40 из 100 позиций — это 65 % суммы сметы", "a price that was not found is not «checked»: \(big.progress(text) ?? "nil")")
 // «Обновить цены»: сначала то, чего не искали, потом самые старые; не нашли заново — прежняя цена остаётся.
 let again = big.refreshBatch()
 check(again.count == 40 && again.first?.name == "Работа 19" && again.last?.name == "Работа 80", "refresh: \(again.first?.name ?? "") … \(again.last?.name ?? "")")
@@ -115,6 +120,14 @@ check(key == FoundPrices.requestKey(fresh.readKey, city: " сочи", asks: firs
 fresh.merge(first, answer(first.map { row($0.name, 500) }), at: may)
 check(key != FoundPrices.requestKey(fresh.readKey, city: "Сочи", asks: first, after: fresh.prices), "a refresh after the answer is a new request")
 check(key != FoundPrices.requestKey(fresh.readKey, city: "Москва", asks: first, after: nil) && key != FoundPrices.requestKey(fresh.readKey, city: "Сочи", asks: second, after: nil), "city and list matter")
+// Приложение закрывали: запись с диска даёт тот же ключ — повтор не станет новой оплатой.
+SavedResults.save(fresh)
+check(SavedResults.load(QuoteCheckRecord.self, fresh.id).map { FoundPrices.requestKey($0.readKey, city: "Сочи", asks: second, after: $0.prices) }
+      == FoundPrices.requestKey(fresh.readKey, city: "Сочи", asks: second, after: fresh.prices), "the key survives a restart")
+SavedResults.erase(.quote, fresh.id)
+var endless = FoundPrices(city: "Сочи")
+endless.merge([ask("Клей", "шт")], [row("Клей", 5)], city: "Сочи", at: Date(timeIntervalSinceReferenceDate: .infinity))
+check(FoundPrices.requestKey("prices:1", city: "Сочи", asks: [ask("Клей", "шт")], after: endless).hasPrefix("prices:1:"), "a broken date does not crash")
 // По ключу, который сервер хранит в истории кредитов, находится сама запись.
 check(fresh.readKey == "quote:\(big.id.uuidString)" && SavedResults.owner(ofRequest: key)?.id == big.id && SavedResults.owner(ofRequest: key)?.kind == .quote, "history finds the check by the key")
 check(SavedResults.owner(ofRequest: "walk:abc:3") == nil && SavedResults.owner(ofRequest: UUID().uuidString) == nil && SavedResults.owner(ofRequest: "") == nil, "other keys are not ours")
@@ -145,6 +158,16 @@ check(near(QuoteCheckRecord(reading: QuoteReading(lines: many)).quoteTotal, 534_
 var fair = QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "a", kind: "work", unit: "", quantity: 1, price: 100), QuoteLine(name: "b", kind: "work", unit: "", quantity: 1, price: 50)]))
 fair.merge([ask("a", "")], answer([row("a", 100)]), at: may)
 check(fair.outcome == .fair(all: false) && fair.headline(text) == "Пока переплаты не видно", "half checked is not «all fine»")
+// Искали всё, а цена нашлась одной мелочи — «цены обычные» сказать нельзя.
+var thin = QuoteCheckRecord(reading: QuoteReading(lines: (1...10).map { QuoteLine(name: "Работа \($0)", kind: "work", unit: "", quantity: 1, price: 100) }))
+thin.merge(thin.nextBatch(), answer((1...10).map { row("Работа \($0)", $0 < 4 ? 100 : nil) }), at: may)
+check(thin.waiting.isEmpty && thin.outcome == .fair(all: false) && thin.progress(text) == "Сверили 3 из 10 позиций — это 30 % суммы сметы", "few prices found: \(thin.outcome), \(thin.progress(text) ?? "nil")")
+// «Плинтус, м» и материалом, и работой — две позиции: работу не сравниваем с ценой материала.
+var both = QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "Плинтус", kind: "material", unit: "м", quantity: 20, price: 300),
+                                                          QuoteLine(name: "плинтус", kind: "work", unit: "м", quantity: 20, price: 150), QuoteLine(name: "Краска", kind: "work", unit: "м²", quantity: 1, price: 1)]))
+check(both.askCount == 3 && both.nextBatch().map(\.name) == ["Плинтус", "плинтус — работа", "Краска"], "same name, two prices: \(both.nextBatch().map(\.name))")
+both.merge(both.nextBatch(), answer([row("Плинтус", 300), row("Плинтус — работа", 100, high: 110), row("Краска", 1)]), at: may)
+check(both.verdicts.map(\.level) == [.fair, .over, .fair] && near(both.exactOverpay, 1_000), "labour is compared with labour: \(both.verdicts.map(\.level))")
 fair.merge([ask("b", "")], answer([row("b", 50)]), at: may)
 check(fair.outcome == .fair(all: true), "all fine")
 var lost = QuoteCheckRecord(reading: QuoteReading(lines: [QuoteLine(name: "a", kind: "work", unit: "", quantity: 1, price: 100)]))
@@ -221,6 +244,10 @@ check(abs((count.cost ?? 0) - 1118.8) < 0.5, "cost per tonne: \(count.cost ?? 0)
 let boards = PhotoCountRecord(material: .board, sizes: .init(price: "20000"), parts: [.init(photo: "", marks: [0, 0, 1, 1], counted: true)])
 check(near(boards.volume, 0.09) && near(boards.cost ?? 0, 1800) && boards.title(text) == "Доски", "boards by volume: \(boards.volume)")
 check(PhotoCountRecord(material: .other, customObject: "Гайки М12").title(text) == "Гайки М12" && PhotoCountRecord(material: .other).title(text) == "Предметы", "own name")
+var renamed = PhotoCountRecord(autoDetect: false, material: .pipe, detectedName: "Арматура", parts: [.init(photo: "", marks: [0, 0], counted: true)])
+check(renamed.title(text) == "Трубы", "the person chose another material — its name: \(renamed.title(text))")
+renamed.autoDetect = true
+check(renamed.title(text) == "Арматура", "chosen by AI — its name")
 check(count.requestKey(count.parts[0]).hasSuffix(":0") && count.requestKey(count.parts[0]) != count.requestKey(count.parts[1])
       && SavedResults.owner(ofRequest: count.requestKey(count.parts[0]))?.id == count.id, "every photo has its own key, history finds the count")
 
@@ -272,6 +299,7 @@ check(oldQuote?.overpay == 50 && oldQuote?.reading?.contractor == "ИП Иван
 check(decode(QuoteCheckRecord.self, #"{"id":"\#(id)"}"#)?.outcome == .unread && decode(QuoteCheckRecord.self, "{}") == nil, "only the number is required")
 let oldCount = decode(PhotoCountRecord.self, #"{"kind":"count","id":"\#(id)","createdAt":800000000,"material":"pipe","parts":[{"photo":"a.jpg","marks":[0.1,0.2]}],"sizes":{"length":"3"}}"#)
 check(oldCount?.total == 1 && oldCount?.waiting == 0 && oldCount?.sizes == .init(length: "3") && oldCount?.countMaterial == .pipe && oldCount?.editedAt == oldCount?.createdAt, "old count opens")
+check(oldCount?.parts.first?.asked == false && oldCount?.parts.first?.awaits == false, "an old count waits for nothing")
 check(decode(PhotoCountRecord.self, #"{"id":"\#(id)","material":"новое","parts":[]}"#)?.countMaterial == .other, "unknown material")
 check(decode(MaterialPriceRecord.self, #"{"kind":"prices","id":"\#(id)","prices":{"city":"Сочи","entries":{}}}"#)?.prices.city == "Сочи", "old prices open")
 check(decode(RoomSizesRecord.self, #"{"id":"\#(id)","length":"4,2","новое поле":1}"#)?.length == "4,2", "old sizes open")
@@ -304,11 +332,23 @@ do {
     let lines = #"{"contractor":"ИП Петров","lines":[{"name":"Плитка","kind":"work","unit":"м²","quantity":"10","price":"1 500 ₽"}],"possiblyMissing":[]}"#
     check(deliver(#"{"lines":[]}"#, mine.readKey) == nil && deliver("сломано", mine.readKey) == nil && SavedResults.load(QuoteCheckRecord.self, mine.id)?.isDraft == true, "an empty or broken answer changes nothing")
     check(deliver(lines, mine.readKey) == mine.id && SavedResults.load(QuoteCheckRecord.self, mine.id)?.outcome == .unchecked && SavedResults.isSaved(.quote, mine.id), "quote is read")
+    check(deliver(#"{"lines":[{"name":"Чужое","kind":"work","unit":"","quantity":1,"price":1}]}"#, mine.readKey) == mine.id
+          && SavedResults.load(QuoteCheckRecord.self, mine.id)?.lines.map(\.name) == ["Плитка"], "the same answer again changes nothing")
     let ref = FoundPrices.requestKey(mine.readKey, city: "Сочи", asks: [ask("Плитка", "м²", 10)], after: nil)
     let market = #"{"city":"Сочи","updatedAt":"","items":[{"name":"Плитка","kind":"work","typical":1000,"low":900,"high":1100}]}"#
     check(deliver(market, ref) == nil, "prices without the list of items are not guessed")
     check(deliver(market, ref, #"{"city":"Сочи","items":[{"name":"Плитка","kind":"work","amount":"","unit":"м²","quantity":10}]}"#) == mine.id
           && SavedResults.load(QuoteCheckRecord.self, mine.id)?.outcome == .over(5_000), "prices come to the same check: \(String(describing: SavedResults.load(QuoteCheckRecord.self, mine.id)?.outcome))")
+    // Город сменили и цены нового уже нашли, а ответ для прежнего только пришёл: свежие цены на месте.
+    var moved = SavedResults.load(QuoteCheckRecord.self, mine.id)!
+    let plate = ask("Плитка", "м²", 10), wanted = #"{"city":"Казань","items":[{"name":"Плитка","kind":"work","unit":"м²","quantity":10}]}"#
+    let kazan = #"{"city":"Казань","updatedAt":"","items":[{"name":"Плитка","kind":"work","typical":800}]}"#
+    let toKazan = FoundPrices.requestKey(moved.readKey, city: "Казань", asks: [plate], after: moved.prices)
+    moved.merge([plate], answer([row("Плитка", 1_200)], "Москва"), at: june)
+    SavedResults.save(moved)
+    check(deliver(kazan, toKazan, wanted) == mine.id && SavedResults.load(QuoteCheckRecord.self, mine.id)?.prices?.city == "Москва", "a late answer for the old city does not wipe the new prices")
+    let next = FoundPrices.requestKey(moved.readKey, city: "Казань", asks: [plate], after: moved.prices)
+    check(deliver(kazan, next, wanted) == mine.id && SavedResults.load(QuoteCheckRecord.self, mine.id)?.prices?.city == "Казань", "an answer for the city asked last is taken")
     SavedResults.erase(.quote, mine.id)
     check(deliver(lines, mine.readKey) == nil && !SavedResults.exists(.quote, mine.id), "a deleted check does not come back")
 
@@ -320,6 +360,18 @@ do {
     check(after?.parts[1].marks == [0.1, 0.2, 1, 0] && after?.parts[0].counted == false && after?.waiting == 1 && after?.title(text) == "Трубы 57" && after?.countMaterial == .pipe && after?.parts[1].note == "уверенно",
           "marks of its own photo, broken points are skipped: \(String(describing: after?.parts))")
     check(deliver(points, SavedResults.request(.count, shots.id) + ":" + UUID().uuidString + ":0") == nil && deliver(#"{"kind":"pipe"}"#, shots.requestKey(shots.parts[0])) == nil, "another photo or no points — nothing")
+    // Метку поправили руками — тот же ответ ещё раз её не вернёт; «Заново» отправлено, а приложение закрыли — ответ ложится.
+    var edited = after!
+    edited.parts[1].marks = [0.1, 0.2]
+    SavedResults.save(edited)
+    check(deliver(points, shots.requestKey(shots.parts[1])) == shots.id && SavedResults.load(PhotoCountRecord.self, shots.id)?.parts[1].marks == [0.1, 0.2], "hand corrections are not undone by the same answer")
+    edited.parts[1].run += 1
+    edited.parts[1].asked = true
+    SavedResults.save(edited)
+    let waits = SavedResults.load(PhotoCountRecord.self, shots.id)
+    check(waits?.parts[1].awaits == true && waits?.parts[1].count == 1 && waits?.waiting == 1 && waits.map { $0.requestKey($0.parts[1]) } == edited.requestKey(edited.parts[1]), "a recount in progress keeps the old marks and its key")
+    check(deliver(points, edited.requestKey(edited.parts[1])) == shots.id && SavedResults.load(PhotoCountRecord.self, shots.id)?.parts[1].count == 2
+          && SavedResults.load(PhotoCountRecord.self, shots.id)?.parts[1].asked == false, "the recount arrives")
     SavedResults.erase(.count, shots.id)
 
     let photo = RoomSizesRecord(object: object, photos: ["0.jpg"])
@@ -327,6 +379,10 @@ do {
     check(deliver(#"{"room":"спальня","length":4.23,"width":3,"height":2.714}"#, photo.requestKey) == photo.id, "sizes delivered")
     let filled = SavedResults.load(RoomSizesRecord.self, photo.id)
     check(filled?.name == "Спальня" && filled?.length == "4,2" && filled?.height == "2,71" && filled?.isDraft == false, "fields are filled as on the screen: \(String(describing: filled))")
+    var corrected = filled!
+    corrected.length = "4,35"
+    SavedResults.save(corrected)
+    check(deliver(#"{"length":4.2,"width":3}"#, photo.requestKey) == photo.id && SavedResults.load(RoomSizesRecord.self, photo.id)?.length == "4,35", "the person's number wins over the same answer")
     SavedResults.erase(.sizes, photo.id)
 
     let fresh = UUID(), goods = #"{"items":[{"name":"Краска","kind":"material","unit":"л","quantity":2}]}"#

@@ -107,6 +107,7 @@ class RoomBuilder { struct ConfigurationOptions: OptionSet { let rawValue: UInt6
 class PDFDocument: NSObject { init?(data: Data); init?(url: URL); var pageCount: Int { get }; func page(at: Int) -> PDFPage?; func dataRepresentation() -> Data? }
 class PDFPage: NSObject { func thumbnail(of: CGSize, for: PDFDisplayBox) -> UIImage; func bounds(for: PDFDisplayBox) -> CGRect; func draw(with: PDFDisplayBox, to: CGContext) }
 enum PDFDisplayBox: Int { case mediaBox, cropBox }
+extension PDFDocument { var isLocked: Bool { get } }
 enum PDFDisplayMode: Int { case singlePage, singlePageContinuous, twoUp }
 enum PDFDisplayDirection: Int { case vertical, horizontal }
 extension Notification.Name { static let PDFViewPageChanged: Notification.Name }

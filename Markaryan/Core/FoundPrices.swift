@@ -159,7 +159,7 @@ struct FoundPrices: Codable, Hashable {
     /// или закрытия приложения сервер отдаёт без второй оплаты. Цены дописали — следующий поиск уже новый.
     /// `owner` — чьи цены (`SavedResults.request`).
     static func requestKey(_ owner: String, city: String, asks: [PriceAsk], after prices: FoundPrices?) -> String {
-        let last = prices?.touched.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0
+        let last = prices?.touched.flatMap { Int64(exactly: ($0.timeIntervalSince1970 * 1000).rounded(.down)) } ?? 0
         return owner + ":" + String(hash(([plain(city), String(last)] + asks.map(\.key)).joined(separator: "\n")), radix: 36)
     }
 

@@ -1,8 +1,9 @@
+import Combine
 import ImageIO
 import SwiftUI
 import UIKit
 
-// MARK: - «Фото и файлы», «Мои файлы», «Готовые картинки» — один список одного экрана. Здесь — связка с приложением:
+// MARK: - «Фото и файлы», «Мои файлы», «Мои рендеры» — один список одного экрана. Здесь — связка с приложением:
 // какие есть объекты, комнаты и фото, отпечатки картинок, удаление из всех мест сразу. Правила — Core/FilesLibrary.swift.
 
 /// Список для экрана: `@StateObject var files = FilesCenter()`, `.task { files.load(store) }`; дальше перечитывается сам,
@@ -15,6 +16,7 @@ import UIKit
     private weak var store: AppStore?
     private var reading: Task<Void, Never>?
     private var watchers: [NSObjectProtocol] = []
+    private var changes: Set<AnyCancellable> = []
 
     init() {
         for name in [MyFiles.changed, SavedResults.changed, DataDeletion.changed] {
@@ -27,8 +29,31 @@ import UIKit
     deinit { for watcher in watchers { NotificationCenter.default.removeObserver(watcher) } }
 
     func load(_ store: AppStore) {
-        self.store = store
+        if self.store !== store {
+            self.store = store
+            follow(store)
+        }
         refresh(after: 0)
+    }
+
+    /// Фото объектов, комнаты, связи «В объект» и сметы — не файлы: о них говорит само приложение. Остальные правки объекта
+    /// (задачи, деньги) список не касаются — ради них диск не перечитываем.
+    private func follow(_ store: AppStore) {
+        changes = []
+        store.$projectWorkspaces.map(Self.seen).removeDuplicates().dropFirst().sink { [weak self] _ in self?.refresh() }.store(in: &changes)
+        ObjectLinks.shared.$links.dropFirst().sink { [weak self] _ in self?.refresh() }.store(in: &changes)
+        DocEstimateCenter.shared.$saved.dropFirst().sink { [weak self] _ in self?.refresh() }.store(in: &changes)
+    }
+
+    /// Что из объектов видно в списке: имена, комнаты с вариантами и фото.
+    nonisolated private static func seen(_ workspaces: [ProjectWorkspace]) -> [String] {
+        workspaces.flatMap { workspace -> [String] in
+            let rooms = workspace.floorPlans.map { $0.id.uuidString + $0.name + $0.proposals.map(\.id.uuidString).joined() }
+            let photos = workspace.projectPhotos.map { photo in
+                photo.filename + photo.caption + (photo.roomID?.uuidString ?? "") + (photo.hidden == true ? "+" : "")
+            }
+            return [workspace.id.uuidString + workspace.passport.name] + rooms + photos
+        }
     }
 
     /// Перечитать. Изменения идут пачками (рендер ложится сразу в три места) — ждём, пока улягутся.

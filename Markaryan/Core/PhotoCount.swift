@@ -102,28 +102,34 @@ struct PhotoCountRecord: SavedRecord, Hashable {
         var marks: [Double]
         /// false — снимок ещё не посчитан: пропала связь, приложение закрыли.
         var counted: Bool
+        /// «Заново» отправлено, а ответа нет: метки прежние, повтор — с тем же ключом даже после закрытия приложения.
+        var asked: Bool
         var note: String
         /// Который раз считаем этот снимок: «Заново» — новый платный счёт, повтор после обрыва — тот же.
         var run: Int
 
         var count: Int { marks.count / 2 }
+        /// Ответ на последний запрос ещё не приходил. Пришёл — второй раз тот же ответ правки руками не затирает.
+        var awaits: Bool { !counted || asked }
 
-        init(id: UUID = UUID(), photo: String, marks: [Double] = [], counted: Bool = false, note: String = "", run: Int = 0) {
+        init(id: UUID = UUID(), photo: String, marks: [Double] = [], counted: Bool = false, asked: Bool = false, note: String = "", run: Int = 0) {
             self.id = id
             self.photo = photo
             self.marks = marks
             self.counted = counted
+            self.asked = asked
             self.note = note
             self.run = run
         }
 
-        private enum CodingKeys: String, CodingKey { case id, photo, marks, counted, note, run }
+        private enum CodingKeys: String, CodingKey { case id, photo, marks, counted, asked, note, run }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             let marks = (try? c.decode([Double].self, forKey: .marks)) ?? []
             self.init(id: (try? c.decode(UUID.self, forKey: .id)) ?? UUID(), photo: (try? c.decode(String.self, forKey: .photo)) ?? "",
                       marks: marks, counted: (try? c.decode(Bool.self, forKey: .counted)) ?? !marks.isEmpty,
+                      asked: (try? c.decode(Bool.self, forKey: .asked)) ?? false,
                       note: (try? c.decode(String.self, forKey: .note)) ?? "", run: (try? c.decode(Int.self, forKey: .run)) ?? 0)
         }
     }
@@ -209,6 +215,7 @@ struct PhotoCountRecord: SavedRecord, Hashable {
         guard let index = parts.firstIndex(where: { $0.id == part }) else { return }
         parts[index].marks = CountMarks.pack(answer.points)
         parts[index].counted = true
+        parts[index].asked = false
         parts[index].note = answer.note
         guard autoDetect, detectedName.isEmpty else { return }
         material = (CountMaterial(rawValue: answer.kind) ?? .other).rawValue
@@ -225,9 +232,9 @@ struct PhotoCountRecord: SavedRecord, Hashable {
     /// Ни один снимок ещё не посчитан.
     var isDraft: Bool { !parts.contains(where: \.counted) }
 
-    /// Что посчитали: как назвал ИИ, что вписал человек или материал.
+    /// Что посчитали: как назвал ИИ, а выбрал человек сам — материал или его слова.
     func title(_ text: ResultText) -> String {
-        if !detectedName.isEmpty { return detectedName }
+        if autoDetect, !detectedName.isEmpty { return detectedName }
         let own = customObject.trimmingCharacters(in: .whitespacesAndNewlines)
         if countMaterial == .other { return own.isEmpty ? text.tr("Предметы") : own }
         return text.tr(countMaterial.title)

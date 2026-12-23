@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Всё снятое и оплаченное одним списком: фото объекта, рендеры, дизайны по фото, прогулки и ролики, панорамы,
 // 3D‑модели, презентации, проверки сметы, счёт по фото, цены материалов, сметы по документам. По нему живёт один экран: из объекта —
-// «Фото и файлы», из профиля — «Мои файлы», из «Дизайна» — «Готовые картинки» (полка «Картинки»).
+// «Фото и файлы», из профиля — «Мои файлы», из «Дизайна» — «Мои рендеры» (полка «Рендеры»).
 //
 // Сами файлы остаются в своих папках (UserDataPaths). Здесь — кто чей (журнал DataLedger, связи, комнаты), что показать
 // один раз (рендер лежит и в «Моих файлах», и в комнате, и копией в объекте) и что удалить вместе с вещью.
@@ -18,7 +18,7 @@ enum FileShelf: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .photos: return "Фото"
         case .hidden: return "Скрытые работы"
-        case .pictures: return "Картинки"
+        case .pictures: return "Рендеры"
         case .walks: return "Прогулки и ролики"
         case .panoramas: return "Панорамы"
         case .models: return "3D‑модели"
@@ -57,9 +57,10 @@ struct FileEntry: Identifiable, Hashable, Sendable {
     enum Kind: String, CaseIterable, Sendable {
         /// Фото с камеры и скрытые работы.
         case photo, hidden
-        /// Рендер, дизайн по фото (все его варианты — одной плиткой), презентация комнаты (PDF с рендерами), «Фото 4K».
-        case picture, design, presentation, snapshot
-        /// Прогулка (кадры и ролик), видео, отдельный кадр прогулки.
+        /// Рендер, дизайн по фото (все его варианты — одной плиткой), дом снаружи (все его ракурсы — одной плиткой), презентация
+        /// комнаты (PDF с рендерами), «Фото 4K».
+        case picture, design, house, presentation, snapshot
+        /// Прогулка (её рендеры и ролик) и видео; отдельный рендер прогулки или 360° — среди рендеров.
         case walk, video, frame
         case panorama, model
         /// Проверка сметы, счёт и размеры по фото, цены материалов, «Смета по рынку» дизайна, смета по документам.
@@ -69,8 +70,8 @@ struct FileEntry: Identifiable, Hashable, Sendable {
             switch self {
             case .photo: return .photos
             case .hidden: return .hidden
-            case .picture, .design, .presentation, .snapshot: return .pictures
-            case .walk, .video, .frame: return .walks
+            case .picture, .design, .house, .presentation, .snapshot, .frame: return .pictures
+            case .walk, .video: return .walks
             case .panorama: return .panoramas
             case .model: return .models
             case .quote, .count, .sizes, .prices, .market, .estimate: return .checks
@@ -106,7 +107,7 @@ struct FileEntry: Identifiable, Hashable, Sendable {
     var shelf: FileShelf { kind.shelf }
     /// Номер записи: проверка, счёт, размеры, дизайн, панорама, модель; у цен и рендера комнаты — комната. nil — ключ не номер.
     var record: UUID? { key.split(separator: "/").last.flatMap { UUID(uuidString: String($0)) } }
-    /// Кадры прогулок лежат внутри самих прогулок: отдельно — только на своей полке, одной строкой.
+    /// Рендеры прогулок лежат и внутри самих прогулок: отдельно — только на полке «Рендеры», одной строкой «Рендеры прогулок».
     var minor: Bool { kind == .frame }
 }
 
@@ -164,15 +165,22 @@ struct PictureMark: Codable, Equatable {
     /// side × side × 3 байта: R, G, B.
     var colors: Data
 
-    /// Среднее расхождение цвета, 0…255; nil — картинки разной формы.
+    /// Среднее расхождение цвета, 0…255; nil — картинки разной формы или отличаются одним заметным местом.
     func distance(to other: PictureMark) -> Double? {
         guard colors.count == other.colors.count, !colors.isEmpty, abs(aspect - other.aspect) <= 0.02 * max(aspect, other.aspect) else { return nil }
-        let sum = zip(colors, other.colors).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        var sum = 0
+        for (a, b) in zip(colors, other.colors) {
+            let gap = abs(Int(a) - Int(b))
+            if gap > Self.spot { return nil }
+            sum += gap
+        }
         return Double(sum) / Double(colors.count)
     }
 
     /// Больше этого — уже другая картинка: повторное сжатие меняет цвета меньше чем на единицу.
     static let same = 1.5
+    /// А одно место так не меняется никогда: рендер, где поправили вазу, в среднем почти тот же, но это другая картинка.
+    static let spot = 20
 }
 
 /// Имя файла «Моих файлов»: «2026-12-22 18-30-05 Кухня AB12.jpg» — время, подпись и четыре случайных знака.
@@ -226,7 +234,7 @@ enum FilesLibrary {
 
     // MARK: Показать
 
-    /// Список экрана: чей, какая полка (nil — все), комната, поиск. Отдельные кадры прогулок — только на своей полке.
+    /// Список экрана: чей, какая полка (nil — все), комната, поиск. Отдельные рендеры прогулок — только на своей полке.
     static func list(_ entries: [FileEntry], scope: FilesScope, shelf: FileShelf? = nil, room: UUID? = nil, search: String = "") -> [FileEntry] {
         let words = plain(search).split(separator: " ")
         return entries.filter { entry in
@@ -238,9 +246,13 @@ enum FilesLibrary {
         }
     }
 
-    /// Числа на полках; пустых полок нет. Кадры прогулок не считаем: они внутри прогулок.
+    /// Числа на полках; пустых полок нет. Рендеры прогулок не считаем: они внутри прогулок. Прогулку не доделали, и кроме них
+    /// на полке ничего, — считаем их: иначе полки не видно, и до оплаченного не добраться.
     static func counts(_ entries: [FileEntry], scope: FilesScope, room: UUID? = nil) -> [FileShelf: Int] {
-        list(entries, scope: scope, room: room).reduce(into: [:]) { $0[$1.shelf, default: 0] += 1 }
+        var counts = list(entries, scope: scope, room: room).reduce(into: [:]) { $0[$1.shelf, default: 0] += 1 }
+        let minor = list(entries, scope: scope, shelf: .pictures, room: room).filter(\.minor).count
+        if minor > 0, counts[.pictures] == nil { counts[.pictures] = minor }
+        return counts
     }
 
     /// По дням, свежие первыми.
@@ -262,6 +274,15 @@ enum FilesLibrary {
 
     static func sorted(_ entries: [FileEntry]) -> [FileEntry] {
         entries.sorted { $0.date != $1.date ? $0.date > $1.date : $0.id < $1.id }
+    }
+
+    /// Что уйдёт по «Отправить»: картинка, ролик, модель, PDF; у дома и прогулки без ролика — все их рендеры по порядку.
+    /// Пусто — отправлять нечего (проверки отправляются словами, `report`).
+    static func outgoing(_ entry: FileEntry) -> [URL] {
+        if let file = entry.file { return [file] }
+        guard entry.data == .walk, let folder = UserDataPaths.paths(.walk, key: entry.key).first else { return [] }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasSuffix(".jpg") }.sorted(by: UserDataPaths.natural).map { folder.appendingPathComponent($0) }
     }
 
     /// «Приёмка» находится и по «приемка».
@@ -374,7 +395,8 @@ private struct Scanner {
                 let key = MyFileKey.make(section: section, name: name), title = MyFileName.title(name)
                 // Файлы переехали на новый iPhone или восстановлены из копии: время в имени вернее времени файла.
                 let time = modified(url), saved = MyFileName.saved(name)
-                let entry = FileEntry(kind: kind, data: .myFile, key: key, title: title == "Визуализация" ? tr("Рендер") : tr(title),
+                // «Визуализация» — прежнее имя рендера, на языке, который тогда стоял в приложении.
+                let entry = FileEntry(kind: kind, data: .myFile, key: key, title: ["Визуализация", tr("Визуализация")].contains(title) ? tr("Рендер") : tr(title),
                                       date: saved.map { abs($0.timeIntervalSince(time)) > 86_400 ? $0 : time } ?? time,
                                       objects: objects(.myFile, key), preview: kind == .video ? nil : url, file: url, isVideo: kind == .video,
                                       ai: kind != .snapshot)
@@ -447,16 +469,23 @@ private struct Scanner {
         }
     }
 
-    /// Рендеры студии комнаты: «render-<мс>….jpg» у концепции — по ним узнаём, какой комнаты рендер в «Моих файлах».
+    /// Рендеры студии комнаты: «render-<мс>….jpg» у концепции — по ним узнаём, какой комнаты рендер в «Моих файлах». Там его нет
+    /// (удалили раньше, не записался) — показываем сам: в студии он есть, значит, и среди рендеров должен быть.
     private mutating func studioRenders() {
-        var taken = Set<String>()
+        var taken = Set<String>(), alone: [FileEntry] = []
         for object in input.objects {
             for room in object.rooms {
                 for proposal in room.proposals {
                     let folder = "StudioRenders/" + proposal.uuidString
-                    for name in names(folder) where name.hasPrefix("render-") {
+                    for name in names(folder) where name.hasPrefix("render-") && name.hasSuffix(".jpg") {
                         let url = base.appendingPathComponent(folder + "/" + name)
-                        guard let ms = Double(name.dropFirst(7).prefix { $0.isNumber }), let index = twin(url, Date(timeIntervalSince1970: ms / 1000), taken: taken) else { continue }
+                        guard let ms = Double(name.dropFirst(7).prefix { $0.isNumber }) else { continue }
+                        let made = Date(timeIntervalSince1970: ms / 1000)
+                        guard let index = twin(url, made, taken: taken) else {
+                            alone.append(FileEntry(kind: .picture, data: .studioRender, key: proposal.uuidString + "/" + name, title: room.name,
+                                                   date: made, objects: [object.id], room: room.id, preview: url, file: url, ai: true))
+                            continue
+                        }
                         taken.insert(pictures[index].id)
                         place(index, room, object.id)
                         pictures[index].copies.append(FileCopy(data: .studioRender, key: proposal.uuidString, files: [url]))
@@ -464,6 +493,7 @@ private struct Scanner {
                 }
             }
         }
+        pictures += alone
     }
 
     /// Узнали, какой комнаты рендер: безымянный называется по ней.
@@ -552,9 +582,14 @@ private struct Scanner {
             let dir = base.appendingPathComponent("PhotoTours/" + name), meta = dir.appendingPathComponent("meta.json")
             guard let frames = decode([Anything].self, meta)?.count, frames > 0 else { continue }
             let info = decode(WalkInfo.self, dir.appendingPathComponent("info.json"))
-            let video = existing(base.appendingPathComponent("CineWalks/\(name)/walk.mp4"))
-            out.append(FileEntry(kind: .walk, data: .walk, key: name, title: info?.title ?? tr("Прогулка"),
-                                 note: video != nil ? tr("Видеоролик") : String(format: tr("Кадры: %lld"), frames),
+            // Дом снаружи лежит там же, но это не прогулка, а рендеры дома с нескольких сторон; своего имени у них нет.
+            let house = name.hasPrefix("house-"), unnamed = ["Прогулка", tr("Прогулка")].contains(info?.title ?? "Прогулка")
+            // Путь камеры пишется последним: без него ролик не досняли.
+            let film = base.appendingPathComponent("CineWalks/" + name)
+            let video = existing(film.appendingPathComponent("track.json")) == nil ? nil : existing(film.appendingPathComponent("walk.mp4"))
+            out.append(FileEntry(kind: house ? .house : .walk, data: .walk, key: name,
+                                 title: unnamed ? tr(house ? "Дом снаружи" : "Прогулка") : info?.title ?? "",
+                                 note: video != nil ? tr("Видеоролик") : String(format: tr("рендеров: %lld"), frames),
                                  date: info?.createdAt ?? modified(meta), objects: objects(.walk, name),
                                  preview: existing(dir.appendingPathComponent("0.jpg")), file: video, isVideo: video != nil, ai: true))
         }

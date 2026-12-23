@@ -14,7 +14,7 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
     case live360
     /// «Мои файлы»: MyFiles/<раздел>/<файл>; ключ — «раздел/файл».
     case myFile
-    /// Рендеры студии комнаты: StudioRenders/<концепция>.
+    /// Рендеры студии комнаты: StudioRenders/<концепция>; один рендер — «<концепция>/<файл>».
     case studioRender
     /// Презентация концепции (PDF и картинки): MarkaryanPresentations/<концепция>.
     case presentation
@@ -211,7 +211,7 @@ enum UserDataPaths {
         case .myFile:
             return [b.appendingPathComponent("MyFiles", isDirectory: true).appendingPathComponent(MyFileKey.section(key), isDirectory: true)
                 .appendingPathComponent(MyFileKey.name(key))]
-        case .studioRender: return [b.appendingPathComponent("StudioRenders/\(key)", isDirectory: true)]
+        case .studioRender: return [b.appendingPathComponent("StudioRenders/\(key)", isDirectory: !key.contains("/"))]
         case .presentation: return [b.appendingPathComponent("MarkaryanPresentations/\(key)", isDirectory: true)]
         case .roomLook: return [b.appendingPathComponent("RoomLooks/\(key).jpg"), b.appendingPathComponent("RoomLooks/\(key).base.jpg")]
         case .roomScan: return [b.appendingPathComponent("MarkaryanRoomScans/\(key)")]
@@ -598,11 +598,12 @@ enum DataDeletion {
         execute([DeletionTarget(kind: kind, key: key, title: title)], projectName: nil)
     }
 
-    /// Ключи UserDefaults объекта (лимит бюджета, купленное, приёмка, код совместного доступа и время его синхронизации).
+    /// Ключи UserDefaults объекта (лимит бюджета, купленное, приёмка, код совместного доступа и время его синхронизации,
+    /// правки электрики и труб).
     static func defaultsKeys(project: UUID) -> [String] {
         let id = project.uuidString
         return ["objectBudgetLimit.\(id)", "purchaseBought.\(id)", "acceptance.\(id)", "objectShareCode.\(id)", "objectShareVersion.\(id)",
-                "objectShareSynced.\(id)"]
+                "objectShareSynced.\(id)", "engineering.\(id)"]
     }
 
     /// Ключи UserDefaults комнаты (расчёт материалов).

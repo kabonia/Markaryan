@@ -84,9 +84,16 @@ put("MyFiles/renders/.DS_Store")
 // Прогулка с роликом, прогулка без журнала, незаконченная.
 put("PhotoTours/w1/meta.json", #"[{"room":0,"x":1.5,"y":2,"yaw":0,"pitch":0},{"room":1}]"#)
 put("PhotoTours/w1/info.json", #"{"title":"Вся квартира","createdAt":\#(t3.timeIntervalSinceReferenceDate),"rooms":["Кухня","Ванная"]}"#)
-put("PhotoTours/w1/0.jpg"); put("PhotoTours/w1/1.jpg"); put("CineWalks/w1/walk.mp4")
+put("PhotoTours/w1/0.jpg"); put("PhotoTours/w1/1.jpg"); put("CineWalks/w1/walk.mp4"); put("CineWalks/w1/track.json", "{}")
 put("PhotoTours/w-old/meta.json", "[{}]", at: t0); put("PhotoTours/w-old/0.jpg")
 put("PhotoTours/w-half-partial/0.jpg")
+// Ролик этой прогулки не досняли (нет пути камеры); дом снаружи — рендеры с трёх сторон, лежат рядом с прогулками.
+put("PhotoTours/w-cut/meta.json", "[{},{}]", at: t0); put("PhotoTours/w-cut/0.jpg"); put("PhotoTours/w-cut/1.jpg"); put("CineWalks/w-cut/walk.mp4", "half")
+put("PhotoTours/w-cut/info.json", #"{"title":"Второй этаж","createdAt":\#(t0.timeIntervalSinceReferenceDate),"rooms":[]}"#)
+let outside = "house-1200-300-brick"
+put("PhotoTours/\(outside)/meta.json", "[{},{},{}]", at: t2); for i in 0..<3 { put("PhotoTours/\(outside)/\(i).jpg") }
+put("PhotoTours/\(outside)/info.json", #"{"title":"Прогулка","createdAt":\#(t2.timeIntervalSinceReferenceDate),"rooms":[]}"#)
+DataLedger.record(.walk, key: outside, project: house)
 DataLedger.record(.walk, key: "w1", project: flat)
 // 360°, своя панорама, 3D‑модель (в журнале — один объект, связь — с другим), сломанная запись.
 put("Live360/rooms-1/0-pano.jpg", at: t2); put("Live360/rooms-1/1-pano.jpg", at: t2); put("Live360/rooms-1/0-depth.bin")
@@ -162,7 +169,16 @@ let copied = all.first { $0.key == shared }
 check(copied?.objects == [flat, house] && copied?.copies == [FileCopy(data: .objectPicture, key: "pic-1", files: [base.appendingPathComponent("ObjectPictures/pic-1.jpg")])], "saved into another object — belongs to both")
 check(find(.picture, "Крыльцо")?.data == .objectPicture && find(.picture, "Крыльцо")?.objects == [house], "a copy without the original stays")
 check(find(.picture, "Visualization")?.objects.isEmpty == true, "made before the ledger — nobody's")
+// Рендер студии, которого нет в «Моих файлах», — среди рендеров своей комнаты.
+let alone = all.first { $0.data == .studioRender }
+check(alone?.key == "\(proposal.uuidString)/render-0000000000001.jpg" && alone?.title == "Кухня" && alone?.room == kitchen && alone?.objects == [flat] && alone?.record == nil,
+      "a studio render without its copy is not lost: \(alone?.key ?? "nil")")
+check(all.filter { $0.data == .studioRender }.count == 1, "the one with a copy is not repeated")
 check(decoded.values.allSatisfy { $0 == 1 }, "a picture is decoded once")
+// Рендер, сохранённый, когда в приложении стоял английский: имя прежнее — «Visualization».
+var english = input
+english.text.tr = { ["Визуализация": "Visualization", "Рендер": "Render"][$0] ?? $0 }
+check(FilesLibrary.scan(english, mark: mark).contains { $0.kind == .picture && $0.title == "Render" && $0.objects.isEmpty }, "old names are recognised in the app language")
 // Рядом по времени, но другая картинка (оригинал давно удалили) — не выдаём за рендер этой комнаты.
 put("RoomLooks/\(bath.uuidString).jpg", "another", at: t3 + 1)
 let strange = FilesLibrary.scan(input, mark: mark).first { $0.key == bath.uuidString }
@@ -175,7 +191,13 @@ check(rough.filter { $0.kind == .picture }.count == all.filter { $0.kind == .pic
 
 let walk = find(.walk, "Вся квартира")
 check(walk?.note == "Видеоролик" && walk?.isVideo == true && walk?.file?.lastPathComponent == "walk.mp4" && walk?.objects == [flat] && walk?.date == t3, "walk with its film")
-check(find(.walk, "Прогулка")?.note == "Кадры: 1" && find(.walk, "Прогулка")?.objects.isEmpty == true && all.filter { $0.kind == .walk }.count == 2, "old walk, unfinished one is hidden")
+check(find(.walk, "Прогулка")?.note == "рендеров: 1" && find(.walk, "Прогулка")?.objects.isEmpty == true && all.filter { $0.kind == .walk }.count == 3, "old walk, unfinished one is hidden")
+let cut = find(.walk, "Второй этаж")
+check(cut?.note == "рендеров: 2" && cut?.isVideo == false && cut?.file == nil, "a film that was not finished is not offered")
+check(FilesLibrary.outgoing(cut!).map(\.lastPathComponent) == ["0.jpg", "1.jpg"] && FilesLibrary.outgoing(walk!).map(\.lastPathComponent) == ["walk.mp4"], "a walk without a film is sent by its renders")
+let facade = find(.house, "Дом снаружи")
+check(facade?.note == "рендеров: 3" && facade?.shelf == .pictures && facade?.objects == [house] && FilesLibrary.outgoing(facade!).count == 3, "renders of the house are one tile among renders")
+check(FilesLibrary.outgoing(find(.prices, "Ванная")!).isEmpty && FilesLibrary.outgoing(booklet!).map(\.lastPathComponent) == ["Ванная.pdf"], "prices have no file, a presentation is its PDF")
 check(find(.video, "Кухня для клиента")?.isVideo == true && find(.video, "Кухня для клиента")?.key == videoFile, "video")
 check(find(.panorama, "Рендер 360°")?.note == "точек: 2" && find(.panorama, "Рендер 360°")?.preview?.lastPathComponent == "0-pano.jpg", "360 render")
 check(find(.panorama, "Панорама")?.objects.isEmpty == true && all.filter { $0.kind == .panorama }.count == 2, "panorama of a deleted object is nobody's, a broken one is skipped")
@@ -192,11 +214,13 @@ check(!all.contains { $0.title.contains("DS_Store") }, "system files are skipped
 
 let mine = FilesLibrary.list(all, scope: .object(flat)), theirs = FilesLibrary.list(all, scope: .object(house))
 check(!mine.contains { $0.kind == .frame } && !mine.contains { $0.kind == .quote } && mine.contains { $0.key == shared }, "this object only, frames are inside walks")
-check(Set(titles(theirs)) == ["Фасад", "Крыльцо", "Кухня для клиента", "Шкаф", "ООО Ремонт"], "the other object: \(titles(theirs))")
+check(Set(titles(theirs)) == ["Фасад", "Крыльцо", "Кухня для клиента", "Шкаф", "ООО Ремонт", "Дом снаружи"], "the other object: \(titles(theirs))")
 check(FilesLibrary.list(all, scope: .all).count == all.count - 1, "everything, but the frame")
-check(FilesLibrary.list(all, scope: .object(flat), shelf: .walks).filter(\.minor).count == 1, "frames are on their own shelf")
+check(FilesLibrary.list(all, scope: .object(flat), shelf: .pictures).filter(\.minor).count == 1 && !FilesLibrary.list(all, scope: .object(flat), shelf: .walks).contains(where: \.minor), "renders of a walk are among renders")
+let onlyFrames = all.filter { $0.minor || $0.kind == .photo }
+check(FilesLibrary.counts(onlyFrames, scope: .object(flat)) == [.photos: 2, .pictures: 1], "an unfinished walk left only its renders — they can be reached: \(FilesLibrary.counts(onlyFrames, scope: .object(flat)))")
 let counts = FilesLibrary.counts(all, scope: .object(flat))
-check(counts[.pictures] == 7 && counts[.photos] == 2 && counts[.hidden] == 1 && counts[.walks] == 1 && counts[.panoramas] == 1 && counts[.models] == 1 && counts[.checks] == 4, "shelf counts: \(counts)")
+check(counts[.pictures] == 8 && counts[.photos] == 2 && counts[.hidden] == 1 && counts[.walks] == 1 && counts[.panoramas] == 1 && counts[.models] == 1 && counts[.checks] == 4, "shelf counts: \(counts)")
 check(FilesLibrary.counts(all, scope: .object(UUID())).isEmpty, "an empty object has no shelves")
 check(Set(titles(FilesLibrary.list(all, scope: .object(flat), room: bath))) == ["Фото", "Трассы за раковиной", "Ванная"], "one room")
 check(titles(FilesLibrary.list(all, scope: .all, search: "ремонт ооо")) == ["ООО Ремонт"] && FilesLibrary.list(all, scope: .all, search: "ничего такого").isEmpty, "search by words")
@@ -205,8 +229,8 @@ var calendar = Calendar(identifier: .gregorian)
 calendar.timeZone = TimeZone(identifier: "UTC")!
 let days = FilesLibrary.days(mine, calendar: calendar)
 check(days.map(\.day) == days.map(\.day).sorted(by: >) && days.reduce(0) { $0 + $1.entries.count } == mine.count, "by days, nothing lost")
-let rooms = FilesLibrary.rooms(FilesLibrary.list(all, scope: .object(flat), shelf: .pictures), order: [bath, kitchen, UUID()])
-check(rooms.map(\.room) == [bath, kitchen, nil] && rooms[0].entries.map(\.kind) == [.presentation, .picture] && rooms[1].entries.count == 2 && rooms.reduce(0) { $0 + $1.entries.count } == 7,
+let rooms = FilesLibrary.rooms(FilesLibrary.list(all, scope: .object(flat), shelf: .pictures).filter { !$0.minor }, order: [bath, kitchen, UUID()])
+check(rooms.map(\.room) == [bath, kitchen, nil] && rooms[0].entries.map(\.kind) == [.presentation, .picture] && rooms[1].entries.count == 3 && rooms.reduce(0) { $0 + $1.entries.count } == 8,
       "pictures by rooms, in the order of the object: \(rooms.map { titles($0.entries) })")
 check(FilesLibrary.find(all, FileEntry.id(.myFile, studioFile))?.id == studio?.id && FilesLibrary.find(all, FileEntry.id(.myFile, v1))?.id == designs?.id
       && FilesLibrary.find(all, "myFile:renders/нет.jpg") == nil, "a saved file is found by its number, a copy leads to its tile")
@@ -218,6 +242,16 @@ check(FileEntry.Kind.allCases.allSatisfy { !$0.shelf.title.isEmpty && !$0.shelf.
 let transferred = "2026-01-02 03-04-05 Рендер FFFF.jpg"
 put("MyFiles/renders/" + transferred, "z", at: now)
 check(FilesLibrary.scan(input).first { $0.key == "renders/" + transferred }?.date == stamp.date(from: "2026-01-02 03-04-05"), "name time beats the time of copying")
+
+// MARK: Отпечаток: сжатая ещё раз картинка — та же, поправленная в одном месте — другая
+
+let plain = PictureMark(aspect: 1.5, colors: Data(repeating: 120, count: 768))
+var pressed = plain, touched = plain
+for i in stride(from: 0, to: 768, by: 2) { pressed.colors[i] = 121 }
+for i in 30..<33 { touched.colors[i] = 200 }
+check(plain.distance(to: pressed).map { $0 <= PictureMark.same } == true, "compressed again — the same picture")
+check(plain.distance(to: touched) == nil, "one corrected spot — another picture, though the average is almost the same")
+check(plain.distance(to: PictureMark(aspect: 0.7, colors: plain.colors)) == nil, "another shape — another picture")
 
 // MARK: Удаление: отовсюду, в архив — один раз
 
@@ -232,6 +266,10 @@ FilesLibrary.delete(booklet!, title: "Презентация · Ванная")
 check(!exists("MarkaryanPresentations/\(second.uuidString)") && exists("MyFiles/" + shownFile) && PaidArchive.list().first { $0.kind == "image" }?.files.count == 3, "presentation goes with its PDF, the render stays")
 FilesLibrary.delete(find(.count, "Арматура")!, title: "Счёт по фото · Арматура")
 check(PhotoCountRecord.all().isEmpty && PaidArchive.list().contains { $0.kind == "count" }, "count archived")
+let before = PaidArchive.list().count
+put("StudioRenders/\(proposal.uuidString)/render-0000000000002.jpg", "other two")
+FilesLibrary.delete(alone!, title: "Рендер · Кухня")
+check(!exists("StudioRenders/\(alone!.key)") && exists("StudioRenders/\(proposal.uuidString)/render-0000000000002.jpg") && PaidArchive.list().count == before + 1, "one studio render goes to the archive, its neighbours stay")
 let after = FilesLibrary.scan(input, mark: mark)
 check(!after.contains { [studioFile, lookFile, design, v1, v2].contains($0.key) }, "deleted things do not come back from other folders")
 

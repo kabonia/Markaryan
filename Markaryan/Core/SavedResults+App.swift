@@ -49,7 +49,8 @@ extension FoundPrices {
     }
 }
 
-/// «Файл» рядом со «Снять» и «Из галереи»: PDF — страницами по 1 600 px, картинка — как есть. Пусто — не открылось.
+/// «Файл» рядом со «Снять» и «Из галереи»: PDF — страницами по 1 600 px, картинка — как есть. Пусто — не открылось. PDF под
+/// паролем — тоже: его страницы вышли бы белыми, а чтение платное.
 enum PageImages {
     static func read(_ url: URL, limit: Int) -> [UIImage] {
         let access = url.startAccessingSecurityScopedResource()
@@ -57,6 +58,7 @@ enum PageImages {
         guard let document = PDFDocument(url: url) else {
             return (try? Data(contentsOf: url)).flatMap { UIImage(data: $0) }.map { [$0] } ?? []
         }
+        guard !document.isLocked else { return [] }
         return (0..<min(limit, document.pageCount)).compactMap { index in
             guard let page = document.page(at: index) else { return nil }
             let bounds = page.bounds(for: .mediaBox), scale = 1600 / max(bounds.width, bounds.height, 1)
@@ -66,7 +68,8 @@ enum PageImages {
 }
 
 extension SavedResults {
-    /// Снимки — в папку записи, уменьшенные до 2 400 px (ИИ получает 1 568): «0.jpg», «1.jpg»… Не на главном потоке.
+    /// Снимки — в папку записи, уменьшенные до 2 400 px (ИИ получает 1 568): «0.jpg», «1.jpg»… Не на главном потоке. Меньше
+    /// имён, чем снимков, — не поместились.
     static func keep(_ images: [UIImage], _ kind: SavedResultKind, _ id: UUID) async -> [String] {
         await Task.detached(priority: .userInitiated) {
             var names: [String] = []
@@ -83,9 +86,12 @@ extension SavedResults {
         UIImage(contentsOfFile: file(name, kind, id).path)
     }
 
-    /// Ответ, который ждать уже некому (`deliver`), — и номер вещи в «Моих файлах», чтобы её открыть. Комнату успели
-    /// удалить — цены её материалов сразу уходят в «Оплаченные».
+    /// Ответ, который ждать уже некому (`deliver`), — и номер вещи в «Моих файлах», чтобы её открыть. Счёт тем временем
+    /// открыли — ответ ложится прямо в него. Комнату успели удалить — цены её материалов сразу уходят в «Оплаченные».
     @MainActor static func take(_ answer: Data, request ref: String, body: [String: Any], store: AppStore) -> String? {
+        if let own = owner(ofRequest: ref), own.kind == .count, CountSession.live(own.id)?.take(answer, request: ref) == true {
+            return FileEntry.id(.savedResult, own.kind.key(own.id))
+        }
         guard let saved = deliver(answer, request: ref, body: body) else { return nil }
         if saved.kind == .prices, let record = load(MaterialPriceRecord.self, saved.id), record.calculator == nil, store.planInAnyObject(saved.id) == nil {
             remove(.prices, saved.id, title: saved.kind.title.tr)
@@ -99,6 +105,13 @@ extension SavedResults {
         NotificationCenter.default.addObserver(forName: SavedResults.changed, object: nil, queue: .main) { note in
             guard note.object == nil || note.object as? String == kind.rawValue else { return }
             Task { @MainActor in changed() }
+        }
+    }
+
+    /// Вернулись в приложение: место на iPhone могли освободить — то, что не записалось, пишем ещё раз.
+    static func whenBack(_ again: @escaping @MainActor () -> Void) -> NSObjectProtocol {
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in again() }
         }
     }
 }
@@ -122,18 +135,22 @@ extension SavedResults {
     @Published private(set) var failures: [UUID: SavedFailure] = [:]
     /// Страницы пишутся на диск: второе касание кнопки не начнёт вторую платную проверку.
     @Published private(set) var starting = false
-    private var watcher: NSObjectProtocol?
+    /// Не записались на iPhone (кончилось место): пока только в памяти.
+    private var unsaved: Set<UUID> = []
+    private var watchers: [NSObjectProtocol] = []
 
     private init() {
         records = QuoteCheckRecord.all()
-        watcher = SavedResults.watch(.quote) { [weak self] in self?.reload() }
+        watchers = [SavedResults.watch(.quote) { [weak self] in self?.reload() }, SavedResults.whenBack { [weak self] in self?.saveAgain() }]
     }
 
     /// С диска; то, что не поместилось на iPhone, остаётся как есть в памяти.
     private func reload() {
-        let onlyHere = records.filter { failures[$0.id] == .noSpace }
-        records = onlyHere + QuoteCheckRecord.all().filter { saved in !onlyHere.contains { $0.id == saved.id } }
+        let here = records.filter { unsaved.contains($0.id) }
+        records = (here + QuoteCheckRecord.all().filter { !unsaved.contains($0.id) }).sorted { $0.createdAt > $1.createdAt }
     }
+
+    private func saveAgain() { records.filter { unsaved.contains($0.id) }.forEach(keep) }
 
     func record(_ id: UUID) -> QuoteCheckRecord? { records.first { $0.id == id } }
 
@@ -153,9 +170,16 @@ extension SavedResults {
         starting = true
         defer { starting = false }
         var record = QuoteCheckRecord(object: object)
-        record.pages = await SavedResults.keep(Array(pages.prefix(QuoteReading.maxPages)), .quote, record.id)
+        let chosen = Array(pages.prefix(QuoteReading.maxPages))
+        record.pages = await SavedResults.keep(chosen, .quote, record.id)
+        guard record.pages.count == chosen.count else {
+            // Записались не все страницы: за чтение половины сметы платить не должны. Страницы остаются на экране.
+            SavedResults.erase(.quote, record.id)
+            failures[record.id] = .noSpaceForPhotos
+            return record.id
+        }
         keep(record)
-        if record.pages.isEmpty { failures[record.id] = .noSpaceForPhotos } else { resume(record.id, city: city, store: store) }
+        resume(record.id, city: city, store: store)
         return record.id
     }
 
@@ -189,6 +213,7 @@ extension SavedResults {
         guard let record = record(id) else { return }
         SavedResults.remove(.quote, id, title: SavedResultKind.quote.title.tr + " · " + record.title(.app))
         records.removeAll { $0.id == id }
+        unsaved.remove(id)
         failures[id] = nil
     }
 
@@ -239,23 +264,26 @@ extension SavedResults {
         }
     }
 
+    /// Проверку успели удалить — и сообщать не о чем.
     private func fail(_ id: UUID, _ error: Error) {
+        guard record(id) != nil else { return }
         failures[id] = SavedFailure(error)
         HelperCenter.shared.failed(error, action: SavedResultKind.quote.title)
     }
 
     /// Новая попытка — прежняя ошибка уходит. «Мало места» остаётся, пока запись действительно не ляжет на диск.
-    private func forgive(_ id: UUID) { if failures[id] != .noSpace { failures[id] = nil } }
+    private func forgive(_ id: UUID) { failures[id] = unsaved.contains(id) ? .noSpace : nil }
 
     /// Дописать ответ. Проверку успели удалить (или весь объект) — ответ её не воскрешает.
     private func update(_ id: UUID, _ change: (inout QuoteCheckRecord) -> Void) {
-        guard var record = record(id), failures[id] == .noSpace || SavedResults.exists(.quote, id) else { return }
+        guard var record = record(id), unsaved.contains(id) || SavedResults.exists(.quote, id) else { return }
         change(&record)
         keep(record)
     }
 
     private func keep(_ record: QuoteCheckRecord) {
-        failures[record.id] = SavedResults.save(record) ? nil : .noSpace
+        if SavedResults.save(record) { unsaved.remove(record.id) } else { unsaved.insert(record.id) }
+        failures[record.id] = unsaved.contains(record.id) ? .noSpace : nil
         if let index = records.firstIndex(where: { $0.id == record.id }) { records[index] = record } else { records.insert(record, at: 0) }
     }
 }
@@ -278,19 +306,23 @@ extension PriceAsk {
     /// Ищем сейчас: чьи цены → сколько позиций.
     @Published private(set) var searching: [UUID: Int] = [:]
     @Published private(set) var failures: [UUID: SavedFailure] = [:]
-    private var watcher: NSObjectProtocol?
+    /// Не записались на iPhone (кончилось место): пока только в памяти.
+    private var unsaved: Set<UUID> = []
+    private var watchers: [NSObjectProtocol] = []
 
     private init() {
         reload()
-        watcher = SavedResults.watch(.prices) { [weak self] in self?.reload() }
+        watchers = [SavedResults.watch(.prices) { [weak self] in self?.reload() }, SavedResults.whenBack { [weak self] in self?.saveAgain() }]
     }
 
     /// С диска; то, что не поместилось на iPhone, остаётся как есть в памяти.
     private func reload() {
         var saved = Dictionary(SavedResults.list(MaterialPriceRecord.self).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for (id, record) in records where failures[id] == .noSpace { saved[id] = record }
+        for id in unsaved { saved[id] = records[id] }
         records = saved
     }
+
+    private func saveAgain() { unsaved.compactMap { records[$0] }.forEach(keep) }
 
     /// Нынешние материалы комнаты против купленных цен; nil — цен ещё не искали.
     func fit(_ plan: UUID, _ groups: [MaterialGroup]) -> MaterialPriceFit? { fit(plan, PriceAsk.room(groups)) }
@@ -311,6 +343,8 @@ extension PriceAsk {
             // Комнату удалили, пока искали: оплаченное — в «Оплаченные», как всё остальное этой комнаты.
             SavedResults.remove(.prices, plan.id, title: SavedResultKind.prices.title.tr + " · " + record.title)
             records[plan.id] = nil
+            unsaved.remove(plan.id)
+            failures[plan.id] = nil
         }
     }
 
@@ -326,7 +360,7 @@ extension PriceAsk {
         guard let city, !city.isEmpty else { failures[id] = .noCity; return }
         let batch = Self.batch(items, known: records[id]?.prices, city: city, refresh: refresh)
         guard !batch.isEmpty else { return }
-        if failures[id] != .noSpace { failures[id] = nil }
+        failures[id] = unsaved.contains(id) ? .noSpace : nil
         searching[id] = batch.count
         let key = FoundPrices.requestKey(SavedResults.request(.prices, id), city: city, asks: batch, after: records[id]?.prices)
         Task {
@@ -352,7 +386,8 @@ extension PriceAsk {
     }
 
     private func keep(_ record: MaterialPriceRecord) {
-        failures[record.id] = SavedResults.save(record) ? nil : .noSpace
+        if SavedResults.save(record) { unsaved.remove(record.id) } else { unsaved.insert(record.id) }
+        failures[record.id] = unsaved.contains(record.id) ? .noSpace : nil
         records[record.id] = record
     }
 }
@@ -368,18 +403,22 @@ extension PriceAsk {
     @Published private(set) var failures: [UUID: SavedFailure] = [:]
     /// Снимки пишутся на диск: второе касание кнопки не начнёт вторую платную оценку.
     @Published private(set) var starting = false
-    private var watcher: NSObjectProtocol?
+    /// Не записались на iPhone (кончилось место): пока только в памяти.
+    private var unsaved: Set<UUID> = []
+    private var watchers: [NSObjectProtocol] = []
 
     private init() {
         records = RoomSizesRecord.all()
-        watcher = SavedResults.watch(.sizes) { [weak self] in self?.reload() }
+        watchers = [SavedResults.watch(.sizes) { [weak self] in self?.reload() }, SavedResults.whenBack { [weak self] in self?.saveAgain() }]
     }
 
     /// С диска; то, что не поместилось на iPhone, остаётся как есть в памяти.
     private func reload() {
-        let onlyHere = records.filter { failures[$0.id] == .noSpace }
-        records = onlyHere + RoomSizesRecord.all().filter { saved in !onlyHere.contains { $0.id == saved.id } }
+        let here = records.filter { unsaved.contains($0.id) }
+        records = (here + RoomSizesRecord.all().filter { !unsaved.contains($0.id) }).sorted { $0.createdAt > $1.createdAt }
     }
+
+    private func saveAgain() { records.filter { unsaved.contains($0.id) }.forEach(keep) }
 
     func record(_ id: UUID) -> RoomSizesRecord? { records.first { $0.id == id } }
 
@@ -389,16 +428,22 @@ extension PriceAsk {
         starting = true
         defer { starting = false }
         var record = RoomSizesRecord(object: object)
-        record.photos = await SavedResults.keep(Array(photos.prefix(3)), .sizes, record.id)
+        let chosen = Array(photos.prefix(3))
+        record.photos = await SavedResults.keep(chosen, .sizes, record.id)
+        guard record.photos.count == chosen.count else {
+            SavedResults.erase(.sizes, record.id)
+            failures[record.id] = .noSpaceForPhotos
+            return record.id
+        }
         keep(record)
-        if record.photos.isEmpty { failures[record.id] = .noSpaceForPhotos } else { read(record.id) }
+        read(record.id)
         return record.id
     }
 
     /// Оценить размеры; после обрыва связи — повторить тем же ключом, без второй оплаты.
     func read(_ id: UUID) {
         guard !reading.contains(id), let record = record(id), record.isDraft else { return }
-        if failures[id] != .noSpace { failures[id] = nil }
+        failures[id] = unsaved.contains(id) ? .noSpace : nil
         reading.insert(id)
         Task {
             await ask(record)
@@ -422,6 +467,7 @@ extension PriceAsk {
             update(id) { $0.fill(answer) }
             Haptics.success()
         } catch {
+            guard self.record(id) != nil else { return }
             failures[id] = SavedFailure(error)
             HelperCenter.shared.failed(error, action: SavedResultKind.sizes.title)
         }
@@ -433,24 +479,30 @@ extension PriceAsk {
     /// Комната создана — запись больше не нужна.
     func finish(_ id: UUID) {
         SavedResults.erase(.sizes, id)
-        records.removeAll { $0.id == id }
+        forget(id)
     }
 
     func delete(_ id: UUID) {
         guard let record = record(id) else { return }
         SavedResults.remove(.sizes, id, title: [SavedResultKind.sizes.title.tr, record.name].filter { !$0.isEmpty }.joined(separator: " · "))
+        forget(id)
+    }
+
+    private func forget(_ id: UUID) {
         records.removeAll { $0.id == id }
+        unsaved.remove(id)
         failures[id] = nil
     }
 
     private func update(_ id: UUID, _ change: (inout RoomSizesRecord) -> Void) {
-        guard var record = record(id), failures[id] == .noSpace || SavedResults.exists(.sizes, id) else { return }
+        guard var record = record(id), unsaved.contains(id) || SavedResults.exists(.sizes, id) else { return }
         change(&record)
         keep(record)
     }
 
     private func keep(_ record: RoomSizesRecord) {
-        failures[record.id] = SavedResults.save(record) ? nil : .noSpace
+        if SavedResults.save(record) { unsaved.remove(record.id) } else { unsaved.insert(record.id) }
+        failures[record.id] = unsaved.contains(record.id) ? .noSpace : nil
         if let index = records.firstIndex(where: { $0.id == record.id }) { records[index] = record } else { records.insert(record, at: 0) }
     }
 }
