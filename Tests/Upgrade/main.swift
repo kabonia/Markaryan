@@ -226,6 +226,7 @@ for (index, object) in second.objects.enumerated() where index < saved.count {
     check(gone.isEmpty && extra.isEmpty, "второй запуск, «\(object.passport.name)»: \((gone + extra).prefix(6))")
 }
 check((try? fm.contentsOfDirectory(atPath: support.appendingPathComponent("Backups").path))?.count == 1, "лишних копий нет")
+check(StoreFiles.keptNow.isEmpty, "сообщать о непрочитанном не о чем: \(StoreFiles.keptNow)")
 _ = launch(build: "298"); _ = launch(build: "299")
 check((try? fm.contentsOfDirectory(atPath: support.appendingPathComponent("Backups").path))?.sorted() == ["before-298", "before-299"], "остаются две последние копии")
 
@@ -272,6 +273,7 @@ func spoiled(_ data: Data, _ name: String, count: Int) {
     _ = StoreFiles.write(value: objects, key: SavedObjects.key)
     let copies = (try? fm.contentsOfDirectory(at: support.appendingPathComponent("Backups"), includingPropertiesForKeys: nil)) ?? []
     check(copies.contains { (try? Data(contentsOf: $0)) == data }, "\(name): исходный файл отложен до первой записи")
+    check(StoreFiles.keptNow.contains(SavedObjects.key), "\(name): человеку есть что сказать")
 }
 spoiled(Data(whole.prefix(whole.count / 2)), "оборванный файл", count: 0)
 var spoil = tree(whole) as! [[String: Any]]

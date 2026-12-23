@@ -271,11 +271,15 @@ extension SmetaProBackup {
             // Испорченный файл откладываем целиком и работаем дальше: остальные данные из‑за него не пропадают.
             StoreFiles.setClosedAside()
             load()
-            HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "storage.read", title: "Часть данных не прочиталась".tr,
-                                               text: "Мы ничего не стёрли: файл отложен на этом iPhone. Напишите в поддержку — поможем его вернуть.".tr,
-                                               buttons: [], at: Date()))
+            tellUnread()
         }
         if !StoreFiles.hasClosed { begin() }
+    }
+
+    private func tellUnread() {
+        HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "storage.read", title: "Часть данных не прочиталась".tr,
+                                           text: "Мы ничего не стёрли: файл отложен на этом iPhone. Напишите в поддержку — поможем его вернуть.".tr,
+                                           buttons: [], at: Date()))
     }
 
     /// Прочитать данные. Отдельно от `init`: закрытые файлы читаются второй раз.
@@ -351,6 +355,8 @@ extension SmetaProBackup {
 
     /// Данные прочитаны: переносы из прежних версий и всё, что следит за объектами.
     private func begin() {
+        // Запись не разобралась и пропущена: исходные данные лежат рядом, человек об этом знает.
+        if StoreFiles.keptNow.contains(SavedObjects.key) || StoreFiles.keptNow.contains("calculations") { tellUnread() }
         migrateProjectKinds()
         migrateWorkspaceExtras()
         migrateAcceptance()
