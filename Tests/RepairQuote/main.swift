@@ -217,6 +217,208 @@ demolished.demolishFloor = .laminate
 let secondHand = RepairQuote.make([RepairQuote.room(hall)], options: options(RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), works: { _ in demolished }))
 check(!secondHand.missing.contains(.demolition), "демонтаж выбран — он в сумме")
 
+// MARK: Окна и двери: своя цена по счёту — и в карточке, и в списке, и в смете
+
+/// Комната с окном и дверью, которым выбран тип.
+func typed(_ plan: FloorPlan, window: OpeningOwnPrice? = nil, door: OpeningOwnPrice? = nil) -> FloorPlan {
+    var plan = plan
+    for index in plan.segments.indices {
+        if plan.segments[index].kind == .window { plan.segments[index].window = WindowSpec(ownPrice: window) }
+        if plan.segments[index].kind == .door { plan.segments[index].door = DoorSpec(ownPrice: door) }
+    }
+    return plan
+}
+func openings(_ plan: FloorPlan, _ o: StudioEstimate.Options) -> (card: Double, list: Double, estimate: Double, lines: [StudioEstimate.Line]) {
+    let segments = plan.segments.filter { $0.kind == .window || $0.kind == .door }
+    let card = segments.flatMap { StudioPriceBook.openingLines(for: $0, wallThickness: 0, factor: o.laborFactor, materialsFactor: o.materialsFactor, overrides: o.overrides).lines }
+    let lines = StudioEstimate.make([(plan: plan, proposal: nil)], options: o).lines.filter { ["Окна", "Двери"].contains($0.group) }
+    return (card.reduce(0) { $0 + $1.total }, StudioPriceBook.openingLines(for: [plan], options: o).reduce(0) { $0 + $1.total }, lines.reduce(0) { $0 + $1.total }, lines)
+}
+do {
+    let install = WorkPriceOverride(code: "win.install", title: "Монтаж окна", unit: "м²", labor: 3_000, material: nil)
+    let north = options(ObjectPriceSettings(), city: "Мурманск", region: "Мурманская область", own: ["win.install": install])
+    let guide = openings(typed(living), north)
+    check(guide.lines.count == 2 && guide.estimate > 10_000 && near(guide.card, guide.estimate, 0.01) && near(guide.list, guide.estimate, 0.01), "карточка, список и смета — одна сумма: \(guide.card), \(guide.list), \(guide.estimate)")
+    check(guide.lines.first { $0.group == "Окна" }?.isOwnPrice == true && guide.lines.first { $0.group == "Двери" }?.isOwnPrice == false, "ваша цена монтажа окна — видна у окна")
+    let whole = openings(typed(living, window: OpeningOwnPrice(item: 28_000, install: 6_000)), north)
+    let window = whole.lines.first { $0.group == "Окна" }
+    check(window?.material == 28_000 && window?.labor == 6_000 && window?.isOwnPrice == true, "окно по счёту — ровно как в счёте: \(window?.total ?? 0)")
+    check(window?.laborRange == MoneyRange(exact: 6_000) && window?.materialRange == MoneyRange(exact: 28_000), "у цены по счёту нет «от и до»")
+    check(near(whole.card, whole.estimate, 0.01) && near(whole.list, whole.estimate, 0.01), "и карточка, и список — с ней")
+    check(window?.opening?.room == living.id && window?.opening?.segment == living.windows.first?.id, "касание строки сметы ведёт к этому окну")
+    check(whole.lines.first { $0.group == "Двери" } == guide.lines.first { $0.group == "Двери" }, "дверь не изменилась")
+    let half = openings(typed(living, window: OpeningOwnPrice(item: 28_000)), north).lines.first { $0.group == "Окна" }
+    check(half?.material == 28_000 && half?.labor == guide.lines.first { $0.group == "Окна" }?.labor && half?.isOwnPrice == true, "вписали только окно — установка по‑прежнему примерная")
+    let work = StudioPriceBook.openingLines(for: typed(living, window: OpeningOwnPrice(install: 0)).windows[0], wallThickness: 0, factor: 1).lines
+    check(work.allSatisfy { $0.labor == 0 } && work.contains { $0.code == "win.own.install" } && work.reduce(0) { $0 + $1.material } > 0, "установка уже оплачена — ноль")
+    check(OpeningOwnPrice(item: nil, withInstall: 34_000) == OpeningOwnPrice(item: 34_000, install: 0) && OpeningOwnPrice(item: 28_000, withInstall: 34_000) == OpeningOwnPrice(item: 28_000, install: 6_000)
+          && OpeningOwnPrice(item: 40_000, withInstall: 34_000) == OpeningOwnPrice(item: 34_000, install: 0) && OpeningOwnPrice(item: 28_000, withInstall: nil) == OpeningOwnPrice(item: 28_000), "«Окно» и «С установкой», как в счёте")
+    check(OpeningOwnPrice(item: 28_000, install: 6_000).withInstall == 34_000 && OpeningOwnPrice(item: 5).withInstall == nil, "и обратно в поля")
+    check(OpeningOwnPrice(item: -1, install: .nan).isEmpty && typed(living, window: OpeningOwnPrice()).windows[0].ownPrice == nil, "пустое и неверное — прежний расчёт")
+    // Марка в чертеже — по типу: два одинаковых окна с разными счетами остаются одной маркой.
+    check(WindowSpec(ownPrice: OpeningOwnPrice(item: 1)).typeOnly == WindowSpec() && DoorSpec(ownPrice: OpeningOwnPrice(item: 1)).typeOnly == DoorSpec(), "тип без цены")
+    // Общая дверь двух комнат: цену вписали со стороны второй комнаты — считается она и один раз.
+    guard var left = FloorPlanBuilder.manual(name: "Комната", width: 4, depth: 3), var right = FloorPlanBuilder.manual(name: "Кухня", width: 4, depth: 3) else { fatalError("комнаты") }
+    left.apartmentID = UUID(); right.apartmentID = left.apartmentID
+    left.placement = .identity
+    if let door = left.doors.first, let other = right.doors.first {
+        // Кухня — по другую сторону стены в 12 см, повёрнута на пол‑оборота: двери совпали.
+        let a = (door.start + door.end) * 0.5, b = (other.start + other.end) * 0.5, along = (door.end - door.start) * (1 / door.length)
+        let side = PlanPoint(x: -along.y, y: along.x), out = left.contains(a + side * 0.2) ? side * -1 : side
+        right.placement = PlanPlacement(x: a.x + b.x + out.x * 0.12, y: a.y + b.y + out.y * 0.12, rotation: .pi)
+    }
+    let pair = [typed(left), typed(right, door: OpeningOwnPrice(item: 20_000, install: 5_000))]
+    if OpeningTwins.matches(in: pair).count == 1 {
+        let doors = StudioEstimate.openingLines(pair, options: north).filter { $0.group == "Двери" }
+        check(doors.count == 1 && doors[0].total == 25_000, "общая дверь — один раз и по счёту: \(doors.map(\.total))")
+    } else { check(false, "двери двух комнат не совпали") }
+}
+// Старые окна открываются, испорченная цена не теряет тип.
+do {
+    let old = try? JSONDecoder().decode(WindowSpec.self, from: Data(#"{"profile":"pvc","glazing":"double","sashes":["fixed"],"sill":false}"#.utf8))
+    let odd = try? JSONDecoder().decode(DoorSpec.self, from: Data(#"{"kind":"entrance","material":"steel","ownPrice":{"item":"дорого","install":4500}}"#.utf8))
+    check(old?.sill == false && old?.ownPrice == nil && odd?.kind == .entrance && odd?.ownPrice == OpeningOwnPrice(install: 4_500), "старое окно и странная цена")
+    let spec = WindowSpec(ownPrice: OpeningOwnPrice(item: 28_000.5, install: 6_000))
+    check((try? JSONEncoder().encode(spec)).flatMap { try? JSONDecoder().decode(WindowSpec.self, from: $0) } == spec, "своя цена сохраняется")
+}
+
+// MARK: Свои работы: из прайса и вписанные — в комнате, в квартире, в предложении, графике и бюджете
+
+do {
+    WorksPriceBook.customRates = []
+    WorkPriceOverrides.all = [:]
+    guard let plinth = WorksPriceCSV.add(" Монтаж тёплого плинтуса ", unit: "м", price: 900) else { fatalError("работа не добавилась") }
+    check(plinth.custom == true && plinth.unit == "м" && WorksPriceBook.customRates.count == 1, "своя работа — сразу в прайсе: \(plinth.title)")
+    check(WorksPriceCSV.add("монтаж тёплого плинтуса", unit: "м", price: 950)?.id == plinth.id && WorksPriceBook.customRates.count == 1, "та же второй раз — новая цена, а не вторая строка")
+    check(WorksPriceCSV.add("", unit: "м", price: 5) == nil && WorksPriceCSV.add("Даром", unit: "м", price: 0) == nil, "без названия или цены — нечего добавлять")
+    var settings = RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard)
+    func quote(_ rooms: [RepairQuote.Room], whole: Bool = true) -> RepairQuote { RepairQuote.make(rooms, options: options(settings, city: "Воронеж", region: "Воронежская область", own: WorkPriceOverrides.all), whole: whole) }
+    let before = quote(flatRooms), roomBefore = quote([flatRooms[0]], whole: false)
+    check(settings.put(.priced(plinth, quantity: 12, room: living.id)) && settings.put(ObjectOwnWork(title: "Аренда туалета", unit: "мес.", quantity: 2, labor: 4_500)), "две свои работы")
+    check(!settings.put(ObjectOwnWork(title: " ", labor: 5)) && !settings.put(ObjectOwnWork(title: "Без цены")) && !settings.put(ObjectOwnWork(title: "Минус", labor: -5)) && !settings.put(ObjectOwnWork(title: "Ноль", quantity: 0, labor: 5)), "без названия, цены или количества — нет")
+    let after = quote(flatRooms), roomAfter = quote([flatRooms[0]], whole: false)
+    check(near(after.estimate.total - before.estimate.total, 12 * 950 + 2 * 4_500, 0.01), "в квартире — обе, по своей цене, без поправки на город: \(after.estimate.total - before.estimate.total)")
+    check(near(roomAfter.estimate.total - roomBefore.estimate.total, 12 * 950, 0.01), "в комнате — своя")
+    check(near(quote([flatRooms[1]], whole: false).estimate.total, RepairQuote.make([flatRooms[1]], options: options(RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard), city: "Воронеж", region: "Воронежская область"), whole: false).estimate.total, 0.01), "в чужой комнате её нет")
+    let own = after.estimate.lines.filter { $0.group == "Свои работы" }
+    check(own.count == 2 && own.allSatisfy { $0.isOwnPrice && $0.laborRange == MoneyRange(exact: $0.labor) && $0.ownWork != nil } && after.groups.last?.group == "Свои работы", "группа «Свои работы», цены точные")
+    check(own.first { $0.roomID == living.id }?.ownWork == settings.ownWorks?.first?.id && after.estimate.lines.first?.ownWork == nil, "касание строки ведёт к своей работе")
+    let schedule = WorkSchedule.make(after.estimate, crewSize: 1)
+    check(near(schedule.stages.first { $0.stage == .custom }?.crewDays ?? 0, (12 * 950 + 9_000) / WorkSchedule.moscowDayRate, 0.01), "в графике — дни по цене работы")
+    let budget = EstimateBreakdown.make(after.estimate, plans: flatRooms.map(\.plan)).budgetSections, was = EstimateBreakdown.make(before.estimate, plans: flatRooms.map(\.plan)).budgetSections
+    check(near((budget.first { $0.title == "Отделка" }?.amount ?? 0) - (was.first { $0.title == "Отделка" }?.amount ?? 0), 12 * 950 + 9_000, 0.01), "в бюджете — в «Отделке»")
+    check(near(RepairQuote.make(RepairQuote.rooms(.flat, area: 54), options: options(settings)).estimate.total, RepairQuote.make(RepairQuote.rooms(.flat, area: 54), options: options(RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard))).estimate.total, 0.01), "просто площадь — без своих работ объекта")
+    // Цену в прайсе поменяли — смета новая; работу из прайса убрали — остаётся записанная.
+    WorkPriceOverrides.set(WorkPriceOverride(code: plinth.id, title: plinth.title, unit: "м", labor: 1_000, material: nil))
+    check(near(quote(flatRooms).estimate.total - before.estimate.total, 12 * 1_000 + 9_000, 0.01), "новая цена в прайсе — новая в смете")
+    WorkPriceOverrides.removeAll()
+    WorksPriceBook.customRates = []
+    check(near(quote(flatRooms).estimate.total - before.estimate.total, 12 * 900 + 9_000, 0.01), "работу убрали из прайса — в смете она осталась")
+    // Правка и «Убрать».
+    var edited = settings.ownWorks![1]
+    edited.quantity = 3
+    check(settings.put(edited) && settings.ownWorks?.count == 2 && settings.ownWorks?[1].quantity == 3, "правка заменяет строку")
+    settings.removeWork(edited.id); settings.removeWork(settings.ownWorks![0].id)
+    check(settings.ownWorks == nil && quote(flatRooms) == before, "убрали обе — прежняя сумма")
+    // Настройки прошлых сборок и испорченная строка.
+    let saved = try? JSONDecoder().decode(ObjectPriceSettings.self, from: Data(#"{"tier":"economy","ownWorks":[{"title":"Клининг","quantity":1,"labor":7000,"id":"11111111-2222-3333-4444-555555555555","unit":"шт."},{"title":5}]}"#.utf8))
+    check(saved?.tier == .economy && saved?.ownWorks?.map(\.title) == ["Клининг"], "испорченная строка не прячет остальные")
+    if let data = try? JSONEncoder().encode(saved) { check((try? JSONDecoder().decode(ObjectPriceSettings.self, from: data)) == saved, "свои работы сохраняются") }
+
+    // Копия объекта: у комнат новые номера — строки идут за ними, материал стены остаётся материалом той же стены.
+    let copyID = UUID()
+    let works = [ObjectOwnWork(title: "Клининг", labor: 7_000), ObjectOwnWork.wall(2, of: living, title: "Плитка", area: 6, cost: 9_000, code: "finish.tile.wall"),
+                 ObjectOwnWork(title: "Полка", labor: 900, room: UUID())]
+    let copied = ObjectOwnWork.moved(works, to: [living.id.uuidString: copyID.uuidString]) ?? []
+    check(copied.map(\.title) == ["Клининг", "Плитка"] && copied[1].room == copyID && copied[1].source == ObjectOwnWork.wallSource(copyID, 2) && ObjectOwnWork.moved(nil, to: [:]) == nil, "копия объекта — со своими работами")
+    // Двое с разных телефонов: на одну стену — один материал, более поздний.
+    let mine = works[1], theirs = ObjectOwnWork.wall(2, of: living, title: "Обои", area: 6, cost: 3_000, code: "finish.wallpaper")
+    let day = Date(timeIntervalSince1970: 0)
+    check(ObjectOwnWork.onePerWall([works[0], mine, theirs]) { $0.id == mine.id ? day.addingTimeInterval(9) : day }?.map(\.title) == ["Клининг", "Плитка"], "позже выбрали плитку — она и остаётся")
+    check(ObjectOwnWork.onePerWall([mine, theirs]) { _ in day }?.count == 1 && ObjectOwnWork.onePerWall([]) { _ in day } == nil, "и без отметок стена не считается дважды")
+}
+
+// MARK: Материал на стену: строка сметы вместо прежней краски, без двойного счёта
+
+do {
+    var settings = RepairQuote.turnkey(ObjectPriceSettings(), tier: .standard)
+    func room(_ s: ObjectPriceSettings) -> RepairQuote { RepairQuote.make([RepairQuote.room(kitchen)], options: options(s), whole: false) }
+    let before = room(settings), walls = before.estimate.lines.first { $0.id.hasSuffix("-walls") }!, putty = before.estimate.lines.first { $0.code == "finish.putty.paint" }!
+    check(settings.put(.wall(0, of: kitchen, title: "Кабанчик белый 10×20", area: 8, cost: 10_400, code: "finish.tile.wall")), "плитка на стену А")
+    let after = room(settings), tile = after.estimate.lines.first { $0.ownWork != nil }!
+    check(tile.group == "Стены" && tile.quantity == 8 && near(tile.material, 10_400, 0.01) && near(tile.labor, 8 * 2_000, 0.01), "плитка — в «Стенах»: материал по упаковкам, работа по расценке: \(tile)")
+    check(near(after.estimate.lines.first { $0.id == walls.id }!.quantity, walls.quantity - 8, 0.01), "эти 8 м² больше не красим")
+    check(near(after.estimate.lines.first { $0.code == "finish.putty.paint" }!.quantity, putty.quantity - 8, 0.01), "и под покраску не шпаклюем")
+    let perWall = walls.total / walls.quantity, perPutty = putty.total / putty.quantity
+    check(near(after.estimate.total - before.estimate.total, 10_400 + 16_000 - 8 * (perWall + perPutty), 0.5), "сумма комнаты изменилась ровно на разницу")
+    let first = settings.ownWorks![0].id
+    check(settings.put(.wall(0, of: kitchen, title: "Краска шалфей", area: 8, cost: 3_450, code: "finish.paint")) && settings.ownWorks?.count == 1 && settings.ownWorks?[0].id == first, "другой материал на ту же стену заменяет прежний")
+    check(near(room(settings).estimate.lines.first { $0.code == "finish.putty.paint" }!.quantity, putty.quantity, 0.01), "под краску шпаклёвка нужна")
+    check(settings.put(.wall(1, of: kitchen, title: "Плитка", area: 500, cost: 1, code: "finish.tile.wall")) && room(settings).estimate.lines.first { $0.id == walls.id }!.quantity == 0, "площадь не уходит в минус")
+    settings.ownWorks = nil
+    check(room(settings) == before, "убрали — прежняя смета")
+}
+
+// MARK: Свой материал: цена за м² — и на стенах, и на полу, до студии и после
+
+do {
+    let key = "user-11111111-2222-3333-4444-555555555555", paper = "user-21111111-2222-3333-4444-555555555555", silent = "user-31111111-2222-3333-4444-555555555555"
+    StudioPriceBook.userFinish = { id in
+        id == key ? OwnFinish(name: "Моя плитка 30×60", widthCM: 30, heightCM: 60, price: 2_400)
+            : id == paper ? OwnFinish(name: "Мой материал", widthCM: 53, heightCM: 1_005, price: 700) : id == silent ? OwnFinish(name: "Рейка дуб", widthCM: 10, heightCM: 270, price: nil) : nil
+    }
+    var look = DesignProposal()
+    look.walls.material = "Моя плитка"; look.walls.pattern = key
+    look.floor.material = "Моя плитка"; look.floor.pattern = key
+    func lines(_ look: DesignProposal, _ tier: WorkTier, city: String?) -> [StudioEstimate.Line] {
+        RepairQuote.make([RepairQuote.room(kitchen, design: look)], options: turnkey(tier, city: city)).estimate.lines
+    }
+    let s = RoomMaterials.surfaces(kitchen)
+    for tier in WorkTier.allCases {
+        let all = lines(look, tier, city: "Мурманск"), wall = all.first { $0.id.hasSuffix("-walls") }!, floor = all.first { $0.id.hasSuffix("-floor") }!
+        check(near(wall.material, s.wallsNet * 1.1 * 2_400, 0.01) && near(floor.material, s.floor * 1.1 * 2_400, 0.01), "\(tier): 2 400 ₽ — ровно, без уровня и города: \(wall.material / s.wallsNet / 1.1)")
+        check(wall.isOwnPrice && wall.materialRange == MoneyRange(exact: wall.material) && wall.code == "finish.tile.wall" && floor.code == "finish.tile.floor", "\(tier): «ваша цена», работа — плитка")
+        check(!all.contains { $0.code?.hasPrefix("finish.putty") == true }, "\(tier): под плитку не шпаклюют")
+    }
+    let labor = lines(look, .standard, city: nil).first { $0.id.hasSuffix("-walls") }!.labor
+    check(near(labor / s.wallsNet, StudioPriceBook.walls(pattern: "tile-metro").labor, 0.01), "работа — как у плитки из каталога")
+    // Студию открывали — она ставит свою подсказку цены пола: сумма та же.
+    let cold = lines(look, .standard, city: nil)
+    StudioPriceBook.userFloorPrice = { $0 == key ? 2_400 : nil }
+    check(lines(look, .standard, city: nil) == cold, "до первого входа в студию и после — одна сумма")
+    look.walls.pattern = paper
+    let roll = lines(look, .standard, city: nil)
+    check(roll.first { $0.id.hasSuffix("-walls") }?.code == "finish.wallpaper" && roll.contains { $0.code == "finish.putty.wallpaper" }, "рулон 53 × 1005 см — обои и шпаклёвка под обои")
+    look.walls.pattern = silent
+    let slats = lines(look, .standard, city: nil).first { $0.id.hasSuffix("-walls") }!
+    check(slats.code == "finish.panels" && !slats.isOwnPrice && near(slats.material, s.wallsNet * 1.1 * StudioPriceBook.walls(pattern: "panel-oak").material, 0.01), "цену не вписали — как похожий из каталога")
+    StudioPriceBook.userFinish = nil; StudioPriceBook.userFloorPrice = nil
+    check(StudioPriceBook.wallsCode(key) == "finish.paint" && StudioPriceBook.walls(pattern: key) == StudioPriceBook.Price(material: 600, labor: 500), "материал удалили — прежний расчёт")
+    let kinds: [(String, Double, Double, OwnFinish.Kind)] = [("Керамогранит серый", 60, 60, .tile), ("Обои с листьями", 53, 1_000, .wallpaper), ("Декоративный кирпич", 6, 25, .stone), ("Краска", 100, 100, .paint),
+                                                             ("Мой материал", 20, 20, .tile), ("Мой материал", 106, 1_000, .wallpaper), ("Мой материал", 19, 129, .panel), ("Wood panel", 60, 240, .panel)]
+    for (name, width, height, kind) in kinds { check(OwnFinish(name: name, widthCM: width, heightCM: height, price: nil).kind == kind, "\(name) \(width)×\(height): \(OwnFinish(name: name, widthCM: width, heightCM: height, price: nil).kind)") }
+}
+
+// Кухня с островом и верхними шкафами: мойка одна.
+do {
+    func item(_ name: String, _ kind: String, _ width: Double) -> DesignFurniture { DesignFurniture(name: name, kind: kind, x: 1, y: 1, width: width, depth: 0.6, rotation: 0) }
+    let set = [item("Кухонный гарнитур", "kitchen", 2.4), item("Кухонный остров", "kitchen", 3), item("Верхние шкафы", "kitchen", 2.4), item("Пенал с духовкой", "kitchen", 0.6)]
+    check(PlumbingPlanner.points(for: set) == 3 && PlumbingPlanner.fixtures(for: set).count == 1, "остров и шкафы — без воды: \(PlumbingPlanner.points(for: set))")
+    check(PlumbingPlanner.points(for: [item("Остров с мойкой", "kitchen", 1.2), item("Кухонный гарнитур", "kitchen", 3)]) == 3, "мойка в острове — одна")
+    check(PlumbingPlanner.points(for: [item("Мойка", "sink", 0.6), item("Кухонный гарнитур", "kitchen", 3)]) == 3 && PlumbingPlanner.points(for: [item("Кухонный остров", "kitchen", 1.2)]) == 0, "отдельная мойка — вместо гарнитура; один остров — без воды")
+    check(PlumbingPlanner.points(for: [item("Унитаз", "toilet", 0.4), item("Раковина", "sink", 0.6), item("Ванна", "bathtub", 1.7)]) == 8, "санузел — как прежде")
+}
+
+// Шумные работы и ответ на «потянуть вниз».
+check(QuietHours.note(city: " москва ") == QuietHours.moscow && QuietHours.note(city: "Сочи") == QuietHours.other && QuietHours.note(city: nil) == QuietHours.other, "московское правило — только в Москве")
+check(QuietHours.note(city: nil, address: "г. Москва, ул. Лесная, 5") == QuietHours.moscow && QuietHours.note(city: "Сочи", address: "Москва") == QuietHours.other, "город не выбран — по адресу")
+check(!LogisticsEstimate.noiseNote.contains("в выходные") && QuietHours.moscow.contains("в воскресенье и праздники"), "суббота — рабочий день для шума")
+let december = Date(timeIntervalSince1970: 1_797_000_000)
+check(PriceRefresh.fresh(december).text(locale: Locale(identifier: "ru_RU")) == "Цены обновлены, декабрь 2026", PriceRefresh.fresh(december).text(locale: Locale(identifier: "ru_RU")) ?? "nil")
+check(PriceRefresh(URLError(.notConnectedToInternet)) == .offline && PriceRefresh(URLError(.timedOut)) == .failed && PriceRefresh(CocoaError(.fileNoSuchFile)) == .failed, "нет сети — так и говорим")
+check(PriceRefresh.skipped.text() == nil && [PriceRefresh.noCity, .noCityPrices, .offline, .failed].allSatisfy { $0.text()?.isEmpty == false }, "ответ есть на всё, кроме «обновляли недавно»")
+check(PriceRefresh.fresh(december).isAnswer && PriceRefresh.noCityPrices.isAnswer && !PriceRefresh.offline.isAnswer && !PriceRefresh.failed.isAnswer, "время запоминаем только после ответа сервера")
+
 // MARK: Город: не выбран — средние цены Москвы, без запасного города
 
 let nowhere = RepairQuote.make(flatRooms, options: turnkey(city: nil))

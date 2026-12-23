@@ -252,6 +252,9 @@ struct RepairQuote: Equatable {
     /// `whole` — вся квартира (комнаты объекта или площадь квартиры); false — одна комната: щит, коллектор, подъём
     /// и вывоз мусора — общие, в её сумму не входят (в смете студии они тоже отдельно, «Весь объект»).
     static func make(_ rooms: [Room], options: StudioEstimate.Options, whole: Bool = true) -> RepairQuote {
+        var options = options
+        // Считаем просто площадь — свои работы открытого объекта к ней не относятся.
+        if rooms.contains(where: \.isGuessed) { options.ownWorks = [] }
         let full = StudioEstimate.make(rooms.map { (plan: $0.plan, proposal: $0.design) }, options: options)
         let plain = Set(rooms.filter(\.isPlain).map(\.plan.id))
         var lines: [StudioEstimate.Line] = []

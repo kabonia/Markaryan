@@ -301,6 +301,7 @@ extension SmetaProBackup {
         migrateProjectKinds()
         migrateWorkspaceExtras()
         Task { [weak self] in await self?.refreshAICapabilities() }
+        watchConnection()
     }
 
     // MARK: Persistence (debounced: typing in a text field no longer re-encodes data on every keystroke)
@@ -1498,40 +1499,75 @@ extension SmetaProBackup {
         Task { await refreshPriceBook(silent: true) }
     }
 
-    /// - Parameter silent: background refresh (launch) never shows alerts; only a manual refresh reports the result.
-    private static var silentPriceFetch: (city: String, at: Date)?
+    /// Когда сервер в последний раз ответил про цены этого города: тихое обновление — не чаще раза в 30 минут.
+    private static var pricesAnswered: (city: String, at: Date)?
+    /// Город, цены которого сейчас загружаются: запуск, возврат в приложение и «связь вернулась» приходят почти вместе.
+    private static var pricesLoading: String?
 
-    func refreshPriceBook(silent: Bool = false) async {
+    /// Рыночные цены города. `silent` — запуск, возврат в приложение, вернулась связь: без сообщений; иначе итог — в `priceSyncMessage`.
+    @discardableResult
+    func refreshPriceBook(silent: Bool = false) async -> PriceRefresh {
         installPriceHooks()
         guard let region = userRegion else {
             if !silent { showRegionPicker = true }
-            return
+            return .noCity
         }
         guard let url = marketURL("/v1/market/price-book", query: regionQuery) else {
             if !silent { priceSyncMessage = "Сервер рыночных цен не настроен." }
-            return
+            return .failed
         }
-        // Тихое обновление (возврат в приложение) — не чаще раза в 30 минут на город: цены собираются раз в неделю,
-        // а каждое применение прайса перерисовывает всё приложение.
-        let throttleKey = region.city
-        if silent, let last = Self.silentPriceFetch, last.city == throttleKey, Date().timeIntervalSince(last.at) < 30 * 60 { return }
-        Self.silentPriceFetch = (throttleKey, Date())
+        // Цены собираются раз в неделю, а каждое применение прайса перерисовывает всё приложение.
+        if silent {
+            if Self.pricesLoading == region.city { return .skipped }
+            if let last = Self.pricesAnswered, last.city == region.city, Date().timeIntervalSince(last.at) < 30 * 60 { return .skipped }
+        }
+        return await loadPriceBook(region, url: url, silent: silent)
+    }
+
+    /// Человек потянул экран вниз: цены, возможности ИИ и остаток кредитов — сразу, без «раз в 30 минут», а в ответ — строка для
+    /// плашки (уже переведено): «Цены обновлены, декабрь 2026»; nil — сказать нечего.
+    func pullPrices() async -> String? {
+        installPriceHooks()
+        async let capabilities: Void = refreshAICapabilities(force: true)
+        async let balance: Void = BillingCenter.shared.refresh()
+        var result = PriceRefresh.noCity
+        if let region = userRegion {
+            if let url = marketURL("/v1/market/price-book", query: regionQuery) { result = await loadPriceBook(region, url: url, silent: true) } else { result = .failed }
+        }
+        _ = await (capabilities, balance)
+        return result.text()
+    }
+
+    /// Загрузить прайс и запомнить, когда сервер ответил. Не вышло — время не трогаем: в следующий раз пробуем сразу, а не через полчаса.
+    private func loadPriceBook(_ region: UserRegion, url: URL, silent: Bool) async -> PriceRefresh {
+        Self.pricesLoading = region.city
+        let result = await requestPriceBook(region, url: url, silent: silent)
+        if Self.pricesLoading == region.city { Self.pricesLoading = nil }
+        if result.isAnswer { Self.pricesAnswered = (region.city, Date()) }
+        return result
+    }
+
+    private func requestPriceBook(_ region: UserRegion, url: URL, silent: Bool) async -> PriceRefresh {
         do {
+            // iOS говорит, что сети нет, — не ждём срока запроса.
+            guard AppNetwork.shared.online else { throw URLError(.notConnectedToInternet) }
             var request = URLRequest(url: url)
             request.timeoutInterval = silent ? 8 : 20
             let (data, response) = try await session.data(for: request)
+            // Пока ждали, выбрали другой город: цены прежнего не ставим.
+            guard userRegion?.city == region.city else { return .skipped }
             guard let http = response as? HTTPURLResponse else { throw PriceBookError.server }
             if http.statusCode == 404 {
                 useBasePrices(for: region)
                 if !silent { priceSyncMessage = "Для города \(region.city) рыночные цены пока не собраны. Смета посчитана по базовым ориентирам." }
-                return
+                return .noCityPrices
             }
             guard (200...299).contains(http.statusCode) else { throw PriceBookError.server }
             let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
             let market = try decoder.decode(PriceBook.self, from: data)
             guard !market.lines.isEmpty else { throw PriceBookError.empty }
             // Тот же прайс того же города — применять нечего (лишняя перерисовка всего приложения).
-            if silent, !priceBook.isBase, priceBook.city == market.city, priceBook.updatedAt == market.updatedAt { return }
+            if silent, !priceBook.isBase, priceBook.city == market.city, priceBook.updatedAt == market.updatedAt { return .fresh(market.updatedAt) }
             // Market lines replace the base guide line by line; lines without market data stay as a marked guide
             // (with the region coefficient: Voronezh is not priced like Moscow).
             let byCode = Dictionary(market.lines.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1548,11 +1584,26 @@ extension SmetaProBackup {
             } + market.lines.filter { !baseCodes.contains($0.code) }
             applyPriceBook(book)
             if !silent { priceSyncMessage = "Рыночные цены: \(book.city ?? region.city), \(book.marketLineCount) из \(book.lines.count) позиций, от \(book.updatedAt.formatted(date: .abbreviated, time: .omitted))." }
+            return .fresh(book.updatedAt)
         } catch {
+            guard userRegion?.city == region.city else { return .skipped }
             // Never keep prices of another city after the city was changed; the guide follows the region coefficient.
             if priceBook.isBase || (priceBook.city != nil && priceBook.city != region.city && priceBook.coverage != "nearby") { useBasePrices(for: region) }
             if !silent { priceSyncMessage = "Не удалось обновить цены: \(error.localizedDescription)" }
+            return .init(error)
         }
+    }
+
+    /// Связь вернулась (`AppNetwork`): обновляется то, что без неё не вышло. Другие разделы записываются туда же сами.
+    private func watchConnection() {
+        let network = AppNetwork.shared
+        network.whenBack("prices") { [weak self] in _ = await self?.refreshPriceBook(silent: true) }
+        network.whenBack("ai") { [weak self] in await self?.refreshAICapabilities() }
+        network.whenBack("credits") {
+            await BillingCenter.shared.resendUnfinished()
+            await BillingCenter.shared.refresh()
+        }
+        network.whenBack("estimates") { DocEstimateCenter.shared.resumeAll() }
     }
 
     /// Базовый прайс (ориентир) с коэффициентом региона: работы — свой коэффициент или таблица, материалы — таблица.
@@ -1921,8 +1972,11 @@ extension AppStore {
     /// (StudioPriceBook.openingMarket) — только стороны строк с рыночными данными не старше 45 дней; и параметры
     /// живой сметы открытого объекта для `StudioEstimate.make(_:)` без параметров. Вызывается при обновлении прайса.
     func installPriceHooks() {
-        // Цена своего пола («Мои материалы») — и там, где студию ещё не открывали: сумма комнаты одна и та же.
+        // Цена своего материала («Мои материалы») — и там, где студию ещё не открывали: сумма комнаты одна и та же.
         StudioPriceBook.userFloorPrice = { UserMaterialFiles.material($0)?.pricePerM2 }
+        StudioPriceBook.userFinish = { key in
+            UserMaterialFiles.material(key).map { OwnFinish(name: $0.name, widthCM: $0.widthCM, heightCM: $0.heightCM, price: $0.pricePerM2) }
+        }
         let book = priceBook
         let fresh = !book.isBase && book.coverage != "import" && Date().timeIntervalSince(book.updatedAt) < 45 * 86_400
         var labor: [String: Double] = [:]

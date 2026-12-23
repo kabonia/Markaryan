@@ -49,8 +49,7 @@ extension DocEstimateResult {
         return PriceText.tr(note.hasSuffix(".") ? String(note.dropLast()) : note)
     }
 
-    /// Язык приложения, а не телефона: на русском экране месяц тоже русский.
-    static var appLocale: Locale { Locale(identifier: Bundle.main.preferredLocalizations.first ?? "ru") }
+    static var appLocale: Locale { PriceText.appLocale }
 
     /// «2026-12-22T10:00:00Z» → «декабрь 2026»; не дата — пусто.
     static func month(_ iso: String, locale: Locale) -> String {
@@ -59,13 +58,6 @@ extension DocEstimateResult {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
         // Середина месяца: в любом часовом поясе — тот же месяц.
-        guard let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: 15)) else { return "" }
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = locale
-        // По‑русски — без «г.» в конце.
-        if locale.identifier.hasPrefix("ru") { formatter.dateFormat = "LLLL yyyy" } else { formatter.setLocalizedDateFormatFromTemplate("yMMMM") }
-        return formatter.string(from: date)
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: 15)).map { PriceText.month($0, locale: locale) } ?? ""
     }
 }
