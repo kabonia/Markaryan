@@ -356,10 +356,11 @@ check(SpeechChunker.clean("# Заголовок\n- первый пункт\n- в
 check(SpeechChunker.clean("Объём 2 м³ ≈ 4 мешка → хватит") == "Объём 2 куб. м около 4 мешка — хватит", "clean: cubic metres, ≈, arrow: «\(SpeechChunker.clean("Объём 2 м³ ≈ 4 мешка → хватит"))»")
 check(SpeechChunker.clean("Area 20 m² × 2") == "Area 20 square meters by 2", "clean in English: «\(SpeechChunker.clean("Area 20 m² × 2"))»")
 check(SpeechChunker.clean("Смотрите https://example.com/a?b=1 тут") == "Смотрите тут", "clean: URLs")
-check(SpeechChunker.sentences("Привет! Это первый ответ. Второе предложение здесь.") == ["Привет!", "Это первый ответ. Второе предложение здесь."], "short first chunk, then sentences together")
-check(SpeechChunker.sentences("Площадь 20 кв. м. Цена 5 тыс. руб. за метр.") == ["Площадь 20 кв. м.", "Цена 5 тыс. руб. за метр."], "abbreviations do not end sentences")
-check(SpeechChunker.sentences("Длина 2.5 метра. Ширина 3.") == ["Длина 2.5 метра.", "Ширина 3."], "decimal point is not a sentence end")
-check(SpeechChunker.sentences("😊 **").isEmpty && SpeechChunker.sentences("").isEmpty, "nothing to say")
+// Реплика — целиком одним куском: отдельные предложения модель каждый раз играет заново, голос прыгал посреди ответа.
+check(SpeechChunker.pieces("Привет! Это первый ответ. **Второе** предложение здесь 😊") == ["Привет! Это первый ответ. Второе предложение здесь"], "the reply is one piece")
+check(SpeechChunker.split("Площадь 20 кв. м. Цена 5 тыс. руб. за метр.") == ["Площадь 20 кв. м.", "Цена 5 тыс. руб. за метр."], "abbreviations do not end sentences")
+check(SpeechChunker.split("Длина 2.5 метра. Ширина 3.") == ["Длина 2.5 метра.", "Ширина 3."], "decimal point is not a sentence end")
+check(SpeechChunker.pieces("😊 **").isEmpty && SpeechChunker.pieces("").isEmpty, "nothing to say")
 // Язык приложения, а не буквы: английская фраза с русским названием комнаты читается по‑английски; футы и дюймы — словами.
 check(SpeechChunker.clean("Done: wall 2 in «Гостиная», 12 m².", language: "en") == "Done: wall 2 in “Гостиная”, 12 square meters.", "en with a Russian room name")
 check(SpeechChunker.clean("Wall 3: 12′ 0″. Ceiling: 8′ 10 ½″.", language: "en") == "Wall 3: 12 feet. Ceiling: 8 feet 10 and a half inches.", "feet and inches aloud")
@@ -367,7 +368,7 @@ check(SpeechChunker.clean("Painting: 200 sq ft, 5 ½″ gap", language: "en") ==
 check(SpeechChunker.clean("Sofa 1,80 × 0,90 m, 0,45 m to the wall, ₽54,900", language: "en") == "Sofa 1.80 by 0.90 m, 0.45 m to the wall, 54,900 rubles", "decimal comma in English")
 check(SpeechChunker.clean("Sofá «Luna» 1,80 m", language: "es") == "Sofá «Luna» 1,80 m", "Spanish keeps «» and the decimal comma")
 check(SpeechChunker.clean("Готово: «Гостиная», 2,5 м", language: "ru") == "Готово: «Гостиная», 2,5 м", "Russian unchanged")
-check(SpeechChunker.sentences("Opening “House in the Pines.” Next step.", language: "en") == ["Opening “House in the Pines.”", "Next step."], "closing curly quote stays with its sentence")
+check(SpeechChunker.split("Opening “House in the Pines.” Next step.") == ["Opening “House in the Pines.”", "Next step."], "closing curly quote stays with its sentence")
 // Футы и дюймы — словами на языке голоса: «1 inch», «2 фута 11 с половиной дюймов», «pies», «英尺».
 check(SpeechChunker.clean("Make wall 3 8′ 1″ long? Move 1′ 0 ½″, then ½″.", language: "en")
       == "Make wall 3 8 feet 1 inch long? Move 1 foot and a half inch, then half an inch.", "en: 1 inch, 1 foot, half an inch")
@@ -378,12 +379,13 @@ check(SpeechChunker.clean("Стена 3: 13′ 1 ½″, проём 2′ 11 ½″
 check(SpeechChunker.clean("¿Hacer la pared 3 de 8′ 1″ de largo? 12 m², 200 sq ft", language: "es")
       == "¿Hacer la pared 3 de 8 pies 1 pulgada de largo? 12 metros cuadrados, 200 pies cuadrados", "es: pies, pulgadas, metros cuadrados")
 check(SpeechChunker.clean("改为 8′ 1″，2′ 11 ½″，200 sq ft", language: "zh") == "改为 8英尺1英寸，2英尺11.5英寸，200平方英尺", "zh: 英尺 and 英寸")
-let words = Array(repeating: "слово", count: 120)
-let chunks = SpeechChunker.sentences(words.joined(separator: " "))
-check(chunks.first.map { $0.count <= SpeechChunker.firstLimit } == true && chunks.allSatisfy { $0.count <= SpeechChunker.limit }, "long text: chunk sizes \(chunks.map(\.count))")
-check(chunks.joined(separator: " ").split(separator: " ").map(String.init) == words, "long text: nothing lost")
-let commas = SpeechChunker.sentences("Сначала выровняйте стены штукатуркой по маякам, потом загрунтуйте их дважды, затем положите плитку на клей и дайте ей высохнуть сутки.")
-check(commas.count >= 2 && commas[0].count <= SpeechChunker.firstLimit && commas[0].hasSuffix(","), "a long first sentence is cut at a comma: \(commas)")
+let words = Array(repeating: "слово", count: 240)
+let parts = SpeechChunker.pieces(words.joined(separator: " "))
+check(parts.count == 3 && parts.allSatisfy { $0.count <= SpeechChunker.limit }, "without full stops: by words, within the server limit: \(parts.map(\.count))")
+check(parts.joined(separator: " ").split(separator: " ").map(String.init) == words, "long text: nothing lost")
+let advice = String(repeating: "Сначала выровняйте стены по маякам, потом загрунтуйте их и дайте высохнуть сутки. ", count: 14)
+let large = SpeechChunker.pieces(advice)
+check(large.count == 2 && large.allSatisfy { $0.count <= SpeechChunker.limit && $0.hasSuffix("сутки.") } && large[0].count > 560, "a very long reply: large parts, only at the end of a sentence: \(large.map(\.count))")
 
 // MARK: Словари для разбора
 
@@ -535,7 +537,9 @@ for (phrase, wish) in [("говори мужским голосом", AssistantS
     check(AssistantSpeech.voiceWish(phrase) == wish, "voice wish: \(phrase)")
 }
 for other in ["запиши заметку голосом", "мужской голос в ролике", "не говори мужским голосом", "голос", "верни голос", "поставь мужской туалет",
-              "смени пол в спальне", "поменяй плитку", "женский", "добавь задачу поменять голос диктора", "record a voice note", "", "不要男声"] {
+              "смени пол в спальне", "поменяй плитку", "женский", "добавь задачу поменять голос диктора", "record a voice note", "", "不要男声",
+              // Жалоба «голос другой» — не просьба переключить на мужской.
+              "голос другой", "а теперь голос другой", "ну другой голос"] {
     check(AssistantSpeech.voiceWish(other) == nil, "not voice wish: \(other)")
 }
 

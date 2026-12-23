@@ -302,6 +302,7 @@ import os
                 guard let self else { return }
                 self.engineRunning = false
                 self.voiceProcessing = false
+                VoiceSession.shared.end(.call)
                 // Прежний движок после сброса звука не годится — следующий разговор создаст новый.
                 self.engineStorage = nil
                 // Звук перезапустила система: звонок поднимает микрофон заново, обычный разговор кончается.
@@ -392,13 +393,8 @@ import os
 
     /// Частые фразы — заранее живым голосом: звучат сразу и без связи.
     private func warmUpVoice() {
-        var phrases: [(text: String, emotion: String?)] = []
-        for filler in Self.fillers { phrases.append((filler.tr, nil)) }
-        for farewell in HumanVoice.voiceSetting == "male" ? Self.farewellsMale : Self.farewellsFemale {
-            phrases.append((farewell.tr, "good"))
-        }
-        phrases.append(("Готово.".tr, "good"))
-        voice.warmUp(phrases)
+        let farewells = HumanVoice.voiceSetting == "male" ? Self.farewellsMale : Self.farewellsFemale
+        voice.warmUp((Self.fillers + farewells + ["Готово."]).map(\.tr))
     }
 
     // MARK: Голос помощника: женский или мужской
@@ -410,8 +406,6 @@ import os
         // Имя помощника считается из голоса: шапка и подписи должны обновиться.
         AssistantMemory.shared.objectWillChange.send()
         UserDefaults.standard.set(next, forKey: HumanVoice.voiceKey)
-        // Разговор дальше — новым голосом, прежний не просим.
-        voice.conversationEnded()
         if panelOpen { warmUpVoice() }
     }
 
@@ -589,8 +583,6 @@ import os
         collapseTask?.cancel()
         stopRecognition()
         voice.stop()
-        // Следующий разговор снова начнёт живой голос (в этом мог звучать голос iPhone).
-        voice.conversationEnded()
         stopAudio()
         phase = .idle
         panelOpen = false
@@ -985,18 +977,19 @@ import os
 
     // MARK: Микрофон и звук
 
-    /// Запись и речь в одной сессии с эхоподавлением: помощник не слышит сам себя, а человек может его перебить.
+    /// Запись и речь — в одной сессии и в одном движке с эхоподавлением: помощник не слышит сам себя, человек может его
+    /// перебить, а голос Ники весь звонок звучит одинаково.
     private func startAudio() throws {
-        let session = AVAudioSession.sharedInstance()
-        if session.category != .playAndRecord || session.mode != .voiceChat {
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .duckOthers])
-        }
-        try session.setActive(true)
-        voice.conversationAudio = true
+        let sound = VoiceSession.shared
+        sound.onBorrow = { [weak self] taken in self?.soundBorrowed(taken) }
+        // Движок уже идёт — режим прежний, каким бы он ни был: сменить его посреди звонка — сменить громкость и тембр.
+        try sound.begin(.call, processing: !engineRunning || voiceProcessing)
         guard !engineRunning else { return }
         do {
             try startEngine(processing: true)
         } catch {
+            // Без эхоподавления режим звонка только убавляет громкость — обычный режим.
+            try sound.begin(.call, processing: false)
             try startEngine(processing: false)
         }
         engineRunning = true
@@ -1012,15 +1005,16 @@ import os
                 if processing { throw error }
             }
             if voiceProcessing {
-                // Речь помощника в разговоре не приглушать.
+                // Музыку других приложений в разговоре приглушать как можно меньше: речь Ники — уже не «посторонний звук».
                 var ducking = input.voiceProcessingOtherAudioDuckingConfiguration
                 ducking.enableAdvancedDucking = false
                 ducking.duckingLevel = .min
                 input.voiceProcessingOtherAudioDuckingConfiguration = ducking
             }
         }
-        // Эхоподавление работает в паре вход + выход: выход подключён (тишина).
-        _ = engine.mainMixerNode
+        // Речь Ники — в этом же движке, до его запуска. Формат выхода — какой сейчас у телефона: после наушников он другой.
+        voice.join(engine)
+        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw VoiceError.noInput }
         let tap = self.tap
@@ -1035,15 +1029,21 @@ import os
         }
     }
 
+    /// Микрофон и речь замолкают сразу, а сам движок останавливается не на главном потоке: панель уходит без задержки.
     private func stopAudio() {
-        if engineRunning {
-            engine.stop()
-            engine.inputNode.removeTap(onBus: 0)
-            engineRunning = false
+        voice.leave()
+        if engineRunning { engine.inputNode.removeTap(onBus: 0) }
+        VoiceSession.shared.end(.call, stopping: engineRunning ? engine : nil)
+        engineRunning = false
+    }
+
+    /// Диктовка или видео со звуком взяли звук на время: звонок замирает и продолжается, когда они кончились.
+    private func soundBorrowed(_ taken: Bool) {
+        if taken {
+            if inCall { suspendCall() } else { stopAudio() }
+        } else {
+            resumeCall()
         }
-        guard voice.conversationAudio else { return }
-        voice.conversationAudio = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private enum VoiceError: Error { case noInput }
@@ -1993,6 +1993,8 @@ import os
     }
 
     private func beginSpeaking() {
+        // Звонок: движок мог остановиться, пока Ника думала, — речь звучит в нём.
+        if voiceScreen, !typing, !engineRunning { try? startAudio() }
         phase = .speaking
         speechStartedAt = Date()
         echoFloor = 0
@@ -2014,10 +2016,17 @@ import os
         guard engineRunning, !engine.isRunning else { return }
         engineRunning = false
         bargeInAllowed = false
-        guard panelOpen, !typing, phase == .listening else { return }
+        guard panelOpen, !typing, phase != .idle else { return }
         let now = Date()
         engineRestarts = engineRestarts.filter { now.timeIntervalSince($0) < 10 } + [now]
         let myTurn = turn
+        // Думает или говорит: движок — сразу снова, речь продолжается с того же места.
+        if phase != .listening, engineRestarts.count <= 3, (try? startAudio()) != nil {
+            voice.revive()
+            if phase == .speaking { bargeInAllowed = voiceProcessing || Self.headphonesConnected() }
+            return
+        }
+        guard phase == .listening else { return }
         guard engineRestarts.count <= 3 else {
             Task { await explain("Микрофон то появляется, то пропадает. Проверьте наушники и коснитесь шара ещё раз.", settings: false, turn: myTurn) }
             return

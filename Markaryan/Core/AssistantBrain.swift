@@ -344,7 +344,9 @@ enum AssistantSpeech {
         }
         if wantsMale { return .male }
         if wantsFemale { return .female }
-        return words.contains { change.contains($0) || another.contains($0) } ? .other : nil
+        // «Голос другой» — жалоба, а не просьба: меняем, только когда просят («смени голос», «говори другим голосом»).
+        let asked = words.contains(where: change.contains) || words.contains(where: another.contains) && words.contains(where: ask.contains)
+        return asked ? .other : nil
     }
 
     private static let interjections: Set<String> = [
@@ -1945,40 +1947,26 @@ struct AssistantMemoryStore: Codable, Hashable, Sendable {
 
 // MARK: - Речь кусками
 
-/// Текст помощника → куски для голоса: без разметки, эмодзи и служебных пометок, единицы словами;
-/// первый кусок короткий (голос начинает быстрее), остальные — до ~220 знаков по границам предложений.
+/// Текст помощника → речь: без разметки, эмодзи и служебных пометок, единицы словами. Реплика уходит на озвучку ЦЕЛИКОМ:
+/// отдельные предложения модель каждый раз играет заново — голос прыгал на 1,6–2,6 полутона. Длиннее предела сервера (почти
+/// никогда) — крупными частями по концу предложения.
 enum SpeechChunker {
-    static let firstLimit = 90
-    static let limit = 220
+    /// Сервер озвучивает до 700 знаков за раз; запас — на его собственную чистку текста.
+    static let limit = 680
 
-    /// language — язык приложения ("ru", "en", "es", "zh"); nil — угадать по буквам строки.
-    static func sentences(_ text: String, language: String? = nil) -> [String] {
-        var pieces: [String] = []
-        for line in cleanLines(text, language: language).components(separatedBy: "\n") {
-            for sentence in split(line) {
-                if sentence.count <= limit { pieces.append(sentence) } else { pieces += hardSplit(sentence, limit: limit) }
-            }
-        }
-        guard !pieces.isEmpty else { return [] }
-        var chunks: [String] = []
-        var rest = pieces
-        let first = rest.removeFirst()
-        if first.count > firstLimit {
-            let parts = hardSplit(first, limit: firstLimit)
-            chunks.append(parts[0])
-            let remainder = parts.dropFirst().joined(separator: " ")
-            if !remainder.isEmpty { rest.insert(contentsOf: hardSplit(remainder, limit: limit), at: 0) }
-        } else {
-            chunks.append(first)
-        }
+    /// Части реплики — как их озвучивает сервер; обычно одна. language — язык приложения ("ru", "en", "es", "zh").
+    static func pieces(_ text: String, language: String? = nil) -> [String] {
+        let whole = clean(text, language: language)
+        guard whole.count > limit else { return whole.isEmpty ? [] : [whole] }
+        var out: [String] = []
         var current = ""
-        for piece in rest {
-            if current.isEmpty { current = piece }
-            else if current.count + 1 + piece.count <= limit { current += " " + piece }
-            else { chunks.append(current); current = piece }
+        for sentence in split(whole).flatMap({ $0.count > limit ? hardSplit($0, limit: limit) : [$0] }) {
+            if current.isEmpty { current = sentence }
+            else if current.count + 1 + sentence.count <= limit { current += " " + sentence }
+            else { out.append(current); current = sentence }
         }
-        if !current.isEmpty { chunks.append(current) }
-        return chunks
+        if !current.isEmpty { out.append(current) }
+        return out
     }
 
     /// Текст для голоса одной строкой.

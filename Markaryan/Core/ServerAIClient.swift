@@ -206,6 +206,8 @@ struct AICapabilities: Decodable {
     var features: [String: Bool] = [:]
     /// Предел сервера «запросов в минуту с установки» (старый сервер не присылает — `RenderSpeed.serverPerMinute`).
     var rate = Rate()
+    /// Метки голоса помощника (female, male): под ними телефон хранит готовые фразы. Старый сервер не присылает.
+    var voice: [String: String] = [:]
 
     struct Rate: Decodable {
         var perMinute: Int?
@@ -213,7 +215,7 @@ struct AICapabilities: Decodable {
     }
 
     init() {}
-    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe, features, rate }
+    private enum CodingKeys: String, CodingKey { case chat, vision, imageGenerate, imageEdit, imageEngines, providers, designModels, renderModels, recipe, features, rate, voice }
     /// Lenient: an older server without some fields still works.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -228,6 +230,7 @@ struct AICapabilities: Decodable {
         recipe = (try? c.decodeIfPresent(Int.self, forKey: .recipe)) ?? 0
         features = (try? c.decodeIfPresent([String: Bool].self, forKey: .features)) ?? [:]
         rate = (try? c.decodeIfPresent(Rate.self, forKey: .rate)) ?? Rate()
+        voice = (try? c.decodeIfPresent([String: String].self, forKey: .voice)) ?? [:]
     }
 }
 
@@ -789,9 +792,11 @@ extension ServerAIClient {
 
     /// Голосовой режим начинается: открыть соединение с сервером заранее (TLS, HTTP/2), чтобы первая фраза не ждала
     /// рукопожатия. Лёгкий GET «что умеет сервер» (его же приложение спрашивает при запуске) — без данных разговора.
-    static func warmUp(_ base: URL) async {
+    /// Возвращает метки голоса помощника (пусто — старый сервер или нет связи).
+    static func warmUp(_ base: URL) async -> [String: String] {
         let request = AIServerConfig.request(base, "v1/ai/capabilities", timeout: 10, contentType: nil)
-        _ = try? await quickSession.data(for: request)
+        guard let (data, _) = try? await quickSession.data(for: request) else { return [:] }
+        return (try? JSONDecoder().decode(AICapabilities.self, from: data))?.voice ?? [:]
     }
 
     /// POST к серверу приложения с общими заголовками (`AIServerConfig.request`); 401 с `attest: true` — продлить
@@ -810,6 +815,28 @@ extension ServerAIClient {
                 continue
             }
             return (data, http)
+        }
+    }
+
+    /// То же, но ответ — по мере прихода (голос Ники): возвращается, как только пришли заголовки. Ошибка (не 2xx) читается
+    /// целиком — её текст в `failure`.
+    static func open(_ base: URL, _ path: String, body: Data, timeout: TimeInterval,
+                     accept: String) async throws -> (bytes: URLSession.AsyncBytes?, failure: Data, response: HTTPURLResponse) {
+        guard await AIConsent.require(forPath: path) else { throw AIConsentDeclined() }
+        var renewed = false
+        while true {
+            var request = AIServerConfig.request(base, path, method: "POST", timeout: timeout, contentType: "application/json", accept: accept)
+            request.httpBody = body
+            let (bytes, response) = try await quickSession.bytes(for: request)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            if (200...299).contains(http.statusCode) { return (bytes, Data(), http) }
+            var data = Data()
+            for try await byte in bytes { data.append(byte) }
+            if !renewed, needsAttest(data, status: http.statusCode), await AppIntegrity.renew() {
+                renewed = true
+                continue
+            }
+            return (nil, data, http)
         }
     }
 }
