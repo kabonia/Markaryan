@@ -268,3 +268,23 @@ extension AppPlace: Identifiable { var id: String { key } }
         }
     }
 }
+
+// MARK: - Закрыть чужой лист
+
+/// Когда просить UIKit закрыть лист самого экрана (`AppNavigator.closeWindows`). Пока лист выезжает или уезжает, такая
+/// просьба теряется молча, поэтому ждём конца движения и, если лист остался, просим ещё раз — а не один раз наугад.
+struct SheetCloser {
+    /// Шагов ждём, пока лист уйдёт сам — по снятым флагам.
+    static let patience = 6
+    /// Шагов между просьбами.
+    static let pause = 10
+    /// Шагов всего (по 40 мс — около трёх секунд).
+    static let steps = 75
+    private var next = patience
+
+    mutating func asks(step: Int, arriving: Bool, leaving: Bool) -> Bool {
+        guard step >= next, !arriving, !leaving else { return false }
+        next = step + Self.pause
+        return true
+    }
+}

@@ -75,6 +75,33 @@ var failures = 0, passed = 0
     session.slow = 0
     sound.end(.call)
     settle()
+    _ = journal.take()
+
+    // Щелчки уровня: свой режим поверх музыки; звонок их не ждёт, речь Ники перебивает, уход с экрана чужой звук не глушит.
+    try! sound.begin(.level)
+    check(journal.take(), ["playback/default", "on"], "the level clicks over the music")
+    try! sound.begin(.speech)
+    sound.end(.level)
+    settle()
+    check(journal.take(), ["playback/spokenAudio", "on"], "leaving the level does not cut the speech")
+    check(sound.current == .speech, "the speech still owns the sound")
+    sound.end(.speech)
+    try! sound.begin(.call)
+    settle()
+    _ = journal.take()
+    try! sound.begin(.level)
+    sound.end(.level)
+    settle()
+    check(journal.take(), [], "in a call the clicks go through the call: nothing is switched")
+    check(sound.current == .call, "and the call keeps the sound")
+    sound.end(.call)
+    settle()
+    _ = journal.take()
+    try! sound.begin(.level)
+    sound.end(.level)
+    settle()
+    check(journal.take(), ["playback/default", "on", "off"], "closing the level gives the sound back")
+    check(sound.current == nil, "nobody holds the sound")
 }
 MainActor.assumeIsolated { run() }
 

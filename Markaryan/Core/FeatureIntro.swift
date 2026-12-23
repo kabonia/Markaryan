@@ -28,7 +28,7 @@ enum FeatureIntro: String, CaseIterable, Identifiable {
         case .houseScan: "house.lodge"
         case .acceptance: "checkmark.seal.fill"
         case .quoteCheck: "checkmark.shield.fill"
-        case .receipt: "receipt.fill"
+        case .receipt: "doc.text.viewfinder"
         case .photoRoom: "camera.aperture"
         case .roomScan: "camera.metering.matrix"
         case .roomMaterials: "shippingbox.fill"
