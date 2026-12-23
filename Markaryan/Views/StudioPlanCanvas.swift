@@ -3208,7 +3208,8 @@ enum StudioPlanDraw {
         context.fill(path, with: .color(Theme.fill.opacity(0.18)))
         context.stroke(path, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
         let minY = points.map(\.y).min() ?? 0
-        let midX = (points.map(\.x).min() ?? 0) / 2 + (points.map(\.x).max() ?? 0) / 2
+        let left: CGFloat = points.map(\.x).min() ?? 0, right: CGFloat = points.map(\.x).max() ?? 0
+        let midX = left / 2 + right / 2
         var text = "сюда встанет".tr
         if let title = scene.landingTitle, !title.isEmpty { text = title.tr + " · " + text }
         pill(&context, text: text, at: CGPoint(x: midX, y: minY - 18), tint: Theme.accentDeep)

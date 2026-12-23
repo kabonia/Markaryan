@@ -469,9 +469,11 @@ struct TenderDetailView: View {
     private func lineRow(_ t: Tender, line: TenderLine, position: Int) -> some View {
         let median = t.medianPrice(at: position)
         let low = t.bids.compactMap { t.price($0, at: position) }.min()
+        let market: String = line.market.map { " · " + String(format: "рынок %@ за ед.".tr, CalculationEngine.money($0)) } ?? ""
+        let volume: String = HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.tr + market
         return VStack(alignment: .leading, spacing: 6) {
             Text(line.name.tr).font(.footnote.weight(.semibold))
-            Text(HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.tr + (line.market.map { " · " + String(format: "рынок %@ за ед.".tr, CalculationEngine.money($0)) } ?? ""))
+            Text(volume)
                 .font(.footnote).foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
