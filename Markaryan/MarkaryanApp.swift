@@ -26,6 +26,8 @@ import Combine
         // Сводка лидара (неровности, высоты) — в единицах, выбранных в приложении («м / ft»).
         FeatureText.imperial = { Units.imperial }
         PlanEditor.translate = { $0.tr }
+        // «Участок»: дом, снятый с улицы, предлагаем готовой постройкой.
+        ParcelHouse.measured = { object in HouseScanCenter.shared.latest(in: object).flatMap { HouseScanCenter.result($0.scan) } }
         Self.applyAppearance()
         QAPerf.mark("app_init_done")
     }

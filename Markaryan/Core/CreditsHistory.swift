@@ -145,6 +145,8 @@ enum CreditResultTarget: Equatable {
     case estimates
     case quotes
     case remarks
+    /// Выписка на участок — в «Участке».
+    case parcel
     case none
 }
 
@@ -240,7 +242,7 @@ enum CreditHistory {
         case .roomDesign, .ownMaterial: return "pink"
         case .question, .photoQuestion, .photo360: return "teal"
         case .walkVideo, .defects: return "orange"
-        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails: return "green"
+        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails, .parcel: return "green"
         case nil: break
         }
         switch op.kind {
@@ -264,6 +266,7 @@ enum CreditHistory {
         case .quoteCheck: return .quotes
         case .materialPrices: return .estimates
         case .defects: return .remarks
+        case .parcel: return .parcel
         case .question, .photoQuestion: return .helper
         default: break
         }

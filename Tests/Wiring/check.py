@@ -178,5 +178,16 @@ check("Напоминания ставит одно место", not [p for p in
 check("«Без подробностей» и честное примечание", bool(anywhere(r"(?<!struct )\bNotifyExtras\(\)")),
       "экран «Уведомления» без карточки NotifyExtras()", when=news and bool(anywhere(r"struct NotifyAskBar")))
 
+# --- «Участок» --------------------------------------------------------------------------------------------------------
+
+plot = bool(anywhere(r"enum ParcelHouse"))
+check("Экран «Участок»", "case .parcel: return AnyView(ParcelView(" in SOURCES["Markaryan/Views/PlaceScreen.swift"],
+      "место .parcel открывает не участок", when=plot)
+check("Снятый дом на участке", bool(anywhere(r"ParcelHouse\.measured = ")),
+      "при запуске не поставлен ParcelHouse.measured — снятый с улицы дом на участок не предложат (fix/new-parcel.md)",
+      when=plot and bool(anywhere(r"class HouseScanCenter")))
+check("Прочитанная выписка", '"land_plot": return .parcel' in SOURCES["Markaryan/Core/ResultOpener.swift"],
+      "оплаченный ответ о выписке не открывает «Участок»", when=plot)
+
 print("\n".join("✗ " + f for f in failed) if failed else f"Связки на месте: {passed}, ждут своей функции: {skipped}")
 sys.exit(1 if failed else 0)

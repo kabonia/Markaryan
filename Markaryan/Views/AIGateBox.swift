@@ -209,6 +209,7 @@ extension AIWork {
         case .planPhoto: return "planfoto"
         case .roomSize: return "photomeasure"
         case .scanDetails: return "scan"
+        case .parcel: return "facadesite"
         case .smeta: return "docs"
         case .quoteCheck: return "quotecheck"
         case .materialPrices: return "mats"

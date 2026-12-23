@@ -84,7 +84,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/AppPlaces.swift" "$CORE/RoomDesign
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/CADWalls.swift" Tests/CAD/main.swift -o "$OUT/markaryan-cad-tests"
 "$OUT/markaryan-cad-tests"
 
-swiftc -swift-version 5 -O "$CORE/Parcel.swift" Tests/Parcel/main.swift -o "$OUT/markaryan-parcel-tests"
+swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/ParcelShape.swift" "$CORE/ParcelDocument.swift" "$CORE/ParcelWords.swift" "$CORE/ParcelDrawing.swift" Tests/Parcel/main.swift -o "$OUT/markaryan-parcel-tests"
 "$OUT/markaryan-parcel-tests"
 
 swiftc -swift-version 5 -O "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" Tests/House/main.swift -o "$OUT/markaryan-house-tests"

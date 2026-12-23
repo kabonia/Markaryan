@@ -284,6 +284,7 @@ struct CreditsHistoryView: View {
         case .estimates: AppNavigator.shared.go(.estimate); return
         case .quotes: AppNavigator.shared.go(.quoteCheck); return
         case .remarks: AppNavigator.shared.go(.remarks); return
+        case .parcel: AppNavigator.shared.go(.parcel); return
         case .none: break
         }
         if let item = archived(op) { openArchived = item }

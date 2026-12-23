@@ -175,8 +175,8 @@ enum ScreenshotRoute {
             ProposalPreviewRoute(company: route == "kpco")
         } else if route == "housescans" {
             ScrollView { HouseScansInline().padding(20) }.screenBackground()
-        } else if route == "parcel" {
-            ParcelView()
+        } else if route == "parcel" || route.hasPrefix("parcel-") {
+            ParcelView(demo: .make(route))
         } else if route == "housescan" {
             HouseScanView()
         } else if route.hasPrefix("twin") {
