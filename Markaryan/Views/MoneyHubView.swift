@@ -66,6 +66,7 @@ struct MoneyHubView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .helperScreen("Деньги")
+        .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
         .task(id: store.activeProjectID) { list = store.activeProjectID.flatMap { ShoppingListStore().load($0.uuidString) } }
         // Голосом — те же действия, что в сводке объекта: оплата этапов договора и задачи по названию.
         .assistantScreen("object", title: store.projectDisplayName, tools: ObjectDashboard.assistantTools,

@@ -5,6 +5,10 @@ cd "$(dirname "$0")/.."
 OUT="${TMPDIR:-/tmp}"
 CORE=Markaryan/Core
 PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swift $CORE/DesignProposal.swift $CORE/RoomKind.swift $CORE/FloorPlan.swift $CORE/PlanFeatures.swift $CORE/LayoutCheck.swift $CORE/DesignBrief.swift $CORE/LayoutEngine.swift $CORE/OfflineDesigner.swift $CORE/PlanFlow.swift $CORE/PlanEditor.swift $CORE/FurnitureEditor.swift $CORE/WallBody.swift $CORE/ElectricPlan.swift $CORE/TileLayout.swift $CORE/PlanDXF.swift $CORE/Apartment.swift $CORE/AIModels.swift $CORE/RoomMaterials.swift"
+# Объект целиком (комнаты, работы, деньги, закупка): модели — из ProjectModels.swift и CommercialProposal.swift без экранной части.
+{ echo 'import Foundation'; sed -e '/^import SwiftUI$/d' -e '/^import Combine$/d' -e '/^import UIKit$/d' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanProjectModels.swift"
+{ echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanPaymentStage.swift"
+OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectMoney.swift $CORE/ShoppingList.swift $CORE/ObjectPurchase.swift $CORE/MoneyLedger.swift $CORE/BudgetSources.swift $CORE/PaymentMoments.swift $CORE/ObjectWorks.swift $CORE/AcceptanceMeasure.swift $CORE/RoomAcceptance.swift $CORE/RemarkFlow.swift $CORE/WorksPlan.swift $CORE/ObjectStages.swift $CORE/WorksWaiting.swift $CORE/WorksSync.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
 # Кредиты, «Оплаченные» и удаление: один набор на несколько блоков.
 CREDIT_FILES="$CORE/AIActionLog.swift $CORE/AIWork.swift $CORE/AIPrices.swift $CORE/AILaunch.swift $CORE/BillingModel.swift $CORE/NikaPay.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift Tests/Credits/Stubs.swift"
 
@@ -270,11 +274,10 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/Walkthrough.swift" "$CORE/ProjectK
 swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" Tests/Contacts/main.swift -o "$OUT/markaryan-contacts-tests"
 "$OUT/markaryan-contacts-tests"
 # Объект целиком: задачи со своим часом, журнал, команда и «Работы» двух участников, копия, шаблон и файл объекта; когда
-# напомнить о задаче, запрос цен до отправки. Модели — из ProjectModels.swift и CommercialProposal.swift без экранной части.
-{ echo 'import Foundation'; sed -e '/^import SwiftUI$/d' -e '/^import Combine$/d' -e '/^import UIKit$/d' "$CORE/ProjectModels.swift"; } > "$OUT/WorksProjectModels.swift"
-{ echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/WorksPaymentStage.swift"
+# напомнить о задаче, запрос цен до отправки.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/StudioPriceBook.swift" "$CORE/SurfaceShapes.swift" "$CORE/ObjectMoney.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$CORE/BudgetSources.swift" "$CORE/PaymentMoments.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/TaskMoments.swift" "$CORE/TenderDraft.swift" "$OUT/WorksProjectModels.swift" "$OUT/WorksPaymentStage.swift" Tests/Works/Stubs.swift Tests/WorksObject/main.swift -o "$OUT/markaryan-works-object-tests"
+swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES "$CORE/TaskMoments.swift" "$CORE/TenderDraft.swift" Tests/Works/Stubs.swift Tests/WorksObject/main.swift -o "$OUT/markaryan-works-object-tests"
+"$OUT/markaryan-works-object-tests"
 "$OUT/markaryan-works-object-tests"
 # Приёмка в мм: допуски СП, «в норме» как на сервере, пункты для рейтинга подрядчика, мм и дюймы.
 swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main.swift -o "$OUT/markaryan-acceptance-tests"
@@ -320,6 +323,21 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/MEPModel.swift" "$CORE/MEPElectric.swift" "$CORE/MEPChecks.swift" "$CORE/MEPPlumbing.swift" "$CORE/EngineeringModel.swift" "$CORE/EngineeringBuilder.swift" "$CORE/EngineeringSystems.swift" "$CORE/EngineeringChecks.swift" "$CORE/EngineeringCodes.swift" "$CORE/EngineeringExport.swift" "$CORE/DemoVilla.swift" "$CORE/Walkthrough.swift" Tests/Engineering/main.swift -o "$OUT/markaryan-engineering-tests"
 "$OUT/markaryan-engineering-tests"
+
+# «Дом» объекта: шесть этапов и готовность по‑честному, одно «Дальше», что с комнатой, макет с этажами, старые
+# сохранения.
+HOME_FILES="$CORE/MoneyText.swift $CORE/RepairPath.swift $CORE/RoomWorkState.swift $CORE/NextStep.swift $CORE/NextStep+Works.swift $CORE/ObjectStart.swift $CORE/MaketLayout.swift $CORE/AppPlaces.swift $CORE/AppCatalog.swift Tests/HomePath/Stubs.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES Tests/HomePath/main.swift -o "$OUT/markaryan-home-path-tests"
+"$OUT/markaryan-home-path-tests"
+# Поиск обычными словами и список всех функций: «сколько стоит ремонт», «чертёж», «приемка» без «ё», опечатки, языки, ролики.
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AppSearch.swift" Tests/Search/main.swift -o "$OUT/markaryan-search-tests"
+"$OUT/markaryan-search-tests"
+# Записи объекта: поиск по своему («Олегу», «чек Леруа») и перенос сделанного «Без объекта» в объект с «Отменить».
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AppSearch.swift" "$CORE/LooseMove.swift" "$CORE/RecordSearch.swift" Tests/HomeRecords/main.swift -o "$OUT/markaryan-home-records-tests"
+"$OUT/markaryan-home-records-tests"
 
 # Чертежи как у архитектора: форматы, штампы, шрифт, оси, цепочки, отметки, масштабы, PDF и DXF (Tests/Drawings).
 . Tests/DrawingSamples/files.sh

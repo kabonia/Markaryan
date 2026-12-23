@@ -300,7 +300,7 @@ struct MaketObjectsView: View {
     /// Создать объект и сразу начать выбранным способом.
     private func create() {
         let way = newWay
-        store.createProject(name: newName, address: "")
+        store.startObject(name: newName)
         newName = ""
         newWay = nil
         Task { @MainActor in
@@ -319,24 +319,13 @@ struct MaketObjectsView: View {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         renaming = nil
         newName = ""
-        guard !name.isEmpty else { return }
-        let previous = store.activeProjectID
-        store.selectProject(workspace.id)
-        store.passport.name = name
-        if let previous, previous != workspace.id { store.selectProject(previous) }
+        store.renameObject(workspace.id, to: name)
     }
 
     /// В архив: открытый объект — сначала переходим на другой (или работаем без объекта).
     private func moveToArchive(_ workspace: ProjectWorkspace) {
         Haptics.success()
-        if workspace.id == store.activeProjectID {
-            if let next = store.objects.first(where: { $0.id != workspace.id && !archive.contains($0.id) }) {
-                store.selectProject(next.id)
-            } else {
-                store.workWithoutObject()
-            }
-        }
-        withAnimation(MaketMotion.appear) { archive.archive(workspace.id) }
+        withAnimation(MaketMotion.appear) { store.archiveObject(workspace.id) }
     }
 
     // MARK: Сканы и планы, «Без объекта»
