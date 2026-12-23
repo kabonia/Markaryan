@@ -30,6 +30,8 @@ struct WindowStopsBar: View {
             }
             .padding(.horizontal, 16)
         }
+        // Кнопки выезжают снизу — полоса их не срезает.
+        .scrollClipDisabled()
     }
 
     /// «Кухня · юг»; балкон — просто его имя.

@@ -596,6 +596,10 @@ struct AsBuiltDeviationMap: View {
             let text = context.resolve(Text(verbatim: label).font(.system(size: 11 / z, weight: .bold).monospacedDigit())
                 .foregroundColor(finding.id == selected ? Theme.onAccent : Theme.onStatus))
             let measured = text.measure(in: CGSize(width: 400, height: 100))
+            // Подпись у стены с краю не выходит за рисунок: «+26 мм» обрезалась до «26 мм».
+            let halfWidth = measured.width / 2 + 6 / z, halfHeight = measured.height / 2 + 3.5 / z
+            at.x = min(max(at.x, halfWidth), max(halfWidth, size.width - halfWidth))
+            at.y = min(max(at.y, halfHeight), max(halfHeight, size.height - halfHeight))
             let box = CGRect(x: at.x - measured.width / 2 - 5 / z, y: at.y - measured.height / 2 - 2.5 / z,
                              width: measured.width + 10 / z, height: measured.height + 5 / z)
             context.fill(Path(roundedRect: box, cornerRadius: box.height / 2), with: .color(finding.id == selected ? Theme.fill : color))

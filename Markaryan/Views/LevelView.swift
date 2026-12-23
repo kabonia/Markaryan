@@ -284,10 +284,11 @@ struct LevelView: View {
         .accessibilityLabel(Text("Нужный уклон"))
     }
 
-    /// Выбранный уклон всегда на виду — и после поворота телефона.
+    /// Выбранный уклон всегда на виду — и после поворота телефона. Сдвигаем ряд, только если уклон за краем, и ровно на сколько нужно:
+    /// иначе ряд открывался с обрезанного слова.
     private func show(_ slope: LevelSlope, in reader: ScrollViewProxy) {
         guard !slope.isLevel else { return }
-        reader.scrollTo(slope.isCustom ? .custom(0) : slope, anchor: .center)
+        reader.scrollTo(slope.isCustom ? LevelSlope.custom(0) : slope)
     }
 
     private func slopeChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {

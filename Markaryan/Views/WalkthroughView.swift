@@ -2827,7 +2827,8 @@ struct WalkthroughView: View {
                 Text(caption).font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(model.hudInk)
                     .padding(.horizontal, 16).padding(.vertical, 9).glassSurface(in: MaketPlate(), tone: glassTone)
                     .padding(.top, 10)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    // Без съезда сверху: подпись проезжала под подсказкой над ней.
+                    .transition(.opacity)
             }
             if !model.in360, model.after, let room = model.room, model.map.rooms.indices.contains(room), model.map.rooms[room].plan.proposals.isEmpty, model.stage?.hasDesign == true {
                 VStack(spacing: 10) {
@@ -3389,18 +3390,31 @@ struct WalkthroughView: View {
 
     /// Два варианта рядом, выбранный подсвечен.
     private func segmented(_ left: String, _ right: String, icons: (String, String), right isRight: Bool, _ set: @escaping (Bool) -> Void) -> some View {
-        HStack(spacing: 0) {
-            segment(left, icon: icons.0, on: !isRight) { set(false) }
-            segment(right, icon: icons.1, on: isRight) { set(true) }
+        // Слева джойстик и «Стоп»: слова важнее значков — не помещаются вместе, остаются слова целиком.
+        ViewThatFits(in: .horizontal) {
+            segments(left, right, icons: icons, right: isRight, set).fixedSize()
+            segments(left, right, icons: nil, right: isRight, set).fixedSize()
+            segments(left, right, icons: nil, right: isRight, set)
         }
         .padding(3)
         .glassSurface(in: MaketPlate(), tone: glassTone)
     }
 
-    private func segment(_ text: String, icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
+    private func segments(_ left: String, _ right: String, icons: (String, String)?, right isRight: Bool, _ set: @escaping (Bool) -> Void) -> some View {
+        HStack(spacing: 0) {
+            segment(left, icon: icons?.0, on: !isRight) { set(false) }
+            segment(right, icon: icons?.1, on: isRight) { set(true) }
+        }
+    }
+
+    private func segment(_ text: String, icon: String?, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(text.tr, systemImage: icon).font(.subheadline.weight(.bold))
-                .lineLimit(1).minimumScaleFactor(0.85)
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).accessibilityHidden(true) }
+                Text(text.tr)
+            }
+                .font(.subheadline.weight(.bold))
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(on ? Theme.onAccent : model.hudInk)
                 .padding(.horizontal, 11).frame(minHeight: 38)   // + 3 + 3 рамки = 44 pt
                 .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())
