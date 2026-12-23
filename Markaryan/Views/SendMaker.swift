@@ -210,8 +210,8 @@ enum SendItem {
     }
 
     /// Кадры прогулки по выбранному: нарисованные ИИ, а где их нет — виды из 3D, бесплатно. Этажи и отдельные комнаты — подряд.
-    private func walk() async throws -> (frames: [PhotoTourFrame], rooms: [String]) {
-        var frames: [PhotoTourFrame] = [], rooms: [String] = []
+    private func walk() async throws -> (frames: [PhotoTourFrame], rooms: [String], drawn: Bool) {
+        var frames: [PhotoTourFrame] = [], rooms: [String] = [], drawn = true
         let layouts = Self.walkLayouts(homes: homes, singles: singles)
         // На каждую часть — поровну кадров: иначе первая комната заняла бы всю ссылку.
         let share = max(2, WalkShareLink.limit / max(1, layouts.count))
@@ -220,12 +220,14 @@ enum SendItem {
             let map = WalkMap(layout: layout)
             guard let pack = await WalkShareLink.frames(map, bodies: layout.wallBodies()) else { continue }
             let count = min(share, pack.frames.count, WalkShareLink.limit - frames.count)
+            // Хоть одна часть — виды из 3D: страница «прогулкой по дизайну» себя не назовёт.
+            drawn = drawn && pack.drawn
             frames += pack.frames.prefix(count)
             rooms += (0..<count).map { pack.rooms.indices.contains($0) ? pack.rooms[$0].tr : "" }
         }
         try Task.checkCancellation()
         guard !frames.isEmpty else { throw ClaudeError.api("Прогулка не собралась. Попробуйте ещё раз.".tr) }
-        return (frames, rooms)
+        return (frames, rooms, drawn)
     }
 
     nonisolated static func walkLayouts(homes: [Apartment], singles: [FloorPlan]) -> [ApartmentLayout] {
