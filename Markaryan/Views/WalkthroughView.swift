@@ -2480,9 +2480,8 @@ struct WalkthroughView: View {
             model.stop()
             if let stage = model.stage, CineWalkPipeline.liveStage === stage { CineWalkPipeline.liveStage = nil }
         }
-        // Ролик и фото 360° этой прогулки открываются здесь сами: плашка «Готово» поверх них не нужна.
-        .showsResult(ResultAddress(.film, id: model.tourKey))
-        .showsResult(ResultAddress(.walk, id: model.lookKey))
+        // Фото 360° уже на экране; пока смотрят 3D, о готовом скажет плашка (запустили отсюда — оно откроется само).
+        .showsResult(model.in360 ? ResultAddress(.walk, id: model.lookKey) : nil)
         .onReceive(TaskCenter.shared.$items.map { items in Set(items.lazy.filter { !$0.finished }.map(\.id)) }.removeDuplicates()) { tasksChanged($0) }
         .sheet(item: $video) { file in ActivityShareSheet(items: [file.url]) }
         .fullScreenCover(isPresented: Binding(get: { aiShot != nil }, set: { if !$0 { aiShot = nil } })) {

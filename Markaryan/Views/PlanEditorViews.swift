@@ -760,7 +760,7 @@ struct FurnitureEditorView: View {
                             .padding(.horizontal, 24)
                         // Цена и время — до нажатия.
                         LockedPriceNote(frames: 1)
-                        Text("Обычно 30–60 секунд").font(.footnote).foregroundStyle(Theme.muted)
+                        Text(verbatim: AIWait.render.text(tr: { $0.tr }).time).font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
                 if renderBusy { renderWait }
