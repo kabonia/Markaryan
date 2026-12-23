@@ -502,7 +502,19 @@ struct TwinObjectState: Codable, Equatable {
     /// Снимаем кадры для ИИ: небо и трава участка вместо бетона.
     var shootsPhoto = false { didSet { paintAround() } }
 
+    /// Дымка к горизонту (студия). Кадру для ИИ она не нужна: он нарисует туман.
+    var haze: UIColor? { didSet { paintHaze() } }
+
+    private func paintHaze() {
+        guard let haze else { return }
+        scene.fogColor = haze
+        scene.fogDensityExponent = 1
+        scene.fogStartDistance = CGFloat(max(40, twin.size * 5))
+        scene.fogEndDistance = shootsPhoto ? 0 : CGFloat(max(120, twin.size * 14))
+    }
+
     private func paintAround() {
+        paintHaze()
         let wanted: TwinTextures.Around = shootsPhoto ? .photo : (evening ? .evening : .day)
         guard wanted != around else { return }
         around = wanted

@@ -164,185 +164,241 @@ final class StudioPrefs: ObservableObject {
     }
 }
 
-// MARK: - Лист «Вид и привязки» (из меню «Ещё»)
+// MARK: - Лист «Вид»: откуда смотрим, свет, что показывать, привязки, единицы («Ещё» → «Вид»)
 
-/// Лист по макету: ручка, заголовок 20, «ПРИВЯЗКИ» (3 строки), «ПЛАН» (4 строки) и «Единицы» — плоские строки 52 pt
-/// с тонкими линиями, без карточек. Открывается ровно по высоте содержимого (на телефоне 390×844 — без прокрутки),
-/// план над листом остаётся живым: переключатель сразу виден на нём, помощник «Скажите, что сделать» доступен.
+/// Один лист вместо трёх меню. Переключатели остаются на месте — включить можно сразу несколько, а план или 3D видны
+/// над листом. Сверху — то, что меняют чаще: ракурс и время суток.
 struct StudioSettingsSheet: View {
     @ObservedObject var studio: ProStudioController
-    /// Высота листа на экране, pt (0 — лист закрыт): хозяин экрана вписывает план в полосу над листом.
-    var onHeight: ((CGFloat) -> Void)? = nil
     @ObservedObject private var prefs = StudioPrefs.shared
-    /// «Вид плана»: цвета комнат по назначению или текстуры пола — тот же ключ, что читает план.
+    /// «Пол на чертеже»: цвета комнат по назначению или рисунок пола — тот же ключ, что читает план.
     @AppStorage(StudioPlanStyle.key) private var planStyle = StudioPlanStyle.colors
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Высота содержимого; до первого замера — оценка (7 строк, вид плана, 2 раздела, единицы).
-    @State private var contentHeight: CGFloat = 0
 
-    private static let estimatedHeight: CGFloat = 612
+    /// Доля экрана под листом: столько же хозяин оставляет плану и 3D.
+    static let fraction: CGFloat = 0.56
 
-    private var fittedHeight: CGFloat { contentHeight > 0 ? contentHeight : Self.estimatedHeight }
+    private var rooms: Bool { !studio.rooms.isEmpty }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
                 header
-                sectionLabel("Привязки")
-                row("К стенам", detail: "мебель и двери прилипают к стене", isOn: $prefs.snapWalls)
-                divider
-                row("К предметам", detail: "встают вплотную и по одной линии", isOn: $prefs.snapObjects)
-                divider
-                row(String(format: "К сетке %@".tr, StudioNumber.length(StudioPrefs.gridStep, units: prefs.units)), detail: nil, isOn: $prefs.snapGrid)
-                sectionLabel("План", note: studio.mode == .plan || studio.rooms.isEmpty ? nil : "замок и размеры — на 2D‑плане")
-                row("Закрепить стены", detail: "чтобы не сдвинуть стену случайно", isOn: planOnly($prefs.lockWalls))
-                divider
-                row("Скрыть мебель", detail: "видны только стены и проёмы", isOn: hideFurniture)
-                divider
-                row("Размеры внутри комнат", detail: nil, isOn: planOnly($prefs.dimsInside))
-                divider
-                row("Размеры снаружи", detail: "по наружной грани стен", isOn: planOnly($prefs.dimsOutside))
-                divider
-                planStyleRow
-                unitsRow
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
-            .background {
-                GeometryReader { box in
-                    Color.clear
-                        .onAppear { measured(box.size.height) }
-                        .onChange(of: box.size.height) { _, height in measured(height) }
+                if rooms, studio.mode != .outside { angles }
+                if studio.mode == .inside, rooms { cameraRow(studio.cameraRig) }
+                if studio.mode == .outside, let twin = studio.twin { cameraRow(twin.cameraRig) }
+                if studio.mode == .outside {
+                    card { StudioLightCard(hour: $studio.sunHour, range: 6...21, title: "Солнце, 21 июня") }
+                } else if rooms {
+                    card { StudioLightCard(hour: $studio.daylightHour, range: 6...23) }
+                }
+                if rooms {
+                    section("Что показывать") { visibleRows }
+                    section("Чертёж") { planRows }
+                    section("Привязки") { snapRows }
                 }
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 22)
+            .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
-        .background(Theme.panel.ignoresSafeArea())
-        .presentationDetents([.height(fittedHeight), .large])
-        .presentationBackgroundInteraction(.enabled(upThrough: .height(fittedHeight)))
-        .presentationBackground(Theme.panel)
+        .background(Theme.sheet.ignoresSafeArea())
+        .presentationDetents([.fraction(Self.fraction), .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .fraction(Self.fraction)))
+        .presentationBackground(Theme.sheet)
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(26)
-        .onDisappear { onHeight?(0) }
+        .presentationCornerRadius(Theme.Radius.sheet)
     }
-
-    private func measured(_ height: CGFloat) {
-        let rounded = height.rounded(.up)
-        guard rounded > 0, abs(rounded - contentHeight) > 0.5 else { return }
-        contentHeight = rounded
-        onHeight?(rounded)
-    }
-
-    // MARK: Шапка и разделы
 
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
-            Text("Вид и привязки").maketFont(20, .heavy, relativeTo: .title3).tracking(-0.4).foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.8)
+            Text("Вид").maketFont(27, .black, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            Button { Haptics.tap(); dismiss() } label: {
-                Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 34, height: 34).quietPlate(in: Circle())
-                    .tapArea(5)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Закрыть"))
+            CircleGlassButton("xmark", label: "Закрыть", size: 44) { dismiss() }
         }
     }
 
-    /// «ПРИВЯЗКИ», «ПЛАН»: 12 pt, жирно, разрядка; справа — тихое пояснение (в 3D: что видно только на плане).
-    private func sectionLabel(_ title: String, note: String? = nil) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title.tr)
-                .maketFont(13, .heavy, relativeTo: .footnote)
-                .foregroundStyle(Theme.muted)
-                .accessibilityAddTraits(.isHeader)
-            if let note {
-                Spacer(minLength: 4)
-                Text(note.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.faint)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-        }
-        .padding(.top, 16)
-        .padding(.bottom, 2)
+    // MARK: Откуда смотрим
+
+    private struct Angle: Identifiable {
+        let id: String
+        let title: String
+        let icon: String
+        let on: Bool
+        let run: () -> Void
     }
 
-    /// Плоская строка: заголовок 15, пояснение 12, переключатель справа; высота от 52 pt.
-    private func row(_ title: String, detail: String?, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title.tr).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-                if let detail {
-                    Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+    /// «Сверху», «Угол», «От двери», у дома — «Дом с улицы» и «Дом в разрезе», и «Показать целиком».
+    private var angleItems: [Angle] {
+        let studio = studio
+        let inside = studio.mode == .inside && !studio.wholeHouse
+        var items = ProStudioController.CameraPreset.allCases.map { preset in
+            Angle(id: preset.rawValue, title: preset.title, icon: preset.icon, on: inside && studio.cameraPreset == preset) {
+                if studio.wholeHouse { studio.exitHouse() }
+                if studio.mode != .inside { studio.mode = .inside }
+                if studio.tool == .measure { studio.tool = .select }
+                studio.applyCamera(preset)
+            }
+        }
+        if studio.hasHouse {
+            let exterior = studio.setting.kind.hasExterior
+            items += StudioHousePreset.whole(exterior: exterior).map { preset in
+                Angle(id: "house-" + preset.rawValue, title: preset.title(exterior: exterior), icon: preset.icon(exterior: exterior),
+                      on: studio.mode == .inside && studio.wholeHouse && studio.housePreset == preset) { studio.setHousePreset(preset) }
+            }
+        }
+        items.append(Angle(id: "fit", title: "Показать целиком", icon: "arrow.up.left.and.arrow.down.right", on: false) { studio.openRequest = "fit" })
+        return items
+    }
+
+    private var angles: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(angleItems) { item in
+                    Button {
+                        Haptics.selection()
+                        withAnimation(reduceMotion ? nil : .snappy) { item.run() }
+                    } label: {
+                        Label { Text(item.title.tr) } icon: { Image(systemName: item.icon) }
+                            .maketFont(15, .bold, relativeTo: .subheadline)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .maketChoice(item.on)
+                    }
+                    .buttonStyle(.pressScale)
+                    .accessibilityAddTraits(item.on ? .isSelected : [])
                 }
             }
+            .padding(.horizontal, 18)
         }
-        .tint(Theme.accent)
-        .frame(minHeight: 52)
+        .padding(.horizontal, -18)
     }
 
-    private var divider: some View {
-        Rectangle().fill(Theme.stroke).frame(height: 0.75)
-    }
-
-    private var unitsRow: some View {
+    /// «Камера»: ближе, дальше, повернуть — кнопками, если жесты неудобны.
+    private func cameraRow(_ rig: StudioCameraRig) -> some View {
         HStack(spacing: 12) {
-            Text("Единицы").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-            Spacer(minLength: 8)
-            PillSegmented(selection: $prefs.units,
-                          segments: StudioUnits.allCases.map { PillSegment($0.title, value: $0) },
-                          style: .neutral)
-                .frame(width: 192)
+            Text("Камера").maketFont(17, .semibold).foregroundStyle(Theme.ink)
+            Spacer(minLength: 4)
+            StudioNavControls(rig: rig)
         }
-        .frame(minHeight: 52)
-        .padding(.top, 10)
     }
 
-    /// «Вид плана»: цвета комнат или текстуры пола; из 3D переключатель переводит на план, как замок и размеры.
-    private var planStyleRow: some View {
-        HStack(spacing: 12) {
-            Text("Вид плана").maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
-            Spacer(minLength: 8)
-            PillSegmented(selection: planStyleBinding,
-                          segments: StudioPlanStyle.allCases.map { PillSegment($0.title, value: $0) },
-                          style: .neutral)
-                .frame(width: 192)
-        }
-        .frame(minHeight: 52)
+    // MARK: Разделы
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content().padding(.horizontal, 16).padding(.vertical, 12).softCard()
     }
 
-    private var planStyleBinding: Binding<StudioPlanStyle> {
-        let studio = studio
-        let animation: Animation? = reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)
-        return Binding(get: { planStyle }, set: { fresh in
-            planStyle = fresh
-            if studio.mode != .plan, !studio.rooms.isEmpty {
-                withAnimation(animation) { studio.mode = .plan }
+    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.tr).maketFont(20, .black, relativeTo: .title3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) { content() }
+                .padding(.horizontal, 16)
+                .softCard()
+        }
+    }
+
+    private func row(_ title: String, detail: String? = nil, last: Bool = false, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink)
+                if let detail {
+                    Text(detail.tr).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted)
+                }
             }
-        })
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+    }
+
+    /// Слои плана и 3D.
+    @ViewBuilder private var visibleRows: some View {
+        let exterior = studio.setting.kind.hasExterior
+        let scanned = studio.rooms.contains { room in room.plan.scan3D.map { RoomScan3DStore.ready($0.folder) } ?? false }
+        row("Мебель", isOn: furniture)
+        row("Подписи комнат", isOn: $studio.layers.labels)
+        row("Размеры внутри комнат", detail: planNote, isOn: planOnly($prefs.dimsInside))
+        row("Размеры снаружи", detail: "по наружной грани стен", isOn: planOnly($prefs.dimsOutside))
+        row(exterior ? "Потолок и крыша" : "Потолок", isOn: $studio.layers.ceiling)
+        row("Сетка", isOn: $studio.layers.grid)
+        row("Электрика и трубы", detail: "провода, розетки, вода, отопление", last: !scanned, isOn: $studio.layers.networks)
+        if scanned {
+            // Комнаты, снятые камерой: поверх макета — как комната выглядела при съёмке.
+            let layers = studio.layers.scan ? studio.scanLayers : []
+            row("Скан комнаты поверх макета", detail: "как комната выглядела при съёмке", last: layers.isEmpty, isOn: $studio.layers.scan)
+            ForEach(Array(layers.enumerated()), id: \.element.layer) { index, state in
+                row(state.layer.studioTitle, last: index == layers.count - 1, isOn: scanLayer(state.layer))
+            }
+        }
+    }
+
+    @ViewBuilder private var planRows: some View {
+        row("Закрепить стены", detail: "чтобы не сдвинуть случайно", isOn: planOnly($prefs.lockWalls))
+        choice("Пол", selection: planStyleBinding, segments: StudioPlanStyle.allCases.map { PillSegment($0.title, value: $0) })
+        Rectangle().fill(Theme.hairline).frame(height: 1)
+        choice("Размеры в", selection: $prefs.units, segments: StudioUnits.allCases.map { PillSegment($0.title, value: $0) })
+    }
+
+    @ViewBuilder private var snapRows: some View {
+        row("К стенам", detail: "мебель и двери прилипают к стене", isOn: $prefs.snapWalls)
+        row("К предметам", detail: "встают вплотную и по одной линии", isOn: $prefs.snapObjects)
+        row(String(format: "К сетке %@".tr, StudioNumber.length(StudioPrefs.gridStep, units: prefs.units)), last: true, isOn: $prefs.snapGrid)
+    }
+
+    private func choice<Value: Hashable>(_ title: String, selection: Binding<Value>, segments: [PillSegment<Value>]) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(title.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink).fixedSize()
+                Spacer(minLength: 8)
+                PillSegmented(selection: selection, segments: segments, style: .neutral).frame(width: 196)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title.tr).maketFont(17, .semibold).foregroundStyle(Theme.ink)
+                PillSegmented(selection: selection, segments: segments, style: .neutral)
+            }
+        }
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
     }
 
     // MARK: Привязки к студии
 
-    /// «Скрыть мебель» прячет предметы и в 3D (слой студии).
-    private var hideFurniture: Binding<Bool> {
-        Binding(get: { prefs.hideFurniture }, set: { prefs.setHideFurniture($0, studio: studio) })
+    private var planNote: String? { studio.mode == .plan ? nil : "покажем на чертеже" }
+
+    private var planStyleBinding: Binding<StudioPlanStyle> {
+        Binding(get: { planStyle }, set: { fresh in
+            planStyle = fresh
+            toPlan()
+        })
     }
 
-    /// Замок стен и размеры видны только на плане: из 3D переключатель сам переводит студию на план — результат сразу на виду.
-    private func planOnly(_ value: Binding<Bool>) -> Binding<Bool> {
+    /// Мебель прячется и на плане, и в 3D.
+    private var furniture: Binding<Bool> {
         let studio = studio
-        let animation: Animation? = reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)
-        return Binding(get: { value.wrappedValue }, set: { fresh in
+        return Binding(get: { studio.layers.furniture && !StudioPrefs.shared.hideFurniture },
+                       set: { StudioPrefs.shared.setHideFurniture(!$0, studio: studio) })
+    }
+
+    private func scanLayer(_ layer: RoomModelItem.Layer) -> Binding<Bool> {
+        let studio = studio
+        return Binding(get: { studio.scanLayers.first { $0.layer == layer }?.on ?? false },
+                       set: { on in studio.setScanLayer(layer, on: on) })
+    }
+
+    /// Замок стен и размеры видны только на чертеже: включили из 3D — студия сама показывает его, результат сразу на виду.
+    private func planOnly(_ value: Binding<Bool>) -> Binding<Bool> {
+        Binding(get: { value.wrappedValue }, set: { fresh in
             value.wrappedValue = fresh
-            if studio.mode != .plan, !studio.rooms.isEmpty {
-                withAnimation(animation) { studio.mode = .plan }
-            }
+            if fresh { toPlan() }
         })
+    }
+
+    private func toPlan() {
+        guard studio.mode != .plan, !studio.rooms.isEmpty else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)) { studio.mode = .plan }
     }
 }

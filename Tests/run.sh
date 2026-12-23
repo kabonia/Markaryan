@@ -283,6 +283,10 @@ swiftc -swift-version 5 -O "$CORE/ButtonRow.swift" Tests/ButtonRow/main.swift -o
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"
+# Правила 3D‑студии: сколько видно сообщение, угол обзора у глаз, кадр рендера, мебель на плане, какой дом «Снаружи».
+swiftc -swift-version 5 -O "$CORE/StudioRules.swift" Tests/StudioRules/main.swift -o "$OUT/markaryan-studiorules-tests"
+"$OUT/markaryan-studiorules-tests"
+
 # Готовое ИИ на диске: проверка сметы мастера (по 40 строк, самые дорогие первыми; против своей сметы), счёт по фото, размеры, цены материалов
 # комнаты; старые записи, черновики, повтор с тем же ключом, архив. Строки рынка (название, вилка цен, ссылки) описаны рядом
 # с экраном сметы — берём только их, без самого экрана.

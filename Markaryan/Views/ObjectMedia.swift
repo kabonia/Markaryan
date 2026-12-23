@@ -46,7 +46,7 @@ struct ObjectMediaView: View {
 
     /// Картинки ИИ: визуализации и дизайн по фото.
     static func isAI(_ photo: ProjectPhoto) -> Bool {
-        ["Визуализация", "Дизайн по фото", "Рендер HD", "Черновик", "Фасад и участок", "Примерка отделки"].contains {
+        ["Визуализация", "Дизайн по фото", "Рендер", "Картинка 3D", "Черновик", "Фасад и участок", "Примерка отделки"].contains {
             photo.caption.hasPrefix($0) || photo.caption.hasPrefix($0.tr)
         }
     }

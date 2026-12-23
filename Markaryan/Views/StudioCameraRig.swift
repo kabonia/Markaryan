@@ -405,6 +405,10 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
         }
     }
 
+    /// Угол обзора вида «сверху», градусы по высоте: у глаз объектив шире, но расстояния «вся модель в кадре» и ход ползунка
+    /// считаются по нему — иначе высоты поплыли бы вместе с объективом. nil — у камеры один объектив.
+    var overviewDegrees: Double?
+
     private(set) weak var view: SCNView?
     private var core: StudioCameraRigCore?
     private var clock: StudioCameraRigClock?
@@ -615,7 +619,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
     private func eyeFrame() -> StudioEyeLevel.Frame? {
         guard eyeLevelOn, let view, let camera = view.pointOfView ?? fallbackCamera, let box = cachedBox() else { return nil }
         let a = aspect(view)
-        let fit = M.fitDistance(radius: box.radius, fovY: fovY(camera, aspect: a), aspect: a)
+        let fit = M.fitDistance(radius: box.radius, fovY: farY(camera, aspect: a), aspect: a)
         let topPitch = pitchRange.upperBound * .pi / 180
         let eyePitch = max(pitchRange.lowerBound, 6) * .pi / 180
         let minDistance = max(0.35, min(box.radius * 0.12, 2.5))
@@ -683,6 +687,11 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
         return 2 * atan(tan(fov / 2) / max(aspect, 0.05))
     }
 
+    /// Угол, каким он будет, когда вся модель в кадре (рад).
+    private func farY(_ camera: SCNNode, aspect: Double) -> Double {
+        overviewDegrees.map { $0 * .pi / 180 } ?? fovY(camera, aspect: aspect)
+    }
+
     private func aspect(_ view: SCNView) -> Double {
         let size = view.bounds.size
         return size.height > 1 ? Double(size.width / size.height) : 0.5
@@ -691,7 +700,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
     private func limits(_ view: SCNView, camera: SCNNode) -> M.Limits {
         var l: M.Limits
         if let box = cachedBox(maxAge: 0) {
-            l = M.Limits.around(box, fovY: fovY(camera, aspect: aspect(view)), aspect: aspect(view), keepOutside: keepOutside)
+            l = M.Limits.around(box, fovY: farY(camera, aspect: aspect(view)), aspect: aspect(view), keepOutside: keepOutside)
         } else {
             l = M.Limits()
             l.minDistance = 0.3
@@ -707,7 +716,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
         guard let view, let camera = view.pointOfView, let box = cachedBox() else { return nil }
         let a = aspect(view)
         let limits = core?.currentLimits ?? M.Limits()
-        var o = M.fit(box, yaw: yaw, pitch: pitch, fovY: fovY(camera, aspect: a), aspect: a, limits: limits)
+        var o = M.fit(box, yaw: yaw, pitch: pitch, fovY: farY(camera, aspect: a), aspect: a, limits: limits)
         o.target = o.target - o.up * (box.radius * framingLift)
         o.distance = min(max(o.distance, limits.minDistance), limits.maxDistance)
         return o
@@ -914,7 +923,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
         let point = scenePoint(at: g.location(in: view), orbit: goal)
         let limits = core?.currentLimits ?? M.Limits()
         let a = aspect(view)
-        let fitDistance = modelBox?().map { M.fitDistance(radius: $0.radius, fovY: fovY(camera, aspect: a), aspect: a) } ?? goal.distance * 2
+        let fitDistance = modelBox?().map { M.fitDistance(radius: $0.radius, fovY: farY(camera, aspect: a), aspect: a) } ?? goal.distance * 2
         Haptics.selection()
         if let closer = M.doubleTapZoom(goal, at: point, fitDistance: fitDistance, limits: limits) {
             core?.fly(to: closer)
@@ -948,101 +957,25 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
 
 // MARK: - Кнопки навигации поверх 3D
 
-/// Компактная стеклянная панель: ближе / дальше, повернуть, «Вписать», «Сверху»; зажатие — непрерывно.
-/// Первый раз — подсказка про жесты.
+/// Кнопки камеры в «Виде» — для тех, кому неудобны жесты: ближе, дальше, повернуть; зажатие — непрерывно.
 struct StudioNavControls: View {
     let rig: StudioCameraRig
-    var showsTop = true
-    var axis: Axis = .horizontal
-
-    @AppStorage("studioNavHintShown") private var hintShown = false
-    @State private var hintVisible = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let layout = axis == .horizontal ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-        layout {
-            if hintVisible {
-                StudioNavHint { dismissHint() }
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: axis == .horizontal ? .bottomTrailing : .trailing)))
-            }
-            bar
-        }
-        .onAppear(perform: showHintOnce)
-        .onDisappear { rig.endHold() }
-    }
-
-    private var bar: some View {
-        let stack = axis == .horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-        return stack {
-            StudioNavButton(symbol: "plus", label: "Приблизить", rig: rig, hold: .zoomIn) { rig.zoom(in: true) }
+        HStack(spacing: 0) {
+            StudioNavButton(symbol: "plus.magnifyingglass", label: "Приблизить", rig: rig, hold: .zoomIn) { rig.zoom(in: true) }
             divider
-            StudioNavButton(symbol: "minus", label: "Отдалить", rig: rig, hold: .zoomOut) { rig.zoom(in: false) }
+            StudioNavButton(symbol: "minus.magnifyingglass", label: "Отдалить", rig: rig, hold: .zoomOut) { rig.zoom(in: false) }
             divider
             StudioNavButton(symbol: "rotate.left", label: "Повернуть влево", rig: rig, hold: .turnLeft) { rig.turn(by: -.pi / 4) }
             divider
             StudioNavButton(symbol: "rotate.right", label: "Повернуть вправо", rig: rig, hold: .turnRight) { rig.turn(by: .pi / 4) }
-            divider
-            StudioNavButton(symbol: "scope", label: "Вписать", rig: rig, hold: nil) { rig.fit() }
-            if showsTop {
-                divider
-                StudioNavButton(symbol: "square.dashed", label: "Сверху", rig: rig, hold: nil) { rig.topView() }
-            }
         }
-        .padding(axis == .horizontal ? Edge.Set.horizontal : Edge.Set.vertical, 3)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .quietPlate()
+        .onDisappear { rig.endHold() }
     }
 
-    private var divider: some View {
-        Rectangle().fill(Theme.stroke)
-            .frame(width: axis == .horizontal ? 1 : 22, height: axis == .horizontal ? 22 : 1)
-    }
-
-    private func showHintOnce() {
-        guard !hintShown else { return }
-        hintShown = true
-        withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.86).delay(0.6)) { hintVisible = true }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 8_000_000_000)
-            dismissHint()
-        }
-    }
-
-    private func dismissHint() {
-        guard hintVisible else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { hintVisible = false }
-    }
-}
-
-/// Подсказка о жестах (касание — закрыть).
-private struct StudioNavHint: View {
-    let close: () -> Void
-
-    var body: some View {
-        Button(action: close) {
-            HStack(alignment: .top, spacing: 9) {
-                Image(systemName: "hand.draw.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 30, height: 30)
-                    .background(Theme.accentTint, in: MaketPlate())
-                Text("Одним пальцем — вращать, двумя — двигать, щипок — масштаб, двойной тап — приблизить".tr)
-                    .maketFont(13, .semibold, relativeTo: .footnote)
-                    .foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Theme.muted)
-                    .padding(.top, 2)
-            }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .frame(maxWidth: 290, alignment: .leading)
-            .glassCard(radius: 16)
-        }
-        .buttonStyle(.pressScale)
-        .accessibilityHint(Text("Закрыть"))
-    }
+    private var divider: some View { Rectangle().fill(Theme.stroke).frame(width: 1, height: 24) }
 }
 
 /// Кнопка панели: касание — шаг, удержание (0,3 с) — непрерывно, пока палец на кнопке.
@@ -1057,11 +990,11 @@ private struct StudioNavButton: View {
     @State private var holding = false
     @State private var pending: Task<Void, Never>?
 
-    private static let size = CGSize(width: 42, height: 40)
+    private static let size = CGSize(width: 50, height: 48)
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: 18, weight: .semibold))
             .foregroundStyle(Theme.ink)
             .frame(width: Self.size.width, height: Self.size.height)
             .contentShape(Rectangle())
