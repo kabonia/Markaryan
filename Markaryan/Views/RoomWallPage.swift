@@ -8,8 +8,6 @@ import PhotosUI
 struct RoomWallPage: View {
     let planID: UUID
     let wall: Int
-    /// Соседняя стена: место меняется на этой же странице, «Назад» ведёт в комнату.
-    let turn: (Int) -> Void
 
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -106,7 +104,8 @@ struct RoomWallPage: View {
         Haptics.selection()
         guide = nil
         traces = []
-        turn((wall + by + count) % count)
+        // Соседняя стена — на этой же странице: «Назад» ведёт в комнату.
+        open(.wall(planID, (wall + by + count) % count))
     }
 
     // MARK: «Стена»

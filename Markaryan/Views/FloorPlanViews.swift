@@ -226,49 +226,67 @@ extension Color {
 
 // MARK: - Design tab: scan → room → measurements → design → result
 
-/// «Все обмеры»: every number of the room from the scan — floor and ceiling, walls, openings, finishing
-/// quantities, wall by wall — the calculators with these sizes and the list as text to send.
+/// «Все размеры»: пол, потолок, стены, проёмы и отделка — числами; стены — теми же буквами, что на макете, и открываются.
+/// Мастеру — одним сообщением.
 struct PlanMeasurementsView: View {
     let plan: FloorPlan
+    @Environment(\.openPlace) private var open
 
     var body: some View {
         let rows = PlanMeasurements.list(plan)
         let groups = rows.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
-        let walls = Self.walls(plan)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    PlanStat(value: "\(PlanWalls.numbered(plan).count)", title: "Стены")
-                    PlanStat(value: "\(plan.windows.count)", title: "Окна")
-                    PlanStat(value: "\(plan.doorLeaves.count)", title: "Двери")
-                }
+        let windows = plan.windows.count, doors = plan.doorLeaves.count
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                RoomNumbers(items: [
+                    .init(value: "\(PlanWalls.numbered(plan).count)", label: "стены".tr, spoken: String(format: "Стены: %lld".tr, PlanWalls.numbered(plan).count)),
+                    .init(value: "\(windows)", label: "окна".tr, spoken: String(format: "Окна: %lld".tr, windows)),
+                    .init(value: "\(doors)", label: "двери".tr, spoken: String(format: "Двери: %lld".tr, doors)),
+                ])
+                sides
                 ForEach(groups, id: \.self) { group in
                     MeasurementGroupCard(title: group, rows: rows.filter { $0.group == group })
                 }
-                if !walls.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("ПО СТЕНАМ").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-                        FloorPlanCanvas(plan: plan, wallLetters: true)
-                            .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                            ForEach(walls) { wall in PlanStat(value: Self.text(wall), title: wall.title) }
-                        }
-                    }
-                    .padding(16).panelCard(20)
+                MaketActionGroup {
+                    PlaceRow(.materialsRoom(plan.id), "shippingbox", "Сколько купить", "плитка, краска, клей и всё к ним — по этим размерам", clip: "bag", last: true)
                 }
-                NavigationLink { PlanMaterialsView(plan: plan) } label: {
-                    AppTabRow(icon: "function", title: "Посчитать материалы", subtitle: "Плитка, стяжка, штукатурка, краска, гипсокартон — по размерам скана")
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                ShareLink(item: Self.shareText(plan)) { SecondaryActionLabel(title: "Отправить обмеры текстом", icon: "square.and.arrow.up") }
-                    .buttonStyle(PremiumPressStyle())
             }
             .padding(20)
+            .readableWidth()
         }
-        .background(Theme.background)
-        .navigationTitle("Все обмеры").helperScreen("Все обмеры")
+        .screenBackground()
+        .maketPinned {
+            ShareLink(item: Self.shareText(plan)) { MaketButtonFace(title: "Отправить размеры", icon: "paperplane") }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+        .navigationTitle("Все размеры").helperScreen("Все размеры")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Чертёж с буквами и стены списком: касание открывает стену.
+    @ViewBuilder private var sides: some View {
+        let walls = RoomWalls.list(plan)
+        if !walls.isEmpty {
+            DesignBlock(title: "Стены") {
+                FloorPlanCanvas(plan: plan, wallLetters: true)
+                    .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                ForEach(walls) { wall in
+                    Button { Haptics.tap(); open(.wall(plan.id, wall.index)) } label: {
+                        HStack(spacing: 10) {
+                            Text(MaketWalls.title(wall.index)).font(.headline).foregroundStyle(Theme.ink)
+                            Text(wall.mark.title.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(verbatim: Units.length(wall.length)).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
     }
 
     /// Стены теми же буквами, что на чертеже; одинаковых имён (перегородок) может быть несколько.
@@ -285,9 +303,16 @@ struct PlanMeasurementsView: View {
         }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
+    /// «4,41 м», «18,40 м²»; в футах и дюймах — тоже.
     static func text(_ row: PlanMeasurement) -> String {
-        let digits = row.unit == "кг" ? 1 : 100.0
-        return "\(CalculationEngine.format((row.value * digits).rounded() / digits)) \(row.unit)"
+        switch row.unit {
+        case "м": return Units.length(row.value)
+        case "м²": return Units.area(row.value, digits: 2)
+        case "м³": return Units.volume(row.value)
+        default:
+            let digits = row.unit == "кг" ? 1 : 100.0
+            return CalculationEngine.format((row.value * digits).rounded() / digits) + " " + row.unit.tr
+        }
     }
 
     static func shareText(_ plan: FloorPlan) -> String {
@@ -302,42 +327,37 @@ struct PlanMeasurementsView: View {
     }
 }
 
-struct PlanMaterialsView: View {
-    let plan: FloorPlan
+/// Одна группа «Всех размеров»: «Пол и потолок», «Стены», «Проёмы»…
+struct MeasurementGroupCard: View {
+    let title: String
+    let rows: [PlanMeasurement]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Размеры уже подставлены из плана: пол \(format(plan.netFloorArea)) м², стены \(format(plan.perimeter * plan.ceilingHeight)) м², окна и двери \(format(plan.openingsArea)) м².")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-                ForEach(Array(PlanMaterials.calculations(plan).enumerated()), id: \.element.id) { index, item in
-                    NavigationLink {
-                        CalculatorView(kind: item.kind, initialValues: item.values, measurementNote: "Размеры взяты из плана комнаты. Перепроверьте их перед закупкой.")
-                    } label: {
-                        HStack(spacing: 12) {
-                            GradientIconTile(item.kind.icon, palette: IconPalette.cycle(index), size: 40)
-                            Text(item.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-                        .softCard(radius: 18)
-                    }
-                    .buttonStyle(PremiumCardPressStyle())
-                    .appearStagger(index: index)
+        DesignBlock(title: title) {
+            ForEach(rows) { row in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(row.title.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                    Spacer(minLength: 8)
+                    Text(PlanMeasurementsView.text(row)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
-                InfoNote(text: "Перед закупкой перепроверьте ключевые размеры рулеткой.")
+                .accessibilityElement(children: .combine)
+                if row.id != rows.last?.id { Divider().overlay(Theme.hairline) }
             }
-            .padding(20)
-            .readableWidth()
         }
-        .background(Theme.background)
-        .navigationTitle("Материалы и смета").helperScreen("Материалы и смета")
-        .navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    private func format(_ value: Double) -> String { CalculationEngine.format((value * 10).rounded() / 10) }
+struct PlanStat: View {
+    let value: String
+    let title: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+            Text(title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2).minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(12).softCard(radius: 16)
+    }
 }
 
 extension FloorPlanCanvas {

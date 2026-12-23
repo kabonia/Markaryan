@@ -29,21 +29,52 @@ struct RoomBuyingPage: View {
     }
 }
 
-/// «Цена этого дизайна» одной комнаты; дизайна ещё нет — сначала он, а не пустая цена. Хозяин — комната.
+/// «Цена этого дизайна» одной комнаты; дизайна ещё нет — сначала он, а не пустая цена. Под заголовком — какая это комната:
+/// комнат несколько, и касание меняет её на этой же странице. Хозяин — комната.
 struct RoomPricePage: View {
     let id: UUID
     @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
+    @State private var choosing = false
 
     var body: some View {
-        if let plan = store.floorPlans.first(where: { $0.id == id }), let design = plan.chosenProposal {
-            MarketEstimateView(plan: plan, proposal: design)
-        } else {
-            MaketEmptyState(clip: "dphoto", title: "Сначала сделайте дизайн этой комнаты", text: "Цена считается по его материалам и мебели.",
-                            button: "Сделать дизайн", icon: "wand.and.stars", page: true) { open(.room(id, .design)) }
-                .navigationTitle("Цена этого дизайна")
-                .navigationBarTitleDisplayMode(.inline)
+        let plan = store.floorPlans.first { $0.id == id }
+        Group {
+            if let plan, let design = plan.chosenProposal {
+                MarketEstimateView(plan: plan, proposal: design)
+            } else {
+                MaketEmptyState(clip: "dphoto", title: "Сначала сделайте дизайн этой комнаты", text: "Цена считается по его материалам и мебели.",
+                                button: "Сделать дизайн", icon: "wand.and.stars", page: true) { open(.room(id, .design)) }
+                    .navigationBarTitleDisplayMode(.inline)
+            }
         }
+        .toolbar { ToolbarItem(placement: .principal) { title(plan) } }
+        .sheet(isPresented: $choosing) {
+            RoomChoiceSheet(title: "Какая комната?", current: id, recent: true) { choice in
+                choosing = false
+                if case .room(let next) = choice, next != id { open(.priceRoom(next)) }
+            }
+        }
+    }
+
+    private func title(_ plan: FloorPlan?) -> some View {
+        let many = store.floorPlans.count > 1
+        return Button { choosing = true } label: {
+            VStack(spacing: 0) {
+                Text("Цена этого дизайна").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                if let plan {
+                    HStack(spacing: 4) {
+                        Text(plan.name.tr).font(.subheadline)
+                        if many { Image(systemName: "chevron.down").font(.footnote.weight(.bold)).accessibilityHidden(true) }
+                    }
+                    .foregroundStyle(Theme.muted)
+                }
+            }
+            .lineLimit(1).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!many)
+        .accessibilityHint(Text(many ? "Выбрать другую комнату" : ""))
     }
 }
 

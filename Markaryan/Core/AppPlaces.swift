@@ -150,7 +150,9 @@ extension AppPlace {
     /// Страница сверху может показать другую вещь сама, без перехода (комната ⌄ другая комната, стена → соседняя стена).
     func swaps(into other: AppPlace) -> Bool {
         switch (self, other) {
-        case (.room, .room), (.apartment, .apartment): return true
+        case (.room, .room), (.apartment, .apartment), (.apartment, .objectMap), (.objectMap, .apartment): return true
+        // «Цена этого дизайна», «Сколько купить» ⌄ другая комната.
+        case (.priceRoom, .priceRoom), (.materialsRoom, .materialsRoom): return true
         case (.wall(let a, _), .wall(let b, _)): return a == b
         default: return false
         }
@@ -165,7 +167,8 @@ extension AppPlace {
     /// Прежний id — в место, место «последней комнаты» — в саму комнату; нет комнат — «Добавить комнату».
     func resolved(room: UUID?) -> AppPlace {
         switch self {
-        case .roomDesign: return room.map { .room($0, .design) } ?? .addRoom
+        // Варианты дизайна живут в самой комнате.
+        case .roomDesign, .variants: return room.map { .room($0, .design) } ?? .addRoom
         case .designPrice: return room.map { .priceRoom($0) } ?? .addRoom
         case .roomMaterials: return room.map { .materialsRoom($0) } ?? .addRoom
         case .wholeFlat: return .objectMap
