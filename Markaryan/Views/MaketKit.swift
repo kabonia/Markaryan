@@ -178,7 +178,7 @@ struct NikaCapsule: View {
 // MARK: Шапка экранов объекта и комнаты
 
 /// Шапка внутреннего экрана: «‹», по центру название со стрелкой («Гостиная · 18,4 м² ⌄») и подпись, справа «Ещё».
-/// Кнопки — плитки 52; название стоит прямо на фоне, без плашки.
+/// «Назад» — круг 44, «Ещё» — капсула той же высоты, как системные кнопки iOS 26; название — прямо на фоне, без плашки.
 struct MaketTopBar<Menu: View>: View {
     let title: String
     let subtitle: String
@@ -192,8 +192,8 @@ struct MaketTopBar<Menu: View>: View {
     @ViewBuilder var menu: () -> Menu
 
     var body: some View {
-        HStack(spacing: 10) {
-            CircleGlassButton("chevron.left", label: "Назад", size: 52, action: back)
+        MaketTopBarLayout(gap: 8) {
+            CircleGlassButton("chevron.left", label: "Назад", action: back)
             Button { titleAction?() } label: { titleFace }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
                 .disabled(titleAction == nil)
@@ -217,7 +217,7 @@ struct MaketTopBar<Menu: View>: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .frame(maxWidth: .infinity, minHeight: 48)
+        .frame(minHeight: 48)
         .contentShape(Rectangle())
     }
 
@@ -234,13 +234,37 @@ struct MaketTopBar<Menu: View>: View {
     private var trailingFace: some View {
         Text((trailingCaption ?? "Ещё").tr)
             .font(.callout.weight(.heavy))
-            .foregroundStyle(Theme.ink)
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .padding(.horizontal, 6)
-            .frame(minWidth: 52, maxWidth: 92, minHeight: 52)
-            .fixedSize(horizontal: true, vertical: false)
-            .glassPanel(in: MaketPlate(), chip: true)
-            .contentShape(Rectangle())
+            .maketHeaderPill()
+            .fixedSize()
+    }
+}
+
+/// Шапка: кнопки по краям, название — по центру экрана, а не между кнопками (справа слово, слева значок — середина между ними
+/// сдвинута). Не помещается — прижимается к свободной стороне и сжимается; место считает `HeaderRow`.
+private struct MaketTopBarLayout: Layout {
+    let gap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes: [CGSize] = subviews.map { $0.sizeThatFits(.unspecified) }
+        let height = sizes.map(\.height).max() ?? 0
+        let wide = sizes.map(\.width).reduce(0, +) + gap * 2
+        return CGSize(width: proposal.width ?? wide, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else {
+            for view in subviews { view.place(at: bounds.origin, proposal: proposal) }
+            return
+        }
+        let left = subviews[0].sizeThatFits(.unspecified).width
+        let right = subviews[2].sizeThatFits(.unspecified).width
+        let ideal = subviews[1].sizeThatFits(.unspecified).width
+        let title = HeaderRow.title(ideal: ideal, total: bounds.width, left: left, right: right, gap: gap)
+        let height = bounds.height
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        subviews[1].place(at: CGPoint(x: bounds.minX + title.x, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: title.width, height: height))
     }
 }
 
@@ -551,7 +575,7 @@ struct MaketModelView: View {
     private func draw(_ context: GraphicsContext, _ p: MaketProjection) {
         // Тень под макетом.
         if threeD, let bounds = p.footprint {
-            context.fill(Path(ellipseIn: bounds.insetBy(dx: -18, dy: -6).offsetBy(dx: 0, dy: 16)),
+            context.fill(Path(ellipseIn: bounds.insetBy(dx: -18 * p.line, dy: -6 * p.line).offsetBy(dx: 0, dy: 16 * p.line)),
                          with: .color(Theme.Model.shadow.opacity(0.5)))
         }
         // Полы.
@@ -587,7 +611,7 @@ struct MaketModelView: View {
         for face in faces.sorted(by: { $0.depth < $1.depth }) {
             context.fill(face.path, with: .color(face.lit ? Theme.Model.wallLit : Theme.Model.wallShade))
             context.stroke(face.path, with: .color(Theme.Model.edge), lineWidth: 0.6)
-            context.stroke(face.top, with: .color(Theme.Model.wallTop), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+            context.stroke(face.top, with: .color(Theme.Model.wallTop), style: StrokeStyle(lineWidth: 4.5 * p.line, lineCap: .round))
             context.stroke(face.top, with: .color(Theme.Model.edge), lineWidth: 0.5)
         }
     }
@@ -676,10 +700,14 @@ struct MaketProjection {
     private var scale: CGFloat = 1
     private var offset: CGPoint = .zero
     private(set) var footprint: CGRect?
+    /// Доля обычной толщины линий: в маленькой плитке — тоньше.
+    let line: CGFloat
 
     init(layout: MaketLayout, threeD: Bool, angle: Double, frame: CGRect) {
         self.threeD = threeD
         self.angle = threeD ? angle : 0
+        let margins = MaketFit.margins(width: Double(frame.width), height: Double(frame.height))
+        line = CGFloat(margins.line)
         let all = layout.rooms.flatMap(\.outline)
         let xs = all.map(\.x), ys = all.map(\.y)
         center = PlanPoint(x: ((xs.min() ?? 0) + (xs.max() ?? 1)) / 2, y: ((ys.min() ?? 0) + (ys.max() ?? 1)) / 2)
@@ -694,8 +722,9 @@ struct MaketProjection {
         guard let minX = raw.map(\.x).min(), let maxX = raw.map(\.x).max(),
               let minY = raw.map(\.y).min(), let maxY = raw.map(\.y).max() else { return }
         let width = max(maxX - minX, 0.5), height = max(maxY - minY, 0.5)
-        // Место под ярлыки сверху.
-        let room = frame.inset(by: UIEdgeInsets(top: 44, left: 8, bottom: 8, right: 8))
+        // Место под ярлыки сверху; в маленькой плитке ярлыков нет — макет занимает её целиком.
+        let edges = UIEdgeInsets(top: margins.top, left: margins.side, bottom: margins.bottom, right: margins.side)
+        let room = frame.inset(by: edges)
         scale = min(room.width / width, room.height / height, 120)
         offset = CGPoint(x: room.midX - (minX + maxX) / 2 * scale, y: room.midY - (minY + maxY) / 2 * scale)
         let floor = layout.rooms.flatMap(\.outline).map { point($0, z: 0) }
@@ -840,9 +869,9 @@ enum MaketWalls {
 }
 
 extension MaketRoomInfo {
-    /// Задачи комнаты: в тексте задачи упомянута комната (как у статусов на макете).
+    /// Задачи комнаты: привязанные к ней и те, где она названа словами (как у статусов на макете).
     static func tasks(of planID: UUID, plans: [FloorPlan], tasks: [ProjectTask]) -> [ProjectTask] {
-        RoomNames.tasks(of: planID, plans: plans, tasks: tasks)
+        RoomTasks.tasks(of: planID, plans: plans, tasks: tasks)
     }
 }
 

@@ -426,7 +426,7 @@ struct LiveShowcaseView: View {
     }
 
     private var closeButton: some View {
-        CircleGlassButton("xmark", label: "Закрыть", size: 40) { Haptics.tap(); dismiss() }
+        CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
     }
 
     /// Витрина шага: полоски «функция N из M», какой это шаг и «Списком».
@@ -454,8 +454,7 @@ struct LiveShowcaseView: View {
                 }
                 Spacer()
                 Button { Haptics.tap(); showList = true } label: {
-                    Label("Списком", systemImage: "list.bullet").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 12).padding(.vertical, 9).glassSurface(in: MaketPlate(), interactive: true)
+                    Label("Списком", systemImage: "list.bullet").font(.subheadline.weight(.bold)).maketHeaderPill()
                 }
                 .buttonStyle(.plain)
             }
@@ -1188,7 +1187,7 @@ struct ShowcaseHowto: View {
                 HStack {
                     Text(String(format: "Как это работает · %@".tr, item.name.tr)).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(1)
                     Spacer()
-                    CircleGlassButton("xmark", label: "Закрыть", size: 38, tone: .dark) { dismiss() }
+                    CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
                 }
                 .padding(.top, 8)
                 Spacer()
@@ -1247,7 +1246,7 @@ extension ShowcaseItem.Filter {
     var icon: String? {
         switch self {
         case .all: return "square.grid.2x2.fill"
-        case .repair: return "paintroller.fill"
+        case .repair: return "paintbrush.pointed.fill"
         case .house: return "house.fill"
         case .smeta: return "rublesign"
         case .check: return "checkmark.seal.fill"
@@ -1273,7 +1272,7 @@ extension ShowcaseItem {
         case "live360": return "view.3d"
         case "walk": return "figure.walk"
         case "reel": return "film.stack.fill"
-        case "finish": return "paintroller.fill"
+        case "finish": return "paintbrush.pointed.fill"
         case "facade": return "building.2.fill"
         case "materials": return "square.stack.3d.up.fill"
         case "docs": return "doc.text.magnifyingglass"
@@ -1286,7 +1285,7 @@ extension ShowcaseItem {
         case "count": return "number"
         case "purchase": return "bag.fill"
         case "project": return "folder.fill"
-        case "receipt": return "receipt.fill"
+        case "receipt": return "doc.text.viewfinder"
         case "quoteCheck": return "checkmark.shield.fill"
         case "acceptance": return "checkmark.seal.fill"
         case "helper": return "waveform"

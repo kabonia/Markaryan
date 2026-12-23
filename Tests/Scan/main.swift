@@ -2320,5 +2320,7 @@ do {
     } else { check(false, "posts: the square post is found") }
 }
 
+placingTests()
+
 print(failures == 0 ? "Scan cleanup, column and detail tests passed: \(passed)" : "Scan cleanup, column and detail tests: \(failures) problems")
 if failures > 0 { exit(1) }

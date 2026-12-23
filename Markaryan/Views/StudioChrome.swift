@@ -771,7 +771,7 @@ struct StudioCard<Extra: View>: View {
                 if let close {
                     Button { Haptics.tap(); close() } label: {
                         Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                            .frame(width: 32, height: 32).quietPlate()
+                            .frame(width: 32, height: 32).quietPlate(in: Circle())
                             .tapArea(6)
                     }
                     .buttonStyle(.plain)

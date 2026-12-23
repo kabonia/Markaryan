@@ -360,7 +360,7 @@ struct StudioObjectSheet: View {
                 Spacer(minLength: 8)
                 Button { closeSheet() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 36, height: 36).quietPlate()
+                        .frame(width: 36, height: 36).quietPlate(in: Circle())
                         .tapArea(4)
                 }
                 .buttonStyle(.plain)

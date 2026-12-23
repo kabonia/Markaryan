@@ -90,7 +90,7 @@ struct IdeasGalleryView: View {
             Text(style.tagline.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             Text(style.summary.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             NavigationLink { PhotoDesignView(initialStyle: style) } label: {
-                SecondaryActionLabel(title: "Сделать так у себя — по фото комнаты", icon: "wand.and.stars")
+                SecondaryActionLabel(title: "Сделать так у себя", icon: "wand.and.stars")
             }
             .buttonStyle(PremiumPressStyle())
             // Цена — до перехода: сначала фото и режим, ИИ запускается только кнопкой «Показать».

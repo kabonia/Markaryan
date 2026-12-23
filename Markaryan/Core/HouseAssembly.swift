@@ -1427,8 +1427,10 @@ enum HouseAssembly {
             let union = Double(targetSamples.count) + scanSamples - Double(inBoth)
             let match = union > 0 ? Double(inBoth) / union : 0
             // Разброс: средняя даль вершин скана до контура.
-            let deviation = moved.map { p in target.indices.map { PlanMath.distance(p, toSegment: target[$0], target[($0 + 1) % target.count]) }.min() ?? 0 }
-                .reduce(0, +) / Double(moved.count)
+            let distances: [Double] = moved.map { p in
+                target.indices.map { PlanMath.distance(p, toSegment: target[$0], target[($0 + 1) % target.count]) }.min() ?? 0
+            }
+            let deviation: Double = distances.reduce(0, +) / Double(moved.count)
             var score = match
             if !scanOpenings.isEmpty, !openings.isEmpty {
                 let hits = scanOpenings.filter { o in openings.contains { pose.apply(o).distance(to: $0) < 0.7 } }.count

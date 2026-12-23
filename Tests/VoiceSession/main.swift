@@ -1,0 +1,109 @@
+// Кто держит звук телефона (VoiceSession): звонок не меняет режим от начала до конца, чужой экран его не глушит, диктовка берёт
+// звук на время и возвращает, закрытие не держит экран и не догоняет новый разговор.
+import Foundation
+
+var failures = 0, passed = 0
+@MainActor func check(_ got: [String], _ want: [String], _ name: String) {
+    if got == want { passed += 1 } else { failures += 1; print("FAIL:", name, "\n  got ", got, "\n  want", want) }
+}
+@MainActor func check(_ ok: Bool, _ name: String) { if ok { passed += 1 } else { failures += 1; print("FAIL:", name) } }
+/// Дать главной очереди и очереди звука доделать своё.
+@MainActor func settle(_ seconds: Double = 0.05) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+
+@MainActor func run() {
+    let sound = VoiceSession.shared, session = AVAudioSession.sharedInstance()
+    sound.onBorrow = { journal.add($0 ? "call: give" : "call: take back") }
+
+    // Обычная речь: включить, выключить.
+    try! sound.begin(.speech)
+    sound.end(.speech, stopping: AVAudioEngine())
+    settle()
+    check(journal.take(), ["playback/spokenAudio", "on", "engine stopped", "off"], "speech")
+
+    // Звонок: режим один; повторное включение (движок перезапускали) его не трогает; речь в звонке — тоже.
+    try! sound.begin(.call)
+    try! sound.begin(.call)
+    try! sound.begin(.speech)
+    sound.end(.speech)
+    sound.end(.dictation)
+    sound.end(.video)
+    settle()
+    check(journal.take(), ["playAndRecord/voiceChat", "on", "on"], "a call keeps one mode, other screens can not switch it off")
+    check(sound.current == .call, "the call still owns the sound")
+
+    // Диктовка посреди звонка: берёт и возвращает.
+    try! sound.begin(.dictation)
+    check(journal.take(), ["call: give", "record/measurement", "on"], "dictation takes the sound")
+    sound.end(.dictation)
+    settle()
+    check(journal.take(), ["off", "call: take back"], "dictation gives it back, after it is really off")
+
+    // Звонок уступил и сам кончился — возвращать некому… но спросить можно: `resumeCall` сам знает, что звонка нет.
+    try! sound.begin(.call)
+    _ = journal.take()
+    try! sound.begin(.video)
+    sound.end(.call, stopping: AVAudioEngine())
+    settle()
+    check(journal.take(), ["call: give", "playback/moviePlayback", "on", "engine stopped"], "the call ends under a video: its engine stops, the video goes on")
+    sound.end(.video)
+    settle()
+    _ = journal.take()
+
+    // Звук занят телефонным разговором: диктовка не вышла — звонок звук не теряет.
+    try! sound.begin(.call)
+    _ = journal.take()
+    session.busy = true
+    check((try? sound.begin(.dictation)) == nil, "busy: dictation is told so")
+    session.busy = false
+    check(journal.take(), ["call: give", "record/measurement", "call: take back"], "busy: the call gets the sound back")
+
+    // Без эхоподавления — обычный режим: «режим звонка» только убавил бы громкость.
+    try! sound.begin(.call, processing: false)
+    check(journal.take(), ["playAndRecord/default", "on"], "no echo cancellation")
+    try! sound.begin(.call, processing: false)
+    check(journal.take(), ["on"], "no echo cancellation: the mode stays till the end of the call")
+
+    // Закрыли и сразу открыли: экран не ждёт, новое включение — после выключения.
+    session.slow = 0.4
+    let before = Date()
+    sound.end(.call, stopping: AVAudioEngine())
+    check(Date().timeIntervalSince(before) < 0.1, "closing does not hold the screen")
+    try! sound.begin(.call)
+    check(Date().timeIntervalSince(before) >= 0.4, "the new call waits for the old sound")
+    check(journal.take(), ["engine stopped", "off", "playAndRecord/voiceChat", "on"], "close and open again: in order")
+    check(sound.current == .call, "and the new call owns the sound")
+    session.slow = 0
+    sound.end(.call)
+    settle()
+    _ = journal.take()
+
+    // Щелчки уровня: свой режим поверх музыки; звонок их не ждёт, речь Ники перебивает, уход с экрана чужой звук не глушит.
+    try! sound.begin(.level)
+    check(journal.take(), ["playback/default", "on"], "the level clicks over the music")
+    try! sound.begin(.speech)
+    sound.end(.level)
+    settle()
+    check(journal.take(), ["playback/spokenAudio", "on"], "leaving the level does not cut the speech")
+    check(sound.current == .speech, "the speech still owns the sound")
+    sound.end(.speech)
+    try! sound.begin(.call)
+    settle()
+    _ = journal.take()
+    try! sound.begin(.level)
+    sound.end(.level)
+    settle()
+    check(journal.take(), [], "in a call the clicks go through the call: nothing is switched")
+    check(sound.current == .call, "and the call keeps the sound")
+    sound.end(.call)
+    settle()
+    _ = journal.take()
+    try! sound.begin(.level)
+    sound.end(.level)
+    settle()
+    check(journal.take(), ["playback/default", "on", "off"], "closing the level gives the sound back")
+    check(sound.current == nil, "nobody holds the sound")
+}
+MainActor.assumeIsolated { run() }
+
+print("passed \(passed)")
+if failures > 0 { print("failed \(failures)"); exit(1) }

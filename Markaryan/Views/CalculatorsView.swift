@@ -1024,13 +1024,17 @@ struct HouseEstimateView: View {
     private var totalLow: Double {
         lines.reduce(0) { sum, line in
             let own = ownPrice(line)
-            return sum + quantity(line) * ((own?.material ?? line.materialLow ?? line.materialRate) * reserveMultiplier(line) + (own?.labor ?? line.laborLow ?? line.laborRate))
+            let goods: Double = own?.material ?? line.materialLow ?? line.materialRate
+            let work: Double = own?.labor ?? line.laborLow ?? line.laborRate
+            return sum + quantity(line) * (goods * reserveMultiplier(line) + work)
         }
     }
     private var totalHigh: Double {
         lines.reduce(0) { sum, line in
             let own = ownPrice(line)
-            return sum + quantity(line) * ((own?.material ?? line.materialHigh ?? line.materialRate) * reserveMultiplier(line) + (own?.labor ?? line.laborHigh ?? line.laborRate))
+            let goods: Double = own?.material ?? line.materialHigh ?? line.materialRate
+            let work: Double = own?.labor ?? line.laborHigh ?? line.laborRate
+            return sum + quantity(line) * (goods * reserveMultiplier(line) + work)
         }
     }
     /// Сколько денег в материалах — запас (для строки «Запас» в таблице).
@@ -1100,7 +1104,7 @@ struct HouseEstimateView: View {
             if store.priceAlert != nil { PriceAlertBanner(text: store.priceAlert ?? "") { store.priceAlert = nil } }
             ForEach(sections, id: \.self) { section in sectionCard(section) }
 
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button { exportPDF() } label: { SecondaryActionLabel(title: "PDF", icon: "doc.richtext") }.buttonStyle(PremiumPressStyle())
                 ShareLink(item: report) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
             }
@@ -1600,7 +1604,7 @@ struct CalculatorView: View {
                     PrimaryButton(title: saved ? "Сохранено в «Мои расчёты»" : "Сохранить расчёт", icon: saved ? "checkmark" : "bookmark") {
                         if !saved { store.addCalculation(snapshot); linkToObject(snapshot); store.rememberInputs(values, for: kind); saved = true; Haptics.success() }
                     }.disabled(saved)
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         Button { exportPDF(result) } label: { SecondaryActionLabel(title: "PDF", icon: "doc.richtext") }.buttonStyle(PremiumPressStyle())
                         ShareLink(item: snapshot.reportText { $0.tr }) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
                     }
@@ -1690,7 +1694,7 @@ struct CalculatorView: View {
             .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
         } else if store.usesAIServer {
             Button { Task { await findPrices(result) } } label: {
-                SecondaryActionLabel(title: pricing ? "Ищем цены…" : "Цены в вашем городе — со ссылками", icon: "rublesign.circle")
+                SecondaryActionLabel(title: pricing ? "Ищем цены…" : "Цены в вашем городе", icon: "rublesign.circle")
             }
             .buttonStyle(PremiumPressStyle()).disabled(pricing)
             PaidNote(kind: "priceEstimate25", items: min(20, result.purchasableLines(for: kind).count))
@@ -2223,7 +2227,7 @@ enum VisualizationStyle: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .object: return "house.and.flag.fill"
-        case .space: return "square.3.layers.3d.fill"
+        case .space: return "square.3.layers.3d"
         }
     }
 }

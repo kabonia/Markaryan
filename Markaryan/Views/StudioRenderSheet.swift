@@ -349,7 +349,7 @@ struct StudioRenderCard: View {
             } label: {
                 Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 44)
-                    .quietPlate()
+                    .quietPlate(in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))

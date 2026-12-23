@@ -51,7 +51,8 @@ struct CreditOperation: Decodable, Identifiable, Hashable {
     /// Работа ИИ этой строки: по слову сервера, иначе по ключу задачи и виду (nil — пополнение или незнакомый вид).
     var work: AIWork? {
         guard isSpend else { return nil }
-        return feature.flatMap(AIWork.init(rawValue:)) ?? AIWork(requestKey: ref) ?? AIWork(requestKey: subject) ?? AIWork(kind: kind)
+        if let feature, let named = AIWork(rawValue: feature) { return named }
+        return AIWork(requestKey: ref) ?? AIWork(requestKey: subject) ?? AIWork(kind: kind)
     }
 
     var isSpend: Bool { type == "spend" }
@@ -189,6 +190,8 @@ enum CreditHistory {
         case "photo3d": return "Предмет в 3D"
         case "enhance": return "Улучшение до 4K"
         case "finish": return "Примерить отделку"
+        case "cadExport": return "Файл для программ"
+        case "cadTruss": return "Раскрой для цеха"
         default: return op.title.isEmpty ? "Функция ИИ" : op.title
         }
     }
@@ -211,6 +214,8 @@ enum CreditHistory {
         case "photo3d": return "cube.transparent.fill"
         case "enhance": return "wand.and.stars"
         case "finish": return "paintbrush.fill"
+        case "cadExport": return "doc.badge.gearshape.fill"
+        case "cadTruss": return "scissors"
         default: return "sparkles"
         }
     }
@@ -341,7 +346,7 @@ enum CreditHistory {
     /// Строки сервера с тем, что записано на этом iPhone при запуске: слово с кнопки (сервер старше его не знает) и комната.
     /// Кадры одной задачи идут ключами «…:a1», «…:a2» — ищем и по началу ключа. Вопросы Нике — строка за целый день: ни комнаты,
     /// ни чужого названия у неё нет.
-    static func marked(_ ops: [CreditOperation], launches: [AILaunchLog.Entry]) -> [CreditOperation] {
+    static func marked(_ ops: [CreditOperation], launches: [AILaunchEntry]) -> [CreditOperation] {
         guard !launches.isEmpty else { return ops }
         let byKey = Dictionary(launches.map { ($0.key, $0) }, uniquingKeysWith: { _, last in last })
         return ops.map { op in

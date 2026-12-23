@@ -536,7 +536,7 @@ struct SupplyPanel: View {
                     Text("Список покупок заказчику").font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 }
                 Text(text).font(.footnote).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 10) {
+                MaketButtonRow {
                     Button { UIPasteboard.general.string = text; Haptics.selection() } label: { SecondaryActionLabel(title: "Скопировать", icon: "doc.on.doc") }
                     ShareLink(item: text) { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }
                 }
@@ -756,7 +756,7 @@ struct ContractRiskView: View {
                 }
                 Divider()
             }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button {
                     Haptics.selection()
                     model.workspace.deliveries.append(Delivery(id: UUID().uuidString, name: "Поставка".tr, party: .client, stage: .finish, leadDays: 10))

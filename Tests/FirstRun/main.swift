@@ -119,7 +119,7 @@ func server(_ file: String, _ pattern: String) -> Double? {
 }
 let terms: [String: Double?] = [
     "object": server("object-sync.js", #"const KEEP_DAYS = (\d+);"#), "share": server("shares.js", #"const DAYS = (\d+);"#),
-    "model": server("model-shares.js", #"const DAYS = (\d+);"#), "walk": server("walk-shares.js", #"const DAYS = (\d+);"#),
+    "crew": server("crew.js", #"const IDLE_DAYS = (\d+);"#), "model": server("model-shares.js", #"const DAYS = (\d+);"#), "walk": server("walk-shares.js", #"const DAYS = (\d+);"#),
     "estimate": server("smeta.js", #"\nconst KEEP_DAYS = (\d+);"#), "house": server("house-scans.js", #"'ready' && age > (\d+) \* DAY"#),
     "programs": server("cad.js", #"CAD_KEEP_DAYS \|\| (\d+)"#), "render": server("index.js", #"RENDER_CACHE_MS = (\d+) \* 3_600_000"#).map { $0 / 24 },
 ]
@@ -130,6 +130,8 @@ for fact in dated {
     let shown = fact.days! < 1 ? fact.days! * 24 : fact.days!
     check(fact.id == "object" || ((fact.kept ?? "") + " " + fact.note).contains("\(Int(shown.rounded())) "), "срок написан словами: \(fact.title)")
 }
+let photoDays = server("crew.js", #"const PHOTO_DAYS = (\d+);"#).map { Int($0) } ?? 0
+check(photoDays > 0 && DataFacts.all.first { $0.id == "crew" }?.note.contains("ещё \(photoDays) ") == true, "фото мастера на сервере — сколько сказано")
 check(Set(DataFacts.all.map(\.id)).count == DataFacts.all.count && DataFacts.Home.allCases.allSatisfy { !DataFacts.facts($0).isEmpty }, "строки разные, обе части не пусты")
 check(DataFacts.facts(.server).allSatisfy { $0.kept != nil } && DataFacts.facts(.phone).allSatisfy { $0.kept == nil && $0.seen == .me }, "о сервере — всегда срок, на iPhone — видит только хозяин")
 same(DataFacts.all.first { $0.id == "share" }?.line, "30 дней · видит каждый, у кого есть ссылка", "строка о сроке")

@@ -105,7 +105,7 @@ struct StudioPanelHeader: View {
             if let close {
                 Button { Haptics.tap(); close() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 34, height: 34).quietPlate()
+                        .frame(width: 34, height: 34).quietPlate(in: Circle())
                         .tapArea(5)
                 }
                 .buttonStyle(.plain)
@@ -1228,7 +1228,7 @@ struct StudioEstimateLinesList: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(StudioMoney.full(line.total)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
                 if editable != nil {
-                    Text("своя цена ›").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent).lineLimit(1)
+                    Text("своя цена ›").maketFont(13, .semibold, relativeTo: .footnote).maketWordLink().lineLimit(1)
                 }
             }
         }
@@ -1362,7 +1362,7 @@ struct EstimatePriceSettingsCard: View {
         }
         if let compare {
             Button { Haptics.tap(); compare() } label: {
-                Text("Сравнить три варианта ↓").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent)
+                Text("Сравнить три варианта ↓").maketFont(13, .semibold, relativeTo: .footnote).maketWordLink()
                     .frame(minHeight: 32, alignment: .leading)
                     .contentShape(Rectangle())
                     .tapArea(6, .vertical)
@@ -1532,7 +1532,7 @@ struct TierCompareCard: View {
                 withAnimation(.snappy) { open.toggle() }
             } label: {
                 HStack {
-                    Label("Сравнить варианты", systemImage: "square.split.3x1").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                    Label("Сравнить варианты", systemImage: "rectangle.split.3x1").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                     Spacer()
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 180 : 0))

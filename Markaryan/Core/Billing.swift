@@ -685,13 +685,15 @@ struct BillingView: View {
     }
 
     @ViewBuilder private var legalLinks: some View {
-        Link("Условия использования (EULA)", destination: BillingView.termsURL)
-        if let privacy = BillingView.privacyURL { Link("Политика конфиденциальности", destination: privacy) }
+        Link("Условия использования (EULA)", destination: BillingView.termsURL).maketWordLink()
+        if let privacy = BillingView.privacyURL { Link("Политика конфиденциальности", destination: privacy).maketWordLink() }
     }
 
     /// Карточка предложения: значок, название, состав, пробный период и цена; выбранная — изумрудная рамка.
     private func planCard(_ product: Product, offer: CreditOffer, selected: Bool) -> some View {
         let item = billing.me?.products.first { $0.apple == product.id }
+        let credits = offer.credits ?? item?.credits ?? 0
+        let about = offer.detail ?? CreditBuys.line(credits, me: billing.me)
         return Button {
             Haptics.selection()
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selectedProductID = product.id }
@@ -701,7 +703,7 @@ struct BillingView: View {
                                  palette: product.subscription != nil ? .violet : (item?.grants != nil ? .orange : .amber), size: 44)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(offer.title).font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                    if let about = offer.detail ?? CreditBuys.line(offer.credits ?? item?.credits ?? 0, me: billing.me) {
+                    if let about {
                         Text(about).font(.footnote).foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     }
@@ -937,3 +939,61 @@ struct PaidNote: View {
     }
 }
 
+// MARK: - Цены на экранах «Макета»
+
+/// Цены ИИ‑функций на экранах «Макета» — те же, что везде: названия и цены — AIWork.swift и AIPrices.swift. Новому экрану —
+/// сразу `BillingCenter.price` и `gate`: там есть «загружается», «из пакета» и «не хватает».
+@MainActor enum MaketPrice {
+    enum Kind: String {
+        case planPhoto, photoDesign, photoDesignStyle, renderHD, cineFrames4, ownMaterial, scan
+
+        /// За какую работу сервер берёт кредиты; скан бесплатный.
+        var work: AIWork? {
+            switch self {
+            case .planPhoto: return .planPhoto
+            case .photoDesign, .photoDesignStyle: return .photoDesign
+            case .renderHD: return .render
+            case .cineFrames4: return .walkVideo
+            case .ownMaterial: return .ownMaterial
+            case .scan: return nil
+            }
+        }
+
+        /// Обычная цена — пока прайс не пришёл: эти экраны «загружается» не показывают.
+        var usual: Int {
+            switch self {
+            case .planPhoto: return 7
+            case .photoDesign, .photoDesignStyle, .renderHD, .cineFrames4: return 4
+            case .ownMaterial: return 1
+            case .scan: return 0
+            }
+        }
+    }
+
+    /// Кредиты за одну единицу; nil — бесплатно (скан, оплата выключена).
+    static func credits(_ kind: Kind) -> Int? {
+        guard let work = kind.work else { return nil }
+        guard let me = BillingCenter.shared.me else { return AIServerConfig.marketURL == nil ? nil : kind.usual }
+        guard me.enabled else { return nil }
+        return work == .walkVideo ? me.framesCredits(1)?.top : me.listCredits(work)
+    }
+
+    /// Видеоролик прогулки: платят за рендеры, один — на четыре кадра ролика (не меньше одного).
+    static func cine(frames: Int) -> Int? {
+        let shots = max(1, (frames + 3) / 4)
+        guard let one = credits(.cineFrames4) else { return nil }
+        return BillingCenter.shared.me?.framesCredits(shots)?.top ?? one * shots
+    }
+
+    /// Остаток кредитов (nil — оплата выключена или ещё не пришла).
+    static var balance: Int? {
+        guard let me = BillingCenter.shared.me, me.enabled else { return nil }
+        return me.credits
+    }
+
+    /// «7 кредитов» или «бесплатно» (переведено).
+    static func label(_ credits: Int?) -> String {
+        guard let credits, credits > 0 else { return "бесплатно".tr }
+        return CreditsText.count(credits)
+    }
+}

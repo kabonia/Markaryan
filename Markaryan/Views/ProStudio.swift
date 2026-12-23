@@ -1539,7 +1539,7 @@ extension ProStudioView {
                     StudioTabRow(items: tabItems, selected: selectedTabID) { selectTab($0) }
                     Button { Haptics.tap(); collapseSheet() } label: {
                         Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                            .frame(width: 44, height: 44).quietPlate()
+                            .frame(width: 44, height: 44).quietPlate(in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("Закрыть"))

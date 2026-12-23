@@ -37,15 +37,28 @@ enum EngPlumbing {
         }
     }
 
-    static func build(rooms: [EngRoom], kind: ProjectKind?, routers: [Int: EngRouter]) -> Build {
+    static func sewerRiserID(_ room: EngRoom) -> String { "\(room.id.uuidString)-sewerRiser" }
+
+    /// Где стояк канализации на самом деле — по правке человека; nil — не правил или стояк отмечен на плане (его двигают
+    /// в деталях помещения, а не в схеме).
+    static func movedRiser(_ room: EngRoom, _ edits: EngineeringEdits) -> PlanPoint? {
+        guard MEPPlumbing.sewerRisers(room.plan).isEmpty, let target = edits.target(sewerRiserID(room), in: room) else { return nil }
+        return MEPGeometry.project(target, on: room.outline).point
+    }
+
+    static func build(rooms: [EngRoom], kind: ProjectKind?, routers: [Int: EngRouter], edits: EngineeringEdits = EngineeringEdits()) -> Build {
         var out = Build()
+        /// Трассы комнаты: стояк — там, где указал человек, иначе — как раньше.
+        func routes(_ room: EngRoom, water: PlanPoint? = nil) -> MEPPlan {
+            MEPPlumbing.routes(plan: room.plan, furniture: room.furniture, room: room.kind, kind: kind, riser: movedRiser(room, edits), water: water)
+        }
         for level in Array(Set(rooms.map(\.level))).sorted() {
             let wet = rooms.filter { $0.level == level && !fixtures($0).isEmpty }
             guard let fallback = wet.first else { continue }
             // Ввод воды этажа: комната со стояком воды, иначе санузел с унитазом, иначе первая мокрая.
             let source = wet.first(where: hasWaterRiser) ?? wet.first { room in fixtures(room).contains { $0.kind == .toilet } } ?? fallback
-            let main = MEPPlumbing.routes(plan: source.plan, furniture: source.furniture, room: source.kind, kind: kind)
-            add(main, room: source, into: &out)
+            let main = routes(source)
+            add(main, room: source, riser: movedRiser(source, edits), into: &out)
             let collector = main.runs.first { $0.system == .coldWater }?.nodes.first?.plan
             if let collector {
                 out.devices.append(EngDevice(id: "pl-collector-\(level)", kind: .collector, roomID: source.id, level: level, position: collector,
@@ -62,16 +75,16 @@ enum EngPlumbing {
                 // Свой стояк воды — от него, как в комнате; иначе — подводка в полу от коллектора.
                 guard !hasWaterRiser(room), let collector, let router = routers[level], let a = router.index(of: source.id),
                       let b = router.index(of: room.id), let lead = list.first(where: { $0.kind == .kitchenSink }) ?? list.first(where: { $0.cold != nil }) else {
-                    add(MEPPlumbing.routes(plan: room.plan, furniture: room.furniture, room: room.kind, kind: kind), room: room, into: &out)
+                    add(routes(room), room: room, riser: movedRiser(room, edits), into: &out)
                     continue
                 }
                 let entry = MEPGeometry.project(lead.water, on: room.outline).point
                 guard let path = router.path(from: collector, in: a, to: entry, in: b, avoid: false) else {
-                    add(MEPPlumbing.routes(plan: room.plan, furniture: room.furniture, room: room.kind, kind: kind), room: room, into: &out)
+                    add(routes(room), room: room, riser: movedRiser(room, edits), into: &out)
                     continue
                 }
-                let local = MEPPlumbing.routes(plan: room.plan, furniture: room.furniture, room: room.kind, kind: kind, water: entry)
-                add(local, room: room, into: &out)
+                let local = routes(room, water: entry)
+                add(local, room: room, riser: movedRiser(room, edits), into: &out)
                 let hot = local.runs.contains { $0.system == .hotWater }
                 for (system, band) in [(MEPSystem.coldWater, MEPNorms.coldBand), (MEPSystem.hotWater, MEPNorms.hotBand)] where system == .coldWater || hot {
                     var nodes = [MEPNode(collector, z: band), MEPNode(collector, z: screed)]
@@ -87,8 +100,9 @@ enum EngPlumbing {
         return out
     }
 
-    /// Трассы, выводы, замечания и допущения комнаты — в план объекта; стояк канализации — точкой.
-    static func add(_ plan: MEPPlan, room: EngRoom, into out: inout Build) {
+    /// Трассы, выводы, замечания и допущения комнаты — в план объекта; стояк канализации — точкой (`moved` — на месте,
+    /// которое указал человек).
+    static func add(_ plan: MEPPlan, room: EngRoom, riser moved: PlanPoint? = nil, into out: inout Build) {
         let prefix = room.id.uuidString
         for run in plan.runs {
             out.runs.append(EngRun(id: "\(prefix)-\(run.id)", layer: layer(run.system), roomID: room.id, level: room.level, nodes: run.nodes,
@@ -110,15 +124,18 @@ enum EngPlumbing {
                                        norm: EngNorms.forCode(issue.code), value: issue.value))
         }
         for assumption in plan.assumptions {
-            out.assumptions.append(EngAssumption(code: assumption.code, message: assumption.message, layer: .sewer, level: room.level, at: assumption.at.plan))
+            out.assumptions.append(EngAssumption(code: assumption.code, message: assumption.message, layer: .sewer, level: room.level, at: assumption.at.plan,
+                                                 target: assumption.code == "riserAssumed" ? sewerRiserID(room) : nil))
         }
         let list = fixtures(room)
         if !list.isEmpty {
-            let riser = MEPPlumbing.riser(for: room.plan, fixtures: list)
-            out.risers[room.id] = riser.point
+            let found = MEPPlumbing.riser(for: room.plan, fixtures: list)
+            let point = moved ?? found.point
+            out.risers[room.id] = point
             let big = list.contains { $0.drainDiameter >= 75 }
-            out.devices.append(EngDevice(id: "\(prefix)-sewerRiser", kind: .sewerRiser, roomID: room.id, level: room.level, position: riser.point,
-                                         height: 0, purpose: "стояк канализации", detail: big ? "Ø110" : "Ø50–110", assumed: riser.assumed))
+            out.devices.append(EngDevice(id: sewerRiserID(room), kind: .sewerRiser, roomID: room.id, level: room.level, position: point,
+                                         height: 0, purpose: "стояк канализации", detail: big ? "Ø110" : "Ø50–110", movable: found.assumed,
+                                         assumed: found.assumed && moved == nil, moved: moved != nil))
         }
     }
 }
@@ -157,9 +174,13 @@ enum EngHeating {
         !room.wet && ![.garage, .warehouse].contains(room.kind) && !room.plan.windows.isEmpty
     }
 
-    static func build(rooms: [EngRoom], kind: ProjectKind, routers: [Int: EngRouter]) -> Build {
+    static func build(rooms: [EngRoom], kind: ProjectKind, routers: [Int: EngRouter], edits: EngineeringEdits = EngineeringEdits()) -> Build {
         var out = Build()
         let house = kind == .house
+        /// Место точки по правке человека — на стене её комнаты.
+        func moved(_ id: String, _ room: EngRoom) -> PlanPoint? {
+            edits.target(id, in: room).map { MEPGeometry.project($0, on: room.outline).point }
+        }
         // Дом: котёл в котельной (или кухне, или прихожей первого этажа), у него — коллектор отопления.
         var collectors: [Int: (point: PlanPoint, room: EngRoom)] = [:]
         if house, let base = rooms.map(\.level).min() {
@@ -168,15 +189,21 @@ enum EngHeating {
             let boilerRoom = ground.first { room in words.contains { room.name.lowercased().contains($0) } }
                 ?? ground.first(where: \.isKitchen) ?? ground.first { $0.kind == .hall } ?? ground.first
             if let room = boilerRoom, let side = boilerSide(room) {
-                let spot = side.start + side.direction * (side.length / 2)
-                out.devices.append(EngDevice(id: "ov-boiler", kind: .boiler, roomID: room.id, level: room.level, position: spot, height: 1.2,
-                                             facing: side.inward, purpose: "котёл отопления", movable: false, assumed: true))
+                // Номер — с комнатой: котельной назвали другую — прежняя правка к ней не относится, место спросим снова.
+                let boilerID = "\(room.id.uuidString)-boiler"
+                let own = moved(boilerID, room)
+                let spot = own ?? side.start + side.direction * (side.length / 2)
+                out.devices.append(EngDevice(id: boilerID, kind: .boiler, roomID: room.id, level: room.level, position: spot, height: 1.2,
+                                             facing: own.flatMap { EngWalls.side(at: $0, in: room)?.inward } ?? side.inward, purpose: "котёл отопления",
+                                             movable: true, assumed: own == nil, moved: own != nil))
                 let collector = EngWalls.along(spot, by: 0.6, in: room) ?? spot
                 collectors[room.level] = (collector, room)
                 out.devices.append(EngDevice(id: "ov-collector-\(room.level)", kind: .heatingCollector, roomID: room.id, level: room.level,
                                              position: collector, height: 0.5, purpose: "коллектор отопления", assumed: true))
-                out.assumptions.append(EngAssumption(code: "boilerAssumed", message: "Котёл поставлен в котельной или на кухне — уточните место и тип котла.",
-                                                     layer: .heating, level: room.level, at: spot))
+                if own == nil {
+                    out.assumptions.append(EngAssumption(code: "boilerAssumed", message: "Котёл поставлен в котельной или на кухне — уточните место и тип котла.",
+                                                         layer: .heating, level: room.level, at: spot, target: boilerID))
+                }
                 // Этажи выше — коллектор над котлом (стояки в одном месте).
                 for level in Set(rooms.map(\.level)).sorted() where level != room.level {
                     let storey = rooms.filter { $0.level == level }
@@ -219,8 +246,12 @@ enum EngHeating {
             let widths = spots.map(\.width).reduce(0, +)
             let risers = room.plan.features.filter { ($0.kind == .riser || $0.kind == .pipe) && $0.center != nil && MEPPlumbing.isHeating($0.title) }
                 .compactMap(\.center).map { MEPGeometry.project($0, on: room.outline).point }
-            var placedRisers: [PlanPoint] = []
-            for (k, spot) in spots.enumerated() {
+            // Стояки у окон: где их поставило бы приложение и где они на самом деле (правка человека).
+            var placedRisers: [(guess: PlanPoint, moved: PlanPoint?)] = []
+            for (k, planned) in spots.enumerated() {
+                let id = "\(prefix)-radiator-\(k + 1)"
+                let own = moved(id, room)
+                let spot = own.map { Spot(center: $0, width: planned.width, floor: planned.floor) } ?? planned
                 let watts = total * spot.width / max(widths, 0.01)
                 guard let side = EngWalls.side(at: spot.center, in: room) else { continue }
                 let position = spot.center + side.inward * 0.06
@@ -228,10 +259,9 @@ enum EngHeating {
                 let detail = spot.floor
                     ? String(format: "внутрипольный конвектор · ≈ %ld Вт", Int(watts.rounded()))
                     : String(format: "%ld секций · ≈ %ld Вт", count, Int(watts.rounded()))
-                let id = "\(prefix)-radiator-\(k + 1)"
                 out.devices.append(EngDevice(id: id, kind: .radiator, roomID: room.id, level: room.level, position: position,
                                              height: spot.floor ? 0 : 0.35, facing: side.inward, purpose: room.name, value: watts,
-                                             detail: detail, movable: true))
+                                             detail: detail, movable: true, moved: own != nil))
                 if house {
                     guard let collector = collectors[room.level], let router = routers[room.level], let a = router.index(of: collector.room.id),
                           let b = router.index(of: room.id), let path = router.path(from: collector.point, in: a, to: spot.center, in: b, avoid: false) else { continue }
@@ -251,13 +281,22 @@ enum EngHeating {
                     } else {
                         let end = side.start.distance(to: spot.center) <= side.end.distance(to: spot.center) ? side.start : side.end
                         let toward = (spot.center - end) * (1 / max(end.distance(to: spot.center), 1e-6))
-                        riser = end + toward * 0.12
-                        if !placedRisers.contains(where: { $0.distance(to: riser) < 0.3 }) {
-                            placedRisers.append(riser)
-                            out.devices.append(EngDevice(id: "\(prefix)-heatRiser-\(placedRisers.count)", kind: .heatingRiser, roomID: room.id,
-                                                         level: room.level, position: riser, height: 0, purpose: "стояк отопления", assumed: true))
-                            out.assumptions.append(EngAssumption(code: "heatingRiserAssumed", message: "Стояк отопления поставлен у окна — уточните, где он на самом деле.",
-                                                                 layer: .heating, level: room.level, at: riser))
+                        let guess = end + toward * 0.12
+                        if let same = placedRisers.first(where: { $0.guess.distance(to: guess) < 0.3 }) {
+                            riser = same.moved ?? guess
+                        } else {
+                            // Номер — по батарее: одну передвинули, и её стояк слился с соседним — у остальных место то же.
+                            let riserID = "\(prefix)-heatRiser-\(k + 1)"
+                            let actual = moved(riserID, room)
+                            riser = actual ?? guess
+                            placedRisers.append((guess, actual))
+                            out.devices.append(EngDevice(id: riserID, kind: .heatingRiser, roomID: room.id, level: room.level, position: riser, height: 0,
+                                                         purpose: "стояк отопления", movable: true, assumed: actual == nil, moved: actual != nil))
+                            if actual == nil {
+                                out.assumptions.append(EngAssumption(code: "heatingRiserAssumed",
+                                                                     message: "Стояк отопления поставлен у окна — уточните, где он на самом деле.",
+                                                                     layer: .heating, level: room.level, at: riser, target: riserID))
+                            }
                         }
                     }
                     let near = spot.center + side.direction * (spot.width / 2 * ((riser - spot.center).dot(side.direction) >= 0 ? 1 : -1))
@@ -328,7 +367,8 @@ enum EngVent {
         return MEPGeometry.project(vertex + toward * (0.15 / length), on: room.outline).point
     }
 
-    static func build(rooms: [EngRoom], risers: [UUID: PlanPoint], gas: Bool, rules: EngRules = EngRules(.ru)) -> Build {
+    static func build(rooms: [EngRoom], risers: [UUID: PlanPoint], gas: Bool, rules: EngRules = EngRules(.ru),
+                      edits: EngineeringEdits = EngineeringEdits()) -> Build {
         var out = Build()
         for room in rooms {
             let prefix = room.id.uuidString
@@ -336,15 +376,18 @@ enum EngVent {
             if room.isKitchen || room.wet {
                 let hob = room.isKitchen ? hobPoint(room) : nil
                 let anchor = hob ?? risers[room.id] ?? room.label
-                let spot = feature.map { MEPGeometry.project($0, on: room.outline).point } ?? corner(near: anchor, in: room)
+                // Решётку, которой нет на плане, человек мог передвинуть туда, где вентканал на самом деле.
+                let own = feature == nil ? edits.target("\(prefix)-exhaust", in: room) : nil
+                let spot = (feature ?? own).map { MEPGeometry.project($0, on: room.outline).point } ?? corner(near: anchor, in: room)
+                let known = feature != nil || own != nil
                 let height = room.ceiling - 0.2
                 let rate = exhaustRate(room, gas: gas, rules: rules)
                 out.devices.append(EngDevice(id: "\(prefix)-exhaust", kind: .exhaust, roomID: room.id, level: room.level, position: spot, height: height,
                                              facing: EngWalls.side(at: spot, in: room)?.inward, purpose: room.name, value: rate,
-                                             detail: String(format: "%ld м³/ч", Int(rate)), assumed: feature == nil))
-                if feature == nil {
+                                             detail: String(format: "%ld м³/ч", Int(rate)), movable: feature == nil, assumed: !known, moved: own != nil))
+                if !known {
                     out.assumptions.append(EngAssumption(code: "ventAssumed", message: "Вентканал не отмечен на плане — решётка поставлена у стояка или плиты, уточните.",
-                                                         layer: .ventilation, level: room.level, at: spot))
+                                                         layer: .ventilation, level: room.level, at: spot, target: "\(prefix)-exhaust"))
                 }
                 if room.wet {
                     out.devices.append(EngDevice(id: "\(prefix)-fan", kind: .fan, roomID: room.id, level: room.level, position: spot, height: height,
@@ -387,7 +430,7 @@ enum EngGas {
         }
     }
 
-    static func build(rooms: [EngRoom]) -> (devices: [EngDevice], runs: [EngRun], assumptions: [EngAssumption]) {
+    static func build(rooms: [EngRoom], edits: EngineeringEdits = EngineeringEdits()) -> (devices: [EngDevice], runs: [EngRun], assumptions: [EngAssumption]) {
         var devices: [EngDevice] = []
         var runs: [EngRun] = []
         var assumptions: [EngAssumption] = []
@@ -395,12 +438,14 @@ enum EngGas {
             let prefix = room.id.uuidString
             let hob = EngVent.hobPoint(room)
             let marked = room.plan.features.first { ($0.kind == .pipe || $0.kind == .riser) && $0.center != nil && MEPPlumbing.isGas($0.title) }?.center
-            let riser = marked.map { MEPGeometry.project($0, on: room.outline).point } ?? EngVent.corner(near: hob ?? room.label, in: room)
+            let own = marked == nil ? edits.target("\(prefix)-gasRiser", in: room) : nil
+            let riser = (marked ?? own).map { MEPGeometry.project($0, on: room.outline).point } ?? EngVent.corner(near: hob ?? room.label, in: room)
+            let known = marked != nil || own != nil
             devices.append(EngDevice(id: "\(prefix)-gasRiser", kind: .gasRiser, roomID: room.id, level: room.level, position: riser, height: 0,
-                                     purpose: "газовый стояк", assumed: marked == nil))
-            if marked == nil {
+                                     purpose: "газовый стояк", movable: marked == nil, assumed: !known, moved: own != nil))
+            if !known {
                 assumptions.append(EngAssumption(code: "gasAssumed", message: "Газовый стояк поставлен у плиты — уточните; переносит его только газовая служба.",
-                                                 layer: .gas, level: room.level, at: riser))
+                                                 layer: .gas, level: room.level, at: riser, target: "\(prefix)-gasRiser"))
             }
             let stove = hob ?? MEPGeometry.project(room.label, on: room.outline).point
             devices.append(EngDevice(id: "\(prefix)-gasStove", kind: .gasStove, roomID: room.id, level: room.level, position: stove, height: 0.85,

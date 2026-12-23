@@ -835,7 +835,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     var recordedCount: Double? { lastPurchase?.count }
 
     /// Записи с суммой, вписанной прежней версией: её покупки номера не имеют.
-    fileprivate var allRecorded: [ShoppingRecorded] {
+    var allRecorded: [ShoppingRecorded] {
         guard recorded.isEmpty, spentRecorded > 0 else { return recorded }
         return [ShoppingRecorded(purchase: nil, count: countedRecorded, amount: spentRecorded, at: .distantPast)]
     }
@@ -853,9 +853,40 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         setRecorded(list)
     }
 
-    fileprivate mutating func setRecorded(_ list: [ShoppingRecorded]) {
+    mutating func setRecorded(_ list: [ShoppingRecorded]) {
         recorded = list
         spentRecorded = list.reduce(0) { $0 + $1.amount }
+    }
+
+    /// Сколько в одной единице покупки: 10 — в канистре на 10 л, 1 — у того, что берут без упаковки.
+    private var packSize: Double {
+        if let size = package?.size, size > 0 { return size }
+        if let packs = fixedPacks, packs > 0, quantity > 0 { return quantity / Double(packs) }
+        return 1
+    }
+
+    /// Сколько единиц покупки `own` в одной единице этой позиции: канистра на 10 л — это две по 5 л.
+    func packs(of own: ShoppingItem) -> Double {
+        if own.fixedPacks != nil, fixedPacks != nil { return 1 }
+        return packSize / own.packSize
+    }
+
+    /// «Без объекта» переехало в объект, две одинаковые позиции стали одной: записанное в «Потрачено» — обеих, по номерам
+    /// покупок (траты переезжают вместе со списком). Звать раньше, чем меняются купленное и цена: по ним считается записанное
+    /// прежней версией.
+    mutating func addRecorded(from other: ShoppingItem) {
+        let ratio = other.packs(of: self)
+        var list = allRecorded
+        for part in other.allRecorded {
+            let count = part.count * ratio
+            if let i = list.firstIndex(where: { $0.purchase == part.purchase }) {
+                let at = max(list[i].at, part.at)
+                list[i] = ShoppingRecorded(purchase: part.purchase, count: list[i].count + count, amount: list[i].amount + part.amount, at: at)
+            } else {
+                list.append(ShoppingRecorded(purchase: part.purchase, count: count, amount: part.amount, at: part.at))
+            }
+        }
+        setRecorded(list)
     }
 }
 
@@ -953,6 +984,8 @@ struct ShoppingList: Codable, Equatable, Sendable {
     var reserveAt: Date? = nil
     /// Откуда список: по этой метке хранилище накладывает правки экрана, открытого давно, на то, что добавили позже.
     var origin = ShoppingListOrigin()
+    /// Цены по магазинам: найденные, вписанные и из чеков (ShopPrices.swift, «Сравнить магазины»).
+    var shops = ShopPriceBook()
 
     init(projectKey: String, title: String, items: [ShoppingItem] = [], reservePercent: Double = 0, now: Date = Date()) {
         self.projectKey = projectKey
@@ -969,7 +1002,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case projectKey, title, items, reservePercent, sources, reminder, dismissedSuggestions, updatedAt, requests, dismissed
-        case removed, reserveAt
+        case removed, reserveAt, shops
     }
 
     init(from decoder: Decoder) throws {
@@ -988,6 +1021,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
         dismissed = value(.dismissed, [String: Double]())
         removed = value(.removed, [String: Date]())
         reserveAt = (try? c.decodeIfPresent(Date.self, forKey: .reserveAt)) ?? nil
+        shops = value(.shops, ShopPriceBook())
     }
 
     /// Копия объекта: у комнат новые номера — вклады идут под ними, иначе комнаты копии прибавились бы к старым.
@@ -1000,6 +1034,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
         }
         sources = sources.map { ShoppingImportSource(key: renamed($0.key), title: $0.title) }
         dismissed = renamedKeys(dismissed)
+        shops.renameItems(renamed)
         // Копия — свой объект: с правками оригинала её не сливают.
         removed = [:]
     }
@@ -2326,6 +2361,7 @@ final class ShoppingListStore {
     func delete(_ projectKey: String) {
         let file = url(for: projectKey)
         try? FileManager.default.removeItem(at: file)
+        UserDefaults.standard.removeObject(forKey: ShopPriceBook.ticketPrefix + projectKey)
         Self.cacheLock.lock()
         Self.cache[file.path] = nil
         Self.cacheLock.unlock()
@@ -2527,6 +2563,8 @@ extension ShoppingList {
         let ids = Set(items.map(\.id)), keys = Set(items.map(\.key))
         for item in old.items where !ids.contains(item.id) && !keys.contains(item.key) { removed[item.key] = now }
         removed = removed.filter { now.timeIntervalSince($0.value) < Self.removedLifetime }
+        // Цены, найденные, пока был открыт другой экран закупки, не пропадают: за них заплачено.
+        shops = ShopPriceBook.merged(old.shops, shops, now: now)
         reserveAt = reservePercent == old.reservePercent ? old.reserveAt : now
     }
 
@@ -2569,6 +2607,7 @@ extension ShoppingList {
             out.items.contains { $0.contributions[source.key] != nil }
         }
         out.dismissed = local.dismissed.merging(remote.dismissed) { max($0, $1) }
+        out.shops = ShopPriceBook.merged(local.shops, remote.shops, now: now)
         out.dismissedSuggestions = remote.dismissedSuggestions + local.dismissedSuggestions.filter { !remote.dismissedSuggestions.contains($0) }
         let mine = local.requests.map { StoreRequest(date: $0.date, store: $0.store, itemIDs: $0.itemIDs.map { renamed[$0] ?? $0 }) }
         out.requests = (remote.requests + mine.filter { own in !remote.requests.contains { $0.date == own.date && $0.store == own.store } }).sorted { $0.date < $1.date }

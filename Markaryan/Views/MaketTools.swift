@@ -115,9 +115,7 @@ struct MaketCapabilitiesView: View {
             MaketNewCard(title: "Примерка на стене", detail: "материал → упаковки → закупка", action: { material = true }) {
                 MaketNewCardPhoto(file: "demo-apt-2.jpg")
             }
-            // Сравнения цен со сроком доставки в приложении нет: ближе всего «Закупка» — у каждой позиции «Где купить»
-            // (поиск на сайтах сетей и маркетплейсов) и «Магазины рядом». Подпись поэтому честная: «где купить».
-            MaketNewCard(title: "Сравнить магазины", detail: "где купить · бесплатно", action: { openFeature("purchase") }) {
+            MaketNewCard(title: "Сравнить магазины", detail: "где список выйдет дешевле", action: { AppNavigator.shared.go(.compareShops) }) {
                 MaketNewCardObject(asset: "i3d_cart", symbol: "cart")
             }
         }
@@ -651,16 +649,18 @@ enum MaketTileMath {
                     Label("Добавлено в закупку", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
+            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
         .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 10) {
-                MaketButton(title: "В закупку", icon: "cart.badge.plus", fill: true) { addToShopping(result) }
-                    .disabled(result.packs == 0)
-                MaketButton(title: "Сохранить", primary: false) { addToShopping(result); dismiss() }
-                    .disabled(result.packs == 0)
+                MaketButtonRow {
+                    MaketButton(title: "В закупку", icon: "cart.badge.plus", fill: true) { addToShopping(result) }
+                        .disabled(result.packs == 0)
+                    MaketButton(title: "Сохранить", primary: false) { addToShopping(result); dismiss() }
+                        .disabled(result.packs == 0)
+                }
                 NikaOrbButton()
             }
             .padding(.horizontal, 16).padding(.bottom, 8)

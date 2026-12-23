@@ -472,15 +472,13 @@ extension ElectricPlan {
 extension ElectricPlanner {
     /// Работы по электрике комнаты для сметы: план точек (как на чертеже) → объёмы → коды прайса работ.
     static func workSummary(plan: FloorPlan, proposal: DesignProposal?, room: RoomKind) -> ElectricWorkSummary {
-        let electric = self.plan(for: plan, proposal: proposal, room: room)
-        let entry: PlanPoint
-        if let door = plan.doors.first {
-            entry = PlanPoint(x: (door.start.x + door.end.x) / 2, y: (door.start.y + door.end.y) / 2)
-        } else {
-            let b = plan.bounds
-            entry = PlanPoint(x: b.minX, y: b.minY)
-        }
-        return electric.workSummary(entry: entry, ceilingHeight: plan.ceilingHeight)
+        self.plan(for: plan, proposal: proposal, room: room).workSummary(entry: entry(plan), ceilingHeight: plan.ceilingHeight)
+    }
+
+    /// Откуда в комнату приходит кабель: середина первой двери, без дверей — угол комнаты.
+    static func entry(_ plan: FloorPlan) -> PlanPoint {
+        guard let door = plan.doors.first else { return PlanPoint(x: plan.bounds.minX, y: plan.bounds.minY) }
+        return PlanPoint(x: (door.start.x + door.end.x) / 2, y: (door.start.y + door.end.y) / 2)
     }
 
     static func workQuantities(plan: FloorPlan, proposal: DesignProposal?, room: RoomKind, itemized: Bool = false, pointsOverride: Int? = nil) -> [WorkQuantity] {

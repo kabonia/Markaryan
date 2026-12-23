@@ -231,7 +231,7 @@ struct StudioNetworksCard: View {
                 Spacer(minLength: 4)
                 Button { Haptics.tap(); studio.layers.networks = false } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 32, height: 32).quietPlate()
+                        .frame(width: 32, height: 32).quietPlate(in: Circle())
                         .tapArea(6)
                 }
                 .buttonStyle(.plain)

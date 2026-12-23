@@ -81,6 +81,9 @@ struct WorksTabView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .helperScreen("Работы")
+        // Что мастера прислали по ссылкам: при открытии и потянув вниз.
+        .task { await CrewInbox.shared.refresh() }
+        .refreshable { await CrewInbox.shared.refresh(force: true) }
         .sheet(isPresented: $newTask) {
             NewProjectTaskSheet { title, assignee, dueDate, notes in
                 store.addProjectTask(title: title, assignee: assignee, dueDate: dueDate, notes: notes)
@@ -288,6 +291,10 @@ struct WorksTabView: View {
                                title: String(format: "Замечание %lld исправлено".tr, remark.number),
                                subtitle: remark.title, button: "Проверить", primary: true) { open(.remark(remark.id)) })
         }
+        for item in store.waiting() where item.kind == .workCheck {
+            out.append(Waiting(id: item.id, symbol: item.kind.symbol, tint: Theme.accent, title: item.title, subtitle: item.subtitle, button: item.button,
+                               primary: true) { open(AppPlace(item.target)) })
+        }
         for report in book.reports where !report.accepted {
             out.append(Waiting(id: "p\(report.id)", symbol: "doc.text", tint: Theme.warning,
                                title: String(format: "Отчёт за %@".tr, report.date.formatted(.dateTime.day().month(.abbreviated))),
@@ -401,7 +408,7 @@ struct WorkScheduleMaketView: View {
                 } else {
                     summary(items).maketAppear(1)
                     moved(items).maketAppear(2)
-                    HStack(spacing: 8) {
+                    MaketButtonRow {
                         MaketButton(title: "Работа", icon: "plus", primary: false) { creating = true }
                         MaketButton(title: "Собрать из сметы", icon: "doc.text", primary: false) { fromEstimate() }
                     }

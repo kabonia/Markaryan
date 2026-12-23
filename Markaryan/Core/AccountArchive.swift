@@ -58,7 +58,7 @@ enum AccountArchive {
         var taken = Set<String>()
         return items.map { item in
             let folder = [item.folder.rawValue.tr, item.object.map { safe($0) }].compactMap { $0 }.joined(separator: "/")
-            let day = item.date.map { day($0, calendar: calendar) + " " } ?? ""
+            let day = item.date.map { Self.day($0, calendar: calendar) + " " } ?? ""
             let ext = item.source.pathExtension.isEmpty ? "" : "." + item.source.pathExtension.lowercased()
             let name = folder + "/" + day + safe(item.title)
             var path = name + ext, number = 2

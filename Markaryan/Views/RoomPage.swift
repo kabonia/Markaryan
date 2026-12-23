@@ -18,26 +18,3 @@ struct RoomPage: View {
             .navigationDestination(isPresented: $everything) { FloorPlanDetailView(planID: planID) }
     }
 }
-
-extension RoomTab {
-    /// Русский ключ.
-    var title: String {
-        switch self {
-        case .dims: return "Размеры"
-        case .design: return "Дизайн"
-        case .estimate: return "Смета"
-        case .works: return "Работы"
-        case .photos: return "Фото"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .dims: return "arrow.left.and.right"
-        case .design: return "sofa"
-        case .estimate: return "banknote"
-        case .works: return "checklist"
-        case .photos: return "photo.on.rectangle"
-        }
-    }
-}
