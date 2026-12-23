@@ -329,7 +329,7 @@ struct EngineeringScreen: View {
             ZStack(alignment: .top) {
                 Theme.background.ignoresSafeArea()
                 if noRooms { empty } else { canvas(m) }
-                top.padding(.trailing, m.side)
+                top(free: m.wide || !expanded).padding(.trailing, m.side)
             }
             .overlay(alignment: m.wide ? .bottomLeading : .bottom) { if !noRooms { lower(m) } }
             .overlay(alignment: .topTrailing) {
@@ -529,20 +529,21 @@ struct EngineeringScreen: View {
 
     // MARK: Верх: шапка, кнопки, «Уточните»
 
-    private var top: some View {
+    /// `free` — шторка плана не закрывает: есть место для «Уточните».
+    private func top(free: Bool) -> some View {
         VStack(spacing: 10) {
             topBar
             if example != nil { exampleBar }
             if !noRooms {
                 controls
-                if mode != .look { modeBar } else if selection == nil && !expanded { clarifyCard }
+                if mode != .look { modeBar } else if selection == nil && free { clarifyCard }
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             // Раскрытая карточка и подсказка режима не должны каждый раз менять масштаб плана: берём верх без них.
-            if mode == .look && selection == nil && !expanded { topHeight = height }
+            if mode == .look && selection == nil && free { topHeight = height }
         }
     }
 

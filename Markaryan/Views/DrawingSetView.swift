@@ -87,6 +87,14 @@ struct DrawingSetView: View {
         var audience: DrawingAudience
         var attempt: Int
         var version: UUID?
+        /// Организация и исполнитель — в штампе каждого листа.
+        var company: String
+        var signer: String
+    }
+
+    private var buildKey: BuildKey {
+        let profile = ProposalProfileStore.shared.profile
+        return BuildKey(options: options, audience: audience, attempt: attempt, version: version, company: profile.company, signer: profile.signerName)
     }
 
     var body: some View {
@@ -98,7 +106,7 @@ struct DrawingSetView: View {
             .screenBackground()
             .maketPinned { bottom }
             .toolbar(.hidden, for: .navigationBar)
-            .task(id: BuildKey(options: options, audience: audience, attempt: attempt, version: version)) { await build() }
+            .task(id: buildKey) { await build() }
             .onChange(of: page) { _, now in current = files?.index.entry(now) ?? current }
             .onDisappear { sending?.cancel() }
             .sheet(item: $sheet) { item in window(item) }
@@ -419,6 +427,7 @@ struct DrawingSetView: View {
     func start() -> Int {
         token += 1
         waiting = true
+        remaining = false
         return token
     }
 

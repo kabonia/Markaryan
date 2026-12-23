@@ -81,7 +81,8 @@ struct CADCanopySheet: View {
                             await runner.prepare(payload: snapshot.json(name: title), formats: ["ifc", "step", "csv"], title: title, scope: .canopy, object: object)
                         }
                     }
-                    .disabled(runner.working || runner.loading)
+                    .maketDisabled(runner.working ? "Дождитесь готового файла — он собирается" : nil, dims: false)
+                    .disabled(runner.loading)
                 }
             }
             .padding(.horizontal, 20)

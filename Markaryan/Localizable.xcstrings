@@ -382730,6 +382730,29 @@
           }
         }
       }
+    },
+    "Дождитесь готового файла — он собирается": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for the file — it’s being created"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espera a que termine el archivo: se está creando"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请等待文件生成完成"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
