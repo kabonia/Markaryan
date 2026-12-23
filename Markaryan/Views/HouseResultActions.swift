@@ -123,15 +123,25 @@ struct HouseCountSection: View {
     }
 }
 
-/// Вход в «Смету дома» с размерами этого дома. Одно место, где страница дома касается анкеты сметы.
+/// Вход в «Смету дома» с размерами и отделкой этого дома: посчитанная сумма вернётся на его страницу. Считают ещё раз — фундамент,
+/// стены, инженерия и свои цены остаются из прошлой сметы дома.
 struct HouseEstimateDoor: View {
-    /// Анкета открывается с ответами из «houseParams.v1»: кладём туда размеры и отделку этого дома перед переходом.
-    static func prepare(_ result: HouseResult?, finish: HouseFinish?) {
-        guard let result, let data = try? JSONEncoder().encode(HouseParams.from(result, finish: finish)) else { return }
-        UserDefaults.standard.set(String(decoding: data, as: UTF8.self), forKey: "houseParams.v1")
+    let result: HouseResult?
+    var finish: HouseFinish? = nil
+    var page: HouseScanBook.Page? = nil
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        let kept = page.flatMap { store.houseEstimate($0.scan.id) }
+        HouseEstimateParamsView(prefill: answers(kept), house: page?.scan.id, date: page?.scan.date, from: kept?.id)
     }
 
-    var body: some View { HouseEstimateParamsView() }
+    private func answers(_ kept: SavedEstimate?) -> HouseParams? {
+        guard let result else { return nil }
+        let measured = HouseParams.from(result, finish: finish)
+        guard let old = OwnEstimate.form(HouseParams.self, from: kept?.answers) else { return measured }
+        return measured.keepingAnswers(of: old)
+    }
 }
 
 // MARK: - «Отправить» и остальные окна страницы

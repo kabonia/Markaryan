@@ -307,15 +307,18 @@ struct PhotoScanHubView: View {
         .hidesFloatingTabBar()
         .modifier(HubCovers(resuming: $resuming, capture: $capture, lidar: $lidar, reload: reload, done: done))
         .confirmationDialog("Удалить кадры этой съёмки?", isPresented: shown($deleting), titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) {
-                if let deleting { PhotoScanStore.deleteUnfinished(deleting.id) }
-                withAnimation { reload() }
+            // Что удаляем и что переименовываем, запоминаем сразу: окно, закрываясь, стирает выбор.
+            if let draft = deleting {
+                Button("Удалить", role: .destructive) {
+                    PhotoScanStore.deleteUnfinished(draft.id)
+                    withAnimation { reload() }
+                }
             }
             Button("Отмена", role: .cancel) {}
         }
         .alert("Название модели", isPresented: shown($renaming)) {
             TextField("Например, «Куча песка у ворот»", text: $newName)
-            Button("Сохранить") { rename() }
+            if let model = renaming { Button("Сохранить") { rename(model) } }
             Button("Отмена", role: .cancel) {}
         }
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { picked($0) }
@@ -476,9 +479,9 @@ struct PhotoScanHubView: View {
         }
     }
 
-    private func rename() {
+    private func rename(_ model: OwnModel) {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, let model = renaming else { return }
+        guard !name.isEmpty else { return }
         switch model {
         case .scanned(var item): item.title = name; PhotoScanStore.save(item)
         case .file(let meta): ImportedModels.rename(meta.key, to: name)
@@ -1318,6 +1321,7 @@ struct PhotoModelView: View {
                 .onChange(of: tool) { _, _ in controller.clear() }
                 toolCard.animation(.spring(response: 0.35, dampingFraction: 0.85), value: controller.points.count)
                 actions
+                if styling { AIWaitCard(.render, stage: "Рисуем…", place: .here) }
                 if let note { Label(note.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.medium)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
                 if let styled {
                     Image(uiImage: styled).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

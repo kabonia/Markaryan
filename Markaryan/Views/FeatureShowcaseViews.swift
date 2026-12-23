@@ -116,6 +116,10 @@ enum FeatureCatalog {
                 return creditsLabel(approx ?? credits, approx: approx != nil, from: frames > 1)
             }
         case .kinds(let kinds):
+            if kinds.contains(where: { !AIFeatures.shared.isEnabled($0 == "priceEstimate25" ? "priceEstimate" : $0) }) {
+                let off = "временно не работает".tr
+                return CatalogPriceLabel(text: off, spoken: off, style: .credits)
+            }
             guard let me = billing.me else { return StudioRenderPricing.billingUnavailable ? freeLabel : nil }
             guard me.enabled else { return freeLabel }
             if kinds.contains(where: { (me.packs?[BillingView.packKey($0)] ?? 0) > 0 }) { return packLabel }

@@ -59,6 +59,8 @@ enum HouseFromRoomsStore {
     @Published private(set) var demo: Bool
     private(set) var objectID = AppStore.looseWorkID
     private var loaded = false
+    /// Что‑то поменяли и ещё не сохранили: уходя с экрана, сохраним сами — расставленное пальцем не теряется.
+    private var touched = false
     /// Скан с улицы до «Собрать заново»: «Вернуть как было» возвращает и его.
     private var scanBefore: (id: String, result: HouseResult, fit: HouseAssembly.ScanFit?)?
     /// Номер последнего расчёта фасада: устаревший (толщину стен меняли подряд) не перетирает новый.
@@ -96,7 +98,8 @@ enum HouseFromRoomsStore {
         // Выбранное в мастере, но ещё не сохранённое (этажи, места), скан новой комнаты не сбрасывает.
         let known = Dictionary(rooms.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let keepsPlaces = assembled && !known.isEmpty
-        let looseBefore = loose
+        // Дом открыт заново: какие комнаты ещё ждут места, помнит сохранённый ход.
+        let looseBefore = keepsPlaces ? loose : progress.loose
         let house = progress.apartmentID
         var list = HouseAssembly.rooms(from: plans).map { room -> HouseAssembly.Room in
             guard let old = known[room.id] else { return room }
@@ -184,6 +187,7 @@ enum HouseFromRoomsStore {
                 if !keeping { arranged = false }
             }
             working = false
+            touched = true
             // Контуры больше не сходятся — фасад по комнатам; скан остаётся в списке, совместить можно ещё раз.
             if scan != nil, built.fit == nil {
                 useRooms()
@@ -209,6 +213,7 @@ enum HouseFromRoomsStore {
             scanResult = scanBefore.result
             scanFit = scanBefore.fit
         }
+        touched = true
         Haptics.tap()
         refresh()
     }
@@ -241,6 +246,7 @@ enum HouseFromRoomsStore {
         }
         assembled = true
         arranged = true
+        touched = true
         before = nil
         refresh()
     }
@@ -257,11 +263,13 @@ enum HouseFromRoomsStore {
     func setLevel(_ id: UUID, _ value: Int) {
         guard let i = rooms.firstIndex(where: { $0.id == id }) else { return }
         rooms[i].level = max(0, min(3, value))
+        touched = true
         Haptics.selection()
         refresh()
     }
 
     func toggle(_ id: UUID) {
+        touched = true
         if progress.excluded.contains(id) { progress.excluded.remove(id) } else { progress.excluded.insert(id) }
         Haptics.selection()
         refresh()
@@ -296,6 +304,12 @@ enum HouseFromRoomsStore {
         var house = HouseAssembly.houseResult(exterior, roof: progress.roof, pitch: progress.pitch, facade: progress.facade, covering: progress.covering)
         house.key = finishKey
         return house
+    }
+
+    /// Крыша, её уклон или толщина стен — выбор человека: сохранить, даже если «Дальше» он не нажмёт.
+    func changed(_ edit: () -> Void) {
+        edit()
+        touched = true
     }
 
     /// Отделка этого дома хранится у дома: по ней же он выглядит на странице «Дом снаружи» и в 3D‑студии.
@@ -338,6 +352,7 @@ enum HouseFromRoomsStore {
         scanResult = result
         progress.scanID = scan.id
         progress.options.exterior = (fit.wallThickness * 20).rounded() / 20
+        touched = true
         Haptics.success()
         notice = String(format: "Скан с улицы совпал с комнатами на %lld %%. Наружные стены ≈ %@.".tr,
                         Int((fit.match * 100).rounded()), Units.length(progress.options.exterior))
@@ -346,6 +361,7 @@ enum HouseFromRoomsStore {
     }
 
     func useRooms() {
+        touched = true
         progress.scanID = nil
         scanResult = nil
         scanFit = nil
@@ -380,6 +396,8 @@ enum HouseFromRoomsStore {
             return plan
         }
         progress.apartmentID = id
+        progress.loose = loose.intersection(Set(included.map(\.id)))
+        touched = false
         HouseFromRoomsStore.save(progress, object: objectID)
         HouseFromRoomsStore.saveHouse(studioHouse(plans), apartmentID: id)
         return id
@@ -400,6 +418,12 @@ enum HouseFromRoomsStore {
         var house = HouseAssembly.houseResult(ext, roof: progress.roof, pitch: progress.pitch, facade: progress.facade, covering: progress.covering)
         house.key = finishKey
         return house
+    }
+
+    /// Ушли с экрана, не нажав «Дальше»: собранное и выбранное — в объект. Открыли другой объект — чужое не трогаем.
+    func keepOnLeave(_ store: AppStore) {
+        guard touched, assembled, !demo, !working, !included.isEmpty, objectID == store.activeProjectID ?? AppStore.looseWorkID else { return }
+        save(store)
     }
 
     func complete(_ step: Int) {
@@ -492,6 +516,7 @@ struct HouseFromRoomsView: View {
             // Вернулись со страницы дома или из студии: отделку могли сменить там.
             model.adoptFinish()
         }
+        .onDisappear { model.keepOnLeave(store) }
         // Комнату добавили любым способом — она уже в списке сборки.
         .onChange(of: store.floorPlans.map(\.id)) { _, _ in model.reload(store) }
         .onChange(of: store.planToOpen) { _, id in if id != nil { comeBack { store.planToOpen = nil } } }
@@ -1011,8 +1036,18 @@ private struct HouseRoomsAssembleStep: View {
     @ObservedObject var model: HouseFromRoomsModel
     @Binding var showHow: Bool
     @State private var askAgain = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // На самом крупном шрифте пояснение занимает пол‑экрана: страница прокручивается, а план не сжимается в полоску.
+        if typeSize.isAccessibilitySize {
+            ScrollView { stack.frame(minHeight: 720) }
+        } else {
+            stack
+        }
+    }
+
+    private var stack: some View {
         VStack(spacing: 12) {
             HouseRoomsStepIntro(step: 2, showHow: $showHow, compact: true)
             if model.levels.count > 1 {
@@ -1335,12 +1370,11 @@ private struct HouseRoomsFacadeStep: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Крыша").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
             PillSegmented(selection: Binding(get: { model.progress.roof }, set: { kind in
-                model.progress.roof = kind
-                model.progress.pitch = kind.defaultPitch
+                model.changed { model.progress.roof = kind; model.progress.pitch = kind.defaultPitch }
             }), segments: HouseAssembly.RoofKind.allCases.map { PillSegment($0.title, value: $0) }, style: .neutral)
             HStack {
                 Text("Уклон").font(.subheadline).foregroundStyle(Theme.muted)
-                Slider(value: $model.progress.pitch, in: model.progress.roof.pitchRange, step: 1)
+                Slider(value: Binding(get: { model.progress.pitch }, set: { value in model.changed { model.progress.pitch = value } }), in: model.progress.roof.pitchRange, step: 1)
                     .tint(Theme.fill)
                 Text("\(Int(model.progress.pitch))°").font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.ink)
                     .frame(width: 36, alignment: .trailing)
@@ -1352,17 +1386,17 @@ private struct HouseRoomsFacadeStep: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Фасад").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
             HouseChips(options: HouseAssembly.FacadeMaterial.allCases.map { ($0.rawValue, $0.title) }, selected: model.progress.facade.rawValue) { id in
-                if let picked = HouseAssembly.FacadeMaterial(rawValue: id) { model.progress.facade = picked; model.saveFinish() }
+                if let picked = HouseAssembly.FacadeMaterial(rawValue: id) { model.changed { model.progress.facade = picked }; model.saveFinish() }
             }
             Text("Кровля").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.ink)
             HouseChips(options: HouseAssembly.RoofCovering.allCases.map { ($0.rawValue, $0.title) }, selected: model.progress.covering.rawValue) { id in
-                if let picked = HouseAssembly.RoofCovering(rawValue: id) { model.progress.covering = picked; model.saveFinish() }
+                if let picked = HouseAssembly.RoofCovering(rawValue: id) { model.changed { model.progress.covering = picked }; model.saveFinish() }
             }
             HStack {
                 Text("Наружные стены").font(.subheadline).foregroundStyle(Theme.muted)
                 Spacer()
                 Stepper(value: Binding(get: { model.progress.options.exterior }, set: { value in
-                    model.progress.options.exterior = value
+                    model.changed { model.progress.options.exterior = value }
                     model.buildExterior()
                 }), in: 0.2...0.7, step: 0.05) {
                     Text(Units.length(model.progress.options.exterior)).font(.footnote.monospacedDigit().weight(.semibold)).foregroundStyle(Theme.ink)

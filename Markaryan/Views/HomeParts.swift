@@ -15,6 +15,7 @@ extension Array where Element == MaketGlassFunction {
     @MainActor private static func note(_ item: AppFunction) -> String {
         // Код на чеке читает сам iPhone; платный только разбор снимка без кода.
         if item.spot == .scanReceipt { return item.note }
+        if item.isOff { return "временно не работает".tr }
         guard let work = item.work else { return "" }
         let price = BillingCenter.shared.price(work)
         switch price {
@@ -24,14 +25,25 @@ extension Array where Element == MaketGlassFunction {
     }
 }
 
+extension AppFunction {
+    /// Сервер сейчас выключил работу за этой функцией: вместо цены честно пишем, что она временно не работает.
+    @MainActor var isOff: Bool {
+        guard case .kinds(let kinds)? = work?.cost else { return false }
+        return kinds.contains { !AIFeatures.shared.isEnabled($0 == "priceEstimate25" ? "priceEstimate" : $0) }
+    }
+}
+
 /// Цена функции словами: чёрная метка «бесплатно», жёлтая «4 кредита»; точной ещё нет — серым «цена — перед запуском».
 /// Прайс не пришёл — ничего: «бесплатно» по ошибке не пишем.
 struct FunctionPriceTag: View {
     let item: AppFunction
     @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var features = AIFeatures.shared
 
     var body: some View {
-        if item.isPricedAtLaunch {
+        if item.isOff {
+            Text("временно не работает").font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning)
+        } else if item.isPricedAtLaunch {
             Text("цена — перед запуском").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
         } else if let work = item.work {
             tag(billing.price(work))

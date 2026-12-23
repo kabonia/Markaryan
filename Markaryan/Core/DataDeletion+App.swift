@@ -241,6 +241,7 @@ struct ProjectDeletionPreview: Identifiable {
                 if await secureHouseScan(id: id, known: result, title: "Дом снаружи", projectName: nil) {
                     ObjectLinks.shared.unlink(.houseScan, id: id)
                     for path in UserDataPaths.paths(.houseScan, key: id) { try? FileManager.default.removeItem(at: path) }
+                    HouseScanBook.remove(id, in: HouseScanStore.root)
                 } else {
                     DataLedger.unhide(.houseScan, key: id)
                 }
@@ -288,6 +289,7 @@ struct ProjectDeletionPreview: Identifiable {
             for scan in scans {
                 if await secureHouseScan(id: scan.key, known: nil, title: scan.title, projectName: projectName) {
                     for path in scan.paths { try? FileManager.default.removeItem(at: path) }
+                    HouseScanBook.remove(scan.key, in: HouseScanStore.root)
                 } else {
                     DataLedger.unhide(.houseScan, key: scan.key)
                 }

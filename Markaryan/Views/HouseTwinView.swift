@@ -191,7 +191,7 @@ struct HouseOutsideView: View {
                                lines: takeoffLines, onDelete: { Task { await delete() } }))
         .fullScreenCover(item: $housePhotos) { cover in PhotoTourScreen(frames: cover.frames, map: nil, title: "Дом".tr) }
         .fullScreenCover(isPresented: $studio, onDismiss: onEdited) { ProStudioScreen(house: result, startOutside: true) }
-        .navigationDestination(isPresented: $estimating) { HouseEstimateDoor() }
+        .navigationDestination(isPresented: $estimating) { HouseEstimateDoor(result: result, finish: scene.look.finish, page: page) }
         .overlay {
             if let p = live360Progress { waiting(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, wait: .house360) }
         }
@@ -325,7 +325,7 @@ struct HouseOutsideView: View {
             PrimaryButton(title: "Чертежи в PDF", icon: "doc.richtext") {
                 if let url = drawings() { shareFile = SharedFile(url: url); Haptics.success() } else { problem = "Не получилось собрать PDF. Проверьте свободное место и попробуйте ещё раз.".tr }
             }
-        case .count: PrimaryButton(title: page.flatMap { store.houseEstimate($0.scan.id) } == nil ? "Посчитать дом" : "Посчитать заново", icon: "rublesign.circle") { HouseEstimateDoor.prepare(result, finish: scene.look.finish); estimating = true }
+        case .count: PrimaryButton(title: page.flatMap { store.houseEstimate($0.scan.id) } == nil ? "Посчитать дом" : "Посчитать заново", icon: "rublesign.circle") { estimating = true }
         case .sun, .energy: EmptyView()
         }
     }
@@ -629,7 +629,7 @@ struct HouseOutsideView: View {
 
     private var houseKey: String {
         let l = scene.look
-        return "house-\(Int(twin.size * 100))-\(Int(twin.eave * 100))-\(l.facade.rawValue)-\(l.wallColor)-\(l.covering.rawValue)-\(l.roofColor)-\(l.frameColor)" + cuts
+        return HouseDraftStore.start(twin) + "\(l.facade.rawValue)-\(l.wallColor)-\(l.covering.rawValue)-\(l.roofColor)-\(l.frameColor)" + cuts
     }
 
     /// Задачи на плашке: кадры дома и рендер 360° с этой отделкой (те же id, что у `LiveProgress.start` ниже).
@@ -1053,10 +1053,26 @@ enum HouseDraftStore {
     private struct Meta: Codable { var count: Int; var has: [Bool]; var exact: [Bool] }
     private static let lock = NSLock()
 
+    private static var root: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("HouseDrafts", isDirectory: true)
+    }
+
     private static func folder(_ key: String) -> URL? {
-        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
         let safe = key.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
-        return support.appendingPathComponent("HouseDrafts", isDirectory: true).appendingPathComponent(String(safe), isDirectory: true)
+        return root?.appendingPathComponent(String(safe), isDirectory: true)
+    }
+
+    /// Начало ключа дома: у всех его отделок оно одно.
+    static func start(_ twin: HouseTwin) -> String { "house-\(Int(twin.size * 100))-\(Int(twin.eave * 100))-" }
+
+    /// Дом удалили — картинки его страницы больше не нужны (сами рендеры остаются в «Файлах»).
+    static func forget(_ house: HouseResult?) {
+        guard let house, let twin = HouseTwin.from(house), let root else { return }
+        let own = start(twin)
+        lock.lock(); defer { lock.unlock() }
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] where name.hasPrefix(own) || name.hasPrefix("view-" + own) {
+            try? FileManager.default.removeItem(at: root.appendingPathComponent(name))
+        }
     }
 
     /// Готовый кадр `frame` (новый или перерисованный — файл заменяется) и пометки всего набора.

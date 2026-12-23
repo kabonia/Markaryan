@@ -380,6 +380,8 @@ import SwiftUI
         followers[scan.id]?.cancel()
         if scan.isWorking { LiveProgress.shared.cancel(Self.task(scan.id)) }
         HouseScanBook.remove(scan.id, in: HouseScanStore.root)
+        let house = scan.result
+        Task.detached(priority: .utility) { HouseDraftStore.forget(house) }
         for path in UserDataPaths.paths(.houseScan, key: scan.id) { try? FileManager.default.removeItem(at: path) }
         DataLedger.hide(.houseScan, key: scan.id)
         ObjectLinks.shared.unlink(.houseScan, id: scan.id)

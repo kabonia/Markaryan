@@ -163,6 +163,13 @@ check(measured.roof == "hip" && measured.pitch == 35 && measured.roofCover == "s
 check(HouseParams(measured: scan("{}")) == HouseParams(), "обмер ничего не знает — обычная анкета")
 let flatHouse = HouseParams(measured: scan(#"{"footprint":{"length":{"value":10,"source":"measured"}},"eaveHeight":{"value":0,"source":"assumption"},"roof":{"type":"flat","byPhoto":{"covering":"профнастил","facade":"металлосайдинг"}}}"#))
 check(flatHouse.flatRoof && flatHouse.roofCover == "pvc" && flatHouse.facade == "metal_siding" && flatHouse.length == 12, "плоская крыша без черепицы; одна сторона — не размер дома")
+// Считают ещё раз: размеры, крыша и отделка — с макета, стены, фундамент и инженерия — как ответили в прошлый раз.
+var answered = HouseParams()
+answered.walls = "brick"; answered.foundations = ["slab"]; answered.finish = "turnkey"; answered.contingency = 12; answered.bathrooms = 3; answered.basement = true
+let again = measured.keepingAnswers(of: answered)
+check(again.length == 11.2 && again.floors == 2 && again.roof == "hip" && again.roofCover == "softroof" && again.facade == "facing", "размеры и отделка — с макета")
+check(again.walls == "brick" && again.foundations == ["slab"] && again.finish == "turnkey" && again.contingency == 12 && again.bathrooms == 3 && again.basement, "ответы прошлой сметы целы")
+check(flatHouse.keepingAnswers(of: answered).roofInsulation == flatHouse.roofInsulation, "плоская крыша — своё утепление")
 // Прежние разборы с фото — теми же словами, что и раньше.
 let words: [(String, String)] = [("клинкерный кирпич", "clinker"), ("brick", "facing"), ("сайдинг", "siding"), ("керамогранит", "porcelain"), ("фиброцемент", "fibrocement"), ("дерево", "planken"), ("окрашен", "paint"), ("штукатурка", "bark"), ("неясно", "bark")]
 for (seen, option) in words { check(HouseParams(measured: scan(#"{"roof":{"byPhoto":{"facade":"\#(seen)"}}}"#)).facade == option, "фасад «\(seen)» — \(option)") }

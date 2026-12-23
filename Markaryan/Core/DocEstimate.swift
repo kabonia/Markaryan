@@ -676,7 +676,8 @@ final class DocEstimateCenter: ObservableObject {
         }
         // Сумма — с тем, что человек уже добавил и убрал в этой смете.
         let total = result.chosen(edits.workspace).result.totals.typical.total
-        let house = house ?? saved.first { $0.id == id }?.house
+        // Смету дома изменили — она всё так же этого дома, и новая сумма встаёт на его страницу.
+        let house = house ?? saved.first { $0.id == id }?.house ?? previous.flatMap { old in saved.first { $0.id == old }?.house }
         saved = Saved.adding(Saved(id: id, title: result.title, city: result.city, total: total, date: Date(), answers: answers, house: house), to: saved)
         persist()
         if let object {
