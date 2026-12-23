@@ -95,23 +95,6 @@ extension View {
     }
 }
 
-extension View {
-    /// Абзац целиком: высоту система мерит с переносами по слогам, а рисует без них — конец уходил в многоточие, и
-    /// `wholeWords` с `fixedSize` не помогали. Оставляем строку в запас. Свой `fixedSize` по вертикали перед этим не ставить.
-    func spareLine() -> some View { modifier(SpareLine()) }
-}
-
-private struct SpareLine: ViewModifier {
-    @ScaledMetric(relativeTo: .subheadline) private var line: CGFloat = 20
-
-    func body(content: Content) -> some View {
-        content.frame(maxWidth: .infinity, alignment: .leading)
-            .hidden()
-            .padding(.bottom, line)
-            .overlay(alignment: .topLeading) { content }
-    }
-}
-
 // MARK: - Форма плашек
 
 /// Форма кнопок, чипов, меток и плашек вида: скруглённый прямоугольник вместо капсул и кружков. Скругление 14, у низких

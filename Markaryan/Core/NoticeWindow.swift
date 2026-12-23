@@ -99,8 +99,8 @@ struct AppToastView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // Крупный шрифт: кнопка со словом — под текстом, иначе она рвётся по слогам, а текст обрезается.
-        let stacked = typeSize.isAccessibilitySize && toast.button != nil
+        // Самый крупный шрифт приложения (xxxLarge): кнопка со словом — под текстом, иначе она рвётся по слогам, а текст обрезается.
+        let stacked = typeSize >= .xxxLarge && toast.button != nil
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             HStack(spacing: 10) {

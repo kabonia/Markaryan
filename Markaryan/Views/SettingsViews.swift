@@ -237,8 +237,8 @@ struct MaketPermissionsView: View {
                     }
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
-                Text("Спрашиваем один раз — когда функция понадобилась. Передумали — в «Настройках» iPhone.")
-                    .font(.subheadline).foregroundStyle(Theme.muted).spareLine()
+                Text("Спрашиваем один раз — когда функция понадобилась. Передумали — измените в «Настройках» iPhone.")
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 MaketButton(title: "Открыть Настройки", icon: "gearshape", primary: false, fill: true) { openPhoneSettings() }
             }
             .padding(.horizontal, 20).padding(.vertical, 16)
@@ -254,7 +254,7 @@ struct MaketPermissionsView: View {
 
     private func row(_ access: PhoneAccess) -> some View {
         // Крупный шрифт: кнопка — под текстом, рядом ей не хватает ширины.
-        let stacked = typeSize.isAccessibilitySize
+        let stacked = typeSize >= .xxxLarge
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         return HStack(spacing: 12) {
             GradientIconTile(access.symbol, size: 44)

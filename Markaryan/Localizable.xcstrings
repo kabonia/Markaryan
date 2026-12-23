@@ -445336,6 +445336,52 @@
           }
         }
       }
+    },
+    "Сравним стены, двери, окна и высоту с планом. Покажем, где и на сколько разошлось.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We compare walls, doors, windows and height with the plan and show what differs and by how much."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparamos paredes, puertas, ventanas y altura con el plano y mostramos qué difiere y cuánto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将墙、门、窗和层高与平面图对比，显示哪里不同、差多少。"
+          }
+        }
+      }
+    },
+    "Спрашиваем один раз — когда функция понадобилась. Передумали — измените в «Настройках» iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We ask once, when a feature needs it. You can change your mind in iPhone Settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntamos una vez, cuando una función lo necesita. Puedes cambiarlo en Ajustes del iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在功能需要时询问一次。可在 iPhone“设置”中更改。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
