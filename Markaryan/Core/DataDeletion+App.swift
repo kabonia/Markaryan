@@ -81,6 +81,9 @@ struct ProjectDeletionPreview: Identifiable {
         SketchDraft.clear(workspace.id)
         PlanImageDraft.clear(workspace.id)
 
+        // Оплаченные файлы для программ (IFC, STEP, раскрой) — в «Оплаченные».
+        CADJobCollector.forget(object: workspace.id, rooms: workspace.floorPlans.map(\.id), name: name)
+
         // Обмеры дома живут на сервере: из списков — сразу, макет (размеры и 3D‑модель) — в «Оплаченные».
         archiveAndHideHouseScans(targets.filter { $0.kind == .houseScan }, projectName: name)
 
@@ -170,6 +173,7 @@ struct ProjectDeletionPreview: Identifiable {
         guard let undo else {
             RoomRenderJobs.shared.stop(in: [plan])
             ProposalDraftStore.clear(draft)
+            CADJobCollector.forget(room: plan.id, name: projectName)
             erase(targets, projectName: projectName)
             return
         }
@@ -182,6 +186,7 @@ struct ProjectDeletionPreview: Identifiable {
             RoomRenderJobs.shared.stop(in: [plan])
             for item in TaskCenter.shared.running where item.stoppable && tasks.contains(item.id) { LiveProgress.shared.cancel(item.id) }
             ProposalDraftStore.clear(draft)
+            CADJobCollector.forget(room: plan.id, name: projectName)
             erase(targets, projectName: projectName)
         }, undo: {
             undo()

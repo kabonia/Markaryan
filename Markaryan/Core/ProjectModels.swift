@@ -1052,6 +1052,7 @@ extension ProjectWorkspace {
             }
             return clone
         }
+        if let networks = priceSettings?.networks { out.priceSettings?.networks = networks.renamed(planIDs) }
         if let works = roomWorks {
             var mapped: [String: RoomWorks] = [:]
             for (planID, value) in works { if let next = planIDs[planID] { mapped[next] = value } }

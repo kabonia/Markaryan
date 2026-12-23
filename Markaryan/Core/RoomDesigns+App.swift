@@ -84,10 +84,13 @@ extension AppStore {
         facts.remarksToSend = remarks.filter(\.needsSending).count
         facts.remarksToCheck = remarks.filter(\.awaitsCheck).count
         facts.skipsDesign = objectWorks.stages.contains { $0.stage == .design }
-        switch roomAcceptance(plan.id).state {
-        case .accepted: facts.act = .signed
-        case .waitsExecutor, .waitsOwner: facts.act = .partly
-        case .notChecked, .remarks, .clean: facts.act = .missing
+        let acceptance = roomAcceptance(plan.id)
+        if acceptance.state == .accepted || acceptance.act?.acceptsRoom == true {
+            // Хозяин принял: подпись мастера может прийти позже, о ней напомнит «Ждут вас».
+            facts.act = .signed
+        } else {
+            // Подписал мастер — слово за хозяином. Подписанное хозяином «Не принято» — ещё не акт: дальше ведут замечания.
+            facts.act = acceptance.state == .waitsOwner ? .partly : .missing
         }
         facts.photos = projectPhotos.filter { $0.roomID == plan.id }.count
         return facts

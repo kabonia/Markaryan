@@ -86,6 +86,11 @@ check("Удаление комнаты: прогулки и сканы посл�
 check("Удаление комнаты: оплаченный дизайн", before(purge_plan, "keepDesigns(", "UndoTrash.put("),
       "варианты дизайна нужно положить в «Оплаченные» раньше, чем уедут их картинки", when=bool(anywhere(r"func keepDesigns\(")))
 
+purge_object = body("DataDeletion+App.swift", r"func purge\(_ \w+: ProjectWorkspace") or ""
+check("Оплаченные файлы для программ", "CADJobCollector.refresh()" in SOURCES["Markaryan/MarkaryanApp.swift"]
+      and "CADJobCollector.forget(object:" in purge_object and "CADJobCollector.forget(room:" in purge_plan,
+      "готовые IFC и STEP не забираются сами или пропадут вместе с объектом и комнатой", when=bool(anywhere(r"enum CADJobCollector")))
+
 # --- Уведомления и сообщения ------------------------------------------------------------------------------------------
 
 receivers = [p for p, t in SOURCES.items() for _ in re.findall(r"didReceive response: UNNotificationResponse", t)]

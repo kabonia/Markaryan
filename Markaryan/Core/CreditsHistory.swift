@@ -189,6 +189,8 @@ enum CreditHistory {
         case "photo3d": return "Предмет в 3D"
         case "enhance": return "Улучшение до 4K"
         case "finish": return "Примерить отделку"
+        case "cadExport": return "Файл для программ"
+        case "cadTruss": return "Раскрой для цеха"
         default: return op.title.isEmpty ? "Функция ИИ" : op.title
         }
     }
@@ -211,6 +213,8 @@ enum CreditHistory {
         case "photo3d": return "cube.transparent.fill"
         case "enhance": return "wand.and.stars"
         case "finish": return "paintbrush.fill"
+        case "cadExport": return "doc.badge.gearshape.fill"
+        case "cadTruss": return "scissors"
         default: return "sparkles"
         }
     }
