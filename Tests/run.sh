@@ -20,9 +20,15 @@ if command -v python3 >/dev/null 2>&1; then
   python3 Tests/Wiring/check.py
 fi
 
-# Заставка: складной метр складывается в замкнутый дом, звенья не растягиваются, живая заставка — раз в день.
+# Имена роликов, картинок и SF Symbols из кода существуют: опечатка не ломает сборку, а оставляет пустую плитку.
+python3 tools/media_check.py
+
+# Экран загрузки: складной метр складывается в замкнутый дом, звенья не растягиваются, приложение ждёт ролик и не дольше.
 swiftc -swift-version 5 -O "$CORE/FoldingRuler.swift" Tests/Splash/main.swift -o "$OUT/markaryan-splash-tests"
 "$OUT/markaryan-splash-tests"
+# Запуск и снимки: итог самопроверки есть в файле и при зависании, маршруты — с чистого листа, макет помещается в плитку.
+swiftc -swift-version 5 -O "$CORE/SelfTestLog.swift" "$CORE/MaketFit.swift" "$CORE/AppPlaces.swift" Tests/Launch/main.swift -o "$OUT/markaryan-launch-tests"
+"$OUT/markaryan-launch-tests"
 
 # Строительный уровень: режим сам и без дрожания, углы и нужный уклон, что поднять, сглаживание, настройка в два положения.
 swiftc -swift-version 5 -O "$CORE/LevelMath.swift" Tests/Level/main.swift -o "$OUT/markaryan-level-tests"
@@ -55,7 +61,7 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/AppPlaces.swift" "$CORE/RoomDesign
 # CommercialProposal.swift): оплаченный вариант дизайна и рендеры не пропадают, удалённый вариант не возвращается.
 # Слияние работ и денег считают их разделы: их файлы берём, как только они есть.
 SYNC_FILES=""; for file in AcceptanceMeasure CrewLink WorkContract WorksSync WorksPlan WorksWaiting ObjectStages RoomAcceptance RemarkFlow ObjectPurchase MoneyLedger BudgetSources ShopPrices ShoppingList; do [ -f "$CORE/$file.swift" ] && SYNC_FILES="$SYNC_FILES $CORE/$file.swift"; done
-{ echo 'import Foundation'; echo 'extension String { var tr: String { self } }'; echo 'enum AppLanguage { static let isRussian = true }'; echo 'enum Units { static let imperial = false }'; sed '/^import /d' "$CORE/ProjectModels.swift"; awk '/^struct PaymentStage/,/^}/; /^extension PaymentStage/,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanWorkspaceModels.swift"
+{ echo 'import Foundation'; echo 'extension String { var tr: String { self }; var trNumbers: String { self } }'; echo 'enum AppLanguage { static let isRussian = true }'; echo 'enum Units { static let imperial = false }'; sed '/^import /d' "$CORE/ProjectModels.swift"; awk '/^struct PaymentStage/,/^}/; /^extension PaymentStage/,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanWorkspaceModels.swift"
 # shellcheck disable=SC2086
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMove.swift" "$CORE/FurnitureShop.swift" "$CORE/ProjectKind.swift" "$CORE/ObjectWorks.swift" "$CORE/ObjectMoney.swift" "$CORE/StudioPriceBook.swift" $SYNC_FILES "$OUT/MarkaryanWorkspaceModels.swift" Tests/Room/Sync/main.swift Tests/Room/Sync/Move.swift -o "$OUT/markaryan-room-sync-tests"
 "$OUT/markaryan-room-sync-tests"
@@ -115,13 +121,41 @@ swiftc -swift-version 5 -O "$CORE/ResultAddress.swift" "$CORE/DeepLinks.swift" T
 swiftc -swift-version 5 -O "$CORE/ReelScript.swift" Tests/Reel/main.swift -o "$OUT/markaryan-reel-tests"
 "$OUT/markaryan-reel-tests"
 
+# Дела Ники: срок из слов, человек по имени, покупка, замечание, отметка — нужны разбору фраз везде.
+NIKA="$CORE/AppPlaces.swift $CORE/NikaWhen.swift $CORE/NikaPeople.swift $CORE/NikaDeed.swift $CORE/NikaTongues.swift"
+
 # Голосовой помощник: фраза → план шагов (вкладки, функции, студия, калькуляторы, объект, вопросы; русский и английский).
-swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" Tests/Assistant/main.swift -o "$OUT/markaryan-assistant-tests"
 "$OUT/markaryan-assistant-tests"
 
 # Помощник 2.0: каталог инструментов → команды, терпимый разбор ответа сервера, память о человеке, речь кусками.
-swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/AssistantBrain/main.swift -o "$OUT/markaryan-assistantbrain-tests"
 "$OUT/markaryan-assistantbrain-tests"
+
+# Карта приложения: что где лежит — для Ники, поддержки и голоса; сводка объекта и готовые вопросы; слова звонка; переводы имён.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" "$CORE/NikaCall.swift" "$CORE/NikaWish.swift" "$CORE/SupportGuide.swift" Tests/AppGuide/main.swift -o "$OUT/markaryan-appguide-tests"
+"$OUT/markaryan-appguide-tests"
+
+# Дела: фраза и ответ сервера → что именно записать в объект.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" Tests/NikaDeed/main.swift -o "$OUT/markaryan-nikadeed-tests"
+
+# Простые просьбы без сети на испанском и китайском: каждый показанный пример понимается на своём языке.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaFacts.swift" Tests/NikaTongues/main.swift -o "$OUT/markaryan-nikatongues-tests"
+"$OUT/markaryan-nikatongues-tests"
+"$OUT/markaryan-nikadeed-tests"
+
+# …и как оно меняет задачи, замечания, закупку и оплаты и как это вернуть.
+swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES "$CORE/TaskMoments.swift" Tests/Works/Stubs.swift "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/NikaBook.swift" Tests/NikaBook/main.swift -o "$OUT/markaryan-nikabook-tests"
+"$OUT/markaryan-nikabook-tests"
+"$OUT/markaryan-nikabook-tests"
+
+# Просьбы к самой Нике: «сверни», «закройся», «не слушай», «назад» — на телефоне, без перехода на другой экран.
+swiftc -swift-version 5 -O "$CORE/NikaWish.swift" Tests/NikaWish/main.swift -o "$OUT/markaryan-nikawish-tests"
+
+# Какого размера Ника, слушает ли и что показывает: таблица переходов, 20 000 случайных разговоров, место плашки на семи экранах.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaWish.swift" "$CORE/NikaCall.swift" "$CORE/NikaStage.swift" "$CORE/NikaPlacement.swift" Tests/NikaStage/main.swift -o "$OUT/markaryan-nikastage-tests"
+"$OUT/markaryan-nikastage-tests"
+"$OUT/markaryan-nikawish-tests"
 
 # Приёмка по LiDAR: повторный скан готовой комнаты против проекта (AsBuiltCheck).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/PlanCleanup.swift" "$CORE/AsBuiltCheck.swift" Tests/AsBuilt/main.swift -o "$OUT/markaryan-asbuilt-tests"
@@ -198,13 +232,31 @@ swiftc -swift-version 5 -O "$CORE/StoreOffers.swift" Tests/StoreOffers/main.swif
 # «Что делал ИИ»: журнал действий помощника на устройстве — порядок, 90 дней / 500 строк, отмена, файл, удаление.
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swift -o "$OUT/markaryan-ai-action-log-tests"
 "$OUT/markaryan-ai-action-log-tests"
-# Один голос — живой, голоса iPhone нет: кэш только голосом помощника; сервер не успел — остаток текстом, следующая
-# реплика снова живым голосом, две осечки подряд — пауза; без связи и при отказе — готовые фразы тем же голосом, новые
-# текстом; ролики — живым голосом; частые фразы — заранее. AVFoundation, Combine и CryptoKit — заглушки: из копии файла
-# убираем их import.
+# Голос Ники: реплика одним запросом и одним куском, только голос помощника, прежние готовые фразы не звучат после смены
+# метки, обрыв связи — тот же звук продолжается. Плеер, AVFoundation, Combine и CryptoKit — заглушки: из копии файла убираем
+# их import.
 sed -e '/^import AVFoundation$/d' -e '/^import CryptoKit$/d' -e '/^import Combine$/d' "$CORE/HumanVoice.swift" > "$OUT/HumanVoice.swift"
-swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
 "$OUT/markaryan-voice-tests"
+# Звук голоса: mp3 из сети любыми кусками → кадры, одна громкость, когда начинать и ждать.
+swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" Tests/SpeechAudio/main.swift -o "$OUT/markaryan-speech-audio-tests"
+"$OUT/markaryan-speech-audio-tests"
+# Плеер голоса на поддельном движке с ручными часами: заминки сети, наушники посреди фразы, перебивание, паузы — ничего не
+# теряется и не повторяется.
+mkdir -p "$OUT/speech-player"
+sed -e '/^import AVFoundation$/d' "$CORE/SpeechPlayer.swift" > "$OUT/speech-player/SpeechPlayer.swift"
+swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" "$OUT/speech-player/SpeechPlayer.swift" Tests/SpeechPlayer/Fake.swift Tests/SpeechPlayer/main.swift -o "$OUT/markaryan-speech-player-tests"
+"$OUT/markaryan-speech-player-tests"
+# Тот же плеер с настоящей AVFoundation (движок считает звук в память) — только на Mac.
+if [ "$(uname)" = Darwin ]; then
+  swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" "$CORE/SpeechPlayer.swift" Tests/SpeechEngine/main.swift -o "$OUT/markaryan-speech-engine-tests"
+  "$OUT/markaryan-speech-engine-tests"
+fi
+# Кто держит звук телефона: режим звонка один, чужой экран его не глушит, диктовка берёт на время, закрытие не держит экран.
+mkdir -p "$OUT/voice-session"
+sed -e '/^import AVFoundation$/d' "$CORE/VoiceSession.swift" > "$OUT/voice-session/VoiceSession.swift"
+swiftc -swift-version 5 -O "$OUT/voice-session/VoiceSession.swift" Tests/VoiceSession/Fake.swift Tests/VoiceSession/main.swift -o "$OUT/markaryan-voice-session-tests"
+"$OUT/markaryan-voice-session-tests"
 # Согласие на обработку нейросетью: какие запросы его требуют, одно окно на все ждущие, «Не сейчас», отзыв, версия.
 swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"
 "$OUT/markaryan-ai-consent-tests"
@@ -259,6 +311,9 @@ swiftc -swift-version 5 -O "$CORE/AIWait.swift" Tests/AIWait/main.swift -o "$OUT
 # Место шара Ники и плашек: шар не стоит на закреплённых кнопках, «Удалено · Отменить» — над шаром.
 swiftc -swift-version 5 -O "$CORE/OrbPlacement.swift" Tests/OrbPlacement/main.swift -o "$OUT/markaryan-orb-placement-tests"
 "$OUT/markaryan-orb-placement-tests"
+# Кнопки в ряд по длине подписи, название в шапке, высота листа по содержимому (ButtonRow).
+swiftc -swift-version 5 -O "$CORE/ButtonRow.swift" Tests/ButtonRow/main.swift -o "$OUT/markaryan-button-row-tests"
+"$OUT/markaryan-button-row-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"

@@ -65,7 +65,7 @@ struct ParcelMapView: View {
             GeometryReader { geo in
                 ZStack {
                     map(proxy, geo.size)
-                    if shape == nil { handles(proxy) } else { stamp(proxy) }
+                    if let grid = grid(proxy, geo.size) { if shape == nil { handles(grid) } else { stamp(grid) } }
                     crosshair
                 }
                 .coordinateSpace(.named(Self.space))
@@ -120,6 +120,20 @@ struct ParcelMapView: View {
         return [point.latitude, point.longitude]
     }
 
+    /// Масштаб карты у прицела: по нему ставим ручки и форму. Карту спрашиваем о трёх точках на экране — угол за его краем она
+    /// может не перевести, а участок от этого не должен рассыпаться. `tick` — пересчитать, когда карта сдвинулась.
+    private func grid(_ proxy: MapProxy, _ size: CGSize) -> ParcelMapGrid? {
+        guard tick >= 0, size.width > 200, size.height > 200 else { return nil }
+        let middle = CGPoint(x: size.width / 2, y: size.height / 2)
+        guard let zero = proxy.convert(middle, from: .named(Self.space)),
+              let right = proxy.convert(CGPoint(x: middle.x + 80, y: middle.y), from: .named(Self.space)),
+              let up = proxy.convert(CGPoint(x: middle.x, y: middle.y - 80), from: .named(Self.space)) else { return nil }
+        let origin = GeoPoint(lat: zero.latitude, lon: zero.longitude)
+        let sides = GeoMath.local([[right.latitude, right.longitude], [up.latitude, up.longitude]], origin: origin)
+        guard sides[0].x > 0, sides[1].y > 0 else { return nil }
+        return ParcelMapGrid(origin: origin, middle: middle, x: 80 / sides[0].x, y: 80 / sides[1].y)
+    }
+
     private var crosshair: some View {
         ZStack {
             Circle().strokeBorder(Theme.onScene, lineWidth: 2).frame(width: 34, height: 34)
@@ -135,12 +149,12 @@ struct ParcelMapView: View {
 
     // MARK: Углы и длины
 
-    private func handles(_ proxy: MapProxy) -> some View {
-        // `tick` — чтобы ручки ехали вместе с картой.
-        let points: [CGPoint?] = tick >= 0 ? outline.map { proxy.convert(Self.coordinate($0), to: .named(Self.space)) } : []
+    private func handles(_ grid: ParcelMapGrid) -> some View {
+        let points = outline.map(grid.screen)
         return ZStack {
             ForEach(plan.sideLengths.indices, id: \.self) { index in
-                if outline.count > 2 || index == 0, let a = points[index], let b = points[(index + 1) % points.count], hypot(a.x - b.x, a.y - b.y) > 46 {
+                let a = points[index], b = points[(index + 1) % points.count]
+                if outline.count > 2 || index == 0, hypot(a.x - b.x, a.y - b.y) > 46 {
                     Text(verbatim: words.length(plan.sideLengths[index]))
                         .font(.system(size: 14, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.onScene)
                         .padding(.horizontal, 7).padding(.vertical, 3)
@@ -151,12 +165,12 @@ struct ParcelMapView: View {
                 }
             }
             ForEach(outline.indices, id: \.self) { index in
-                if let point = points[index] { corner(index, point, proxy) }
+                corner(index, points[index], grid)
             }
         }
     }
 
-    private func corner(_ index: Int, _ point: CGPoint, _ proxy: MapProxy) -> some View {
+    private func corner(_ index: Int, _ point: CGPoint, _ grid: ParcelMapGrid) -> some View {
         let on = selected == index
         return Text(verbatim: "\(index + 1)")
             .font(.system(size: 14, weight: .black))
@@ -173,7 +187,7 @@ struct ParcelMapView: View {
                     if dragged == nil { remember(); dragged = point; selected = index; aiming = false }
                     guard let from = dragged, outline.indices.contains(index) else { return }
                     let to = CGPoint(x: from.x + value.translation.width, y: from.y + value.translation.height)
-                    if let place = proxy.convert(to, from: .named(Self.space)) { outline[index] = [place.latitude, place.longitude] }
+                    outline[index] = grid.geo(to)
                 }
                 .onEnded { _ in dragged = nil; Haptics.tap() }
             )
@@ -186,13 +200,10 @@ struct ParcelMapView: View {
     // MARK: Готовая форма под картой
 
     /// Рисуем там, где участок и правда ляжет на карту: углы переводит сама карта, а не наш масштаб.
-    private func stamp(_ proxy: MapProxy) -> some View {
-        let shape = shape ?? ParcelPlan(corners: [])
+    private func stamp(_ grid: ParcelMapGrid) -> some View {
         let origin = GeoPoint(lat: center.latitude, lon: center.longitude)
-        let placed = ParcelShape.placed(shape, at: origin, turned: turn)
-        func screen(_ p: SIMD2<Double>) -> CGPoint {
-            proxy.convert(Self.coordinate(GeoMath.geo(p, origin: origin)), to: .named(Self.space)) ?? CGPoint(x: -500, y: -500)
-        }
+        let placed = ParcelShape.placed(shape ?? ParcelPlan(corners: []), at: origin, turned: turn)
+        func screen(_ p: SIMD2<Double>) -> CGPoint { grid.screen(GeoMath.geo(p, origin: origin)) }
         return ZStack {
             Path { path in path.addLines(placed.polygon.map(screen)); path.closeSubpath() }.fill(Theme.fill.opacity(0.28))
             Path { path in path.addLines(placed.polygon.map(screen)); path.closeSubpath() }.stroke(Theme.sceneAccent, style: StrokeStyle(lineWidth: 3.5, lineJoin: .round))
@@ -473,6 +484,21 @@ struct ParcelMapView: View {
         guard let item = (try? await MKLocalSearch(request: request).start())?.mapItems.first else { return nil }
         return GeoPoint(lat: item.placemark.coordinate.latitude, lon: item.placemark.coordinate.longitude)
     }
+}
+
+/// Земля ↔ экран у прицела: точек на метр по обеим осям.
+private struct ParcelMapGrid {
+    let origin: GeoPoint
+    let middle: CGPoint
+    let x: Double
+    let y: Double
+
+    func screen(_ geo: [Double]) -> CGPoint {
+        let p = GeoMath.local([geo], origin: origin)[0]
+        return CGPoint(x: middle.x + p.x * x, y: middle.y - p.y * y)
+    }
+
+    func geo(_ point: CGPoint) -> [Double] { GeoMath.geo(SIMD2((point.x - middle.x) / x, (middle.y - point.y) / y), origin: origin) }
 }
 
 private extension Optional where Wrapped == ParcelShape.Trouble {

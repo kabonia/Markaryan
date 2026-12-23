@@ -393,9 +393,9 @@ struct MoneyUndo {
 
     /// Отметить платёж с «Отменить». `amount` — сколько заплатили сейчас, nil — сколько положено (без удержания или удержанный
     /// остаток). `items` — «За что платим»; nil — как выбрали раньше. false — ничего не записали: пока окно было открыто, платёж
-    /// уже отметили (второе касание или другой человек), или суммы нет.
+    /// уже отметили (второе касание или другой человек), или суммы нет. `offer: false` — «Отменить» предложит сам вызвавший (Ника).
     @discardableResult
-    func payPayment(_ line: PaymentLine, amount: Double? = nil, items: [String]? = nil, date: Date = Date()) -> Bool {
+    func payPayment(_ line: PaymentLine, amount: Double? = nil, items: [String]? = nil, date: Date = Date(), offer: Bool = true) -> Bool {
         guard inObject, let current = paymentLines.first(where: { $0.id == line.id }), abs(current.paid - line.paid) < 0.01, current.isOpen else { return false }
         let before = ledger
         if let items { updatePayment(line.id) { $0.itemIDs = items } }
@@ -403,7 +403,7 @@ struct MoneyUndo {
         let title = paymentTitle(stage)
         guard withAnimation(.snappy, { changeMoney { $0.pay(stage, amount: amount ?? current.now, title: title, date: date) } }) != nil else { return false }
         syncPaymentReminders()
-        offerMoneyUndo("Оплата отмечена", MoneyUndo(object: activeProjectID, before: before, after: ledger))
+        if offer { offerMoneyUndo("Оплата отмечена", MoneyUndo(object: activeProjectID, before: before, after: ledger)) }
         return true
     }
 

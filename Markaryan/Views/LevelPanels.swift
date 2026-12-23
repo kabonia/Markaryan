@@ -91,7 +91,7 @@ struct LevelAccuracyPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button { Haptics.tap(); start(surface) } label: {
                     MaketButtonFace(title: ready ? "Настроить ещё раз" : "Настроить", kind: first == surface ? .primary : .second)
                 }

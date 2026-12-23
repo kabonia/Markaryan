@@ -1,5 +1,5 @@
-// Заглушки AVFoundation, Combine и CryptoKit для проверки HumanVoice.swift без устройства (macOS и Linux): run.sh убирает
-// из копии файла их import. Плеер «звучит» мгновенно и пишет, что сыграл; сервер речи — сценарий теста.
+// Заглушки для проверки HumanVoice.swift без устройства (macOS и Linux): run.sh убирает из копии файла import AVFoundation,
+// Combine и CryptoKit. Плеер «играет» мгновенно и пишет, что прозвучало; сервер речи — сценарий теста.
 import Foundation
 
 protocol ObservableObject: AnyObject {}
@@ -7,45 +7,77 @@ protocol ObservableObject: AnyObject {}
     var wrappedValue: Value
     init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
 }
-enum SHA256 { static func hash(data: Data) -> [UInt8] { Array(data.prefix(32)) } }
+enum SHA256 { static func hash(data: Data) -> [UInt8] {
+    // Две разные фразы — два разных ключа: достаточно простого перемешивания всех байтов.
+    var out = [UInt8](repeating: 0, count: 32), h: UInt64 = 1_469_598_103_934_665_603
+    for b in data { h = (h ^ UInt64(b)) &* 1_099_511_628_211 }
+    for i in 0..<32 { h = (h ^ UInt64(i)) &* 1_099_511_628_211; out[i] = UInt8(truncatingIfNeeded: h >> 24) }
+    return out
+} }
 
 let AVAudioSessionInterruptionTypeKey = "type"
-final class AVAudioSession {
-    enum Category { case playback, playAndRecord }
-    enum Mode { case spokenAudio, voiceChat }
-    struct CategoryOptions: OptionSet { let rawValue: Int; static let duckOthers = CategoryOptions(rawValue: 1) }
-    struct SetActiveOptions: OptionSet { let rawValue: Int; static let notifyOthersOnDeactivation = SetActiveOptions(rawValue: 1) }
+enum AVAudioSession {
     enum InterruptionType: UInt { case began = 1, ended = 0 }
     static let interruptionNotification = Notification.Name("interruption")
-    static func sharedInstance() -> AVAudioSession { AVAudioSession() }
-    func setCategory(_ c: Category, mode: Mode, options: CategoryOptions) throws {}
-    func setActive(_ a: Bool, options: SetActiveOptions = []) throws {}
+    static let mediaServicesWereResetNotification = Notification.Name("reset")
 }
-protocol AVAudioPlayerDelegate: AnyObject {
-    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool)
-    func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?)
+extension Notification.Name { static let AVAudioEngineConfigurationChange = Notification.Name("engine") }
+class AVAudioEngine: NSObject {
+    nonisolated(unsafe) static var refuses = false
+    private(set) var isRunning = false
+    func prepare() {}
+    func start() throws { if Self.refuses { throw URLError(.unknown) }; isRunning = true }
+    func stop() { isRunning = false }
 }
-nonisolated(unsafe) var playedAudio: [Data] = []
-class AVAudioPlayer: NSObject {
-    weak var delegate: AVAudioPlayerDelegate?
-    var isMeteringEnabled = false
-    var isPlaying = false
-    var duration: TimeInterval = 0
-    var currentTime: TimeInterval = 0
-    let data: Data
-    init(data: Data) throws { self.data = data }
-    func prepareToPlay() -> Bool { true }
-    func play() -> Bool {
-        playedAudio.append(data)
-        let me = self
-        Task.detached { try? await Task.sleep(for: .milliseconds(5)); me.delegate?.audioPlayerDidFinishPlaying(me, successfully: true) }
-        return true
+@MainActor final class VoiceSession {
+    static let shared = VoiceSession()
+    enum Use { case speech, call }
+    private(set) var log: [String] = []
+    func begin(_ use: Use) throws { log.append("begin \(use)") }
+    func end(_ use: Use, stopping engine: AVAudioEngine? = nil) { engine?.stop(); log.append("end \(use)") }
+}
+
+/// Что прозвучало: реплика — её звук целиком и сколько файлов в ней было.
+struct Played: Equatable { var sound: Data; var files = 1 }
+nonisolated(unsafe) private var playedStorage: [Played] = []
+var played: [Played] { locked { playedStorage } }
+final class SpeechPlayer: @unchecked Sendable {
+    enum Event: Sendable { case started, waiting, resumed, finished(ok: Bool, seconds: Double, loudness: Double?) }
+    private var talk = 0
+    private var report: (@Sendable (Event) -> Void)?
+    private var current = Played(sound: Data())
+    private(set) var engine: AVAudioEngine?
+    func attach(to engine: AVAudioEngine) { locked { self.engine = engine } }
+    func detach() { locked { engine = nil } }
+    func revive() {}
+    func begin(reference: Double, report: @escaping @Sendable (Event) -> Void) -> Int {
+        locked { talk += 1; self.report = report; current = Played(sound: Data()); return talk }
     }
-    func stop() {}
+    func feed(_ data: Data, whole: Bool = false, talk: Int) {
+        let first: (@Sendable (Event) -> Void)? = locked {
+            guard talk == self.talk else { return nil }
+            defer { current.sound.append(data) }
+            return current.sound.isEmpty ? report : nil
+        }
+        first?(.started)
+    }
+    func nextFile(talk: Int) { locked { if talk == self.talk { current.files += 1 } } }
+    func end(talk: Int) {
+        let done: (@Sendable (Event) -> Void)? = locked {
+            guard talk == self.talk, let report else { return nil }
+            if !current.sound.isEmpty { playedStorage.append(current) }
+            self.report = nil
+            return report
+        }
+        done?(.finished(ok: true, seconds: 1, loudness: -14))
+    }
+    func halt() { locked { talk += 1; report = nil } }
     func pause() {}
-    func updateMeters() {}
-    func averagePower(forChannel: Int) -> Float { 0 }
+    func hush(_ on: Bool) {}
+    func resume() {}
+    func now() -> (level: Double, seconds: Double, stuck: Bool) { (0.5, 0, false) }
 }
+
 // Проект.
 enum AppLanguage { static var code = "ru"; static var isRussian = true }
 enum UserDataPaths {
@@ -53,66 +85,33 @@ enum UserDataPaths {
 }
 @MainActor final class AssistantMemory { static let shared = AssistantMemory(); var name = "Ника" }
 extension String { var tr: String { self } }
-
-// Клиент сервера речи: ответы задаёт тест (speechScript; с голосом разговора — speechVoiceScript), запросы пишутся в
-// speechCalls, голос разговора в запросе — в speechPrefers. Всё под замком: запасённая заранее фраза может спросить
-// сервер в фоне, пока тест меняет сценарий.
 enum AssistantRequest { static var deviceLanguage: String { "ru" } }
-nonisolated(unsafe) private var scriptStorage: (String) throws -> AssistantSpeechAudio = { _ in throw AssistantClientError.noServer }
-nonisolated(unsafe) private var voiceScriptStorage: ((String, String?) throws -> AssistantSpeechAudio)?
-var speechScript: (String) throws -> AssistantSpeechAudio {
+
+// Сервер речи: ответ на фразу задаёт тест (`speechScript`), запросы пишутся в `speechCalls`. Всё под замком.
+let speechLock = NSRecursiveLock()
+@discardableResult func locked<T>(_ body: () -> T) -> T { speechLock.lock(); defer { speechLock.unlock() }; return body() }
+nonisolated(unsafe) private var scriptStorage: @Sendable (String) throws -> AssistantSpeechAudio = { _ in throw AssistantClientError.noServer }
+var speechScript: @Sendable (String) throws -> AssistantSpeechAudio {
     get { locked { scriptStorage } }
     set { locked { scriptStorage = newValue } }
 }
-var speechVoiceScript: ((String, String?) throws -> AssistantSpeechAudio)? {
-    get { locked { voiceScriptStorage } }
-    set { locked { voiceScriptStorage = newValue } }
-}
-nonisolated(unsafe) var speechLog: [String] = []
-nonisolated(unsafe) var preferLog: [String?] = []
-let speechLock = NSLock()
-func locked<T>(_ body: () -> T) -> T { speechLock.lock(); defer { speechLock.unlock() }; return body() }
+nonisolated(unsafe) private var speechLog: [String] = []
 var speechCalls: [String] { locked { speechLog } }
-var speechPrefers: [String?] { locked { preferLog } }
 enum AssistantClient {
-    static func speech(text: String, voice: String, emotion: String?, speed: Double, prefer: String? = nil) async throws -> AssistantSpeechAudio {
-        let (script, voiceScript) = locked { () -> ((String) throws -> AssistantSpeechAudio, ((String, String?) throws -> AssistantSpeechAudio)?) in
-            speechLog.append(text)
-            preferLog.append(prefer)
-            return (scriptStorage, voiceScriptStorage)
-        }
-        if let voiceScript { return try voiceScript(text, prefer) }
+    static func speech(text: String, voice: String, speed: Double, timeout: TimeInterval) async throws -> AssistantSpeechAudio {
+        let script = locked { () -> (@Sendable (String) throws -> AssistantSpeechAudio) in speechLog.append(text); return scriptStorage }
         return try script(text)
     }
 }
 // Как в AssistantClient.swift.
-enum AssistantClientError: LocalizedError, Equatable {
-    /// Сервер приложения не настроен в этой сборке.
-    case noServer
-    /// Сервер ответил ошибкой; message — уже понятный человеку текст.
-    case server(status: Int, message: String)
-    /// Ответ не разобрать или в нём ничего нет.
-    case badReply
-    /// Вместо звука пришло что‑то другое.
-    case notAudio
-
-    var errorDescription: String? {
-        switch self {
-        case .noServer: return "Умный помощник сейчас недоступен — работаю без сети.".tr
-        case .server(_, let message): return message
-        case .badReply: return "Помощник ответил непонятно. Попробуйте ещё раз.".tr
-        case .notAudio: return "Не удалось получить голос — прочитаю системным.".tr
-        }
-    }
-
-    var status: Int? {
-        if case .server(let status, _) = self { return status }
-        return nil
-    }
-}
-
 struct AssistantSpeechAudio: Sendable {
-    let data: Data
     let voice: String?
     let fallback: Bool
+    var keep = true
+    let chunks: AsyncThrowingStream<Data, Error>
+}
+enum AssistantClientError: Error, Equatable {
+    case noServer
+    case server(status: Int, message: String)
+    case badReply, notAudio
 }

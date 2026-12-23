@@ -1041,7 +1041,7 @@ extension ProStudioView {
             Text(brushText).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
             Button { Haptics.tap(); studio.brush = false } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 26, height: 26).quietPlate()
+                    .frame(width: 26, height: 26).quietPlate(in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))
@@ -1058,7 +1058,7 @@ extension ProStudioView {
             Text(measureCapsuleText).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink).lineLimit(2)
             Button { Haptics.tap(); studio.tool = .select } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 26, height: 26).quietPlate()
+                    .frame(width: 26, height: 26).quietPlate(in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Закрыть"))
@@ -1382,7 +1382,7 @@ extension ProStudioView {
                     StudioTabRow(items: tabItems, selected: selectedTabID) { selectTab($0) }
                     Button { Haptics.tap(); collapseSheet() } label: {
                         Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                            .frame(width: 32, height: 32).quietPlate()
+                            .frame(width: 32, height: 32).quietPlate(in: Circle())
                             .tapArea(6)
                     }
                     .buttonStyle(.plain)
@@ -3963,7 +3963,7 @@ extension ProStudioView {
             HStack(spacing: 6) {
                 Text("Ведите пальцем по земле — предмет едет следом").font(.footnote).foregroundStyle(Theme.muted)
                 Spacer()
-                Button("Готово") { twin.movingObject = nil }.font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                Button("Готово") { twin.movingObject = nil }.font(.footnote.weight(.bold)).buttonStyle(.quiet)
             }
         }
     }
@@ -4091,7 +4091,7 @@ extension ProStudioView {
             Text(text.tr).font(.headline).foregroundStyle(Theme.ink).multilineTextAlignment(.center).padding(.horizontal, 30)
             if let cancel {
                 Button { Haptics.tap(); cancel() } label: {
-                    Text("Отмена").font(.headline).foregroundStyle(Theme.accent)
+                    Text("Отмена").font(.headline).maketWordLink()
                         .padding(.horizontal, 20)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
