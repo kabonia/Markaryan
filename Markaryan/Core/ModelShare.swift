@@ -56,7 +56,7 @@ struct ModelGoods {
     }
 
     /// Высоту, которую приложение предположило само, получателю не называем.
-    private static func metres(_ plan: FloorPlan) -> [Double] { [plan.width, plan.depth, plan.ceilingGuessed == true ? 0 : plan.ceilingHeight] }
+    private static func metres(_ plan: FloorPlan) -> [Double] { [plan.width, plan.depth, plan.measure?.ceilingGuessed == true ? 0 : plan.ceilingHeight] }
 }
 
 enum ModelShare {
