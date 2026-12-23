@@ -47,7 +47,9 @@ enum ScreenshotRoute {
     static let frame: [String: AppPlace] = [
         "maket-home": .tab(.home), "maket-design": .tab(.design), "maket-money": .tab(.money), "maket-works": .tab(.works), "search": .tab(.search),
         "maket-objects": .objects, "objects-sheet": .objects, "add-room": .addRoom, "price-question": .price, "acceptance": .acceptance,
-        "maket-profile": .profile, "repair-path": .repairPath, "passport": .passport,
+        "maket-profile": .profile, "credits": .credits, "settings": .settings, "notifications": .notifications, "data-account": .privacy,
+        "requisites": .requisites, "join-code": .joinByCode, "help": .help, "write-us": .support, "siri": .siri, "about-app": .about, "ai-consent": .aiConsent,
+        "repair-path": .repairPath, "passport": .passport,
     ]
 
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
@@ -83,7 +85,7 @@ enum ScreenshotRoute {
                                   startExpanded: route != "eng-plan")
             }
         } else if route.hasPrefix("maket-onboarding") {
-            MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
+            MaketOnboardingView(initialStep: Int(route.split { $0 == ":" || $0 == "-" }.last ?? "0") ?? 0) {}
         } else if route == "maket-join" {
             MaketJoinByCodeSheet()
         } else if route == "maket-measure" {
@@ -191,7 +193,7 @@ enum ScreenshotRoute {
             let _ = (WalkthroughView.startStop = WalkStop(rawValue: String(route.dropFirst(5))))
             WalkHouseView.any(DemoContent.villa())
         } else if route.hasPrefix("onboarding") {
-            MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
+            MaketOnboardingView(initialStep: Int(route.split { $0 == ":" || $0 == "-" }.last ?? "0") ?? 0) {}
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
             RenderWalkView(frames: demo.frames, map: demo.map, title: "Демо")
         } else if route.hasPrefix("liveactivity") {
@@ -323,8 +325,6 @@ enum ScreenshotRoute {
             NavigationStack { ReceiptScanView() }
         } else if route == "photo-room" {
             NavigationStack { PhotoRoomView() }
-        } else if route == "help" {
-            SupportView()
         } else if route == "helpguide" {
             HelpGuideView(guide: HelpGuide.all[0])
         } else if route == "support" {
@@ -512,6 +512,10 @@ enum ScreenshotRoute {
             ProjectKindDemoRoute(state: String(route.dropFirst(5)))
         } else if route == "billing" {
             BillingView()
+        } else if route == "data-facts" {
+            NavigationStack { DataFactsView() }
+        } else if route == "permissions" {
+            NavigationStack { MaketPermissionsView() }
         } else if route.hasPrefix("intro:"), let intro = FeatureIntro(rawValue: String(route.dropFirst(6))) {
             FeatureIntroSheet(intro: intro)
         } else {
