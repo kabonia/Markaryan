@@ -58,6 +58,20 @@ import Foundation
         }.joined(separator: "\n")
     }
 
+    /// К письму о Нике — или если экран при ней ушёл сам: последние строки, сколько влезет. О другом — пусто.
+    func letter(about text: String, feature: String?, limit: Int = 700) -> String {
+        let words = text.lowercased()
+        let about = feature == "helper" || ["ник", "помощни", "голос", "nika", "assistant", "voice"].contains { words.contains($0) }
+        guard !entries.isEmpty, about || entries.contains(where: \.slipped) else { return "" }
+        var lines: [Substring] = [], total = 0
+        for line in self.text.split(separator: "\n").reversed() {
+            total += line.count + 1
+            if total > limit { break }
+            lines.append(line)
+        }
+        return "\n\n" + lines.reversed().joined(separator: "\n")
+    }
+
     private static func clock(_ at: TimeInterval) -> String {
         let seconds = Int(at.rounded(.down)) % 86_400
         return String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)

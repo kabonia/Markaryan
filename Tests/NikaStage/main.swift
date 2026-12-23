@@ -461,8 +461,13 @@ MainActor.assumeIsolated {
     check(diary.entries.last?.after == "estimate" && diary.entries.last?.slipped == false, "she was asked to open it")
     diary.look(30, "acceptance")
     check(diary.entries.first { $0.at == 30 }?.slipped == false, "nothing changed — nothing to say")
+    check(diary.letter(about: "Не сходится смета", feature: "estimate").contains("экран ушёл сам"), "the screen went by itself — any letter tells about it")
+    check(NikaDiary().letter(about: "Ника не сворачивается", feature: nil).isEmpty, "nothing written — nothing to send")
     for second in 0..<200 { did(second % 2 == 0 ? .fold : .tapped, at: 100 + Double(second)) }
     check(diary.entries.count == NikaDiary.limit, "the last fifty")
+    let letter = diary.letter(about: "Ника не сворачивается", feature: nil)
+    check(letter.count <= 702 && letter.hasSuffix("acceptance") == false && letter.contains("fold: panel → pill"), "the letter fits the message: \(letter.count)")
+    check(diary.letter(about: "Где чеки?", feature: "receipts").isEmpty, "a letter about something else does not carry it")
     let away = NikaDiary.name(.away(.phone)), said = NikaDiary.name(.did(.saved, "Записала 20 000 ₽", detail: "плитка", undo: true))
     check(away == "away phone" && said == "did saved", "names of events: \(away), \(said)")
 }

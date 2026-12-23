@@ -1920,7 +1920,9 @@ import os
     private func filming() async {
         let mine = turn
         Haptics.success()
-        let words = "Снимаю видеоролик прогулки. Приложение не сворачивайте — ход виден на экране.".tr
+        // Сколько ждать и можно ли свернуть — одни слова на всё приложение.
+        let wait = AIWait.walkVideo.text { $0.tr }
+        let words = "Снимаю видеоролик".tr + ". " + wait.time + " " + wait.app
         appendAssistant(words)
         send(.did(.shown, "Снимаю видеоролик".tr, detail: "", undo: false))
         await say(words)

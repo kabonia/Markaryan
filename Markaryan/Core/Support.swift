@@ -119,7 +119,8 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         // Операция прикладывается сама: последнее списание за двое суток и версия — оператору не нужно переспрашивать.
         let attachment = await operationNote()
         body["operation"] = attachment
-        body["text"] = String((text + "\n\n" + attachment).prefix(2000))
+        // Письмо о Нике — с её последними переходами (без слов человека): видно, что меняло экран.
+        body["text"] = String((text + "\n\n" + attachment + NikaDiary.shared.letter(about: text, feature: feature)).prefix(2000))
         let ticket = await post("v1/support/tickets", body)
         if let ticket { upsert(ticket); markSeen(ticket) }
         return ticket
