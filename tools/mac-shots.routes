@@ -185,3 +185,10 @@ about-app
 ai-consent
 # «Голос Ники»: Настройки → «Голос Ники».
 nika-settings
+# «3D‑модель ссылкой»: отправка, готово, прежний сервер, нет связи, дошло не всё.
+model-link
+model-link-ready
+model-link-apple
+model-link-offline
+model-link-half
+evening:model-link-ready
