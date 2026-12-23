@@ -13,6 +13,8 @@ struct ExportSendSheet: View {
 
     /// Комната, из которой открыли; nil — объект целиком.
     let planID: UUID?
+    /// Окном каркаса (AppWindow) — стек уже есть; листом по‑старому — свой.
+    private let embedded: Bool
 
     enum Scope: Hashable { case room, all }
 
@@ -50,9 +52,15 @@ struct ExportSendSheet: View {
     @State private var picked: Set<Format>
 
     /// `formats` — что отмечено сразу (из «Документов» объекта — выбранный документ); nil — смета и акт.
-    init(planID: UUID?, formats: Set<Format>? = nil) {
+    /// `member` — получатель уже выбран («Отправить» у человека в «Команде»).
+    init(planID: UUID?, formats: Set<Format>? = nil, member: UUID? = nil, embedded: Bool = false) {
         self.planID = planID
+        self.embedded = embedded
         _picked = State(initialValue: formats ?? [.smeta, .act])
+        if let member {
+            _recipient = State(initialValue: .member(member))
+            _chosenRecipient = State(initialValue: true)
+        }
     }
     @State private var cad: CADExport.Format?
     @State private var chosenRecipient = false
@@ -82,7 +90,7 @@ struct ExportSendSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header

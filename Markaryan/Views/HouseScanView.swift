@@ -57,8 +57,12 @@ private struct HouseScanWalkView: View {
     /// «Готово» без предупреждения — от 60 % покрытия.
     private var enoughCoverage: Bool { recorder.coverage.total >= 0.6 }
 
+    /// Обход идёт или ещё не сохранён: ссылка и голос подождут, крестик спросит.
+    private var busy: Bool { (phase == .scanning || phase == .control) && recorder.frameCount > 0 }
+
     var body: some View {
         content
+            .holdsScreen(busy || phase == .uploading)
             .onAppear {
                 pending = HouseScanStore.pending()
                 if beginsAtOnce, !didBegin { didBegin = true; startRecording() }
@@ -157,7 +161,7 @@ private struct HouseScanWalkView: View {
 
     private func close() {
         // На шаге «Контрольный размер» обход ещё не сохранён: крестик без вопроса стёр бы весь обход.
-        if (phase == .scanning || phase == .control) && recorder.frameCount > 0 { confirmCancel = true } else { dismiss() }
+        if busy { confirmCancel = true } else { dismiss() }
     }
 
     /// Сбой камеры ARKit: понятный текст, перезапуск камеры или выход (вместо чёрного экрана).

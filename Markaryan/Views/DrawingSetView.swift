@@ -53,6 +53,7 @@ struct DrawingSetView: View {
     var address = ""
     /// Инженерные сети — как на экране «Инженерные сети» этого объекта (один источник для экрана и листов).
     var engineering: DrawingEngineeringInput? = nil
+    private let embedded: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var settings = DrawingExportSettings.load()
@@ -72,8 +73,10 @@ struct DrawingSetView: View {
     @State private var exportNote: String? = nil
 
     /// `audience` — с какого набора открыть (из «Инженерных сетей» — «Прорабу и бригаде»).
+    /// `embedded` — страницей (PlaceScreen): стек и «Назад» уже есть.
     init(source: DrawingSource, objectName: String, address: String = "", engineering: DrawingEngineeringInput? = nil,
-         audience: DrawingAudience = .full) {
+         audience: DrawingAudience = .full, embedded: Bool = false) {
+        self.embedded = embedded
         self.source = source
         self.objectName = objectName
         self.address = address
@@ -96,7 +99,7 @@ struct DrawingSetView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             VStack(spacing: 0) {
                 controls
                 ZStack {
@@ -122,8 +125,10 @@ struct DrawingSetView: View {
             .navigationTitle(Text("Чертежи"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Text("Готово") }
+                if !embedded {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { dismiss() } label: { Text("Готово") }
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) { exportMenu }
             }

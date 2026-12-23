@@ -294,6 +294,7 @@ struct MeshEditorView: View {
             }
         }
         .statusBarHidden()
+        .holdsScreen(model.changed)
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
             Button("Остаться", role: .cancel) {}

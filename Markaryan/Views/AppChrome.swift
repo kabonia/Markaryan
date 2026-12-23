@@ -375,7 +375,7 @@ struct DayEveningChip: View {
 
 /// Плитка кредитов в шапке вкладок: число крупно, слово под ним («21 / кредит»), тихая жёлтая. Пока баланс грузится —
 /// «…»; без сервера оплаты или с выключенной оплатой — не показывается. Сама экран не открывает: её кладут в
-/// `NavigationLink { BillingView() }`.
+/// `PlaceLink(place: .credits)`.
 struct BalanceChip: View {
     @ObservedObject private var billing = BillingCenter.shared
 
@@ -420,8 +420,8 @@ struct BalanceChip: View {
 // MARK: - Плитка профиля в шапке
 
 /// Плитка профиля в шапке (слева): буква имени или значок человека; днём графитовая с жёлтой буквой, вечером жёлтая
-/// с чёрной. Красная цифра — новые ответы поддержки. Касание открывает профиль (`store.tab = 4`: на iPhone — лист,
-/// на iPad — раздел боковой панели).
+/// с чёрной. Красная цифра — новые ответы поддержки. Касание открывает профиль: на iPhone — окно, на iPad — раздел
+/// боковой панели.
 struct AvatarButton: View {
     var size: CGFloat = 50
     @EnvironmentObject private var store: AppStore
@@ -433,7 +433,7 @@ struct AvatarButton: View {
         let unread = support.unread
         Button {
             Haptics.tap()
-            store.tab = 4
+            AppNavigator.shared.open(.profile)
         } label: {
             MaketAvatarTile(letter: initial, size: size)
                 .overlay(alignment: .topTrailing) { MaketCountBadge(count: unread).offset(x: 6, y: -6) }
@@ -498,111 +498,143 @@ enum AssistantNameForm {
 
 // MARK: - Шапка вкладок
 
-/// Шапка вкладки — одна на все: слева плитка профиля, посередине мелко — раздел, крупно — открытый объект со стрелкой ⌄,
-/// справа плитка кредитов. Стоит первым блоком в прокрутке экрана.
-/// • `MaketTabHeader("Деньги") { … }` — касание названия объекта открывает меню из блока;
-/// • `MaketTabHeader("Деньги", onObject: { … })` — открывает своё окно («Мои объекты»);
-/// • `MaketTabHeader("Поиск", title: "Что найти?")` — свой заголовок вместо объекта, без стрелки.
-/// `section` и `title` — русские ключи или уже переведённые строки. `back` — вместо профиля «Назад» (экран открыт поверх).
-struct MaketTabHeader<Choices: View>: View {
+extension AppTab {
+    /// Имя вкладки по‑русски — оно же заголовок раздела для помощника.
+    var title: String {
+        switch self {
+        case .home: return "Дом"
+        case .design: return "Дизайн"
+        case .money: return "Деньги"
+        case .works: return "Работы"
+        case .search: return "Поиск"
+        case .profile: return "Профиль"
+        }
+    }
+    /// Имя на языке приложения. У «Дома» и «Работ» свои переводы: в других местах те же слова значат здание и цену труда.
+    var name: String {
+        if AppLanguage.isRussian { return title }
+        switch self {
+        case .home: return "Вкладка «Дом»".tr
+        case .works: return "Вкладка «Работы»".tr
+        default: return title.tr
+        }
+    }
+    /// Слова вкладки, пока объект пуст. Русский ключ.
+    var words: String {
+        switch self {
+        case .home, .profile: return "С чего начнём?"
+        case .design: return "Комната в новом стиле"
+        case .money: return "Сколько это стоит?"
+        case .works: return "Кто и когда"
+        case .search: return "Что найти?"
+        }
+    }
+}
+
+/// Шапка вкладки — одна на пяти страницах, стоит над прокруткой: слева плитка профиля, в середине мелко — раздел,
+/// крупно — открытый объект со стрелкой ⌄, справа кредиты. Касание середины открывает «Мои объекты» всегда — и пока
+/// вместо имени стоят слова вкладки. Ставит её `.tabRoot(_:)`, настраивать нечего.
+struct MaketTabHeader: View {
+    let tab: AppTab
     @EnvironmentObject private var store: AppStore
-    private let section: String
-    private let title: String?
-    private let back: (() -> Void)?
-    private let onObject: (() -> Void)?
-    private let choices: Choices?
-
-    init(_ section: String, @ViewBuilder choices: () -> Choices) {
-        self.section = section
-        self.title = nil
-        self.back = nil
-        self.onObject = nil
-        self.choices = choices()
-    }
-
-    fileprivate init(section: String, title: String?, back: (() -> Void)?, onObject: (() -> Void)?) {
-        self.section = section
-        self.title = title
-        self.back = back
-        self.onObject = onObject
-        self.choices = nil
-    }
+    @AppStorage(MaketUserName.key) private var userName = ""
 
     var body: some View {
         HStack(spacing: 12) {
-            if let back {
-                CircleGlassButton("chevron.left", label: "Назад", size: 50, action: back)
-            } else {
-                AvatarButton()
-            }
-            middle.frame(maxWidth: .infinity, alignment: .leading)
-            NavigationLink { BillingView() } label: { BalanceChip() }
+            AvatarButton()
+            Button { Haptics.tap(); AppNavigator.shared.open(.objects) } label: { object }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .tourSpot(.object)
+            PlaceLink(place: .credits) { BalanceChip() }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
         }
         .frame(minHeight: 54)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
-    @ViewBuilder private var middle: some View {
-        if let choices {
-            Menu { choices } label: { names(arrow: true) }
-                .accessibilityHint(Text("Выбрать объект"))
-        } else if let onObject {
-            Button { Haptics.tap(); onObject() } label: { names(arrow: true) }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                .accessibilityHint(Text("Выбрать объект"))
-        } else {
-            names(arrow: false)
-        }
-    }
-
-    private var bigTitle: String {
-        if let title { return title.tr }
+    /// Один пустой объект без имени: называть его «Мой объект ⌄» рано — вместо имени слова вкладки.
+    private var name: String {
+        if store.isFreshStart { return tab.words.tr }
         return store.inObject ? store.projectDisplayName : "Без объекта".tr
     }
 
-    private func names(arrow: Bool) -> some View {
+    private var section: String { tab == .home ? greeting : tab.name }
+
+    /// «Доброе утро, Елена»; в самом начале — «Добро пожаловать».
+    private var greeting: String {
+        if store.isFreshStart { return "Добро пожаловать".tr }
+        let hello: String
+        switch Calendar.current.component(.hour, from: .now) {
+        case 5..<12: hello = "Доброе утро"
+        case 12..<17: hello = "Добрый день"
+        case 17..<23: hello = "Добрый вечер"
+        default: hello = "Доброй ночи"
+        }
+        let clean = userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? hello.tr : String(format: "%@, %@".tr, hello.tr, clean)
+    }
+
+    private var object: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !section.isEmpty {
-                Text(section.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            }
+            Text(verbatim: section).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                .lineLimit(1).minimumScaleFactor(0.8)
             HStack(spacing: 5) {
-                Text(bigTitle).maketFont(21.5, .black, relativeTo: .title3).tracking(-0.7).foregroundStyle(Theme.ink)
-                if arrow {
+                // Длинное имя сначала чуть сжимается, потом обрезается; стрелка и кредиты видны всегда.
+                Text(verbatim: name).maketFont(21.5, .black, relativeTo: .title3).tracking(-0.7).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.82).truncationMode(.tail)
+                if !store.isFreshStart {
                     Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink)
-                        .accessibilityHidden(true)
+                        .layoutPriority(1)
                 }
             }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .frame(minHeight: 48)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: name))
+        .accessibilityValue(Text(verbatim: section))
+        .accessibilityHint(Text("Выбрать объект"))
+        .accessibilityAddTraits([.isButton, .isHeader])
     }
 }
 
-extension MaketTabHeader where Choices == EmptyView {
-    /// Название объекта (или свой `title`) без меню: касание — `onObject`, без него стрелки нет.
-    init(_ section: String, title: String? = nil, back: (() -> Void)? = nil, onObject: (() -> Void)? = nil) {
-        self.init(section: section, title: title, back: back, onObject: onObject)
+/// Корень вкладки: шапка закреплена над прокруткой, системной полосы нет, под шапкой и часами — цвет страницы.
+private struct TabRootChrome: ViewModifier {
+    let tab: AppTab
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                MaketTabHeader(tab: tab)
+                    .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 8)
+                    .readableWidth()
+                    .frame(maxWidth: .infinity)
+                    .background { Theme.background.ignoresSafeArea(edges: .top) }
+            }
     }
 }
 
-/// Корень вкладки: своя шапка (`MaketTabHeader`) стоит в прокрутке, системной полосы нет, а место под часами закрыто
-/// цветом страницы — строки не проезжают сквозь время и заряд.
-struct TabRootChrome: ViewModifier {
-    var enabled = true
+/// Слова вкладки заголовком под шапкой: объектов несколько, а открытый пуст (в шапке тогда его имя).
+struct TabWords: View {
+    let tab: AppTab
+    @EnvironmentObject private var store: AppStore
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if enabled {
-            content
-                .toolbar(.hidden, for: .navigationBar)
-                .maketStatusBarPlate()
-        } else {
-            content
+    var body: some View {
+        if store.isActiveObjectBlank, !store.isFreshStart {
+            Text(tab.words.tr).screenTitleStyle().accessibilityAddTraits(.isHeader)
         }
+    }
+}
+
+extension View {
+    /// Корень вкладки — с общей шапкой: `MoneyHubView().tabRoot(.money)`.
+    func tabRoot(_ tab: AppTab) -> some View { modifier(TabRootChrome(tab: tab)) }
+
+    /// Поля корня вкладки. Снизу запас: последнюю строку можно поднять из‑под шара Ники.
+    func tabRootColumn() -> some View {
+        padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 92).readableWidth()
     }
 }
 

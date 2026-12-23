@@ -116,20 +116,17 @@ struct LiveHomeView: View {
         .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
-    /// Только для снимков экрана: к какому месту главной прокрутить при открытии (`maket-home-shelves`).
-    @MainActor static var shotScrollTarget: String?
-
     private var homeBody: some View {
         let first = firstRun
         let blank = isBlank
         let path = MaketPath.active(store)
-        return routes(ScrollViewReader { scroll in ScrollView {
+        return routes(ScrollViewReader { _ in ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 MaketHomeHeader(
                     scroll: headerScroll,
                     showsCredits: Self.hasBilling && billing.me?.enabled != false,
                     credits: billing.me?.credits,
-                    openProfile: { store.tab = 4 },
+                    openProfile: { AppNavigator.shared.open(.profile) },
                     openCredits: { showCredits = true },
                     openHistory: { showCreditsHistory = true },
                     openPayments: { showBilling = true },
@@ -160,10 +157,6 @@ struct LiveHomeView: View {
             .tileScope("liveHome")
             .readableWidth()
         }
-        .onAppear {
-            guard let target = Self.shotScrollTarget else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { scroll.scrollTo(target, anchor: .top) }
-        }
         // Верх ленты — от него шапка меряет прокрутку; под часами вуаль, пока лента прокручена.
         .overlay(alignment: .top) { MaketHomeTopEdge(scroll: headerScroll, topPadding: 4) }
         .coordinateSpace(.named(MaketHeaderScroll.space))
@@ -186,8 +179,6 @@ struct LiveHomeView: View {
         }
         // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт. Только у главной,
         // чтобы блок объекта во вкладке «Объекты» не открыл ту же функцию второй раз.
-        .onChange(of: helper.pendingFeature) { _, id in openPending(id) }
-        .onAppear { openPending(helper.pendingFeature) }
         // Удалили объект, комнату или файл — напоминание о скане перечитывается сразу.
         .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in
             unsentScans = HouseScanStore.pending().count
@@ -668,7 +659,7 @@ struct LiveHomeView: View {
         case .start: showStart = true
         case .scan: scan()
         case .feature(let id): open(id)
-        case .tab(let tab): if tab == 1 { MoneyHubSection.estimate.open(in: store) } else { store.tab = tab }
+        case .tab(let tab): AppNavigator.shared.open(tab == 1 ? .estimate : .tab(AppTab(rawValue: tab) ?? .home))
         case .object: showObject = true
         }
     }
@@ -691,7 +682,7 @@ struct LiveHomeView: View {
 
     /// Скан комнаты; камера запрещена — «Нет доступа к камере» с настройками и вводом размеров.
     private func scan() {
-        if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
+        AppNavigator.shared.open(.scanRoom)
     }
 
     // MARK: Пульт функций

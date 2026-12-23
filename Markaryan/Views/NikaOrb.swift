@@ -472,7 +472,9 @@ struct NikaFloatingOrb: View {
 
     static func restPoint(in size: CGSize, onLeft: Bool, storedY: Double, defaultBottom: CGFloat) -> CGPoint {
         let x = onLeft ? edge + touch / 2 : size.width - edge - touch / 2
-        let y = storedY < 0 ? size.height - defaultBottom - touch / 2 : CGFloat(storedY) * size.height
+        // Ниже своего места шар не опускается: перетащенный раньше к самому низу, он лёг бы на панель вкладок.
+        let lowest = size.height - defaultBottom - touch / 2
+        let y = storedY < 0 ? lowest : min(CGFloat(storedY) * size.height, lowest)
         return clamped(CGPoint(x: x, y: y), in: size, edge: edge)
     }
 

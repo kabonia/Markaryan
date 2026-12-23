@@ -187,16 +187,12 @@ struct HelperMessage: Identifiable {
         }
     }
 
-    /// Открыть функцию витрины: чат поддержки закрывается, функцию открывает Главная своим пультом.
+    /// Открыть функцию витрины: чат поддержки закрывается, экран открывает навигатор.
     func openFeature(_ id: String) {
-        guard let store, ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
+        guard ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
         isOpen = false
         closeRequest &+= 1
-        store.tab = 0
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(500))
-            self.pendingFeature = id
-        }
+        AppNavigator.shared.go(.feature(id))
     }
 
     /// Текст ответа без меток ⟦…⟧ (и без недописанной метки в конце, пока ответ стримится).
@@ -406,16 +402,10 @@ struct HelperMessage: Identifiable {
 
     // MARK: Tour
 
-    struct TourStep { let tab: Int?; let icon: String; let title: String; let text: String }
-    let tour: [TourStep] = [
-        // Порядок — как в нижней панели: Дом, Студия, Работы, Деньги; затем Профиль и строка помощника.
-        TourStep(tab: 0, icon: "house.fill", title: "Дом", text: "Ваш объект: рендер, цифры и одно дело «Сейчас» — и всё, чтобы начать новый: скан лидаром, размеры по фото, дизайн по фото, шаблон."),
-        TourStep(tab: 2, icon: "cube.transparent.fill", title: "Студия", text: "Сканируйте любое помещение — комнату, гараж, магазин. Получите план, стиль, визуализацию и чертежи."),
-        TourStep(tab: 3, icon: "hammer.fill", title: "Работы", text: "Ваши объекты: этапы, бюджет план/факт, задачи, фото и журнал решений."),
-        TourStep(tab: 1, icon: "rublesign.circle.fill", title: "Деньги", text: "Калькуляторы материалов и полная смета объекта по рыночным ценам вашего города — с вилкой «дёшево — дорого»."),
-        TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Аватар слева вверху: город для цен, баланс, оформление и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора."),
-        TourStep(tab: nil, icon: "waveform", title: "Голосовой помощник", text: "Жёлтый шар над вкладками — голосовой помощник. Нажмите, затем напишите или скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную». Шар можно перетащить к другому краю."),
-    ]
+    /// Шаги «Что где» — AppTour.swift. Сама экскурсия не открывается: «Помощь», просьба в чате или Нике.
+    let tour = AppTour.steps
+    /// Рамки мест на экране (`View.tourSpot`) — где вырез подсказки.
+    var tourFrames: [AppTour.Place: CGRect] = [:]
 
     func offerTour() { tourStep = -1 }
     /// Экскурсия из чата поддержки: чат закрывается (лист или переход), экскурсия показывает разделы.
@@ -425,18 +415,22 @@ struct HelperMessage: Identifiable {
         startTour()
     }
     func startTour() {
-        // Экскурсия начинается с «Дома» — его памятка после экскурсии уже не нужна.
-        FeatureIntro.home.markSeen()
         tourStep = 0
         applyTourTab()
     }
     func nextTourStep() {
         guard let step = tourStep else { return }
-        if step + 1 < tour.count { tourStep = step + 1; applyTourTab() } else { tourStep = nil }
+        if step + 1 < tour.count { tourStep = step + 1; applyTourTab() } else { endTour() }
     }
-    func endTour() { tourStep = nil }
+    /// Кончилась там же, где началась, — на «Доме»; отказались от экскурсии — остаёмся где были.
+    func endTour() {
+        let toured = (tourStep ?? -1) >= 0
+        tourStep = nil
+        if toured { AppNavigator.shared.go(.tab(.home)) }
+    }
     private func applyTourTab() {
-        if let step = tourStep, step >= 0, let tab = tour[step].tab { store?.tab = tab }
+        guard let step = tourStep, step >= 0, let tab = tour[step].tab.flatMap(AppTab.init(rawValue:)) else { return }
+        AppNavigator.shared.go(.tab(tab))
     }
 }
 
@@ -753,8 +747,20 @@ struct HelperChatContent: View {
     }
 }
 
-/// Экскурсия — подсказки «коуч‑марки»: затемнение с вырезом над разделом в панели вкладок, белая подсказка со стрелкой,
-/// «1 из 6», «Пропустить» и «Далее».
+extension View {
+    /// Место экскурсии «Что где»: рамка этого элемента — вырез подсказки. Ставят шапка (`.object`) и лупа (`.search`); вкладкам
+    /// нужна только на iPad (на iPhone их место знает панель).
+    func tourSpot(_ place: AppTour.Place) -> some View {
+        background {
+            GeometryReader { geo in
+                Color.clear.onChange(of: geo.frame(in: .global), initial: true) { _, frame in HelperCenter.shared.tourFrames[place] = frame }
+            }
+        }
+    }
+}
+
+/// Экскурсия — подсказки «коуч‑марки»: затемнение с вырезом над местом, белая подсказка со стрелкой, «1 из 6», «Пропустить»
+/// и «Далее».
 struct HelperTourOverlay: View {
     @ObservedObject var helper = HelperCenter.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -791,15 +797,20 @@ struct HelperTourOverlay: View {
         }
     }
 
-    /// Где вырез: над вкладкой в плавающей панели (Дом, Работы, Деньги) или вокруг строки помощника над ними.
-    /// Студия и Профиль (их в панели нет) и iPad — без выреза.
+    /// Где вырез: рамка, которую сообщил сам элемент, иначе — вкладка в панели или шар Ники над ней. Места на экране нет —
+    /// подсказка без выреза.
     private func spotlight(step: Int, in size: CGSize) -> Spot? {
-        guard step >= 0, step < helper.tour.count, sizeClass != .regular else { return nil }
-        guard let tab = helper.tour[step].tab else {
-            return Spot(rect: FloatingTabBar.assistantFrame(in: size).insetBy(dx: -6, dy: -6))
+        guard step >= 0, step < helper.tour.count else { return nil }
+        let place = helper.tour[step].place
+        if let frame = helper.tourFrames[place], frame.width > 1, CGRect(origin: .zero, size: size).contains(CGPoint(x: frame.midX, y: frame.midY)) {
+            return Spot(rect: frame.insetBy(dx: -8, dy: -6))
         }
-        guard let center = FloatingTabBar.tabCenter(tab, in: size) else { return nil }
-        return Spot(center: center, radius: 36)
+        guard sizeClass != .regular else { return nil }
+        switch place {
+        case .tab(let tab): return FloatingTabBar.tabCenter(tab, in: size).map { Spot(center: $0, radius: 36) }
+        case .search: return Spot(rect: FloatingTabBar.assistantFrame(in: size).insetBy(dx: -6, dy: -6))
+        case .object: return nil
+        }
     }
 
     private func scrim(_ spot: Spot?) -> some View {
@@ -837,26 +848,29 @@ struct HelperTourOverlay: View {
     }
 
     private func tip(step: Int, spot: Spot?, size: CGSize) -> some View {
+        // Место в верхней половине экрана — подсказка под ним, стрелкой вверх.
+        let below = spot.map { $0.center.y < size.height / 2 } ?? false
         let bottom: CGFloat = spot.map { size.height - $0.rect.minY + 18 } ?? (FloatingTabBar.bottomPadding + FloatingTabBar.height + 40)
+        let top: CGFloat = (spot?.rect.maxY ?? 0) + 18
         let arrowX: CGFloat = spot.map { min(max($0.center.x - size.width / 2, -size.width / 2 + 56), size.width / 2 - 56) } ?? 0
         return tipCard(step: step)
             .padding(20)
             .frame(maxWidth: 520, alignment: .leading)
-            .background(alignment: .bottom) {
+            .background(alignment: below ? .top : .bottom) {
                 if spot != nil {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(Theme.panel)
                         .frame(width: 22, height: 22)
                         .rotationEffect(.degrees(45))
-                        .offset(x: arrowX, y: 9)
+                        .offset(x: arrowX, y: below ? -9 : 9)
                 }
             }
             .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
             .padding(.horizontal, 16)
-            .padding(.bottom, bottom)
-            .frame(maxWidth: .infinity)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .padding(below ? .top : .bottom, below ? top : bottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: below ? .top : .bottom)
+            .transition(.opacity)
     }
 
     @ViewBuilder private func tipCard(step: Int) -> some View {
@@ -866,7 +880,7 @@ struct HelperTourOverlay: View {
                     GradientIconTile("map.fill", palette: .green, size: 44)
                     Text("Показать, что где?").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 }
-                Text("Короткая экскурсия по разделам — меньше минуты. Её можно включить позже в профиле или спросить у помощника.")
+                Text("Шесть коротких подсказок — меньше минуты. Включить позже — в «Помощи» или попросите Нику.")
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
                     Spacer()

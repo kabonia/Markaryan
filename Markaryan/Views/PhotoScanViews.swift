@@ -655,6 +655,7 @@ struct PhotoCaptureView: View {
             }
             .padding(.horizontal, 20).padding(.top, 6)
         }
+        .holdsScreen(!model.fromPhotos && model.hasShots)
         .confirmationDialog("Закрыть съёмку? Снятые кадры удалятся.", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Удалить и закрыть", role: .destructive) { model.cancel(); dismiss() }
             Button("Продолжить", role: .cancel) {}

@@ -26,25 +26,17 @@ enum ProjectPath {
     }
 }
 
-/// Открывает функцию: экраны — переходом, сканы, прогулки и студия — на весь экран. Один на главной и в каталоге.
+/// Открывает функцию витрины её местом (`AppPlace.old`) и витрину с роликами — на весь экран. Один на главной и в каталоге.
 struct FeatureLauncher: ViewModifier {
     @EnvironmentObject private var store: AppStore
     @Binding var open: ShowcaseItem?
     @Binding var watch: ShowcaseStart?
+    @Environment(\.placePage) private var page
+    /// Экран открыт по‑старому (переходом или листом) и своей страницы не держит: функция — обычным переходом поверх него.
     @State private var push: String?
-    @State private var live360: HomeLiveWalk?
-    @State private var studio: HomeLiveWalk?
-    @State private var demoTour = false
-    /// Пояснение перед действием: «это пример» или «сначала добавьте комнату» — вместо молчаливого перехода.
-    @State private var note: LauncherNote?
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $note) { kind in
-                LauncherNoteSheet(kind: kind, onScan: { scanFromNote() }, onContinue: { continueFromNote(kind) })
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            }
             .onChange(of: open) { _, item in
                 guard let item else { return }
                 open = nil
@@ -54,99 +46,20 @@ struct FeatureLauncher: ViewModifier {
             .fullScreenCover(item: $watch) { start in
                 LiveShowcaseView(start: start.item, step: start.step, demoItems: demoItems) { item in
                     watch = nil
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { open = item }
-                }
-            }
-            .fullScreenCover(item: $live360) { walk in
-                if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
-            }
-            .fullScreenCover(item: $studio) { walk in
-                if let plan = walk.plan {
-                    ProStudioScreen(planID: plan.id)
-                } else if store.floorPlans.contains(where: { $0.apartmentID == walk.apartment.id }) {
-                    ProStudioScreen(apartmentID: walk.apartment.id)
-                } else {
-                    ProStudioView(plans: walk.apartment.rooms, focus: nil, title: walk.apartment.name, house: nil, startOutside: false, persist: false)
-                }
-            }
-            .fullScreenCover(isPresented: $demoTour) {
-                if let demo = DemoRenders.apartment {
-                    if let video = DemoCine.video("demo-walk") {
-                        CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Пример видеоролика прогулки".tr)
-                    } else {
-                        PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Пример: кадры прогулки".tr)
-                    }
+                    // Навигатор сам дождётся, пока витрина закроется; обычному переходу нужна пауза.
+                    if page != nil { launch(item) } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { launch(item) } }
                 }
             }
     }
 
-    @MainActor private func launch(_ item: ShowcaseItem) {
-        let plan = store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
-        switch item.id {
-        case "scan": store.showRoomScan = true
-        case "house": store.showHouseScan = true
-        case "ar": store.showAR = true
-        case "live360":
-            // Своих комнат с дизайном нет — сначала честно говорим, что откроется пример.
-            if HomeLiveWalk.usesDemo(store) { note = .demoWalk } else { live360 = HomeLiveWalk.latest(store) }
-        case "studio":
-            if HomeLiveWalk.usesDemo(store) { note = .demoStudio } else { studio = HomeLiveWalk.latest(store) }
-        case "walk":
-            if !HomeLiveWalk.usesDemo(store) {
-                // Свои комнаты с дизайном есть — прогулка по ним: готовый ролик или вопрос с ценой.
-                WalkthroughView.startCine = true
-                live360 = HomeLiveWalk.latest(store)
-            } else if DemoRenders.apartment != nil {
-                demoTour = true
-            } else if plan == nil {
-                note = .needRoom
-            } else {
-                store.tab = 2
-            }
-        // «Помощник» в пути проекта — голосовой: открывается поверх и сразу слушает (текстовый — только в «Поддержке»).
-        case "helper": AssistantBus.shared.listen()
-        case "apartment":
-            if plan == nil { note = .needRoom } else { store.tab = 2 }
-        case "roomDesign", "market", "roomMaterials":
-            // Дизайн, цены и материалы — внутри комнаты: открываем последнюю; нет комнат — объясняем, что сначала нужна комната.
-            if let plan {
-                store.planToOpen = plan.id
-                store.tab = 2
-            } else {
-                note = .needRoom
-            }
-        default: push = item.id
-        }
+    private func launch(_ item: ShowcaseItem) {
+        let place = AppPlace.old[item.id] ?? .allFunctions
+        if page == nil, place.shape == .page { push = item.id } else { AppNavigator.shared.open(place, from: page) }
     }
 
     /// Какие функции витрины сейчас откроют пример, а не своё.
-    @MainActor private var demoItems: Set<String> {
+    private var demoItems: Set<String> {
         HomeLiveWalk.usesDemo(store) ? ["live360", "studio"] : []
-    }
-
-    /// «Сканировать» из пояснения: закрываем лист и открываем скан комнаты.
-    @MainActor private func scanFromNote() {
-        note = nil
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 450_000_000)
-            store.showRoomScan = true
-        }
-    }
-
-    /// Экран «По размерам» — его нет в витрине, открывается только из пояснения «сначала нужна комната».
-    static let manualRoom = "manualRoom"
-
-    /// Второе действие пояснения: посмотреть пример или ввести размеры комнаты.
-    @MainActor private func continueFromNote(_ kind: LauncherNote) {
-        note = nil
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 450_000_000)
-            switch kind {
-            case .demoWalk: live360 = HomeLiveWalk.latest(store)
-            case .demoStudio: studio = HomeLiveWalk.latest(store)
-            case .needRoom: push = Self.manualRoom
-            }
-        }
     }
 }
 
@@ -304,40 +217,10 @@ struct ProjectStartSheet: View {
     }
 }
 
-/// Экран функции для перехода (то, что не открывается на весь экран).
+/// Экран функции витрины по прежнему id — её место со своей цепочкой. Незнакомый адрес — «Все функции».
 struct FeatureScreen: View {
     let id: String
-
-    var body: some View {
-        switch id {
-        case "photoRoom": PhotoRoomView()
-        case "photoScan": PhotoScanHubView()
-        case "parcel": ParcelView()
-        case "houseRooms": HouseFromRoomsView()
-        case "design": PhotoDesignView()
-        case "finish": FinishTryOnView()
-        case "facade": AIVisionStudioView(initialStyle: .object)
-        case "materials": UserMaterialsView()
-        case "docs": DocEstimateHubView()
-        case "houseEstimate": HouseEstimateParamsView()
-        case "fullEstimate": FullEstimateHubView()
-        case "metal": MetalEstimateParamsView()
-        case "calculators": CalculatorsView()
-        case "count": PhotoCountView()
-        case "purchase": ShoppingListView()
-        case "project": ProjectHubView()
-        case "receipt": ReceiptScanView()
-        case "quoteCheck": QuoteCheckView()
-        case "acceptance": AcceptanceView()
-        case "lidarAcceptance": AsBuiltCheckHubView()
-        case "siri": SmetaSiriGuideView()
-        case "reel": ReelMakerView()
-        case "engineering": EngineeringScreen()
-        case FeatureLauncher.manualRoom: MaketManualRoomView()
-        // Незнакомый адрес (старая ссылка, новая функция) — не тупик: каталог всех функций.
-        default: AllFeaturesView()
-        }
-    }
+    var body: some View { PlaceView(AppPlace.old[id] ?? .allFunctions) }
 }
 
 // MARK: - Главная: путь проекта
@@ -759,19 +642,10 @@ struct ShowcaseThumb: View {
 }
 
 
-// MARK: - Поиск по приложению (макет «Поиск» и «Результаты»). Без запроса — «Поиск» и «?», своё поле с микрофоном,
-// недавние запросы, инструменты камерой, калькуляторы и проверка сметы бригады. С запросом — поле и «Отмена», чипы
+// MARK: - Поиск по приложению — своя страница. Без запроса — общая шапка, поле с микрофоном, недавние запросы, две
+// полки инструментов, калькуляторы и «Все функции». С запросом — поле и «Отмена», чипы
 // «Все · Закупка · Работы · Фото · Калькулятор…» и разделы найденного: закупка, задачи, фото, калькуляторы, расчёты,
 // сметы, объекты, комнаты, журнал, бюджет и функции; внизу — «Спросить Нику про …».
-
-/// Куда перейти: найденное в объекте (объект сначала становится текущим), калькуляторы, сметы и экраны пустого поиска.
-private enum AppSearchDestination: Hashable {
-    case tasks, diary, budget, shopping, photos
-    case capabilities, calculators, tileCalculator
-    case calculator(CalculationKind)
-    case saved(UUID)
-    case estimate(String)
-}
 
 /// Чипы над найденным и разделы — в одном порядке. Первые пять — как в макете (видны всегда), остальные — когда нашлось.
 private enum AppSearchFilter: String, CaseIterable, Identifiable {
@@ -958,48 +832,6 @@ enum AppSearchMatch {
     }
 }
 
-/// Инструмент сетки «Инструменты» (4 × 2): что открыть — решает `AppSearchView.runTool`.
-private struct AppSearchTool: Identifiable {
-    let id: String
-    /// Русский ключ.
-    let title: String
-    let symbol: String
-    /// Платный разбор ИИ: фиолетовая плитка и цена в углу.
-    var ai = false
-    /// Что откроется на самом деле, если в приложении инструмент зовётся иначе (русский ключ, для VoiceOver).
-    var hint: String? = nil
-    /// Стеклянный значок «Стекла» (`glass-…`).
-    var glass: String? = nil
-
-    static let all: [AppSearchTool] = [
-        AppSearchTool(id: "ruler", title: "Рулетка", symbol: "ruler", glass: "glass-ruler"),
-        AppSearchTool(id: "area", title: "Площадь", symbol: "cube", glass: "glass-photomeasure"),
-        AppSearchTool(id: "scan", title: "Скан", symbol: "viewfinder", glass: "glass-scan"),
-        AppSearchTool(id: "level", title: "Уровень", symbol: "level", hint: "Приёмка без приёмщика", glass: "glass-shield"),
-        AppSearchTool(id: "barcode", title: "Штрихкод", symbol: "barcode", hint: "Список покупок", glass: "glass-cart"),
-        AppSearchTool(id: "receipt", title: "Чек", symbol: "receipt", glass: "glass-receipt"),
-        AppSearchTool(id: "pano", title: "Панорама", symbol: "pano", glass: "glass-tour"),
-        AppSearchTool(id: "count", title: "Счёт штук", symbol: "circle.grid.2x2", ai: true, glass: "glass-count"),
-    ]
-}
-
-/// Калькулятор сетки «Калькуляторы» (3 × 2 вместе с «Все N»).
-private struct AppSearchCalc: Identifiable {
-    /// Русские ключи.
-    let title: String
-    let detail: String
-    let kind: CalculationKind
-    var id: String { kind.rawValue }
-
-    static let all: [AppSearchCalc] = [
-        AppSearchCalc(title: "Плитка", detail: "и клей, затирка", kind: .tiles),
-        AppSearchCalc(title: "Обои", detail: "рулоны", kind: .wallpaper),
-        AppSearchCalc(title: "Ламинат", detail: "и подложка", kind: .laminate),
-        AppSearchCalc(title: "Краска", detail: "и грунт", kind: .paint),
-        AppSearchCalc(title: "Стяжка", detail: "смесь, мешки", kind: .screed),
-    ]
-}
-
 /// Строка найденного: плитка со значком, название (с подсветкой), подпись и справа — цена, галочка или шеврон.
 private struct AppSearchRow: Identifiable {
     enum Trailing { case chevron, check, value(String) }
@@ -1025,17 +857,12 @@ struct AppSearchView: View {
     @ObservedObject private var billing = BillingCenter.shared
     @AppStorage(HumanVoice.voiceKey) private var voiceGender = "female"
     @AppStorage(AppSearchRecents.key) private var recentRaw = ""
-    @Environment(\.dismiss) private var dismiss
-    /// Открыт переходом (с «Дома»): слева от заголовка — круг «Назад».
-    @Environment(\.isPresented) private var isPresented
+    @Environment(\.openPlace) private var open
     @FocusState private var focused: Bool
     @State private var query = ""
-    @State private var open: ShowcaseItem?
-    @State private var watch: ShowcaseStart?
-    @State private var destination: AppSearchDestination?
     @State private var filter: AppSearchFilter = .all
-    @State private var panorama = false
-    @State private var savedPanorama: PanoramaItem?
+    /// «Фото» из найденного — дневник фото объекта: своего места у него нет.
+    @State private var photoDiary = false
     /// Списки покупок объектов (файлы, не AppStore) — читаются раз на открытие поиска.
     @State private var shoppingLists: [UUID: ShoppingList] = [:]
 
@@ -1143,36 +970,13 @@ struct AppSearchView: View {
         .navigationTitle("Поиск")
         .toolbar(.hidden, for: .navigationBar)
         .maketStatusBarPlate()
-        // Найденное — без вкладок, как в макете «Результаты».
-        .hidesFloatingTabBar(!needle.isEmpty)
+        .helperScreen("Поиск")
         .animation(.snappy(duration: 0.25), value: searching)
         .onChange(of: needle.isEmpty) { _, empty in
             if empty { filter = .all }
         }
-        .navigationDestination(item: $destination) { target in destinationView(target) }
-        .fullScreenCover(isPresented: $panorama) {
-            PanoramaCaptureView { item in savedPanorama = item }
-        }
-        .fullScreenCover(item: $savedPanorama) { item in PanoramaScreen(item: item) }
-        .modifier(FeatureLauncher(open: $open, watch: $watch))
+        .navigationDestination(isPresented: $photoDiary) { ProjectPhotoDiaryView() }
         .task { await loadShopping() }
-    }
-
-    @ViewBuilder private func destinationView(_ target: AppSearchDestination) -> some View {
-        switch target {
-        case .tasks: ProjectTasksView()
-        case .diary: ConstructionDiaryView()
-        case .budget: ProjectBudgetTrackerView()
-        case .shopping: ShoppingListView()
-        case .photos: ProjectPhotoDiaryView()
-        case .capabilities: MaketCapabilitiesView()
-        case .calculators: CalculatorsView()
-        case .tileCalculator: MaketTileCalcView()
-        case .calculator(let kind): CalculatorView(kind: kind)
-        case .saved(let id):
-            if let item = store.calculations.first(where: { $0.id == id }) { SavedCalculationView(item: item) }
-        case .estimate(let id): DocEstimateResultLoader(id: id)
-        }
     }
 
     // MARK: Шапка
@@ -1181,8 +985,9 @@ struct AppSearchView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !searching {
-                titleRow
-                    .padding(.bottom, 18)
+                // Та же шапка, что у остальных вкладок; пока ищут, её место занимает поле.
+                MaketTabHeader(tab: .search)
+                    .padding(.bottom, 10)
                     .transition(.opacity)
             }
             HStack(spacing: 10) {
@@ -1202,61 +1007,49 @@ struct AppSearchView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
         .readableWidth()
-    }
-
-    /// Общая шапка вкладок; поиск открыт поверх «Дома» — вместо профиля «Назад».
-    private var titleRow: some View {
-        let goBack: (() -> Void)? = isPresented ? { dismiss() } : nil
-        return MaketTabHeader("Поиск", title: "Что найти?", back: goBack)
     }
 
     // MARK: Без запроса
 
-    /// Недавние, «Инструменты» 4 × 2, «Калькуляторы» 3 × 2 и «Проверить смету бригады».
+    /// Недавние, примеры, инструменты, калькуляторы и «Все функции».
     private var idle: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
+                TabWords(tab: .search).padding(.top, 14)
                 if !recents.isEmpty { recentRow }
                 examples
-                AppSearchSectionTitle(title: "Инструменты".tr) {
-                    Text("камерой iPhone · бесплатно")
-                        .maketFont(13, .semibold, relativeTo: .footnote)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                toolsGrid
-                AppSearchSectionTitle(title: "Калькуляторы".tr) {
-                    Button { openCalculators() } label: {
-                        Text(String(format: "Все %lld".tr, CalculationKind.allCases.count))
-                            .maketFont(14, .semibold, relativeTo: .subheadline)
-                            .foregroundStyle(NikaInk.accentInk)
-                    }
-                    .buttonStyle(.plain)
-                }
-                calculatorsGrid
-                AppSearchQuoteCard(price: quotePrice) {
-                    Haptics.tap()
-                    launch("quoteCheck")
-                }
-                // Каталог всех функций с ценами — отсюда, пока ничего не ищут.
-                MaketActionRow(symbol: "square.grid.2x2.fill", title: "Что умеет приложение") {
-                    Haptics.tap()
-                    destination = .capabilities
-                }
-                .padding(.horizontal, 12)
-                .appSearchCard(Theme.Radius.card)
-                .padding(.top, 10)
+                MaketGlassShelf(title: "Инструменты", items: tools).padding(.top, 8)
+                MaketGlassShelf(title: "Калькуляторы", items: calculatorShelf).padding(.top, 8)
+                MaketActionGroup { PlaceRow(.allFunctions, "square.grid.2x2", "Все функции", "с ценами и роликами", clip: "magic", last: true) }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 28)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 92)
             .readableWidth()
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Каждый инструмент сразу открывает камеру или счёт. На месте «Площади» встанет «Уровень», когда приедет его экран.
+    private var tools: [MaketGlassFunction] {
+        [.place(.ruler, "ruler", "Рулетка", open: open),
+         .place(.scanRoom, "scan", "Скан комнаты", open: open),
+         .place(.barcode, "box", "Штрихкод", open: open),
+         .place(.scanReceipt, "receipt", "Снять чек", open: open),
+         .place(.area, "photomeasure", "Площадь", open: open),
+         .place(.level, "screed", "Ровность стен", open: open),
+         .place(.panorama, "photo", "Панорама", open: open),
+         .place(.countPhoto, "count", "Посчитать штуки", open: open)]
+    }
+
+    private var calculatorShelf: [MaketGlassFunction] {
+        [.place(.calculator(CalculationKind.tiles.rawValue), "tiles", "Плитка", open: open),
+         .place(.calculator(CalculationKind.paint.rawValue), "roller", "Краска", open: open),
+         .place(.calculator(CalculationKind.concreteMix.rawValue), "concrete", "Бетон", open: open),
+         .place(.calculators, "calc", "Все", open: open)]
     }
 
     /// Пустой поиск: что здесь ищется и примеры запросов — нажатие подставляет пример в поле.
@@ -1291,40 +1084,6 @@ struct AppSearchView: View {
         }
         .padding(.horizontal, -16)
         .padding(.top, 10)
-    }
-
-    private var toolsGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-            ForEach(AppSearchTool.all) { tool in
-                AppSearchToolTile(tool: tool, badge: tool.ai ? countBadge : nil) { runTool(tool) }
-            }
-        }
-    }
-
-    private var calculatorsGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-            ForEach(AppSearchCalc.all) { calc in
-                Button { openCalculator(calc.kind) } label: {
-                    AppSearchCalcCell(title: calc.title.tr, detail: calc.detail.tr)
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.96))
-            }
-            Button { openCalculators() } label: {
-                AppSearchAllCalcCell(count: CalculationKind.allCases.count)
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.96))
-        }
-    }
-
-    /// Метка цены на «Счёт штук» — цена разбора фото, как в каталоге функций. «Бесплатно» и «Из пакета» — без метки.
-    private var countBadge: String? {
-        guard let label = FeatureCatalog.label(FeatureCatalog.price(of: "count"), billing: billing), label.style == .credits else { return nil }
-        return label.text
-    }
-
-    /// «от 3 кр.» у проверки сметы — цена из каталога функций (разбор фото и цены рынка).
-    private var quotePrice: String? {
-        FeatureCatalog.label(FeatureCatalog.price(of: "quoteCheck"), billing: billing)?.text
     }
 
     // MARK: С запросом
@@ -1449,8 +1208,8 @@ struct AppSearchView: View {
         guard hits.objectMatch else { return nil }
         return AppSearchRow(id: "object-\(hits.id)", icon: "building.2", title: hits.name,
                             subtitle: hits.address.isEmpty ? "Адрес не указан".tr : hits.address) {
-            // Объекты живут в своей вкладке (5); 3 — «Работы».
-            go(hits.objectID) { store.tab = 5 }
+            // Объект выбран — показать его «Дом».
+            show(hits.objectID, .tab(.home))
         }
     }
 
@@ -1458,10 +1217,7 @@ struct AppSearchView: View {
         hits.rooms.map { plan -> AppSearchRow in
             AppSearchRow(id: "room-\(hits.id)-\(plan.id)", icon: "square.split.bottomrightquarter", title: plan.name.tr,
                          subtitle: join([Units.area(plan.area), tag(hits)])) {
-                go(hits.objectID) {
-                    store.tab = 2
-                    store.planToOpen = plan.id
-                }
+                show(hits.objectID, .room(plan.id))
             }
         }
     }
@@ -1480,7 +1236,7 @@ struct AppSearchView: View {
             let plan: String? = item.planned > 0 ? String(format: "План %@".tr, CalculationEngine.money(item.planned)) : nil
             return AppSearchRow(id: "budget-\(hits.id)-\(item.id)", icon: "rublesign.circle", title: item.title.tr,
                                 subtitle: join([plan, tag(hits)])) {
-                show(hits.objectID, .budget)
+                show(hits.objectID, .spending)
             }
         }
     }
@@ -1488,7 +1244,7 @@ struct AppSearchView: View {
     private var calculatorRows: [AppSearchRow] {
         calculators.map { kind -> AppSearchRow in
             AppSearchRow(id: "calc-\(kind.rawValue)", icon: kind.icon, title: kind.title.tr, subtitle: kind.summary.tr) {
-                push(.calculator(kind))
+                push(.calculator(kind.rawValue))
             }
         }
     }
@@ -1497,7 +1253,7 @@ struct AppSearchView: View {
         calculations.map { item -> AppSearchRow in
             AppSearchRow(id: "saved-\(item.id)", icon: item.kind.icon, title: item.kind.title.tr,
                          subtitle: join([item.object, item.date.formatted(date: .abbreviated, time: .omitted)])) {
-                push(.saved(item.id))
+                push(.calculation(item.id))
             }
         }
     }
@@ -1506,7 +1262,7 @@ struct AppSearchView: View {
         estimates.map { item -> AppSearchRow in
             AppSearchRow(id: "estimate-\(item.id)", icon: "doc.richtext", title: item.title,
                          subtitle: join([item.city, CalculationEngine.money(item.total)])) {
-                push(.estimate(item.id))
+                push(.savedEstimate(item.id))
             }
         }
     }
@@ -1514,9 +1270,7 @@ struct AppSearchView: View {
     private var featureRows: [AppSearchRow] {
         features.map { item -> AppSearchRow in
             AppSearchRow(id: "feature-\(item.id)", icon: "sparkles", title: item.name.tr, subtitle: item.why.tr) {
-                Haptics.tap()
-                remember()
-                open = item
+                push(.feature(item.id))
             }
         }
     }
@@ -1542,7 +1296,7 @@ struct AppSearchView: View {
                 Haptics.selection()
                 filter = .photos
             } else {
-                show(item.objectID, .photos)
+                go(item.objectID) { photoDiary = true }
             }
         } label: {
             Color.clear
@@ -1634,46 +1388,8 @@ struct AppSearchView: View {
         action()
     }
 
-    private func show(_ objectID: UUID?, _ target: AppSearchDestination) {
-        go(objectID) { destination = target }
-    }
-
-    private func push(_ target: AppSearchDestination) {
-        Haptics.tap()
-        remember()
-        destination = target
-    }
-
-    /// Функция витрины по id — тем же пультом, что на «Доме» и в «Что умеет приложение».
-    private func launch(_ id: String) {
-        open = ShowcaseItem.all.first { $0.id == id }
-    }
-
-    /// Инструменты макета → настоящие функции: рулетка и площадь — AR‑рулетка, уровень — ровность стен лидаром
-    /// («Приёмка без приёмщика»), штрихкод — список покупок со сканером, панорама — съёмка 360°, остальное — функции
-    /// витрины с тем же id (скан комнаты, чек → в бюджет, счёт по фото).
-    private func runTool(_ tool: AppSearchTool) {
-        Haptics.tap()
-        switch tool.id {
-        case "ruler", "area": launch("ar")
-        case "level": launch("acceptance")
-        case "barcode": destination = .shopping
-        case "pano": panorama = true
-        default: launch(tool.id)
-        }
-    }
-
-    /// Плитка — калькулятор плитки по обмеру из макета, остальные — свои калькуляторы.
-    private func openCalculator(_ kind: CalculationKind) {
-        Haptics.tap()
-        let target: AppSearchDestination = kind == .tiles ? .tileCalculator : .calculator(kind)
-        destination = target
-    }
-
-    private func openCalculators() {
-        Haptics.tap()
-        destination = .calculators
-    }
+    private func show(_ objectID: UUID?, _ place: AppPlace) { go(objectID) { open(place) } }
+    private func push(_ place: AppPlace) { go(nil) { open(place) } }
 }
 
 // MARK: Детали экрана поиска
@@ -1850,144 +1566,6 @@ private struct AppSearchSectionTitle<Trailing: View>: View {
         .padding(.horizontal, 2)
         .padding(.top, top)
         .padding(.bottom, 8)
-    }
-}
-
-/// Плитка инструмента 80: значок в плитке 36 (зелёной, у платного ИИ — фиолетовой) и подпись; цена — в углу.
-private struct AppSearchToolTile: View {
-    let tool: AppSearchTool
-    let badge: String?
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                if let glass = tool.glass.flatMap({ GlassIcon.name(forAsset: $0) }) {
-                    GlassIconImage(name: glass, size: 38, radius: 12)
-                } else {
-                    Image(systemName: tool.symbol)
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(tool.ai ? Theme.assistant : NikaInk.accentInk)
-                        .frame(width: 36, height: 36)
-                        .background(tool.ai ? Theme.assistantTint : Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .accessibilityHidden(true)
-                }
-                Text(verbatim: tool.title.tr)
-                    .font(NikaInk.font(12.5, NikaInk.w650))
-                    .foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity)
-            .frame(height: 80)
-            .appSearchCard(18)
-            .overlay(alignment: .topTrailing) {
-                if let badge {
-                    Text(verbatim: badge)
-                        .font(NikaInk.font(10, NikaInk.w750))
-                        .foregroundStyle(Theme.assistant)
-                        .padding(.top, 5)
-                        .padding(.trailing, 6)
-                }
-            }
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.96))
-        .accessibilityHint(Text(verbatim: tool.hint?.tr ?? ""))
-    }
-}
-
-/// Карточка калькулятора: название 14 и подпись 11.5.
-private struct AppSearchCalcCell: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: title)
-                .font(NikaInk.font(14, NikaInk.w650))
-                .foregroundStyle(Theme.ink)
-            Text(verbatim: detail)
-                .maketFont(13, .medium, relativeTo: .footnote)
-                .foregroundStyle(Theme.muted)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 10)
-        .padding(.horizontal, 11)
-        .appSearchCard(16)
-    }
-}
-
-/// «Все N ›» — той же высоты, что карточки калькуляторов.
-private struct AppSearchAllCalcCell: View {
-    let count: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: "Ag").font(NikaInk.font(14, NikaInk.w650))
-            Text(verbatim: "Ag").maketFont(13, .medium, relativeTo: .footnote)
-        }
-        .hidden()
-        .accessibilityHidden(true)
-        .frame(maxWidth: .infinity)
-        .overlay {
-            HStack(spacing: 2) {
-                Text(verbatim: String(format: "Все %lld".tr, count))
-                    .font(NikaInk.font(14, NikaInk.w650))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .bold))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(NikaInk.accentInk)
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 11)
-        .appSearchCard(16)
-    }
-}
-
-/// «Проверить смету бригады» / «по фото или PDF» · цена.
-private struct AppSearchQuoteCard: View {
-    let price: String?
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 11) {
-                if let glass = GlassIcon.name(forAsset: "glass-quotecheck") {
-                    GlassIconImage(name: glass, size: 40, radius: 13)
-                } else {
-                    Image(systemName: "doc.text")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(Theme.assistant)
-                        .frame(width: 40, height: 40)
-                        .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Проверить смету бригады")
-                        .font(NikaInk.font(15, NikaInk.w650))
-                        .foregroundStyle(Theme.ink)
-                    Text("по фото или PDF")
-                        .maketFont(13, .medium, relativeTo: .footnote)
-                        .foregroundStyle(Theme.muted)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                Spacer(minLength: 8)
-                if let price { MaketTag(price, kind: .action) }
-            }
-            .padding(.vertical, 11)
-            .padding(.horizontal, 12)
-            .appSearchCard(18)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-        .padding(.top, 8)
     }
 }
 

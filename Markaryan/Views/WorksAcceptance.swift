@@ -201,6 +201,8 @@ struct RemarkEditor: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     var roomID: UUID? = nil
+    /// Окном каркаса (AppWindow): стек и «Закрыть» уже есть; листом — свой стек и «Отмена».
+    var embedded = false
 
     @State private var title = ""
     @State private var room: UUID?
@@ -212,7 +214,7 @@ struct RemarkEditor: View {
     @State private var photo: UIImage?
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     PhotoPickMenu(pick: { photo = $0 }) {
@@ -273,8 +275,10 @@ struct RemarkEditor: View {
             }
             .navigationTitle(Text("Новое замечание"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } } }
             .onAppear { if room == nil { room = roomID } }
+            // Уже что‑то ввели или сняли — ссылка или голос замечание не закроют.
+            .holdsScreen(photo != nil || !title.isEmpty)
         }
     }
 
@@ -796,7 +800,7 @@ struct AcceptanceHubView: View {
                         Text("Акты собираются по комнатам — добавьте первую комнату объекта.")
                             .font(.subheadline).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
-                        MaketButton(title: "Добавить комнату", icon: "plus", fill: true) { store.tab = 2 }
+                        MaketButton(title: "Добавить комнату", icon: "plus", fill: true) { AppNavigator.shared.open(.addRoom) }
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
                 }
@@ -1128,6 +1132,7 @@ struct SignatureSheet: View {
             .background { MeshBackground() }
             .navigationTitle(Text(title))
             .navigationBarTitleDisplayMode(.inline)
+            .holdsScreen(!strokes.isEmpty)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -130,6 +130,7 @@ struct FurnitureEditorView: View {
                 Button("Сохранить") { save() }.disabled(!changed)
             }
         }
+        .holdsScreen(changed)
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
         }
@@ -1618,6 +1619,7 @@ struct PlanEditorView: View {
                 Button("Сохранить") { save() }.disabled(history.isEmpty)
             }
         }
+        .holdsScreen(!history.isEmpty)
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
         }

@@ -9,31 +9,35 @@ import PhotosUI
 struct RoomScreenView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
 
     let planID: UUID
+    /// Вкладка из места (`.room(id, .estimate)`); «Размеры» — макет во весь экран, шторка свёрнута.
+    var shown: RoomTab = .dims
+    var onTab: (RoomTab) -> Void = { _ in }
+    /// Варианты дизайна, рендеры и остальное, что ещё не переехало на вкладки.
+    var openAll: () -> Void = {}
 
     enum Segment: Hashable { case model, photos, after }
-    enum Tab: Hashable { case dims, finish, works, money, photos }
 
     @State private var segment: Segment = .model
-    @State private var tab: Tab? = nil
-    @State private var route: MaketRoute?
-    @State private var launch: ShowcaseItem?
-    @State private var watch: ShowcaseStart?
+    @State private var tab: RoomTab? = nil
     @State private var wallsList = false
-    @State private var wall: Int?
-    @State private var export = false
     @State private var switching = false
-    @State private var shownPlanID: UUID?
-    @State private var photoDesign = false
-    @State private var engineering = false
+    /// Что открыли с вкладок этой комнаты.
+    @State private var step: Step?
 
-    private var currentID: UUID { shownPlanID ?? planID }
-    private var plan: FloorPlan? { store.floorPlans.first { $0.id == currentID } }
+    private enum Step: Hashable { case openings, materials, price, networks }
+
+    private var plan: FloorPlan? { store.floorPlans.first { $0.id == planID } }
 
     var body: some View {
         if let plan {
             content(plan)
+                .onChange(of: shown, initial: true) { _, now in
+                    if now != (tab ?? .dims) { withAnimation { tab = now == .dims ? nil : now } }
+                }
+                .onChange(of: tab) { _, now in onTab(now ?? .dims) }
         } else {
             MaketStateView(kind: .empty) { dismiss() }
                 .padding(20)
@@ -60,20 +64,19 @@ struct RoomScreenView: View {
                         ScrollView { RoomPhotoGrid(planID: plan.id).padding(.horizontal, 16) }
                             .padding(.top, 140).padding(.bottom, sheetHeight)
                     case .after:
-                        MaketAfterInline(plan: plan, openDesign: { route = .roomDetail(plan.id) }, tryStyle: { photoDesign = true })
+                        MaketAfterInline(plan: plan, openDesign: { openAll() }, tryStyle: { open(.designPhoto) })
                             .padding(.horizontal, 16).padding(.top, 140).padding(.bottom, sheetHeight + 20)
                     }
                 }
                 VStack(spacing: 12) {
-                    MaketTopBar(title: plan.name.tr,
-                                subtitle: Units.area(plan.area, digits: 1) + " · " + store.projectDisplayName,
+                    MaketTopBar(title: plan.name.tr + " · " + Units.area(plan.area, digits: 1), subtitle: store.projectDisplayName,
                                 back: { dismiss() }, titleAction: { switching = true }) {
-                        Button { export = true } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up") }
-                        Button { route = .media } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
+                        Button { open(.sendRoom(plan.id)) } label: { Label("Отправить", systemImage: "paperplane") }
+                        Button { copy(plan.id) } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
                         Button { wallsList = true } label: { Label("Стена под плиткой", systemImage: "square.3.layers.3d") }
-                        Button { engineering = true } label: { Label("Проводка и трубы этой комнаты", systemImage: "bolt.horizontal") }
+                        Button { step = .networks } label: { Label("Электрика и трубы", systemImage: "bolt.horizontal") }
                         Button { openStudio(plan, mode: .plan) } label: { Label("План в 3D‑студии", systemImage: "square.on.square") }
-                        Button { route = .roomDetail(plan.id) } label: { Label("Все функции комнаты", systemImage: "square.grid.2x2") }
+                        Button { openAll() } label: { Label("Все функции комнаты", systemImage: "square.grid.2x2") }
                     }
                     MaketSegments(selection: $segment, items: [(.model, "3D", "cube"), (.photos, "Фото", nil), (.after, "Как станет", nil)])
                 }
@@ -84,7 +87,7 @@ struct RoomScreenView: View {
                     MaketToolColumn(items: [
                         MaketToolItem(id: "walls", title: "Стены", symbol: "square.split.bottomrightquarter") { withAnimation { tab = .dims } },
                         MaketToolItem(id: "layers", title: "Слои", symbol: "square.3.layers.3d") { wallsList = true },
-                        MaketToolItem(id: "tape", title: "Рулетка", symbol: "ruler") { store.showAR = true },
+                        MaketToolItem(id: "tape", title: "Рулетка", symbol: "ruler") { open(.ruler) },
                         MaketToolItem(id: "photo", title: "Фото", symbol: "camera") { withAnimation { segment = .photos } }
                     ])
                     .padding(.trailing, 12).padding(.bottom, sheetHeight * 0.4)
@@ -102,23 +105,34 @@ struct RoomScreenView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Комната")
-        .navigationDestination(item: $route) { MaketRouteScreen(route: $0) }
-        .navigationDestination(item: $wall) { index in WallUnderTileView(planID: plan.id, wall: index) }
-        .modifier(FeatureLauncher(open: $launch, watch: $watch))
+        .navigationDestination(item: $step) { screen($0, plan: plan) }
         .sheet(isPresented: $wallsList) {
-            WallPickerSheet(plan: plan) { index in
-                wallsList = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { wall = index }
-            }
-            .presentationDetents([.medium, .large])
+            // Стена — место: навигатор дождётся, пока лист закроется, и положит её на страницу под ним.
+            WallPickerSheet(plan: plan) { index in wallsList = false; open(.wall(plan.id, index)) }
+                .presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $export) { ExportSendSheet(planID: plan.id) }
-        .navigationDestination(isPresented: $photoDesign) { PhotoDesignView() }
-        .navigationDestination(isPresented: $engineering) { EngineeringScreen(focus: EngineeringFocus(room: plan.id.uuidString)) }
         .confirmationDialog("Комнаты", isPresented: $switching) {
-            ForEach(store.floorPlans) { other in
-                Button(other.name.tr) { shownPlanID = other.id }
+            Button(store.objectKind.wholeTitle.tr) { open(.objectMap) }
+            ForEach(store.floorPlans.filter { $0.id != planID }) { other in
+                Button(other.name.tr) { open(.room(other.id, shown)) }
             }
+            Button("Добавить комнату") { open(.addRoom) }
+        }
+    }
+
+    /// Копия с размерами, вариантами и работами — рядом с оригиналом, сразу открыта (рендеры остаются у оригинала).
+    private func copy(_ id: UUID) {
+        guard let new = store.duplicateRoom(id) else { return }
+        Haptics.success()
+        open(.room(new, shown))
+    }
+
+    @ViewBuilder private func screen(_ step: Step, plan: FloorPlan) -> some View {
+        switch step {
+        case .openings: OpeningsListView(plans: [plan], embedded: true)
+        case .materials: RoomMaterialsView(plan: plan)
+        case .price: if let design = plan.proposals.last { MarketEstimateView(plan: plan, proposal: design) }
+        case .networks: EngineeringScreen(focus: EngineeringFocus(room: plan.id.uuidString))
         }
     }
 
@@ -154,16 +168,14 @@ struct RoomScreenView: View {
                         .font(.headline).foregroundStyle(Theme.ink)
                 }
                 Spacer(minLength: 6)
-                MaketButton(title: "Чек‑лист") { launch = ShowcaseItem.all.first { $0.id == "acceptance" } }
+                MaketButton(title: "Приёмка") { open(.acceptRoom(plan.id)) }
             }
             .padding(.horizontal, 16).padding(.bottom, 12)
             Divider().overlay(Theme.hairline)
             HStack(spacing: 2) {
-                MaketSheetTab(title: "Размеры", symbol: "arrow.left.and.right", on: tab == .dims) { toggle(.dims) }
-                MaketSheetTab(title: "Отделка", symbol: "square.grid.2x2", on: tab == .finish) { toggle(.finish) }
-                MaketSheetTab(title: "Работы", symbol: "pencil", on: tab == .works) { toggle(.works) }
-                MaketSheetTab(title: "Деньги", symbol: "banknote", on: tab == .money) { toggle(.money) }
-                MaketSheetTab(title: "Фото", symbol: "photo.on.rectangle", on: tab == .photos) { toggle(.photos) }
+                ForEach(RoomTab.allCases, id: \.self) { item in
+                    MaketSheetTab(title: item.title, symbol: item.symbol, on: tab == item) { toggle(item) }
+                }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             if expanded {
@@ -171,9 +183,9 @@ struct RoomScreenView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         switch tab {
                         case .dims: dims(plan)
-                        case .finish: finish(plan)
-                        case .works: works(tasks)
-                        case .money: money(plan)
+                        case .design: finish(plan)
+                        case .works: works(plan, tasks: tasks)
+                        case .estimate: money(plan)
                         case .photos: RoomPhotoGrid(planID: plan.id)
                         case nil: EmptyView()
                         }
@@ -187,7 +199,7 @@ struct RoomScreenView: View {
         .maketSheet()
     }
 
-    private func toggle(_ next: Tab) { withAnimation { tab = tab == next ? nil : next } }
+    private func toggle(_ next: RoomTab) { withAnimation { tab = tab == next ? nil : next } }
 
     private func row(_ title: String, _ value: String) -> some View {
         HStack {
@@ -222,7 +234,7 @@ struct RoomScreenView: View {
             }
             VStack(spacing: 0) {
                 ForEach(Array(sides.enumerated()), id: \.offset) { index, side in
-                    Button { wall = index } label: {
+                    Button { open(.wall(plan.id, index)) } label: {
                         HStack(spacing: 12) {
                             Text(MaketWalls.letter(index)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                                 .frame(width: 34, height: 34)
@@ -244,11 +256,11 @@ struct RoomScreenView: View {
             }
             .padding(.vertical, 4)
             .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            Button { engineering = true } label: {
+            Button { step = .networks } label: {
                 HStack(spacing: 12) {
                     MaketIcon(asset: "glass-draw", symbol: "bolt.horizontal", size: 40)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Проводка и трубы этой комнаты").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text("Электрика и трубы").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                         Text("Розетки, свет, вода, слив, отопление — по нормам; где нельзя сверлить").font(.footnote).foregroundStyle(Theme.muted)
                             .lineLimit(2)
                     }
@@ -260,9 +272,14 @@ struct RoomScreenView: View {
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
             .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            HStack(spacing: 10) {
-                MaketButton(title: "Рулетка", icon: "ruler", fill: true) { store.showAR = true }
-                MaketButton(title: "Переснять", icon: "viewfinder", primary: false) { store.showRoomScan = true }
+            MaketActionGroup {
+                MaketActionRow(symbol: "pencil.and.ruler", title: "Поправить размеры", detail: "стены на плане — в 3D‑студии", separator: true) {
+                    openStudio(plan, mode: .plan)
+                }
+                MaketActionRow(symbol: "ruler", title: "Измерить рулеткой", detail: "камерой", separator: true) { open(.ruler) }
+                MaketActionRow(symbol: "viewfinder", title: "Переснять", detail: "снять комнату камерой ещё раз", separator: true) { open(.scanRoom) }
+                MaketActionRow(symbol: "door.left.hand.closed", title: "Окна и двери", detail: "вид, размер и цена", separator: true) { step = .openings }
+                MaketActionRow(symbol: "list.bullet.rectangle", title: "Все размеры и детали", detail: "короба, розетки, как снято в 3D") { openAll() }
             }
         }
     }
@@ -325,12 +342,18 @@ struct RoomScreenView: View {
                     .padding(14)
                     .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 }
+                MaketButton(title: "Открыть в 3D", icon: "cube", fill: true) { openStudio(plan, mode: .inside) }
             } else {
                 Text("Отделку ещё не выбрали — примерьте её в 3D‑студии или подберите стиль.").font(.subheadline).foregroundStyle(Theme.muted)
+                MaketButton(title: "Сделать дизайн", icon: "wand.and.stars", fill: true) { openAll() }
             }
-            HStack(spacing: 10) {
-                MaketButton(title: "Примерить отделку", icon: "paintbrush", fill: true) { openStudio(plan, mode: .inside) }
-                MaketButton(title: "Материалы", primary: false) { route = .roomDetail(plan.id) }
+            MaketActionGroup {
+                MaketActionRow(symbol: "rectangle.stack", title: "Варианты и правки", detail: "выбрать, сравнить, поправить словами, рендеры", separator: true) { openAll() }
+                if proposal == nil {
+                    MaketActionRow(symbol: "cube", title: "Открыть в 3D", detail: "мебель, отделка и свет", separator: true) { openStudio(plan, mode: .inside) }
+                }
+                MaketActionRow(symbol: "figure.walk", title: "Прогулка", detail: "пройтись по комнате", separator: true) { open(.walkRoom(plan.id)) }
+                MaketActionRow(symbol: "paintbrush", title: "Примерить отделку", detail: "на фото или на своей стене") { open(.tryFinish) }
             }
         }
     }
@@ -350,7 +373,7 @@ struct RoomScreenView: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
-    private func works(_ tasks: [ProjectTask]) -> some View {
+    private func works(_ plan: FloorPlan, tasks: [ProjectTask]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if tasks.isEmpty {
                 Text("Задач по этой комнате пока нет. Упомяните комнату в названии задачи — она появится здесь.")
@@ -366,7 +389,11 @@ struct RoomScreenView: View {
                     }
                 }
             }
-            MaketButton(title: "Все задачи", icon: "checklist", primary: false, fill: true) { route = .tasks }
+            MaketActionGroup {
+                MaketActionRow(symbol: "exclamationmark.bubble", title: "Снять замечание", detail: "фото и что исправить", separator: true) { open(.newRemark(plan.id)) }
+                MaketActionRow(symbol: "checkmark.shield", title: "Приёмка", detail: "проверить и подписать акт", separator: true) { open(.acceptRoom(plan.id)) }
+                MaketActionRow(symbol: "checklist", title: "Все задачи", detail: "по всему объекту") { open(.tasks) }
+            }
         }
     }
 
@@ -379,9 +406,13 @@ struct RoomScreenView: View {
             if let proposal, proposal.budgetMax > 0 {
                 row("Бюджет концепции".tr, LiveHomeMoney.short(proposal.budgetMin) + " – " + LiveHomeMoney.short(proposal.budgetMax))
             }
-            HStack(spacing: 10) {
-                MaketButton(title: "Смета", icon: "doc.text", fill: true) { MoneyHubSection.estimate.open(in: store) }
-                MaketButton(title: "Траты", primary: false) { MoneyHubSection.spending.open(in: store) }
+            MaketActionGroup {
+                MaketActionRow(symbol: "shippingbox", title: "Сколько купить", detail: "упаковки и мешки по размерам комнаты", separator: true) { step = .materials }
+                if proposal != nil {
+                    MaketActionRow(symbol: "rublesign.circle", title: "Цена этого дизайна", detail: "материалы и работы по ценам города", priceKind: "priceEstimate25",
+                                   separator: true) { step = .price }
+                }
+                MaketActionRow(symbol: "doc.text", title: "Смета объекта", detail: "все комнаты вместе") { open(.estimate) }
             }
         }
     }

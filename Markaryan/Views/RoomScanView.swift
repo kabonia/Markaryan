@@ -155,8 +155,12 @@ struct RoomScanView: View {
         #endif
     }
 
+    /// Комната ещё снимается или не сохранена: ссылка и голос подождут, крестик спросит.
+    private var busy: Bool { phase == .scanning || phase == .color || phase == .processing || phase == .review }
+
     var body: some View {
         scanBody
+            .holdsScreen(busy)
             .sheet(isPresented: $showHelp) { ScanGuideHelpSheet(kind: .room, hasLiDAR: isSupported) }
             // Экран не гаснет посреди скана.
             .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
@@ -432,15 +436,10 @@ struct RoomScanView: View {
         }
     }
 
-    /// Способ открывает «Дом»: скан закрывается, функция открывается, когда окно уже закрыто.
+    /// Другой способ — своей страницей: навигатор дождётся, пока камера закроется.
     private func leave(to feature: String) {
         dismiss()
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(500))
-            // Функции «Дома» открываются с вкладки «Дом»: скан мог быть открыт с другой вкладки.
-            store.tab = 0
-            HelperCenter.shared.pendingFeature = feature
-        }
+        AppNavigator.shared.go(.feature(feature))
     }
 
     /// Скан открыт с «Дома» (или показан сам по себе): способы «Дома» открываются отсюда.
@@ -524,7 +523,7 @@ struct RoomScanView: View {
 
     /// Closing after some rooms keeps them and opens what was scanned.
     private func close() {
-        if phase == .scanning || phase == .color || phase == .processing || phase == .review { confirmClose = true } else { closeNow() }
+        if busy { confirmClose = true } else { closeNow() }
     }
 
     private func closeNow() {

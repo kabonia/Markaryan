@@ -476,6 +476,7 @@ struct LidarScanView: View {
             #endif
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .holdsScreen(model.hasCapture)
         .confirmationDialog("Закрыть скан? Снятое не сохранится.", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Закрыть", role: .destructive) { model.stop(); dismiss() }
             Button("Продолжить съёмку", role: .cancel) {}

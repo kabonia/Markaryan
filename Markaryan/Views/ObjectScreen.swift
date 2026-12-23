@@ -28,22 +28,26 @@ struct MaketRouteScreen: View {
     let route: MaketRoute
     @EnvironmentObject private var store: AppStore
 
-    var body: some View {
-        switch route {
-        case .tasks: ProjectTasksView()
-        case .shopping: ShoppingListView()
-        case .team: ScrollView { VStack(spacing: 12) { ObjectTeamCard(); ObjectShareCard() }.padding(20) }.background { MeshBackground() }
-        case .project: ProjectsTabView()
-        case .media: ObjectMediaView()
-        case .export: ExportSendSheet(planID: nil)
-        case .manualRoom: MaketManualRoomView()
-        case .planFromImage: PlanFromImageView()
-        case .measure: MeasureHubView()
-        case .camera: MaketCameraScreen()
-        case .plans: MaketPlanLibraryView(workspaceID: store.activeProjectID ?? AppStore.looseWorkID)
-        case .stage(let stage): StageScreenView(stage: stage)
-        case .room(let id): RoomScreenView(planID: id)
-        case .roomDetail(let id): FloorPlanDetailView(planID: id)
+    var body: some View { PlaceView(route.place) }
+}
+
+extension MaketRoute {
+    /// Прежний маршрут — в место.
+    var place: AppPlace {
+        switch self {
+        case .tasks: return .tasks
+        case .shopping: return .shopping
+        case .team: return .team
+        case .project: return .objects
+        case .media: return .files
+        case .export: return .send
+        case .manualRoom: return .roomBySize
+        case .planFromImage: return .planPhoto
+        case .measure, .plans: return .allRooms
+        case .camera: return .scanRoom
+        case .stage(let stage): return .stage(stage.number)
+        case .room(let id): return .room(id)
+        case .roomDetail(let id): return .room(id, .design)
         }
     }
 }
@@ -63,7 +67,7 @@ struct MaketStageAction {
         switch stage {
         case .obmer:
             return (MaketStageAction(title: "Снять комнату", icon: "viewfinder") {
-                        if MaketCamera.gate { push(.camera) } else { store.showRoomScan = true }
+                        AppNavigator.shared.open(.scanRoom)
                     },
                     MaketStageAction(title: "Ввести размеры", icon: "ruler") { push(.manualRoom) })
         case .dizain:
@@ -587,7 +591,7 @@ struct ObjectScreenView: View {
         let team = store.projectTeam
         let tints: [(Color, Color)] = [(Theme.accentTint, Theme.accentDeep), (Theme.panelRaised, Theme.warning), (Theme.assistantTint, Theme.assistant)]
         return VStack(alignment: .leading, spacing: 12) {
-            paneHeader("Команда", link: "Работы") { store.tab = 3 }
+            paneHeader("Команда", link: "Работы") { AppNavigator.shared.open(.tab(.works)) }
             VStack(spacing: 0) {
                 ForEach(Array(team.enumerated()), id: \.element.id) { index, member in
                     Button { route = .team } label: {
@@ -707,10 +711,7 @@ struct ObjectScreenView: View {
 
     private func open(_ id: String) { launch = ShowcaseItem.all.first { $0.id == id } }
 
-    /// Скан комнаты; камера запрещена — экран «Нет доступа к камере».
-    private func scan() {
-        if MaketCamera.gate { route = .camera } else { store.showRoomScan = true }
-    }
+    private func scan() { AppNavigator.shared.open(.scanRoom) }
 
     private var latestPlan: FloorPlan? {
         store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }

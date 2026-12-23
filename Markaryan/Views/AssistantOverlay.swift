@@ -449,7 +449,8 @@ struct AssistantOverlayRoot: View {
     private var tourOnOrb: Bool {
         guard let step = tourStep, step >= 0 else { return false }
         let tour = HelperCenter.shared.tour
-        return step < tour.count && tour[step].tab == nil
+        guard step < tour.count, case .search = tour[step].place else { return false }
+        return true
     }
 
     private var showsOrb: Bool {
@@ -464,7 +465,7 @@ struct AssistantOverlayRoot: View {
     private var tabsShown: Bool { !overlay.rootPresents && bar.isVisible }
 
     /// От низа безопасной зоны до шара, пока его не двигали: место, которое экран оставил шару (`NikaOrbSlot`),
-    /// иначе 70 над вкладками и 16 на экранах без вкладок (iPad — над системной полосой вкладок).
+    /// иначе — над панелью вкладок и 16 на экранах без вкладок (iPad — над системной полосой вкладок).
     private func orbDefaultBottom(_ window: CGSize) -> CGFloat {
         if let slot = overlay.orbSlot {
             return max(window.height - overlay.safeInsets.bottom - slot.midY - NikaFloatingOrb.touch / 2, 0)
@@ -473,7 +474,7 @@ struct AssistantOverlayRoot: View {
         if !tabsShown {
             base = 16
         } else if sizeClass != .regular {
-            base = 70
+            base = FloatingTabBar.nikaOrbBottom
         } else if #available(iOS 18.0, *) {
             base = 24
         } else {

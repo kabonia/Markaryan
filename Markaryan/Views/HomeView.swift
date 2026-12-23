@@ -279,7 +279,7 @@ struct HomeView: View {
             }
         }
         .contextMenu {
-            NavigationLink { FloorPlanDetailView(planID: plan.id) } label: { Label("Открыть проект", systemImage: "folder") }
+            NavigationLink { PlaceView(.room(plan.id)) } label: { Label("Открыть проект", systemImage: "folder") }
         }
     }
 
@@ -412,7 +412,7 @@ struct HomeView: View {
         let recent = recentItems
         if !recent.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader("Недавние", actionTitle: "Все") { Haptics.tap(); store.tab = 3 }
+                SectionHeader("Недавние", actionTitle: "Все") { Haptics.tap(); AppNavigator.shared.open(.objects) }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         ForEach(Array(recent.enumerated()), id: \.element.id) { index, item in
@@ -463,7 +463,7 @@ struct HomeView: View {
     @ViewBuilder private func recentDestination(_ item: HomeRecent) -> some View {
         switch item {
         case .smeta: DocEstimateHubView()
-        case .plan(let plan): FloorPlanDetailView(planID: plan.id)
+        case .plan(let plan): PlaceView(.room(plan.id))
         case .walk: MyFilesView()
         case .house(let house): HouseResultView(scan: house)
         }

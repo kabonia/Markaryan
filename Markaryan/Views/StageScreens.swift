@@ -135,7 +135,7 @@ struct StageScreenView: View {
     @ViewBuilder private func summary(_ path: MaketPath) -> some View {
         if store.floorPlans.isEmpty && stage != .obmer {
             MaketStateView(kind: .empty) {
-                if MaketCamera.gate { route = .camera } else { store.showRoomScan = true }
+                AppNavigator.shared.open(.scanRoom)
             } secondary: { route = .manualRoom }
         } else {
             switch stage {
@@ -731,6 +731,7 @@ struct MaketCameraView: View {
 struct MaketDemoObjectView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     @State private var selected: UUID?
     @State private var threeD = true
     @State private var walk = false
@@ -780,6 +781,7 @@ struct MaketDemoObjectView: View {
                                 subtitle: String(format: "Пример · этаж 1 · %lld комнат".tr, layout.rooms.count), back: { dismiss() }) {
                         Button { estimate = true } label: { Label("Смета примера", systemImage: "doc.text") }
                         Button { walk = true } label: { Label("Прогулка", systemImage: "figure.walk") }
+                        Button { adopt() } label: { Label("Сделать своим", systemImage: "square.and.arrow.down") }
                         Button { newObject = true } label: { Label("Создать свой объект", systemImage: "plus") }
                     }
                     // Плашка «Пример»: постоянно видно, что изменения не сохранятся, и как выйти.
@@ -862,6 +864,12 @@ struct MaketDemoObjectView: View {
             }
             Button("Отмена", role: .cancel) { newName = "" }
         }
+    }
+
+    /// Комнаты примера — копией в свой объект: их можно менять.
+    private func adopt() {
+        Haptics.success()
+        open(.apartment(store.adoptExample()))
     }
 
     private func demoStages(_ path: MaketPath) -> some View {

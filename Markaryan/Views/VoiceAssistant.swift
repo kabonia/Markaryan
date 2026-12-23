@@ -2269,16 +2269,18 @@ import os
     private func execute(_ command: AssistantCommand) async -> ActionResult {
         switch command {
         case .openTab(let tab):
-            guard let store else { return .failed("Не получилось открыть раздел".tr) }
+            guard store != nil else { return .failed("Не получилось открыть раздел".tr) }
             await clearModals()
+            let place: AppPlace
             switch tab {
-            case .home: store.tab = 0
-            case .estimate: MoneyHubSection.estimate.open(in: store)
-            case .design: store.tab = 2
-            case .project: store.tab = 3
-            case .profile: store.tab = 4
-            case .objects: store.tab = 5
+            case .home: place = .tab(.home)
+            case .estimate: place = .tab(.money)
+            case .design: place = .tab(.design)
+            case .project: place = .tab(.works)
+            case .profile: place = .profile
+            case .objects: place = .objects
             }
+            await AppNavigator.shared.go(place).value
             return .done(nil)
         case .openFeature(let id):
             guard ShowcaseItem.all.contains(where: { $0.id == id }) else { return .failed("Такой функции пока нет".tr) }
@@ -2319,18 +2321,14 @@ import os
             guard let result = await sendStudio(studioCommand) else { return .failed("Студия не ответила".tr) }
             return result.ok ? .done(result) : .failed(result.title)
         case .scan(let kind):
-            guard let store else { return .failed("Не получилось открыть скан".tr) }
+            guard store != nil else { return .failed("Не получилось открыть скан".tr) }
             if kind == .photo {
                 await openFeature("photoScan")
                 return inCall ? .done(nil) : .ended
             }
             await clearModals()
-            switch kind {
-            case .room: store.showRoomScan = true
-            case .house: store.showHouseScan = true
-            case .ar: store.showAR = true
-            case .photo: break
-            }
+            let place: AppPlace = kind == .house ? .houseOutside : (kind == .ar ? .ruler : .scanRoom)
+            await AppNavigator.shared.go(place).value
             // Камера на весь экран — разговор заканчивается, когда помощник договорит; звонок замирает, пока камера
             // прячет панель, и слушает дальше, когда скан закрыт.
             return inCall ? .done(nil) : .ended
@@ -2388,15 +2386,13 @@ import os
         return .done(AssistantOutcome(title: action.title.tr, detail: nil, ok: true, undoable: undo != nil), undo: undo)
     }
 
-    /// Функция витрины: её открывает Главная через `HelperCenter.pendingFeature`.
+    /// Функция витрины — её местом; возвращаемся, когда экран уже открыт.
     private func openFeature(_ id: String) async {
         await clearModals()
-        store?.tab = 0
-        try? await Task.sleep(for: .milliseconds(350))
-        HelperCenter.shared.pendingFeature = id
+        await AppNavigator.shared.go(.feature(id)).value
     }
 
-    /// Убрать то, что закроет переход: текстовый чат, листы помощника, профиль‑лист на iPhone и (если нужно) студию.
+    /// Убрать то, что закроет переход: текстовый чат, листы помощника, окно поверх вкладок и (если нужно) студию.
     private func clearModals(keepStudio: Bool = false, keepHelper: Bool = false) async {
         var waited = false
         if !keepHelper, HelperCenter.shared.isOpen {
@@ -2409,8 +2405,8 @@ import os
             _ = await waitUntil(seconds: 2, { self.bus.studioMode == nil })
             waited = true
         }
-        if UIDevice.current.userInterfaceIdiom == .phone, let store, store.tab == 4 {
-            store.tab = 0
+        if AppNavigator.shared.window != nil {
+            AppNavigator.shared.window = nil
             waited = true
         }
         if waited { try? await Task.sleep(for: .milliseconds(450)) }

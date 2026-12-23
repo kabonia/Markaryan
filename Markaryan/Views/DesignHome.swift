@@ -64,8 +64,6 @@ struct FloorPlansView: View {
         }
         .navigationTitle("Студия").helperScreen("Дизайн").featureIntro(.design)
         .navigationBarTitleDisplayMode(.large)
-        .navigationDestination(item: $store.planToOpen) { id in FloorPlanDetailView(planID: id) }
-        .navigationDestination(item: $store.apartmentToOpen) { id in ApartmentView(apartmentID: id) }
     }
 
     /// Шапка вкладки: крупный заголовок и аватар профиля.
@@ -88,7 +86,7 @@ struct FloorPlansView: View {
         VStack(alignment: .leading, spacing: 14) {
             if store.floorPlans.isEmpty {
                 DesignStudioHero(openDemo: { AssistantBus.shared.openStudio(demo: true, mode: .plan) },
-                                 openExample: { openExample() })
+                                 openExample: { AppNavigator.shared.open(.apartment(store.adoptExample())) })
             } else {
                 myRooms
             }
@@ -121,7 +119,7 @@ struct FloorPlansView: View {
                                        openStudio: { AssistantBus.shared.openStudio(apartmentID: apartment.id) }) {
                         ApartmentCanvas(layout: apartment.levels.count > 1 ? ApartmentLayout(apartment, level: apartment.levels[0]) : apartment.layout, compact: true)
                     } link: { label in
-                        NavigationLink { ApartmentView(apartmentID: apartment.id) } label: { label }
+                        NavigationLink { PlaceView(.apartment(apartment.id)) } label: { label }
                     }
                     .contextMenu {
                         Button { AssistantBus.shared.openStudio(apartmentID: apartment.id) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }
@@ -134,7 +132,7 @@ struct FloorPlansView: View {
                                        openStudio: { AssistantBus.shared.openStudio(planID: plan.id) }) {
                         FloorPlanCanvas(plan: plan, proposal: plan.proposals.last, showDimensions: false, compact: true)
                     } link: { label in
-                        NavigationLink { FloorPlanDetailView(planID: plan.id) } label: { label }
+                        NavigationLink { PlaceView(.room(plan.id)) } label: { label }
                     }
                     .contextMenu {
                         Button { AssistantBus.shared.openStudio(planID: plan.id) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }
@@ -349,13 +347,14 @@ struct FloorPlansView: View {
         }
         .buttonStyle(PremiumCardPressStyle())
     }
+}
 
-    /// Готовый проект для старта: пример с дизайном — копия, её можно менять как свою.
-    private func openExample() {
-        let demo = DemoContent.villa()
-        let id = UUID()
-        let start = Date()
-        let rooms = demo.rooms.enumerated().map { index, plan -> FloorPlan in
+extension AppStore {
+    /// Пример «Дом в соснах» — копией в открытый объект: комнаты с дизайном, их можно менять как свои. Возвращает его номер.
+    @discardableResult
+    func adoptExample() -> UUID {
+        let id = UUID(), start = Date()
+        let rooms = DemoContent.villa().rooms.enumerated().map { index, plan -> FloorPlan in
             var copy = plan
             copy.id = UUID()
             copy.apartmentID = id
@@ -364,10 +363,9 @@ struct FloorPlansView: View {
             copy.proposals = plan.proposals.map { proposal in var p = proposal; p.id = UUID(); return p }
             return copy
         }
-        store.floorPlans.append(contentsOf: rooms)
-        store.track("example_opened")
-        Haptics.success()
-        store.apartmentToOpen = id
+        floorPlans.append(contentsOf: rooms)
+        track("example_opened")
+        return id
     }
 }
 

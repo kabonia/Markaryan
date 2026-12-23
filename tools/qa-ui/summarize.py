@@ -77,7 +77,7 @@ for (a, b, name, sec, st) in tim:
     hw = [h for (t, h) in hangs if a <= t <= b + 1.0]
     rows.append(f"{name}\t{sec:.2f}\t{net:.2f}\t{avg:.0f}/{mx:.0f}\t{verdict}\t{max(hw, default=0):.2f}/{sum(hw):.2f}")
 
-tabs = {'0': 'Дом', '1': 'Деньги', '2': 'Студия', '3': 'Работы', '4': 'Профиль', '5': 'Объекты'}
+tabs = {'0': 'Дом', '2': 'Дизайн', '1': 'Деньги', '3': 'Работы', '6': 'Поиск', '4': 'Профиль', '5': 'Мои объекты'}
 extra = ['', 'изнутри приложения:']
 for (t, k, a) in perf:
     if k == 'launch':

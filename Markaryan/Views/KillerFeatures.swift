@@ -712,7 +712,6 @@ struct PhotoRoomView: View {
         store.track("photo_room_created")
         Haptics.success()
         store.planToOpen = plan.id
-        store.tab = 2
         dismiss()
     }
 

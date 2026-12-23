@@ -1467,10 +1467,11 @@ private struct ConceptCard: View {
 struct RoomPageDemoRoute: View {
     @EnvironmentObject private var store: AppStore
     @State private var planID: FloorPlan.ID?
+    @State private var tab = RoomTab.dims
 
     var body: some View {
         Group {
-            if let planID { FloorPlanDetailView(planID: planID) } else { Theme.background.ignoresSafeArea() }
+            if let planID { RoomPage(planID: planID, tab: tab) { tab = $0 } } else { Theme.background.ignoresSafeArea() }
         }
         .onAppear {
             guard planID == nil else { return }

@@ -5,6 +5,8 @@ import UIKit
 struct RegionPickerView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    /// Страницей или шагом «Настроек» (PlaceScreen): стек и «Назад» уже есть; листом — свой стек и «Закрыть».
+    var embedded = false
     @State private var query = ""
     /// «Как считаем цены»: коэффициент региона и свой коэффициент работ.
     @State private var explainPrices = false
@@ -22,7 +24,7 @@ struct RegionPickerView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if trimmedQuery.isEmpty {
@@ -39,7 +41,9 @@ struct RegionPickerView: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Город")
             .navigationTitle("Город для цен").helperScreen("Город для цен")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Закрыть") { dismiss() }.fontWeight(.semibold) } }
+            .toolbar {
+                if !embedded { ToolbarItem(placement: .topBarTrailing) { Button("Закрыть") { dismiss() }.fontWeight(.semibold) } }
+            }
         }
         .tint(Theme.accent)
     }

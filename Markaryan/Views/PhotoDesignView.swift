@@ -14,6 +14,9 @@ struct PhotoDesignView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var billing = BillingCenter.shared
+    /// С чего начать сразу: кнопки «Сфотографировать комнату» и «Из галереи» на вкладке «Дизайн». Срабатывает один раз.
+    enum Start { case camera, gallery }
+    @MainActor static var startWith: Start?
     /// Стиль, выбранный заранее (из «Галереи идей»).
     var initialStyle: DesignStyle? = nil
     @State private var source: UIImage?
@@ -36,6 +39,7 @@ struct PhotoDesignView: View {
     @State private var error: String?
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
+    @State private var showGallery = false
     @State private var captured: UIImage?
     @State private var shareFile: SharedFile?
     @State private var saved = false
@@ -100,6 +104,7 @@ struct PhotoDesignView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: pickerItem) { _, item in Task { await load(item) } }
         .sheet(isPresented: $showCamera) { CameraCaptureView(image: $captured).ignoresSafeArea() }
+        .photosPicker(isPresented: $showGallery, selection: $pickerItem, matching: .images)
         .onChange(of: captured) { _, image in
             guard let image else { return }
             captured = nil
@@ -108,6 +113,7 @@ struct PhotoDesignView: View {
         .onAppear {
             library = PhotoDesignLibrary.all()
             restoreChoices()
+            startIfAsked()
         }
         .confirmationDialog("Удалить этот дизайн с iPhone?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
@@ -123,6 +129,16 @@ struct PhotoDesignView: View {
         }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Дизайн".tr + " · " + (room ?? .other).title.tr) } }
+    }
+
+    /// Камера или галерея — сразу, как только экран приехал: лист поверх идущего перехода iOS может не показать.
+    private func startIfAsked() {
+        guard let start = Self.startWith else { return }
+        Self.startWith = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            if start == .camera, UIImagePickerController.isSourceTypeAvailable(.camera) { showCamera = true } else { showGallery = true }
+        }
     }
 
     // MARK: Parts

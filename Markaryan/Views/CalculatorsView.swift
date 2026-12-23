@@ -403,9 +403,9 @@ struct ApartmentEstimateHubView: View {
         VStack(alignment: .leading, spacing: 14) {
             GradientIconTile("viewfinder", palette: .blue, size: 58)
             Text("Пока нет комнат").font(.cardTitle).foregroundStyle(Theme.ink)
-            Text("Отсканируйте или нарисуйте комнату во вкладке «Дизайн», подберите отделку — и смета посчитается по ценам вашего города.")
+            Text("Снимите или нарисуйте комнату, подберите отделку — и смета посчитается по ценам вашего города.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: "Перейти в «Дизайн»", icon: "arrow.right") { store.tab = 2 }
+            PrimaryButton(title: "Добавить комнату", icon: "plus") { AppNavigator.shared.open(.addRoom) }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -503,6 +503,9 @@ struct PriceRegionChip: View {
 struct PriceRegionExplainer: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
+    /// Страницей (PlaceScreen): стек и «Назад» уже есть; листом — свой стек и «Готово».
+    var embedded = false
     @State private var own = RegionPriceFactor.userOverride != nil
     @State private var value = RegionPriceFactor.userOverride ?? 1
 
@@ -510,7 +513,7 @@ struct PriceRegionExplainer: View {
     private var table: Double { RegionPriceFactor.pair(regionName: store.userRegion?.region, city: store.userRegion?.city).labor }
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             MaketForm {
                 Section {
                     Text(RegionPriceFactor.explanation.tr).font(.subheadline).fixedSize(horizontal: false, vertical: true)
@@ -533,15 +536,21 @@ struct PriceRegionExplainer: View {
                 }
                 Section {
                     NavigationLink { WorksPriceListView() } label: { Label("Мой прайс", systemImage: "list.bullet.rectangle") }
-                    Button { store.showRegionPicker = true; dismiss() } label: { Label("Сменить город", systemImage: "mappin.and.ellipse") }
+                    Button { changeCity() } label: { Label("Сменить город", systemImage: "mappin.and.ellipse") }
                 }
             }
-            .navigationTitle("Как считаем цены").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .navigationTitle(embedded ? "Откуда цены" : "Как считаем цены").navigationBarTitleDisplayMode(.inline)
+            .toolbar { if !embedded { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } } }
             .onChange(of: own) { _, on in store.setRegionPriceOverride(on ? value : nil) }
             .onChange(of: value) { _, v in if own { store.setRegionPriceOverride(v) } }
         }
         .presentationDragIndicator(.visible)
+    }
+
+    private func changeCity() {
+        guard !embedded else { open(.city); return }
+        store.showRegionPicker = true
+        dismiss()
     }
 }
 

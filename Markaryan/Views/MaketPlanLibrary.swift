@@ -189,8 +189,6 @@ struct MaketPlanLibraryView: View {
     @State private var openPlan: UUID?
     @State private var openApartment: UUID?
     @State private var showSketch = false
-    @State private var cameraBlocked = false
-    @State private var showManualRoom = false
 
     private var loose: Bool { workspaceID == AppStore.looseWorkID }
     private var plans: [FloorPlan] { store.plans(in: workspaceID) }
@@ -264,11 +262,9 @@ struct MaketPlanLibraryView: View {
         }
         .overlay(alignment: .bottom) { if selecting { actionBar.transition(.move(edge: .bottom).combined(with: .opacity)) } }
         .hidesFloatingTabBar()
-        .navigationDestination(item: $openPlan) { FloorPlanDetailView(planID: $0) }
-        .navigationDestination(item: $openApartment) { ApartmentView(apartmentID: $0) }
+        .navigationDestination(item: $openPlan) { PlaceView(.room($0)) }
+        .navigationDestination(item: $openApartment) { PlaceView(.apartment($0)) }
         .navigationDestination(isPresented: $showSketch) { PlanSketchView() }
-        .navigationDestination(isPresented: $showManualRoom) { MaketManualRoomView() }
-        .modifier(MaketScanGate(blocked: $cameraBlocked, manual: { showManualRoom = true }, scan: { store.showRoomScan = true }))
         .sheet(isPresented: $moving) {
             NavigationStack {
                 ObjectPickerSheet(title: "Куда перенести", current: loose ? nil : workspaceID) { target in
@@ -430,6 +426,9 @@ struct MaketPlanLibraryView: View {
         .contextMenu {
             Button { open(plan: plan) } label: { Label("Открыть", systemImage: "arrow.up.forward.app") }
             Button { newName = plan.name; renamingPlan = plan } label: { Label("Переименовать", systemImage: "pencil") }
+            if workspaceID == (store.activeProjectID ?? AppStore.looseWorkID) {
+                Button { withAnimation(.snappy) { _ = store.duplicateRoom(plan.id) } } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
+            }
             Button { selected = [plan.id]; moving = true } label: { Label("Перенести в объект", systemImage: "folder.badge.plus") }
             if plan.apartmentID != nil {
                 Button { store.ungroupPlans([plan.id], in: workspaceID) } label: { Label("Вынуть из квартиры", systemImage: "scissors") }
@@ -558,7 +557,7 @@ struct MaketPlanLibraryView: View {
 
     private func startScan() {
         activate()
-        if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
+        AppNavigator.shared.open(.scanRoom)
     }
 
     private func startDrawing() {
@@ -671,8 +670,9 @@ struct MaketLooseWorkCard: View {
         guard !fresh.isEmpty else { return }
         Self.asked.formUnion(fresh.map(\.id))
         Task { @MainActor in
-            // Сначала откроется сама комната — вопрос встаёт поверх, не мешая переходу.
-            try? await Task.sleep(for: .milliseconds(650))
+            // Сначала откроется сама комната: окно, вставшее раньше, навигатор закрыл бы вместе с камерой.
+            try? await Task.sleep(for: .milliseconds(150))
+            await AppNavigator.shared.idle()
             guard store.activeProjectID == AppStore.looseWorkID else { return }
             ask = PlanSaveWhereAsk(ids: fresh.map(\.id))
         }

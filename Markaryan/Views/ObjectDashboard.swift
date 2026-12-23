@@ -232,7 +232,7 @@ struct ObjectDashboard: View {
     @ViewBuilder private func stepLink<Label: View>(_ step: Step, @ViewBuilder label: () -> Label) -> some View {
         switch step.id {
         case "measure": Menu { measureMenu } label: { label() }
-        case "materials", "design": Button { if let plan = store.floorPlans.first { store.planToOpen = plan.id }; store.tab = 2 } label: { label() }.buttonStyle(.plain)
+        case "materials", "design": PlaceLink(place: .roomDesign) { label() }.buttonStyle(.plain)
         case "estimate":
             if store.objectKind.inBuilding {
                 NavigationLink { ApartmentEstimateHubView() } label: { label() }.buttonStyle(.plain)

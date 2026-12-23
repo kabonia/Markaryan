@@ -19,9 +19,12 @@ struct OpeningsListView: View {
 
     @State private var editing: OpeningEditTarget? = nil
     @State private var applyRequest: OpeningApplyRequest? = nil
+    /// Страницей (PlaceScreen): стек и «Назад» уже есть; листом — свой стек и «Готово».
+    private let embedded: Bool
 
     init(plans: [FloorPlan], onEdit: ((UUID, UUID) -> Void)? = nil, onSave: ((FloorPlan) -> Void)? = nil,
-         onTwin: ((FloorPlan) -> Void)? = nil) {
+         onTwin: ((FloorPlan) -> Void)? = nil, embedded: Bool = false) {
+        self.embedded = embedded
         self.plans = plans
         self.onEdit = onEdit
         self.onSave = onSave
@@ -31,7 +34,7 @@ struct OpeningsListView: View {
     var body: some View {
         let model = OpeningsListModel(plans: current, factor: factor)
         let entrance = entranceIDs
-        return NavigationStack {
+        return SheetStack(on: !embedded) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if model.rooms.isEmpty {
@@ -51,7 +54,7 @@ struct OpeningsListView: View {
             }
             .background(Theme.background)
             .navigationTitle("Окна и двери").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .toolbar { if !embedded { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } } }
             .sheet(item: $editing) { target in
                 OpeningTypeSheet(plan: binding(target), segmentID: target.segmentID, onTwin: { other in writeTwin(other) })
             }
