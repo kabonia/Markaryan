@@ -79,7 +79,7 @@ check(CreditHistory.title(spend("photo3d")) == "Предмет в 3D" && CreditH
 check(CreditHistory.target(spend("json", feature: "planPhoto")) == .tab(0) && CreditHistory.target(spend("vision", feature: "receipt")) == .tab(1)
       && CreditHistory.target(spend("vision", feature: "defects")) == .tab(3) && CreditHistory.target(spend("vision", feature: "photoCount")) == .none, "where the result is")
 let kitchen = AIPlace(title: "Кухня", planID: UUID())
-let launches = [AILaunchLog.Entry(key: "k7", work: "planPhoto", place: kitchen, at: Date()), AILaunchLog.Entry(key: "render:room:9F", work: "render", place: nil, at: Date())]
+let launches = [AILaunchEntry(key: "k7", work: "planPhoto", place: kitchen, at: Date()), AILaunchEntry(key: "render:room:9F", work: "render", place: nil, at: Date())]
 let marked = CreditHistory.marked([spend("json", ref: "k7"), spend("json", feature: "roomDesign", ref: "k7"), spend("imageEdit", ref: "render:room:9F:a2"), spend("json", ref: "k70"), ops[6]], launches: launches)
 check(CreditHistory.title(marked[0]) == "План по фото" && marked[0].place == kitchen, "word and room from this iPhone")
 check(CreditHistory.title(marked[1]) == "Дизайн комнаты" && marked[1].place == kitchen, "server's word wins")

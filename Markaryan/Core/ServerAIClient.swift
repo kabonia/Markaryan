@@ -523,7 +523,8 @@ struct ServerAIClient: AIEngine {
         if let designModel { body["model"] = designModel }
         // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания. Внутри запуска
         // (`AILaunch`) ключ — от него и от содержания: «Повторить» на экране — тоже повтор, а не новая покупка.
-        body["requestKey"] = requestKey ?? AILaunch.current?.requestKey([toolName, designModel ?? "", system] + Self.content(messages)) ?? UUID().uuidString
+        let content: [String] = [toolName, designModel ?? "", system] + Self.content(messages)
+        body["requestKey"] = AILaunch.current?.requestKey(content) ?? UUID().uuidString
         if let redoOf {
             body["parentKey"] = redoOf
             body["maxCredits"] = 0
