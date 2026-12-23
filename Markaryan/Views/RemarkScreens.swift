@@ -183,7 +183,7 @@ struct RemarksListView: View {
 
     @ViewBuilder private func menu(_ open: [Remark]) -> some View {
         Button { shareList(open) } label: { Label("Отправить список", systemImage: "square.and.arrow.up") }.disabled(open.isEmpty)
-        Button { DefectListPDF.share(checks: store.objectWorks.checks, store: store) } label: { Label("Список дефектов (PDF)", systemImage: "doc.richtext") }
+        Button { DefectListPDF.share(checks: store.objectWorks.checks, store: store) } label: { Label("Список замечаний (PDF)", systemImage: "doc.richtext") }
             .disabled(store.objectWorks.checks.isEmpty && store.objectWorks.remarks.isEmpty)
         Button { self.open(.acceptance) } label: { Label("Приёмка", systemImage: "checkmark.shield") }
     }

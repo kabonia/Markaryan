@@ -549,7 +549,7 @@ struct SignatureSheet: View {
                 y += h + 10
             }
             newPage()
-            text("Список дефектов".tr, .boldSystemFont(ofSize: 20))
+            text("Список замечаний".tr, .boldSystemFont(ofSize: 20))
             text([store.inObject ? store.projectDisplayName : "", store.passport.address, Date().formatted(date: .long, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · "), .systemFont(ofSize: 11), muted, gap: 12)
             // Номера строк, которые ещё не исправлены: и проверки, и замечания, записанные руками.
             let bad: [Int] = checks.enumerated().filter { $0.element.isOpen }.map { $0.offset + 1 }
@@ -588,7 +588,7 @@ struct SignatureSheet: View {
         }
         // «Ленина 5/1» — косая черта в имени файла стала бы папкой, и акт не сохранился бы.
         let safe = String(store.projectDisplayName.components(separatedBy: CharacterSet(charactersIn: "/\\:\n")).joined(separator: "-").prefix(80))
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\("Список дефектов".tr) — \(safe.isEmpty ? Brand.name : safe).pdf")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\("Список замечаний".tr) — \(safe.isEmpty ? Brand.name : safe).pdf")
         do { try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return url } catch { return nil }
     }
 }

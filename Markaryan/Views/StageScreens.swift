@@ -359,7 +359,7 @@ struct StageScreenView: View {
                 MaketRuler(progress: path.progress(.remont)).accessibilityHidden(true)
                 ForEach(tasks) { task in
                     PlaceLink(place: .task(task.id)) {
-                        line(task.title, task.dueDate.map(NextStep.day) ?? "", late: task.isOverdue, chevron: true)
+                        line(task.title, task.dueDate.map(NextStep.day) ?? "", late: ProjectTaskFilter.isOverdue(task), chevron: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -569,133 +569,6 @@ struct MaketOfflineBanner: View {
         .padding(12)
         .softCard(radius: 20)
         .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: Цена ИИ и мало кредитов
-
-/// Лист перед платным действием ИИ: что сделает, цена до нажатия и остаток после; не хватает — «Пополнить»
-/// и бесплатная замена. ИИ выключен — «Включить ИИ».
-struct MaketAIPriceSheet: View {
-    /// Русские ключи.
-    let title: String
-    let subtitle: String
-    var asset = "i3d_ai"
-    var rooms: [String] = []
-    /// Ключ цены в BillingCenter (`credits(for:)`).
-    var priceKind = "imageEdit"
-    var run: () -> Void
-    var free: () -> Void = {}
-
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var billing = BillingCenter.shared
-    @ObservedObject private var consent = AIConsent.shared
-    @State private var topUp = false
-    @State private var settings = false
-
-    private var price: Int? { billing.credits(for: priceKind) }
-    private var balance: Int? { billing.me?.credits }
-    private var aiOff: Bool { consent.record?.granted == false }
-    private var short: Int? {
-        guard let price, let balance, balance < price else { return nil }
-        return price - balance
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(spacing: 14) {
-                        MaketIcon(asset: asset, symbol: "sparkles", size: 72)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(title.tr).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
-                            Text(subtitle.tr).font(.subheadline).foregroundStyle(Theme.muted)
-                        }
-                    }
-                    if !rooms.isEmpty {
-                        HStack(spacing: 10) {
-                            Image(systemName: "square.split.2x2").foregroundStyle(Theme.ink)
-                            Text(rooms.prefix(4).joined(separator: ", ")).font(.body).foregroundStyle(Theme.ink).lineLimit(1)
-                        }
-                        Divider().overlay(Theme.hairline)
-                    }
-                    if aiOff {
-                        MaketStateView(kind: .aiOff) { settings = true } secondary: { dismiss(); free() }
-                    } else {
-                        priceBox
-                        if short != nil {
-                            Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { free() } } label: {
-                                MaketRow(asset: "i3d_finish", symbol: "sofa", title: "Бесплатно: готовые стили".tr,
-                                         subtitle: "без ИИ · сразу на вашем макете".tr) {
-                                    Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-                                }
-                                .padding(.horizontal, 14).softCard(radius: 22)
-                            }
-                            .buttonStyle(PremiumCardPressStyle())
-                        }
-                        HStack(spacing: 8) {
-                            Image(systemName: "clock").foregroundStyle(Theme.muted)
-                            Text((short != nil ? "После пополнения вернём сюда — выбор сохранится." : "Около минуты · с пометкой «Сделано ИИ»").tr)
-                                .font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                    }
-                }
-                .padding(20)
-            }
-            .safeAreaInset(edge: .bottom) {
-                if !aiOff {
-                    MaketButtonRow {
-                        if short != nil {
-                            MaketButton(title: "Пополнить", icon: "plus", fill: true) { topUp = true }
-                        } else {
-                            MaketButton(title: runTitle, icon: "sparkles", fill: true) {
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { run() }
-                            }
-                        }
-                        MaketButton(title: "Отменить", primary: false) { dismiss() }
-                    }
-                    .padding(.horizontal, 20).padding(.bottom, 8)
-                }
-            }
-            .background { MeshBackground() }
-            .navigationDestination(isPresented: $topUp) { BillingView() }
-            .navigationDestination(isPresented: $settings) { AIConsentSettingsView() }
-        }
-        .task { await billing.refresh() }
-    }
-
-    private var runTitle: String {
-        guard let price else { return "Сделать".tr }
-        return String(format: "Сделать · %@".tr, CreditsText.count(price))
-    }
-
-    private var priceBox: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text((short != nil ? "Нужно" : "Цена").tr).font(.subheadline).foregroundStyle(Theme.muted)
-                Text(MaketPriceTag.words(price))
-                    .font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.assistant)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            }
-            Rectangle().fill(Theme.stroke).frame(width: 1, height: 56)
-            VStack(alignment: .leading, spacing: 4) {
-                if let balance {
-                    Text(String(format: "У вас %@".tr, CreditsText.count(balance))).font(.headline).foregroundStyle(Theme.ink)
-                    if let short {
-                        Label(String(format: "не хватает %@".tr, CreditsText.count(short)), systemImage: "wallet.pass")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                    } else if let price {
-                        Text(String(format: "после — останется %lld".tr, balance - price)).font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                } else {
-                    Text("Баланс загружается…").font(.subheadline).foregroundStyle(Theme.muted)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(18)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }
 

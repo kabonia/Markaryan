@@ -275,7 +275,9 @@ private struct WaitingLead: View {
                 GradientIconTile(item.kind.symbol, size: 56, clip: item.kind.clip).accessibilityHidden(true)
                 WaitingWords(item: item)
             }
-            PrimaryButton(title: item.button, icon: nil) { action() }
+            Button { Haptics.tap(); action() } label: { MaketButtonFace(title: item.button) }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .nikaOrbAvoids()
         }
         .padding(16).softCard()
     }

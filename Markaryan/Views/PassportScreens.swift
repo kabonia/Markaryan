@@ -72,7 +72,8 @@ struct ObjectPassportView: View {
         if store.objectKind == .house {
             PlaceRow(.parcel, "map", "Участок", "границы и можно ли строить", clip: "facadesite")
         }
-        PlaceRow(.checklists, "checklist", "Что проверять по ходу ремонта", "списки по этапам", clip: "shield", last: warranty == nil)
+        PlaceRow(.checklists, "checklist", "Что проверять по ходу ремонта", "списки по этапам", clip: "shield")
+        PlaceRow(.sendFile("report"), "square.and.arrow.up", "Отправить отчёт по объекту", "что готово и что дальше — текстом", clip: "send", last: warranty == nil)
         if let warranty {
             MaketActionRowLabel(symbol: "checkmark.seal", title: warranty, detail: "срок назвал мастер, счёт — с приёмки", chevron: false, clip: "shield")
                 .accessibilityElement(children: .combine)

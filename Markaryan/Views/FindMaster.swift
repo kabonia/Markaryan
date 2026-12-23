@@ -52,7 +52,7 @@ struct FindMasterView: View {
         .helperScreen("Найти мастера")
         .sheet(item: $task) { CallMasterSheet(scope: WorkScope(trade: $0.trade, title: "", lines: []), recipient: $0.contact) }
         .sheet(item: $adding) { ContactEditorView(contact: $0.contact, isNew: $0.isNew) }
-        .navigationDestination(isPresented: $showBook) { PlaceStep { ContactsBookView() } }
+        .navigationDestination(isPresented: $showBook) { ContactsBookView() }
         .navigationDestination(isPresented: $nearby) { PlaceStep { NearbyStoresView(query: trade.mapQuery) } }
     }
 

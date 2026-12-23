@@ -77,6 +77,8 @@ struct AcceptanceScreen: View {
     private func start(_ proxy: ScrollViewProxy) {
         guard !ready else { return }
         ready = true
+        // Проверка по фото закончилась, пока приложение было закрыто, — показать, что она нашла.
+        if let found = search.collect(store: store) { placeID = found.roomID; return }
         placeID = room ?? store.acceptanceToOpen.roomID
         // Акт уже начат или список пройден — человек пришёл за подписью.
         let state = store.roomAcceptance(placeID)
@@ -119,7 +121,7 @@ struct AcceptanceScreen: View {
         Button { newRemark = true } label: { Label("Новое замечание", systemImage: "exclamationmark.bubble") }
         Button { open(.remarks) } label: { Label("Все замечания", systemImage: "list.bullet") }
         Button { DefectListPDF.share(checks: store.objectWorks.checks(in: state.place), remarks: store.objectWorks.remarks(in: state.place), store: store) } label: {
-            Label("Список дефектов (PDF)", systemImage: "doc.richtext")
+            Label("Список замечаний (PDF)", systemImage: "doc.richtext")
         }
         .disabled(!state.isChecked && state.open.isEmpty && state.toCheck.isEmpty)
         if state.state == .accepted {
@@ -468,7 +470,8 @@ struct AcceptanceChecks: View {
 
 // MARK: - «Проверить по фото»
 
-/// Поиск дефектов на снимке идёт сам по себе: ушли с экрана — результат всё равно запишется в замечания этой комнаты.
+/// Поиск дефектов на снимке идёт сам по себе: ушли с экрана — результат всё равно запишется в замечания этой комнаты, а о
+/// готовом скажет плашка. iOS закрыла приложение — оплаченный ответ заберёт `collect`, когда «Приёмку» откроют снова.
 @MainActor final class DefectSearch: ObservableObject {
     static let shared = DefectSearch()
 
@@ -476,12 +479,16 @@ struct AcceptanceChecks: View {
     struct Job: Equatable {
         var place: String
         var photo: UIImage
-        var launch: AILaunch
+        /// nil — ответ пришёл без приложения: повторять нечего.
+        var launch: AILaunch?
         var phase: Phase
+        var startedAt = Date()
         static func == (a: Job, b: Job) -> Bool { a.place == b.place && a.phase == b.phase && a.photo === b.photo }
     }
 
     @Published private(set) var job: Job?
+    /// Карточка хода сейчас на экране — ход и итог видно на ней.
+    var isShown = false
 
     var busy: Bool { job?.phase == .finding }
     func clear() { if !busy { job = nil } }
@@ -489,34 +496,57 @@ struct AcceptanceChecks: View {
     func start(_ photo: UIImage, in place: AcceptancePlace, price: AIPrice, store: AppStore) {
         guard !busy else { return }
         let title = store.inObject ? place.name : ""
-        run(Job(place: place.id, photo: photo, launch: AILaunch(.defects, price: price, place: AIPlace(title: title, planID: place.roomID, objectID: store.activeProjectID)),
-                phase: .finding), place, store)
+        let launch = AILaunch(.defects, price: price, place: AIPlace(title: title, planID: place.roomID, objectID: store.activeProjectID))
+        run(Job(place: place.id, photo: photo, launch: launch, phase: .finding), launch, place, store)
     }
 
     /// Тот же снимок и тот же запуск: если ответ уже оплачен, второй раз кредиты не спишутся.
     func again(in place: AcceptancePlace, store: AppStore) {
-        guard var job, !busy else { return }
+        guard var job, let launch = job.launch, !busy else { return }
         job.phase = .finding
-        run(job, place, store)
+        job.startedAt = Date()
+        run(job, launch, place, store)
     }
 
-    private func run(_ next: Job, _ place: AcceptancePlace, _ store: AppStore) {
+    private func run(_ next: Job, _ launch: AILaunch, _ place: AcceptancePlace, _ store: AppStore) {
         job = next
         let object = store.activeProjectID
         Task {
             do {
-                let reading = try await next.launch.run { try await DefectFinder.find(next.photo, room: place.name) }
+                let reading = try await launch.run { try await DefectFinder.find(next.photo, room: place.name) }
                 // Пока искали, открыли другой объект — в чужой не пишем, снимок остаётся: повторить бесплатно.
                 guard store.activeProjectID == object else { job?.phase = .failed("Открыт другой объект. Вернитесь в прежний и повторите."); return }
-                let shot = reading.defects.isEmpty ? next.photo : DefectFinder.marked(next.photo, reading.defects)
-                let added = store.addDefects(reading, photo: shot, in: place)
-                job?.phase = added.isEmpty ? .clean : .found(added.count)
+                let count = record(reading, photo: next.photo, in: place, store: store)
                 Haptics.success()
+                guard !isShown, count > 0 else { return }
+                UndoCenter.shared.saved(String(format: "Записали в замечания: %lld".tr, count), button: "Открыть") { AppNavigator.shared.open(.remarks) }
             } catch {
                 job?.phase = .failed(error.localizedDescription)
                 Haptics.warning()
+                if isShown { HelperCenter.shared.noted(error, action: "Проверить по фото") } else { HelperCenter.shared.failed(error, action: "Проверить по фото") }
             }
         }
+    }
+
+    /// Найденное — замечаниями, снимок — с номерами дефектов. Возвращает, сколько записали.
+    @discardableResult
+    private func record(_ reading: DefectReading, photo: UIImage?, in place: AcceptancePlace, store: AppStore) -> Int {
+        let shot = reading.defects.isEmpty ? photo : photo.map { DefectFinder.marked($0, reading.defects) }
+        let count = store.addDefects(reading, photo: shot, in: place).count
+        job?.phase = count == 0 ? .clean : .found(count)
+        return count
+    }
+
+    /// Ответ, который пришёл, пока приложение было закрыто: записать в ту комнату, которую снимали, и показать её.
+    func collect(store: AppStore) -> AcceptancePlace? {
+        let object = store.activeProjectID
+        guard !busy, let ticket = PaidAnswers.shared.ready(tool: "defects", object: object).last, ticket.owner.object == object,
+              let answer = PaidDelivery.take(tool: "defects", object: object),
+              let reading = try? JSONDecoder().decode(DefectReading.self, from: answer.data) else { return nil }
+        let place = store.acceptancePlace(ticket.owner.plan), photo = answer.images.first.flatMap(UIImage.init(data:))
+        job = Job(place: place.id, photo: photo ?? UIImage(), launch: nil, phase: .finding)
+        record(reading, photo: photo, in: place, store: store)
+        return place
     }
 }
 
@@ -528,30 +558,33 @@ private struct DefectSearchCard: View {
     @ObservedObject private var search = DefectSearch.shared
 
     var body: some View {
-        if let job = search.job, job.place == place.id { card(job) }
+        if let job = search.job, job.place == place.id {
+            Group {
+                if job.phase == .finding { AIWaitCard(.defects, startedAt: job.startedAt) } else { result(job) }
+            }
+            .onAppear { search.isShown = true }
+            .onDisappear { search.isShown = false }
+        }
     }
 
-    private func card(_ job: DefectSearch.Job) -> some View {
+    private func result(_ job: DefectSearch.Job) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Image(uiImage: job.photo).resizable().scaledToFill().frame(width: 64, height: 64)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(head(job.phase)).font(.headline).foregroundStyle(Theme.ink)
-                    if !text(job.phase).isEmpty { Text(text(job.phase)).captionStyle() }
+                    Text(verbatim: head(job.phase)).font(.headline).foregroundStyle(Theme.ink)
+                    Text(verbatim: text(job.phase)).captionStyle()
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if job.phase == .finding { ProgressView() }
             }
-            switch job.phase {
-            case .finding: EmptyView()
-            case .failed:
+            if case .failed = job.phase {
                 MaketButtonRow {
                     MaketButton(title: "Повторить", icon: "arrow.clockwise", primary: false) { search.again(in: place, store: store) }
-                    MaketButton(title: "Другое фото", primary: false, action: another)
+                    MaketButton(title: "Другое фото", icon: "photo", primary: false, action: another)
                 }
-            case .found, .clean:
+            } else {
                 HStack(spacing: 16) {
                     MaketLink("Ещё фото", chevron: false, action: another)
                     MaketLink("Скрыть", chevron: false) { withAnimation(.snappy) { search.clear() } }
@@ -564,16 +597,16 @@ private struct DefectSearchCard: View {
 
     private func head(_ phase: DefectSearch.Phase) -> String {
         switch phase {
-        case .finding: return "Ищем дефекты…".tr
+        case .finding: return ""
         case .found(let count): return String(format: "Записали в замечания: %lld".tr, count)
-        case .clean: return "Дефектов на фото не видно".tr
+        case .clean: return "Замечаний на фото не видно".tr
         case .failed: return "Не получилось".tr
         }
     }
 
     private func text(_ phase: DefectSearch.Phase) -> String {
         switch phase {
-        case .finding: return "Меньше минуты. Можно уйти с экрана — найденное запишется в замечания.".tr
+        case .finding: return ""
         case .found: return "Проверьте их ниже: ошибку ИИ можно удалить.".tr
         case .clean: return "Снимите ближе и при хорошем свете, если сомневаетесь.".tr
         case .failed(let reason): return reason.tr
@@ -601,9 +634,10 @@ private struct DefectPhotoSheet: View {
                 Text("ИИ отметит трещины, сколы, щели и кривые швы. Найденное сразу станет замечаниями.").captionStyle()
                 HStack(spacing: 8) {
                     HubPriceCaption(kind: "vision")
-                    if let note = gate.note { Text(note).font(.subheadline).foregroundStyle(Theme.muted) }
+                    if let note = gate.note { Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted) }
                 }
                 buttons(gate)
+                if gate.action == .run { Text(verbatim: AIWait.defects.text { $0.tr }.time + " " + "Не получится — кредиты вернутся.".tr).captionStyle() }
             }
             .padding(.horizontal, 20).padding(.bottom, 20)
         }
@@ -627,7 +661,7 @@ private struct DefectPhotoSheet: View {
         case .retry:
             PrimaryButton(title: "Повторить", icon: "arrow.clockwise") { Task { await billing.refresh() } }
         case .run, .wait:
-            if CameraAccess.ready { PrimaryButton(title: "Сфотографировать дефект", icon: "camera.fill") { camera = true }.disabled(!gate.enabled) }
+            if CameraAccess.ready { PrimaryButton(title: "Сфотографировать", icon: "camera.fill") { camera = true }.disabled(!gate.enabled) }
             if CameraAccess.ready {
                 MaketButton(title: "Фото из галереи", icon: "photo", primary: false, fill: true) { library = true }.disabled(!gate.enabled)
             } else {

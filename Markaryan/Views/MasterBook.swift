@@ -83,7 +83,7 @@ struct ContactsBookSheet: View {
 
     var body: some View {
         NavigationStack {
-            PlaceStep { ContactsBookView() }
+            ContactsBookView()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
         }
         .tint(Theme.accent)
@@ -101,8 +101,19 @@ struct ContactsBookButton: View {
     }
 }
 
-/// Все люди и магазины: поиск, отбор, звонок с каждой строки. Страница внутри стека; листом — `ContactsBookSheet`.
+/// Все люди и магазины: поиск, отбор, звонок с каждой строки. Страница внутри стека со своей цепочкой мест: карточка человека
+/// ложится поверх книги, откуда бы её ни открыли. Листом — `ContactsBookSheet`.
 struct ContactsBookView: View {
+    var body: some View { PlaceStep { ContactsBookPage() } }
+
+    /// Удаление с «Отменить».
+    static func delete(_ contact: CraftContact) {
+        ContactsBook.shared.remove(contact.id)
+        UndoCenter.shared.deleted("Контакт удалён".tr) { _ = ContactsBook.shared.insertSeparately(contact) }
+    }
+}
+
+private struct ContactsBookPage: View {
     @ObservedObject private var book = ContactsBook.shared
     @Environment(\.openPlace) private var open
     @State private var query = ""
@@ -232,13 +243,7 @@ struct ContactsBookView: View {
             Button { ContactActions.sms(phone: phone, body: nil) } label: { Label("Сообщение", systemImage: "message.fill") }
         }
         Button { editing = ContactDraft(contact: contact, isNew: false) } label: { Label("Изменить", systemImage: "pencil") }
-        Button(role: .destructive) { Self.delete(contact) } label: { Label("Удалить", systemImage: "trash") }
-    }
-
-    /// Удаление с «Отменить».
-    static func delete(_ contact: CraftContact) {
-        ContactsBook.shared.remove(contact.id)
-        UndoCenter.shared.deleted("Контакт удалён".tr) { _ = ContactsBook.shared.insertSeparately(contact) }
+        Button(role: .destructive) { ContactsBookView.delete(contact) } label: { Label("Удалить", systemImage: "trash") }
     }
 
     private func deleteAll() {
@@ -328,7 +333,7 @@ struct ContactCardView: View {
 
     @ViewBuilder private func menu(_ contact: CraftContact) -> some View {
         Button { editing = ContactDraft(contact: contact, isNew: false) } label: { Label("Изменить", systemImage: "pencil") }
-        Button { ContactVCard.share(contact) } label: { Label("Поделиться контактом", systemImage: "square.and.arrow.up") }
+        Button { ContactVCard.share(contact) } label: { Label("Отправить контакт", systemImage: "square.and.arrow.up") }
         Button(role: .destructive) { delete(contact) } label: { Label("Удалить контакт", systemImage: "trash") }
     }
 
@@ -482,7 +487,7 @@ struct ContactCardView: View {
     private func manage(_ contact: CraftContact) -> some View {
         MaketActionGroup {
             MaketActionRow(symbol: "pencil", title: "Изменить", detail: "имя, телефон, специальность, ИНН", separator: true) { editing = ContactDraft(contact: contact, isNew: false) }
-            MaketActionRow(symbol: "square.and.arrow.up", title: "Поделиться контактом", detail: "без ваших заметок и оценки", separator: true) { ContactVCard.share(contact) }
+            MaketActionRow(symbol: "square.and.arrow.up", title: "Отправить контакт", detail: "без ваших заметок и оценки", separator: true) { ContactVCard.share(contact) }
             MaketActionRow(symbol: "trash", title: "Удалить контакт", detail: "из команд объектов он не пропадёт", destructive: true, chevron: false) { delete(contact) }
         }
     }
