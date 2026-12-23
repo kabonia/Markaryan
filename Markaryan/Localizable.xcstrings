@@ -359266,7 +359266,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "与师傅的合同"
+            "value": "与师傅签合同"
           }
         }
       }
@@ -366465,7 +366465,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 添加"
+            "value": "添加于 %@"
           }
         }
       }
