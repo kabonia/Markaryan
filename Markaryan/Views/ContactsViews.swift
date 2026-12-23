@@ -208,6 +208,7 @@ enum CraftUI {
             let composer = MFMessageComposeViewController()
             if let number { composer.recipients = [number] }
             if let body, !body.isEmpty { composer.body = body }
+            MessageComposeCloser.shared.done = nil
             composer.messageComposeDelegate = MessageComposeCloser.shared
             top.present(composer, animated: true)
         } else if let number, let url = PhoneRU.smsURL(number, body: body) {
@@ -230,10 +231,45 @@ enum CraftUI {
         open(url)
     }
 
-    /// Системное «Поделиться» (на iPad — по центру экрана).
-    static func share(_ items: [Any]) {
-        guard !items.isEmpty, let top = topController() else { return }
+    /// Отправить человеку слова и фото. Есть номер — окно SMS (если оно умеет вложения), иначе системное «Отправить».
+    /// `done(true)` — на самом деле ушло, а не «окно открыли».
+    static func send(text: String, photos: [URL] = [], to phone: String?, done: @escaping (Bool) -> Void = { _ in }) {
+        guard canMessage(phone, photos: photos), let top = topController() else {
+            share([text] + photos, done: done)
+            return
+        }
+        let composer = MFMessageComposeViewController()
+        composer.recipients = messageNumber(phone).map { [$0] }
+        composer.body = text
+        for url in photos { composer.addAttachmentURL(url, withAlternateFilename: nil) }
+        MessageComposeCloser.shared.done = done
+        composer.messageComposeDelegate = MessageComposeCloser.shared
+        top.present(composer, animated: true)
+    }
+
+    /// Можно ли отправить прямо в SMS: есть номер, и окно сообщений берёт фото.
+    static func canMessage(_ phone: String?, photos: [URL] = []) -> Bool {
+        messageNumber(phone) != nil && MFMessageComposeViewController.canSendText()
+            && (photos.isEmpty || MFMessageComposeViewController.canSendAttachments())
+    }
+
+    private static func messageNumber(_ phone: String?) -> String? {
+        let raw = phone?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return PhoneRU.normalize(raw) ?? (raw.isEmpty ? nil : raw)
+    }
+
+    /// Системное «Отправить» (на iPad — по центру экрана). `done(true)` — человек выбрал приложение и отправил; «сохранить в
+    /// Фото» или «скопировать» отправкой не считаем.
+    static func share(_ items: [Any], done: ((Bool) -> Void)? = nil) {
+        guard !items.isEmpty, let top = topController() else { done?(false); return }
         let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let done {
+            let kept: [UIActivity.ActivityType] = [.copyToPasteboard, .saveToCameraRoll, .print, .addToReadingList, .assignToContact]
+            controller.completionWithItemsHandler = { activity, completed, _, _ in
+                let sent = completed && !(activity.map { kept.contains($0) } ?? false)
+                Task { @MainActor in done(sent) }
+            }
+        }
         if let popover = controller.popoverPresentationController {
             popover.sourceView = top.view
             popover.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
@@ -243,12 +279,16 @@ enum CraftUI {
     }
 }
 
-/// Закрывает окно SMS после отправки или отмены.
+/// Закрывает окно SMS после отправки или отмены и говорит, ушло ли сообщение.
 final class MessageComposeCloser: NSObject, MFMessageComposeViewControllerDelegate {
     static let shared = MessageComposeCloser()
+    /// Чьё сообщение сейчас открыто; у обычного «Написать» — nil.
+    var done: ((Bool) -> Void)?
 
     func messageComposeViewController(_ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult) {
-        controller.dismiss(animated: true)
+        let answer = done
+        done = nil
+        controller.dismiss(animated: true) { answer?(result == .sent) }
     }
 }
 
