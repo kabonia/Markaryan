@@ -529,8 +529,8 @@ struct RemarkEditor: View {
     // MARK: Низ
 
     @ViewBuilder private var buttons: some View {
-        if isNew, !collects, let member {
-            PrimaryButton(title: String(format: "Сохранить и отправить: %@".tr, member.name.shortName), icon: "paperplane.fill") { save(sends: true) }
+        if isNew, !collects, member != nil {
+            PrimaryButton(title: "Сохранить и отправить", icon: "paperplane.fill") { save(sends: true) }
                 .disabled(draft.problem != nil)
             if draft.problem == nil {
                 MaketLink("Только сохранить", chevron: false) { save(sends: false) }
@@ -948,7 +948,7 @@ struct RemarkCompare: View {
                 ProjectPhotoByID(id: before, maxPixel: 1400, about: about).frame(width: width, height: proxy.size.height).clipped()
                     .mask(alignment: .leading) { Rectangle().frame(width: width * split) }
                 Rectangle().fill(Theme.onScene).frame(width: 3).offset(x: width * split - 1.5)
-                Image(systemName: "chevron.left.chevron.right").font(.headline.weight(.bold)).foregroundStyle(Theme.Day.ink)
+                Image(systemName: "arrow.left.and.right").font(.headline.weight(.bold)).foregroundStyle(Theme.Day.ink)
                     .frame(width: 48, height: 48).background(Theme.onScene, in: MaketPlate())
                     .offset(x: width * split - 24)
             }
