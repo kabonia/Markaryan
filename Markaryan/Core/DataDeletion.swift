@@ -431,7 +431,7 @@ enum DataLedger {
     /// Под замком.
     private static func load() -> State {
         if let cache { return cache }
-        let state = (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode(State.self, from: $0) } ?? State()
+        let state = StoreFiles.value(State.self, at: fileURL) ?? State()
         cache = state
         return state
     }

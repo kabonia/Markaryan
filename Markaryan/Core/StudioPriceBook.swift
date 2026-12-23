@@ -1130,8 +1130,8 @@ enum WorkPriceOverrides {
         get {
             if let cache { return cache }
             var map: [String: WorkPriceOverride] = [:]
-            if let data = UserDefaults.standard.data(forKey: key), let items = try? JSONDecoder().decode([String: WorkPriceOverride].self, from: data) {
-                map = items.filter { $0.value.labor != nil || $0.value.material != nil }
+            if let data = UserDefaults.standard.data(forKey: key), let items = try? JSONDecoder().decode([String: LossyPrice].self, from: data) {
+                map = items.compactMapValues(\.price).filter { $0.value.labor != nil || $0.value.material != nil }
             }
             cache = map
             return map
@@ -1141,6 +1141,12 @@ enum WorkPriceOverrides {
             cache = clean
             if let data = try? JSONEncoder().encode(clean) { UserDefaults.standard.set(data, forKey: key) }
         }
+    }
+
+    /// Одна испорченная цена не уносит остальные.
+    private struct LossyPrice: Decodable {
+        let price: WorkPriceOverride?
+        init(from decoder: Decoder) throws { price = try? WorkPriceOverride(from: decoder) }
     }
 
     /// Задать или убрать (nil в обеих ценах) свою цену.

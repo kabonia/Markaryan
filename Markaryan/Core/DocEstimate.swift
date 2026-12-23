@@ -509,9 +509,24 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.runningKey), let list = try? JSONDecoder().decode([Running].self, from: data) { running = list }
-        if let data = UserDefaults.standard.data(forKey: Self.pendingKey), let list = try? JSONDecoder().decode([PendingStart].self, from: data) { pendingStarts = list }
-        if let data = try? Data(contentsOf: Self.folder.appendingPathComponent("index.json")) { saved = Saved.list(from: data) }
+        running = StoreFiles.list(Running.self, defaultsKey: Self.runningKey)
+        pendingStarts = StoreFiles.list(PendingStart.self, defaultsKey: Self.pendingKey)
+        saved = StoreFiles.list(Saved.self, at: Self.folder.appendingPathComponent("index.json"))
+        restoreLost()
+    }
+
+    /// Посчитанная смета лежит на диске, а в списке её нет (список не прочитался или на него не хватило места): она оплачена —
+    /// возвращаем строку. Удалённые сюда не попадают: их файл уходит вместе со строкой.
+    private func restoreLost() {
+        let known = Set(saved.map(\.id) + ["index"])
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: Self.folder.path)) ?? []).filter { $0.hasSuffix(".json") }
+        let lost = names.map { String($0.dropLast(5)) }.filter { !known.contains($0) }.compactMap { id -> Saved? in
+            guard let result = result(id) else { return nil }
+            let file = Self.folder.appendingPathComponent(id + ".json")
+            let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+            return Saved(id: id, title: result.title, city: result.city, total: result.totals.typical.total, date: date)
+        }
+        if !lost.isEmpty { saved = (saved + lost).sorted { $0.date > $1.date } }
     }
 
     func resumeAll() {

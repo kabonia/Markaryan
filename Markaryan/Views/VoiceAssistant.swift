@@ -2599,11 +2599,7 @@ struct AssistantConversation: Codable, Identifiable, Hashable {
 
     private static let disk = DispatchQueue(label: "assistant.conversations", qos: .utility)
 
-    static func load() -> [AssistantConversation] {
-        guard let data = try? Data(contentsOf: UserDataPaths.assistantConversations),
-              let list = try? JSONDecoder().decode([AssistantConversation].self, from: data) else { return [] }
-        return list
-    }
+    static func load() -> [AssistantConversation] { StoreFiles.list(AssistantConversation.self, at: UserDataPaths.assistantConversations) }
 
     /// Прочитать с диска не на главном потоке — на очереди записи: чтение встаёт в очередь раньше любой записи этого
     /// запуска, поэтому ни одна запись не попадёт в файл до него. Готово — на главном потоке.

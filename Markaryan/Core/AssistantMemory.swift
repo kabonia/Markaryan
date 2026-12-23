@@ -169,9 +169,7 @@ import Combine
 
     private static func load() -> AssistantMemoryStore {
         excludeStoredFileFromBackup()
-        guard let data = try? Data(contentsOf: UserDataPaths.assistantMemory),
-              let decoded = try? JSONDecoder().decode(AssistantMemoryStore.self, from: data) else { return AssistantMemoryStore() }
-        return decoded
+        return StoreFiles.value(AssistantMemoryStore.self, at: UserDataPaths.assistantMemory) ?? AssistantMemoryStore()
     }
 
     /// Файл прежних версий мог лежать в резервной копии — убрать его оттуда сразу, не дожидаясь новой записи. Зовётся и

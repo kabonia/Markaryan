@@ -41,7 +41,7 @@ import SwiftUI
     private let key = "objectLinks.v1"
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: key), let saved = try? JSONDecoder().decode([Link].self, from: data) { links = saved }
+        links = StoreFiles.list(Link.self, defaultsKey: key)
     }
 
     private func save() {
