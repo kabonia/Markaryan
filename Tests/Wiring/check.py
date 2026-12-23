@@ -108,7 +108,8 @@ touch = body("BackgroundAI.swift", r"didReceive response: UNNotificationResponse
 check("«Позвонить» в уведомлении", before(touch, "TaskReminders.callURL(", "DeepLinkCenter"),
       "кнопка «Позвонить» должна сработать раньше, чем откроется экран", when=bool(anywhere(r"func callURL\(")))
 
-banners = [p for p, t in SOURCES.items() for _ in re.findall(r"HelperNoticeBanner\(\)", t)]
+# NoticesShots.swift — показ для снимков экрана (только DEBUG): живых сообщений он не показывает.
+banners = [p for p, t in SOURCES.items() if not p.endswith("NoticesShots.swift") for _ in re.findall(r"HelperNoticeBanner\(\)", t)]
 check("Окно сообщений", banners == ["Markaryan/Core/NoticeWindow.swift"] and "NoticeWindow.shared.install()" in SOURCES["Markaryan/MarkaryanApp.swift"],
       f"сообщения должны жить только в своём окне, а стоят в: {', '.join(banners) or 'нигде'}")
 
