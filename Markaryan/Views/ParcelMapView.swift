@@ -64,12 +64,12 @@ struct ParcelMapView: View {
         MapReader { proxy in
             GeometryReader { geo in
                 ZStack {
-                    map(proxy, geo.size)
+                    map
                     if let grid = grid(proxy, geo.size) { if shape == nil { handles(grid) } else { stamp(grid) } }
                     crosshair
                 }
                 .coordinateSpace(.named(Self.space))
-                .overlay(alignment: .bottom) { panel(proxy, geo.size) }
+                .overlay(alignment: .bottom) { panel }
             }
         }
         .overlay(alignment: .top) { header }
@@ -88,7 +88,7 @@ struct ParcelMapView: View {
 
     // MARK: Карта
 
-    private func map(_ proxy: MapProxy, _ size: CGSize) -> some View {
+    private var map: some View {
         Map(position: $camera, interactionModes: [.pan, .zoom]) {
             if shape == nil, outline.count >= 3 {
                 MapPolygon(coordinates: outline.map(Self.coordinate)).foregroundStyle(Theme.fill.opacity(trouble == nil ? 0.28 : 0.12))
@@ -102,9 +102,9 @@ struct ParcelMapView: View {
         }
         .mapStyle(.hybrid)
         .onMapCameraChange(frequency: .continuous) { context in
-            center = context.region.center
+            center = context.camera.centerCoordinate
             tick &+= 1
-            if aiming, let selected, outline.indices.contains(selected) { outline[selected] = aim(proxy, size) }
+            if aiming, let selected, outline.indices.contains(selected) { outline[selected] = aim }
         }
     }
 
@@ -114,24 +114,22 @@ struct ParcelMapView: View {
         return points.count >= 3 ? points + [points[0]] : points
     }
 
-    /// Точка земли под прицелом.
-    private func aim(_ proxy: MapProxy, _ size: CGSize) -> [Double] {
-        let point = proxy.convert(CGPoint(x: size.width / 2, y: size.height / 2), from: .named(Self.space)) ?? center
-        return [point.latitude, point.longitude]
-    }
+    /// Точка земли под прицелом — середина карты: её карта держит посреди видимой части, ровно там, где стоит прицел.
+    /// Переводом точки экрана (`MapProxy.convert`) место не узнаём: он прибавляет верхнее поле экрана ещё раз, и угол вставал ниже прицела.
+    private var aim: [Double] { [center.latitude, center.longitude] }
 
     /// Масштаб карты у прицела: по нему ставим ручки и форму. Карту спрашиваем о трёх точках на экране — угол за его краем она
-    /// может не перевести, а участок от этого не должен рассыпаться. `tick` — пересчитать, когда карта сдвинулась.
+    /// может не перевести, а участок от этого не должен рассыпаться. Берём только расстояния между ними: само место — середина карты,
+    /// иначе углы и длины уезжали вверх от контура. `tick` — пересчитать, когда карта сдвинулась.
     private func grid(_ proxy: MapProxy, _ size: CGSize) -> ParcelMapGrid? {
         guard tick >= 0, size.width > 200, size.height > 200 else { return nil }
         let middle = CGPoint(x: size.width / 2, y: size.height / 2)
         guard let zero = proxy.convert(middle, from: .named(Self.space)),
               let right = proxy.convert(CGPoint(x: middle.x + 80, y: middle.y), from: .named(Self.space)),
               let up = proxy.convert(CGPoint(x: middle.x, y: middle.y - 80), from: .named(Self.space)) else { return nil }
-        let origin = GeoPoint(lat: zero.latitude, lon: zero.longitude)
-        let sides = GeoMath.local([[right.latitude, right.longitude], [up.latitude, up.longitude]], origin: origin)
+        let sides = GeoMath.local([[right.latitude, right.longitude], [up.latitude, up.longitude]], origin: GeoPoint(lat: zero.latitude, lon: zero.longitude))
         guard sides[0].x > 0, sides[1].y > 0 else { return nil }
-        return ParcelMapGrid(origin: origin, middle: middle, x: 80 / sides[0].x, y: 80 / sides[1].y)
+        return ParcelMapGrid(origin: GeoPoint(lat: center.latitude, lon: center.longitude), middle: middle, x: 80 / sides[0].x, y: 80 / sides[1].y)
     }
 
     private var crosshair: some View {
@@ -199,7 +197,7 @@ struct ParcelMapView: View {
 
     // MARK: Готовая форма под картой
 
-    /// Рисуем там, где участок и правда ляжет на карту: углы переводит сама карта, а не наш масштаб.
+    /// Рисуем там, где участок и правда ляжет на карту: середина участка — под прицелом, то есть в середине карты.
     private func stamp(_ grid: ParcelMapGrid) -> some View {
         let origin = GeoPoint(lat: center.latitude, lon: center.longitude)
         let placed = ParcelShape.placed(shape ?? ParcelPlan(corners: []), at: origin, turned: turn)
@@ -270,9 +268,9 @@ struct ParcelMapView: View {
 
     // MARK: Низ
 
-    private func panel(_ proxy: MapProxy, _ size: CGSize) -> some View {
+    private var panel: some View {
         VStack(spacing: 10) {
-            if shape == nil { cornersPanel(proxy, size) } else { placePanel }
+            if shape == nil { cornersPanel } else { placePanel }
         }
         .padding(14)
         .background(Theme.bar, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -282,7 +280,7 @@ struct ParcelMapView: View {
         .readableWidth()
     }
 
-    @ViewBuilder private func cornersPanel(_ proxy: MapProxy, _ size: CGSize) -> some View {
+    @ViewBuilder private var cornersPanel: some View {
         status
         if let selected, outline.indices.contains(selected) {
             PrimaryButton(title: aiming ? "Угол здесь" : "Подвинуть прицелом", icon: aiming ? "checkmark" : "scope") {
@@ -293,7 +291,7 @@ struct ParcelMapView: View {
                 small("Не трогать", "xmark") { withAnimation(.snappy) { self.selected = nil; aiming = false } }
             }
         } else {
-            PrimaryButton(title: "Поставить угол", icon: "scope") { add(aim(proxy, size)) }
+            PrimaryButton(title: "Поставить угол", icon: "scope") { add(aim) }
                 .disabled(outline.count >= ParcelShape.maxCorners)
             HStack(spacing: 8) {
                 small("Отменить", "arrow.uturn.backward", enabled: !past.isEmpty) { undoCorner() }

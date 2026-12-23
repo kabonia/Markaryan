@@ -143,6 +143,9 @@ struct ProStudioView: View {
     @State private var sheetDetent: StudioSheetDetent = .collapsed
     @State private var cardHeight: CGFloat = 73
     @State private var objectHeight: CGFloat = 0
+    /// Плашки под «×» — «Пример · Этаж 1 · Холл», «Начать свой» и состояния: меню предмета встаёт ниже них, а не под ними.
+    @State private var placeHeight: CGFloat = 0
+    @State private var statusHeight: CGFloat = 0
     @State private var screenSize: CGSize = .zero
     @State private var safeInsets = EdgeInsets()
     @State private var settingsOpen = false
@@ -992,8 +995,9 @@ extension ProStudioView {
 
     /// Где может стоять меню предмета: не под верхними кнопками, рельсом, панелью слева и листом.
     private var objectMenuLimits: EdgeInsets {
-        EdgeInsets(top: topReserve, leading: leftPanelOpen ? leftPanelWidth + 16 : 8,
-                   bottom: bottomBlock + 8, trailing: railVisible ? StudioChromeMetrics.railReserve : 8)
+        let chips = [placeHeight, statusHeight].filter { $0 > 0 }.reduce(0) { $0 + $1 + 8 }
+        return EdgeInsets(top: topReserve + chips, leading: leftPanelOpen ? leftPanelWidth + 16 : 8,
+                          bottom: bottomBlock + 8, trailing: railVisible ? StudioChromeMetrics.railReserve : 8)
     }
 
     // MARK: Слева сверху: «×», «Скажите, что сделать», подсказки
@@ -1018,13 +1022,19 @@ extension ProStudioView {
                 NikaRoom()
             }
             VStack(alignment: .leading, spacing: 8) {
-                if showsPlaceChip { placeChip }
+                if showsPlaceChip {
+                    placeChip.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { placeHeight = $0 }
+                        .onDisappear { placeHeight = 0 }
+                }
                 if let problem = studio.problem, !toastAtBottom { problemCard(problem) }
                 if let job = renderJobShown, render == nil {
                     StudioRenderProgress(job: job) { stopRender() }
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-                if render == nil { statusChips }
+                if render == nil {
+                    statusChips.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { statusHeight = $0 }
+                        .onDisappear { statusHeight = 0 }
+                }
                 if showsCameraHint, !renderCardOpen, render == nil { StudioCameraHint() }
                 if let undoNote, !toastAtBottom {
                     StudioUndoToast(text: undoNote, undo: { undoFromNote() }, hide: { hideUndoNote() })
