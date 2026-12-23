@@ -208,7 +208,7 @@ struct ContractMasterStep: View {
             }
             if shown.count < people.count {
                 Button { withAnimation(.snappy) { showAll = true } } label: {
-                    Text(String(format: "Показать всех: %lld".tr, people.count)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                    Text(String(format: "Показать всех: %lld".tr, people.count)).font(.subheadline.weight(.bold)).maketWordLink()
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

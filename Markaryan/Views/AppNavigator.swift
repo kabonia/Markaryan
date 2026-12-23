@@ -68,6 +68,8 @@ import UIKit
 
     private let rails = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, PlaceRail()) })
     private var job: Task<Void, Never>?
+    /// Сколько просьб ещё не исполнено.
+    private var opening = 0
     private var holds: Set<UUID> = []
     /// Просьба, пришедшая, пока экран был занят: исполним, как только он освободится. Ждёт одна — последняя.
     private var waiting: (() -> Void)?
@@ -314,13 +316,28 @@ import UIKit
         HelperCenter.shared.isOpen = false
         AssistantBus.shared.studioRequest = nil
         TaskCenter.shared.presented = nil; TaskCenter.shared.detailID = nil
-        for step in 0..<40 {
+        var closer = SheetCloser()
+        for step in 0..<SheetCloser.steps {
             guard let shown = host.presentedViewController else { return true }
             // Лист самого экрана (их больше двухсот): его флаг знает только экран — закрываем через UIKit.
-            if step == 6, !shown.isBeingDismissed { host.dismiss(animated: true) }
+            if closer.asks(step: step, arriving: shown.isBeingPresented, leaving: shown.isBeingDismissed) { dismissSheets(over: host) }
             try? await Task.sleep(for: .milliseconds(40))
         }
         return false
+    }
+
+    /// О листе, который смахнули, UIKit сообщает его экрану, а о закрытом из кода — нет. Сообщаем сами: иначе флаг экрана
+    /// остался бы поднятым, и лист открылся бы снова.
+    private func dismissSheets(over host: UIViewController) {
+        var closed: [UIPresentationController] = []
+        var top = host.presentedViewController
+        while let shown = top {
+            if let sheet = shown.presentationController { closed.append(sheet) }
+            top = shown.presentedViewController
+        }
+        host.dismiss(animated: true) {
+            for sheet in closed.reversed() { sheet.delegate?.presentationControllerDidDismiss?(sheet) }
+        }
     }
 
     /// Освободить место для просьбы. Экран занят — она подождёт. Не закрылось чужое окно (выбор файла, «Поделиться») —
@@ -373,6 +390,15 @@ import UIKit
         }
     }
 
+    /// То же, но не дольше `seconds` и без ожидания занятого экрана: заставка запуска уходит, когда место из ссылки или
+    /// уведомления под ней уже открыто, а знакомство её не держит.
+    func settled(within seconds: Double) async {
+        let limit = ContinuousClock.now + .seconds(seconds)
+        while opening > 0, ContinuousClock.now < limit {
+            guard (try? await Task.sleep(for: .milliseconds(30))) != nil else { return }
+        }
+    }
+
     // MARK: Мелочи
 
     /// Клавиатура не переезжает на новый экран.
@@ -383,7 +409,12 @@ import UIKit
     /// По одному: «открой смету, потом профиль» не обгоняют друг друга.
     @discardableResult private func run(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
         let before = job
-        let task = Task { await before?.value; await work() }
+        opening += 1
+        let task = Task { [self] in
+            await before?.value
+            await work()
+            opening -= 1
+        }
         job = task
         return task
     }

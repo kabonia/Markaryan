@@ -1759,7 +1759,7 @@ struct PlanEditorView: View {
             var detail = wallTitle(spec.wall) + " · " + String(format: "от угла %@ м".tr, PlanEditor.meters(spec.from))
             detail += "\n" + String(format: "Ширина %@ · высота %@ м".tr, PlanEditor.meters(spec.width), PlanEditor.meters(spec.height))
             if segment.kind == .window { detail += String(format: " · от пола %@ м".tr, PlanEditor.meters(spec.sill)) }
-            return OpeningRow(id: segment.id, title: title, detail: detail, icon: segment.kind == .window ? "window.vertical.closed" : (segment.kind == .door ? "door.left.hand.open" : "rectangle.portrait.dashed"), spec: spec,
+            return OpeningRow(id: segment.id, title: title, detail: detail, icon: segment.kind == .window ? "window.vertical.closed" : (segment.kind == .door ? "door.left.hand.open" : "rectangle.dashed"), spec: spec,
                               typeLine: Self.typeLine(segment, lines: store.openingLines(segment).lines))
         }
     }

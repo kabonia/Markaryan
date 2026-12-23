@@ -159,7 +159,7 @@ struct StudioToastView: View {
                     }
                     .buttonStyle(.plain)
                     Button { Haptics.tap(); undo(); hide() } label: {
-                        Text("Отменить").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.accent)
+                        Text("Отменить").maketFont(13, .bold, relativeTo: .footnote).maketWordLink()
                             .padding(.horizontal, 12).frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -1826,7 +1826,7 @@ struct TierCompareCard: View {
                 withAnimation(.snappy) { open.toggle() }
             } label: {
                 HStack {
-                    Label("Сравнить варианты", systemImage: "square.split.3x1").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                    Label("Сравнить варианты", systemImage: "rectangle.split.3x1").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
                     Spacer()
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 180 : 0))
