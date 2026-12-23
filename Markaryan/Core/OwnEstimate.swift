@@ -59,6 +59,8 @@ struct SavedEstimate: Codable, Identifiable, Hashable {
     var date: Date
     /// Ответы анкеты у смет без документов; у смет по документам и у сохранённых раньше — nil.
     var answers: String? = nil
+    /// Номер обмера «Дом снаружи», по размерам которого посчитано: на странице дома — эта сумма. nil — размеры вписали руками.
+    var house: String? = nil
 
     var own: OwnEstimate? { OwnEstimate(id: id) }
 
@@ -81,6 +83,11 @@ struct SavedEstimate: Codable, Identifiable, Hashable {
             init(from decoder: Decoder) throws { value = try? SavedEstimate(from: decoder) }
         }
         return ((try? JSONDecoder().decode([Row].self, from: data)) ?? []).compactMap(\.value)
+    }
+
+    /// Последняя смета по этому обмеру дома; ещё не считали — nil.
+    static func last(ofHouse scan: String, in list: [SavedEstimate]) -> SavedEstimate? {
+        list.filter { $0.house == scan && $0.total > 0 }.max { $0.date < $1.date }
     }
 
     /// Новая — первой; та же смета второй раз не добавляется.

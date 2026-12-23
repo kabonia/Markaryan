@@ -58,7 +58,51 @@ extension AppStore {
         hasher.combine(userRegion)
         hasher.combine(RegionPriceFactor.userOverride)
         hasher.combine(priceBook.updatedAt)
+        // Цена своей плитки и своей работы в прайсе — тоже в сумме.
+        hasher.combine(UserMaterialStore.shared.items)
+        hasher.combine(WorksPriceBook.customRates)
         return hasher.finalize()
+    }
+
+    // MARK: Свои работы и окна — одной ценой везде
+
+    /// Свои работы в смете объекта: из «Прайса работ», вписанные руками, материал стены.
+    var ownWorks: [ObjectOwnWork] { objectPriceSettings.ownWorks ?? [] }
+
+    /// Добавить свою работу или поправить её; false — нет названия, количества или цены.
+    @discardableResult
+    func putOwnWork(_ work: ObjectOwnWork) -> Bool {
+        var settings = objectPriceSettings
+        guard settings.put(work) else { return false }
+        objectPriceSettings = settings
+        return true
+    }
+
+    func removeOwnWork(_ id: UUID) {
+        var settings = objectPriceSettings
+        settings.removeWork(id)
+        objectPriceSettings = settings
+    }
+
+    /// «Новая» работа — сразу в «Прайс работ», чтобы не вписывать её в следующий раз. Дальше — `ObjectOwnWork.priced` в смету комнат
+    /// или `SmetaWorkspace.addOwn` в готовую. nil — нет названия или цены.
+    func addPriceWork(_ title: String, unit: String, price: Double) -> WorkRate? {
+        guard let rate = WorksPriceCSV.add(title, unit: unit, price: price) else { return nil }
+        objectWillChange.send()
+        installPriceHooks()
+        return rate
+    }
+
+    /// Окно или дверь строками цены — теми же, что в смете: цены города, «Прайс работ» и своя цена по счёту.
+    func openingLines(_ segment: PlanSegment) -> (lines: [OpeningPriceLine], source: WorksPriceBook.Source?) {
+        let o = studioEstimateOptions()
+        return StudioPriceBook.openingLines(for: segment, wallThickness: OpeningTwins.wallThickness(of: segment.id, in: floorPlans) ?? 0,
+                                            factor: o.laborFactor, materialsFactor: o.materialsFactor, overrides: o.overrides)
+    }
+
+    /// Все окна и двери этих комнат одним списком: общая дверь — один раз, итог — как «Окна» и «Двери» в смете.
+    func openingLines(_ plans: [FloorPlan]? = nil) -> [OpeningPriceLine] {
+        StudioPriceBook.openingLines(for: plans ?? floorPlans, options: studioEstimateOptions())
     }
 
     /// «Сохранить в объект»: смета — в «Мои сметы» и в открытый объект; у всей квартиры ещё и какой ремонт и что вошло — в настройки
@@ -78,25 +122,43 @@ extension AppStore {
         return id
     }
 
-    /// Дом посчитан — сразу в «Мои сметы». Открывать `DocEstimateResultView(result: kept.result, saveID: kept.id)`.
-    func keepEstimate(_ result: DocEstimateResult, _ form: HouseParams) -> KeptEstimate {
-        keepEstimate(result, .house, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form), key: OwnEstimate.answers(form.counted))
+    /// Дом посчитан — сразу в «Мои сметы». Открывать `DocEstimateResultView(result: kept.result, saveID: kept.id)`. `house` — номер
+    /// обмера, если размеры из него; `previous` — номер сметы, в которой нажали «изменить»: её свои цены и выбор переходят в новую.
+    func keepEstimate(_ result: DocEstimateResult, _ form: HouseParams, house: String? = nil, from previous: String? = nil) -> KeptEstimate {
+        keepEstimate(result, .house, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form), key: OwnEstimate.answers(form.counted), house: house, from: previous)
     }
 
     /// То же для навеса, ангара и забора.
-    func keepEstimate(_ result: DocEstimateResult, _ form: MetalParams) -> KeptEstimate {
-        keepEstimate(result, .metal, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form), key: OwnEstimate.answers(form.counted))
+    func keepEstimate(_ result: DocEstimateResult, _ form: MetalParams, from previous: String? = nil) -> KeptEstimate {
+        keepEstimate(result, .metal, title: form.savedTitle(result.title), answers: OwnEstimate.answers(form), key: OwnEstimate.answers(form.counted), house: nil, from: previous)
+    }
+
+    /// Последняя смета по этому обмеру дома — на странице «Дом снаружи»: сумма и «Открыть»; nil — «Посчитать дом».
+    func houseEstimate(_ scan: String) -> SavedEstimate? { SavedEstimate.last(ofHouse: scan, in: DocEstimateCenter.shared.saved) }
+
+    /// Чьи цены возьмёт сервер для дома и навеса — до расчёта; строка анкеты — `PriceFacts.freeText`. Нет сети или сервер ещё не умеет
+    /// отвечать — nil.
+    func housePriceFacts() async -> DocEstimateResult.PriceFacts? {
+        guard let base = AIServerConfig.marketURL, var link = URLComponents(url: base.appendingPathComponent("v1/house/prices"), resolvingAgainstBaseURL: false) else { return nil }
+        var query = [URLQueryItem(name: "city", value: priceCity.city), URLQueryItem(name: "region", value: priceCity.region)]
+        if let lat = userRegion?.latitude, let lon = userRegion?.longitude { query += [URLQueryItem(name: "lat", value: String(lat)), URLQueryItem(name: "lon", value: String(lon))] }
+        link.queryItems = query
+        guard let url = link.url else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 8
+        guard let (data, response) = try? await URLSession.shared.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONDecoder().decode(DocEstimateResult.PriceFacts.self, from: data)
     }
 
     /// В «Мои сметы» — всегда, в открытый объект — если это дом (`OwnEstimate.belongs`).
-    private func keepEstimate(_ result: DocEstimateResult, _ kind: OwnEstimate, title: String, answers: String, key: String) -> KeptEstimate {
+    private func keepEstimate(_ result: DocEstimateResult, _ kind: OwnEstimate, title: String, answers: String, key: String, house: String?, from previous: String?) -> KeptEstimate {
         var result = result
         result.title = title
         // Города нет — сервер считает по Москве и подписывает её: в смете честно остаётся «город не выбран». Подписан другой
         // город — значит, по нему и посчитано: его не прячем.
         if !priceCity.isChosen, RegionPriceFactor.key(result.city) == "москва" { result.city = "" }
         let object = inObject && kind.belongs(toHouse: objectKind == .house) ? activeProjectID : nil
-        return KeptEstimate(result: result, id: DocEstimateCenter.shared.keep(result, kind, answers: answers, key: key, object: object))
+        return KeptEstimate(result: result, id: DocEstimateCenter.shared.keep(result, kind, answers: answers, key: key, object: object, house: house, from: previous))
     }
 
     /// Куда ведёт «Смета» и какая сумма на плитке. Экрану, который её показывает, нужны `@ObservedObject` на `DocEstimateCenter.shared`

@@ -177,6 +177,17 @@ extension SmetaWorkspace {
         return self != before
     }
 
+    /// Те же правки — в смете, посчитанной заново с другими размерами: свои цены, строки, «не считаем» и кто что покупает. Поставки и
+    /// сроки были под прежние объёмы — их предложим снова.
+    func carried(from old: DocEstimateResult, to new: DocEstimateResult) -> SmetaWorkspace {
+        var copy = self
+        copy.follow(from: old, to: new)
+        copy.deliveries = []
+        copy.deliveriesSeeded = false
+        copy.stageDays = [:]
+        return copy
+    }
+
     /// Раздел и название работы → её ключи по порядку сметы.
     private static func places(_ r: DocEstimateResult) -> [String: [String]] {
         var out: [String: [String]] = [:]

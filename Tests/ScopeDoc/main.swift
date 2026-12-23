@@ -11,7 +11,9 @@ func near(_ a: Double, _ b: Double, _ eps: Double = 0.02) -> Bool { abs(a - b) <
 struct ServerCase: Decodable { var removed: [String]; var to: String; var expected: DocEstimateResult }
 struct OwnPriceCase: Decodable { var own: [String: Double]; var removed: [String]; var expected: DocEstimateResult }
 struct ServerBase: Decodable { var taxMode: String; var deliveryMode: String; var full: DocEstimateResult; var cases: [ServerCase]; var owned: [OwnPriceCase]? }
-struct ServerFile: Decodable { var bases: [ServerBase] }
+/// Дом: посчитан как обычно и с ценами человека; два размера.
+struct HouseCase: Decodable { var taxMode: String; var own: [String: Double]; var plain: [DocEstimateResult]; var owned: [DocEstimateResult] }
+struct ServerFile: Decodable { var bases: [ServerBase]; var houses: [HouseCase] }
 
 guard CommandLine.arguments.count > 1, let data = FileManager.default.contents(atPath: CommandLine.arguments[1]),
       let file = try? JSONDecoder().decode(ServerFile.self, from: data) else {
@@ -251,6 +253,44 @@ do {
     check(brick.fileNote == "норма 0,25, отходы 5 % · экспертная цена", "графа «Основание»: \(brick.fileNote)")
     brick.norm = nil; brick.price = .own(18)
     check(brick.fileNote == "цена заказчика" && DocResource(name: "Материалы", unit: "компл.", quantity: 1).fileNote.isEmpty, "нормы нет — не пишем «норма 0»")
+}
+
+// Смета дома: своя цена работы, материала и техники — раздел, итог, «от и до» и закупка те же, что посчитал бы сервер; поменяли
+// размеры и пересчитали — свои цены остались.
+check(file.houses.count == 3, "дома с сервера")
+for house in file.houses {
+    func workspace(_ r: DocEstimateResult) -> SmetaWorkspace {
+        var out = SmetaWorkspace()
+        for (name, price) in house.own {
+            for work in r.sections.flatMap(\.items) where work.name == name { out.ownPrices[SmetaPriceKey.work(work)] = price }
+            for item in r.materials where item.name == name { out.ownPrices[SmetaPriceKey.material(name: item.name, unit: item.unit)] = price }
+        }
+        return out
+    }
+    func compare(_ mine: DocEstimateResult, _ server: DocEstimateResult, _ what: String) {
+        let name = "\(what), \(house.taxMode)"
+        check(same(mine.totals.typical, server.totals.typical), "\(name): итог \(mine.totals.typical.total) — \(server.totals.typical.total)")
+        check(same(mine.totals.low, server.totals.low) && same(mine.totals.high, server.totals.high), "\(name): «от и до»")
+        for (a, b) in zip(mine.sections, server.sections) { check(a.title == b.title && same(a.works, b.works) && same(a.materials, b.materials) && same(a.machines, b.machines), "\(name): раздел «\(a.title)»") }
+        for a in mine.materials { check(server.materials.first { $0.name == a.name }?.price?.typical == a.price?.typical, "\(name): закупка «\(a.name)»") }
+    }
+    let small = house.plain[0], big = house.plain[1]
+    var edits = workspace(small)
+    check(house.own.count == 4 && edits.ownPrices.count == 4, "все четыре строки нашлись: \(edits.ownPrices)")
+    compare(small.chosen(edits).result, house.owned[0], "дом 10 × 9")
+    // «Изменить» → другие размеры: цены, «не считаем» и своя строка переехали.
+    check(edits.addOwn("Забор", sum: 90_000), "своя строка")
+    let gone = small.sections.first { $0.title == "Инженерные системы" }!.items
+    edits.scope.set(.excluded, gone.map { DocEstimateResult.scopeKey($0) })
+    edits.deliveriesSeeded = true
+    let moved = edits.carried(from: small, to: big)
+    check(moved.ownLines == edits.ownLines && !moved.deliveriesSeeded, "своя строка — с нами, поставки предложим заново")
+    check(big.chosen(moved).excluded.map(\.work.name) == gone.map(\.name), "«не считаем» — у тех же работ")
+    var prices = SmetaWorkspace()
+    prices.ownPrices = moved.ownPrices
+    compare(big.chosen(prices).result, house.owned[1], "дом 12 × 10 со своими ценами из прежней сметы")
+    edits.resetEstimate()
+    check(small.chosen(edits).result == small, "«Вернуть как было»")
 }
 
 // Свои строки правят и убирают: «не считаем» остаётся за своей строкой, хотя номера остальных сдвигаются.

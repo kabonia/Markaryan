@@ -601,9 +601,11 @@ final class DocEstimateCenter: ObservableObject {
     /// Смета без документов (дом, навес, ангар, забор, быстрый расчёт ремонта): сервер её не хранит — сохраняем сами в «Мои сметы».
     /// Те же ответы ещё раз — та же запись: цены и дата новые, выбор «что надо, что не надо» и свои цены остаются. `key` — ответы, от
     /// которых зависит сумма (`counted`); nil — все. `object` — в какой объект её сразу положить; nil — только в «Мои сметы».
+    /// `house` — номер обмера дома. `previous` — из какой сметы нажали «изменить»: свои цены и выбор переходят в новую.
     /// Не записалась на диск — nil: «Сохранено» не писать.
     @discardableResult
-    func keep(_ result: DocEstimateResult, _ kind: OwnEstimate, answers: String, key: String? = nil, object: UUID? = nil) -> String? {
+    func keep(_ result: DocEstimateResult, _ kind: OwnEstimate, answers: String, key: String? = nil, object: UUID? = nil,
+              house: String? = nil, from previous: String? = nil) -> String? {
         let id = kind.id(answers: key ?? answers, object: object)
         let before = self.result(id)
         guard let data = try? JSONEncoder().encode(result),
@@ -612,9 +614,14 @@ final class DocEstimateCenter: ObservableObject {
         // модель, а не файл: если смета сейчас открыта, её запись вернула бы старые номера.
         let edits = SmetaWorkspaceModel.shared(id: id)
         if let before, edits.workspace.follow(from: before, to: result) { edits.flush() }
+        if let previous, previous != id, !edits.workspace.changesEstimate, let old = self.result(previous) {
+            edits.workspace = Self.workspace(previous).carried(from: old, to: result)
+            edits.flush()
+        }
         // Сумма — с тем, что человек уже добавил и убрал в этой смете.
         let total = result.chosen(edits.workspace).result.totals.typical.total
-        saved = Saved.adding(Saved(id: id, title: result.title, city: result.city, total: total, date: Date(), answers: answers), to: saved)
+        let house = house ?? saved.first { $0.id == id }?.house
+        saved = Saved.adding(Saved(id: id, title: result.title, city: result.city, total: total, date: Date(), answers: answers, house: house), to: saved)
         persist()
         if let object {
             ObjectLinks.shared.link(.docEstimate, id: id, to: object, title: result.title, subtitle: CalculationEngine.money(total))

@@ -155,6 +155,47 @@ check(metalKey("fence") { $0.width = 9; $0.cover = "metaltile"; $0.doors = 3; $0
 check(metalKey("canopy") { $0.gates = 3; $0.walls = "sandwich"; $0.filling = "mesh3d" } == metalKey("canopy") { _ in } && metalKey("canopy") { $0.cover = "metaltile" } != metalKey("canopy") { _ in }, "навес: ворота и стены ни при чём")
 check(metalKey("hangar") { $0.roof = "arch"; $0.wickets = 4 } == metalKey("hangar") { _ in } && metalKey("hangar") { $0.floor = false } != metalKey("hangar") { _ in }, "ангар: калитки ни при чём")
 
+// Дом по обмеру: в анкете — его размеры, а не 12 × 10 м.
+func scan(_ json: String) -> HouseResult { try! JSONDecoder().decode(HouseResult.self, from: Data(json.utf8)) }
+let measured = HouseParams(measured: scan(#"{"footprint":{"length":{"value":9.43,"source":"measured"},"gableWidth":{"value":11.21,"source":"measured"}},"eaveHeight":{"value":5.9,"source":"measured"},"roof":{"type":"hip","pitchDeg":{"value":33,"source":"photo"},"byPhoto":{"covering":"гибкая черепица","facade":"Облицовочный кирпич, цоколь — камень"}}}"#))
+check(measured.length == 11.2 && measured.width == 9.4 && measured.floors == 2 && measured.floorHeights == [3, 3, 3], "11,2 × 9,4 м, два этажа: \(measured.length) × \(measured.width), \(measured.floors), \(measured.floorHeights)")
+check(measured.roof == "hip" && measured.pitch == 35 && measured.roofCover == "softroof" && measured.facade == "facing", "крыша, кровля и фасад — с фото: \(measured.roof) \(measured.pitch) \(measured.roofCover) \(measured.facade)")
+check(HouseParams(measured: scan("{}")) == HouseParams(), "обмер ничего не знает — обычная анкета")
+let flatHouse = HouseParams(measured: scan(#"{"footprint":{"length":{"value":10,"source":"measured"}},"eaveHeight":{"value":0,"source":"assumption"},"roof":{"type":"flat","byPhoto":{"covering":"профнастил","facade":"металлосайдинг"}}}"#))
+check(flatHouse.flatRoof && flatHouse.roofCover == "pvc" && flatHouse.facade == "metal_siding" && flatHouse.length == 12, "плоская крыша без черепицы; одна сторона — не размер дома")
+// Прежние разборы с фото — теми же словами, что и раньше.
+let words: [(String, String)] = [("клинкерный кирпич", "clinker"), ("brick", "facing"), ("сайдинг", "siding"), ("керамогранит", "porcelain"), ("фиброцемент", "fibrocement"), ("дерево", "planken"), ("окрашен", "paint"), ("штукатурка", "bark"), ("неясно", "bark")]
+for (seen, option) in words { check(HouseParams(measured: scan(#"{"roof":{"byPhoto":{"facade":"\#(seen)"}}}"#)).facade == option, "фасад «\(seen)» — \(option)") }
+
+// Смета помнит, по какому обмеру посчитана: на странице дома — последняя.
+func house(_ id: String, _ scan: String?, _ day: Double, _ total: Double = 5_000_000) -> SavedEstimate { SavedEstimate(id: id, title: "", city: "", total: total, date: Date(timeIntervalSinceReferenceDate: day), answers: nil, house: scan) }
+let several = [house("a", "scan-1", 10), house("b", "scan-1", 30), house("c", "scan-2", 40), house("d", nil, 50), house("e", "scan-1", 60, 0)]
+check(SavedEstimate.last(ofHouse: "scan-1", in: several)?.id == "b" && SavedEstimate.last(ofHouse: "scan-9", in: several) == nil, "последняя по этому обмеру, без пустых и чужих")
+check((try? JSONEncoder().encode(several)).map { SavedEstimate.list(from: $0) } == several, "номер обмера сохраняется")
+
+// Чьи будут цены — до расчёта: обещаем только то, что ответил сервер.
+func promise(_ json: String?, _ city: String) -> String { DocEstimateResult.PriceFacts.freeText(json.flatMap { try? JSONDecoder().decode(DocEstimateResult.PriceFacts.self, from: Data($0.utf8)) }, city: city, locale: ru) }
+check(promise(#"{"city":"Сочи","coverage":"city","updatedAt":"2026-12-14"}"#, "Сочи") == "Бесплатно · цены вашего города, декабрь 2026", promise(#"{"city":"Сочи","updatedAt":"2026-12-14"}"#, "Сочи"))
+check(promise(#"{"city":"Краснодар","coverage":"nearby","updatedAt":"2026-12-14"}"#, "Анапа") == "Бесплатно · цены ближайшего города: Краснодар", "соседний город — так и говорим")
+check(promise(#"{"city":null,"coverage":"national"}"#, "Анапа") == "Бесплатно · по средним ценам" && promise(#"{"city":"Москва"}"#, "") == "Бесплатно · по средним ценам", "своих цен нет или город не выбран")
+check(promise(nil, "Сочи") == "Бесплатно", "сервер не ответил — просто «Бесплатно»")
+
+// Свои цены из прежней «Сметы дома» — тем же строкам новой, за ту же единицу.
+do {
+    func price(_ x: Double) -> DocPrice { DocPrice(low: x, typical: x, high: x) }
+    let steel = DocResource(name: "Арматура А500С Ø12 мм", unit: "т", quantity: 2, price: price(70_000), sum: 140_000)
+    let roof = DocWork(id: "1.1", section: "Кровля", name: "Монтаж стропильной системы и обрешётки", unit: "м²", quantity: 150, price: price(1_100), laborSum: 165_000, sum: 165_000)
+    let base = DocWork(id: "2.1", section: "Фундамент", name: "Устройство ленточного фундамента под ключ (опалубка, армирование, заливка)", unit: "м³", quantity: 30, price: price(9_000), materials: [steel], laborSum: 270_000, sum: 410_000)
+    var estimate = doc
+    estimate.sections = [DocSection(title: "Кровля", works: DocRange(low: 1, typical: 1, high: 1), materials: DocRange(), machines: DocRange(), items: [roof]),
+                         DocSection(title: "Фундамент", works: DocRange(low: 1, typical: 1, high: 1), materials: DocRange(), machines: DocRange(), items: [base])]
+    func old(_ code: String, labor: Double? = nil, material: Double? = nil) -> (String, WorkPriceOverride) { ("estimate.house." + code, WorkPriceOverride(code: "estimate.house." + code, title: code, unit: "", labor: labor, material: material)) }
+    let overrides = Dictionary(uniqueKeysWithValues: [old("roof", labor: 900, material: 3_000), old("rebar", labor: 30, material: 65), old("facade", labor: 2_000), old("septic", labor: 40_000)])
+    let found = HouseOldPrices.matching(overrides, in: estimate)
+    check(found == [SmetaPriceKey.work(roof): 900, SmetaPriceKey.material(name: steel.name, unit: "т"): 65_000], "стропила — 900 ₽, арматура — 65 ₽/кг = 65 000 ₽/т; чего в смете нет или что считают иначе — не трогаем: \(found)")
+    check(HouseOldPrices.matching([:], in: estimate).isEmpty, "прежних цен нет — предлагать нечего")
+}
+
 // Анкеты прошлых сборок открываются.
 func old<T: Decodable>(_ type: T.Type, _ json: String) -> T? { try? JSONDecoder().decode(type, from: Data(json.utf8)) }
 let firstHouse = old(HouseParams.self, #"{"length":9,"width":8,"floors":2,"floorHeight":3.1,"foundation":"slab","walls":"timber","facade":"plaster","vat":true,"finish":"turnkey"}"#)

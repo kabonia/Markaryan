@@ -3,6 +3,7 @@
 // («в смете / опция / не надо») и должно прийти к тем же цифрам. Данные — выдуманные.
 // Запуск: NODE_ENV=test DATA_DIR=<временная папка> node Tests/ScopeDoc/server-cases.mjs server/src/smeta.js <куда записать JSON>
 import fs from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const { assemble, totals, planTotals, taxOptions, unitKey } = await import(pathToFileURL(process.argv[2]).href);
 const keyOf = (name, unit) => `${String(name).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim()}|${unitKey(unit)}`;
@@ -91,4 +92,25 @@ for (const taxMode of ['none', 'vat_on_top', 'vat_included', 'usn5', 'usn7']) {
   };
   bases.push({ taxMode: 'old', deliveryMode: 'percent', full: withMachines([]), cases: [[], ['2.1'], ['4.1', '5.1']].map((removed) => ({ removed, to: '', expected: withMachines(removed) })) });
 }
-fs.writeFileSync(process.argv[3], JSON.stringify({ bases }));
+// Смета дома: своя цена человека — это смета, которую сервер посчитал бы с такой ценой города; тот же дом с другими размерами.
+const houses = [];
+{
+  const next = (file) => import(pathToFileURL(path.join(path.dirname(path.resolve(process.argv[2])), file)).href);
+  const [house, { config }] = [await next('house.js'), await next('config.js')];
+  const folder = path.join(config.dataDir, 'house-prices'), city = 'Тестоград', book = path.join(folder, `${house.slug(city)}.json`);
+  fs.mkdirSync(folder, { recursive: true });
+  const own = { w_strip: 21000, gasblock: 7900.5, w_electric: 1450, m_pump: 35000 };
+  for (const taxMode of ['none', 'vat_on_top', 'usn5']) {
+    const forms = [[10, 9], [12, 10]].map(([length, width]) => ({ length, width, floors: 1, walls: 'gasblock', foundation: 'strip', finish: 'rough', city, options: { taxMode, contingencyPct: 5 } }));
+    fs.rmSync(book, { force: true });
+    const plain = forms.map((f) => house.estimate(f));
+    fs.writeFileSync(book, JSON.stringify({ city, items: Object.fromEntries(Object.entries(own).map(([code, p]) => [code, { low: p, typical: p, high: p }])) }));
+    const owned = forms.map((f) => house.estimate(f));
+    // Как эти строки названы в самой смете: справочник пишет «… (на м²)», смета — без хвоста.
+    const lines = owned[0].sections.flatMap((s) => s.items.flatMap((w) => [w, ...w.materials])), prices = Object.values(own);
+    const names = Object.fromEntries(lines.filter((l) => prices.includes(l.price?.typical)).map((l) => [l.name, l.price.typical]));
+    houses.push({ taxMode, own: names, plain, owned });
+  }
+  fs.rmSync(book, { force: true });
+}
+fs.writeFileSync(process.argv[3], JSON.stringify({ bases, houses }));
