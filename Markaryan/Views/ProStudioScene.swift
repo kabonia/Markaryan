@@ -256,6 +256,8 @@ final class ProStudioController: NSObject, ObservableObject {
     @Published var coachStep: Int?
     @Published var inspectorExpanded = false
     @Published var toast: String?
+    /// Собираются все этажи дома: плашка с крутилкой, пока не готово.
+    @Published var houseBuilding = false
     /// Ошибка: сама не исчезает — крестик и, где уместно, «Повторить».
     @Published var problem: StudioProblem?
     func fail(_ text: String, retry: (() -> Void)? = nil) {

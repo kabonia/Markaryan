@@ -6,8 +6,7 @@ import Metal
 //
 // Здесь — всё для рендера из студии: карточка под живым 3D (`StudioRenderCard`), рамка выбранной пропорции над 3D
 // (`StudioAspectFrame`), плашка хода (`StudioRenderProgress`), экран готового кадра (`StudioRenderResult`), цены с кнопок
-// (`StudioRenderPricing`), сам запрос (`StudioRenderRun`), бесплатная перерисовка (`StudioRedraw`) и цена видеоролика по карте
-// прогулки (`StudioLive360`). Где что стоит на экране и когда открывается — решает ProStudio.swift.
+// (`StudioRenderPricing`), сам запрос (`StudioRenderRun`), бесплатная перерисовка (`StudioRedraw`). Где что стоит на экране и когда открывается — решает ProStudio.swift.
 
 /// Пропорция снимка: 4:3, 16:9, 9:16.
 enum StudioRenderAspect: String, CaseIterable, Identifiable {
@@ -84,12 +83,6 @@ enum StudioPrice: Equatable {
         }
     }
 
-    /// Короткая цена в строку кнопки («Видеоролик прогулки · 24»): число кредитов без слова, остальное — как `text`.
-    var short: String {
-        if case .credits(let n) = self { return "\(n)" }
-        return text
-    }
-
     var credits: Int? {
         if case .credits(let n) = self { return n }
         return nil
@@ -98,22 +91,12 @@ enum StudioPrice: Equatable {
     var isLoading: Bool { self == .loading }
 }
 
-/// Цены кнопок «Снимка этого вида» — из тех же источников, что и сами функции: кадр HD — `GeometryLockedRender.credits`
-/// (одна цена кадра по движку сервера), видеоролик прогулки — `CineWalkPipeline.price` по карте той прогулки, что откроет
-/// студия. Пакет функции — «Из пакета»; оплата выключена — «бесплатно». У «Фото 360°» цены на карточке нет:
-/// цену по числу точек показывает кнопка самой прогулки.
+/// Цена кадра на кнопке — из того же источника, что и сам рендер (`GeometryLockedRender.credits`, по движку сервера). Пакет
+/// функции — «Из пакета»; оплата выключена — «бесплатно». Видео и фото 360° показывают цену у себя, до запуска.
 @MainActor enum StudioRenderPricing {
     /// «Рендер HD»: один кадр.
     static func hd() -> StudioPrice {
         price(frames: 1, credits: GeometryLockedRender.credits(frames: 1) ?? BillingCenter.shared.credits(for: "imageEdit"))
-    }
-
-    /// «Видеоролик прогулки»: недостающие кадры по карте прогулки студии (готовые оплачены — 0 → «бесплатно»).
-    /// Без `studio` карты нет — цену покажет прогулка (nil).
-    static func cine(studio: ProStudioController? = nil) -> StudioPrice? {
-        guard let studio, let frames = StudioLive360.cineFrames(studio) else { return nil }
-        guard frames > 0 else { return BillingCenter.shared.me == nil && !billingUnavailable ? .loading : .free }
-        return price(frames: frames, credits: StudioLive360.cineCredits(studio))
     }
 
     /// Баланс в кредитах (nil — оплата выключена или ещё не пришла).
@@ -417,7 +400,7 @@ struct StudioRenderCard: View {
 
 // MARK: - Рамка пропорции над 3D
 
-/// Рамка выбранной пропорции над живым 3D: вне рамки — притемнено. Что в рамке, то и в кадре черновика и HD
+/// Рамка выбранной пропорции над живым 3D: вне рамки — притемнено. Что в рамке, то и в кадре — рендера и картинки 3D
 /// (`StudioRenderRun` снимает ровно её). Ставится во весь экран поверх 3D (там же, где сам 3D‑вид, без полей
 /// безопасной зоны), `insets` — места, закрытые хромом (как `studio.stageInsets`): рамка встаёт в свободное.
 struct StudioAspectFrame: View {
@@ -560,7 +543,7 @@ struct StudioRenderProgress: View {
 // MARK: - Готовый кадр
 
 /// Готовый кадр во весь экран (сверху место под строку студии с голосом): кадр можно приблизить двумя пальцами.
-/// Черновик → «Рендер HD · цена» того же вида; HD → «Поделиться», «Перерисовать бесплатно» (пока есть) или
+/// Картинка 3D → «Рендер · цена» того же вида; рендер → «Отправить», «Перерисовать бесплатно» (пока есть) или
 /// «Ещё вариант · цена»; ИИ исказил геометрию → точный 3D с пометкой и бесплатная перерисовка.
 /// `before` — точный 3D‑кадр того же вида (сравнение «3D / рендер»), `diary` — сохранить в фото‑дневник (true — сохранено).
 struct StudioRenderResult: View {
@@ -757,7 +740,7 @@ struct StudioRenderResult: View {
         }
     }
 
-    /// Главная кнопка: после черновика — HD этого же вида; после HD — «Поделиться»; после точного 3D — перерисовка.
+    /// Главная кнопка: после картинки 3D — рендер этого же вида; после рендера — «Отправить»; после точного 3D — перерисовка.
     @ViewBuilder private var primary: some View {
         switch kind {
         case .draft:
@@ -886,7 +869,6 @@ struct StudioRenderRun {
     /// снаружи — дом (рецепт дома, закат); камера на уровне глаз в комнате — интерьер этой комнаты (как «Рендер комнаты»:
     /// факты комнаты, стиль концепции, её мебель); иначе — разрез «кукольный домик» сверху на сером фоне.
     @MainActor static func capture(studio: ProStudioController, aspect: StudioRenderAspect, title: String? = nil) async -> StudioRenderRun? {
-        // Камера вписывает вид в рамку 0,35 с — кадр снимается, когда она уже встала.
         let jobID = "studio-" + String(UUID().uuidString.prefix(8))
         let key = "render:\(jobID):0"
         let project = studio.rooms.first.map { ($0.plan.apartmentID ?? $0.plan.id).uuidString } ?? studio.title
@@ -901,6 +883,11 @@ struct StudioRenderRun {
             return StudioRenderRun(sketch: sketch, recipe: recipe, facts: twin.houseFacts, products: [], requestKey: key,
                                    look: "studio-outside-" + project, title: name, aspect: aspect, shot: .outside, startedAt: started)
         }
+
+        // Рецепт разреза просит светло‑серый фон — эскиз снимаем на нём и в вечерней теме.
+        let dark = studio.dark
+        studio.dark = false
+        defer { studio.dark = dark }
 
         if let index = eyeRoom(studio) {
             let room = studio.rooms[index]
@@ -942,7 +929,7 @@ struct StudioRenderRun {
                                look: "studio-cutaway-" + project, title: name, aspect: aspect, shot: .cutaway, startedAt: started)
     }
 
-    /// «Черновик»: кадр этого вида без ИИ ровно в рамке пропорции (метка выбора и компас спрятаны) — бесплатно, сразу.
+    /// «Картинка 3D»: кадр этого вида без ИИ ровно в рамке пропорции (метка выбора и компас спрятаны) — бесплатно, сразу.
     @MainActor static func draft(studio: ProStudioController, aspect: StudioRenderAspect) -> UIImage? {
         if studio.mode == .outside, let twin = studio.twin {
             let screen = twin.cameraRig.view?.bounds.size ?? studio.view?.bounds.size ?? .zero
@@ -1185,79 +1172,5 @@ struct StudioRenderRun {
             if !(StudioRenderRun.isStop(error) || error is URLError || error is RenderStop) { used.insert(previous.requestKey) }
             throw error
         }
-    }
-}
-
-// MARK: - Цена видеоролика прогулки
-
-/// Цена видеоролика прогулки для карточки «Снимок этого вида»: карта той прогулки, что откроет студия, и сколько опорных кадров
-/// в ней ещё нарисовать. Имя осталось от «360° здесь» (360° у камеры студии), которого сейчас нет.
-@MainActor enum StudioLive360 {
-    /// Карта прогулки, которую откроет студия (`ProStudioView.openWalk`): этаж дома, квартира или одна комната.
-    private struct Walk {
-        let map: WalkMap
-    }
-
-    /// Карта — по правке студии (`revision`) и этажу: собирается один раз, а не на каждой перерисовке.
-    private static var cache: (studio: ObjectIdentifier, revision: Int, level: Int, rooms: Int, walk: Walk)?
-    private static var cineCache: (studio: ObjectIdentifier, revision: Int, level: Int, at: Date, frames: Int, credits: Int?)?
-
-    private static func walk(_ studio: ProStudioController) -> Walk? {
-        guard !studio.rooms.isEmpty else { return nil }
-        let id = ObjectIdentifier(studio)
-        if let cache, cache.studio == id, cache.revision == studio.revision, cache.level == studio.level, cache.rooms == studio.rooms.count {
-            return cache.walk
-        }
-        let plans: [FloorPlan] = studio.rooms.map { room in
-            var plan = room.plan
-            if let proposal = room.proposal { plan.proposals = [proposal] }
-            return plan
-        }
-        var map: WalkMap?
-        // Дом в несколько этажей: прогулка по всему дому с открытого этажа (как `openWalk`).
-        if studio.levels.count > 1, let first = studio.plans.first {
-            var all = studio.plans
-            for plan in plans { if let i = all.firstIndex(where: { $0.id == plan.id }) { all[i] = plan } }
-            let apartment = Apartment(id: first.apartmentID ?? first.id, name: studio.title, rooms: all)
-            if let house = WalkHouse(apartment: apartment) {
-                let floor = house.floor(studio.level) ?? house.floors[0]
-                map = floor.map
-            }
-        }
-        if map == nil {
-            if plans.count > 1 {
-                map = WalkMap(layout: Apartment(id: plans[0].apartmentID ?? plans[0].id, name: studio.title, rooms: plans).layout)
-            } else {
-                map = WalkMap(layout: Apartment(id: plans[0].id, name: plans[0].name, rooms: [plans[0]]).layout)
-            }
-        }
-        guard let map else { return nil }
-        let walk = Walk(map: map)
-        cache = (id, studio.revision, studio.level, studio.rooms.count, walk)
-        return walk
-    }
-
-    /// Сколько опорных кадров нарисует видеоролик прогулки (0 — все готовы). nil — комнат нет.
-    static func cineFrames(_ studio: ProStudioController) -> Int? {
-        cine(studio)?.frames
-    }
-
-    /// Цена видеоролика прогулки в кредитах (`CineWalkPipeline.price`; nil — оплата выключена).
-    static func cineCredits(_ studio: ProStudioController) -> Int? {
-        cine(studio)?.credits
-    }
-
-    /// Кадры кино считаются по файлам на диске — заново не чаще раза в 20 секунд и после каждой правки.
-    private static func cine(_ studio: ProStudioController) -> (frames: Int, credits: Int?)? {
-        guard let walk = walk(studio) else { return nil }
-        let id = ObjectIdentifier(studio)
-        if let cached = cineCache, cached.studio == id, cached.revision == studio.revision, cached.level == studio.level,
-           Date().timeIntervalSince(cached.at) < 20 {
-            return (cached.frames, cached.credits)
-        }
-        let frames = CineWalkPipeline.redrawCount(map: walk.map)
-        let credits = CineWalkPipeline.price(map: walk.map)
-        cineCache = (id, studio.revision, studio.level, Date(), frames, credits)
-        return (frames, credits)
     }
 }

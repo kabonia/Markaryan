@@ -488,13 +488,13 @@ extension ProStudioController {
         if mode != .inside { mode = .inside }
         houseStage.exterior = setting.kind.hasExterior
         if !houseStage.isBuilt {
-            toast = setting.kind.hasExterior ? "Собираем весь дом…".tr : "Собираем всю квартиру…".tr
+            houseBuilding = true
             Task { @MainActor [weak self] in
                 // Кадр с подсказкой успевает показаться до сборки.
                 try? await Task.sleep(nanoseconds: 60_000_000)
                 guard let self else { return }
                 await self.houseStage.buildInBackground(plans: self.plans, chosen: self.chosenProposals)
-                self.toast = nil
+                self.houseBuilding = false
                 self.showHouse(preset, animated: false)
             }
             return

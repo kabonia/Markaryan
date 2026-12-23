@@ -186,6 +186,8 @@ struct StudioSettingsSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 if rooms, studio.mode != .outside { angles }
+                if studio.mode == .inside, rooms { cameraRow(studio.cameraRig) }
+                if studio.mode == .outside, let twin = studio.twin { cameraRow(twin.cameraRig) }
                 if studio.mode == .outside {
                     card { StudioLightCard(hour: $studio.sunHour, range: 6...21, title: "Солнце, 21 июня") }
                 } else if rooms {
@@ -272,6 +274,15 @@ struct StudioSettingsSheet: View {
             .padding(.horizontal, 18)
         }
         .padding(.horizontal, -18)
+    }
+
+    /// «Камера»: ближе, дальше, повернуть — кнопками, если жесты неудобны.
+    private func cameraRow(_ rig: StudioCameraRig) -> some View {
+        HStack(spacing: 12) {
+            Text("Камера").maketFont(17, .semibold).foregroundStyle(Theme.ink)
+            Spacer(minLength: 4)
+            StudioNavControls(rig: rig)
+        }
     }
 
     // MARK: Разделы
