@@ -143,7 +143,7 @@ struct QuoteCheckView: View {
 
     @ViewBuilder private func saved(_ record: QuoteCheckRecord) -> some View {
         if let stage = checks.stages[record.id] {
-            AIWaitCard(.quoteCheck, stage: words(stage))
+            AIWaitCard(.quoteCheck, stage: words(stage), startedAt: checks.began[record.id])
             if !record.isDraft { QuoteResult(record: record) } else { PageStrip(images: images(record)) }
         } else if record.isDraft {
             unread(record)

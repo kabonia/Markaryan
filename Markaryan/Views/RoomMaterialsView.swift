@@ -247,7 +247,7 @@ struct RoomMaterialsView: View {
     @ViewBuilder private func money(_ groups: [MaterialGroup], _ fit: MaterialPriceFit?) -> some View {
         let asks = PriceAsk.room(groups)
         if let count = prices.searching[plan.id] {
-            AIWaitCard(.materialPrices, stage: String(format: "Ищем цены, позиций: %lld".tr, count))
+            AIWaitCard(.materialPrices, stage: String(format: "Ищем цены, позиций: %lld".tr, count), startedAt: prices.began[plan.id])
         }
         if let failure = prices.failures[plan.id] { FailureNote(failure) }
         if let fit, !fit.rows.isEmpty { sum(fit, groups) }

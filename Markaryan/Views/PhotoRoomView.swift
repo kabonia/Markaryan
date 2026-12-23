@@ -171,7 +171,7 @@ struct PhotoRoomView: View {
 
     @ViewBuilder private func saved(_ record: RoomSizesRecord) -> some View {
         if busy {
-            AIWaitCard(.roomSize, stage: "Оцениваем размеры…")
+            AIWaitCard(.roomSize, stage: "Оцениваем размеры…", startedAt: sizes.began[record.id])
             PageStrip(images: images(record))
         } else if record.isDraft {
             unread(record)
