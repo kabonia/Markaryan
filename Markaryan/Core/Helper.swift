@@ -225,6 +225,7 @@ struct HelperMessage: Identifiable {
     /// Состояние для ответа: оплата, баланс, тариф, пакеты, цены функций, сметы в работе, недавние сбои.
     private func globalState() -> String {
         var parts: [String] = []
+        if let off = AssistantKnowledge.offline { parts.append(off) }
         let billing = BillingCenter.shared
         if let me = billing.me {
             if !me.enabled {

@@ -400,9 +400,18 @@ extension NikaFacts {
 /// Сводка для запроса к помощнику: где что лежит в этой версии приложения и что с объектом человека.
 @MainActor enum AssistantKnowledge {
     static func snapshot(_ store: AppStore) -> String {
-        let head = NikaFacts.clock(Date(), language: AppLanguage.code) + "\n" + AppGuide.layout { $0.tr }
+        var head = NikaFacts.clock(Date(), language: AppLanguage.code) + "\n" + AppGuide.layout { $0.tr }
+        // Выключено на сервере: Ника скажет об этом сразу, а не «Открываю».
+        if let off = offline { head += "\n" + off }
         let facts = NikaFacts(store: store).summary(money: CalculationEngine.money, day: { $0.formatted(.dateTime.day().month(.abbreviated)) })
         return head + "\n" + AssistantLimits.clip(facts, AssistantLimits.app - head.count - 1)
+    }
+
+    /// Функции, которые сервер сейчас выключил, — для Ники и поддержки; nil — всё работает.
+    static var offline: String? {
+        let names = AppCatalog.all.filter(\.isOff).map { "«" + $0.title.tr + "»" }
+        guard !names.isEmpty else { return nil }
+        return "Временно не работает: " + names.joined(separator: ", ") + ". Просят это — так и скажи, не обещай открыть."
     }
 
     /// Готовые вопросы для «Чем помочь?» — по тому, что у человека есть.
