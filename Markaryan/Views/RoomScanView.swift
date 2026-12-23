@@ -3237,9 +3237,9 @@ struct ScanReviewView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Что мы поправили").font(.cardTitle).foregroundStyle(Theme.ink)
             Text(summary).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            fix(String(format: "Углы выпрямлены: %lld".tr, model.report.squaredCorners))
-            fix(String(format: "Стены состыкованы: %lld".tr, model.report.joinedCorners))
-            fix(String(format: "Мелкие неровности убраны: %lld".tr, model.report.removedJitter))
+            if model.report.squaredCorners > 0 { fix(String(format: "Углы выпрямлены: %lld".tr, model.report.squaredCorners)) }
+            if model.report.joinedCorners > 0 { fix(String(format: "Стены состыкованы: %lld".tr, model.report.joinedCorners)) }
+            if model.report.removedJitter > 0 { fix(String(format: "Мелкие неровности убраны: %lld".tr, model.report.removedJitter)) }
             if model.report.columnsFromWalls > 0 { fix(String(format: "Колонны из стен: %lld".tr, model.report.columnsFromWalls)) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)

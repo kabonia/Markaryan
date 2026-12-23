@@ -382132,6 +382132,75 @@
           }
         }
       }
+    },
+    "Впишите ширину и длину — от 0,5 м": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the width and length — at least 0.5 m"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe el ancho y el largo: al menos 0,5 m"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入宽度和长度（至少 0.5 米）"
+          }
+        }
+      }
+    },
+    "%@: впишите длину числом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: enter the length as a number"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: escribe la longitud con números"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：请用数字输入长度"
+          }
+        }
+      }
+    },
+    "Впишите длины хотя бы двух стен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the length of at least two walls"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe la longitud de al menos dos paredes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请至少输入两面墙的长度"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
