@@ -698,9 +698,9 @@ struct ShoppingListView: View {
 
     // MARK: Подсказка
 
-    /// Общим сообщением внизу. `text` — уже переведён, название кнопки — русский ключ.
+    /// Общая плашка внизу. `text` — уже переведён, название кнопки — русский ключ.
     private func show(_ text: String, action: (String, () -> Void)? = nil) {
-        if let action { UndoCenter.shared.saved(text, button: action.0, action: action.1) } else { UndoCenter.shared.saved(text) }
+        UndoCenter.shared.saved(text, button: action?.0 ?? "Открыть", action: action?.1)
     }
 
     static func palette(_ stage: ShoppingStage) -> IconPalette {

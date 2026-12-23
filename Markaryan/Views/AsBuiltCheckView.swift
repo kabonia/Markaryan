@@ -866,8 +866,10 @@ enum AsBuiltText {
                      String(format: "В допуске: %d, замечаний: %d, исправить: %d".tr, report.okCount, report.warnCount, report.failCount)]
         if !report.issues.isEmpty {
             lines.append("")
+            let names = WallNames(design)
             for f in report.issues.sorted(by: { $0.status > $1.status }) {
-                lines.append("• " + title(f) + ": " + value(f) + " (" + f.status.title.tr + ")")
+                let what = title(f, names) + ": " + value(f)
+                lines.append("• " + what + " (" + f.status.title.tr + ")")
             }
         }
         lines.append("")
