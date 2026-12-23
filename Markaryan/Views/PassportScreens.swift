@@ -282,7 +282,8 @@ private struct PassportAddressSection: View {
         resolving = true
         defer { resolving = false }
         guard let item = try? await MKLocalSearch(request: request).start().mapItems.first else {
-            notFound = store.passport.address == text
+            // Нет сети — адрес ни при чём.
+            notFound = store.passport.address == text && AppNetwork.shared.online
             return
         }
         // Пока искали, адрес могли поменять — точку не ставим.

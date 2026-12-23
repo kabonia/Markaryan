@@ -222,7 +222,7 @@ struct TaskPage: View {
             VStack(alignment: .leading, spacing: 14) {
                 MaketTopBar(title: "Задача".tr, subtitle: task.status.title.tr, back: { dismiss() }) {
                     Button { editing = true } label: { Label("Изменить", systemImage: "pencil") }
-                    Button { share(task) } label: { Label("Отправить", systemImage: "square.and.arrow.up") }
+                    Button { ContactActions.share([message(task)]) } label: { Label("Отправить", systemImage: "square.and.arrow.up") }
                     Button(role: .destructive) { dismiss(); store.deleteTask(taskID) } label: { Label("Удалить задачу", systemImage: "trash") }
                 }
                 // Мастер сдал задачу по ссылке: «Принять» или «Ещё не готово».
@@ -290,7 +290,10 @@ struct TaskPage: View {
                 if !phone.isEmpty || !(task.assigneeTelegram ?? "").isEmpty {
                     MaketButtonRow {
                         if !phone.isEmpty { MaketButton(title: "Позвонить", icon: "phone.fill", primary: false) { ContactActions.call(name: task.assignee, phone: phone) } }
-                        ContactTaskMenu(task: task, object: store.projectDisplayName)
+                        // Письмо готово: дело, срок и объект.
+                        WriteMenu(name: task.assignee, phone: phone, telegram: task.assigneeTelegram, text: message(task)) {
+                            MaketButtonFace(title: "Написать", icon: "message", kind: .second, wide: false)
+                        }
                     }
                 }
             }
@@ -298,29 +301,8 @@ struct TaskPage: View {
         }
     }
 
-    private func share(_ task: ProjectTask) {
-        ContactActions.share([ProjectTaskFilter.message(title: task.title, due: task.dueDate, object: store.projectDisplayName)])
-    }
-}
-
-/// «Написать» по задаче: текст с делом и сроком уже готов.
-private struct ContactTaskMenu: View {
-    let task: ProjectTask
-    let object: String
-
-    var body: some View {
-        let text = ProjectTaskFilter.message(title: task.title, due: task.dueDate, object: object)
-        let phone = task.assigneePhone.flatMap { $0.isEmpty ? nil : $0 }
-        Menu {
-            if let phone { Button { ContactActions.sms(phone: phone, body: text) } label: { Label("Сообщение", systemImage: "message.fill") } }
-            if let chat = ContactActions.telegramURL(handle: task.assigneeTelegram, phone: phone) {
-                Button { ContactActions.telegram(chat, text: text) } label: { Label("Telegram — текст скопируем", systemImage: "paperplane.fill") }
-            }
-            if let phone, let link = PhoneRU.whatsAppURL(phone, text: text) {
-                Button { ContactActions.open(link) } label: { Label("WhatsApp (может не открыться)", systemImage: "bubble.left.fill") }
-            }
-            Button { ContactActions.copy(text) } label: { Label("Скопировать текст", systemImage: "doc.on.doc") }
-        } label: { MaketButtonFace(title: "Написать", icon: "message", kind: .second, wide: false) }
+    private func message(_ task: ProjectTask) -> String {
+        ProjectTaskFilter.message(title: task.title, due: task.dueDate, object: store.projectDisplayName)
     }
 }
 
@@ -387,6 +369,8 @@ struct ProjectTaskEditor: View {
     @State private var remindAt: Date
     @State private var remindersOff = false
     @State private var adding = false
+    /// Какой форма открылась.
+    @State private var opened: ProjectTask?
     /// Держит делегат системного выбора контакта, пока он открыт.
     @State private var contactPicker: TaskContactPickerDelegate?
 
@@ -421,7 +405,8 @@ struct ProjectTaskEditor: View {
     private var cleanTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var cleanPhone: String { phone.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var cleanTelegram: String { telegram.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@")) }
-    private var changed: Bool { cleanTitle != original.title || assignee != original.assignee || notes != original.notes || phone != (original.assigneePhone ?? "") }
+    /// Любая правка, и срок тоже: случайно смахнуть окно с ней нельзя.
+    private var changed: Bool { opened.map { $0 != result() } ?? false }
 
     var body: some View {
         NavigationStack {
@@ -460,6 +445,7 @@ struct ProjectTaskEditor: View {
         .presentationDetents([.large])
         .presentationCornerRadius(Theme.Radius.sheet)
         .addsMaster($adding) { member in choose(member) }
+        .onAppear { if opened == nil { opened = result() } }
         .task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             remindersOff = settings.authorizationStatus == .denied
