@@ -43,6 +43,10 @@ enum StoreFiles {
     /// Что‑то из данных не прочиталось: в памяти сейчас пустое, показывать его как данные и сохранять нельзя.
     static var hasClosed: Bool { lock.withLock { !closed.isEmpty } }
     static func isClosed(_ key: String) -> Bool { lock.withLock { closed.contains(key) } }
+    /// То же о файле другого раздела: пустое из памяти поверх него не пишем и в памяти не держим — прочитаем в следующий раз.
+    static func isClosed(_ file: URL) -> Bool {
+        FileManager.default.fileExists(atPath: file.path) && (try? Data(contentsOf: file, options: .mappedIfSafe)) == nil
+    }
     private static func note(_ key: String, isClosed: Bool) {
         lock.withLock { if isClosed { closed.insert(key) } else { closed.remove(key) } }
     }

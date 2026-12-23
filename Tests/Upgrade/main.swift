@@ -246,6 +246,23 @@ shut(); _ = SavedObjects.all(); StoreFiles.setClosedAside()
 check(!fm.fileExists(atPath: store.path) && StoreFiles.write(value: [ProjectWorkspace()], key: SavedObjects.key), "испорченный насовсем отложен, работать можно")
 check((try? fm.contentsOfDirectory(atPath: support.appendingPathComponent("Backups").path))?.contains { $0.hasPrefix("projectWorkspaces-unread-") } == true, "отложенное лежит рядом")
 
+// Журналы «чей результат» и действий ИИ держат своё в памяти: пока файл закрыт, пустое не запоминаем и поверх не пишем.
+unpack()
+func closing(_ path: String, _ body: () -> Void) {
+    let url = root.appendingPathComponent(path), data = try? Data(contentsOf: url)
+    try? fm.removeItem(at: url); try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+    body()
+    try? fm.removeItem(at: url); try? data?.write(to: url)
+}
+let clock = Date(timeIntervalSinceReferenceDate: 819_600_000), log = AIActionLog(file: support.appendingPathComponent("ai-actions.json"), now: { clock })
+DataLedger.reset()
+closing("Support/DataLedger.json") { DataLedger.record(.walk, key: "ночью", project: before[0].id) }
+closing("Support/ai-actions.json") { log.record(source: .auto, tool: "ночью", title: "Ночью"); log.flush() }
+DataLedger.record(.walk, key: "walk-2", project: before[0].id)
+log.record(source: .auto, tool: "утром", title: "Утром"); log.flush()
+check(DataLedger.entries().count == 3 && DataLedger.isHidden(.houseScan, key: "h-9"), "журнал «чей результат» прежний, новая запись добавлена")
+check(log.entries.count == 4 && AIActionJournal.decode((try? Data(contentsOf: log.fileURL)) ?? Data(), now: clock).entries.count == 4, "журнал действий прежний, новая запись добавлена")
+
 /// Записать испорченный файл, прочитать, сохранить прочитанное и посмотреть, лежит ли исходный в копиях.
 func spoiled(_ data: Data, _ name: String, count: Int) {
     unpack()
