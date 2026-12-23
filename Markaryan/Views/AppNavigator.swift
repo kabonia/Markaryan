@@ -68,6 +68,8 @@ import UIKit
 
     private let rails = Dictionary(uniqueKeysWithValues: AppTab.allCases.map { ($0, PlaceRail()) })
     private var job: Task<Void, Never>?
+    /// Сколько просьб ещё не исполнено.
+    private var opening = 0
     private var holds: Set<UUID> = []
     /// Просьба, пришедшая, пока экран был занят: исполним, как только он освободится. Ждёт одна — последняя.
     private var waiting: (() -> Void)?
@@ -388,6 +390,13 @@ import UIKit
         }
     }
 
+    /// То же, но не дольше `seconds` и без ожидания занятого экрана: заставка запуска уходит, когда место из ссылки или
+    /// уведомления под ней уже открыто, а знакомство её не держит.
+    func settled(within seconds: Double) async {
+        let limit = ContinuousClock.now + .seconds(seconds)
+        while opening > 0, ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(30)) }
+    }
+
     // MARK: Мелочи
 
     /// Клавиатура не переезжает на новый экран.
@@ -398,7 +407,12 @@ import UIKit
     /// По одному: «открой смету, потом профиль» не обгоняют друг друга.
     @discardableResult private func run(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
         let before = job
-        let task = Task { await before?.value; await work() }
+        opening += 1
+        let task = Task { [self] in
+            await before?.value
+            await work()
+            opening -= 1
+        }
         job = task
         return task
     }

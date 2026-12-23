@@ -63,6 +63,19 @@ import UIKit
     }
 }
 
+/// Приложение на виду: заставка этого запуска ушла. Под ней оно уже собрано по‑настоящему, поэтому то, что звучит или должно
+/// быть увидено с самого начала (Ника слушает, макет в знакомстве собирается), ждёт этого мига.
+@MainActor enum AppLaunch {
+    /// В этом процессе приложение уже открывали: возврат к нему и новое окно iPad заставки не показывают.
+    static var done = false
+
+    static func shown() async {
+        while !done {
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+        }
+    }
+}
+
 /// Экран загрузки «СтройПлан 3D» под значок «Складной метр» — при каждом холодном запуске. Системный экран (Info.plist,
 /// UILaunchScreen) показывает картинку `LaunchMark` — сложенный метр, название и пустую линейку — на фоне `LaunchBackground`
 /// (жёлтый, при тёмной теме iPhone — графит). Первый кадр здесь — та же картинка на том же месте, поэтому пустого экрана не
@@ -93,7 +106,7 @@ struct SplashView: View {
         let dark = Self.systemIsDark
         ZStack {
             Color("LaunchBackground")
-            mark(dark: dark, zoom: Self.zoom)
+            GeometryReader { screen in fitted(dark: dark, screen: screen.size) }
         }
         .ignoresSafeArea()
         .environment(\.colorScheme, dark ? .dark : .light)
@@ -102,6 +115,16 @@ struct SplashView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Brand.name)
         .onAppear { QAPerf.firstFrame("splash") }
+    }
+
+    /// По центру экрана, как её ставит система. В узком окне iPad картинка шире окна — уменьшаем её целиком.
+    private func fitted(dark: Bool, screen: CGSize) -> some View {
+        let zoom = Self.zoom
+        let share: CGFloat = screen.width / (CGFloat(LaunchMark.width) * zoom)
+        let fit: CGFloat = min(1, max(share, 0.1))
+        return mark(dark: dark, zoom: zoom)
+            .scaleEffect(fit)
+            .position(x: screen.width / 2, y: screen.height / 2)
     }
 
     private func mark(dark: Bool, zoom: CGFloat) -> some View {
@@ -151,9 +174,9 @@ struct SplashView: View {
         window.backgroundColor = .clear
         let host = SplashHost(rootView: SplashView(run: run))
         host.view.backgroundColor = .clear
-        // VoiceOver не читает то, что собирается под заставкой.
-        host.view.accessibilityViewIsModal = true
         window.rootViewController = host
+        // VoiceOver не читает то, что собирается под заставкой.
+        window.accessibilityViewIsModal = true
         window.isHidden = false
         self.window = window
     }

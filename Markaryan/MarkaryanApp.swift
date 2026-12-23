@@ -199,14 +199,12 @@ struct LaunchGateView: View {
     @ObservedObject var start: AppStart
     /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
     static let onboardingCurrent = 3
-    /// Приложение в этом процессе уже открывали: новое окно iPad и возврат к закрытому заставки не показывают.
-    private static var launched = false
     @StateObject private var splash = SplashRun()
     @State private var curtain: SplashCurtain?
     /// Приложение собрано (возможно, ещё под заставкой).
-    @State private var mounted = LaunchGateView.launched
+    @State private var mounted = AppLaunch.done
     /// Заставка снята.
-    @State private var opensApp = LaunchGateView.launched
+    @State private var opensApp = AppLaunch.done
 
     @ViewBuilder private func content(_ store: AppStore) -> some View {
         #if DEBUG
@@ -261,12 +259,13 @@ struct LaunchGateView: View {
         BudgetActivityCenter.shared.attach(store)
         Task { await store.refreshPriceBook(silent: true) }
         mounted = true
-        // Первый экран собран и показан (под заставкой) — приложение готово.
+        // Первый экран собран и показан (под заставкой), место из ссылки или уведомления открыто — приложение готово.
         await ScreenFrame.shown()
+        await AppNavigator.shared.settled(within: 1)
         QAPerf.mark("app_ready")
         await splash.loaded()
         QAPerf.mark("app_opens")
-        Self.launched = true
+        AppLaunch.done = true
         let fade = 0.35
         withAnimation(.easeInOut(duration: fade)) { opensApp = true }
         cover?.lift(fade)

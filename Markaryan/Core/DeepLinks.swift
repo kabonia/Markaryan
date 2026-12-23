@@ -461,8 +461,10 @@ enum SiriText {
         let nav = AppNavigator.shared
         switch link {
         case .voice:
-            // Приложение могло только что запуститься: окну Ники и микрофону нужен миг после первого кадра.
+            // Приложение могло только что запуститься: Ника слушает, когда заставка ушла, а не под ней; окну и микрофону нужен
+            // ещё миг.
             Task { @MainActor in
+                await AppLaunch.shown()
                 try? await Task.sleep(for: .milliseconds(350))
                 AssistantBus.shared.listen()
             }

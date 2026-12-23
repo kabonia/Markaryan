@@ -377,15 +377,15 @@ struct FloatingTabBar: View {
 
     /// Содержимое под панелью тает в цвет страницы: плашек две, и без этого между ними и под ними торчали куски подписей и
     /// карточек. Тает в зазоре над панелью (`contentGap` и верхнее поле) — последнюю строку страницы, которая заканчивается
-    /// выше зазора, не задевает; за самими плашками и ниже — уже ровный фон. Касаний не ловит.
+    /// выше зазора, не задевает; за самими плашками и ниже — уже ровный фон. Он берёт касания на себя: того, что под ним, не
+    /// видно, и промах мимо вкладки не должен ничего нажать.
     private var melt: some View {
         let fade = Self.contentGap + Self.topPadding
         return VStack(spacing: 0) {
-            LinearGradient(stops: Self.meltStops, startPoint: .top, endPoint: .bottom).frame(height: fade)
-            Theme.background
+            LinearGradient(stops: Self.meltStops, startPoint: .top, endPoint: .bottom).frame(height: fade).allowsHitTesting(false)
+            Theme.background.contentShape(Rectangle())
         }
         .padding(.top, -Self.contentGap)
-        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 

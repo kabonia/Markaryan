@@ -48,7 +48,7 @@ SYMBOL = [re.compile(r'\b(?:systemImage|systemName|systemImageName|symbol): *(?:
 TABLE = re.compile(r"\b(?:var|func) +\w*(?:[sS]ymbol|[iI]con|systemImage)\w*\b.*: *String\??|\bfunc +\w*(?:[sS]ymbol|[iI]con)\w*\(.*-> *String")
 LITERAL = re.compile(r'"([a-z0-9]+(?:\.[a-z0-9]+)*)"')
 # Слова с точками, которые похожи на символ, но им не являются: статьи цен, имена файлов, адреса подсказок.
-PLAIN = re.compile(r"\.(?:json|jpg|png|pdf|glb|obj|fbx|usdz|mp4|md|txt)$|^(?:door|window|x|e|i|a)\.|^[0-9.]+$|^keyboard\.dismiss$|^app\.network$")
+PLAIN = re.compile(r"\.(?:json|jpg|png|pdf|glb|obj|fbx|usdz|mp4|md|txt)$|^(?:door|window|x|e|i|a)\.|^[0-9.]+$|^keyboard\.dismiss$|^app\.network$|^level\.[a-zA-Z]+$")
 
 
 def names(patterns, line):
