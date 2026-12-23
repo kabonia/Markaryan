@@ -1,0 +1,114 @@
+// CoreFoundation, ядро
+class CFAllocator { }
+class CFError: Error { }
+typealias CFTypeID = UInt
+typealias CFMutableData = NSMutableData
+let kCFAllocatorDefault: CFAllocator!
+func CFGetTypeID(_ cf: CFTypeRef!) -> CFTypeID
+func CFDataGetBytePtr(_ d: CFData!) -> UnsafePointer<UInt8>!
+func CFDataGetLength(_ d: CFData!) -> Int
+func os_proc_available_memory() -> Int
+@frozen struct kinfo_proc { init(); var kp_proc: extern_proc }
+@frozen struct extern_proc { struct __Unnamed_union_p_un { var __p_starttime: timeval }; var p_un: __Unnamed_union_p_un; var p_pid: Int32 }
+var CTL_KERN: Int32 { get }
+var KERN_PROC: Int32 { get }
+var KERN_PROC_PID: Int32 { get }
+func sysctl(_ name: UnsafeMutablePointer<Int32>!, _ count: UInt32, _ old: UnsafeMutableRawPointer!, _ oldLength: UnsafeMutablePointer<Int>!, _ new: UnsafeMutableRawPointer!, _ newLength: Int) -> Int32
+
+// Связка ключей, проверка приложения
+typealias OSStatus = Int32
+var errSecSuccess: OSStatus { get }
+var errSecItemNotFound: OSStatus { get }
+var errSecDuplicateItem: OSStatus { get }
+let kSecClass: CFString
+let kSecClassGenericPassword: CFString
+let kSecClassInternetPassword: CFString
+let kSecClassKey: CFString
+let kSecAttrService: CFString
+let kSecAttrAccount: CFString
+let kSecAttrAccessible: CFString
+let kSecAttrAccessibleWhenUnlocked: CFString
+let kSecAttrAccessibleAfterFirstUnlock: CFString
+let kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly: CFString
+let kSecAttrSynchronizable: CFString
+let kSecValueData: CFString
+let kSecReturnData: CFString
+let kSecReturnAttributes: CFString
+let kSecMatchLimit: CFString
+let kSecMatchLimitOne: CFString
+let kSecMatchLimitAll: CFString
+func SecItemAdd(_ attributes: CFDictionary, _ result: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus
+func SecItemCopyMatching(_ query: CFDictionary, _ result: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus
+func SecItemUpdate(_ query: CFDictionary, _ attributes: CFDictionary) -> OSStatus
+func SecItemDelete(_ query: CFDictionary) -> OSStatus
+class DCAppAttestService: NSObject { class var shared: DCAppAttestService { get }; var isSupported: Bool { get }; @preconcurrency func generateKey(completionHandler: @escaping @Sendable (String?, (any Error)?) -> Void); func generateKey() async throws -> String; @preconcurrency func attestKey(_ k: String, clientDataHash: Data, completionHandler: @escaping @Sendable (Data?, (any Error)?) -> Void); func attestKey(_ k: String, clientDataHash: Data) async throws -> Data; @preconcurrency func generateAssertion(_ k: String, clientDataHash: Data, completionHandler: @escaping @Sendable (Data?, (any Error)?) -> Void); func generateAssertion(_ k: String, clientDataHash: Data) async throws -> Data }
+
+// Foundation: то, чего нет в версии для Linux
+extension URLSessionConfiguration { class func background(withIdentifier: String) -> URLSessionConfiguration; var isDiscretionary: Bool { get set }; var waitsForConnectivity: Bool { get set }; var sessionSendsLaunchEvents: Bool { get set }; var allowsExpensiveNetworkAccess: Bool { get set }; var allowsConstrainedNetworkAccess: Bool { get set } }
+extension URLSession { struct AsyncBytes: AsyncSequence, Sendable { typealias Element = UInt8; struct Iterator: AsyncIteratorProtocol, Sendable { typealias Element = UInt8; mutating func next() async throws -> UInt8? }; typealias AsyncIterator = Iterator; func makeAsyncIterator() -> Iterator; var task: URLSessionDataTask { get } }; func bytes(for: URLRequest, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (URLSession.AsyncBytes, URLResponse); func bytes(from: URL, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (URLSession.AsyncBytes, URLResponse) }
+struct AsyncLineSequence<Base: AsyncSequence>: AsyncSequence where Base.Element == UInt8 { typealias Element = String; struct AsyncIterator: AsyncIteratorProtocol { typealias Element = String; mutating func next() async rethrows -> String? }; func makeAsyncIterator() -> AsyncIterator }
+extension AsyncSequence where Element == UInt8 { var lines: AsyncLineSequence<Self> { get } }
+extension URLResourceKey { static let volumeAvailableCapacityForImportantUsageKey: URLResourceKey; static let volumeAvailableCapacityForOpportunisticUsageKey: URLResourceKey }
+extension URLResourceValues { var volumeAvailableCapacityForImportantUsage: Int64? { get }; var volumeAvailableCapacityForOpportunisticUsage: Int64? { get } }
+struct InlinePresentationIntent: OptionSet, Hashable, Sendable { let rawValue: UInt; init(rawValue: UInt); static let emphasized: InlinePresentationIntent; static let stronglyEmphasized: InlinePresentationIntent; static let code: InlinePresentationIntent; static let strikethrough: InlinePresentationIntent; static let softBreak: InlinePresentationIntent; static let lineBreak: InlinePresentationIntent; static let inlineHTML: InlinePresentationIntent; static let blockHTML: InlinePresentationIntent }
+extension AttributedString { struct MarkdownParsingOptions: Sendable { enum InterpretedSyntax: Hashable, Sendable { case full, inlineOnly, inlineOnlyPreservingWhitespace }; enum FailurePolicy: Hashable, Sendable { case throwError, returnPartiallyParsedIfPossible }; init(allowsExtendedAttributes: Bool = false, interpretedSyntax: InterpretedSyntax = .full, failurePolicy: FailurePolicy = .throwError, languageCode: String? = nil); var allowsExtendedAttributes: Bool; var interpretedSyntax: InterpretedSyntax; var failurePolicy: FailurePolicy; var languageCode: String? }; init(markdown: String, options: MarkdownParsingOptions = .init(), baseURL: URL? = nil) throws; init(markdown: Data, options: MarkdownParsingOptions = .init(), baseURL: URL? = nil) throws; init(contentsOf: URL, options: MarkdownParsingOptions = .init(), baseURL: URL? = nil) throws }
+extension NSAttributedString { struct DocumentType: Hashable, RawRepresentable, Sendable { let rawValue: String; init(rawValue: String); static let plain: DocumentType; static let rtf: DocumentType; static let rtfd: DocumentType; static let html: DocumentType }; struct DocumentReadingOptionKey: Hashable, RawRepresentable, Sendable { let rawValue: String; init(rawValue: String); static let documentType: DocumentReadingOptionKey; static let defaultAttributes: DocumentReadingOptionKey; static let characterEncoding: DocumentReadingOptionKey }; struct DocumentAttributeKey: Hashable, RawRepresentable, Sendable { let rawValue: String; init(rawValue: String); static let documentType: DocumentAttributeKey; static let characterEncoding: DocumentAttributeKey }; convenience init(url: URL, options: [DocumentReadingOptionKey: Any] = [:], documentAttributes: UnsafeMutablePointer<NSDictionary?>?) throws; convenience init(data: Data, options: [DocumentReadingOptionKey: Any] = [:], documentAttributes: UnsafeMutablePointer<NSDictionary?>?) throws; func data(from: NSRange, documentAttributes: [DocumentAttributeKey: Any] = [:]) throws -> Data }
+
+// Контакты
+let CNContactGivenNameKey: String
+let CNContactFamilyNameKey: String
+let CNContactMiddleNameKey: String
+let CNContactOrganizationNameKey: String
+let CNContactJobTitleKey: String
+let CNContactPhoneNumbersKey: String
+let CNContactEmailAddressesKey: String
+let CNContactUrlAddressesKey: String
+let CNContactPostalAddressesKey: String
+let CNLabelHome: String
+let CNLabelWork: String
+let CNLabelOther: String
+let CNLabelPhoneNumberMobile: String
+class CNPhoneNumber: NSObject, @unchecked Sendable { init(stringValue: String); var stringValue: String { get } }
+class CNPostalAddress: NSObject, @unchecked Sendable { init(); var street: String { get }; var subLocality: String { get }; var city: String { get }; var state: String { get }; var postalCode: String { get }; var country: String { get }; var isoCountryCode: String { get } }
+class CNLabeledValue<ValueType: NSObject>: NSObject, @unchecked Sendable { init(label: String?, value: ValueType); var identifier: String { get }; var label: String? { get }; var value: ValueType { get }; class func localizedString(forLabel: String) -> String }
+class CNContact: NSObject, @unchecked Sendable { init(); var identifier: String { get }; var givenName: String { get }; var middleName: String { get }; var familyName: String { get }; var nickname: String { get }; var organizationName: String { get }; var jobTitle: String { get }; var note: String { get }; var phoneNumbers: [CNLabeledValue<CNPhoneNumber>] { get }; var emailAddresses: [CNLabeledValue<NSString>] { get }; var urlAddresses: [CNLabeledValue<NSString>] { get }; var postalAddresses: [CNLabeledValue<CNPostalAddress>] { get }; func isKeyAvailable(_ k: String) -> Bool }
+class CNMutableContact: CNContact, @unchecked Sendable { init(); @_nonoverride var givenName: String; @_nonoverride var middleName: String; @_nonoverride var familyName: String; @_nonoverride var nickname: String; @_nonoverride var organizationName: String; @_nonoverride var jobTitle: String; @_nonoverride var note: String; @_nonoverride var phoneNumbers: [CNLabeledValue<CNPhoneNumber>]; @_nonoverride var emailAddresses: [CNLabeledValue<NSString>]; @_nonoverride var urlAddresses: [CNLabeledValue<NSString>]; @_nonoverride var postalAddresses: [CNLabeledValue<CNPostalAddress>] }
+class CNContactProperty: NSObject, @unchecked Sendable { var contact: CNContact { get }; var key: String { get }; var value: Any? { get }; var identifier: String? { get }; var label: String? { get } }
+enum CNPostalAddressFormatterStyle: Int, Sendable { case mailingAddress }
+class CNPostalAddressFormatter: Formatter { override init(); var style: CNPostalAddressFormatterStyle; class func string(from: CNPostalAddress, style: CNPostalAddressFormatterStyle) -> String; func string(from: CNPostalAddress) -> String }
+class CNContactVCardSerialization: NSObject { class func data(with: [CNContact]) throws -> Data; class func contacts(with: Data) throws -> [CNContact] }
+@MainActor @preconcurrency class CNContactPickerViewController: UIViewController { var delegate: (any CNContactPickerDelegate)?; var displayedPropertyKeys: [String]? }
+protocol CNContactPickerDelegate: NSObjectProtocol { optional func contactPickerDidCancel(_ picker: CNContactPickerViewController); optional func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact); optional func contactPicker(_ picker: CNContactPickerViewController, didSelect contactProperty: CNContactProperty); optional func contactPicker(_ picker: CNContactPickerViewController, didSelect contacts: [CNContact]); optional func contactPicker(_ picker: CNContactPickerViewController, didSelectContactProperties contactProperties: [CNContactProperty]) }
+
+// SMS и печать
+enum MessageComposeResult: Int, Sendable { case cancelled, sent, failed }
+@MainActor @preconcurrency class MFMessageComposeViewController: UINavigationController { class func canSendText() -> Bool; class func canSendAttachments() -> Bool; class func canSendSubject() -> Bool; weak var messageComposeDelegate: (any MFMessageComposeViewControllerDelegate)?; var recipients: [String]?; var subject: String?; var body: String?; func addAttachmentURL(_ u: URL, withAlternateFilename: String?) -> Bool; func addAttachmentData(_ d: Data, typeIdentifier: String, filename: String) -> Bool }
+@MainActor @preconcurrency protocol MFMessageComposeViewControllerDelegate: NSObjectProtocol { func messageComposeViewController(_ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult) }
+@MainActor @preconcurrency class UIPrintInfo: NSObject { init(); init(dictionary: [AnyHashable: Any]?); class func printInfo() -> UIPrintInfo; enum OutputType: Int, Sendable { case general, photo, grayscale, photoGrayscale }; enum Orientation: Int, Sendable { case portrait, landscape }; enum Duplex: Int, Sendable { case none, longEdge, shortEdge }; var jobName: String; var outputType: OutputType; var orientation: Orientation; var duplex: Duplex; var printerID: String? }
+@MainActor @preconcurrency class UIPrintInteractionController: NSObject { typealias CompletionHandler = (UIPrintInteractionController, Bool, (any Error)?) -> Void; class var shared: UIPrintInteractionController { get }; class var isPrintingAvailable: Bool { get }; class func canPrint(_ u: URL) -> Bool; class func canPrint(_ d: Data) -> Bool; var printInfo: UIPrintInfo?; var printingItem: Any?; var printingItems: [Any]?; var showsPaperOrientation: Bool; var showsNumberOfCopies: Bool; func present(animated: Bool, completionHandler: CompletionHandler? = nil) -> Bool; func present(from: CGRect, in: UIView, animated: Bool, completionHandler: CompletionHandler? = nil) -> Bool; func dismiss(animated: Bool) }
+
+// Миниатюры файлов
+class QLThumbnailRepresentation: NSObject { enum RepresentationType: Int, Sendable { case icon, lowQualityThumbnail, thumbnail }; var type: RepresentationType { get }; var uiImage: UIImage { get }; var cgImage: CGImage { get }; var contentRect: CGRect { get } }
+class QLThumbnailGenerator: NSObject { class var shared: QLThumbnailGenerator { get }; class Request: NSObject { struct RepresentationTypes: OptionSet, Sendable { let rawValue: UInt; init(rawValue: UInt); static let icon: RepresentationTypes; static let lowQualityThumbnail: RepresentationTypes; static let thumbnail: RepresentationTypes; static let all: RepresentationTypes }; init(fileAt: URL, size: CGSize, scale: CGFloat, representationTypes: RepresentationTypes); var size: CGSize { get }; var scale: CGFloat { get }; var minimumDimension: CGFloat; var iconMode: Bool }; @preconcurrency func generateBestRepresentation(for: Request, completion: @escaping @Sendable (QLThumbnailRepresentation?, (any Error)?) -> Void); func generateBestRepresentation(for: Request) async throws -> QLThumbnailRepresentation; func generateRepresentations(for: Request, update: ((QLThumbnailRepresentation?, QLThumbnailRepresentation.RepresentationType, (any Error)?) -> Void)? = nil); func cancel(_ r: Request) }
+
+// ModelIO
+class MDLObject: NSObject { init(); var name: String; var path: String { get } }
+let MDLVertexAttributePosition: String
+let MDLVertexAttributeNormal: String
+let MDLVertexAttributeTextureCoordinate: String
+class MDLVertexAttributeData: NSObject { var dataStart: UnsafeMutableRawPointer; var stride: Int; var bufferSize: Int }
+class MDLMesh: MDLObject { var vertexCount: Int; func addNormals(withAttributeNamed: String?, creaseThreshold: Float); func vertexAttributeData(forAttributeNamed: String) -> MDLVertexAttributeData? }
+
+// Журнал системы: сообщение — особый тип с подстановками, строку-переменную он не принимает; подстановки берутся замыканием — нужен self.
+struct OSLogType: Hashable, RawRepresentable, Sendable { let rawValue: UInt8; init(rawValue: UInt8); init(_ v: UInt8); static let `default`: OSLogType; static let info: OSLogType; static let debug: OSLogType; static let error: OSLogType; static let fault: OSLogType }
+struct OSLogPrivacy { enum Mask: Hashable { case hash, none }; static var `public`: OSLogPrivacy { get }; static var `private`: OSLogPrivacy { get }; static var sensitive: OSLogPrivacy { get }; static var auto: OSLogPrivacy { get }; static func `private`(mask: Mask) -> OSLogPrivacy; static func sensitive(mask: Mask) -> OSLogPrivacy; static func auto(mask: Mask) -> OSLogPrivacy }
+struct OSLogStringAlignment { static var none: OSLogStringAlignment { get }; static func left(columns: @autoclosure @escaping () -> Int) -> OSLogStringAlignment; static func right(columns: @autoclosure @escaping () -> Int) -> OSLogStringAlignment }
+struct OSLogIntegerFormatting { static var decimal: OSLogIntegerFormatting { get }; static var hex: OSLogIntegerFormatting { get }; static var octal: OSLogIntegerFormatting { get }; static func decimal(explicitPositiveSign: Bool = false) -> OSLogIntegerFormatting; static func decimal(explicitPositiveSign: Bool = false, minDigits: @autoclosure @escaping () -> Int) -> OSLogIntegerFormatting; static func hex(explicitPositiveSign: Bool = false, includePrefix: Bool = false, uppercase: Bool = false) -> OSLogIntegerFormatting; static func hex(explicitPositiveSign: Bool = false, includePrefix: Bool = false, uppercase: Bool = false, minDigits: @autoclosure @escaping () -> Int) -> OSLogIntegerFormatting }
+struct OSLogFloatFormatting { static var fixed: OSLogFloatFormatting { get }; static var hex: OSLogFloatFormatting { get }; static var exponential: OSLogFloatFormatting { get }; static var hybrid: OSLogFloatFormatting { get }; static func fixed(explicitPositiveSign: Bool = false, uppercase: Bool = false) -> OSLogFloatFormatting; static func fixed(precision: @autoclosure @escaping () -> Int, explicitPositiveSign: Bool = false, uppercase: Bool = false) -> OSLogFloatFormatting; static func exponential(explicitPositiveSign: Bool = false, uppercase: Bool = false) -> OSLogFloatFormatting; static func exponential(precision: @autoclosure @escaping () -> Int, explicitPositiveSign: Bool = false, uppercase: Bool = false) -> OSLogFloatFormatting; static func hybrid(explicitPositiveSign: Bool = false, uppercase: Bool = false) -> OSLogFloatFormatting; static func hybrid(precision: @autoclosure @escaping () -> Int, explicitPositiveSign: Bool = false, uppercase: Bool = false) -> OSLogFloatFormatting }
+enum OSLogBoolFormat { case truth, answer }
+struct OSLogInterpolation: StringInterpolationProtocol { init(literalCapacity: Int, interpolationCount: Int); mutating func appendLiteral(_ l: String)
+ mutating func appendInterpolation(_ v: @autoclosure @escaping () -> String, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation<T: CustomStringConvertible>(_ v: @autoclosure @escaping () -> T, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> any Any.Type, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> NSObject, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> any Error, privacy: OSLogPrivacy = .auto, attributes: String = ""); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> (any Error)?, privacy: OSLogPrivacy = .auto, attributes: String = ""); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> NSObject?, privacy: OSLogPrivacy = .auto, attributes: String = "")
+ mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Int, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Int8, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Int16, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Int32, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Int64, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> UInt, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> UInt8, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> UInt16, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> UInt32, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> UInt64, format: OSLogIntegerFormatting = .decimal, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto)
+ mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Double, format: OSLogFloatFormatting = .fixed, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Float, format: OSLogFloatFormatting = .fixed, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Bool, format: OSLogBoolFormat = .truth, privacy: OSLogPrivacy = .auto) }
+struct OSLogMessage: ExpressibleByStringInterpolation { typealias StringInterpolation = OSLogInterpolation; init(stringInterpolation: OSLogInterpolation); init(stringLiteral: String); let interpolation: OSLogInterpolation }
+struct Logger: @unchecked Sendable { init(); init(subsystem: String, category: String); func log(_ m: OSLogMessage); func log(level: OSLogType, _ m: OSLogMessage); func trace(_ m: OSLogMessage); func debug(_ m: OSLogMessage); func info(_ m: OSLogMessage); func notice(_ m: OSLogMessage); func warning(_ m: OSLogMessage); func error(_ m: OSLogMessage); func critical(_ m: OSLogMessage); func fault(_ m: OSLogMessage) }
