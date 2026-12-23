@@ -346,7 +346,7 @@ struct WhoToCallCard: View {
 
     /// Ключ по содержанию: оборвалась связь или закрыли приложение — тот же запрос сервер отдаст без второй оплаты.
     /// Цены уже есть — «свежие» ищутся новым запросом.
-    private func key(_ design: UUID, city: String, asks: [MarketEstimateRequestItem]) -> String {
+    private func requestKey(_ design: UUID, city: String, asks: [MarketEstimateRequestItem]) -> String {
         var parts: [String] = [city, found[design]?.updatedAt ?? ""]
         for ask in asks { parts.append(ask.name + "|" + ask.unit + "|" + String(ask.quantity)) }
         return "design-prices-" + design.uuidString + "-" + AILaunch.mark(parts)
@@ -361,7 +361,7 @@ struct WhoToCallCard: View {
         }
         failures[design] = nil
         searching[design] = Date()
-        let key = key(design, city: city, asks: asks)
+        let key = requestKey(design, city: city, asks: asks)
         let launch = AILaunch(.materialPrices, price: price, place: AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID), key: key)
         Task {
             do {
