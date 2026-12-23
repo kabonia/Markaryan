@@ -75,10 +75,12 @@ private struct NoticeHost: View {
         if keyboard.height > 0 { return max(12, keyboard.height - insets.bottom + 8) }
         let tabs = !overlay.rootPresents && bar.isVisible
         let base: CGFloat = !tabs ? 12 : sizeClass == .regular ? 90 : FloatingTabBar.overlayInset + 8
-        // Закреплённые кнопки этого экрана — в координатах плашки (без системных полей).
-        let pinned = overlay.orbAvoid.map { size.height + insets.top - $0.minY + 8 }.max() ?? 0
+        // Закреплённые кнопки этого экрана и плашка задачи: «Отменить» встаёт над ними, а не поверх.
+        var tops = overlay.orbAvoid.map(\.minY)
+        if !overlay.rootPresents, let pill = bar.pillTop { tops.append(pill) }
+        let raised = OrbPlacement.bottom(base: base, over: tops, inset: insets.top, height: size.height)
         let orb = overlay.orbFrame.map { $0.offsetBy(dx: -insets.leading, dy: -insets.top) }
-        return OrbPlacement.toastBottom(base: max(base, pinned), height: Self.toastHeight, orb: orb, in: size)
+        return OrbPlacement.toastBottom(base: raised, height: Self.toastHeight, orb: orb, in: size)
     }
 }
 
@@ -116,6 +118,8 @@ struct AppToastView: View {
         }
         .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4)
         .background(Theme.bar, in: MaketPlate())
+        // Вечером плашка и страница почти одного цвета — тонкая линия их разделяет.
+        .overlay(MaketPlate().strokeBorder(Theme.onScene.opacity(0.14), lineWidth: 1))
         .shadow(color: Theme.raisedShadow, radius: 12, x: 0, y: 6)
         .frame(maxWidth: 520)
         .gesture(DragGesture(minimumDistance: 12).onEnded { value in

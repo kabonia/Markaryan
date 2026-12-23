@@ -439,24 +439,31 @@ private struct OldWays: ViewModifier {
     }
 }
 
-/// TaskPill над плавающей панелью; когда панель спрятана — у нижнего края. С той стороны, где шар Ники, оставлено
-/// ему место — плашка не уходит под шар.
+/// Плашка задачи над вкладками, а на экране с закреплённой кнопкой — над ней. С той стороны, где шар Ники, оставлено ему
+/// место — плашка не уходит под шар.
 private struct LiftedTaskPill: View {
     let compact: Bool
     @ObservedObject private var bar = FloatingTabBarState.shared
+    @ObservedObject private var overlay = AssistantOverlay.shared
     @AppStorage(NikaFloatingOrb.onLeftKey) private var orbOnLeft = false
 
     var body: some View {
-        TaskPill()
-            .padding(.leading, orbOnLeft ? 84 : 12)
-            .padding(.trailing, orbOnLeft ? 12 : (compact ? 84 : 100))
-            .padding(.bottom, bottom)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.isVisible)
+        GeometryReader { geo in
+            TaskPill()
+                .frame(maxWidth: 520)
+                .padding(.leading, orbOnLeft ? 84 : 12)
+                .padding(.trailing, orbOnLeft ? 12 : (compact ? 84 : 100))
+                .padding(.bottom, bottom(geo))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: orbOnLeft ? .bottomTrailing : .bottomLeading)
+                .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.isVisible)
+        }
     }
 
-    private var bottom: CGFloat {
-        guard compact else { return 90 }
-        return bar.isVisible ? FloatingTabBar.overlayInset + 8 : 12
+    private func bottom(_ geo: GeometryProxy) -> CGFloat {
+        let base: CGFloat = !compact ? 90 : bar.isVisible ? FloatingTabBar.overlayInset + 8 : 12
+        // Под листом плашки не видно — его кнопки её не двигают.
+        guard !overlay.rootPresents else { return base }
+        return OrbPlacement.bottom(base: base, over: overlay.orbAvoid.map(\.minY), inset: geo.safeAreaInsets.top, height: geo.size.height)
     }
 }
 
