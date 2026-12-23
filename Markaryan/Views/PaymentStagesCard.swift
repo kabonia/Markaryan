@@ -89,7 +89,7 @@ struct PaymentStagesCard: View {
                     .font(.footnote.weight(.semibold)).foregroundStyle(paid >= total - 0.5 ? Theme.success : Theme.muted)
             } else {
                 Button { composing = true } label: {
-                    Text("Укажите сумму договора — посчитаем суммы этапов").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Text("Укажите сумму договора — посчитаем суммы этапов").font(.footnote.weight(.semibold)).maketWordLink()
                         .multilineTextAlignment(.leading)
                 }
                 .buttonStyle(.plain)

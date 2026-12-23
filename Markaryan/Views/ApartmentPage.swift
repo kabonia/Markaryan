@@ -69,7 +69,7 @@ private struct WholeObjectView: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             rooms
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 MaketButton(title: "Открыть в 3D", icon: "cube", primary: false, fill: true) { open(.studio) }
                 MaketButton(title: "Прогулка", icon: "figure.walk", primary: false, fill: true) { open(.walk) }
             }
@@ -105,7 +105,7 @@ private struct WholeObjectView: View {
     /// Следующий шаг: первая комната без дизайна, а когда дизайн есть везде — смета.
     @ViewBuilder private var next: some View {
         if let plan = store.floorPlans.first(where: { $0.proposals.isEmpty }) {
-            PrimaryButton(title: String(format: "Дальше: дизайн для «%@»".tr, plan.name.tr), icon: "wand.and.stars") { open(.room(plan.id, .design)) }
+            PrimaryButton(title: String(format: "Дизайн: %@".tr, plan.name.tr), icon: "wand.and.stars") { open(.room(plan.id, .design)) }
         } else {
             PrimaryButton(title: "Посмотреть смету", icon: "doc.text") { open(.estimate) }
         }

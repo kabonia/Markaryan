@@ -294,7 +294,7 @@ struct ApartmentView: View {
                 .padding(.top, 8)
                 Text("Общий план с перегородками, номерами и площадями комнат — лист А3 для печати. Листы каждой комнаты — в её разделе.")
                     .font(.footnote).foregroundStyle(Theme.muted)
-                HStack(spacing: 10) {
+                MaketButtonRow {
                     Button { openDrawings(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "План PDF", icon: "doc.text.magnifyingglass") }
                     Button { shareDXF(layout, name: multi ? String(format: "%@, этаж %lld".tr, apartment.name, current + 1) : apartment.name) } label: { SecondaryActionLabel(title: "Файл DXF", icon: "square.and.arrow.up") }
                 }

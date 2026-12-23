@@ -51,7 +51,7 @@ struct MWGroupHeader: View {
             if let trailing {
                 if let action {
                     Button { Haptics.tap(); action() } label: {
-                        Text(trailing).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                        Text(trailing).font(.subheadline.weight(.bold)).maketWordLink()
                             .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
