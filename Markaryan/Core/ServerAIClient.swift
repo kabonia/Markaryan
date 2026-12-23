@@ -313,6 +313,14 @@ struct ServerAIClient: AIEngine {
         }
     }
 
+    /// «Сравнить магазины»: цены разных магазинов города на каждую позицию. Прежний сервер признака `shops` не знает и отвечает
+    /// обычным поиском цен — его источники тоже подходят (`ShopSearchAnswer`). `prefer` — сайты, где цены этого списка уже есть.
+    func shopPrices(city: String, items: [[String: Any]], prefer: [String], requestKey: String) async throws -> Data {
+        // `name` серверу не нужно: по нему приложение узнаёт этот поиск, когда ответ пришёл без экрана, — «Цены в магазинах: готово».
+        let body: [String: Any] = ["name": "shop_prices", "city": city, "items": items, "shops": true, "prefer": prefer, "requestKey": requestKey]
+        return try JSONSerialization.data(withJSONObject: try await post("v1/ai/price-estimate", body, timeout: 280))
+    }
+
     /// Market prices with sources for every material and work of a design project (the server searches the web).
     func priceEstimate(city: String, items: [MarketEstimateRequestItem], requestKey: String? = nil) async throws -> MarketEstimate {
         // Ключ есть всегда: связь оборвалась или приложение закрылось — тот же запрос отдадут без второй оплаты (PaidAnswers).
@@ -333,12 +341,12 @@ struct ServerAIClient: AIEngine {
     func again(_ path: String, _ body: [String: Any]) async throws -> [String: Any] { try await post(path, body, timeout: 280) }
 
     /// Name of a long job for the «готово» notification; nil — a quick request that does not need the background session.
-    private static func backgroundTitle(_ path: String) -> String? {
+    private static func backgroundTitle(_ path: String, shops: Bool = false) -> String? {
         switch path {
         // Кадры рендера — обычной сессией: фоновая сессия iOS отправляет их по одному (4 кадра ≈ 4 минуты вместо одной).
         // Свернули приложение — кадр в пути iOS даёт доделать; готовый кадр сервер помнит по ключу задачи (повтор бесплатно).
         case "v1/ai/json": return "Дизайн‑проект"
-        case "v1/ai/price-estimate": return "Смета по рынку"
+        case "v1/ai/price-estimate": return shops ? "Цены в магазинах" : "Смета по рынку"
         default: return nil
         }
     }
@@ -396,7 +404,7 @@ struct ServerAIClient: AIEngine {
         let body = launch?.signed(sent) ?? sent
         let data: Data
         let status: Int
-        if let title = Self.backgroundTitle(path) {
+        if let title = Self.backgroundTitle(path, shops: body["shops"] != nil) {
             // Long jobs survive minimising the app; a notification tells when they are done.
             let (received, response) = try await BackgroundAI.shared.send(try request(path, body: body, timeout: timeout), title: title,
                                                                           owner: owner ?? launch?.place.map { PaidOwner(object: $0.objectID, plan: $0.planID) })
@@ -417,6 +425,7 @@ struct ServerAIClient: AIEngine {
             if pinnedEngine, Self.engineRejected(data, status: status) {
                 throw RenderEngineRejected(message: AIErrorText.server(data, status: status), transient: status == 408 || status >= 500)
             }
+            if status == 404, body["shops"] != nil { throw ShopPricesNotFound(message: AIErrorText.server(data, status: status)) }
             // Сервер просит подождать (запросов в минуту больше предела, движки заняты): кадр повторится тем же ключом
             // после паузы (`RenderRetry`), а не станет точным 3D.
             if path == "v1/ai/image-edit", Self.isBusy(data, status: status) {

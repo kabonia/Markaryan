@@ -189,8 +189,16 @@ private func moneyTests(_ cook: FloorPlan, _ sleep: FloorPlan) {
     }
     buy(&here, 900)
     buy(&there, 500)
-    let own = there.items[0].purchaseID
+    let own = there.items[0].purchaseID, primer = here.items[0].key
+    func found(_ item: String, _ shop: String) -> ShopPrice {
+        ShopPrice(item: item, shop: Shop(id: shop, title: shop), price: 450, source: .search, seen: hour(1), city: "Тула")
+    }
+    here.shops.put(found(primer, "lemana"))
+    here.shops.put(found("чужое", "lemana"))
+    there.shops.put(found(primer, "petrovich"))
     here.handOver(room: cook.id, to: &there, now: hour(2))
+    same(there.shops.prices.map(\.shop.id).sorted(), ["lemana", "petrovich"], "Оплаченные цены магазинов — вместе с материалами комнаты")
+    check(there.shops.prices.allSatisfy { $0.item == primer }, "…и только её материалов")
     same(there.items.count, 1, "Одинаковое — одной строкой")
     check(there.items[0].isBought && there.items[0].unrecordedCount < 1e-9, "Всё купленное уже записано")
     check(abs(there.items[0].spentRecorded - 2_300) < 0.01 && abs(there.items[0].spent - 2_300) < 0.01, "Потрачено столько же")

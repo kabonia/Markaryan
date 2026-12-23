@@ -94,7 +94,10 @@ struct PlaceScreen: View {
         case .comparePrices: return AnyView(TendersListView())
         case .priceRequest(let id): return AnyView(TenderDetailView(tenderID: id))
         case .quoteCheck: return AnyView(QuoteCheckView())
-        case .shopping, .compareShops: return AnyView(ShoppingListView())
+        case .shopping: return AnyView(ShoppingListView())
+        case .compareShops:
+            let shops = ShopCompareView(openShopping: { AppNavigator.shared.go(.shopping) })
+            return AnyView(shops.showsResult(ResultAddress(.shops, object: AppStore.main().activeProjectID)))
         case .barcode: return AnyView(ShoppingListView(scansAtOnce: true))
         case .stores: return AnyView(NearbyStoresView())
         case .receipts: return AnyView(ReceiptsMaketView())

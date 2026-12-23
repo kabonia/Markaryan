@@ -291,6 +291,8 @@ struct LooseMove {
         out.dismissed.merge(list.dismissed) { mine, _ in mine }
         out.dismissedSuggestions += list.dismissedSuggestions.filter { !out.dismissedSuggestions.contains($0) }
         out.requests += list.requests
+        // Найденные цены магазинов оплачены — остаются из обоих списков.
+        out.shops = ShopPriceBook.merged(out.shops, list.shops)
         out.reminder = out.reminder ?? list.reminder
         out.updatedAt = max(out.updatedAt, list.updatedAt)
         return out

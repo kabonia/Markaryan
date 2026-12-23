@@ -984,6 +984,8 @@ struct ShoppingList: Codable, Equatable, Sendable {
     var reserveAt: Date? = nil
     /// Откуда список: по этой метке хранилище накладывает правки экрана, открытого давно, на то, что добавили позже.
     var origin = ShoppingListOrigin()
+    /// Цены по магазинам: найденные, вписанные и из чеков (ShopPrices.swift, «Сравнить магазины»).
+    var shops = ShopPriceBook()
 
     init(projectKey: String, title: String, items: [ShoppingItem] = [], reservePercent: Double = 0, now: Date = Date()) {
         self.projectKey = projectKey
@@ -1000,7 +1002,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case projectKey, title, items, reservePercent, sources, reminder, dismissedSuggestions, updatedAt, requests, dismissed
-        case removed, reserveAt
+        case removed, reserveAt, shops
     }
 
     init(from decoder: Decoder) throws {
@@ -1019,6 +1021,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
         dismissed = value(.dismissed, [String: Double]())
         removed = value(.removed, [String: Date]())
         reserveAt = (try? c.decodeIfPresent(Date.self, forKey: .reserveAt)) ?? nil
+        shops = value(.shops, ShopPriceBook())
     }
 
     /// Копия объекта: у комнат новые номера — вклады идут под ними, иначе комнаты копии прибавились бы к старым.
@@ -1031,6 +1034,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
         }
         sources = sources.map { ShoppingImportSource(key: renamed($0.key), title: $0.title) }
         dismissed = renamedKeys(dismissed)
+        shops.renameItems(renamed)
         // Копия — свой объект: с правками оригинала её не сливают.
         removed = [:]
     }
@@ -2357,6 +2361,7 @@ final class ShoppingListStore {
     func delete(_ projectKey: String) {
         let file = url(for: projectKey)
         try? FileManager.default.removeItem(at: file)
+        UserDefaults.standard.removeObject(forKey: ShopPriceBook.ticketPrefix + projectKey)
         Self.cacheLock.lock()
         Self.cache[file.path] = nil
         Self.cacheLock.unlock()
@@ -2558,6 +2563,8 @@ extension ShoppingList {
         let ids = Set(items.map(\.id)), keys = Set(items.map(\.key))
         for item in old.items where !ids.contains(item.id) && !keys.contains(item.key) { removed[item.key] = now }
         removed = removed.filter { now.timeIntervalSince($0.value) < Self.removedLifetime }
+        // Цены, найденные, пока был открыт другой экран закупки, не пропадают: за них заплачено.
+        shops = ShopPriceBook.merged(old.shops, shops, now: now)
         reserveAt = reservePercent == old.reservePercent ? old.reserveAt : now
     }
 
@@ -2600,6 +2607,7 @@ extension ShoppingList {
             out.items.contains { $0.contributions[source.key] != nil }
         }
         out.dismissed = local.dismissed.merging(remote.dismissed) { max($0, $1) }
+        out.shops = ShopPriceBook.merged(local.shops, remote.shops, now: now)
         out.dismissedSuggestions = remote.dismissedSuggestions + local.dismissedSuggestions.filter { !remote.dismissedSuggestions.contains($0) }
         let mine = local.requests.map { StoreRequest(date: $0.date, store: $0.store, itemIDs: $0.itemIDs.map { renamed[$0] ?? $0 }) }
         out.requests = (remote.requests + mine.filter { own in !remote.requests.contains { $0.date == own.date && $0.store == own.store } }).sorted { $0.date < $1.date }

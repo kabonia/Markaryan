@@ -221,6 +221,17 @@ check(abs(primer.spent - spentBoth) < 0.01 && abs(primer.spentRecorded - spentBo
 same(Set(primer.recorded.map(\.purchase)), [wideBuy, narrowBuy], "записи обеих покупок")
 check(primer.unrecordedCount < 1e-9, "второй раз записать не предложат")
 
+// Цены магазинов найдены за кредиты: у объекта своя закупка — остаются и его цены, и приехавшие.
+func shopPrice(_ item: String, _ shop: String, _ price: Double) -> ShopPrice {
+    ShopPrice(item: item, shop: Shop(id: shop, title: shop), price: price, source: .search, seen: Date(), city: "Тула")
+}
+narrow.shops.put(shopPrice(narrow.items[0].key, "petrovich", 480))
+wide.shops.put(shopPrice(wide.items[0].key, "lemana", 450))
+wide.shops.mark([wide.items[0].key], city: "Тула")
+let bothShops = LooseMove.joined(wide, into: narrow, for: flat.object)!.shops
+same(Set(bothShops.prices.map(\.shop.id)), ["petrovich", "lemana"], "оплаченные цены магазинов — из обоих списков")
+check(bothShops.searched[wide.items[0].key] != nil, "искали — второй раз платить не предложат")
+
 // Деревом записей ничего не теряется: числа, даты, подписи.
 var book = loose.object.works!
 book.acts[0].ownerSignature = Data([0, 1, 255])

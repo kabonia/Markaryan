@@ -103,6 +103,17 @@ banners = [p for p, t in SOURCES.items() for _ in re.findall(r"HelperNoticeBanne
 check("Окно сообщений", banners == ["Markaryan/Core/NoticeWindow.swift"] and "NoticeWindow.shared.install()" in SOURCES["Markaryan/MarkaryanApp.swift"],
       f"сообщения должны жить только в своём окне, а стоят в: {', '.join(banners) or 'нигде'}")
 
+# --- «Сравнить магазины» ---------------------------------------------------------------------------------------------
+
+shops = bool(anywhere(r"struct ShopCompareView"))
+check("Экран «Сравнить магазины»", bool(re.search(r"case \.compareShops:[^c]*ShopCompareView\(", SOURCES["Markaryan/Views/PlaceScreen.swift"])),
+      "место .compareShops открывает закупку, а не сравнение", when=shops)
+check("Цены магазинов, найденные без приложения", '"shop_prices": shopPrices' in SOURCES["Markaryan/Core/PaidDelivery.swift"],
+      "оплаченный ответ не ляжет в закупку", when=shops)
+check("Цены магазинов при переносе", "ShopPriceBook.merged(" in (body("LooseMove.swift", r"static func joined\(_ list: ShoppingList") or "")
+      and "ShopPriceBook.merged(" in (body("RoomMove.swift", r"func handOver\(room:") or ""),
+      "при переносе комнаты или «Без объекта» оплаченные цены магазинов пропадут", when=shops)
+
 # --- «Уровень» --------------------------------------------------------------------------------------------------------
 
 check("Экран «Уровень»", "case .bubbleLevel: return AnyView(LevelPage())" in SOURCES["Markaryan/Views/PlaceScreen.swift"]

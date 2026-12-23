@@ -326,6 +326,8 @@ extension ShoppingList {
                 other.receive(item.part(share, of: key), share: share, of: key)
             }
         }
+        // Найденные для этих материалов цены магазинов оплачены — нужны и там.
+        other.shops = ShopPriceBook.merged(other.shops, shops.only(Set(going.map(\.key))), now: now)
         // Убранное человеком из этой комнаты там тоже само не появится.
         for mark in dismissed.keys where mark.hasPrefix(key + "|") { dismissed[mark] = nil }
         other.dismissed.merge(marks) { $1 }

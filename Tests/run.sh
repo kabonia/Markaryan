@@ -8,7 +8,7 @@ PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swif
 # Объект целиком (комнаты, работы, деньги, закупка): модели — из ProjectModels.swift и CommercialProposal.swift без экранной части.
 { echo 'import Foundation'; sed -e '/^import SwiftUI$/d' -e '/^import Combine$/d' -e '/^import UIKit$/d' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanProjectModels.swift"
 { echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanPaymentStage.swift"
-OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectMoney.swift $CORE/ShoppingList.swift $CORE/ObjectPurchase.swift $CORE/MoneyLedger.swift $CORE/BudgetSources.swift $CORE/PaymentMoments.swift $CORE/ObjectWorks.swift $CORE/AcceptanceMeasure.swift $CORE/RoomAcceptance.swift $CORE/RemarkFlow.swift $CORE/WorksPlan.swift $CORE/ObjectStages.swift $CORE/WorksWaiting.swift $CORE/WorksSync.swift $CORE/CrewLink.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
+OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectMoney.swift $CORE/ShopPrices.swift $CORE/ShoppingList.swift $CORE/ObjectPurchase.swift $CORE/MoneyLedger.swift $CORE/BudgetSources.swift $CORE/PaymentMoments.swift $CORE/ObjectWorks.swift $CORE/AcceptanceMeasure.swift $CORE/RoomAcceptance.swift $CORE/RemarkFlow.swift $CORE/WorksPlan.swift $CORE/ObjectStages.swift $CORE/WorksWaiting.swift $CORE/WorksSync.swift $CORE/CrewLink.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
 # Кредиты, «Оплаченные» и удаление: один набор на несколько блоков.
 CREDIT_FILES="$CORE/AIActionLog.swift $CORE/AIWork.swift $CORE/AIPrices.swift $CORE/AILaunch.swift $CORE/BillingModel.swift $CORE/NikaPay.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift Tests/Credits/Stubs.swift"
 
@@ -128,7 +128,7 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 "$OUT/markaryan-asbuilt-tests"
 
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" Tests/Shopping/main.swift -o "$OUT/markaryan-shopping-tests"
 "$OUT/markaryan-shopping-tests"
 # Деньги объекта: список трат внутри статей (правки, «Отменить», старые суммы и файлы), закупка без двойного счёта с чеком,
 # платежи с удержанием и актами, когда придёт напоминание, бюджет и смета, статьи по типу объекта, слияние двух участников.
@@ -137,8 +137,18 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" Tests/Shopping
   awk '/^struct ProjectBudgetItem/{f=1} /^struct ProjectPhoto/{f=0} f' "$CORE/ProjectModels.swift"
   awk '/^struct PaymentStage/{f=1} /^\/\/\/ Шаблоны графика платежей/{f=0} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanMoneyModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$CORE/BudgetSources.swift" "$CORE/PaymentMoments.swift" "$OUT/MarkaryanMoneyModels.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" "$CORE/ObjectMoney.swift" "$CORE/ObjectPurchase.swift" "$CORE/MoneyLedger.swift" "$CORE/BudgetSources.swift" "$CORE/PaymentMoments.swift" "$OUT/MarkaryanMoneyModels.swift" Tests/Money/main.swift -o "$OUT/markaryan-money-tests"
 "$OUT/markaryan-money-tests"
+
+# «Сравнить магазины»: магазин по адресу и имени, фасовки, чеки, один магазин и набор из нескольких, устаревшие цены, «Купить здесь».
+# Чеки и покупки объекта — теми же файлами, что в блоке «Деньги» (берём те, что есть), модели бюджета вынимаем так же.
+SHOP_MONEY=""; for f in ProjectKind ObjectMoney ObjectPurchase MoneyLedger BudgetSources PaymentMoments; do [ ! -f "$CORE/$f.swift" ] || SHOP_MONEY="$SHOP_MONEY $CORE/$f.swift"; done
+{ echo 'import Foundation'
+  awk '/^struct ProjectBudgetItem/{f=1} /^struct ProjectPhoto/{f=0} f' "$CORE/ProjectModels.swift"
+  awk '/^struct PaymentStage/{f=1} /^\/\/\/ Шаблоны графика платежей/{f=0} f' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanShopModels.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShopPrices.swift" "$CORE/ShoppingList.swift" $SHOP_MONEY "$OUT/MarkaryanShopModels.swift" "$CORE/ShopCompare.swift" "$CORE/ShopWords.swift" Tests/ShopCompare/main.swift -o "$OUT/markaryan-shop-compare-tests"
+"$OUT/markaryan-shop-compare-tests"
 
 # Студия 2D: привязки, размеры, проёмы и колонны на плане.
 swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StudioPlanMath.swift" Tests/StudioPlan/main.swift -o "$OUT/markaryan-studioplan-tests"
