@@ -176,16 +176,6 @@ final class PinesHeroLayerView: UIView {
     }
 }
 
-/// Soft light spot drawn as a gradient — looks like a blur but costs nothing to animate.
-struct Glow: View {
-    let color: Color
-    var size: CGFloat = 240
-    var body: some View {
-        Circle().fill(RadialGradient(colors: [color, color.opacity(0)], center: .center, startRadius: 0, endRadius: size / 2))
-            .frame(width: size, height: size).allowsHitTesting(false)
-    }
-}
-
 // MARK: - Credit coin: a gold coin with an emerald gem and a light sweep
 
 struct GemShape: Shape {

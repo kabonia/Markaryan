@@ -331,21 +331,6 @@ struct PremiumCardPressStyle: ButtonStyle {
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
-/// Заголовок экрана с короткой строкой над ним: 15 обычными буквами и крупный заголовок 28, самый жирный.
-struct SectionTitle: View {
-    let eyebrow: String
-    let title: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if !eyebrow.isEmpty {
-                Text(eyebrow.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            }
-            Text(title.tr).font(.title.weight(.black)).tracking(-0.9).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
 /// Тихая заметка: значок «i» и серый текст 15 на светлой подложке.
 struct InfoNote: View {
     let text: String

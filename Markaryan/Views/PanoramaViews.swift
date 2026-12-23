@@ -627,12 +627,3 @@ struct PanoramaPage: View {
         .buttonStyle(PressScaleStyle(scale: 0.97))
     }
 }
-
-/// Строка «Панорама 360°» на соседних экранах: ведёт на свою страницу, снимать и смотреть — там.
-struct PanoramaSection: View {
-    var body: some View {
-        MaketActionGroup {
-            PlaceRow(.panorama, "pano", "Панорама 360°", "комната или двор из одной точки · любой iPhone, бесплатно", last: true)
-        }
-    }
-}

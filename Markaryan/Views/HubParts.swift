@@ -2,39 +2,6 @@ import SwiftUI
 
 // Мелкие детали, общие для плиток «Денег» и «Сметы»: переключатель разделов, плитка-ссылка, цена функции.
 
-/// Плитка‑ссылка вкладки‑хаба: объёмный значок, название, подпись и у платных функций — цена.
-struct HubLinkTile: View {
-    let icon: String
-    let palette: IconPalette
-    let title: String
-    let subtitle: String
-    /// Вид платной функции для `BillingCenter.credits(for:)` («vision», «smeta»…); nil — без цены.
-    var priceKind: String? = nil
-
-    init(icon: String, palette: IconPalette, title: String, subtitle: String, priceKind: String? = nil) {
-        self.icon = icon
-        self.palette = palette
-        self.title = title
-        self.subtitle = subtitle
-        self.priceKind = priceKind
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            GradientIconTile(icon, palette: palette, size: 44)
-            Spacer(minLength: 0)
-            Text(title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
-                .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted)
-                .lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            if let priceKind { HubPriceCaption(kind: priceKind) }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 142, alignment: .topLeading)
-        .softCard()
-    }
-}
-
 /// Цена платной функции под плиткой, как `PaidNote`: «Из пакета × 3», «Стоит [2 кредита]» (оценка — «Около»/«От»/«До»)
 /// или чёрная метка «бесплатно». Пока цены не пришли с сервера — ничего.
 struct HubPriceCaption: View {
@@ -72,4 +39,3 @@ struct HubPriceCaption: View {
         return (kind == "priceEstimate25" ? "До" : kind == "smeta" && billing.smetaByContent ? "От" : "Около").tr
     }
 }
-

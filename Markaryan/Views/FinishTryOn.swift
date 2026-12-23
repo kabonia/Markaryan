@@ -415,45 +415,6 @@ struct FinishTryOnView: View {
     }
 }
 
-/// Витрина «Примерки отделки»: было → стало на примере спальни (ползунок двигается сам).
-struct FinishTryOnPromo: View {
-    var compact = true
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if BeforeAfterWipe.available {
-                BeforeAfterWipe()
-                    .frame(height: compact ? 170 : 240)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(alignment: .topLeading) {
-                        MaketTag("Было и стало", kind: .photo).padding(10)
-                    }
-                    .accessibilityHidden(true)
-            }
-            if compact {
-                HStack(alignment: .top, spacing: 12) {
-                    GradientIconTile("paintbrush.pointed.fill", palette: .pink, size: 42)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Примерка отделки").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                        Text("Краска, пол и потолок — на фото вашей комнаты, со светом и тенями как в жизни").font(.footnote).foregroundStyle(Theme.muted)
-                            .multilineTextAlignment(.leading)
-                    }
-                    Spacer()
-                    StatusTag("Новое", kind: .accent)
-                }
-            }
-        }
-        .padding(compact ? 14 : 0)
-        .background {
-            if compact {
-                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.panel)
-                    .shadow(color: Theme.cardShadowTight, radius: 1, y: 1)
-                    .shadow(color: Theme.cardShadow, radius: 12, y: 8)
-            }
-        }
-    }
-}
-
 /// «Было → стало» на примере спальни: ползунок ходит сам (витрина примерки отделки).
 struct BeforeAfterWipe: View {
     var paused = false

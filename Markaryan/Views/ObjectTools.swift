@@ -153,12 +153,6 @@ struct EstimateToObjectRows: View {
     }
 }
 
-/// То же карточкой — для страницы «Дом снаружи».
-struct EstimateToObjectButtons: View {
-    let result: DocEstimateResult
-    var body: some View { MaketActionGroup { EstimateToObjectRows(result: result, id: nil, separator: false) } }
-}
-
 // MARK: - Ссылка для подрядчика
 
 /// Готовая смета → «Ссылка для подрядчика»: работы и объёмы без цен, в браузере. Страница объекта ссылкой — в «Отправить».

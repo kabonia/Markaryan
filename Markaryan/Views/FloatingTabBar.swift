@@ -459,13 +459,6 @@ struct FloatingTabBar: View {
 
 // MARK: - Шар помощника
 
-/// Цвета шара помощника: янтарь в графите (имена прежние).
-enum OrbPalette {
-    static let indigo = Color(red: 0.557, green: 0.361, blue: 0.000)    // #8E5C00 — глубина и тень
-    static let violet = Color(red: 1.000, green: 0.769, blue: 0.000)    // #FFC400 — свечение
-    static let hintMint = Color(red: 1.000, green: 0.769, blue: 0.000)  // #FFC400 — акцент тёмной подсказки
-}
-
 /// Голосовой шар помощника — тот же янтарный шар Ники (`NikaOrb`) на всех экранах. Пока помощник
 /// слушает или говорит (`listening`), шар чуть растёт за громкостью `level` (0…1). ИИ выключен — шар серый и не движется.
 /// При «Уменьшении движения» не вращается.
@@ -485,42 +478,4 @@ struct VoiceOrb: View {
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
-}
-
-/// Шар помощника как кнопка: одно касание — панель разговора поверх текущего экрана, помощник сразу слушает
-/// (`AssistantBus.shared.listen()`). Пока помощник слушает или говорит, волны шара идут за голосом.
-/// В панели вкладок, на широком экране и в студии.
-struct VoiceOrbButton: View {
-    var size: CGFloat = 64
-    /// Шар виден, пока виден его экран (студия): тогда плавающий шар помощника не нужен. Шары панели вкладок и широкого
-    /// экрана ставят false — их видимость знает FloatingTabBarState.
-    var tracksVisibility = true
-    /// Вызывается при нажатии (например, спрятать подсказку).
-    var onActivate: (() -> Void)? = nil
-
-    @ObservedObject private var bus = AssistantBus.shared
-    @ObservedObject private var voice = HumanVoice.shared
-
-    var body: some View {
-        Button(action: activate) {
-            VoiceOrb(size: size, listening: bus.assistantListening || voice.isSpeaking,
-                     level: bus.assistantListening ? bus.assistantLevel : voice.level)
-                .contentShape(Circle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.92))
-        .background { if tracksVisibility { AssistantOrbProbe() } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(Text("Помощник"))
-        .accessibilityHint(Text("Нажмите и скажите, что сделать"))
-        .accessibilityAction { activate() }
-    }
-
-    private func activate() {
-        onActivate?()
-        Self.openVoice()
-    }
-
-    /// Одно касание: открыть панель разговора и слушать (если панель открыта — как касание её шара).
-    static func openVoice() { VoiceAssistantModel.shared.orbTapped() }
 }

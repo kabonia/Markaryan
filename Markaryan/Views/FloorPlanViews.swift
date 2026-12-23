@@ -356,19 +356,6 @@ struct MeasurementGroupCard: View {
     }
 }
 
-struct PlanStat: View {
-    let value: String
-    let title: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
-            Text(title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2).minimumScaleFactor(0.85)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(12).softCard(radius: 16)
-    }
-}
-
 extension FloorPlanCanvas {
     /// Дверь знаком `DoorGlyph` (тот же, что в студии и на чертежах): створка и дуга открывания, раздвижное полотно
     /// со стрелкой, пенал штрихом в стене; входная — толще.
