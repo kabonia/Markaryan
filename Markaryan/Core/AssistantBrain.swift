@@ -304,6 +304,23 @@ enum AssistantSpeech {
         return words.contains(where: strong.contains) && words.allSatisfy { strong.contains($0) || soft.contains($0) }
     }
 
+    /// «Посмотри на фото», «сфотографируй и скажи, что это», «look at a photo» — вся фраза про снимок к вопросу: открыть камеру.
+    /// «Сфотографируй чек», «сними замечание» — нет: у чека и замечания своя камера.
+    static func wantsPhoto(_ text: String) -> Bool {
+        let lower = text.lowercased().replacingOccurrences(of: "ё", with: "е")
+        let compact = lower.filter { !$0.isWhitespace && !$0.isPunctuation }
+        if ["看照片", "看看照片", "看一下照片", "看看这张照片", "拍照问你", "拍张照片给你看"].contains(compact) { return true }
+        let words = lower.split { !$0.isLetter }.map(String.init)
+        guard words.count >= 2, words.count <= 8 else { return false }
+        let photo: Set<String> = ["фото", "фотографию", "фотку", "снимок", "картинку", "photo", "picture", "foto"]
+        let look: Set<String> = ["посмотри", "посмотрите", "глянь", "взгляни", "покажу", "look", "mira"]
+        let shoot: Set<String> = ["сфотографируй", "сфотографирую", "сниму"]
+        let soft: Set<String> = ["на", "и", "скажи", "ответь", "что", "это", "там", "такое", "тебе", "мое", "мою", "вот", "ну", "давай", "пожалуйста", "я",
+                                 "at", "a", "the", "my", "this", "and", "tell", "me", "what", "is", "it", "please", "la", "una", "mi", "esta", "y", "dime", "que", "qué", "es"]
+        let asks = words.contains(where: look.contains) && words.contains(where: photo.contains) || words.contains(where: shoot.contains) && words.contains { ["скажи", "ответь"].contains($0) }
+        return asks && words.allSatisfy { photo.contains($0) || look.contains($0) || shoot.contains($0) || soft.contains($0) }
+    }
+
     /// Какой голос просят у помощника.
     enum VoiceWish: Equatable { case female, male, other }
 
@@ -775,6 +792,8 @@ struct AssistantLossy<Value: Decodable>: Decodable {
 struct AssistantTurn: Codable, Hashable, Sendable {
     var role: String
     var text: String
+    /// Снимок к вопросу: имя файла в папке разговора (`NikaPhotos`). На сервер с историей не уходит.
+    var photo: String? = nil
 }
 
 // MARK: - Каталог инструментов: общие (global.*) и студии (studio.*)

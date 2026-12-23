@@ -27,7 +27,7 @@ struct NikaStageView: View {
 
     static let curve = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.34)
     /// Палец начинает жест чуть выше полоски — ещё на столько панель и шапка чата ловят его над собой.
-    private static let above: CGFloat = 16
+    private static let above = NikaPlacement.grip
 
     private var size: NikaStage.Size { model.stage.size }
 

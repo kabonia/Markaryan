@@ -37,6 +37,8 @@ import os
     @Published private(set) var plan: [AssistantPlanStep] = []
     /// Написанная или сказанная фраза, пока ответа ещё нет.
     @Published private(set) var transcript = ""
+    /// Ответ по снимку приходит по словам: пока пишется — отдельно от сохранённого разговора.
+    @Published private(set) var writing = ""
     /// Реплики, которые не уходят на сервер: разговор без согласия на ИИ.
     @Published private(set) var aside: [AssistantTurn] = []
     /// Последний замер «конец фразы → первый звук»; читается при открытии, не при запуске.
@@ -99,7 +101,8 @@ import os
     /// Где посмотреть сделанное: кнопка «Показать».
     private var lastPlace: AppPlace?
     /// Не хватило кредитов: какая просьба ждёт и сколько было на балансе.
-    private var unpaid: (asked: Asked, balance: Int)?
+    private struct Unpaid { var title: String; var balance: Int; var act: () -> Void }
+    private var unpaid: Unpaid?
     /// Для журнала «Что делал ИИ»: исходная фраза и как её дали.
     private var journalSaid = ""
     private var journalSource: AIActionSource = .voice
@@ -165,12 +168,14 @@ import os
     /// Как вернуть одно действие: запись — строкой журнала «Что делал ИИ» — или шаг студии.
     private enum UndoStep {
         case data(AssistantDataUndo, entry: UUID?), deed(NikaUndo, entry: UUID?), studio
+        /// Снимок, приложенный к замечанию.
+        case photo(UUID)
 
         func with(entry: UUID?) -> UndoStep {
             switch self {
             case .data(let undo, _): return .data(undo, entry: entry)
             case .deed(let undo, _): return .deed(undo, entry: entry)
-            case .studio: return .studio
+            case .studio, .photo: return self
             }
         }
 
@@ -178,7 +183,7 @@ import os
             switch self {
             case .data(let undo, _): return undo.journal
             case .deed(let undo, _): return NikaDesk.journal(undo, project: project)
-            case .studio: return nil
+            case .studio, .photo: return nil
             }
         }
     }
@@ -326,6 +331,7 @@ import os
         transcript = ""
         unpaid = nil
         pendingLatency = nil
+        writing = ""
         dropHeld()
     }
 
@@ -538,6 +544,13 @@ import os
         }
         if !undoSteps.isEmpty, AssistantSpeech.isUndo(text) {
             await undoSpoken(said: text, turn: mine)
+            return
+        }
+        // «Посмотри на фото»: камера, а потом — вопрос с ценой на кнопке.
+        if AssistantSpeech.wantsPhoto(text) {
+            replied(mine)
+            send(.chat)
+            NikaPhotoPicker.shared.camera()
             return
         }
         // «Угу», «ну», обрывок в одну букву — не просьба: молча слушаем дальше и не тратим кредиты.
@@ -981,7 +994,7 @@ import os
             if noted { appendAssistant(words) } else { remember(user: base.said, assistant: words) }
             if let need {
                 let balance = BillingCenter.shared.me?.credits ?? 0
-                unpaid = lastAsked.map { ($0, balance) }
+                unpaid = lastAsked.map(waiting)
                 send(.message(.credits(need: CreditsText.count(need), have: balance)))
             } else {
                 send(.message(.failed("")))
@@ -1433,7 +1446,7 @@ import os
             let credits = refusal.status == 402 && !refusal.message.lowercased().contains("приостановлен")
             let balance = BillingCenter.shared.me?.credits ?? 0
             if credits {
-                unpaid = lastAsked.map { ($0, balance) }
+                unpaid = lastAsked.map(waiting)
                 words = "Кредиты на балансе закончились, а без них я понимаю только простые просьбы — например, «открой смету».".tr
                 card = .credits(need: nil, have: balance)
             } else {
@@ -1668,18 +1681,21 @@ import os
     private func balanceChanged(_ credits: Int?) {
         guard let credits, let waiting = unpaid, credits > waiting.balance, stage.size != .orb else { return }
         unpaid = nil
-        resume = waiting.asked
+        resume = waiting
     }
     /// Просьба, которую можно продолжить: спрашиваем, когда на плашке ничего важного.
-    private var resume: Asked?
+    private var resume: Unpaid?
+
+    private func waiting(_ asked: Asked) -> Unpaid {
+        Unpaid(title: asked.text, balance: BillingCenter.shared.me?.credits ?? 0) { [weak self] in self?.begin(asked.text, typed: asked.typed) }
+    }
 
     /// Раз в секунду: «Продолжим?» и «Запомнить это?» — когда Ника свободна, а «Отменить» уже ушло.
     private func offerLater() {
         guard held == nil, stage.busy == .no, stage.news == nil, stage.visible, stage.size != .orb else { return }
         if let asked = resume {
             resume = nil
-            let act: @MainActor () async -> Void = { [weak self] in self?.begin(asked.text, typed: asked.typed) }
-            offer(NikaCall.State.confirm("Продолжим?", detail: asked.text, yes: "Продолжить"), words: "Продолжим?".tr, act: act)
+            offer(NikaCall.State.confirm("Продолжим?", detail: asked.title, yes: "Продолжить"), words: "Продолжим?".tr, act: { asked.act() })
         } else if !memoryOffer.isEmpty, !awaitingReply {
             let facts = memoryOffer
             let text = facts.joined(separator: "; ")
@@ -1911,6 +1927,149 @@ import os
         replied(mine)
     }
 
+    // MARK: - Вопрос с фото
+
+    /// «Спросить · 3 кредита»: цену показала сама кнопка, нажатие и есть согласие на неё.
+    func ask(_ text: String, photo: UIImage) {
+        guard !sampleMode else { return }
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = clean.isEmpty ? "Что на этом фото?".tr : String(clean.prefix(AssistantLimits.text))
+        if stage.size != .chat { send(.chat) }
+        look(question, photo: photo, launch: AILaunch(.photoQuestion, price: BillingCenter.shared.price(.photoQuestion)), again: false)
+    }
+
+    /// `again` — «Повторить»: тем же запуском, поэтому готовый ответ сервер отдаст без второй оплаты.
+    private func look(_ question: String, photo: UIImage, launch: AILaunch, again: Bool) {
+        send(.asked)
+        turn += 1
+        let mine = turn
+        retry = { [weak self] in self?.look(question, photo: photo, launch: launch, again: true) }
+        Task { await looking(question, photo: photo, launch: launch, again: again, turn: mine) }
+    }
+
+    private func looking(_ question: String, photo: UIImage, launch: AILaunch, again: Bool, turn mine: Int) async {
+        guard await AIConsent.require(.photo) else {
+            // Ничего не ушло: вопрос и снимок — снова в поле.
+            NikaDraft.shared.text = question
+            NikaDraft.shared.photo = photo
+            guard turn == mine else { return }
+            replied(mine)
+            send(.message(.aiOff))
+            return
+        }
+        guard let store else { return }
+        if noConsent { leaveNoConsent() }
+        let previous = questionsAndAnswers
+        if !again {
+            history.append(AssistantTurn(role: "user", text: question))
+            if let talk = currentConversation, let name = NikaPhotos.save(photo, in: talk) { history[history.count - 1].photo = name }
+        }
+        let talk = currentConversation, context = AIAssistantContext.general.withCity(store.projectCity)
+        let words = "Смотрю на снимок".tr
+        send(.looking(words))
+        var answer = "", shown = Date.distantPast, beat = Date()
+        do {
+            guard let stream = await launch.run({ store.streamAssistant(question: question, context: context, history: previous, image: photo) }) else {
+                throw AssistantClientError.noServer
+            }
+            for try await chunk in stream {
+                answer += chunk
+                guard turn == mine else { continue }
+                if Date().timeIntervalSince(shown) > 0.1 {
+                    writing = answer
+                    shown = Date()
+                }
+                if Date().timeIntervalSince(beat) > 20 {
+                    beat = Date()
+                    send(.looking(words))
+                }
+            }
+            if turn == mine { writing = "" }
+            // Закрыли или спросили другое: ответ оплачен — он всё равно ложится в свой разговор.
+            keep(answer, in: talk)
+            guard turn == mine else { return }
+            if answer.isEmpty { send(.message(.failed("сервер не ответил"))) }
+            replied(mine)
+        } catch {
+            guard turn == mine else { return }
+            writing = ""
+            replied(mine)
+            send(.message(photoTrouble(error, question: question, photo: photo, launch: launch)))
+        }
+    }
+
+    private func photoTrouble(_ error: Error, question: String, photo: UIImage, launch: AILaunch) -> NikaCall.State {
+        if error is AIConsentDeclined { return .aiOff }
+        if error is NikaPayDeclined { return .failed("цена изменилась, кредиты целы") }
+        if case .server(let status, _)? = error as? AssistantClientError, status == 402 {
+            let balance = BillingCenter.shared.me?.credits ?? 0
+            unpaid = Unpaid(title: question, balance: balance) { [weak self] in self?.look(question, photo: photo, launch: launch, again: true) }
+            return .credits(need: BillingCenter.shared.price(.photoQuestion).credits.map { CreditsText.count($0) }, have: balance)
+        }
+        let lost = !AppNetwork.shared.online || Self.lostConnection(error)
+        return .failed(lost ? "нет интернета" : "сервер не ответил")
+    }
+
+    private func keep(_ answer: String, in talk: UUID?) {
+        guard !answer.isEmpty else { return }
+        if talk == currentConversation {
+            appendAssistant(answer)
+        } else if let at = conversations.firstIndex(where: { $0.id == talk }) {
+            conversations[at].turns.append(AssistantTurn(role: "assistant", text: answer))
+            conversations[at].updated = Date()
+            AssistantConversation.save(conversations)
+        }
+    }
+
+    /// Прежние вопросы с ответами — чтобы «а тут?» было понятно.
+    private var questionsAndAnswers: [(question: String, answer: String)] {
+        var out: [(question: String, answer: String)] = [], question: String?
+        for turn in history.suffix(16) {
+            if turn.role == "user" {
+                question = turn.text
+            } else if let asked = question {
+                out.append((question: asked, answer: turn.text))
+                question = nil
+            }
+        }
+        return out
+    }
+
+    /// «Записать замечанием»: снимок и слова ответа. «Показать» откроет его, «Отменить» уберёт вместе со снимком.
+    func remark(_ answer: String, photo name: String) {
+        guard let store, !sampleMode, let talk = currentConversation, let image = NikaPhotos.image(name, in: talk) else { return }
+        let words = NikaBook.remarkWords(answer)
+        var room: FloorPlan?
+        if case .room(let id, _)? = door.here { room = store.floorPlans.first { $0.id == id } }
+        let result = perform(.remark(words.title, room: room?.name))
+        switch result {
+        case .failed(let why, let card): send(.message(card ?? .failed(Self.lowerFirst(why))))
+        case .made(let made):
+            guard case .deed(let undo, _)? = made.undo, case .remark(let id)? = undo.steps.first else { return }
+            let entry = journal("nika.remark", result, said: words.title, source: .text, title: made.outcome.title)
+            let photo = try? store.addProjectPhoto(image, caption: words.title, roomID: room?.id, wall: nil, hidden: nil)
+            store.updateWorks { works in
+                guard let index = works.remarks.firstIndex(where: { $0.id == id }) else { return }
+                works.remarks[index].beforePhoto = photo
+                works.remarks[index].detail = words.rest
+            }
+            undoSteps = (photo.map { [.photo($0)] } ?? []) + [.deed(undo, entry: entry)]
+            undoName = made.name
+            lastPlace = made.place
+            Haptics.success()
+            let title = NikaCall.split(made.outcome.title)
+            send(.did(.saved, title.title, detail: title.detail, undo: true, show: made.place != nil))
+        }
+    }
+
+    /// «Отправить» под ответом: слова, а у вопроса с фото — и снимок.
+    func share(_ answer: String, photo name: String?) {
+        var items: [Any] = []
+        if let name, let talk = currentConversation, let image = NikaPhotos.image(name, in: talk) { items.append(image) }
+        items.append(answer)
+        ContactActions.share(items)
+    }
+
     // MARK: - Отменить
 
     /// Кнопка на плашке — 10 секунд; в переписке — под последним ответом.
@@ -1953,6 +2112,9 @@ import os
             case .deed(let undo, let entry):
                 let ok = entry.map { AIActionLog.shared.entry($0) == nil ? NikaDesk.revert(undo, store: store) : AIActionLog.shared.undo($0) } ?? NikaDesk.revert(undo, store: store)
                 if ok { reverted += 1 }
+            case .photo(let id):
+                store.deleteProjectPhoto(file: "project-\(id.uuidString).jpg")
+                reverted += 1
             case .studio:
                 guard bus.studioMode != nil, let studio = await sendStudio(.undo), studio.ok else { continue }
                 AIActionLog.shared.record(source: said == nil ? .text : journalSource, tool: "studio.undo", title: studio.title, said: said ?? "",
@@ -2417,6 +2579,7 @@ extension VoiceAssistantModel {
         conversationsDeleted = []
         conversations = Array((conversations + kept).prefix(50))
         if changed { AssistantConversation.save(conversations) }
+        NikaPhotos.sweep(keeping: conversations.map(\.id))
     }
 
     /// Нить поменялась — в сохранённый разговор (первая реплика начинает новый); не больше 50 разговоров.
@@ -2471,7 +2634,7 @@ extension VoiceAssistantModel {
         if !conversationsLoaded { conversationsDeleted.insert(id) }
         AssistantConversation.save(conversations)
         guard let gone else { return }
-        UndoCenter.shared.deleted(.conversation) { [self] in
+        UndoCenter.shared.deleted(.conversation, gone: { NikaPhotos.remove(id) }) { [self] in
             conversationsDeleted.remove(id)
             conversations.putBack(gone, at: index)
             AssistantConversation.save(conversations)
@@ -2483,6 +2646,7 @@ extension VoiceAssistantModel {
         conversations.removeAll()
         if !conversationsLoaded { conversationsCleared = true }
         AssistantConversation.save(conversations)
+        NikaPhotos.sweep(keeping: [])
     }
 }
 

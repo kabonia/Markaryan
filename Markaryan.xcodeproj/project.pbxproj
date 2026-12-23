@@ -549,6 +549,7 @@
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
 		C156675AB25E5DBFC3C5C79E /* Markaryan/Views/NikaContact.swift in Sources */ = {isa = PBXBuildFile; fileRef = C256675AB25E5DBFC3C5C79E /* Markaryan/Views/NikaContact.swift */; };
+		C14F453B7BC3941209BB571B /* Markaryan/Views/NikaPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24F453B7BC3941209BB571B /* Markaryan/Views/NikaPhoto.swift */; };
 		C1BCAB779A08F503C39A5166 /* Markaryan/Views/NikaPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BCAB779A08F503C39A5166 /* Markaryan/Views/NikaPill.swift */; };
 		C100BB9E6261E6C36863EC53 /* Markaryan/Core/NikaDiary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C200BB9E6261E6C36863EC53 /* Markaryan/Core/NikaDiary.swift */; };
 		C1075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift */; };
@@ -1102,6 +1103,7 @@
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
 		C256675AB25E5DBFC3C5C79E /* Markaryan/Views/NikaContact.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NikaContact.swift; sourceTree = "<group>"; };
+		C24F453B7BC3941209BB571B /* Markaryan/Views/NikaPhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NikaPhoto.swift; sourceTree = "<group>"; };
 		C2BCAB779A08F503C39A5166 /* Markaryan/Views/NikaPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NikaPill.swift; sourceTree = "<group>"; };
 		C200BB9E6261E6C36863EC53 /* Markaryan/Core/NikaDiary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaDiary.swift; sourceTree = "<group>"; };
 		C2075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/VoiceSession.swift; sourceTree = "<group>"; };
@@ -1732,6 +1734,7 @@
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
 				C256675AB25E5DBFC3C5C79E /* Markaryan/Views/NikaContact.swift */,
+				C24F453B7BC3941209BB571B /* Markaryan/Views/NikaPhoto.swift */,
 				C2BCAB779A08F503C39A5166 /* Markaryan/Views/NikaPill.swift */,
 				C200BB9E6261E6C36863EC53 /* Markaryan/Core/NikaDiary.swift */,
 				C2075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift */,
@@ -2742,6 +2745,7 @@
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
 				C156675AB25E5DBFC3C5C79E /* Markaryan/Views/NikaContact.swift in Sources */,
+				C14F453B7BC3941209BB571B /* Markaryan/Views/NikaPhoto.swift in Sources */,
 				C1BCAB779A08F503C39A5166 /* Markaryan/Views/NikaPill.swift in Sources */,
 				C100BB9E6261E6C36863EC53 /* Markaryan/Core/NikaDiary.swift in Sources */,
 				C1075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift in Sources */,

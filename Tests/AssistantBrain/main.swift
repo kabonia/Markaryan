@@ -525,6 +525,12 @@ for undo in ["отмени", "Отмени!", "отмени последнее",
 for not in ["отмени встречу в пятницу", "верни ковёр в гостиную", "отменить подписку на журнал", "убери ковёр", "", "как было бы лучше"] {
     check(!AssistantSpeech.isUndo(not), "not undo: \(not)")
 }
+for ask in ["Посмотри на фото", "Глянь на мою фотографию", "Сфотографирую — скажи, что это", "Look at this photo, please", "Mira esta foto", "看看照片"] {
+    check(AssistantSpeech.wantsPhoto(ask), "asks to look at a photo: \(ask)")
+}
+for not in ["Сфотографируй чек", "Сними замечание", "Покажи фото кухни", "Посмотри на план", "Фото", "Посмотри, сколько мы потратили на фотографа", "Add a photo to the report"] {
+    check(!AssistantSpeech.wantsPhoto(not), "not about a photo question: \(not)")
+}
 
 // MARK: «Говори мужским голосом» — без сервера
 

@@ -903,6 +903,7 @@ private struct AssistantConversationDetail: View {
         return HStack {
             if mine { Spacer(minLength: 40) }
             VStack(alignment: .leading, spacing: 3) {
+                if let photo = turn.photo { NikaTalkPhoto(name: photo, talk: id) }
                 if !mine {
                     Text(verbatim: memory.name).font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
                 }

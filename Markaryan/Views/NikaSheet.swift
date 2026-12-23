@@ -40,6 +40,8 @@ enum NikaInk {
 @MainActor final class NikaDraft: ObservableObject {
     static let shared = NikaDraft()
     @Published var text = ""
+    /// Снимок к вопросу: уйдёт вместе со словами.
+    @Published var photo: UIImage?
     var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
@@ -292,11 +294,15 @@ private struct NikaTalk: View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(turns.enumerated()), id: \.offset) { index, turn in
                 if turn.role == "user" {
+                    if let photo = turn.photo {
+                        NikaTalkPhoto(name: photo, talk: model.currentConversation).frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                     NikaUserBubble(text: turn.text)
                 } else {
-                    NikaAnswer(text: turn.text, last: index == turns.count - 1)
+                    NikaAnswer(text: turn.text, last: index == turns.count - 1, photo: index > 0 ? turns[index - 1].photo : nil)
                 }
             }
+            if !model.writing.isEmpty { NikaAnswer(text: model.writing, last: false, photo: nil) }
             if !model.transcript.isEmpty, model.stage.busy != .no, turns.last(where: { $0.role == "user" })?.text != model.transcript {
                 NikaUserBubble(text: model.transcript)
             }
@@ -321,7 +327,13 @@ private struct NikaTalk: View {
                 NikaAnswers(buttons: line.buttons, state: model.stage.ask?.state, onSheet: true)
             }
         } else if model.stage.busy == .thinking {
-            NikaThinkingDots()
+            HStack(spacing: 10) {
+                NikaThinkingDots()
+                // «Смотрю на снимок» — видно, что идёт; обычный ответ — просто точки.
+                if case .opening? = model.stage.news?.state {
+                    Text(verbatim: words.title).maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.muted)
+                }
+            }
         } else if model.canUndo, turns.last?.role == "assistant" {
             Button("Отменить") { model.undoLast() }
                 .font(.subheadline.weight(.semibold))
@@ -353,11 +365,15 @@ private struct NikaUserBubble: View {
     }
 }
 
-/// Ответ Ники: текст 17; под последним — «Озвучить». **Жирное** из ответа — жирным.
+/// Ответ Ники: текст 17; под последним — «Озвучить», «Скопировать», «Отправить», а у вопроса с фото — «Записать замечанием».
+/// **Жирное** из ответа — жирным.
 private struct NikaAnswer: View {
     let text: String
     let last: Bool
+    /// Снимок, про который спросили.
+    let photo: String?
     @ObservedObject private var model = VoiceAssistantModel.shared
+    @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -367,16 +383,44 @@ private struct NikaAnswer: View {
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-            if last, model.stage.busy == .no || model.stage.busy == .speaking {
-                let speaking = model.stage.busy == .speaking
-                Button { model.readAloud(text) } label: {
-                    Label(speaking ? "Остановить" : "Озвучить", systemImage: speaking ? "stop.fill" : "speaker.wave.2.fill")
-                }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.quiet)
-            }
+            if last, model.stage.busy == .no || model.stage.busy == .speaking { actions }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var actions: some View {
+        ViewThatFits(in: .horizontal) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 16) { listen; copy; send }
+                if photo != nil { remark }
+            }
+            VStack(alignment: .leading, spacing: 2) { listen; copy; send; if photo != nil { remark } }
+        }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.quiet)
+    }
+
+    private var listen: some View {
+        let speaking = model.stage.busy == .speaking
+        return Button(speaking ? "Остановить" : "Озвучить") { model.readAloud(text) }
+    }
+
+    private var copy: some View {
+        Button(copied ? "Скопировано" : "Скопировать") {
+            UIPasteboard.general.string = text
+            Haptics.success()
+            copied = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                copied = false
+            }
+        }
+    }
+
+    private var send: some View { Button("Отправить") { model.share(text, photo: photo) } }
+
+    @ViewBuilder private var remark: some View {
+        if let photo { Button("Записать замечанием") { model.remark(text, photo: photo) } }
     }
 
     static func styled(_ text: String) -> AttributedString {
@@ -413,16 +457,23 @@ private struct NikaComposer: View {
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var draft = NikaDraft.shared
     @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var network = AppNetwork.shared
     @FocusState private var focused: Bool
+
+    /// Вопрос с фото платный: цена и «Пополнить» — на самой кнопке, до отправки.
+    private var gate: AIGate { billing.gate(.photoQuestion, online: network.online) }
 
     var body: some View {
         VStack(spacing: 8) {
+            if let photo = draft.photo { NikaAttachedPhoto(photo: photo) { draft.photo = nil } }
             field
             HStack(spacing: 8) {
+                source("camera", "Снять") { NikaPhotoPicker.shared.camera() }
+                source("photo.on.rectangle", "Из галереи") { NikaPhotoPicker.shared.gallery() }
                 Spacer(minLength: 0)
-                if draft.blank { speak } else { sendButton }
+                if let photo = draft.photo { askPhoto(photo) } else if draft.blank { speak } else { sendButton }
             }
-            Text(verbatim: NikaPayText.footer(billing.me?.questions))
+            Text(verbatim: footer)
                 .maketFont(13, .medium, relativeTo: .footnote)
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -433,8 +484,49 @@ private struct NikaComposer: View {
         .onDisappear { AssistantOverlay.shared.endTyping() }
     }
 
+    private var footer: String { draft.photo == nil ? NikaPayText.footer(billing.me?.questions) : gate.note ?? NikaPayText.footer(billing.me?.questions) }
+
+    /// «Снять», «Из галереи»: значок 50×50, слово — для VoiceOver.
+    private func source(_ icon: String, _ label: LocalizedStringKey, _ run: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.tap()
+            focused = false
+            run()
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 50, height: 50)
+                .background(Theme.panelRaised, in: MaketPlate())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.94))
+        .accessibilityLabel(Text(label))
+    }
+
+    /// «Спросить · 3 кредита»; не хватает — «Пополнить»: вернётся человек к тому же вопросу и снимку.
+    private func askPhoto(_ photo: UIImage) -> some View {
+        let gate = gate
+        return plate(Text(verbatim: gate.button("Спросить")), gate.action == .run ? "camera.viewfinder" : nil) {
+            Haptics.tap()
+            switch gate.action {
+            case .topUp: model.press(.topUp)
+            case .retry: Task { await billing.refresh() }
+            case .wait: break
+            case .run:
+                focused = false
+                let said = draft.text
+                draft.text = ""
+                draft.photo = nil
+                model.ask(said, photo: photo)
+            }
+        }
+        .disabled(!gate.enabled)
+        .opacity(gate.enabled ? 1 : 0.5)
+    }
+
     private var field: some View {
-        TextField("Напишите Нике…", text: $draft.text, axis: .vertical)
+        TextField(draft.photo == nil ? "Напишите Нике…" : "Что спросить про фото?", text: $draft.text, axis: .vertical)
             .lineLimit(1...4)
             .maketFont(17, .regular, relativeTo: .body)
             .foregroundStyle(Theme.ink)
@@ -467,11 +559,13 @@ private struct NikaComposer: View {
 
     private var sendButton: some View { action("Отправить", "paperplane.fill", send) }
 
-    private func action(_ title: LocalizedStringKey, _ icon: String, _ run: @escaping () -> Void) -> some View {
+    private func action(_ title: LocalizedStringKey, _ icon: String, _ run: @escaping () -> Void) -> some View { plate(Text(title), icon, run) }
+
+    private func plate(_ title: Text, _ icon: String?, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 16, weight: .bold))
-                Text(title).maketFont(17, .heavy, relativeTo: .headline).lineLimit(1)
+                if let icon { Image(systemName: icon).font(.system(size: 16, weight: .bold)) }
+                title.maketFont(17, .heavy, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 18)

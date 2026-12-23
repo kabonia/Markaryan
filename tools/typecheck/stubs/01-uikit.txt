@@ -246,7 +246,11 @@ struct PHPickerFilter: Equatable { static let images: PHPickerFilter; static let
 struct PhotosPickerSelectionBehavior: Equatable { static let `default`: PhotosPickerSelectionBehavior; static let ordered: PhotosPickerSelectionBehavior; static let continuous: PhotosPickerSelectionBehavior }
 struct PhotosPickerItem: Hashable, Sendable { struct EncodingDisambiguationPolicy { static let automatic: EncodingDisambiguationPolicy; static let current: EncodingDisambiguationPolicy; static let compatible: EncodingDisambiguationPolicy }; var itemIdentifier: String? { get }; var supportedContentTypes: [UTType] { get }; func loadTransferable<T: Transferable>(type: T.Type) async throws -> T? }
 struct PhotosPicker<Label: View>: View { typealias Body = Never; var body: Never { get }; @preconcurrency nonisolated init(selection: Binding<PhotosPickerItem?>, matching: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerItem.EncodingDisambiguationPolicy = .automatic, @ViewBuilder label: @Sendable () -> Label); @preconcurrency nonisolated init(selection: Binding<[PhotosPickerItem]>, maxSelectionCount: Int? = nil, selectionBehavior: PhotosPickerSelectionBehavior = .default, matching: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerItem.EncodingDisambiguationPolicy = .automatic, @ViewBuilder label: @Sendable () -> Label) }
-class NSItemProvider: NSObject { init(); init(object: NSObject); func canLoadObject<T>(ofClass: T.Type) -> Bool }
+class NSItemProvider: NSObject { init(); init(object: NSObject); func canLoadObject<T>(ofClass: T.Type) -> Bool; func loadObject(ofClass: AnyClass, completionHandler: @escaping @Sendable (Any?, Error?) -> Void) }
+struct PHPickerConfiguration { init(); var filter: PHPickerFilter?; var selectionLimit: Int }
+struct PHPickerResult: Hashable { let itemProvider: NSItemProvider }
+@MainActor protocol PHPickerViewControllerDelegate: AnyObject { func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) }
+@MainActor @preconcurrency class PHPickerViewController: UIViewController { init(configuration: PHPickerConfiguration); weak var delegate: (any PHPickerViewControllerDelegate)? }
 class NSUserActivity: NSObject { }
 struct ImagePlaygroundConcept { static func text(_ t: String) -> ImagePlaygroundConcept; static func extracted(from: String, title: String? = nil) -> ImagePlaygroundConcept }
 struct MapStyle { static var standard: MapStyle { get }; static var hybrid: MapStyle { get }; static var imagery: MapStyle { get } }

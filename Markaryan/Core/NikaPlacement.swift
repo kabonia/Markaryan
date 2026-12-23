@@ -84,6 +84,10 @@ enum NikaPlacement {
         return box
     }
 
-    /// Жест «вниз» и щит берут панель с запасом сверху: палец начинает чуть выше полоски.
-    static func touchable(_ panel: CGRect) -> CGRect { panel.insetBy(dx: -panelMargin, dy: 0).offsetBy(dx: 0, dy: -24).union(panel) }
+    /// Жест «вниз» берёт панель с запасом: палец начинает на 24 точки выше её полоски — это 16 над краем. Больше нельзя: кнопка
+    /// экрана над панелью должна нажиматься серединой.
+    static let grip: CGFloat = 16
+    static func touchable(_ panel: CGRect) -> CGRect {
+        CGRect(x: panel.minX, y: panel.minY - grip, width: panel.width, height: panel.height + grip)
+    }
 }
