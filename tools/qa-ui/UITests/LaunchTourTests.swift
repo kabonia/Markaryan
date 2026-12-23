@@ -31,7 +31,7 @@ final class LaunchTourTests: XCTestCase {
         }
         check("02-onboarding-last", tree: true)
         // Знакомство → пример «Дом в соснах» (экран объекта).
-        timed("03-onboarding-to-demo-object", until: { self.text(contains: "изменения не сохранятся") }, timeout: 20) {
+        timed("03-onboarding-to-demo-object", until: { self.text(contains: "Это пример") }, timeout: 20) {
             if !self.tap(["Дом в соснах"], step: "03-demo", timeout: 5) { _ = self.tap(["Пропустить"], step: "03-skip", timeout: 3) }
         }
         _ = tap(["Не сейчас"], step: "03-tour-offer", timeout: 4)
@@ -128,7 +128,7 @@ final class LaunchTourTests: XCTestCase {
             app.swipeUp(velocity: .slow); sleep(1)
         }
         if openDemo.exists && openDemo.isHittable {
-            let opened = timed("10-object-open", until: { self.text(contains: "изменения не сохранятся") }, timeout: 15) { openDemo.tap() }
+            let opened = timed("10-object-open", until: { self.text(contains: "Это пример") }, timeout: 15) { openDemo.tap() }
             if opened {
                 _ = tap(["Не сейчас"], step: "10-tour-offer", timeout: 2)
                 check("10-object", tree: true)

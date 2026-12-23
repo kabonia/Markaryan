@@ -257,7 +257,6 @@ struct MaketProjection {
     let center: PlanPoint
     private var scale: CGFloat = 1
     private var offset: CGPoint = .zero
-    private(set) var footprint: CGRect?
 
     init(layout: MaketLayout, threeD: Bool, angle: Double, frame: CGRect, top: CGFloat = 44) {
         self.threeD = threeD
@@ -280,10 +279,6 @@ struct MaketProjection {
         let room = frame.inset(by: UIEdgeInsets(top: top, left: 4, bottom: 4, right: 4))
         scale = min(room.width / width, room.height / height, 120)
         offset = CGPoint(x: room.midX - (minX + maxX) / 2 * scale, y: room.midY - (minY + maxY) / 2 * scale)
-        let floor = layout.rooms.flatMap(\.outline).map { point($0, z: 0) }
-        if let fx = floor.map(\.x).min(), let gx = floor.map(\.x).max(), let fy = floor.map(\.y).min(), let gy = floor.map(\.y).max() {
-            footprint = CGRect(x: fx, y: gy - (gy - fy) * 0.25, width: gx - fx, height: (gy - fy) * 0.25)
-        }
     }
 
     /// Точка плана, повёрнутая вокруг центра макета.
