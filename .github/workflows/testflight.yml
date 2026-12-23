@@ -248,7 +248,8 @@ jobs:
           dev = [c for c in certs if c["attributes"].get("certificateType") in ("DEVELOPMENT", "IOS_DEVELOPMENT")]
           api_made = [c for c in dev if "Created via API" in ((c["attributes"].get("name") or "") + (c["attributes"].get("displayName") or ""))]
           print(f"Сертификатов разработки: {len(dev)}, из них созданных ключом API: {len(api_made)}")
-          victims = api_made or sorted(dev, key=lambda c: c["attributes"].get("expirationDate") or "")[:-1]
+          # Только созданные этим ключом: сертификаты, сделанные человеком в Xcode, не трогаем никогда.
+          victims = api_made
           gone = 0
           for c in victims:
               try:
