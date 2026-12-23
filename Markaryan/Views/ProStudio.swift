@@ -418,6 +418,14 @@ extension ProStudioView {
         if returned, persist, !isDemo, studio.pickUpSaved(store.floorPlans) { showDesignDone() }
         // Второе касание пола той же комнаты в 3D — то же меню комнаты у пальца, что на плане.
         studio.onRoomMenu = { room, point in openRoomMenu(room, at: point) }
+        // Из «Фото и файлов» с моделью в руках: она встаёт в комнату сама.
+        if let model = StudioStart.model {
+            StudioStart.model = nil
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                StudioCatalogActions.addModel(model, studio: studio)
+            }
+        }
         findHouse()
         // Открыли сразу на панели (голосом, из другого экрана) — подсказку первого входа не прячем под лист: она будет в следующий раз.
         // В пустой комнате трогать нечего — там вместо подсказки карточка «С чего начать?».

@@ -298,7 +298,7 @@ struct ObjectDashboard: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader("Журнал и документы")
             LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-                NavigationLink { ProjectPhotoDiaryView() } label: {
+                NavigationLink { FilesView() } label: {
                     DashTile(icon: "photo.stack.fill", palette: .pink, title: "Фото‑дневник", subtitle: store.projectPhotos.isEmpty ? "Скрытые работы и этапы на фото".tr : String(format: "Фото: %lld".tr, store.projectPhotos.count))
                 }
                 NavigationLink { ConstructionDiaryView() } label: {

@@ -154,7 +154,12 @@ enum ScreenshotRoute {
         } else if route == "about" {
             AboutAppView()
         } else if route == "photocount" {
-            PhotoCountView()
+            NavigationStack { PhotoCountView() }
+        } else if route == "count-result" { NavigationStack { PhotoCountView(open: FilesDemo.count()) }
+        } else if route == "quote-result" { NavigationStack { QuoteCheckView(open: FilesDemo.quote()) }
+        } else if route == "photo-room-result" { NavigationStack { PhotoRoomView(open: FilesDemo.sizes()) }
+        } else if route == "files" { NavigationStack { FilesView() }
+        } else if route == "plan-file" { NavigationStack { PlanFromImageView(fromFile: true) }
         } else if route == "photodesign" {
             PhotoDesignView()
         } else if route == "docs" {
@@ -382,7 +387,7 @@ enum ScreenshotRoute {
             NavigationStack { HouseTwinEntry(result: Self.sampleHouse(), section: .sizes) }
         } else if route == "renderresult" { NavigationStack { RenderResultView(image: UIImage(named: "DemoPinesHero") ?? UIImage(), title: "Дом в соснах") }
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
-        } else if route == "myfiles" { NavigationStack { MyFilesView() }
+        } else if route == "myfiles" { NavigationStack { FilesView(.mine) }
         } else if route == "walkhero" { ScrollView { WalkthroughHeroCard().padding(20) }.screenBackground()
         } else if route == "siriSnippets" {
             SmetaSiriSnippetGallery()
@@ -1001,7 +1006,7 @@ struct MaketA2Route: View {
             } else {
                 switch route {
                 case "docs": NavigationStack { MaketObjectDocsView() }
-                case "renders": NavigationStack { MaketObjectRendersView() }
+                case "renders": NavigationStack { FilesView(.pictures) }
                 case "flat": PlaceRoute(place: .objectMap)
                 case let room where room.hasPrefix("room") || room == "wall" || room == "variant" || room == "compare": RoomShot(route: room)
                 default: PlaceRoute(place: Self.places[route] ?? .tab(.money))

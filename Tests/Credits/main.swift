@@ -40,6 +40,10 @@ same(CreditBalance(me: new, failed: true).text, "10 кредитов", "преж
 
 same(new.price(.photoDesign).text, "4 кредита", "дизайн по фото")
 same(new.price(.planPhoto).text, "7 кредитов", "план по фото")
+if let one = new.price(.photoCount).credits {
+    same(new.price(.photoCount, items: 1), .credits(one), "один снимок счёта — как без числа")
+    same(new.price(.photoCount, items: 4), .credits(one * 4), "четыре снимка счёта — вчетверо")
+}
 same(new.price(.render), .credits(4), "рендер — один кадр, перерисовки за счёт сервера")
 same(new.price(.photo360).text, "от 21 кредита", "360°: одно место — шесть картинок по точной цене")
 same(new.price(.walkVideo), .atLaunch, "ролик: цена по длине")

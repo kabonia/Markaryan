@@ -657,7 +657,7 @@ struct DocCrewCard: View {
                 }
                 Text(priceNote.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 CallMasterButton(scope: wholeScope)
-                NavigationLink { QuoteCheckView() } label: {
+                NavigationLink { QuoteCheckView(against: result.id) } label: {
                     Label("Мастер прислал смету? Сравнить предложение", systemImage: "checkmark.shield").font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.accent).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }

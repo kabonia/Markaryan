@@ -50,6 +50,8 @@ struct SavedFailure: Equatable {
         }
         text = (error is DecodingError ? ClaudeError.badResponse : error).localizedDescription
         needsTopUp = (error as? ClaudeError)?.needsTopUp ?? false
+        // Цена выросла — ничего не списано, кнопка рядом должна показать уже новую.
+        if error is AIPayNeeded { Task { @MainActor in await BillingCenter.shared.refreshBalance() } }
     }
 
     /// То же — для общего сообщения: пустой ответ словами, а не кодом ошибки.
@@ -149,6 +151,14 @@ extension SavedResults {
     }
 }
 
+/// Когда началась каждая из идущих работ: закончилась — забываем.
+enum WorkBegan {
+    static func keep<Running: Collection>(_ began: inout [UUID: Date], _ running: Running) where Running.Element == UUID {
+        for id in running where began[id] == nil { began[id] = Date() }
+        for id in Array(began.keys) where !running.contains(id) { began[id] = nil }
+    }
+}
+
 // MARK: - Проверка сметы мастера
 
 /// Проверки сметы: список, чтение страниц и сверка цен. Экран: `start` → показать `record(id)`; `stages[id]` — что идёт
@@ -164,7 +174,9 @@ extension SavedResults {
 
     /// Свежие первыми; вместе с недочитанными (`isDraft`).
     @Published private(set) var records: [QuoteCheckRecord]
-    @Published private(set) var stages: [UUID: Stage] = [:]
+    @Published private(set) var stages: [UUID: Stage] = [:] { didSet { WorkBegan.keep(&began, stages.keys) } }
+    /// Когда начали: ушли и вернулись — время ожидания идёт дальше.
+    private(set) var began: [UUID: Date] = [:]
     @Published private(set) var failures: [UUID: SavedFailure] = [:]
     /// Страницы пишутся на диск: второе касание кнопки не начнёт вторую платную проверку.
     @Published private(set) var starting = false
@@ -343,7 +355,8 @@ extension PriceAsk {
 
     @Published private(set) var records: [UUID: MaterialPriceRecord] = [:]
     /// Ищем сейчас: чьи цены → сколько позиций.
-    @Published private(set) var searching: [UUID: Int] = [:]
+    @Published private(set) var searching: [UUID: Int] = [:] { didSet { WorkBegan.keep(&began, searching.keys) } }
+    private(set) var began: [UUID: Date] = [:]
     @Published private(set) var failures: [UUID: SavedFailure] = [:]
     /// Не записались на iPhone (кончилось место): пока только в памяти.
     private var unsaved: Set<UUID> = []
@@ -438,7 +451,8 @@ extension PriceAsk {
     static let shared = PhotoSizes()
 
     @Published private(set) var records: [RoomSizesRecord]
-    @Published private(set) var reading: Set<UUID> = []
+    @Published private(set) var reading: Set<UUID> = [] { didSet { WorkBegan.keep(&began, reading) } }
+    private(set) var began: [UUID: Date] = [:]
     @Published private(set) var failures: [UUID: SavedFailure] = [:]
     /// Снимки пишутся на диск: второе касание кнопки не начнёт вторую платную оценку.
     @Published private(set) var starting = false
