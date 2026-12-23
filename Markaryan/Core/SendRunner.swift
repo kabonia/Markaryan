@@ -28,6 +28,13 @@ struct SendProgress: Equatable {
     /// Сколько уже готово.
     var done = 0
 
+    init(steps: [SendStep]) { self.steps = steps }
+
+    /// Сначала файлы, потом ссылки — в этом порядке и собираем.
+    init(_ formats: Set<SendFormat>, links: Set<SendLink>) {
+        steps = SendFormat.allCases.filter(formats.contains).map(SendStep.file) + SendLink.allCases.filter(links.contains).map(SendStep.link)
+    }
+
     var current: SendStep? { steps.indices.contains(done) ? steps[done] : nil }
     /// Доля для полосы: 0…1.
     var fraction: Double { steps.isEmpty ? 1 : Double(min(done, steps.count)) / Double(steps.count) }
@@ -52,7 +59,7 @@ enum SendRunner {
     /// шаг не начинается, а готовое никуда не уходит: бросает `CancellationError`. Одно не собралось — остальное собирается дальше.
     static func run<File>(_ formats: Set<SendFormat>, links: Set<SendLink> = [], onStep: (SendProgress) async -> Void,
                           make: (SendFormat) async throws -> [File], link: (SendLink) async throws -> URL) async throws -> Result<File> {
-        var progress = SendProgress(steps: SendFormat.allCases.filter(formats.contains).map(SendStep.file) + SendLink.allCases.filter(links.contains).map(SendStep.link))
+        var progress = SendProgress(formats, links: links)
         var result = Result<File>()
         for step in progress.steps {
             try Task.checkCancellation()

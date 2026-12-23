@@ -448,7 +448,7 @@ struct ExportSendSheet: View {
     private func send(_ formats: Set<SendFormat>, _ wanted: Set<SendLink>) {
         guard let recipient, progress == nil, !(formats.isEmpty && wanted.isEmpty) else { return }
         failed = []
-        progress = SendProgress(steps: [])
+        progress = SendProgress(formats, links: wanted)
         let context = context, who = person?.name ?? "", place = place
         let maker = SendMaker(store: store, plans: plans, name: name, part: part, place: place, recipient: recipient, kit: kit, docEstimate: docEstimate, pictures: pictures)
         task = Task {
