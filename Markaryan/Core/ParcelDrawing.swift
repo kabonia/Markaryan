@@ -107,7 +107,7 @@ enum ParcelDrawing {
         /// Где чертёж уже занят: постройки, имена под маленькими и поставленные расстояния.
         var taken = order.map { (id: $0.id, box: box($0.footprint.map(frame.screen))) }
         for building in order where isSmall(building, frame, words, options) {
-            let name = nameSpot(building, frame, words, options)
+            let name = nameSpot(building, plan, frame, words, options)
             taken.append((building.id, plate(words.tr(building.kind.title), name.at, options)))
         }
         for building in order {
@@ -146,7 +146,7 @@ enum ParcelDrawing {
                 taken.append((UUID(), plate(label, at, options)))
                 labels.append(.text(label, at, angle: 0, .gap(bad: !gap.ok)))
             }
-            let name = words.tr(building.kind.title), spot = nameSpot(building, frame, words, options)
+            let name = words.tr(building.kind.title), spot = nameSpot(building, plan, frame, words, options)
             let at = spot.at, small = spot.small
             let style = TextStyle.building(bad: bad, onFill: selected && !bad && !small)
             labels.append(.text(name, at, angle: 0, style))
@@ -176,10 +176,17 @@ enum ParcelDrawing {
         box(building.footprint.map(frame.screen)).width < Double(words.tr(building.kind.title).count) * options.line * 0.6
     }
 
-    private static func nameSpot(_ building: ParcelBuilding, _ frame: ParcelFrame, _ words: ParcelWords, _ options: Options) -> (at: CGPoint, small: Bool) {
+    /// Под постройкой, а если там стоит другая — над ней или сбоку: имя колодца не должно лежать на доме.
+    private static func nameSpot(_ building: ParcelBuilding, _ plan: ParcelPlan, _ frame: ParcelFrame, _ words: ParcelWords, _ options: Options) -> (at: CGPoint, small: Bool) {
         let center = frame.screen(building.center)
         guard isSmall(building, frame, words, options) else { return (center, false) }
-        return (CGPoint(x: center.x, y: box(building.footprint.map(frame.screen)).maxY + options.line * 0.7), true)
+        let own = box(building.footprint.map(frame.screen)), name = words.tr(building.kind.title)
+        let others = plan.buildings.filter { $0.id != building.id }.map { box($0.footprint.map(frame.screen)) }
+        let aside = Double(name.count) * options.line * 0.28 + 8, high = options.line * 0.7
+        let spots = [CGPoint(x: center.x, y: own.maxY + high), CGPoint(x: center.x, y: own.minY - high),
+                     CGPoint(x: own.maxX + aside, y: center.y), CGPoint(x: own.minX - aside, y: center.y)]
+        let free = spots.first { spot in !others.contains { $0.intersects(plate(name, spot, options)) } }
+        return (free ?? spots[0], true)
     }
 
     /// Расстояние пишется на своей линии, но не поверх гаража или другой надписи: занято посередине — сдвинуть вдоль линии,
