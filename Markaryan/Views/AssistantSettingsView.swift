@@ -327,7 +327,7 @@ private struct AssistantVoicePicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // Крупный шрифт: рядом кнопки не помещаются — карточки друг под другом.
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+            let layout = typeSize > .xLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             layout {
                 card("female", kind: "женский голос")
                 card("male", kind: "мужской голос")
@@ -359,7 +359,7 @@ private struct AssistantVoicePicker: View {
                 Text(verbatim: memory.name(voice: value)).maketFont(21, .black, relativeTo: .title3).foregroundStyle(Theme.ink)
                 Text(verbatim: kind.tr).captionStyle()
             }
-            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+            .lineLimit(typeSize > .xLarge ? 3 : 1)
             .minimumScaleFactor(0.75)
             Spacer(minLength: 0)
             if chosen { MaketCheckMark(on: true) }

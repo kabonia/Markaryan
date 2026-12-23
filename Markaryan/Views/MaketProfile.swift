@@ -40,9 +40,11 @@ struct MaketProfileView: View {
                 MaketAvatarTile(letter: letter, size: 64)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: name ?? "Как к вам обращаться?".tr).font(.title2.weight(.black)).tracking(-0.6).foregroundStyle(Theme.ink)
+                        .lineLimit(2).minimumScaleFactor(0.7)
                     Text(verbatim: second).font(.subheadline).foregroundStyle(Theme.muted)
+                        .lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 }
-                .multilineTextAlignment(.leading).lineLimit(2)
+                .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 Image(systemName: "pencil").font(.headline).foregroundStyle(Theme.muted).accessibilityHidden(true)
             }

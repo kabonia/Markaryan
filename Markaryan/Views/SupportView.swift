@@ -538,12 +538,16 @@ struct SupportComposeView: View {
     private var form: some View {
         MaketForm {
             Section {
-                Picker("Тема", selection: $topic) {
-                    ForEach(SupportCenter.topics, id: \.key) { t in Text(t.title.tr).tag(t.key) }
+                choice("Тема", value: SupportCenter.topics.first { $0.key == topic }?.title ?? "") {
+                    Picker("Тема", selection: $topic) {
+                        ForEach(SupportCenter.topics, id: \.key) { t in Text(t.title.tr).tag(t.key) }
+                    }
                 }
-                Picker("Функция", selection: $feature) {
-                    Text("Не выбрана").tag(String?.none)
-                    ForEach(featureChoices, id: \.self) { Text($0.tr).tag(String?.some($0)) }
+                choice("Функция", value: feature ?? "Не выбрана") {
+                    Picker("Функция", selection: $feature) {
+                        Text("Не выбрана").tag(String?.none)
+                        ForEach(featureChoices, id: \.self) { Text($0.tr).tag(String?.some($0)) }
+                    }
                 }
                 TextField("Опишите: что делали, что ожидали и что получилось", text: $text, axis: .vertical).lineLimit(4...10)
             } header: { Text("Что случилось") } footer: { Text(hint.tr) }
@@ -582,6 +586,33 @@ struct SupportComposeView: View {
     }
 
     /// Функция из чата или ошибки может называться иначе, чем в списке, — показываем и её, а не пустое поле.
+    /// Выбор из списка: длинная тема стоит под названием целиком — системная строка обрезала её посередине.
+    private func choice<Options: View>(_ title: String, value: String, @ViewBuilder options: () -> Options) -> some View {
+        let picked = HStack(spacing: 6) {
+            Text(value.tr).multilineTextAlignment(.leading)
+            Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+        }
+        return Menu { options().labelsHidden().pickerStyle(.inline) } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Text(title.tr)
+                    Spacer(minLength: 12)
+                    picked
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                    picked.fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .foregroundStyle(Theme.ink)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text(title.tr))
+        .accessibilityValue(Text(value.tr))
+    }
+
     private var featureChoices: [String] {
         guard let feature, !SupportCenter.features.contains(feature) else { return SupportCenter.features }
         return [feature] + SupportCenter.features
