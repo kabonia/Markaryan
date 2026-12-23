@@ -159,7 +159,7 @@ struct StudioToastView: View {
                     }
                     .buttonStyle(.plain)
                     Button { Haptics.tap(); undo(); hide() } label: {
-                        Text("Отменить").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.accent)
+                        Text("Отменить").maketFont(13, .bold, relativeTo: .footnote).maketWordLink()
                             .padding(.horizontal, 12).frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
