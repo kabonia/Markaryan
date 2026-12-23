@@ -451,8 +451,9 @@ enum TaskReminders {
         case .day: return "Сегодня срок задачи".tr
         case .hourBefore: return clock.map { String(format: "Сегодня в %@".tr, $0) } ?? "Сегодня срок задачи".tr
         case .exact:
-            if task.remindAt == nil, let clock { return String(format: "Сегодня в %@".tr, clock) }
-            return "Вы просили напомнить".tr
+            // Слова общие: в общем объекте напоминание приходит и второму участнику, который его не ставил.
+            if task.remindAt == nil || task.remindAt == task.dueDate, let clock { return String(format: "Сегодня в %@".tr, clock) }
+            return "Напоминание".tr
         }
     }
 
