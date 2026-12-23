@@ -12,150 +12,167 @@ extension MetalParams {
             "options": ["vat": tax == .vatOnTop, "taxMode": tax.serverValue, "contingencyPct": contingency],
         ]
         if let lat = region?.latitude, let lon = region?.longitude { body["lat"] = lat; body["lon"] = lon }
+        // Область — для города, которого нет в таблице сервера: иначе работы в Одинцове считаются как в дальнем регионе.
+        if let region, !region.region.isEmpty, region.city.trimmingCharacters(in: .whitespacesAndNewlines) == city { body["region"] = region.region }
         return body
     }
 }
 
 struct MetalEstimateParamsView: View {
     @EnvironmentObject private var store: AppStore
-    @AppStorage("metalParams.v1") private var saved = ""
+    @AppStorage("metalParams.v1") private var remembered = ""
+    /// Смета, в которой нажали «Изменить»: её свои цены, строки и «не считаем» перейдут в новую.
+    private let from: String?
     @State private var p = MetalParams()
-    @State private var lengthText = "6"
-    @State private var widthText = "4"
-    @State private var heightText = "2,7"
+    @State private var lengthText = ""
+    @State private var widthText = ""
+    @State private var heightText = ""
+    @State private var loaded = false
+    @State private var moreOpen = false
     @State private var busy = false
     @State private var error: String?
-    @State private var result: DocEstimateResult?
+    @State private var kept: KeptEstimate?
+    @State private var facts: DocEstimateResult.PriceFacts?
+    @State private var cutting = false
+    @AppStorage("price.noCityAsked") private var cityAsked = false
+    @State private var askCity = false
     @FocusState private var focused: String?
 
-    private var fence: Bool { p.type == "fence" }
+    init(from saveID: String? = nil) { from = saveID }
+
+    private var problem: String? {
+        p.problem(length: CalculationEngine.parse(lengthText), width: CalculationEngine.parse(widthText), height: CalculationEngine.parse(heightText))
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 14) {
-                    GradientIconTile("wrench.and.screwdriver.fill", palette: .teal, size: 58)
-                    VStack(alignment: .leading, spacing: 3) {
-                        KickerLabel("Металлоконструкции")
-                        Text("Посчитаем по весу металла").font(.system(.title, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    }
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Что строим?").screenTitleStyle().accessibilityAddTraits(.isHeader)
+                    Text("выберите, что строим, и впишите размеры").captionStyle()
                 }
-                StepsBar(steps: ["Опишите конструкцию", "Смета"], current: busy || result != nil ? 1 : 0,
-                         hint: busy ? "считаем смету…" : "впишите размеры и выберите профиль — внизу «Рассчитать смету»")
-                FeatureGuideCard(.metalEstimate)
-                RegionChip()
-                Text("Металл считается по длине каждого профиля и весу метра, работа — по тоннам, окраска — по площади поверхности. Цены — реальные предложения вашего города, раз в неделю.")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
-
-                ParamCard("Что строим", icon: "square.on.square.dashed", palette: .teal) {
-                    OptionChips(MetalOptions.type, selection: $p.type)
-                    Text((MetalOptions.note[p.type] ?? "").tr).font(.footnote).foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 10) {
+                    MaketSegments(selection: $p.type, items: MetalOptions.type.map { ($0.0, $0.1, nil) }, fill: true)
+                    note(MetalOptions.note[p.type] ?? "")
                 }
-                ParamCard("Размеры", icon: "ruler.fill", palette: .blue) {
-                    HStack(spacing: 12) {
-                        NumberInputField(title: fence ? "Длина забора, м" : "Длина, м", text: $lengthText, id: "length", focused: $focused)
-                        if !fence { NumberInputField(title: "Ширина, м", text: $widthText, id: "width", focused: $focused) }
-                        NumberInputField(title: fence ? "Высота, м" : "Высота, м", text: $heightText, id: "height", focused: $focused)
-                    }
-                    Text(fence ? "Площадь заполнения \(CalculationEngine.format(p.length * p.height)) м²" : "Площадь \(CalculationEngine.format(p.length * p.width)) м²")
-                        .font(.footnote).foregroundStyle(Theme.muted)
-                    if let sizeLimitNote { Label(sizeLimitNote, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
-                }
-                switch p.type {
-                case "canopy":
-                    ParamCard("Кровля", icon: "house.fill", palette: .blue) {
-                        OptionChips(MetalOptions.roof, selection: $p.roof)
-                        OptionChips(MetalOptions.cover, selection: $p.cover)
-                    }
-                case "hangar":
-                    ParamCard("Стены и кровля", icon: "building.2.fill", palette: .amber) { OptionChips(MetalOptions.walls, selection: $p.walls) }
-                    ParamCard("Ворота, двери, пол", icon: "door.garage.closed", palette: .orange) {
-                        Stepper("Секционные ворота 4×4 м: \(p.gates)", value: $p.gates, in: 0...6)
-                        Stepper("Входные двери: \(p.doors)", value: $p.doors, in: 0...6)
-                        Toggle("Бетонный пол", isOn: $p.floor)
-                    }
-                default:
-                    ParamCard("Заполнение", icon: "square.grid.3x3.fill", palette: .slate) { OptionChips(MetalOptions.filling, selection: $p.filling) }
-                    ParamCard("Ворота и калитки", icon: "door.left.hand.open", palette: .orange) {
-                        Stepper("Распашные ворота 4 м: \(p.gates)", value: $p.gates, in: 0...6)
-                        Stepper("Калитки: \(p.wickets)", value: $p.wickets, in: 0...6)
-                    }
-                }
-                ParamCard("Защита и начисления", icon: "shield.lefthalf.filled", palette: .green) {
-                    Toggle("Грунтовка и окраска металла", isOn: $p.paint)
-                    taxPicker
-                    Stepper("Непредвиденные: \(Int(p.contingency)) %", value: $p.contingency, in: 0...20)
-                }
-
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger) }
-                if busy {
-                    HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("Считаем металл и цены…").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent) }
-                        .frame(maxWidth: .infinity).padding(16).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)).shimmer()
-                } else {
-                    PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await calculate() } }
-                        .disabled(!canCalculate)
-                }
+                PriceCityRow()
+                sizeCard
+                kindCards
+                moreCard
+                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
+                if CADCanopy(p) != nil { MaketActionGroup { CuttingRow { focused = nil; cutting = true } } }
+                note("Металл считаем по длине каждого профиля и весу метра, работу — по тоннам, окраску — по площади.")
             }
             .padding(20)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
-        .screenBackground(mesh: false)
-        .navigationTitle("Металлоконструкции").navigationBarTitleDisplayMode(.inline).featureIntro(.metalEstimate)
-        .helperScreen("Смета металлоконструкций", details: "\(MetalOptions.type.first { $0.0 == p.type }?.1 ?? ""): \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))×\(CalculationEngine.format(p.height)) м")
+        .maketPinned { bar }
+        .screenBackground()
+        .navigationTitle("Навес, ангар, забор").navigationBarTitleDisplayMode(.inline).featureIntro(.metalEstimate)
+        .helperScreen("Навес, ангар, забор", details: "\(MetalOptions.type.first { $0.0 == p.type }?.1 ?? ""): \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))×\(CalculationEngine.format(p.height)) м")
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } } }
-        .navigationDestination(item: $result) { r in DocEstimateResultView(result: r) }
+        .navigationDestination(item: $kept) { KeptEstimateView(kept: $0) }
+        .sheet(isPresented: $cutting) { CADCanopySheet(canopy: CADCanopy(p) ?? CADCanopy(), title: "Навес") }
+        .noCityDialog(isPresented: $askCity) { Task { await calculate() } }
         .onAppear(perform: load)
-        .onChange(of: p) { _, new in if let data = try? JSONEncoder().encode(new) { saved = String(decoding: data, as: UTF8.self) } }
+        .task(id: store.priceCity.city) { facts = await store.housePriceFacts() }
+        .onChange(of: p) { _, now in if loaded, from == nil { remembered = OwnEstimate.answers(now) } }
         .onChange(of: lengthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.length = min(x, 200) } }
         .onChange(of: widthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.width = min(x, 48) } }
         .onChange(of: heightText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.height = min(x, 12) } }
-        .task { await store.ensureRegion() }
     }
 
-    /// Налоги вместо переключателя НДС: самозанятый, УСН с НДС 5 / 7 %, НДС 22 % сверху или в том числе (как в смете дома).
-    private var taxPicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text("Налоги").foregroundStyle(Theme.ink)
-                Spacer(minLength: 8)
-                Picker("Налоги", selection: Binding(get: { p.tax }, set: { mode in
-                    p.taxMode = mode.rawValue
-                    p.vat = mode == .vatOnTop
-                }).animation()) {
-                    ForEach(TaxMode.allCases) { mode in Text(mode.title.tr).tag(mode) }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(Theme.accent)
+    private func note(_ text: String) -> some View {
+        Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var sizeCard: some View {
+        ParamCard("Размеры", icon: "ruler.fill") {
+            HStack(alignment: .bottom, spacing: 10) {
+                NumberInputField(title: "Длина, м", text: $lengthText, id: "length", focused: $focused)
+                if !p.isFence { NumberInputField(title: "Ширина, м", text: $widthText, id: "width", focused: $focused) }
+                NumberInputField(title: "Высота, м", text: $heightText, id: "height", focused: $focused)
             }
-            Text(p.tax.estimateHint.tr).font(.footnote).foregroundStyle(Theme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            note(p.isFence ? String(format: "Площадь заполнения %@ м²".tr, CalculationEngine.format(p.length * p.height))
+                 : String(format: "Площадь %@ м²".tr, CalculationEngine.format(p.length * p.width)))
+            if let sizeLimitNote { Label(sizeLimitNote, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
         }
+    }
+
+    @ViewBuilder private var kindCards: some View {
+        switch p.type {
+        case "canopy":
+            ParamCard("Крыша", icon: "house.fill") {
+                OptionChips(MetalOptions.roof, selection: $p.roof)
+                OptionChips(MetalOptions.cover, selection: $p.cover, title: "Покрытие")
+            }
+        case "hangar":
+            ParamCard("Стены и крыша", icon: "building.2.fill") { OptionChips(MetalOptions.walls, selection: $p.walls) }
+            ParamCard("Ворота, двери, пол", icon: "door.garage.closed") {
+                Stepper(String(format: "Секционные ворота 4×4 м: %lld".tr, p.gates), value: $p.gates, in: 0...6)
+                Stepper(String(format: "Входные двери: %lld".tr, p.doors), value: $p.doors, in: 0...6)
+                Toggle("Бетонный пол", isOn: $p.floor)
+            }
+        default:
+            ParamCard("Заполнение", icon: "square.grid.3x3.fill") { OptionChips(MetalOptions.filling, selection: $p.filling) }
+            ParamCard("Ворота и калитки", icon: "door.left.hand.open") {
+                Stepper(String(format: "Распашные ворота 4 м: %lld".tr, p.gates), value: $p.gates, in: 0...6)
+                Stepper(String(format: "Калитки: %lld".tr, p.wickets), value: $p.wickets, in: 0...6)
+            }
+        }
+    }
+
+    private var moreCard: some View {
+        DisclosureGroup(isExpanded: $moreOpen) {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle("Грунтовка и окраска металла", isOn: $p.paint)
+                SmetaTaxRow(tax: p.tax) { mode in p.taxMode = mode.rawValue; p.vat = mode == .vatOnTop }
+                Stepper(String(format: "Непредвиденные: %lld %%".tr, Int(p.contingency)), value: $p.contingency, in: 0...20)
+            }
+            .padding(.top, 10)
+        } label: { SmetaFoldLabel(symbol: "shield.lefthalf.filled", title: "Окраска, налоги и запас", detail: p.paint ? "с окраской" : "без окраски") }
+            .disclosureCard()
     }
 
     /// Больше предела калькулятор берёт предел — сказать об этом, а не обрезать молча.
     private var sizeLimitNote: String? {
         let l = CalculationEngine.parse(lengthText) ?? 0, w = CalculationEngine.parse(widthText) ?? 0, h = CalculationEngine.parse(heightText) ?? 0
-        guard l > 200 || (!fence && w > 48) || h > 12 else { return nil }
+        guard l > 200 || (!p.isFence && w > 48) || h > 12 else { return nil }
         return "Считаем не больше 200 м в длину, 48 м в ширину и 12 м в высоту — расчёт идёт по пределу.".tr
     }
 
-    private var canCalculate: Bool {
-        let l = CalculationEngine.parse(lengthText) ?? 0, w = CalculationEngine.parse(widthText) ?? 0, h = CalculationEngine.parse(heightText) ?? 0
-        return h >= 1 && (fence ? l >= 4 : l >= 2 && w >= 2)
+    private var bar: some View {
+        VStack(spacing: 8) {
+            Text(DocEstimateResult.PriceFacts.freeText(facts, city: store.priceCity.city)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+            PrimaryButton(title: busy ? "Считаем…" : "Посчитать", icon: busy ? "hourglass" : "function") {
+                focused = nil
+                if store.priceCity.isChosen || cityAsked { Task { await calculate() } } else { cityAsked = true; askCity = true }
+            }
+            .disabled(busy)
+            .maketDisabled(busy ? nil : problem, dims: false)
+        }
     }
 
     private func load() {
-        if let data = saved.data(using: .utf8), let old = try? JSONDecoder().decode(MetalParams.self, from: data) { p = old }
-        lengthText = CalculationEngine.inputText(p.length); widthText = CalculationEngine.inputText(p.width); heightText = CalculationEngine.inputText(p.height)
+        guard !loaded else { return }
+        loaded = true
+        let answers = from.flatMap { id in DocEstimateCenter.shared.saved.first { $0.id == id }?.answers }
+        p = OwnEstimate.form(MetalParams.self, from: answers) ?? OwnEstimate.form(MetalParams.self, from: remembered) ?? MetalParams()
+        lengthText = CalculationEngine.inputText(p.length)
+        widthText = CalculationEngine.inputText(p.width)
+        heightText = CalculationEngine.inputText(p.height)
     }
 
     private func calculate() async {
-        focused = nil; busy = true; error = nil
+        guard !busy else { return }
+        busy = true
+        error = nil
         defer { busy = false }
         do {
-            result = try await HouseEstimateAPI.post("v1/metal/estimate", body: p.payload(city: store.projectCity, region: store.userRegion))
+            let result = try await HouseEstimateAPI.post("v1/metal/estimate", body: p.payload(city: store.priceCity.city, region: store.userRegion))
+            kept = store.keepEstimate(result, p, from: from)
             Haptics.success()
             store.track("metal_estimate_\(p.type)")
         } catch {

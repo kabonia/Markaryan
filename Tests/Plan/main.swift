@@ -739,7 +739,7 @@ check(livingPower.sockets.filter { $0.height < 1.5 }.count >= Int((lLiving.perim
 check(livingPower.count(.tvBlock) == 1, "A TV block behind the TV")
 let hallDesign = OfflineDesigner.propose(plan: hall, style: "Современный", purpose: "Прихожая", wishes: "")!
 check(ElectricPlanner.plan(for: hall, proposal: hallDesign, room: .hall).points.contains { $0.purpose == "у входа" && $0.kind == .socket }, "A socket by the entrance of the hall")
-check(ElectricPlanner.spotLights(room("Кладовка", [(0, 0), (1.2, 0), (1.2, 1.0), (0, 1.0)])).count == 1, "A small room gets one light in the middle")
+check(ElectricPlanner.spotLights(room("Кладовка", [(0, 0), (1.2, 0), (1.2, 1.0), (0, 1.0)]), room: .other).count == 1, "A small room gets one light in the middle")
 check(ElectricPlanner.plan(for: bedroom, proposal: nil, room: .bedroom).sockets.count >= 4, "Without a concept the room still gets its sockets")
 
 // MARK: Tiles

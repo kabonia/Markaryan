@@ -83,6 +83,9 @@ import Combine
                 QuickActions.install()
             }
             if phase == .active {
+                // Вернулись из «Настроек» с доступом к камере — туда, откуда ушли.
+                MaketCamera.resume()
+                store.adoptMeasureMethods()
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
                 // Мастера прислали цены — видно в «Ждут вас», даже если сравнение никто не открывал.
@@ -365,7 +368,7 @@ struct RootView: View {
         .callSummaryHost() // «Итог разговора» после звонка из приложения
         .modifier(PlanSaveWhereHost())
         .sheet(item: $store.arTransfer) { transfer in
-            NavigationStack { CalculatorView(kind: transfer.kind, initialValues: [transfer.key: String(format: "%.2f", transfer.value)], measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
+            NavigationStack { CalculatorView(kind: transfer.kind, initialValues: transfer.extra.merging([transfer.key: transfer.value]) { _, main in main }.mapValues { String(format: "%.2f", $0) }, measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
                     .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { store.arTransfer = nil } } } }
         }
     }
@@ -392,9 +395,7 @@ private struct WalkPresentations: ViewModifier {
                 if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
             }
             .sheet(item: $nav.note) { kind in
-                LauncherNoteSheet(kind: kind, onScan: { nav.open(.scanRoom) }, onContinue: { nav.watchDemo(kind) })
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
+                LauncherNoteSheet(kind: kind, onOpen: { nav.open($0) }, onContinue: { nav.watchDemo(kind) })
             }
     }
 }

@@ -129,33 +129,13 @@ struct PaymentsMaketView: View {
 
 // MARK: - Смета
 
-/// Смета объекта по макету: итог сверху (план, потрачено, осталось), проверка сметы подрядчика ИИ и три режима —
-/// все на виду: статьи и траты, калькуляторы, сметы целиком (дом, квартира, полная, по документам).
+/// «На что ушло»: план, потрачено, статьи и траты. Сметы — SmetaView, калькуляторы — CalculatorsView. Свой экран делает раздел «Деньги».
 struct SmetaMaketView: View {
-    enum Mode: String, Hashable, CaseIterable {
-        case positions, calculators, estimates
-
-        var title: String {
-            switch self {
-            case .positions: return "Статьи и траты"
-            case .calculators: return "Калькуляторы"
-            case .estimates: return "Сметы целиком"
-            }
-        }
-    }
-
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @State var mode: Mode
-    @State private var search = ""
-    @State private var quoteCheck = false
     @State private var newItem = false
     @State private var newTitle = ""
     @State private var newPlan = ""
-
-    init(mode: Mode = .positions) {
-        _mode = State(initialValue: mode)
-    }
 
     var body: some View {
         let planned = store.budgetPlanned
@@ -164,14 +144,12 @@ struct SmetaMaketView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 // «Экспорт» — прямо в верхней строке с подписью (раньше — меню из одного пункта и дубль в нижней панели).
-                MaketTopBar(title: "Смета".tr,
+                MaketTopBar(title: "На что ушло".tr,
                             subtitle: (planned > 0 ? LiveHomeMoney.short(planned) + " · " : "") + String(format: "статей: %lld".tr, count),
-                            trailingSymbol: "square.and.arrow.up", trailingCaption: "Экспорт",
+                            trailingSymbol: "square.and.arrow.up", trailingCaption: "Отправить",
                             trailingAction: { ContactActions.share([exportText()]) }, back: { dismiss() }) {
                     EmptyView()
                 }
-                // Три режима видны сразу и с пояснением выбранного — вместо чипов, где третий обрезался.
-                MaketModeSwitch(modeChoices, selection: $mode)
                 if let object = store.activeProjectID { HostEstimateCard(object: object) }
                 if planned > 0 {
                     VStack(alignment: .leading, spacing: 8) {
@@ -200,39 +178,7 @@ struct SmetaMaketView: View {
                     }
                     .padding(16).softCard(radius: 24)
                 }
-                Button { quoteCheck = true } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Проверить смету подрядчика").font(.headline).foregroundStyle(Theme.ink)
-                            Text("Фото сметы → где завышено, переплата и что забыли").font(.subheadline).foregroundStyle(Theme.muted)
-                            HubPriceCaption(kind: "vision")
-                        }
-                        Spacer(minLength: 6)
-                        MaketStatusPill(title: "ИИ", status: .ai)
-                    }
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.assistantTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                }
-                .buttonStyle(MaketPressStyle())
-                switch mode {
-                case .positions:
-                    MoneySpendingSection()
-                case .calculators:
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
-                        TextField("Бетон, плитка, забор…", text: $search).textInputAutocapitalization(.never)
-                        if !search.isEmpty {
-                            Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.faint) }
-                                .accessibilityLabel(Text("Очистить"))
-                        }
-                    }
-                    .padding(.horizontal, 14).frame(minHeight: 46)
-                    .glassPanel(in: MaketPlate(), chip: true)
-                    .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                    CalculatorsContent(search: search, tucksCaption: false)
-                case .estimates:
-                    estimates
-                }
+                MoneySpendingSection()
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 110)
             .readableWidth()
@@ -244,56 +190,13 @@ struct SmetaMaketView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
-        .helperScreen("Смета")
-        .navigationDestination(isPresented: $quoteCheck) { QuoteCheckView() }
+        .helperScreen("На что ушло")
         .alert("Новая статья", isPresented: $newItem) {
             TextField("Например, кухня", text: $newTitle)
             TextField("План, ₽", text: $newPlan).keyboardType(.numberPad)
             Button("Добавить") { addItem() }
             Button("Отмена", role: .cancel) { newTitle = ""; newPlan = "" }
         }
-    }
-
-    /// Режимы сметы: короткое слово в переключателе и строка «что здесь».
-    private var modeChoices: [MaketChoice<Mode>] {
-        [
-            MaketChoice(id: Mode.positions, symbol: "list.bullet", title: "Траты",
-                        detail: "Статьи бюджета объекта: план, сколько потрачено и остаток."),
-            MaketChoice(id: Mode.calculators, symbol: "function", title: "Калькуляторы",
-                        detail: "Сколько нужно бетона, плитки, кирпича — бесплатно."),
-            MaketChoice(id: Mode.estimates, symbol: "doc.text", title: "Сметы",
-                        detail: "Готовая смета дома, квартиры или по документам — по ценам вашего города.")
-        ]
-    }
-
-    private var estimates: some View {
-        LazyVGrid(columns: AdaptiveGrid.tiles, spacing: 12) {
-            NavigationLink { ApartmentEstimateHubView() } label: {
-                HubLinkTile(icon: "sofa.fill", palette: .violet, title: "Смета квартиры",
-                            subtitle: "Ремонт по дизайну комнат: материалы и работы по рыночным ценам")
-            }
-            NavigationLink { HouseEstimateParamsView() } label: {
-                HubLinkTile(icon: "house.fill", palette: .green, title: "Смета дома",
-                            subtitle: "Фундамент, коробка, кровля, инженерия и отделка — по ценам вашего города")
-            }
-            NavigationLink { FullEstimateHubView() } label: {
-                HubLinkTile(icon: "house.and.flag.fill", palette: .green, title: "Полная смета объекта",
-                            subtitle: "Дом, навес, ангар, забор — с техникой и доставкой")
-            }
-            NavigationLink { DocEstimateHubView() } label: {
-                HubLinkTile(icon: "doc.text.magnifyingglass", palette: .blue, title: "Смета по документам",
-                            subtitle: "Чертежи, ТЗ или готовая смета — расчёт ИИ‑сметчиками", priceKind: "smeta")
-            }
-            NavigationLink { WorksPriceListView() } label: {
-                HubLinkTile(icon: "list.bullet.rectangle", palette: .violet, title: "Прайс работ",
-                            subtitle: "Цены за работу, без материалов — и ваши цены")
-            }
-            NavigationLink { CalculationHistoryView() } label: {
-                HubLinkTile(icon: "clock.arrow.circlepath", palette: .amber, title: "Мои расчёты",
-                            subtitle: store.calculations.isEmpty ? "Пока пусто" : "Сохранено".tr + ": " + "\(store.calculations.count)")
-            }
-        }
-        .buttonStyle(MaketPressStyle())
     }
 
     private func addItem() {

@@ -61,7 +61,7 @@ struct RoomScreenView: View {
                         ScrollView { RoomPhotoGrid(planID: plan.id).padding(.horizontal, 16) }
                             .padding(.top, 140).padding(.bottom, sheetHeight)
                     case .after:
-                        MaketAfterInline(plan: plan, openDesign: { openAll() }, tryStyle: { open(.designPhoto) })
+                        MaketAfterInline(plan: plan, openDesign: { openAll() }, tryStyle: { PhotoDesignView.next.room = plan.id; open(.designPhoto) })
                             .padding(.horizontal, 16).padding(.top, 140).padding(.bottom, sheetHeight + 20)
                     }
                 }
@@ -701,7 +701,7 @@ struct WallUnderTileView: View {
             save(image)
             cameraImage = nil
         }
-        .sheet(item: $viewing) { photo in MaketPhotoViewer(photo: photo) }
+        .fullScreenCover(item: $viewing) { photo in MaketPhotoViewer(photo: photo) }
     }
 
     private func save(_ image: UIImage) {

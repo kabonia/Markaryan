@@ -15,7 +15,7 @@ struct PlaceScreen: View {
         guard let place = page.place else { return AnyView(EmptyView()) }
         if place.shape == .cover { return AnyView(CoverDoor(place: place)) }
         return objectScreen(place) ?? designScreen(place) ?? moneyScreen(place) ?? worksScreen(place) ?? windowScreen(place)
-            ?? AnyView(AllFeaturesView())
+            ?? AnyView(AllFunctionsView())
     }
 
     // MARK: Объект, комнаты, обмер
@@ -46,8 +46,9 @@ struct PlaceScreen: View {
         case .passport: return AnyView(PassportPage())
         case .diary: return AnyView(ConstructionDiaryView())
         case .parcel: return AnyView(ParcelView(embedded: true))
-        case .example: return AnyView(MaketDemoObjectView())
-        case .allFunctions: return AnyView(AllFeaturesView())
+        case .example: return AnyView(DemoObjectView())
+        case .allFunctions: return AnyView(AllFunctionsView())
+        case .clips(let start): return AnyView(LiveShowcaseView(start: start))
         case .planPhoto, .importRoom: return AnyView(PlanFromImageView())
         case .roomBySize: return AnyView(MaketManualRoomView())
         case .drawRoom: return AnyView(PlanSketchView())
@@ -66,7 +67,7 @@ struct PlaceScreen: View {
         switch place {
         case .designPhoto: return AnyView(PhotoDesignView())
         case .tryFinish: return AnyView(TryFinishPage())
-        case .facade: return AnyView(AIVisionStudioView(initialStyle: .object))
+        case .facade: return AnyView(FacadeView())
         case .pictures: return AnyView(MaketObjectRendersView())
         case .materials: return AnyView(UserMaterialsView())
         case .furniture: return AnyView(FurniturePage())
@@ -86,13 +87,14 @@ struct PlaceScreen: View {
 
     private func moneyScreen(_ place: AppPlace) -> AnyView? {
         switch place {
-        case .spending: return AnyView(SmetaMaketView(mode: .positions))
-        case .estimate: return AnyView(SmetaMaketView(mode: .estimates))
+        case .spending: return AnyView(SmetaMaketView())
+        case .estimate: return AnyView(SmetaView())
+        case .estimateNetworks: return AnyView(SmetaIncludedView(networks: true))
         case .savedEstimate(let id): return AnyView(DocEstimateResultLoader(id: id))
-        case .estimateDocs: return AnyView(DocEstimateHubView())
+        case .estimateDocs: return AnyView(DocEstimateNewView())
         case .houseEstimate: return AnyView(HouseEstimateParamsView())
         case .metalEstimate: return AnyView(MetalEstimateParamsView())
-        case .price: return AnyView(PriceQuestionPage())
+        case .price: return AnyView(RepairPriceView())
         case .comparePrices: return AnyView(TendersListView())
         case .priceRequest(let id): return AnyView(TenderDetailView(tenderID: id))
         case .quoteCheck: return AnyView(QuoteCheckView())
@@ -111,17 +113,17 @@ struct PlaceScreen: View {
         case .myCalculations: return AnyView(CalculationHistoryView())
         case .calculation(let id): return AnyView(SavedCalculationPage(id: id))
         case .countPhoto: return AnyView(PhotoCountView())
-        case .priceSources: return AnyView(PriceRegionExplainer(embedded: true))
+        case .priceSources: return AnyView(PriceSourcesView())
         case .priceList: return AnyView(WorksPriceListView())
         case .proposal: return AnyView(ProposalPage())
         default: return nil
         }
     }
 
-    /// Плитка — калькулятор по обмеру комнаты; незнакомый вид (старая ссылка) — весь список.
+    /// Незнакомый вид (старая ссылка) — весь список.
     private func calculator(_ raw: String) -> AnyView {
         guard let kind = CalculationKind(rawValue: raw) else { return AnyView(CalculatorsView()) }
-        return kind == .tiles ? AnyView(MaketTileCalcView()) : AnyView(CalculatorView(kind: kind))
+        return AnyView(CalculatorView(kind: kind))
     }
 
     // MARK: Работы
@@ -158,6 +160,7 @@ struct PlaceScreen: View {
     private func windowScreen(_ place: AppPlace) -> AnyView? {
         switch place {
         case .objects: return AnyView(ObjectsSheet())
+        case .library(AppStore.looseWorkID): return AnyView(LooseWorkPage())
         case .library(let id): return AnyView(MaketPlanLibraryView(workspaceID: id))
         case .archive: return AnyView(MaketObjectArchiveView())
         case .newObject: return AnyView(NewObjectPage())

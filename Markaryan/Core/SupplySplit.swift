@@ -10,7 +10,7 @@ enum SupplyParty: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .contractor: return "Подрядчик"
-        case .client: return "Заказчик (давальческое)"
+        case .client: return "Вы — заказчик"
         case .undecided: return "Не решено"
         }
     }

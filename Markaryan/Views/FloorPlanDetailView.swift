@@ -141,21 +141,12 @@ struct FloorPlanDetailView: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .sheet(item: $openedPhoto) { item in
-            NavigationStack {
-                RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Интерьер")
-                    .toolbar {
-                        if proposal != nil {
-                            ToolbarItem(placement: .primaryAction) {
-                                Button { openedPhoto = nil; openStudio(.render) } label: { Label("Править", systemImage: "hand.draw") }
-                            }
-                        }
-                    }
-            }
+        .fullScreenCover(item: $openedPhoto) { item in
+            RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Рендер", editing: proposal.map { .init(planID: planID, proposalID: $0.id) })
         }
         .sheet(item: $comparison) { item in NavigationStack { EngineComparisonView(comparison: item) } }
         .sheet(isPresented: $showOpenings) { if let plan { OpeningsListView(plans: [plan]) } }
-        .navigationDestination(isPresented: $showFinish) { FinishTryOnView(title: plan?.name ?? "Примерка отделки") }
+        .navigationDestination(isPresented: $showFinish) { FinishTryOnView(planID: planID) }
         .fullScreenCover(isPresented: $show3D) {
             if let plan {
                 NavigationStack {
@@ -320,7 +311,7 @@ struct FloorPlanDetailView: View {
         // Цветная 3D‑модель комнаты как есть («Скан комнаты» → «План + 3D как есть»): собирается в фоне, открывается здесь.
         RoomScan3DTile(plan: plan)
         mainButton(flow.main(on: .measure), plan: plan)
-        Text(plan.source == .lidar ? "Скан iPhone Pro: точность около 1–2 см на метр." : "Контур AR: окна и двери добавьте в «Исправить».")
+        Text(verbatim: MeasureWords.short(plan) + ". " + MeasureWords.orderNote.tr)
             .font(.footnote).foregroundStyle(Theme.muted)
         Button { editPlan = true } label: {
             Label("Редактор плана списком", systemImage: "list.bullet.rectangle.portrait").font(.footnote.weight(.semibold))
@@ -547,7 +538,7 @@ struct FloorPlanDetailView: View {
         if let proposal {
             estimateLink(plan, proposal: proposal)
             Button { Haptics.tap(); showWalk = true } label: {
-                WalkthroughHeroCard(subtitle: "Видеоролик прогулки: фотореалистичное видео 4K по комнате с этим дизайном — как съёмка с подвеса. И свободная прогулка по 3D‑модели днём и вечером.")
+                WalkthroughHeroCard()
             }
             .buttonStyle(PremiumCardPressStyle())
             Button { Haptics.tap(); showFinish = true } label: { FinishTryOnPromo() }
@@ -580,7 +571,7 @@ struct FloorPlanDetailView: View {
     private func estimateLink(_ plan: FloorPlan, proposal: DesignProposal) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             NavigationLink { MarketEstimateView(plan: plan, proposal: proposal) } label: {
-                SecondaryActionLabel(title: "Смета этого дизайна", icon: "rublesign.circle.fill")
+                SecondaryActionLabel(title: "Цена этого дизайна", icon: "rublesign.circle.fill")
             }
             .buttonStyle(PremiumPressStyle())
             Text("Каждый материал и работа: цена в вашем городе, пример и источники")
@@ -654,7 +645,7 @@ struct FloorPlanDetailView: View {
             .padding(8)
             .softCard(radius: 24)
             .overlay(alignment: .topLeading) {
-                Text(plan.source == .lidar ? "Лидар‑скан" : "Контур AR").font(.footnote.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                Text(verbatim: MeasureWords.short(plan)).font(.footnote.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
                     .foregroundStyle(.white).glassSurface(in: MaketPlate(), tone: .dark).padding(16)
             }
     }

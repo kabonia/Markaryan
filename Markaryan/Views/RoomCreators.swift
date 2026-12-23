@@ -222,123 +222,6 @@ struct StepCard<Content: View>: View {
     }
 }
 
-// MARK: - «Комната по размерам»: без скана и без фото — форма, размеры, двери и окна.
-
-struct ManualRoomView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = "Комната".tr
-    @State private var lShape = false
-    @State private var width = "4"
-    @State private var depth = "3,5"
-    @State private var cutWidth = "1,5"
-    @State private var cutDepth = "1,2"
-    /// Высота потолка обычно одна на весь объект — подставляем последнюю введённую.
-    @State private var height = UserDefaults.standard.string(forKey: ManualRoomView.heightKey) ?? "2,7"
-    private static let heightKey = "manualRoom.height"
-    @State private var door = true
-    @State private var window = true
-
-    private func value(_ text: String) -> Double { CalculationEngine.parse(text) ?? 0 }
-
-    /// Вырез Г‑образной комнаты не помещается — говорим об этом, а не молча делаем прямоугольник.
-    private var cutInvalid: Bool {
-        lShape && !(value(cutWidth) >= 0.3 && value(cutDepth) >= 0.3 && value(cutWidth) <= value(width) - 0.6 && value(cutDepth) <= value(depth) - 0.6)
-    }
-
-    private var plan: FloorPlan? {
-        if cutInvalid { return nil }
-        return FloorPlanBuilder.manual(name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Комната".tr : name,
-                                width: value(width), depth: value(depth),
-                                cutWidth: lShape ? value(cutWidth) : 0, cutDepth: lShape ? value(cutDepth) : 0,
-                                ceilingHeight: value(height), door: door, window: window)
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                StepsBar(steps: ["Форма", "Размеры", "Двери и окна"], current: plan == nil ? 1 : 2,
-                         hint: plan == nil ? "впишите ширину, длину и высоту потолка" : "отметьте дверь и окно — затем «Создать комнату»")
-                Text("Без скана: задайте размеры рулеткой или из плана — получите план, 3D, дизайн и расчёт материалов.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-                NavigationLink { PlanSketchView() } label: {
-                    Label("Сложная форма или вся квартира? Нарисуйте пальцем", systemImage: "scribble.variable")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-                StepCard(number: 1, title: "Форма комнаты") {
-                    TextField("Название, например «Спальня»", text: $name)
-                        .padding(12).fieldSurface()
-                    PillSegmented(selection: $lShape, segments: [
-                        PillSegment("Прямоугольная", value: false, icon: "rectangle"),
-                        PillSegment("Г‑образная", value: true, icon: "square.split.bottomrightquarter"),
-                    ], style: .neutral)
-                }
-                StepCard(number: 2, title: "Размеры, м") {
-                    HStack(spacing: 10) {
-                        field("Ширина", $width)
-                        field("Длина", $depth)
-                        field("Потолок", $height)
-                    }
-                    if lShape {
-                        Text("Вырезанный угол (справа внизу на плане):").font(.footnote).foregroundStyle(Theme.muted)
-                        HStack(spacing: 10) {
-                            field("Ширина выреза", $cutWidth)
-                            field("Длина выреза", $cutDepth)
-                        }
-                    }
-                }
-                StepCard(number: 3, title: "Двери и окна") {
-                    Toggle("Дверь посередине левой стены", isOn: $door)
-                    Toggle("Окно посередине верхней стены", isOn: $window)
-                    Text("Точное место двери и окна — потом в «Исправить план».").font(.footnote).foregroundStyle(Theme.muted)
-                }
-                if let plan {
-                    FloorPlanCanvas(plan: plan, proposal: nil, wallNumbers: true)
-                        .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
-                        .frame(maxWidth: .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .padding(10)
-                        .softCard()
-                        .overlay(alignment: .topTrailing) {
-                            Text("\(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) м²")
-                                .font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.ink)
-                                .contentTransition(.numericText(value: plan.netFloorArea))
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .glassSurface(in: MaketPlate()).padding(18)
-                        }
-                        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: plan.netFloorArea)
-                    PrimaryButton(title: "Создать комнату", icon: "checkmark.circle") { create(plan) }
-                } else {
-                    Label((cutInvalid ? "Вырез — от 0,3 м и минимум на 0,6 м меньше стороны комнаты." : "Размеры — от 0,8 до 50 м, потолок — от 1,8 до 8 м.").tr, systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(Theme.danger)
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground(mesh: false)
-        .navigationTitle("Комната по размерам").navigationBarTitleDisplayMode(.inline)
-        .hidesFloatingTabBar()
-    }
-
-    private func field(_ title: String, _ text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
-            TextField("0", text: text).keyboardType(.decimalPad).font(.headline.monospacedDigit())
-                .padding(11).fieldSurface(12)
-        }
-    }
-
-    private func create(_ plan: FloorPlan) {
-        store.floorPlans.append(plan)
-        UserDefaults.standard.set(height, forKey: Self.heightKey)
-        store.track("manual_room_created")
-        Haptics.success()
-        store.planToOpen = plan.id
-        dismiss()
-    }
-}
-
 // MARK: - «План по картинке»: фото или скриншот плана квартиры → ИИ читает комнаты с размерами → квартира в 3D.
 
 struct PlanReading: Decodable {
@@ -629,8 +512,7 @@ struct PlanFromImageView: View {
     private func create() {
         let apartment = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Моя квартира".tr : name
         let rooms = plans.map { plan -> FloorPlan in var p = plan; p.apartmentName = apartment; return p }
-        for room in rooms { MaketMeasureLog.set(.photo, for: room.id) }
-        store.floorPlans.append(contentsOf: rooms)
+        store.floorPlans.append(contentsOf: rooms.map { $0.measured(.photo) })
         if let object { PlanImageDraft.clear(object) }
         store.track("plan_from_image")
         Haptics.success()

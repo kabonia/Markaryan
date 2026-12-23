@@ -257,6 +257,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         defer { QAPerf.mark("delegate_launch_done") }
         UNUserNotificationCenter.current().delegate = self
         BackgroundAI.shared.reconnect()
+        FrameCourier.shared.reconnect()
         // Удалённое, чьё «Отменить» не успело погаснуть до закрытия приложения, — доделать: оплаченное в «Оплаченные».
         DispatchQueue.global(qos: .utility).async { UndoTrash.sweep() }
         // Ответы ИИ, которые пришли без нас: разложить по местам, когда приложение на экране (сообщения — людям, а не фону).
@@ -292,6 +293,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        // Кадры прогулки и фото 360° (Core/FrameCourier.swift).
+        if identifier == FrameCourier.identifier {
+            FrameCourier.shared.systemCompletion = completionHandler
+            FrameCourier.shared.reconnect()
+            return
+        }
         guard identifier == BackgroundAI.identifier else { completionHandler(); return }
         BackgroundAI.shared.systemCompletion = completionHandler
         BackgroundAI.shared.reconnect()

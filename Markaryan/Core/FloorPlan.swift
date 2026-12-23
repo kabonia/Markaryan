@@ -427,7 +427,9 @@ enum FloorPlanBuilder {
     /// Plan from an AR floor contour (works on any iPhone with ARKit).
     static func fromContour(_ points: [SIMD3<Float>], name: String, ceilingHeight: Double = 2.7) -> FloorPlan? {
         guard points.count >= 3 else { return nil }
-        let polygon = points.map { PlanPoint(x: Double($0.x), y: Double($0.z)) }
+        var polygon = points.map { PlanPoint(x: Double($0.x), y: Double($0.z)) }
+        // Углы обходили в любую сторону; хранится контур по часовой стрелке, как у остальных комнат.
+        if PlanMath.signedArea2(polygon) < 0 { polygon.reverse() }
         var segments: [PlanSegment] = []
         for index in polygon.indices {
             segments.append(PlanSegment(kind: .wall, start: polygon[index], end: polygon[(index + 1) % polygon.count], height: ceilingHeight))

@@ -152,9 +152,9 @@ struct ObjectMediaView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Фото и файлы")
-        .sheet(item: $viewing) { MaketPhotoViewer(photo: $0) }
+        .fullScreenCover(item: $viewing) { MaketPhotoViewer(photoID: $0.id, among: shown.map(\.id)) }
         .sheet(item: $lookShown) { look in
-            MaketImageViewer(image: look.image, title: store.floorPlans.first(where: { $0.id == look.id })?.name.tr ?? "Как станет".tr)
+            RenderResultView(image: look.image, title: store.floorPlans.first(where: { $0.id == look.id })?.name.tr ?? "Как станет".tr)
         }
         .fullScreenCover(item: $drawings) { request in
             DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering)
@@ -605,7 +605,7 @@ struct RoomPhotoGrid: View {
                     .glassPanel(in: MaketPlate(), chip: true)
             }
         }
-        .sheet(item: $viewing) { MaketPhotoViewer(photo: $0) }
+        .fullScreenCover(item: $viewing) { MaketPhotoViewer(photoID: $0.id, among: photos.map(\.id)) }
         .sheet(isPresented: Binding(get: { tagging != nil }, set: { if !$0 { tagging = nil } })) {
             if let tagging {
                 MaketPhotoTagSheet(image: tagging, room: planID, hidden: false).presentationDetents([.medium, .large])
@@ -670,126 +670,5 @@ struct MaketPhotoTagSheet: View {
                 }
             }
         }
-    }
-}
-
-/// Просмотр фото: картинка, где снято, перепривязка, поделиться, удалить.
-struct MaketPhotoViewer: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    let photo: ProjectPhoto
-    @State private var room: UUID?
-    @State private var wall: Int?
-    @State private var hidden = false
-    @State private var confirmDelete = false
-    @State private var openWall = false
-
-    var body: some View {
-        NavigationStack {
-            MaketForm {
-                Section {
-                    LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: 1600)
-                        .frame(height: 320).frame(maxWidth: .infinity).clipped()
-                        .listRowInsets(EdgeInsets())
-                }
-                Section {
-                    if !photo.caption.isEmpty { Text(photo.caption).foregroundStyle(Theme.ink) }
-                    Text(photo.createdAt.formatted(date: .long, time: .shortened)).foregroundStyle(Theme.muted)
-                    if photo.roomID != nil, let index = photo.wall {
-                        Button { openWall = true } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.3.layers.3d").foregroundStyle(Theme.ink)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(String(format: "%@ в макете".tr, MaketWalls.title(index))).foregroundStyle(Theme.ink)
-                                    Text("где трубы и где можно сверлить").font(.footnote).foregroundStyle(Theme.muted)
-                                }
-                            }
-                        }
-                    }
-                }
-                Section {
-                    HStack(spacing: 0) {
-                        if let url = store.projectPhotoURL(photo) {
-                            ShareLink(item: url) { action("square.and.arrow.up", "Поделиться") }
-                                .buttonStyle(.plain)
-                        }
-                        // Подпись — что сделает нажатие, а не состояние: «спрятать фото» здесь не при чём.
-                        Button { hidden.toggle(); Haptics.selection() } label: {
-                            action(hidden ? "minus.circle" : "square.3.layers.3d", hidden ? "Убрать из скрытых" : "В скрытые работы")
-                        }
-                        .buttonStyle(.plain)
-                        Button { confirmDelete = true } label: { action("trash", "Удалить") }
-                            .buttonStyle(.plain)
-                    }
-                }
-                Section {
-                    Picker("Комната", selection: $room) {
-                        Text("Весь объект").tag(UUID?.none)
-                        ForEach(store.floorPlans) { plan in Text(plan.name.tr).tag(Optional(plan.id)) }
-                    }
-                    if let plan = room.flatMap({ id in store.floorPlans.first { $0.id == id } }) {
-                        Picker("Стена", selection: $wall) {
-                            Text("Комната целиком").tag(Int?.none)
-                            ForEach(Array(MaketWalls.sides(plan).enumerated()), id: \.offset) { index, side in
-                                Text(MaketWalls.title(index) + " · " + Units.length(side.length)).tag(Optional(index))
-                            }
-                        }
-                    }
-                    Toggle("Скрытые работы — снято до закрытия стен", isOn: $hidden)
-                } header: {
-                    Text("Где снято")
-                }
-            }
-            .navigationTitle(Text("Фото"))
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(isPresented: $openWall) {
-                if let room = photo.roomID, let index = photo.wall { WallUnderTileView(planID: room, wall: index) }
-            }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") {
-                        saveIfChanged()
-                        dismiss()
-                    }
-                }
-            }
-            .confirmationDialog("Удалить фото из дневника?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Удалить", role: .destructive) {
-                    if let index = store.projectPhotos.firstIndex(where: { $0.id == photo.id }) {
-                        store.deleteProjectPhotos(at: IndexSet(integer: index))
-                    }
-                    dismiss()
-                }
-            }
-        }
-        .onAppear {
-            room = photo.roomID
-            wall = photo.wall
-            hidden = photo.hidden == true
-        }
-        // Сменили комнату — номер стены прежней комнаты к новой не относится.
-        .onChange(of: room) { _, now in wall = now == photo.roomID ? photo.wall : nil }
-        // Закрыли лист смахиванием — привязка всё равно сохраняется, как по «Готово».
-        .onDisappear { saveIfChanged() }
-    }
-
-    /// Пишет комнату, стену и «скрытые работы», только если они изменились и фото не удалено.
-    private func saveIfChanged() {
-        guard let current = store.projectPhotos.first(where: { $0.id == photo.id }) else { return }
-        let newWall: Int? = room == nil ? nil : wall
-        let newHidden: Bool? = hidden ? true : nil
-        let oldHidden: Bool? = current.hidden == true ? true : nil
-        guard current.roomID != room || current.wall != newWall || oldHidden != newHidden else { return }
-        store.updateProjectPhoto(photo.id, roomID: room, wall: newWall, hidden: newHidden)
-    }
-
-    private func action(_ symbol: String, _ title: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
-        }
-        .frame(maxWidth: .infinity, minHeight: 56)
-        .contentShape(Rectangle())
     }
 }

@@ -43,14 +43,16 @@ enum AppPlace: Hashable, Sendable {
     case materialsRoom(UUID), priceRoom(UUID), drawingsRoom(UUID), networksRoom(UUID)
     case room(UUID, RoomTab? = nil), wall(UUID, Int), apartment(UUID), house(String), allRooms, objectMap, repairPath, stage(Int)
     case files, file(String), documents, contracts, contract(UUID), passport, diary, parcel, example, allFunctions
+    /// «Смотреть все ролики»: с чего начать — id примера (`AppFunction.showcase`); страница, поэтому «Назад» из функции ведёт на тот же ролик.
+    case clips(String? = nil)
     // Измерить и добавить комнату. `bubbleLevel` — «Уровень» (горизонт), `level` в «Работах» — «Ровность стен».
     case scanRoom, planPhoto, roomBySize, drawRoom, outlineFloor, roomByPhotos, readyRoom, importRoom
     case houseOutside, houseFromRooms, ruler, area, bubbleLevel, item3D, cameraAccess
     // Дизайн
     case designPhoto, tryFinish, facade, pictures, materials, furniture, openings, variants, ideas
     case studio, studioRoom(UUID), walk, walkRoom(UUID), movie, clientVideo, panorama, drawings, networks
-    // Деньги
-    case spending, estimate, savedEstimate(String), estimateDocs, houseEstimate, metalEstimate, price, comparePrices, priceRequest(String), quoteCheck
+    // Деньги. `estimateNetworks` — «Что вошло» сметы, сразу «Электрика» и «Сантехника»: сюда ведёт «В смету» со схемы.
+    case spending, estimate, estimateNetworks, savedEstimate(String), estimateDocs, houseEstimate, metalEstimate, price, comparePrices, priceRequest(String), quoteCheck
     case shopping, compareShops, barcode, stores, receipts, scanReceipt, payments, payment(UUID)
     case calculators, calculator(String), myCalculations, calculation(UUID), countPhoto, priceSources, priceList, proposal
     // Работы. `newRemark` — «Снять замечание»: комната, если её уже знаем; `contact` — карточка из книги мастеров.
@@ -87,14 +89,14 @@ extension AppPlace {
         // Страницы
         case .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .openings, .variants, .ideas, .movie, .clientVideo,
              .panorama, .drawings, .networks: return (.design, .page)
-        case .spending, .estimate, .savedEstimate, .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest, .quoteCheck,
+        case .spending, .estimate, .estimateNetworks, .savedEstimate, .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest, .quoteCheck,
              .shopping, .compareShops, .barcode, .stores, .receipts, .scanReceipt, .payments, .payment, .calculators, .calculator, .myCalculations,
              .calculation, .countPhoto, .priceSources, .priceList, .proposal: return (.money, .page)
         case .schedule, .work, .remarks, .remark, .acceptance, .acceptRoom, .act, .comparePlan, .level, .reports, .report, .team, .invite,
              .crewLink, .whoSees, .tasks, .task, .findMaster, .contact, .checklists: return (.works, .page)
         case .materialsRoom, .priceRoom, .drawingsRoom, .networksRoom: return (.home, .page)
         case .room, .wall, .apartment, .house, .allRooms, .objectMap, .repairPath, .stage, .files, .file, .documents, .contracts,
-             .contract, .passport, .diary, .parcel, .example, .allFunctions, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos,
+             .contract, .passport, .diary, .parcel, .example, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos,
              .readyRoom, .importRoom, .houseFromRooms, .bubbleLevel, .item3D, .cameraAccess, .object, .nika, .roomDesign, .designPrice, .roomMaterials, .wholeFlat, .feature: return (.home, .page)
         }
     }
@@ -131,6 +133,7 @@ extension AppPlace {
         case .materialsRoom(let id), .priceRoom(let id): return .room(id, .estimate)
         case .networksRoom(let id), .wall(let id, _): return .room(id, .dims)
         case .drawingsRoom(let id): return .room(id)
+        case .estimateNetworks: return .estimate
         default: return nil
         }
     }
@@ -139,6 +142,7 @@ extension AppPlace {
     var key: String {
         switch self {
         case .room(let id, _): return "room-" + id.uuidString
+        case .clips: return "clips"
         default: return String(describing: self)
         }
     }
