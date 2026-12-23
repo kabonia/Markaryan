@@ -394,7 +394,9 @@ import UIKit
     /// уведомления под ней уже открыто, а знакомство её не держит.
     func settled(within seconds: Double) async {
         let limit = ContinuousClock.now + .seconds(seconds)
-        while opening > 0, ContinuousClock.now < limit { try? await Task.sleep(for: .milliseconds(30)) }
+        while opening > 0, ContinuousClock.now < limit {
+            guard (try? await Task.sleep(for: .milliseconds(30))) != nil else { return }
+        }
     }
 
     // MARK: Мелочи

@@ -217,6 +217,8 @@ struct LaunchGateView: View {
     @State private var mounted = AppLaunch.done
     /// Заставка снята.
     @State private var opensApp = AppLaunch.done
+    /// Запуск уже идёт: система может показать корень повторно, второй заставки не нужно.
+    @State private var launching = false
 
     @ViewBuilder private func content(_ store: AppStore) -> some View {
         #if DEBUG
@@ -249,7 +251,8 @@ struct LaunchGateView: View {
     }
 
     private func launch() async {
-        guard !opensApp else { return }
+        guard !opensApp, !launching else { return }
+        launching = true
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "screenshotLandscape"),
            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
