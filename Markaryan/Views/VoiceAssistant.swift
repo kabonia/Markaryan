@@ -83,9 +83,11 @@ import os
 
     /// Номер просьбы: всё, что пришло для прежней (ответ сервера, конец речи), не в счёт.
     private var turn = 0
-    /// Последняя просьба к приложению — для «Повторить» и «Продолжим?».
+    /// Последняя просьба к приложению — для «Продолжим?» и вопроса о кредитах.
     private struct Asked { var text: String; var typed: Bool }
     private var lastAsked: Asked?
+    /// Что сделает «Повторить»: та же фраза или та же кнопка.
+    private var retry: (() -> Void)?
     /// Последние слова Ники — «повтори».
     private var lastWords = ""
     /// Ника спросила: короткое «да» или «3» — ответ ей, а не шум.
@@ -161,7 +163,25 @@ import os
     static let heldLimit: TimeInterval = NikaStage.askSeconds
 
     /// Как вернуть одно действие: запись — строкой журнала «Что делал ИИ» — или шаг студии.
-    private enum UndoStep { case data(AssistantDataUndo, entry: UUID?), deed(NikaUndo, entry: UUID?), studio }
+    private enum UndoStep {
+        case data(AssistantDataUndo, entry: UUID?), deed(NikaUndo, entry: UUID?), studio
+
+        func with(entry: UUID?) -> UndoStep {
+            switch self {
+            case .data(let undo, _): return .data(undo, entry: entry)
+            case .deed(let undo, _): return .deed(undo, entry: entry)
+            case .studio: return .studio
+            }
+        }
+
+        @MainActor func journal(project: UUID?) -> AIUndo? {
+            switch self {
+            case .data(let undo, _): return undo.journal
+            case .deed(let undo, _): return NikaDesk.journal(undo, project: project)
+            case .studio: return nil
+            }
+        }
+    }
     /// Всё, что сделано по последней просьбе, по порядку: «отмени» возвращает её целиком. Живёт весь разговор.
     private var undoSteps: [UndoStep] = []
     /// Что вернётся: «20 000 ₽», «Позвонить плиточнику».
@@ -233,8 +253,6 @@ import os
         if was.size != stage.size {
             if stage.size == .orb { closed() } else if was.size == .orb { opened() }
             if stage.size == .pill, was.size == .panel || was.size == .chat { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-            // VoiceOver: открылась панель или переписка — читать с неё.
-            if stage.size == .panel || stage.size == .chat { UIAccessibility.post(notification: .screenChanged, argument: nil) }
         }
         if case .opening? = stage.news?.state {
             // «Открываю…» показываем, только если экран едет дольше 0,6 с.
@@ -284,7 +302,7 @@ import os
         if holdsAwake {
             holdsAwake = !app.isIdleTimerDisabled
             app.isIdleTimerDisabled = true
-        } else if !bus.hideFloatingOrb, AppNavigator.shared.walk == nil, !TaskCenter.shared.isBusy {
+        } else if !bus.hideFloatingOrb, AppNavigator.shared.walk == nil, TaskCenter.shared.running.isEmpty {
             app.isIdleTimerDisabled = false
         }
     }
@@ -360,7 +378,7 @@ import os
         case .show: showLast()
         case .topUp: topUp()
         case .turnOnAI: giveConsent()
-        case .again: again()
+        case .again: if let retry { retry() } else { send(.talk) }
         case .write, .read: send(.chat)
         case .allowMic: openSettings()
         }
@@ -371,21 +389,68 @@ import os
         UIApplication.shared.open(url)
     }
 
-    private func again() {
-        guard let asked = lastAsked else {
-            send(.talk)
+    private func showLast() { if let lastPlace { go(lastPlace) } }
+
+    private func topUp() { go(.credits) }
+
+    /// Открыть по кнопке самой Ники: «Показать», «Пополнить», «Память».
+    private func go(_ place: AppPlace) {
+        guard stage.size != .orb, !sampleMode else { return }
+        retry = { [weak self] in self?.go(place) }
+        Task {
+            switch await open(place) {
+            case .made(let made): send(.did(.shown, made.outcome.title, detail: "", undo: false))
+            case .failed(let why, let card): send(.message(card ?? .failed(Self.lowerFirst(why))))
+            }
+        }
+    }
+
+    /// Касание примера в панели — как сказанная фраза.
+    func sayExample(_ phrase: String) {
+        guard stage.size != .orb, !sampleMode else { return }
+        Haptics.tap()
+        begin(phrase, typed: false)
+    }
+
+    /// «Озвучить» под ответом в переписке; ещё раз — замолчать. Микрофон не включается.
+    func readAloud(_ text: String) {
+        guard !sampleMode else { return }
+        turn += 1
+        let mine = turn
+        if stage.busy == .speaking {
+            voice.stop()
+            replied(mine)
             return
         }
-        begin(asked.text, typed: asked.typed)
+        Task {
+            saying += 1
+            await voice.say(text)
+            saying -= 1
+            replied(mine)
+        }
     }
 
-    private func showLast() {
-        guard let place = lastPlace else { return }
-        Task { _ = await open(place) }
+    /// VoiceOver, двойное касание двумя пальцами: пауза и продолжить.
+    func magicTap() {
+        Haptics.tap()
+        send(stage.size == .orb || stage.size == .chat ? .talk : .mic)
     }
 
-    private func topUp() {
-        Task { _ = await open(.credits) }
+    /// «Память» и «Позвать человека» — из переписки: она сворачивается, черновик цел.
+    func openMemory() { go(.nikaSettings) }
+    func openSupport() {
+        guard stage.size != .orb, !sampleMode else { return }
+        Task { if case .failed(let why, let card) = await execute(.support(operator: true)) { send(.message(card ?? .failed(Self.lowerFirst(why)))) } }
+    }
+
+    /// «Разговоры»: листом поверх приложения — продолжить, начать новый, удалить.
+    func openConversations() {
+        guard !sampleMode, let top = AssistantOverlay.shared.appTopController() else { return }
+        send(.fold)
+        let holder = PresentedSheetHolder()
+        let sheet = UIHostingController(rootView: AssistantConversationsView { holder.controller?.dismiss(animated: true) }.tint(Theme.accent))
+        holder.controller = sheet
+        top.present(sheet, animated: true)
     }
 
     // MARK: - Слух
@@ -449,8 +514,10 @@ import os
     private func begin(_ text: String, typed: Bool, source: AIActionSource? = nil, consentRetry: Date? = nil) {
         send(.asked)
         turn += 1
+        readsScreen = false
         transcript = text
         lastActivity = Date()
+        retry = { [weak self] in self?.begin(text, typed: typed) }
         journalSaid = text
         journalSource = source ?? (typed ? .text : .voice)
         let mine = turn
@@ -601,6 +668,10 @@ import os
         transcript = ""
         let silent = spoken && stage.aloud && voice.unspoken && held == nil && stage.news == nil
         send(.replied)
+        if readsScreen {
+            readsScreen = false
+            door.readScreen()
+        }
         if silent {
             send(.message(.silent(HumanVoice.speaksAnswers ? "голос не ответил" : "голос выключен")))
         }
@@ -701,6 +772,8 @@ import os
 
     private func answerTapped(yes: Bool) {
         guard held != nil, !sampleMode else { return }
+        // Вопрос мог ещё звучать: сначала таблица (она замолчит и сменит номер просьбы), потом — номер.
+        send(.answered(yes))
         turn += 1
         voice.stop()
         let mine = turn, said = (yes ? "Да, сделать" : "Не надо").tr
@@ -709,6 +782,7 @@ import os
 
     private func pickTapped(_ index: Int) {
         guard let options = held?.options, options.indices.contains(index), !sampleMode else { return }
+        send(.answered(true))
         turn += 1
         voice.stop()
         let mine = turn
@@ -1005,7 +1079,11 @@ import os
         /// Что вернётся по «Отменить».
         var name = ""
     }
-    private enum ActionResult { case made(Made), failed(String) }
+    private enum ActionResult {
+        case made(Made)
+        /// Почему не вышло; `card` — своя плашка («Сначала закончите здесь»), nil — «Не получилось» и причина.
+        case failed(String, card: NikaCall.State? = nil)
+    }
 
     private struct Done {
         var results: [AssistantResult] = []
@@ -1045,10 +1123,10 @@ import os
                 if !title.isEmpty { out.said = title.last?.isPunctuation == true ? title : title + "." }
                 let whole = [title, detail].filter { !$0.isEmpty }.joined(separator: ". ")
                 out.results.append(AssistantResult(name: name, ok: true, text: whole))
-            case .failed(let why):
+            case .failed(let why, let card):
                 out.results.append(AssistantResult(name: name, ok: false, text: why))
                 out.failure = why
-                if turn == mine { send(.message(.failed(Self.lowerFirst(why)))) }
+                if turn == mine { send(.message(card ?? .failed(Self.lowerFirst(why)))) }
             }
             if out.failure != nil { break }
         }
@@ -1151,11 +1229,14 @@ import os
         let going = opening ?? name.map { AppGuide.opening($0) { $0.tr } } ?? "Открываю…".tr
         let done = opened ?? name.map { AppGuide.opened($0, male: male) { $0.tr } } ?? "Готово".tr
         send(.opening(going))
-        switch await door.open(place) {
+        let result = await door.open(place)
+        // Экран сменился: место шара, плашки и закреплённых кнопок — сразу, а не со следующим опросом.
+        AssistantOverlay.shared.look()
+        switch result {
         case .shown:
             readsScreen = true
             return .made(Made(outcome: AssistantOutcome(title: done, detail: nil, ok: true, undoable: false), did: .shown))
-        case .busy: return .failed("Сначала закончите здесь".tr)
+        case .busy: return .failed("Сначала закончите здесь".tr, card: .busy)
         case .needsCamera: return .failed("Нужен доступ к камере".tr)
         case .failed: return .failed("Экран не открылся".tr)
         }
@@ -1211,7 +1292,7 @@ import os
             if toOperator, case .made = opened { SupportCenter.shared.callOperator() }
             return opened
         case .tour:
-            guard await AppNavigator.shared.closeWindows() else { return .failed("Сначала закончите здесь".tr) }
+            guard await AppNavigator.shared.closeWindows() else { return .failed("Сначала закончите здесь".tr, card: .busy) }
             HelperCenter.shared.startTour()
             return .made(Made(outcome: AssistantOutcome(title: "", detail: nil, ok: true, undoable: false)))
         case .cancel:
@@ -1919,7 +2000,7 @@ import os
             let undo = made.undo?.journal(project: project)
             let entry = log.record(source: source, tool: tool, title: title, said: said, project: project, undo: undo)
             return undo == nil ? nil : entry.id
-        case .failed(let message):
+        case .failed(let message, _):
             log.record(source: source, tool: tool, title: message, said: said, ok: false, project: project)
             return nil
         }
@@ -2082,24 +2163,6 @@ import os
         latency = VoiceLatency.history.last
     }
     #endif
-}
-
-private extension VoiceAssistantModel.UndoStep {
-    func with(entry: UUID?) -> Self {
-        switch self {
-        case .data(let undo, _): return .data(undo, entry: entry)
-        case .deed(let undo, _): return .deed(undo, entry: entry)
-        case .studio: return .studio
-        }
-    }
-
-    @MainActor func journal(project: UUID?) -> AIUndo? {
-        switch self {
-        case .data(let undo, _): return undo.journal
-        case .deed(let undo, _): return NikaDesk.journal(undo, project: project)
-        case .studio: return nil
-        }
-    }
 }
 
 // MARK: - Замер: конец фразы → первый звук ответа
@@ -2385,6 +2448,7 @@ extension VoiceAssistantModel {
     /// «Новый разговор».
     func newConversation() {
         Haptics.tap()
+        send(.chat)
         startFreshConversation()
         lastActivity = Date()
     }
@@ -2393,6 +2457,7 @@ extension VoiceAssistantModel {
     func continueConversation(_ id: UUID) {
         guard let saved = conversations.first(where: { $0.id == id }) else { return }
         Haptics.tap()
+        send(.chat)
         currentConversation = id
         history = Array(saved.turns.suffix(100))
         lastActivity = Date()

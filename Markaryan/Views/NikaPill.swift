@@ -21,9 +21,13 @@ struct NikaStageView: View {
     @State private var pull: CGFloat = 0
     @State private var shift: CGSize = .zero
     @Namespace private var space
+    /// VoiceOver: открылась панель или переписка — читать с неё.
+    @AccessibilityFocusState private var spot: NikaStage.Size?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let curve = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.34)
+    /// Палец начинает жест чуть выше полоски — ещё на столько панель и шапка чата ловят его над собой.
+    private static let above: CGFloat = 16
 
     private var size: NikaStage.Size { model.stage.size }
 
@@ -39,27 +43,71 @@ struct NikaStageView: View {
         let box = box
         ZStack {
             Color.clear
-            if size == .chat {
+            if !model.stage.visible || size == .orb {
+                // Камера, клавиатура, системное окно: Ники нет совсем; вернётся сама.
+            } else if size == .chat {
                 chat(box)
-            } else if size != .orb {
+            } else {
                 plate(box)
             }
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : Self.curve, value: size)
         .animation(reduceMotion ? nil : Self.curve, value: box)
-        .onChange(of: size) { _, _ in
-            pull = 0
-            shift = .zero
+        .animation(.easeInOut(duration: 0.2), value: model.stage.visible)
+        .onChange(of: size) { _, now in resized(now) }
+        .onChange(of: pillHeight, initial: true) { _, now in room(now) }
+    }
+
+    private func resized(_ now: NikaStage.Size) {
+        pull = 0
+        shift = .zero
+        room(pillHeight)
+        guard UIAccessibility.isVoiceOverRunning, now == .panel || now == .chat else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            if model.stage.size == now { spot = now }
         }
+    }
+
+    /// Сколько места студии и прогулке оставить плашке: растёт вместе с кнопками вопроса и крупным шрифтом.
+    private func room(_ height: CGFloat) {
+        let need = size == .orb ? 0 : height + NikaPlacement.gap
+        if AssistantBus.shared.nikaRoom != need { AssistantBus.shared.nikaRoom = need }
     }
 
     // MARK: Плашка, вопрос, панель
 
     private func plate(_ box: CGRect) -> some View {
+        // Крупный шрифт на маленьком экране: содержимое прокручивается, и жест сворачивания ему не мешает — есть «Свернуть».
+        let scrolls = (size == .panel ? panelHeight : pillHeight) > box.height + 1
+        let top: CGFloat = size == .panel ? Self.above : 0
+        let x = box.midX + shift.width, y = box.midY - top / 2 + pull + shift.height
+        return card(box)
+            .padding(.top, top)
+            .contentShape(Rectangle())
+            .overlay(alignment: .top) { NikaStrip(height: top) }
+            .assistantHitArea()
+            .modifier(drag(!scrolls))
+            .position(x: x, y: y)
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(.escape) { model.send(.fold) }
+            .transition(.opacity)
+    }
+
+    private func card(_ box: CGRect) -> some View {
         let shape = RoundedRectangle(cornerRadius: size == .panel ? 30 : 32, style: .continuous)
-        return ZStack(alignment: .top) {
+        return content(box)
+            .frame(width: box.width, height: box.height, alignment: .top)
+            .background { NikaPlate(shape: shape) }
+            .clipShape(shape)
+            .background { NikaFrameProbe() }
+            .shadow(color: Color.black.opacity(0.28), radius: 18, x: 0, y: 8)
+    }
+
+    private func content(_ box: CGRect) -> some View {
+        ZStack(alignment: .top) {
             if size == .panel {
-                NikaFit(height: $panelHeight, limit: box.height) { NikaPanel(space: space, small: field.size.height < 700) }
+                NikaFit(height: $panelHeight, limit: box.height) { NikaPanel(space: space, small: field.size.height < 700, spot: $spot) }
                     .frame(width: box.width)
                     .transition(Self.words)
             } else {
@@ -68,31 +116,19 @@ struct NikaStageView: View {
                     .transition(Self.words)
             }
         }
-        .frame(width: box.width, height: box.height, alignment: .top)
-        .background { NikaPlate(shape: shape) }
-        .clipShape(shape)
-        .contentShape(shape)
-        .assistantHitArea()
-        .background { NikaFrameProbe() }
-        .shadow(color: Color.black.opacity(0.28), radius: 18, x: 0, y: 8)
-        .gesture(drag)
-        .position(x: box.midX + shift.width, y: box.midY + pull + shift.height)
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(.escape) { model.send(.fold) }
-        .transition(.opacity)
     }
 
     /// Прежние слова гаснут быстро, новые проявляются, когда размер уже почти тот.
     private static let words = AnyTransition.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.16)),
                                                         removal: .opacity.animation(.easeOut(duration: 0.12)))
 
+    /// Тянут переписку за шапку: сама она прокручивается.
     private func chat(_ box: CGRect) -> some View {
-        NikaChat(fits: box.height, height: $chatHeight)
-            .frame(width: box.width, height: box.height)
+        NikaChat(fits: box.height, height: $chatHeight, above: Self.above, pull: drag(), spot: $spot)
+            .frame(width: box.width, height: box.height + Self.above, alignment: .bottom)
+            .background(alignment: .bottom) { NikaFrameProbe().frame(height: box.height) }
             .assistantHitArea()
-            .background { NikaFrameProbe() }
-            .gesture(drag)
-            .position(x: box.midX, y: box.midY + pull)
+            .position(x: box.midX, y: box.midY - Self.above / 2 + pull)
             .accessibilityAction(.escape) { model.send(.fold) }
             .transition(.opacity)
     }
@@ -100,20 +136,21 @@ struct NikaStageView: View {
     // MARK: Жест
 
     /// Панель и чат: вниз — плашка. Плашка: вверх и вниз (на iPad и вбок) — переставить; в студии стоит на месте экрана.
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 10)
-            .onChanged { value in
-                if size == .pill {
-                    guard field.room == nil, !field.lowSheet else { return }
-                    shift = CGSize(width: field.wide ? value.translation.width : 0, height: value.translation.height)
-                } else {
-                    pull = max(0, value.translation.height)
-                }
+    /// Считаем по окну: сама Ника едет вместе с пальцем, и её собственные координаты уезжают тоже.
+    private func drag(_ on: Bool = true) -> NikaDrag {
+        NikaDrag(on: on, changed: { value in
+            if size == .pill {
+                guard movable else { return }
+                shift = CGSize(width: field.wide ? value.translation.width : 0, height: value.translation.height)
+            } else {
+                pull = max(0, value.translation.height)
             }
-            .onEnded { value in
-                if size == .pill { place(value) } else { release(value) }
-            }
+        }, ended: { value in
+            if size == .pill { place(value) } else { release(value) }
+        })
     }
+
+    private var movable: Bool { field.room == nil && !field.lowSheet }
 
     private func release(_ value: DragGesture.Value) {
         if value.translation.height > 60 || value.predictedEndTranslation.height > 200 {
@@ -124,13 +161,41 @@ struct NikaStageView: View {
     }
 
     private func place(_ value: DragGesture.Value) {
-        guard field.room == nil, !field.lowSheet else { return }
+        guard movable else { return }
         let from = box
         let y = Double((from.midY + value.translation.height) / max(field.size.height, 1))
         withAnimation(reduceMotion ? nil : Self.curve) {
             storedY = min(max(y, 0), 1)
             if field.wide { onLeft = from.midX + value.predictedEndTranslation.width < field.size.width / 2 }
             shift = .zero
+        }
+    }
+}
+
+/// Жест Ники: плашка и панель берут его целиком, переписка — только на шапку. Важнее кнопок под пальцем: с кнопки тоже тянут,
+/// а касание остаётся ей.
+struct NikaDrag: ViewModifier {
+    var on = true
+    let changed: (DragGesture.Value) -> Void
+    let ended: (DragGesture.Value) -> Void
+
+    func body(content: Content) -> some View {
+        content.highPriorityGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global).onChanged(changed).onEnded(ended),
+                                    including: on ? .all : .subviews)
+    }
+}
+
+/// Полоса над панелью и перепиской: жест «вниз» начинают чуть выше края. Просто коснулись — это касание мимо, Ника сворачивается.
+struct NikaStrip: View {
+    let height: CGFloat
+
+    var body: some View {
+        if height > 0 {
+            Color.clear
+                .frame(height: height)
+                .contentShape(Rectangle())
+                .onTapGesture { VoiceAssistantModel.shared.send(.fold) }
+                .accessibilityHidden(true)
         }
     }
 }
@@ -264,6 +329,7 @@ private struct NikaPanel: View {
     let space: Namespace.ID
     /// Маленький экран: шар поменьше.
     let small: Bool
+    let spot: AccessibilityFocusState<NikaStage.Size?>.Binding
     @ObservedObject private var model = VoiceAssistantModel.shared
     @AppStorage(NikaPanel.callsKey) private var calls = 0
     @Environment(\.dynamicTypeSize) private var type
@@ -289,6 +355,7 @@ private struct NikaPanel: View {
             .padding(.top, 20)
             .accessibilityLabel(Text(verbatim: words.detail.isEmpty ? words.title : words.title + ". " + words.detail))
             .accessibilityHint(Text("Коснитесь, чтобы перебить"))
+            .accessibilityFocused(spot, equals: .panel)
             Text(verbatim: words.title)
                 .maketFont(22, .black, relativeTo: .title3)
                 .foregroundStyle(Theme.onHero)
@@ -525,18 +592,21 @@ private struct NikaFrameProbe: View {
     }
 }
 
-/// Место плашки в студии и прогулке: пусто, пока Ника — шар; стала плашкой — экран раздвигается сам.
+/// Место плашки в студии и прогулке: пусто, пока Ника — шар; стала плашкой — экран раздвигается сам. Метка стоит всегда: где
+/// встать, Ника знает раньше, чем станет плашкой.
 struct NikaRoom: View {
-    @ObservedObject private var bus = AssistantBus.shared
+    /// Своя копия: громкость в той же шине меняется 20 раз в секунду.
+    @State private var height: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Color.clear
             .frame(maxWidth: NikaPlacement.pillWidest)
-            .frame(height: bus.nikaRoom)
-            .background { if bus.nikaRoom > 0 { NikaRoomProbe() } }
+            .frame(height: height)
+            .background(alignment: .top) { NikaRoomProbe().frame(height: 1) }
             .accessibilityHidden(true)
-            .animation(reduceMotion ? nil : NikaStageView.curve, value: bus.nikaRoom)
+            .animation(reduceMotion ? nil : NikaStageView.curve, value: height)
+            .onReceive(AssistantBus.shared.$nikaRoom.removeDuplicates()) { height = $0 }
     }
 }
 
@@ -555,5 +625,11 @@ final class NikaRoomView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { AssistantOrbRegistry.shared.add(self) } else { AssistantOrbRegistry.shared.remove(self) }
+        AssistantOverlay.shared.look()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        AssistantOverlay.shared.look()
     }
 }

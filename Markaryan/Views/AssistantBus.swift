@@ -26,34 +26,23 @@ import Combine
         studioRequest = StudioRequest(planID: planID, apartmentID: apartmentID, demo: demo, mode: mode)
     }
 
-    // MARK: Голосовой помощник: панель разговора и шар
+    // MARK: Ника: размер, место, громкость
 
-    /// Панель разговора открыта (компактная карточка внизу поверх любого экрана — AssistantOverlay).
-    /// `true` из любого места открывает панель и сразу включает микрофон; `false` — закрывает панель и заканчивает разговор.
-    @Published var assistantOpen = false
-    /// Человек пишет Нике, а не говорит (копия `VoiceAssistantModel.typing`): окно помощника следит за этим, не создавая
-    /// модель помощника (звук, история разговоров) на первом кадре приложения.
-    @Published var assistantTyping = false
-    /// Помощник слушает микрофон: шар показывает волны и пульсирующее кольцо.
+    /// Размер Ники — копия `VoiceAssistantModel.stage.size`, только для чтения: окно Ники и экраны следят за ней, не создавая
+    /// модель (звук, история разговоров) на первом кадре приложения. Меняет её сама модель.
+    @Published var nika: NikaStage.Size = .orb
+    /// Сколько места оставить плашке в студии и прогулке (`NikaRoom`): 0, пока Ника — шар.
+    @Published var nikaRoom: CGFloat = 0
+    /// Микрофон ждёт фразу или слышит её; громкость 0…1 — не чаще 20 раз в секунду. Ведёт слух (`NikaEar`).
     @Published var assistantListening = false
-    /// Громкость микрофона 0…1 для волн шара. Обновляйте не чаще 15–20 раз в секунду.
     @Published var assistantLevel: Double = 0
-    /// Экран камеры или скана просит спрятать плавающий шар помощника, пока он открыт (`.onAppear` → true, `.onDisappear` → false).
-    @Published var hideFloatingOrb = false
-    /// Сколько экранов камеры сейчас прячут шар (см. `hidesAssistantOrb()`).
-    var orbHiders = 0
-    /// Голосовой режим — звонок (копия `VoiceAssistantModel.voiceScreen`): панель Ники внизу без затемнения, всё, что Ника
-    /// открывает, видно над ней. Окно помощника следит за этим, не создавая модель помощника на первом кадре.
-    @Published var assistantCall = false
+    /// Кто сейчас прячет Нику: экраны камеры и скана — по одному, а не счётчиком: лишний или пропавший `onDisappear` его не собьёт.
+    @Published private(set) var orbHiders: Set<UUID> = []
+    var hideFloatingOrb: Bool { !orbHiders.isEmpty }
 
-    /// Одно касание шара: открыть панель поверх текущего экрана и сразу слушать (если уже говорит — перебить и слушать).
+    /// «Спросить голосом», «Говорить», ссылка, виджет: панель поверх текущего экрана, микрофон включается.
     func listen() {
         VoiceAssistantModel.shared.listen()
-    }
-
-    /// Закрыть панель и закончить разговор (микрофон и речь — стоп).
-    func closeAssistant() {
-        VoiceAssistantModel.shared.endConversation()
     }
 
     /// Листы, которые показал помощник (связь, магазины, калькулятор), — чтобы убрать их перед переходом в другой раздел.
@@ -114,6 +103,11 @@ struct StudioRequest: Identifiable, Equatable {
 // MARK: - Связь голосом: «позвони прорабу», «найди магазин плитки рядом»
 
 extension AssistantBus {
+    /// Карточка человека: «позвони Сергею», «напиши прорабу, что плитка приехала». Ника сама никогда не звонит и не отправляет.
+    @discardableResult func contact(_ reach: NikaReach) -> Bool {
+        present { close in VoiceContactSheet(reach: reach, close: close) }
+    }
+
     /// Команды связи помощника. VoiceAssistant вызывает это: «позвони прорабу» — карточка подтверждения,
     /// выбор из нескольких или «Найти мастера» (сам помощник никогда не звонит); «магазин плитки рядом» — магазины на карте
     /// и поиск на сайтах сетей. true — команда выполнена здесь.
@@ -121,11 +115,9 @@ extension AssistantBus {
     func perform(_ command: AssistantCommand) -> Bool {
         switch command {
         case .contact(let role, let trade, let message):
-            present { close in VoiceContactSheet(role: role, trade: trade, message: message, close: close) }
-            return true
+            return contact(NikaReach(name: nil, role: role, trade: trade, message: message, text: nil))
         case .stores(let query):
-            present { close in VoiceStoresSheet(query: query, close: close) }
-            return true
+            return present { close in VoiceStoresSheet(query: query, close: close) }
         default:
             return false
         }
@@ -153,9 +145,9 @@ extension AssistantBus {
 
     /// Лист поверх верхнего экрана (панель помощника — в своём окне и не мешает; студия может быть открыта).
     /// AppStore — адрес и команда объекта.
-    private func present<Content: View>(detents: [UISheetPresentationController.Detent] = [.medium(), .large()],
-                                        _ make: (@escaping () -> Void) -> Content) {
-        guard let store = HelperCenter.shared.store, let top = Self.topController() else { return }
+    @discardableResult private func present<Content: View>(detents: [UISheetPresentationController.Detent] = [.medium(), .large()],
+                                                           _ make: (@escaping () -> Void) -> Content) -> Bool {
+        guard let store = HelperCenter.shared.store, let top = Self.topController() else { return false }
         let holder = PresentedSheetHolder()
         let close: () -> Void = { holder.controller?.dismiss(animated: true) }
         let host = UIHostingController(rootView: make(close).environmentObject(store))
@@ -167,6 +159,7 @@ extension AssistantBus {
         presentedSheets.removeAll { $0.controller == nil }
         presentedSheets.append(holder)
         top.present(host, animated: true)
+        return true
     }
 
     /// Верхний показанный экран приложения (окно помощника не бывает ключевым — его тут нет).
@@ -187,22 +180,30 @@ final class PresentedSheetHolder {
 // MARK: - Камера и скан: плавающий шар помощника не закрывает вид
 
 private struct HidesAssistantOrb: ViewModifier {
+    @StateObject private var hider = OrbHider()
+
     func body(content: Content) -> some View {
         content
-            .onAppear { AssistantBus.shared.orbHidden(true) }
-            .onDisappear { AssistantBus.shared.orbHidden(false) }
+            .onAppear { hider.set(true) }
+            .onDisappear { hider.set(false) }
     }
 }
 
+/// Просьба живёт вместе с экраном: камеру убрали без `onDisappear` — просьба снимается сама, Ника возвращается.
+@MainActor private final class OrbHider: ObservableObject {
+    private let id = UUID()
+    func set(_ on: Bool) { AssistantBus.shared.orbHidden(id, on) }
+    deinit { let id = id; Task { @MainActor in AssistantBus.shared.orbHidden(id, false) } }
+}
+
 extension View {
-    /// Экран камеры, AR или скана: пока он на экране, плавающего шара помощника нет (вложенные экраны считаются).
+    /// Экран камеры, AR или скана: пока он на экране, Ники нет ни шаром, ни плашкой, а микрофон выключен.
     func hidesAssistantOrb() -> some View { modifier(HidesAssistantOrb()) }
 }
 
 extension AssistantBus {
-    /// Счётчик экранов, попросивших спрятать шар: шар вернётся, когда уйдёт последний.
-    func orbHidden(_ on: Bool) {
-        orbHiders = max(0, orbHiders + (on ? 1 : -1))
-        hideFloatingOrb = orbHiders > 0
+    func orbHidden(_ id: UUID, _ on: Bool) {
+        guard orbHiders.contains(id) != on else { return }
+        if on { orbHiders.insert(id) } else { orbHiders.remove(id) }
     }
 }

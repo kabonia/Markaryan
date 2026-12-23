@@ -353,25 +353,9 @@ enum ScreenshotRoute {
         } else if route == "room-scan" { RoomScanView()
         } else if route == "ar-measure" { ARMeasureView()
         } else if route.hasPrefix("level") { LevelView.shot(String(route.dropFirst(5).drop { $0 == "-" }))
-        } else if route == "voice" {
-            VoiceAssistantSheet()
-        } else if route == "maket-voice" {
-            // Голосовой режим — звонок: шар, «Слушаю», «Чат» и «Завершить», без текста.
-            let _ = VoiceAssistantModel.shared.showCallSample()
-            VoiceAssistantSheet()
-        } else if route == "maket-voice-home" {
-            // Звонок поверх главной: панель Ники внизу без затемнения — экран над ней виден (что Ника открывает — видно).
-            // Окно помощника в снимках не ставится (AssistantOverlay.install) — панель кладём поверх так же, как оно.
-            let _ = VoiceAssistantModel.shared.showCallSample()
-            ZStack(alignment: .bottom) {
-                RootView()
-                GeometryReader { geo in
-                    NikaSheet(maxHeight: max(220, geo.size.height - 16))
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                }
-            }
+        } else if route == "voice" || route.hasPrefix("maket-voice") || NikaShot.states.contains(route) {
+            // Ника поверх главной: плашка, вопрос, панель, переписка — без микрофона, речи и сети.
+            NikaShot(state: route)
         } else if route == "nika-settings" {
             // «Голос Ники»: два голоса, темп, имя, что помнит и видит, согласие.
             NavigationStack { NikaSettingsView() }
@@ -379,12 +363,6 @@ enum ScreenshotRoute {
             // Раздел «Скорость ответа» из настроек помощника — с примером замеров.
             let _ = VoiceAssistantModel.shared.showLatencySample()
             NavigationStack { List { AssistantLatencySection() } }
-        } else if route == "voice-plan" {
-            let _ = VoiceAssistantModel.shared.showSample(running: true)
-            VoiceAssistantSheet()
-        } else if route == "voice-done" {
-            let _ = VoiceAssistantModel.shared.showSample(running: false)
-            VoiceAssistantSheet()
         } else if route == "voice-skills" {
             NavigationStack { VoiceSkillsView { _ in } }
         } else if route == "tour-offer" {
@@ -1163,6 +1141,82 @@ struct NavSelfTestRoute: View {
         await check("ссылка на экран комнаты: под ним сама комната") { home.depth == 3 && home.root.count == 3 }
         finished = true
         print("NAV-SELFTEST", failed == 0 ? "OK" : "FAILED \(failed)")
+    }
+}
+#endif
+
+#if DEBUG
+// MARK: - Ника: шесть видов плашки, вопрос, панель, переписка
+
+/// Окно Ники в снимках не ставится (`AssistantOverlay.install`): её вид лежит поверх главной так же, как в своём окне.
+@MainActor struct NikaShot: View {
+    let state: String
+    @ObservedObject private var bar = FloatingTabBarState.shared
+
+    /// Прежние имена: `voice` — пустая переписка, `maket-voice` — панель, `maket-voice-home` — плашка «Открыла приёмку».
+    static let states: Set<String> = ["nika-done", "nika-paused", "nika-ask", "nika-price", "nika-choice", "nika-credits", "nika-mic", "nika-offline",
+                                      "nika-chat", "nika-chat-ask"]
+
+    private static var shown = ""
+
+    init(state: String) {
+        self.state = state
+        guard Self.shown != state else { return }
+        Self.shown = state
+        VoiceAssistantModel.shared.showSample(Self.events(state), turns: Self.turns(state))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let insets = geo.safeAreaInsets
+            let size = CGSize(width: geo.size.width, height: geo.size.height + insets.top + insets.bottom)
+            ZStack {
+                RootView()
+                NikaStageView(field: field(size, insets), keyboard: 0).ignoresSafeArea()
+            }
+        }
+    }
+
+    private func field(_ size: CGSize, _ insets: EdgeInsets) -> NikaPlacement.Field {
+        var field = NikaPlacement.Field(size: size, top: insets.top, bottom: insets.bottom)
+        field.tabs = bar.barTop
+        field.wide = size.width > 700
+        return field
+    }
+
+    private static let asked: [NikaStage.Event] = [.talk, .micOn, .heard, .asked]
+
+    private static func events(_ state: String) -> [NikaStage.Event] {
+        let money = CalculationEngine.money(20_000)
+        switch state {
+        case "voice", "nika-chat": return [.chat]
+        case "nika-chat-ask": return [.chat, .asked, .question(spend(money))]
+        case "maket-voice-home":
+            return asked + [.did(.shown, AppGuide.opened("Приёмка", male: false) { $0.tr }, detail: "", undo: false), .sounded]
+        case "nika-done":
+            return asked + [.did(.saved, String(format: "Записала %@".tr, money), detail: "Отделка".tr, undo: true, show: true), .sounded]
+        case "nika-paused": return [.talk, .micOn, .mic, .fold]
+        case "nika-ask": return asked + [.question(spend(money))]
+        case "nika-price":
+            let price = CreditsText.count(4)
+            return asked + [.question(.price("Рендер".tr + " · " + price, button: "Сделать".tr + " · " + price))]
+        case "nika-choice": return asked + [.question(.choice("Что из этого?".tr, ["Аванс", "Первый этап"]))]
+        case "nika-credits": return asked + [.fold, .message(.credits(need: CreditsText.count(4), have: 1)), .replied]
+        case "nika-mic": return [.talk, .micFailed(.micDenied)]
+        case "nika-offline": return asked + [.fold, .message(.offline), .replied]
+        default: return [.talk, .micOn]
+        }
+    }
+
+    private static func spend(_ money: String) -> NikaCall.State {
+        .confirm(String(format: "Записать %@?".tr, money), detail: String(format: "статья «%@»".tr, "Отделка".tr), yes: "Записать")
+    }
+
+    private static func turns(_ state: String) -> [AssistantTurn] {
+        guard state.hasPrefix("nika-chat") else { return [] }
+        return [AssistantTurn(role: "user", text: "Сколько мы потратили?".tr),
+                AssistantTurn(role: "assistant", text: String(format: "Потрачено %@.".tr, CalculationEngine.money(412_000))),
+                AssistantTurn(role: "user", text: "Запиши двадцать тысяч на плитку".tr)]
     }
 }
 #endif

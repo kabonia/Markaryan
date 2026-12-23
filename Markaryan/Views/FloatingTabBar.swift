@@ -21,17 +21,18 @@ import Combine
     @Published private(set) var barTop: CGFloat?
     /// Верх плашки задач над панелью в координатах экрана; nil — плашки нет.
     @Published private(set) var pillTop: CGFloat?
+    /// Верх плашки Ники, пока она стоит у самых вкладок; nil — Ника шаром или её подняли выше.
+    @Published private(set) var nikaTop: CGFloat?
 
+    func setNikaTop(_ y: CGFloat?) { if Self.differs(nikaTop, y) { nikaTop = y } }
     func setBarTop(_ y: CGFloat?) { if Self.differs(barTop, y) { barTop = y } }
     func setPillTop(_ y: CGFloat?) { if Self.differs(pillTop, y) { pillTop = y } }
 
-    /// Верхняя граница всего, что лежит поверх низа экрана: панель, шар над ней и плашка задач над шаром.
+    /// Верхняя граница всего, что лежит поверх низа экрана: панель, плашка Ники над ней и плашка задач.
     /// Выше неё должен заканчиваться последний блок прокрутки. nil — панель ещё не измерили.
     var coverTop: CGFloat? {
         guard let barTop else { return nil }
-        let orbTop = barTop - FloatingTabBar.orbLift
-        guard let pillTop else { return orbTop }
-        return min(orbTop, pillTop)
+        return [barTop - FloatingTabBar.orbLift, pillTop, nikaTop].compactMap { $0 }.min()
     }
 
     private static func differs(_ a: CGFloat?, _ b: CGFloat?) -> Bool {

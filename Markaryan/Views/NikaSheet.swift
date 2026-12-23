@@ -19,6 +19,8 @@ enum NikaInk {
     /// Пузырь человека: тихая жёлтая подложка — своё видно сразу, ответ Ники лежит на листе.
     static let panel3 = Theme.accentTint
     static let text3 = Theme.faint
+    /// Акцентные надписи и значки других экранов.
+    static let accentInk = Theme.accent
     static let sheetRadius: CGFloat = Theme.Radius.sheet
 
     /// Промежуточные веса SF. Мельче 13 не бывает; растёт с «Крупным шрифтом».
@@ -47,6 +49,10 @@ struct NikaChat: View {
     /// Сколько места есть; `height` — сколько занимает содержимое.
     let fits: CGFloat
     @Binding var height: CGFloat
+    /// Полоса над шапкой, где жест «вниз» ещё её; тянут за шапку — остальное прокручивается.
+    let above: CGFloat
+    let pull: NikaDrag
+    let spot: AccessibilityFocusState<NikaStage.Size?>.Binding
     @ObservedObject private var model = VoiceAssistantModel.shared
     @State private var top: CGFloat = 0
     @State private var talk: CGFloat = 0
@@ -57,14 +63,30 @@ struct NikaChat: View {
     private var empty: Bool { turns.isEmpty && model.transcript.isEmpty && model.question == nil }
 
     var body: some View {
+        sheet
+            .frame(height: fits)
+            .overlay(alignment: .top) {
+                NikaStrip(height: above)
+                    .modifier(pull)
+                    .offset(y: -above)
+            }
+            .onChange(of: top + talk + bottom, initial: true) { _, sum in
+                if sum > 100, abs(sum - height) > 0.5 { height = sum }
+            }
+            .accessibilityElement(children: .contain)
+    }
+
+    private var sheet: some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 Capsule().fill(Theme.stroke)
                     .frame(width: 38, height: 5)
                     .padding(.top, 8)
                     .accessibilityHidden(true)
-                NikaChatHeader()
+                NikaChatHeader(spot: spot)
             }
+            .contentShape(Rectangle())
+            .modifier(pull)
             .nikaHeight($top)
             ScrollView {
                 content.nikaHeight($talk)
@@ -75,16 +97,12 @@ struct NikaChat: View {
             NikaComposer().nikaHeight($bottom)
         }
         .padding(.horizontal, 16)
+        .clipShape(RoundedRectangle(cornerRadius: NikaInk.sheetRadius, style: .continuous))
         .background {
             RoundedRectangle(cornerRadius: NikaInk.sheetRadius, style: .continuous)
                 .fill(Theme.sheet)
                 .shadow(color: Color.black.opacity(0.24), radius: 20, x: 0, y: -6)
         }
-        .clipShape(RoundedRectangle(cornerRadius: NikaInk.sheetRadius, style: .continuous))
-        .onChange(of: top + talk + bottom, initial: true) { _, sum in
-            if sum > 100, abs(sum - height) > 0.5 { height = sum }
-        }
-        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var content: some View {
@@ -101,6 +119,7 @@ struct NikaChat: View {
 // MARK: - Шапка: шар 36, имя, «Ещё», «Свернуть», «Закрыть»
 
 private struct NikaChatHeader: View {
+    let spot: AccessibilityFocusState<NikaStage.Size?>.Binding
     @ObservedObject private var model = VoiceAssistantModel.shared
     @ObservedObject private var memory = AssistantMemory.shared
     @ObservedObject private var consent = AIConsent.shared
@@ -123,6 +142,7 @@ private struct NikaChatHeader: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
+            .accessibilityFocused(spot, equals: .chat)
             Spacer(minLength: 4)
             more
             round("chevron.down", "Свернуть") { model.send(.fold) }
@@ -347,10 +367,13 @@ private struct NikaAnswer: View {
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-            if last, model.stage.busy == .no {
-                Button { model.readAloud(text) } label: { Label("Озвучить", systemImage: "speaker.wave.2.fill") }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.quiet)
+            if last, model.stage.busy == .no || model.stage.busy == .speaking {
+                let speaking = model.stage.busy == .speaking
+                Button { model.readAloud(text) } label: {
+                    Label(speaking ? "Остановить" : "Озвучить", systemImage: speaking ? "stop.fill" : "speaker.wave.2.fill")
+                }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.quiet)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
