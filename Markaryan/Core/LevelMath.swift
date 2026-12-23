@@ -155,7 +155,9 @@ enum LevelMath {
         let sum = normal + axis
         let scale = 1 + normal.z
         guard scale > 1e-6 else { return v }
-        return v - sum * ((sum * v).sum() / scale) + axis * (2 * (normal * v).sum())
+        let back = sum * ((sum * v).sum() / scale)
+        let forth = axis * (2 * (normal * v).sum())
+        return v - back + forth
     }
 
     /// Плашмя: наклон по двум осям. x > 0 — правый край выше, y > 0 — выше дальний. Длина вектора — сам угол.
@@ -271,7 +273,8 @@ struct LevelFilter: Sendable {
             return new
         }
         time = now
-        speed += ((new - old) / step - speed) * Self.share(cut: Self.speedCut, step: step)
+        let raw = (new - old) / step
+        speed += (raw - speed) * Self.share(cut: Self.speedCut, step: step)
         let cut = Self.rest + Self.gain * LevelMath.length(speed)
         let mixed = old + (new - old) * Self.share(cut: cut, step: step)
         let result = mixed / max(LevelMath.length(mixed), 1e-9)
@@ -359,6 +362,8 @@ struct LevelDial: Equatable, Sendable {
 struct LevelBubble: Equatable, Sendable {
     /// Собственная частота, рад/с: место занимает примерно за четверть секунды.
     static let pace = 15.0
+    private static let pull = pace * pace
+    private static let drag = pace * 2
 
     var place = SIMD2<Double>.zero
     private(set) var speed = SIMD2<Double>.zero
@@ -376,7 +381,9 @@ struct LevelBubble: Equatable, Sendable {
         var left = step
         while left > 0 {
             let dt = min(left, 1.0 / 240)
-            speed += ((target - place) * (Self.pace * Self.pace) - speed * (2 * Self.pace)) * dt
+            let pull = (target - place) * Self.pull
+            let drag = speed * Self.drag
+            speed += (pull - drag) * dt
             place += speed * dt
             left -= dt
         }

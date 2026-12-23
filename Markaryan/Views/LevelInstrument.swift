@@ -290,8 +290,9 @@ struct LevelText: Equatable {
         }
         if face.isLevel {
             main = LevelWords.level(slope)
-            caption = (slope.isLevel ? LevelWords.degrees(face.off.degrees) : LevelWords.percent(face.now.percent))
-                + " · " + LevelWords.onMeter(slope.isLevel ? face.off.millimeters : face.now.millimeters)
+            let size = slope.isLevel ? LevelWords.degrees(face.off.degrees) : LevelWords.percent(face.now.percent)
+            let drop = LevelWords.onMeter(slope.isLevel ? face.off.millimeters : face.now.millimeters)
+            caption = "\(size) · \(drop)"
             note = held ? .held : .done
             return
         }
@@ -352,10 +353,10 @@ enum LevelWords {
         let text = Units.imperial ? String(format: "%@″ на фут".tr, number(millimeters * inches, digits: 2...2))
             : String(format: "%@ мм на метр".tr, number(millimeters, digits: 0...0))
         let parts = text.split(separator: " ").map(String.init)
-        if parts.count == 3 { return parts[0] + " " + parts[1] + "\u{00A0}" + parts[2] }
+        if parts.count == 3 { return "\(parts[0]) \(parts[1])\u{00A0}\(parts[2])" }
         guard parts.count > 3 else { return text }
         let middle = parts[1..<(parts.count - 1)].joined(separator: " ")
-        return parts[0] + "\u{00A0}" + middle + "\u{00A0}" + parts[parts.count - 1]
+        return "\(parts[0])\u{00A0}\(middle)\u{00A0}\(parts[parts.count - 1])"
     }
 
     static func value(_ reading: LevelDial.Reading, _ unit: LevelUnit) -> String {
@@ -379,7 +380,8 @@ enum LevelWords {
     static var plainError: String {
         let from = LevelMath.millimeters(LevelAccuracy.plain.lowerBound), to = LevelMath.millimeters(LevelAccuracy.plain.upperBound)
         guard Units.imperial else { return "3–9 мм на метр".tr }
-        return String(format: "%@″ на фут".tr, number(from * inches, digits: 2...2) + "–" + number(to * inches, digits: 2...2))
+        let low = number(from * inches, digits: 2...2), high = number(to * inches, digits: 2...2)
+        return String(format: "%@″ на фут".tr, "\(low)–\(high)")
     }
 
     /// «Точность телефона ±0,5°» — или ±0,2° после настройки.

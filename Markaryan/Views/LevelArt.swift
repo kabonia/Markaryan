@@ -63,8 +63,10 @@ struct LevelPlan: Equatable {
         let area = CGRect(x: 22, y: top, width: size.width - 44, height: max(size.height - cap - 10 - top, 40))
         number = area
         note = area
-        let rows = Self.pill + (round ? 12 : Self.caption + 18)
-        digits = max(min(area.height - rows, area.width * (round ? 0.25 : 0.34), round ? 84 : 108), 30)
+        let rows: CGFloat = round ? Self.pill + 12 : Self.pill + Self.caption + 18
+        let across: CGFloat = area.width * (round ? 0.25 : 0.34)
+        let limit: CGFloat = round ? 84 : 108
+        digits = max(min(area.height - rows, across, limit), 30)
     }
 
     /// Сколько от середины колбы до крайнего места пузырька.
