@@ -50,6 +50,8 @@ struct SavedFailure: Equatable {
         }
         text = (error is DecodingError ? ClaudeError.badResponse : error).localizedDescription
         needsTopUp = (error as? ClaudeError)?.needsTopUp ?? false
+        // Цена выросла — ничего не списано, кнопка рядом должна показать уже новую.
+        if error is AIPayNeeded { Task { @MainActor in await BillingCenter.shared.refreshBalance() } }
     }
 
     /// То же — для общего сообщения: пустой ответ словами, а не кодом ошибки.

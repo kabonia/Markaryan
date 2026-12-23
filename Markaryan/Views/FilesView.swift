@@ -75,7 +75,7 @@ struct FilesView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen(title)
-        .modifier(FilesBar(shown: selecting || mainAction != nil) { if selecting { selectBar(list) } else { mainBar } })
+        .modifier(PinnedBar(shown: selecting || mainAction != nil) { if selecting { selectBar(list) } else { mainBar } })
         .task { files.load(store) }
         .onChange(of: files.entries, initial: true) { _, entries in openWanted(entries) }
         .onChange(of: files.loaded) { _, _ in openWanted(files.entries) }
@@ -528,30 +528,5 @@ enum FileStep: Hashable, Identifiable {
             lines.append("• " + row.name.trNumbers + ": " + price + (row.unit.map { "/" + $0.tr } ?? ""))
         }
         return lines.joined(separator: "\n")
-    }
-}
-
-/// Низ с кнопками есть не у каждой полки: пустой плашки не остаётся.
-private struct FilesBar<Bar: View>: ViewModifier {
-    let shown: Bool
-    let bar: Bar
-
-    init(shown: Bool, @ViewBuilder _ bar: () -> Bar) {
-        self.shown = shown
-        self.bar = bar()
-    }
-
-    func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if shown {
-                VStack(spacing: 8) { bar }
-                    .nikaOrbAvoids()
-                    .padding(.horizontal, 20).padding(.vertical, 10)
-                    .frame(maxWidth: .infinity)
-                    .readableWidth()
-                    .background { Theme.background.ignoresSafeArea(edges: .bottom) }
-                    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-            }
-        }
     }
 }
