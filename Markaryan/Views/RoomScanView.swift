@@ -3605,8 +3605,15 @@ struct ScanReviewPlan: View {
                 context.stroke(path, with: .color(.white), lineWidth: 1.5)
             }
             let label = String(format: "%lld×%lld", Int((column.width * 100).rounded()), Int((column.depth * 100).rounded()))
-            context.draw(Text(label).font(.system(size: 13, weight: .bold)).foregroundColor(Theme.Day.ink),
-                         at: CGPoint(x: fit(column.center).x, y: path.boundingRect.maxY + 9))
+            // Размер — на белой плашке и целиком внутри комнаты: у стены он ложился на её чёрную линию.
+            let text = context.resolve(Text(label).font(.system(size: 13, weight: .bold)).foregroundColor(Theme.Day.ink))
+            let size = text.measure(in: CGSize(width: 160, height: 30))
+            let x = min(max(fit(column.center).x, rect.minX + size.width / 2 + 10), rect.maxX - size.width / 2 - 10)
+            var y = path.boundingRect.maxY + 11
+            if y > rect.maxY - size.height / 2 - 8 { y = path.boundingRect.minY - 11 }
+            let box = CGRect(x: x - size.width / 2 - 4, y: y - size.height / 2 - 1, width: size.width + 8, height: size.height + 2)
+            context.fill(Path(roundedRect: box, cornerRadius: 5), with: .color(.white))
+            context.draw(text, at: CGPoint(x: x, y: y))
         }
         // Детали помещения: короба, балки, ступени, трубы, точки света… — в настоящем размере.
         if !plan.features.isEmpty {

@@ -966,8 +966,8 @@ private struct StudioPickView: View {
         case .recent:
             VStack(alignment: .leading, spacing: 4) {
                 picture(height: 62, radius: 14)
-                Text(StudioPickText.name(pick)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
-                    .lineLimit(StudioPickText.name(pick).wordLines).minimumScaleFactor(0.85)
+                recentName
+                    .maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(width: 82)
@@ -987,6 +987,19 @@ private struct StudioPickView: View {
             .frame(width: 168, alignment: .leading)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Self.cardBorder, lineWidth: 1))
+        }
+    }
+
+    /// Узкая плитка «Недавних»: с длинным словом — две строки по словам, и каждая сжимается сама, а не рвётся посреди слова.
+    @ViewBuilder private var recentName: some View {
+        let name = StudioPickText.name(pick)
+        let words = name.split(separator: " ", maxSplits: 1).map(String.init)
+        if words.count == 2, name.split(separator: " ").contains(where: { $0.count >= 8 }) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(words, id: \.self) { Text($0).lineLimit(1).minimumScaleFactor(0.7) }
+            }
+        } else {
+            Text(name).lineLimit(name.wordLines).minimumScaleFactor(0.7)
         }
     }
 

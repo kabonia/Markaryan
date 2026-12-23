@@ -116,11 +116,12 @@ struct RoomNumbers: View {
 
     private func face(_ item: Item, pencil: Bool) -> some View {
         VStack(spacing: 1) {
-            Text(verbatim: item.value).maketFont(23, .black, relativeTo: .title2, digits: true).tracking(-0.8).foregroundStyle(Theme.ink)
+            // Карандаш — у числа: рядом с подписью ей не хватало ширины («высота…»).
             HStack(spacing: 3) {
-                Text(verbatim: item.label).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
+                Text(verbatim: item.value).maketFont(23, .black, relativeTo: .title2, digits: true).tracking(-0.8).foregroundStyle(Theme.ink)
                 if pencil { Image(systemName: "pencil").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent).accessibilityHidden(true) }
             }
+            Text(verbatim: item.label).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
         }
         .lineLimit(1).minimumScaleFactor(0.6)
         .padding(.horizontal, 4)

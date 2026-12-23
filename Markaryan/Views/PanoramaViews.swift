@@ -355,19 +355,29 @@ struct PanoramaCaptureView: View {
         VStack {
             HStack { Spacer(); cancelButton }.padding(.horizontal, 16).padding(.top, 8)
             Spacer()
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Как снять панораму 360°").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
-                step("figure.stand", "Встаньте в центр комнаты. Держите телефон вертикально, на уровне глаз.")
-                step("arrow.triangle.2.circlepath", "Не сходите с места: поворачивайтесь сами, а телефон вращайте вокруг его камеры, не вытягивая руку.")
-                step("scope", "Наведите белое кольцо на жёлтую точку и замрите — кольцо заполнится, кадр снимется сам.")
-                step("arrow.right.circle", "Стрелка покажет, куда повернуться дальше. Сначала круг по горизонту, потом выше и ниже.")
-                PrimaryButton(title: "Начать", icon: "camera.fill") { model.begin() }
+            // Крупный шрифт на маленьком экране: карточка не помещается — прокручивается, заголовок цел.
+            ViewThatFits(in: .vertical) {
+                introCard
+                ScrollView { introCard }.scrollIndicators(.hidden)
             }
-            .padding(20)
-            .glassCard(radius: 28)
-            .readableWidth(560)
-            .padding(16)
+            .layoutPriority(1)
         }
+    }
+
+    private var introCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Как снять панораму 360°").font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            step("figure.stand", "Встаньте в центр комнаты. Держите телефон вертикально, на уровне глаз.")
+            step("arrow.triangle.2.circlepath", "Не сходите с места: поворачивайтесь сами, а телефон вращайте вокруг его камеры, не вытягивая руку.")
+            step("scope", "Наведите белое кольцо на жёлтую точку и замрите — кольцо заполнится, кадр снимется сам.")
+            step("arrow.right.circle", "Стрелка покажет, куда повернуться дальше. Сначала круг по горизонту, потом выше и ниже.")
+            PrimaryButton(title: "Начать", icon: "camera.fill") { model.begin() }
+        }
+        .padding(20)
+        .glassCard(radius: 28)
+        .readableWidth(560)
+        .padding(16)
     }
 
     private func step(_ icon: String, _ text: String) -> some View {
