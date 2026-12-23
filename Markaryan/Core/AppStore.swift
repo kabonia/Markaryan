@@ -66,7 +66,7 @@ struct SmetaProBackup: Codable {
             budget -= data.count
         }
         var scans: [String: Data] = [:]
-        for plan in workspace.floorPlans {
+        for plan in workspace.scannedPlans {
             guard let file = plan.modelFilename, scans[file] == nil,
                   let data = try? Data(contentsOf: scanFolder.appendingPathComponent(file)) else { continue }
             guard data.count <= budget else { skipped += 1; continue }
@@ -300,6 +300,8 @@ extension SmetaProBackup {
         }
         migrateProjectKinds()
         migrateWorkspaceExtras()
+        migrateAcceptance()
+        exchangeSharedObject()
         Task { [weak self] in await self?.refreshAICapabilities() }
     }
 
@@ -429,6 +431,7 @@ extension SmetaProBackup {
         activeProjectID = id
         UserDefaults.standard.set(id.uuidString, forKey: "activeProjectID")
         restoreWorkspace(workspace)
+        Task { await ObjectSync.refresh(self) }
     }
 
     @discardableResult
@@ -645,6 +648,7 @@ extension SmetaProBackup {
         if next.stamps != current.stamps || next.deletedIDs != current.deletedIDs || next.roomWorks != current.roomWorks {
             projectWorkspaces[index] = next
             scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+            ObjectSync.changed(self)
         }
         stampedWorkspace = next
     }
@@ -1017,6 +1021,12 @@ extension SmetaProBackup {
                 if named, workspace.id != Self.looseWorkID { reminder.title = task.title + " · " + name }
                 open.append(reminder)
             }
+            // Сроки замечаний напоминают так же: раньше срок проходил молча.
+            for remark in workspace.works?.remarks ?? [] where !remark.isClosed && !remark.awaitsCheck {
+                guard let due = remark.due, due >= today else { continue }
+                let title = String(format: "Замечание %lld: %@".tr, remark.number, remark.title)
+                open.append(ProjectTask(id: remark.id, title: named && workspace.id != Self.looseWorkID ? title + " · " + name : title, dueDate: due))
+            }
         }
         open.sort { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
         TaskReminders.sync(open)
@@ -1101,11 +1111,65 @@ extension SmetaProBackup {
         guard let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }) else { return }
         var book = projectWorkspaces[index].works ?? ObjectWorks()
         change(&book)
+        book.nameRooms(roomNames)
+        book.tidy()
         let next: ObjectWorks? = book.isEmpty ? nil : book
         guard projectWorkspaces[index].works != next else { return }
+        let due = projectWorkspaces[index].works?.remarks.map(\.due), nextDue = next?.remarks.map(\.due)
+        let closed = projectWorkspaces[index].works?.remarks.map(\.status), nextClosed = next?.remarks.map(\.status)
         projectWorkspaces[index].works = next
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         scheduleStamps()
+        // Срок или состояние замечания поменялись — напоминания тоже.
+        if due != nextDue || closed != nextClosed { syncReminders() }
+    }
+
+    /// Каждый запуск, пока есть что переносить: проверки «Приёмки», которые лежали только на этом iPhone, — в свои
+    /// объекты, а лишние комнаты «Приёмка: Гостиная» (скан после ремонта) — внутрь настоящих комнат.
+    private func migrateAcceptance() {
+        guard let folder = try? Self.projectImageFolder() else { return }
+        var moved: [LocalAcceptance] = []
+        for index in projectWorkspaces.indices {
+            var workspace = projectWorkspaces[index]
+            let local = LocalAcceptance(object: workspace.id == Self.looseWorkID ? nil : workspace.id)
+            if let local {
+                local.move(into: &workspace, photoFolder: folder)
+                moved.append(local)
+            }
+            guard workspace.adoptAfterScans() || local != nil else { continue }
+            projectWorkspaces[index] = workspace
+            if workspace.id == activeProjectID { restoreWorkspace(workspace) }
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        }
+        guard !moved.isEmpty else { return }
+        // Старые записи убираем, только когда новые уже на диске.
+        flush()
+        moved.forEach { $0.forget(photoFolder: folder) }
+    }
+
+    /// Общий объект: правки второго человека — при каждом входе в приложение, свои недосланные — при выходе.
+    private func exchangeSharedObject() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in if let self { await ObjectSync.refresh(self) } }
+        }
+        center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in if let self { ObjectSync.leaving(self) } }
+        }
+    }
+
+    /// Скан готовой комнаты — внутрь этой комнаты: в списке комнат, площади и актах его нет. Возвращает скан как есть.
+    @discardableResult
+    func keepAfterScan(_ plan: FloorPlan, of room: FloorPlan) -> FloorPlan {
+        var plan = plan
+        plan.name = String(format: "Скан после ремонта, %@".tr, WorksWaiting.day(plan.createdAt))
+        updateWorks { book in
+            book.scans.removeAll { $0.plan?.id == plan.id }
+            book.scans.insert(RoomAfterScan(roomID: room.id, date: plan.createdAt, plan: plan), at: 0)
+        }
+        // Файлы скана остаются: 3D‑модель готовой комнаты дособирается в фоне и открывается из этой комнаты.
+        floorPlans.removeAll { $0.id == plan.id }
+        return plan
     }
 
     // MARK: «Деньги» — чеки в объекте
@@ -1336,7 +1400,7 @@ extension SmetaProBackup {
             for photo in copy.projectPhotos { try? FileManager.default.removeItem(at: folder.appendingPathComponent(photo.filename)) }
         }
         if let folder = try? Self.planModelFolder() {
-            for file in copy.floorPlans.compactMap(\.modelFilename) + copy.floorPlans.compactMap({ $0.scan3D?.folder }) {
+            for file in copy.scannedPlans.compactMap(\.modelFilename) + copy.scannedPlans.compactMap({ $0.scan3D?.folder }) {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
             }
         }
@@ -1721,7 +1785,8 @@ extension SmetaProBackup {
         for workspace in projectWorkspaces where workspace.id != activeProjectID {
             if let plan = workspace.floorPlans.first(where: { $0.id == id }) { return plan }
         }
-        return nil
+        // Скан после ремонта уже лежит внутри своей комнаты.
+        return projectWorkspaces.lazy.compactMap { $0.works?.scans.first { $0.plan?.id == id }?.plan }.first
     }
 
     /// Сохранить уже существующий план там, где он лежит, — не добавляя его в открытый объект.
@@ -1731,6 +1796,12 @@ extension SmetaProBackup {
             guard let at = projectWorkspaces[index].floorPlans.firstIndex(where: { $0.id == plan.id }) else { continue }
             projectWorkspaces[index].floorPlans[at] = plan
             projectWorkspaces[index].touch(ProjectWorkspace.SyncKey.plan + plan.id.uuidString)
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+            return
+        }
+        for index in projectWorkspaces.indices {
+            guard let at = projectWorkspaces[index].works?.scans.firstIndex(where: { $0.plan?.id == plan.id }) else { continue }
+            projectWorkspaces[index].works?.scans[at].plan = plan
             scheduleSave(projectWorkspaces, key: "projectWorkspaces")
             return
         }
@@ -1781,7 +1852,15 @@ extension SmetaProBackup {
     /// Оплаченное — в «Оплаченные» (DataDeletionCenter.purge(plan:)).
     func deletePlan(_ plan: FloorPlan) {
         DataDeletionCenter.purge(plan: plan, projectName: objectName(activeProjectID))
+        // Название комнаты остаётся у её замечаний, даже когда самой комнаты уже нет.
+        updateWorks { _ in }
         floorPlans.removeAll { $0.id == plan.id }
+        // Сканы этой комнаты после ремонта — вместе с ней; замечания и акты остаются: это история работ.
+        let scans = objectWorks.scans.filter { $0.roomID == plan.id }
+        if !scans.isEmpty {
+            for scan in scans.compactMap(\.plan) { DataDeletionCenter.purge(plan: scan, projectName: objectName(activeProjectID)) }
+            updateWorks { $0.scans.removeAll { $0.roomID == plan.id } }
+        }
         // Работы комнаты (расчёт материалов) уходят вместе с ней.
         if let activeProjectID, let index = projectWorkspaces.firstIndex(where: { $0.id == activeProjectID }),
            projectWorkspaces[index].roomWorks?[plan.id.uuidString] != nil {

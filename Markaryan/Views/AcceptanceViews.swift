@@ -35,121 +35,8 @@ enum SurfaceKind: String, CaseIterable, Codable, Identifiable {
     var slopeMMPerM: Double { isFloor ? 2 : 1 }
 }
 
-struct AcceptanceCheck: Codable, Identifiable {
-    enum Kind: String, Codable { case flatness, defect }
-    var id = UUID()
-    var kind: Kind
-    var room: String
-    var title: String
-    var detail: String
-    var norm: String
-    var ok: Bool
-    var imageFile: String?
-    var date = Date()
-    var fixed = false
-    /// Замер в мм: вид проверки (`AcceptanceMeasureKind.rawValue`), отклонение и допуск. У старых записей и фото-дефектов — nil.
-    var measure: String? = nil
-    var deviationMm: Double? = nil
-    var toleranceMm: Double? = nil
-    /// Замер лидаром iPhone (точность ±2 мм); ручные замеры рейкой, уровнем, щупом — nil.
-    var lidar: Bool? = nil
-}
-
-extension AcceptanceCheck {
-    var measureKind: AcceptanceMeasureKind? { measure.flatMap(AcceptanceMeasureKind.init(rawValue:)) }
-
-    /// Пункт для рейтинга подрядчика: замер числами или неисправленное замечание по фото. Исправленное не отправляется
-    /// (так и написано в «Что уйдёт»), остальное тоже.
-    var item: AcceptanceItem? {
-        guard !fixed else { return nil }
-        if let measure, let deviationMm, let toleranceMm { return AcceptanceItem(kind: measure, deviationMm: deviationMm, toleranceMm: toleranceMm) }
-        if kind == .defect && !ok { return AcceptanceItem(kind: AcceptanceItem.defectKind) }
-        return nil
-    }
-
-    /// «Отклонение 3,5 мм · допуск 2 мм» в мм или дюймах — как выбрано в «м / ft».
-    var measureText: String? {
-        guard let deviationMm, let toleranceMm else { return nil }
-        let per = measureKind?.perMeter ?? false
-        return String(format: "Отклонение %@ · допуск %@".tr, AcceptanceUnits.text(deviationMm, perMeter: per), AcceptanceUnits.text(toleranceMm, perMeter: per))
-    }
-
-    /// Замер в акт: вид проверки, комната, отклонение против допуска.
-    static func measured(_ kind: AcceptanceMeasureKind, room: String, deviationMm: Double, detail: String? = nil, lidar: Bool = false) -> AcceptanceCheck {
-        let ok = AcceptanceMeasure.ok(deviationMm: deviationMm, toleranceMm: kind.toleranceMm)
-        return AcceptanceCheck(kind: .flatness, room: room, title: "\(kind.title.tr): \(ok ? "в норме".tr : "отклонение".tr)",
-                               detail: detail ?? String(format: "Замер: %@".tr, kind.tool.tr), norm: kind.norm, ok: ok,
-                               measure: kind.rawValue, deviationMm: deviationMm, toleranceMm: kind.toleranceMm, lidar: lidar ? true : nil)
-    }
-}
-
-/// Мм или дюймы — по переключателю «м / ft» (Units.imperial), числа — как у Units.length.
-enum AcceptanceUnits {
-    static var locale: Locale { AppLanguage.isRussian ? Locale(identifier: "ru_RU") : .current }
-    static func text(_ mm: Double, perMeter: Bool = false) -> String {
-        AcceptanceMeasure.format(mm: mm, perMeter: perMeter, imperial: Units.imperial, locale: locale, mmLabel: "мм".tr, perMeterLabel: "мм/м".tr)
-    }
-    static func unit(perMeter: Bool) -> String { Units.imperial ? (perMeter ? "″/ft" : "″") : (perMeter ? "мм/м".tr : "мм".tr) }
-}
-
-/// Проверки по объекту: в телефоне (JSON + картинки).
-@MainActor final class AcceptanceStore: ObservableObject {
-    static let shared = AcceptanceStore()
-    @Published private(set) var checks: [AcceptanceCheck] = []
-    private var objectKey = ""
-
-    private var folder: URL? {
-        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let url = base.appendingPathComponent("Acceptance", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
-    func load(object: UUID?) {
-        objectKey = object?.uuidString ?? "loose"
-        if let data = UserDefaults.standard.data(forKey: "acceptance.\(objectKey)"), let list = try? JSONDecoder().decode([AcceptanceCheck].self, from: data) {
-            checks = list.map { var c = $0; c.norm = Self.plainNorm(c.norm); return c }
-        } else { checks = [] }
-    }
-
-    /// Старые замеры лидаром хранили норму с номером таблицы СП — номера таблиц не пишем: такие подписи заменяем
-    /// ориентиром того же вида проверки (он переведён), остальные тексты не трогаем.
-    static func plainNorm(_ norm: String) -> String {
-        let old: [String: AcceptanceMeasureKind] = [
-            "СП 71.13330.2017, табл. 7.5 — высококачественная штукатурка: неровности до 2 мм, вертикаль до 1 мм на 1 м": .flatnessWallPaint,
-            "СП 71.13330.2017, табл. 7.4/7.5 — основание под плитку: неровности до 3 мм на 2 м": .flatnessWallTile,
-            "СП 71.13330.2017, табл. 8.5 — просвет под 2‑метровой рейкой до 2 мм (ламинат, паркет, линолеум)": .flatnessFloorLaminate,
-            "СП 71.13330.2017, табл. 8.5 — просвет под 2‑метровой рейкой до 4 мм (плитка)": .flatnessFloorTile,
-            "СП 71.13330.2017, табл. 7.5 — неровности до 2 мм, горизонталь до 1 мм на 1 м": .flatnessCeiling,
-        ]
-        if let kind = old[norm] { return kind.norm }
-        guard norm.hasPrefix("СП 71.13330.2017, табл."), let dash = norm.range(of: " — ") else { return norm }
-        return "ориентир по СП 71.13330.2017: " + norm[dash.upperBound...]
-    }
-    private func save() { if let data = try? JSONEncoder().encode(checks) { UserDefaults.standard.set(data, forKey: "acceptance.\(objectKey)") } }
-
-    func add(_ check: AcceptanceCheck, image: UIImage?) {
-        var c = check
-        if let image, let folder, let data = image.jpegData(compressionQuality: 0.82) {
-            let name = "\(c.id.uuidString).jpg"
-            // Фото квартиры — зашифрованы, пока телефон не разблокирован после включения.
-            try? data.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            c.imageFile = name
-        }
-        checks.insert(c, at: 0)
-        save()
-    }
-    func toggleFixed(_ id: UUID) { if let i = checks.firstIndex(where: { $0.id == id }) { checks[i].fixed.toggle(); save() } }
-    func remove(_ id: UUID) {
-        if let file = checks.first(where: { $0.id == id })?.imageFile, let folder { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
-        checks.removeAll { $0.id == id }
-        save()
-    }
-    func image(_ check: AcceptanceCheck) -> UIImage? {
-        guard let file = check.imageFile, let folder else { return nil }
-        return UIImage(contentsOfFile: folder.appendingPathComponent(file).path)
-    }
-}
+// Проверка, её состояние и путь «проверка → замечание → акт» — Core/RoomAcceptance.swift; хранятся проверки в объекте,
+// обращение к ним с этого экрана — `AcceptanceStore` (Core/AppStore+Works.swift).
 
 // MARK: Измерение ровности по глубине лидара
 
@@ -442,12 +329,6 @@ struct FlatnessScanView: View {
 
 // MARK: Дефекты по фото
 
-struct DefectReading: Codable {
-    struct Defect: Codable, Hashable { var title: String; var severity: String; var norm: String?; var fix: String?; var x: Double?; var y: Double? }
-    var defects: [Defect]
-    var summary: String?
-}
-
 enum DefectFinder {
     static func find(_ image: UIImage, room: String) async throws -> DefectReading {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Поиск дефектов работает через сервер приложения.") }
@@ -539,10 +420,7 @@ struct AcceptanceView: View {
         .navigationTitle("Приёмка").navigationBarTitleDisplayMode(.inline).featureIntro(.acceptance)
         .onAppear { acceptance.load(object: store.inObject ? store.activeProjectID : nil) }
         .fullScreenCover(isPresented: $scanning) {
-            FlatnessScanView { checks, image in
-                // Новые — сверху: сначала второй пункт, затем первый с картой, чтобы ровность шла первой.
-                for (i, check) in checks.enumerated().reversed() { acceptance.add(check, image: i == 0 ? image : nil) }
-            }
+            FlatnessScanView { checks, image in acceptance.add(checks, image: image) }
         }
         .fullScreenCover(isPresented: $showCamera) { CameraCaptureView(image: $photo).ignoresSafeArea() }
         .onChange(of: pickerItem) { _, item in
@@ -715,14 +593,7 @@ struct AcceptanceView: View {
         defer { finding = false; photo = nil }
         do {
             let reading = try await DefectFinder.find(image, room: room)
-            if reading.defects.isEmpty {
-                acceptance.add(AcceptanceCheck(kind: .defect, room: room, title: "Дефектов не видно", detail: reading.summary ?? "По фото замечаний нет", norm: "Визуальный осмотр", ok: true), image: image)
-            } else {
-                let marked = DefectFinder.marked(image, reading.defects)
-                for (i, d) in reading.defects.enumerated() {
-                    acceptance.add(AcceptanceCheck(kind: .defect, room: room, title: "\(i + 1). \(d.title)", detail: d.severity.tr + (d.fix.map { " · " + String(format: "исправить: %@".tr, $0) } ?? ""), norm: d.norm ?? "Визуальный осмотр", ok: false), image: i == 0 ? marked : nil)
-                }
-            }
+            acceptance.add(reading, image: reading.defects.isEmpty ? image : DefectFinder.marked(image, reading.defects), room: room)
             Haptics.success()
         } catch {
             self.error = error.localizedDescription

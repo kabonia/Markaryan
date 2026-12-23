@@ -53,7 +53,7 @@ MainActor.assumeIsolated {
     check(AppPlace.creditsHistory.stays(in: .credits) && !AppPlace.credits.stays(in: .objects), "внутри кредитов")
     // Каждое место: родная вкладка видна в панели, ключи не совпадают, шаг окна сам по себе — окно.
     let all: [AppPlace] = [
-        .room(a), .wall(a, 0), .apartment(a), .house("h1"), .allRooms, .objectMap, .repairPath, .stage(1), .files, .file("renders/1.jpg"), .documents, .contracts, .contract(a), .example, .allFunctions,
+        .room(a), .materialsRoom(a), .priceRoom(a), .drawingsRoom(a), .networksRoom(a), .wall(a, 0), .apartment(a), .house("h1"), .allRooms, .objectMap, .repairPath, .stage(1), .files, .file("renders/1.jpg"), .documents, .contracts, .contract(a), .example, .allFunctions,
         .scanRoom, .planPhoto, .roomBySize, .drawRoom, .outlineFloor, .roomByPhotos, .readyRoom, .importRoom, .houseOutside, .houseFromRooms,
         .ruler, .area, .bubbleLevel, .level, .parcel, .cameraAccess, .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .variants, .ideas, .studio,
         .studioRoom(a), .walk, .walkRoom(a), .movie, .clientVideo, .panorama, .item3D, .drawings, .networks, .openings, .cad, .spending,
@@ -61,7 +61,7 @@ MainActor.assumeIsolated {
         .stores, .receipts, .scanReceipt, .payments, .payment(a), .calculators, .calculator("tiles"), .myCalculations, .calculation(a),
         .countPhoto, .priceSources, .priceList, .proposal, .schedule, .work(a), .remarks, .remark(a), .newRemark(), .acceptance, .acceptRoom(a), .act(a),
         .comparePlan, .reports, .report(a), .team, .invite, .crewLink(a), .whoSees, .tasks, .task(a), .findMaster, .contact(a), .diary, .passport, .checklists, .objects, .object(a),
-        .library(a), .archive, .newObject, .joinByCode, .addRoom, .send, .sendRoom(a), .sendTo(a), .profile, .credits, .creditsHistory, .requisites,
+        .library(a), .archive, .newObject, .joinByCode, .addRoom, .send, .sendRoom(a), .sendTo(a), .sendFile("smeta"), .profile, .credits, .creditsHistory, .requisites,
         .settings, .city, .notifications, .nikaSettings, .help, .support, .ticket("1"), .myFiles, .siri, .privacy, .aiConsent, .about, .nika, .process("x")]
     for place in all {
         check(AppTab.bar.contains(place.home), "\(place) — родная вкладка есть в панели")
@@ -83,6 +83,13 @@ MainActor.assumeIsolated {
     }
     check(AppPlace.feature("roomDesign").resolved(room: a) == .room(a, .design), "дизайн — в последней комнате")
     check(AppPlace.feature("market").resolved(room: nil) == .addRoom, "комнат нет — «Добавить комнату»")
+    // «Сколько купить» и «Цена этого дизайна» — сам экран, а не вкладка комнаты; по ссылке под ним лежит эта комната.
+    check(AppPlace.feature("roomMaterials").resolved(room: a) == .materialsRoom(a), "сколько купить — сразу")
+    check(AppPlace.feature("market").resolved(room: a) == .priceRoom(a), "цена дизайна — сразу")
+    check(AppPlace.materialsRoom(a).under == .room(a, .estimate) && AppPlace.wall(a, 2).under == .room(a, .dims), "под экраном комнаты — она сама")
+    check(AppPlace.drawingsRoom(a).under == .room(a) && AppPlace.estimate.under == nil && AppPlace.room(a).under == nil, "у остальных снизу ничего")
+    check(all.allSatisfy { $0.under == nil || $0.under?.home == $0.home }, "комната снизу — на той же вкладке")
+    check(AppPlace.cad.stays(in: .sendFile("smeta")), "«Для программ» — и внутри одного файла")
     check(AppPlace.feature("apartment").resolved(room: a) == .objectMap && AppPlace.wholeFlat.resolved(room: nil) == .objectMap, "вся квартира")
     // Родные вкладки по адресной книге: паспорт, дневник и предмет в 3D — «Дом», ровность стен — «Работы».
     check([AppPlace.passport, .diary, .item3D, .parcel].allSatisfy { $0.home == .home }, "живут на «Доме»")

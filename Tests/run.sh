@@ -208,9 +208,17 @@ swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" Tests/Contacts/main.swift -o 
 # Приёмка в мм: допуски СП, «в норме» как на сервере, пункты для рейтинга подрядчика, мм и дюймы.
 swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main.swift -o "$OUT/markaryan-acceptance-tests"
 "$OUT/markaryan-acceptance-tests"
-# Комплект объекта и ссылка подрядчику: без бюджета, смет и итогов; исполнителю — только его задачи.
-swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
+# «Работы и приёмка»: старые сохранения, проверка → замечание → акт → подписи, путь замечания, этапы объекта, «Ждёт вас»,
+# график, скан после ремонта и слияние двух участников (Fixtures/works-284.json записан кодом прошлой версии).
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
+"$OUT/markaryan-works-tests"
+# Комплект объекта и ссылка подрядчику: без бюджета, смет и итогов; мастеру — только своё; что обещано до создания кода.
+swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" "$CORE/ObjectAccess.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
 "$OUT/markaryan-contractor-kit-tests"
+# «Кто видит объект»: люди и ссылки из ответов нового и прежнего сервера, отказы, очередь «Закроем, когда появится связь»,
+# вход по коду без порчи чужого объекта.
+swiftc -swift-version 5 -O "$CORE/ObjectPeople.swift" "$CORE/SharedObject.swift" Tests/ObjectPeople/Stubs.swift Tests/ObjectPeople/main.swift -o "$OUT/markaryan-object-people-tests"
+"$OUT/markaryan-object-people-tests"
 # Смета по документам без сети: чтение документов, давальческое, проверка сметы, ГПР и риск неустойки, хранение настроек.
 swiftc -swift-version 5 -O "$CORE/DocReading.swift" "$CORE/SupplySplit.swift" "$CORE/EstimateChecks.swift" "$CORE/ContractSchedule.swift" "$CORE/EstimateScope.swift" "$CORE/SmetaWorkspace.swift" Tests/Smeta/main.swift -o "$OUT/markaryan-smeta-tests"
 "$OUT/markaryan-smeta-tests"
