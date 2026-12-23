@@ -164,6 +164,27 @@ extension Remark {
         log.append(RemarkEvent(.fixed, date: date, note: note, photo: photo))
     }
 
+    /// Мастер ответил по ссылке. Первое фото — «стало», остальные остаются в истории рядом с ним.
+    mutating func fix(photos: [UUID], note: String, at date: Date) {
+        fix(photo: photos.first, note: note, at: date)
+        // Слова прошлой попытки к этой не относятся.
+        fixNote = note
+        log[log.count - 1].more = Array(photos.dropFirst())
+    }
+
+    /// Мастер передумал: «Исправил» нажато по ошибке. Замечание снова у него — раз ответил, значит, видел его.
+    mutating func undoFix(at date: Date = Date()) {
+        guard awaitsCheck else { return }
+        if log.last?.kind == .fixed { log.removeLast() }
+        afterPhoto = nil
+        fixedAt = nil
+        fixNote = ""
+        status = pending
+        guard !isDelivered else { return }
+        sentAt = [date, returnedAt, editedAt].compactMap { $0 }.max()
+        if status == .open { status = .sent }
+    }
+
     /// Принято: замечание закрыто.
     mutating func accept(at date: Date = Date()) {
         keepPast()
@@ -177,9 +198,13 @@ extension Remark {
         guard isClosed else { return }
         if log.last?.kind == .accepted { log.removeLast() }
         closedAt = nil
-        if fixedAt != nil { status = .fixed }
-        else if let returnedAt, returnedAt >= sentAt ?? .distantPast { status = .returned }
-        else { status = log.contains { $0.kind == .returned } ? .returned : (sentAt == nil ? .open : .sent) }
+        status = fixedAt == nil ? pending : .fixed
+    }
+
+    /// Где замечание, пока его не исправили: новое, у мастера или вернули ему.
+    private var pending: Status {
+        if let returnedAt, returnedAt >= sentAt ?? .distantPast { return .returned }
+        return log.contains { $0.kind == .returned } ? .returned : (sentAt == nil ? .open : .sent)
     }
 
     /// Вернуть мастеру или, если уже закрыто, снова в работу. Фото прошлой попытки уходит в историю, а не пропадает.
@@ -220,6 +245,8 @@ extension Remark {
         var date: Date?
         var note: String = ""
         var photo: UUID?
+        /// Остальные фото шага: мастер прислал по ссылке несколько.
+        var more: [UUID] = []
     }
 
     /// Что уже было и чего ждём: «нашли → ушло мастеру → исправлено → вернули → …».
@@ -233,7 +260,7 @@ extension Remark {
             case .returned: title = "вернули в работу"
             case .accepted: title = "закрыто"
             }
-            steps.append(PathStep(title: title, date: event.date, note: event.note, photo: event.photo))
+            steps.append(PathStep(title: title, date: event.date, note: event.note, photo: event.photo, more: event.more))
         }
         if awaitsCheck { steps.append(PathStep(title: "ваша проверка")) }
         else if needsSending { steps.append(PathStep(title: "отправить мастеру")) }

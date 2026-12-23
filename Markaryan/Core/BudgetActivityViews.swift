@@ -177,7 +177,8 @@ struct BudgetGauge: View {
             let outer = canvas.width / 2 - line * 1.4
             for index in 0...12 {
                 let long = index == 0 || index == 10 || index == 12
-                let angle = (135 + 270 * Double(index) / 12) * Double.pi / 180
+                let degrees: Double = 135 + 270 * Double(index) / 12
+                let angle: Double = degrees * Double.pi / 180
                 let length = canvas.width * (long ? 0.1 : 0.05)
                 var path = Path()
                 path.move(to: CGPoint(x: c.x + outer * CGFloat(cos(angle)), y: c.y + outer * CGFloat(sin(angle))))

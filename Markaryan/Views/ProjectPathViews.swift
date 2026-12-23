@@ -976,13 +976,13 @@ struct AppSearchView: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    /// Каждый инструмент сразу открывает камеру или счёт. На месте «Площади» встанет «Уровень», когда приедет его экран.
+    /// Каждый инструмент сразу открывает камеру или счёт. «Площадь» — в самой «Рулетке», в поиске и во «Всех функциях».
     private var tools: [MaketGlassFunction] {
         [.place(.ruler, "ruler", "Рулетка", open: open),
          .place(.scanRoom, "scan", "Скан комнаты", open: open),
          .place(.barcode, "box", "Штрихкод", open: open),
          .place(.scanReceipt, "receipt", "Снять чек", open: open),
-         .place(.area, "photomeasure", "Площадь", open: open),
+         .place(.bubbleLevel, "shield", "Уровень", open: open),
          .place(.level, "screed", "Ровность стен", open: open),
          .place(.panorama, "photo", "Панорама", open: open),
          .place(.countPhoto, "count", "Посчитать штуки", open: open)]

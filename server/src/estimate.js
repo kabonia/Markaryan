@@ -8,6 +8,7 @@ import * as hermes from './providers/hermes.js';
 import { ApiError, request, readJSON, parseLooseJSON, mapLimit, addCost, outOfFunds, isOutOfFunds, checkBudget, markUnmetered, addUnmeteredEstimate } from './util.js';
 import { PRICE_SEARCH_USD } from './pricing.js';
 import { normalizePlace } from './market.js';
+import { shopEstimate, unknownItems, preferredSites } from './shop-prices.js';
 
 const CACHE_DAYS = 7;
 const BATCH = 5;
@@ -44,7 +45,7 @@ const writeCache = () => {
   cacheTimer.unref?.();
 };
 /** Для тестов: забыть кэш в памяти. */
-export function resetCache() { cacheMemo = null; cacheDir = null; if (cacheTimer) { clearTimeout(cacheTimer); cacheTimer = null; } }
+export function resetCache() { blockedSites.clear(); cacheMemo = null; cacheDir = null; if (cacheTimer) { clearTimeout(cacheTimer); cacheTimer = null; } }
 const key = (city, item) => `${normalizePlace(city)}|${String(item.name).toLowerCase().trim()}|${String(item.unit || '').toLowerCase()}`;
 
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
@@ -175,11 +176,15 @@ ${unitRule}${opts.strict ? '\nМинимум 2 независимых источ
   return { system: webSystem, content: `Город: ${city}. Цены в магазинах и у мастеров города ${city}.\n${list}`, list, unitRule };
 }
 
+/** Сайты, которые поиск открыть не может (узнали из его отказа): в фильтр больше не ставим — до перезапуска. */
+const blockedSites = new Set();
+
 async function askModel(city, items, opts = {}) {
   const { apiKey, base, helperModels } = config.openrouter;
   // «quality» (estimates from documents): a strong model and more sources per line.
   const primary = opts.model || helperModels[0] || 'anthropic/claude-haiku-5.5';
-  const { system: webSystem, content, list, unitRule } = pricePrompt(city, items, opts);
+  // Свой запрос (opts.prompt) — у сравнения магазинов: другие слова и другой ответ, остальное то же.
+  const { system: webSystem, content, list, unitRule } = opts.prompt || pricePrompt(city, items, opts);
   // Hermes: цены из знания рынка (батч ~1 мин, без лимита 300 с на веб-агента); веб с ссылками — путь OpenRouter.
   const knowledgeSystem = `Ты сметчик. Оцени актуальные рыночные цены в рублях в городе ${city} (или ближайшем крупном городе региона) на текущий год по своему знанию рынка — без веб-поиска.
 Для каждой позиции: цена за единицу — low (дёшево), typical (обычная рыночная), high (дорого); единица измерения; количество (возьми из запроса или вычисли из описания);
@@ -201,6 +206,8 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
     } catch (error) { console.warn(`[estimate] hermes prices failed: ${error.message}`); }
   }
   if (!apiKey) throw new ApiError(503, 'ИИ не настроен на сервере.');
+  // Искать только на этих сайтах (сравнение магазинов): тогда у всех позиций одни и те же магазины.
+  let sites = (opts.sites || []).map(([, site]) => site).filter((site) => !blockedSites.has(site));
   const once = async (slug) => {
     // Модели не Anthropic OpenRouter раздаёт десяткам поставщиков, по цене и скорости они расходятся в разы (замер
     // 14.12.2026: от $0,03/0,26 до $0,6/2,4 за млн токенов; один держал пачку 15 с и вернул ошибку). Берём самого
@@ -214,12 +221,20 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
         // Думающие модели тратят токены ответа на рассуждение: короткое рассуждение и запас 10 000,
         // чтобы JSON с ценами не обрывался на середине (обрыв — повтор и двойной расход).
         max_tokens: opts.maxTokens || 10_000, reasoning: { effort: 'low', exclude: true }, ...(Object.keys(provider).length ? { provider } : {}),
-        plugins: [{ id: 'web', max_results: opts.maxResults || 5 }], usage: { include: true } }),
+        plugins: [{ id: 'web', max_results: opts.maxResults || 5, ...(sites.length ? { include_domains: sites } : {}) }], usage: { include: true } }),
     }, 240_000);
     const body = await readJSON(response);
     addCost(body?.usage);
     if (response.status === 402) throw outOfFunds('OpenRouter: на счёте закончились кредиты. Пополните баланс.');
     if (response.status === 403 && /limit/i.test(body?.error?.message || '')) throw outOfFunds('OpenRouter: ключ сервера исчерпал свой лимит расходов.');
+    const reason = sites.length ? JSON.stringify(body?.error || body?.choices?.[0]?.error || '') : '';
+    const refused = sites.filter((site) => reason.includes(site));
+    if (refused.length || (sites.length && response.status === 400)) {
+      // Поиск не принял сайт из фильтра: названные больше не спрашиваем; не назвал — этот запрос идёт без фильтра.
+      for (const site of refused) blockedSites.add(site);
+      sites = refused.length ? sites.filter((site) => !refused.includes(site)) : [];
+      return once(slug);
+    }
     if (!response.ok) throw new ApiError(502, 'Поиск цен не ответил. Попробуйте позже.', { retryable: true });
     const choice = body?.choices?.[0];
     const text = choice?.message?.content ?? '';
@@ -244,9 +259,10 @@ ${unitRule}${opts.strict ? '\ntypical — реалистичная рыночн�
 export function missingCount(body, opts = {}) {
   const city = clean(body?.city, 60) || 'Москва';
   const items = (Array.isArray(body?.items) ? body.items : []).slice(0, Math.min(Number(body?.maxItems) || 40, 200))
-    .map((it) => ({ name: clean(it?.name, 200), unit: clean(it?.unit, 20), hint: clean(it?.hint, 300) })).filter((it) => it.name);
+    .map((it) => ({ name: clean(it?.name, 200), amount: clean(it?.amount, 60), unit: clean(it?.unit, 20), hint: clean(it?.hint, 300) })).filter((it) => it.name);
   const cache = readCache();
   const fresh = (entry) => entry && Date.now() - entry.at < CACHE_DAYS * 86_400_000;
+  if (body?.shops === true) return unknownItems(city, items, cache, fresh).length;
   return items.filter((it) => it.hint || !fresh(cache[`${opts.cacheTag || ''}${key(city, it)}`])).length;
 }
 
@@ -262,6 +278,12 @@ export async function priceEstimate(body, opts = {}) {
   if (!items.length) throw new ApiError(400, 'Нет позиций для сметы.');
 
   const cache = readCache();
+  // «Сравнить магазины»: у каждой позиции — цены разных магазинов города. Цены «по памяти» (Hermes) здесь не нужны.
+  if (body?.shops === true) {
+    const rows = await shopEstimate({ city, items, prefer: preferredSites(body.prefer), cache, fresh, save: writeCache,
+      ask: (batch, options) => ask(city, batch, { ...opts, ...options, webOnly: true, maxResults: 10, maxTokens: 14_000 }) });
+    return { city, updatedAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), items: rows };
+  }
   const missing = items.filter((it) => it.hint || !fresh(cache[keyOf(it)]));
   if (missing.length) {
     // Small batches in parallel: a long list makes the web-search model answer with prose instead of JSON.

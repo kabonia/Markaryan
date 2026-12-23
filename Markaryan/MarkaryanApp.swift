@@ -94,6 +94,8 @@ import Combine
                 // Подлинность приложения для запросов к ИИ (App Attest) — тихо, в фоне, раз в несколько дней.
                 Task { await AppIntegrity.refreshIfNeeded() }
                 DocEstimateCenter.shared.resumeAll()
+                // Оплаченные файлы для программ, которых не дождались на экране, — в телефон.
+                Task { await CADJobCollector.refresh() }
                 // Сцена могла смениться (iPad, раскладной экран) — окно сообщений переезжает к ней.
                 NoticeWindow.shared.install()
             }
