@@ -506,7 +506,8 @@ struct ARMeasureView: View {
         // Углы набраны: ссылка и голос их не закроют.
         .holdsScreen(!model.points.isEmpty || draft != nil)
         .helperScreen(title)
-        .featureIntro(.ar)
+        // Шапка своя, одной строкой: системная полоса ставила над ней вторую «?».
+        .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .ar) }
         .sheet(isPresented: $showSizes) { sizesSheet }
         .sheet(item: $result) { item in
@@ -563,7 +564,20 @@ struct ARMeasureView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.points.count)
     }
 
+    /// Одна строка: крестик, название, фонарик, «?» и «Начать заново». Не помещаются все (узкий экран, крупный шрифт) — «?»
+    /// уступает место: памятка нужна до первых углов.
     private var topBar: some View {
+        ViewThatFits(in: .horizontal) {
+            topRow(help: true)
+            topRow(help: !canRestart)
+        }
+        .padding(.horizontal, 12)
+    }
+
+    /// Углов уже два и больше: «Начать заново» — с вопросом.
+    private var canRestart: Bool { model.mode == .area && model.points.count >= 2 }
+
+    private func topRow(help: Bool) -> some View {
         HStack(spacing: 10) {
             CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { close() }
             Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.onScene)
@@ -573,14 +587,9 @@ struct ARMeasureView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             TorchButton()
-            if model.mode == .area, model.points.count >= 2 {
-                // Памятка нужна до первых углов; дальше на её месте — «Начать заново», с вопросом.
-                CircleGlassButton("arrow.counterclockwise", label: "Начать заново", tone: .dark) { confirmReset = true }
-            } else {
-                CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true }
-            }
+            if help { CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true } }
+            if canRestart { CircleGlassButton("arrow.counterclockwise", label: "Начать заново", tone: .dark) { confirmReset = true } }
         }
-        .padding(.horizontal, 12)
     }
 
     private var modePicker: some View {
@@ -787,6 +796,7 @@ struct ARMeasureView: View {
                                     button: model.denied ? "Открыть настройки" : "Включить камеру", icon: "camera") {
                         if model.denied { MaketCamera.openSettings(from: forRoom ? (RoomScanView.lidarAvailable ? .outlineFloor : .scanRoom) : (model.mode == .area ? .area : .ruler)) } else { model.requestAccess() }
                     }
+                    MaketLink("Как пользоваться") { showHelp = true }
                 } else {
                     MaketEmptyState(clip: "ruler", title: "Рулетка здесь не работает", text: "На этом устройстве камера не меряет расстояния. Впишите размеры с обычной рулетки.",
                                     button: "По размерам", icon: "ruler") { leave(to: .roomBySize) }

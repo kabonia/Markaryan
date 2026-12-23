@@ -128,7 +128,7 @@ private struct RoomLookBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if facts.rendering { progress }
-            RoomVariantPictures(variant: variant, tag: String(format: "Вариант %lld".tr, variant.number)) { shown = $0 }
+            RoomVariantPictures(plan: plan, variant: variant, tag: String(format: "Вариант %lld".tr, variant.number)) { shown = $0 }
             if variant.proposal.isSimple { RoomSimpleNote() }
             status
             if let button = RoomButton.second(.design, facts), case .makeRenders = button.action {
@@ -259,7 +259,7 @@ private struct RoomVariantGrid: View {
             Button("Удалить", role: .destructive) { withAnimation(.snappy) { _ = store.deleteDesign(variant.id, planID: plan.id) } }
             Button("Отмена", role: .cancel) {}
         } message: { _ in
-            Text("Мебель, отделка и картинки этого варианта удалятся. Оплаченные картинки останутся в «Моих файлах».")
+            Text("Мебель, отделка и картинки этого варианта удалятся. Оплаченное останется в «Оплаченных».")
         }
     }
 
@@ -284,7 +284,7 @@ private struct RoomVariantTile: View {
 
     private var face: some View {
         VStack(alignment: .leading, spacing: 0) {
-            DesignPicture(design: variant.proposal).frame(height: 112)
+            DesignPicture(plan: plan, design: variant.proposal).frame(height: 112)
                 .overlay(alignment: .topLeading) { if variant.chosen { MaketTag("Выбран", kind: .action).padding(8) } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: String(format: "Вариант %lld".tr, variant.number)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
@@ -352,7 +352,10 @@ private struct RoomDesignActions: View {
             }
             if !opens3D { PlaceRow(.studioRoom(plan.id), "cube", "Открыть в 3D", "мебель и отделка — своими руками", clip: "studio") }
             PlaceRow(.walkRoom(plan.id), "figure.walk", "Прогулка", "пройтись по комнате", clip: "tour")
-            PlaceRow(.tryFinish, "paintbrush", "Примерить отделку", "пол, стены и потолок на фото", clip: "roller", last: variant == nil)
+            NavigationLink { PlaceStep { TryFinishPage(planID: plan.id) } } label: {
+                MaketActionRowLabel(symbol: "paintbrush", title: "Примерить отделку", detail: "пол, стены и потолок на фото", separator: variant != nil, clip: "roller")
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
             if variant != nil { presentation }
         }
         .sheet(isPresented: $editing) { if let variant { RoomEditSheet(plan: plan, design: variant.proposal) } }

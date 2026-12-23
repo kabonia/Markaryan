@@ -271,14 +271,20 @@ struct RoomTapeRow: View {
     var note: String? = nil
     let check: (Int) -> Void
 
+    /// Способ неизвестен и ничего не сверяли — просьба уже стоит первой строкой, второй раз её не пишем.
+    private var hint: String? {
+        let asked = note == nil && report.method == nil && report.checked.isEmpty
+        return asked ? nil : MeasureWords.hint(report)
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: report.isVerified ? "checkmark.seal.fill" : "ruler").font(.title3.weight(.semibold))
                 .foregroundStyle(report.isVerified ? Theme.success : Theme.accentDeep)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(note ?? MeasureWords.title(report)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                if let hint = MeasureWords.hint(report) { Text(hint).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
+                Text(note ?? MeasureWords.lead(report)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                if let hint { Text(hint).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -296,18 +302,24 @@ enum MeasureWords {
     /// «Скан, ±2–3 см», «Сверено рулеткой: стена А ✓».
     static func title(_ report: MeasureReport) -> String {
         if report.isVerified { return String(format: "Сверено рулеткой: %@".tr, report.checked.map(MaketWalls.title).joined(separator: ", ")) }
-        guard let method = report.method else { return "Как мерили — не записано".tr }
+        guard let method = report.method else { return "Рулеткой ещё не сверяли".tr }
         let word = method.title.tr
         guard method != .manual else { return "Размеры — по рулетке".tr }
         return String(format: "Обмер: %@, %@".tr, word, method.tolerance.tr)
     }
 
+    /// Первая строка у комнаты: как мерили, а способ не записан — сразу что сделать.
+    static func lead(_ report: MeasureReport) -> String {
+        guard report.method == nil, report.checked.isEmpty else { return title(report) }
+        return hint(report) ?? title(report)
+    }
+
     /// Что сделать; nil — делать нечего.
     static func hint(_ report: MeasureReport) -> String? {
         guard let next = report.next, report.method != .manual else { return nil }
-        let wall = MaketWalls.title(next)
-        if !report.checked.isEmpty { return String(format: "Сверьте ещё: %@".tr, wall) }
-        return String(format: (report.method?.approximate == true ? "Измерьте: %@ — подгоним весь план" : "Измерьте: %@ — поправим эту стену").tr, wall)
+        let wall = MaketWalls.letter(next)
+        if !report.checked.isEmpty { return String(format: "Сверьте ещё стену %@".tr, wall) }
+        return String(format: (report.method?.approximate == true ? "Измерьте рулеткой стену %@ — подгоним весь план" : "Измерьте рулеткой стену %@ — поправим план").tr, wall)
     }
 
     static func outcome(_ outcome: MaketTape.Outcome, wall: Int) -> String {
@@ -323,7 +335,7 @@ enum MeasureWords {
     static func short(_ plan: FloorPlan) -> String {
         let report = MeasureReport(plan)
         if report.isVerified { return "сверено рулеткой".tr }
-        guard let method = report.method else { return "способ не записан".tr }
+        guard let method = report.method else { return "не сверено рулеткой".tr }
         return method == .manual ? method.title.tr : method.title.tr + ", " + method.tolerance.tr
     }
 

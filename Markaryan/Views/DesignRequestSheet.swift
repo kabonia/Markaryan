@@ -215,15 +215,15 @@ struct DesignRequestSheet: View {
         if onlySimple {
             PrimaryButton(title: "Простой вариант · бесплатно", icon: "wand.and.stars") { submit(simple: true) }.maketDisabled(wait, dims: false)
             Text(network.online ? "ИИ сейчас недоступен — мебель расставит сам iPhone." : "Нет связи — мебель расставит сам iPhone.")
-                .captionStyle().multilineTextAlignment(.center)
+                .pinnedNote()
         } else {
             PrimaryButton(title: gate.button("Сделать дизайн"), icon: gate.missing == nil ? "wand.and.stars" : "plus") { press(gate) }
                 .maketDisabled(wait ?? (gate.enabled ? nil : gate.note), dims: false)
-            if gate.missing != nil, let note = gate.note { Text(verbatim: note).captionStyle().multilineTextAlignment(.center) }
+            if gate.missing != nil, let note = gate.note { Text(verbatim: note).pinnedNote() }
             if gate.missing != nil, wait == nil, onSimple != nil {
                 MaketButton(title: "Простой вариант · бесплатно", icon: "iphone", primary: false, fill: true) { submit(simple: true) }
             } else if let path {
-                Text(verbatim: path).captionStyle().multilineTextAlignment(.center)
+                Text(verbatim: path).pinnedNote()
             }
         }
     }
@@ -269,6 +269,13 @@ struct DesignRequestSheet: View {
         if item.palette.count > 1 { proposal.floor.color = item.palette[1] }
         proposal.renderPromptEnglish = item.english
         return proposal
+    }
+}
+
+private extension View {
+    /// Подписи под кнопкой — от левого края, как и причина, почему она серая.
+    func pinnedNote() -> some View {
+        captionStyle().multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -6,7 +6,7 @@ import Metal
 
 // MARK: - The plan by hand
 
-/// «Все размеры»: каждая стена, потолок, окна и двери строками — и сводка площадей.
+/// «Изменить размеры»: каждая стена, потолок, окна и двери строками — и сводка площадей. Читают размеры в `PlanMeasurementsView`.
 /// Corrections of the plan: wall lengths, the ceiling, doors and windows, square corners. The furniture of every
 /// concept moves with the walls. Nothing is saved until «Сохранить».
 struct PlanEditorView: View {
@@ -61,8 +61,8 @@ struct PlanEditorView: View {
             else { ProgressView().tint(Theme.orange).frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .background(Theme.background)
-        .navigationTitle("Все размеры").helperScreen("Все размеры")
-        .assistantScreen("planEditor", title: "Все размеры".tr, tools: Self.assistantTools,
+        .navigationTitle("Изменить размеры").helperScreen("Изменить размеры")
+        .assistantScreen("planEditor", title: "Изменить размеры".tr, tools: Self.assistantTools,
                          details: { assistantDetails }, handle: { action in voiceHandle(action) })
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -221,11 +221,14 @@ struct PlanEditorView: View {
         }
         ShareLink(item: PlanMeasurementsView.shareText(plan)) { SecondaryActionLabel(title: "Отправить размеры текстом", icon: "square.and.arrow.up") }
             .buttonStyle(PremiumPressStyle())
-        MaketActionGroup {
-            PlaceLink(place: .materialsRoom(plan.id)) {
-                MaketActionRowLabel(symbol: "function", title: "Сколько купить", detail: "размеры комнаты уже подставлены")
+        // Правки ещё не сохранены — считать было бы по старым размерам, да и экран занят.
+        if history.isEmpty {
+            MaketActionGroup {
+                PlaceLink(place: .materialsRoom(plan.id)) {
+                    MaketActionRowLabel(symbol: "function", title: "Сколько купить", detail: "размеры комнаты уже подставлены", separator: false)
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
             }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
         }
     }
 
@@ -387,7 +390,7 @@ struct PlanEditorView: View {
             notice = text
             Haptics.success()
         } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Все размеры")
+            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Изменить размеры")
             notice = nil
             Haptics.warning()
         }
@@ -426,7 +429,7 @@ struct PlanEditorView: View {
             notice = String(format: "Выпрямлено углов: %lld.".tr, result.corners)
             Haptics.success()
         } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Все размеры")
+            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Изменить размеры")
             notice = nil
             Haptics.warning()
         }
@@ -714,7 +717,7 @@ struct OpeningFormView: View {
             try onSave(spec)
             dismiss()
         } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Все размеры")
+            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Изменить размеры")
         }
     }
 }

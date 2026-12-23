@@ -44,11 +44,13 @@ enum FinishCatalog {
 
 /// «Примерить отделку»: на фото комнаты или на стене своего макета.
 struct TryFinishPage: View {
+    /// Комната, со страницы которой пришли: стены — её, фото ляжет к ней, а смета возьмёт её размеры, без платной оценки по фото.
+    var planID: UUID? = nil
     @State private var onWall = false
 
     var body: some View {
         Group {
-            if onWall { MaketMaterialEntry(embedded: true) } else { FinishTryOnView() }
+            if onWall { MaketMaterialEntry(embedded: true, room: planID) } else { FinishTryOnView(planID: planID) }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             MaketSegments(selection: $onWall, items: [(false, "На фото", "photo"), (true, "На моей стене", "square.split.bottomrightquarter")], fill: true)

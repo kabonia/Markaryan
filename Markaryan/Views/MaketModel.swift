@@ -187,22 +187,19 @@ struct MaketModelView: View {
         rotated.draw(depth, at: .zero)
     }
 
-    private func hasMark(_ room: UUID, _ status: MaketStatus) -> Bool {
-        captions[room] == nil && (numbers[room] != nil || status != .idle)
-    }
+    /// «Не начато» значком не отмечаем: пустой серый кружок ничего не говорит.
+    private func hasMark(_ id: UUID, _ status: MaketStatus) -> Bool { numbers[id] != nil || captions[id] == nil && status != .idle }
 
-    /// Номер комнаты или знак её состояния. Пустой серый кружок ничего не говорил — его нет.
-    @ViewBuilder private func mark(_ number: Int?, _ status: MaketStatus, plain: Bool) -> some View {
-        let size: CGFloat = compactChips ? 20 : 24
-        if plain {
-            EmptyView()
-        } else if let number {
-            Text(verbatim: "\(number)").font(.system(size: size * 0.55, weight: .heavy)).monospacedDigit()
+    /// Перед названием — номер комнаты (цвет кружка — её состояние) или значок состояния.
+    @ViewBuilder private func chipMark(_ id: UUID, _ status: MaketStatus) -> some View {
+        if let number = numbers[id] {
+            Text(verbatim: "\(number)").maketFont(13, .heavy, relativeTo: .footnote, digits: true)
                 .foregroundStyle(status == .idle ? Theme.onScene : status.onFill)
-                .frame(width: size, height: size)
+                .frame(width: compactChips ? 20 : 24, height: compactChips ? 20 : 24)
                 .background(status == .idle ? Theme.photoTag : status.fill, in: Circle())
-        } else if status != .idle {
-            MaketStatusDot(status: status, size: size - 2)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        } else if hasMark(id, status) {
+            MaketStatusDot(status: status, size: compactChips ? 18 : 22)
         }
     }
 
@@ -213,7 +210,7 @@ struct MaketModelView: View {
         let status = info?.status ?? .idle
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                mark(numbers[room.id], status, plain: captions[room.id] != nil)
+                chipMark(room.id, status)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(captions[room.id] ?? info?.name ?? room.name.tr)
                         .font((compactChips ? Font.footnote : Font.subheadline).weight(.heavy))

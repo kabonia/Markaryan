@@ -72,7 +72,7 @@ struct MetalEstimateParamsView: View {
         .navigationTitle("Навес, ангар, забор").navigationBarTitleDisplayMode(.inline).featureIntro(.metalEstimate)
         .helperScreen("Навес, ангар, забор", details: "\(MetalOptions.type.first { $0.0 == p.type }?.1 ?? ""): \(CalculationEngine.format(p.length))×\(CalculationEngine.format(p.width))×\(CalculationEngine.format(p.height)) м")
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Готово") { focused = nil } } }
-        .navigationDestination(item: $kept) { KeptEstimateView(kept: $0) }
+        .navigationDestination(item: $kept) { kept in PlaceStep { KeptEstimateView(kept: kept) } }
         .sheet(isPresented: $cutting) { CADCanopySheet(canopy: CADCanopy(p) ?? CADCanopy(), title: "Навес") }
         .noCityDialog(isPresented: $askCity) { Task { await calculate() } }
         .onAppear(perform: load)

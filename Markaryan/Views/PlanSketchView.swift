@@ -785,7 +785,8 @@ struct PlanSketchView: View {
     private func save() {
         var named = sketch
         let name = named.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        named.name = name.isEmpty ? "Моя квартира".tr : name
+        // Название здесь не спрашиваем: ставим по типу объекта — «Моя квартира», «Мой дом».
+        named.name = name.isEmpty || name == "Моя квартира".tr ? store.objectKind.ownTitle.tr : name
         let plans = Sketch.plans(named)
         // Второе касание «Готово», пока экран закрывается, вторую квартиру не заведёт.
         guard !plans.isEmpty, !finished else { return }
