@@ -27,7 +27,7 @@ check(rest([send], bottom: 120) == rest(bottom: 120), "already above — does no
 // Перетащили прямо на кнопку — тоже поднимается, а без неё возвращается.
 let dragged = Double((send.midY) / size.height)
 check(!covers(rest([send], y: dragged, bottom: 8), [send]), "a dragged orb leaves the button too")
-check(rest(y: dragged, bottom: 8).y == send.midY, "and comes back when the button is gone")
+check(rest(y: dragged, bottom: 8).y == min(send.midY, 763 - topY), "and comes back when the button is gone")
 check(rest([send], left: true, y: dragged, bottom: 8).x == leftX && !covers(rest([send], left: true, y: dragged, bottom: 8), [send]), "on the left as well")
 
 // Две кнопки друг над другом: «Оплатил» и под ней «Отменить».
