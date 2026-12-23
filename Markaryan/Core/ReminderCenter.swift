@@ -120,7 +120,7 @@ import UserNotifications
     private static func next(_ store: AppStore) -> NikaTips.Idea? {
         let step = NextStep.stage(NextStep.Facts.active(store))
         guard step.kind == .stage else { return nil }
-        return NikaTips.Idea(key: "next-" + step.id, title: step.title, text: step.detail, link: ResultAddress(step.open, object: store.activeProjectID))
+        return NikaTips.Idea(key: "next-" + step.id, title: step.title, text: step.detail, link: ResultAddress(to: step.open, object: store.activeProjectID))
     }
 
     // MARK: Уведомление
