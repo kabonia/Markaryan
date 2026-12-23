@@ -465,6 +465,14 @@ check(full.isSet(for: .flat) && full.isSet(for: .plumb) && full.isSet(for: .hori
 check(LevelCalibration(flat: V3(0, 0, 9), edge: 40).checked.isEmpty, "испорченная поправка не применяется")
 check(near(full.flatDegrees ?? 0, 2, 0.05), "размер поправки плашмя — \(full.flatDegrees ?? 0)°")
 
+// Показание задержали, а уклон выбрали потом — число то же, сравнили заново.
+let lifted = still(.horizon, .right, -1.6)
+let compared = lifted.against(.pipe50)
+check(near(compared.slope, 1.6) && near(compared.deviation, 0.118) && compared.isLevel, "задержанное показание против 3 %: \(compared.deviation)°")
+check(!lifted.against(.pipe110).isLevel && near(lifted.against(.level).deviation, 1.6), "против 2 % — уже не верно, без уклона — как было")
+check(still(.plumb, .upright, 1).against(.pipe50).mode == .horizon, "отвесу уклон не задают")
+check(near(still(.flat, .upright, 0.9, -0.9).against(.shower).deviation, abs(1.2728 - 1.1458)), "глазок сравнивает по направлению уклона")
+
 // Касание сдвинуло телефон — задерживаем то, что было до касания.
 var trail = LevelTrail()
 check(trail.beforeTouch == nil, "ещё ничего не меряли — задерживать нечего")

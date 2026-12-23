@@ -642,6 +642,19 @@ struct LevelFrame: Equatable, Sendable {
 
     var slope: Double { LevelMath.length(tilt) }
     var deviation: Double { LevelMath.length(offset) }
+
+    /// То же показание против другого уклона: трубу померили и задержали, а «Труба 110 мм» выбрали потом.
+    func against(_ new: LevelSlope) -> LevelFrame {
+        var next = self
+        // Отвесу уклон не задают: мерили стену, а сравнить просят трубу — читаем как горизонт.
+        if next.mode == .plumb, !new.isLevel { next.mode = .horizon }
+        if slope > 1e-9 { next.uphill = tilt / slope }
+        next.target = new.degrees
+        next.offset = tilt - next.uphill * next.target
+        next.isLevel = fits && next.deviation <= LevelGate.enter
+        next.fix = nil
+        return next
+    }
 }
 
 /// Последние полсекунды показаний. Касание «Задержать» само сдвигает телефон, поэтому берём то, что было чуть раньше, —

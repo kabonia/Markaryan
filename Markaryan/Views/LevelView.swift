@@ -24,12 +24,13 @@ struct LevelView: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var calm
 
-    init(onFlatness: (() -> Void)? = nil, onRecord: ((LevelReading) -> Void)? = nil, back: (() -> Void)? = nil,
-         demo: LevelDemo? = nil) {
+    /// `slope` — открыть сразу с нужным уклоном (труба, душ); без него — «Ровно».
+    init(slope: LevelSlope = .level, onFlatness: (() -> Void)? = nil, onRecord: ((LevelReading) -> Void)? = nil,
+         back: (() -> Void)? = nil, demo: LevelDemo? = nil) {
         self.onFlatness = onFlatness
         self.onRecord = onRecord
         self.back = back
-        _model = StateObject(wrappedValue: LevelModel(demo: demo))
+        _model = StateObject(wrappedValue: LevelModel(slope: slope, demo: demo))
         _panel = State(initialValue: demo?.panel)
     }
 

@@ -53,7 +53,7 @@ import UIKit
     /// Поправка до «Сбросить» — чтобы вернуть её одним касанием.
     @Published private(set) var dropped: LevelCalibration?
     @Published private(set) var pinned: LevelMode?
-    @Published private(set) var slope = LevelSlope.level
+    @Published private(set) var slope: LevelSlope
     @Published private(set) var unit: LevelUnit
     @Published private(set) var soundOn: Bool
     let needle = LevelNeedle()
@@ -77,12 +77,15 @@ import UIKit
     /// Число меняется не чаще 12 раз в секунду.
     private static let readable = 0.08
 
-    init(demo: LevelDemo? = nil) {
+    /// `slope` — с каким уклоном открыть: из трубы или душа — сразу с нужным.
+    init(slope: LevelSlope = .level, demo: LevelDemo? = nil) {
         self.demo = demo
+        self.slope = slope
         calibration = demo?.calibration ?? LevelMemory.calibration
         unit = demo?.unit ?? LevelMemory.unit
         soundOn = demo?.sound ?? LevelMemory.sound
         engine.calibration = calibration
+        engine.slope = slope
         if let demo { play(demo) }
     }
 
@@ -199,7 +202,12 @@ import UIKit
         slope = new
         if !new.isLevel, pinned == .plumb { pinned = nil }
         if case .custom(let percent) = new { LevelMemory.customPercent = percent }
+        let held = isHeld ? frame.against(new) : nil
         apply()
+        guard let held else { return }
+        isHeld = true
+        frame = held
+        write(held)
     }
 
     func nextUnit() {

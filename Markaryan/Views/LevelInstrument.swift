@@ -22,7 +22,7 @@ struct LevelInstrument: View {
         .accessibilityLabel(Text(LevelWords.mode(face.mode)))
         .accessibilityValue(Text(text.voice))
         .accessibilityHint(Text("Касание меняет единицы: градусы, миллиметры на метр, проценты"))
-        .accessibilityAddTraits(.updatesFrequently)
+        .accessibilityAddTraits([.isButton, .updatesFrequently])
         .accessibilityAction { onTap() }
     }
 
