@@ -165,7 +165,7 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     defaults.set(false, forKey: HumanVoice.speakKey)
     let n = played.count
     await voice.say("Выключено.")
-    check(played.count == n && voice.caption == "Выключено.", "answers off → text only")
+    check(played.count == n && voice.caption == "Выключено." && voice.unspoken && voice.notice == nil, "answers off → text only, and it is known")
     await voice.read("Выключено.")
     check(played.count == n + 1 && played.last == Played(sound: sound("bbb", "Выключено.")) && !voice.unspoken, "answers off → «Озвучить» still speaks")
     await voice.preview()

@@ -32,7 +32,8 @@ import Combine
     @Published private(set) var silentReason: String?
     /// Голос сейчас недоступен надолго (кредиты, лимит дня, сервер не отвечает) — подпись в настройках голоса.
     @Published private(set) var notice: String?
-    /// Последняя реплика прозвучала не целиком: остаток — текстом (без связи — и без строки «почему», `silentReason`).
+    /// Последняя реплика прозвучала не целиком или совсем не прозвучала («Отвечать голосом» выключено): остаток — текстом. Без связи
+    /// строки «почему» (`silentReason`) нет. Перебили — это не «не прозвучала».
     private(set) var unspoken = false
     /// Звук реплики слышен прямо сейчас, а не качается с сервера: «секунду» ждут, только пока она звучит.
     private(set) var isSounding = false
@@ -230,7 +231,11 @@ import Combine
         caption = pieces.joined(separator: " ")
         silentReason = nil
         unspoken = false
-        guard !pieces.isEmpty, mode == .asked || Self.speaksAnswers else { return }
+        guard !pieces.isEmpty else { return }
+        guard mode == .asked || Self.speaksAnswers else {
+            unspoken = true
+            return
+        }
         isFiller = filler
         isSpeaking = true
         let now = Date()
