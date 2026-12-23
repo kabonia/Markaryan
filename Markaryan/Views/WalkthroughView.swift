@@ -437,8 +437,10 @@ struct WalkPrebuilt {
             // Небо светлеет к горизонту плавно, земля — быстро (отсвет у самого горизонта).
             let k = s >= 0 ? pow(s, 0.6) : min(1, -s * 3)
             let to = s >= 0 ? zenith : ground
-            let rgb = [horizon.0 + (to.0 - horizon.0) * k, horizon.1 + (to.1 - horizon.1) * k, horizon.2 + (to.2 - horizon.2) * k]
-                .map { UInt8(max(0, min(255, ($0 * 255).rounded()))) }
+            let red: Double = horizon.0 + (to.0 - horizon.0) * k
+            let green: Double = horizon.1 + (to.1 - horizon.1) * k
+            let blue: Double = horizon.2 + (to.2 - horizon.2) * k
+            let rgb: [UInt8] = [red, green, blue].map { UInt8(max(0, min(255, ($0 * 255).rounded()))) }
             for column in 0..<width {
                 let i = (row * width + column) * 4
                 pixels[i] = rgb[0]; pixels[i + 1] = rgb[1]; pixels[i + 2] = rgb[2]

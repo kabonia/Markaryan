@@ -63,7 +63,7 @@ struct RoomTemplatesView: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             Text(template.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            Text(template.style.tr + " · " + CalculationEngine.format(template.area) + " " + "м²".tr).font(.footnote).foregroundStyle(Theme.muted)
+            Text(styleAndArea(template)).font(.footnote).foregroundStyle(Theme.muted)
             HStack(spacing: 4) {
                 ForEach(template.palette, id: \.self) { hex in
                     Circle().fill(Color(hex: hex) ?? .gray).frame(width: 12, height: 12)
@@ -81,6 +81,11 @@ struct RoomTemplatesView: View {
         }
         .padding(10)
         .softCard(radius: Theme.Radius.card)
+    }
+
+    private func styleAndArea(_ template: RoomTemplate) -> String {
+        let area: String = CalculationEngine.format(template.area) + " " + "м²".tr
+        return template.style.tr + " · " + area
     }
 
     /// Значок группы комнат для чипа.

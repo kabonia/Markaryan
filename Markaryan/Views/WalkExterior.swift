@@ -1121,7 +1121,9 @@ private enum ExteriorArt {
             context.fill(CGRect(x: 0, y: 0, width: size, height: size))
             var dice = ExteriorDice(seed: seed)
             for k in 0..<count {
-                let layer = min(tones.count - 1, Int(Double(k) / Double(count) * Double(tones.count) + dice.next() * 1.4))
+                let depth: Double = Double(k) / Double(count) * Double(tones.count)
+                let scatter: Double = dice.next() * 1.4
+                let layer = min(tones.count - 1, Int(depth + scatter))
                 let c = tones[layer]
                 let w = dice.range(length.lowerBound, length.upperBound), h = w * dice.range(0.4, 0.6)
                 let x = dice.next() * Double(size), y = dice.next() * Double(size)
