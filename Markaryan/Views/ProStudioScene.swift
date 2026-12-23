@@ -3550,7 +3550,7 @@ extension ProStudioController {
         }
         lines.append("Стены «\(plan.name.tr)» по часовой от входа: " + AssistantPlanVoice.wallLines(plan).joined(separator: "; ")
                      + ". Потолок \(m(plan.ceilingHeight)) м.")
-        if let pick = voiceWall, pick.room == current { lines.append("На 2D‑плане выбрана стена \(pick.number).") }
+        if let pick = voiceWall, pick.room == current { lines.append("На 2D‑плане выбрана стена \(pick.number) («\(WallNames(plan).name(pick.number))»).") }
         lines += AssistantPlanVoice.columnsAndFeatures(plan)
         if let proposal = room.proposal {
             var finishes: [String] = []

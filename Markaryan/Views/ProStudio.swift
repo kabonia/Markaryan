@@ -2191,9 +2191,9 @@ extension ProStudioView {
         let plan = target.plan
         let suggested = RoomKind.fromScan(plan) ?? plan.proposals.last.flatMap { RoomKind.keyword($0.roomPurpose) }
         return NavigationStack {
-            DesignRequestSheet(suggested: suggested, reason: RoomKind.scanReason(plan), plan: plan) { style, purpose, wishes in
-                generateDesign(plan, style: style, purpose: purpose, wishes: wishes)
-            }
+            DesignRequestSheet(suggested: suggested, reason: RoomKind.scanReason(plan), plan: plan,
+                               onSimple: { generateDesign(plan, style: $0, purpose: $1, wishes: $2, simple: true) },
+                               onSubmit: { generateDesign(plan, style: $0, purpose: $1, wishes: $2) })
         }
         .presentationDetents([.large])
     }
@@ -3455,9 +3455,19 @@ extension ProStudioView {
 
     /// Номер стены: названный, иначе выбранный на 2D‑плане (в той же комнате); nil — не понятно какая.
     private func voiceWallNumber(_ number: Int?, room index: Int) -> Int? {
+        if let number, number >= AssistantRules.wallLetterBase {
+            // «Стена Б»: сторона контура; из нескольких кусков — пусть покажут на плане.
+            let found = WallNames.numbers(ofSide: number - AssistantRules.wallLetterBase, in: studio.rooms[index].plan)
+            return found.count == 1 ? found[0] : nil
+        }
         if let number, number > 0 { return number }
         if let pick = studio.voiceWall, pick.room == index { return pick.number }
         return nil
+    }
+
+    /// «Стена Б» — как на плане, на странице комнаты и в чертежах.
+    private func wallName(_ number: Int, room index: Int) -> String {
+        WallNames(studio.rooms[index].plan).name(number)
     }
 
     /// Комната для правки стены: названная; без названия — комната стены, выбранной на 2D‑плане, иначе текущая.
@@ -3469,8 +3479,7 @@ extension ProStudioView {
     }
 
     private func askWall(_ index: Int, question: String) {
-        let count = PlanWalls.numbered(studio.rooms[index].plan).count
-        reply(question, detail: String(format: "Скажите номер стены от 1 до %lld или выберите её на 2D‑плане".tr, count), ok: false)
+        reply(question, detail: String(format: "Скажите её букву, например «%@», или коснитесь её на 2D‑плане".tr, MaketWalls.title(1)), ok: false)
         if studio.mode != .plan { withAnimation(modeAnimation) { studio.mode = .plan } }
         studio.planTool = .walls
     }
@@ -3478,7 +3487,7 @@ extension ProStudioView {
     private func voiceRemoveWall(room: String?, number: Int?) {
         guard let index = voiceWallRoom(room, number: number) else { return }
         guard let wall = voiceWallNumber(number, room: index) else { askWall(index, question: "Какую стену убрать?".tr); return }
-        let removed = voicePlanEdit(index, title: String(format: "Стена %lld убрана.".tr, wall), detail: "Двери и окна этой стены ушли вместе с ней".tr) {
+        let removed = voicePlanEdit(index, title: String(format: "%@ убрана".tr, wallName(wall, room: index)), detail: "Двери и окна этой стены ушли вместе с ней".tr) {
             try PlanEditor.removeWall($0, number: wall)
         }
         if removed, studio.voiceWall?.room == index { studio.voiceWall = nil }
@@ -3488,7 +3497,7 @@ extension ProStudioView {
         guard let index = voiceWallRoom(room, number: number) else { return }
         guard let wall = voiceWallNumber(number, room: index) else { askWall(index, question: "Какую стену поменять?".tr); return }
         let length = meters > 50 ? meters / 100 : meters
-        voicePlanEdit(index, title: String(format: "Стена %lld — %@ м".tr, wall, PlanEditor.meters(length)),
+        voicePlanEdit(index, title: wallName(wall, room: index) + " — " + PlanEditor.meters(length) + " " + "м".tr,
                       detail: "Мебель и проёмы сдвинулись вместе со стеной".tr) { try PlanEditor.setWallLength($0, wall: wall, to: length) }
     }
 
@@ -3505,11 +3514,12 @@ extension ProStudioView {
         guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
         guard let index = wall == nil ? voiceWallRoom(room, number: nil) : voiceRoom(room) else { return }
         let number = voiceWallNumber(wall, room: index)
+        if wall != nil, number == nil { askWall(index, question: "На какой стене?".tr); return }
         switch AssistantPlanVoice.newOpening(kind: kind, in: studio.rooms[index].plan, wall: number, width: width) {
         case .failure(let problem):
             reply(problem.localizedDescription, ok: false)
         case .success(let opening):
-            voicePlanEdit(index, title: String(format: "%@ — на стене %lld.".tr, opening.name.tr, opening.side.number),
+            voicePlanEdit(index, title: opening.name.tr + " · " + wallName(opening.side.number, room: index),
                           detail: String(format: "Ширина %@ · высота %@ м".tr, PlanEditor.meters(opening.spec.width), PlanEditor.meters(opening.spec.height))) {
                 try AssistantPlanVoice.adding(opening, to: $0)
             }
@@ -3519,7 +3529,9 @@ extension ProStudioView {
     private func voiceRemoveOpening(kind: String?, room: String?, wall: Int?) {
         guard !studio.rooms.isEmpty else { reply("В этом проекте нет комнат".tr, ok: false); return }
         guard let index = wall == nil ? voiceWallRoom(room, number: nil) : voiceRoom(room) else { return }
-        var candidates = AssistantPlanVoice.openings(kind: kind, in: studio.rooms[index].plan, wall: wall)
+        let named = wall == nil ? nil : voiceWallNumber(wall, room: index)
+        if wall != nil, named == nil { askWall(index, question: "На какой стене?".tr); return }
+        var candidates = AssistantPlanVoice.openings(kind: kind, in: studio.rooms[index].plan, wall: named)
         // Несколько — берём те, что на стене, выбранной на 2D‑плане.
         if wall == nil, candidates.count > 1, let pick = studio.voiceWall, pick.room == index {
             let onPicked = candidates.filter { $0.side.number == pick.number }
@@ -3527,13 +3539,14 @@ extension ProStudioView {
         }
         guard !candidates.isEmpty else { reply("Такого проёма здесь нет".tr, detail: roomLabel(index), ok: false); return }
         guard candidates.count == 1 else {
-            let numbers = Array(Set(candidates.map { $0.side.number })).sorted().map { String($0) }.joined(separator: ", ")
-            reply("Какой именно?".tr, detail: String(format: "Есть на стенах %@ — скажите номер стены".tr, numbers), ok: false)
+            let numbers = Array(Set(candidates.map { $0.side.number })).sorted()
+            let places = numbers.map { wallName($0, room: index) }.joined(separator: ", ")
+            reply("Какой именно?".tr, detail: String(format: "Есть в нескольких местах: %@. Скажите, на какой стене".tr, places), ok: false)
             return
         }
         let target = candidates[0]
         voicePlanEdit(index, title: AssistantPlanVoice.removedTitle(target.opening.segment.kind).tr,
-                      detail: String(format: "Стена %lld".tr, target.side.number)) { AssistantPlanVoice.removing(target, from: $0) }
+                      detail: wallName(target.side.number, room: index)) { AssistantPlanVoice.removing(target, from: $0) }
     }
 
     private func voiceListItems(room: String?) {
@@ -3555,7 +3568,7 @@ extension ProStudioView {
         for feature in plan.features {
             var text = feature.displayTitle
             if feature.count > 1 { text += " ×\(feature.count)" }
-            if let wall = feature.wall { text += " — " + String(format: "стена %lld".tr, wall) }
+            if let wall = feature.wall { text += " — " + wallName(wall, room: index) }
             parts.append(text)
         }
         if !plan.columns.isEmpty { parts.append(String(format: "Колонн: %lld".tr, plan.columns.count)) }

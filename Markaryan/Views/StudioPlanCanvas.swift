@@ -414,6 +414,12 @@ struct StudioPlanCanvas: View {
         }
     }
 
+    /// «Стена Б» — та же буква, что на странице комнаты и в чертежах.
+    func wallName(_ pick: StudioWallPick) -> String {
+        guard model.source.indices.contains(pick.room) else { return "Стена".tr }
+        return WallNames(model.source[pick.room].plan).name(pick.number)
+    }
+
     /// `outside` — поле открыто с наружной длины (касание размера снаружи): ввели наружную, а стена хранит внутреннюю —
     /// она короче на столько же, на сколько сейчас (наружная минус внутренняя от длины стены не зависит).
     func setWallLength(_ pick: StudioWallPick, text: String, outside: Double? = nil) {
@@ -422,7 +428,7 @@ struct StudioPlanCanvas: View {
             return
         }
         let value = typed - (outside ?? 0)
-        var notice = String(format: "Стена %lld — %@".tr, pick.number, StudioNumber.length(value))
+        var notice = wallName(pick) + " — " + StudioNumber.length(value)
         if outside != nil { notice += " · " + String(format: "снаружи: %@".tr, StudioNumber.length(typed)) }
         edit(pick.room, notice: notice) {
             try PlanEditor.setWallLength($0, wall: pick.number, to: value)
@@ -553,9 +559,11 @@ private struct StudioPlanDialogs: ViewModifier {
             }
     }
 
-    /// С наружного размера — «Длина стены 3 снаружи»: сразу видно, какую длину вводить.
+    /// С наружного размера — «Стена Б · длина снаружи»: сразу видно, какую длину вводить.
     private var lengthTitle: String {
-        String(format: (model.lengthOutside == nil ? "Длина стены %lld" : "Длина стены %lld снаружи").tr, model.lengthWall?.number ?? 0)
+        let what = (model.lengthOutside == nil ? "длина" : "длина снаружи").tr
+        guard let pick = model.lengthWall else { return what }
+        return canvas.wallName(pick) + " · " + what
     }
 
     private var removing: Binding<Bool> {
@@ -572,7 +580,7 @@ private struct StudioPlanDialogs: ViewModifier {
         guard let pick = wallToRemove else { return }
         wallToRemove = nil
         model.pickedWall = nil
-        canvas.edit(pick.room, notice: String(format: "Стена %lld удалена".tr, pick.number)) { try PlanEditor.removeWall($0, number: pick.number) }
+        canvas.edit(pick.room, notice: String(format: "%@ удалена".tr, canvas.wallName(pick))) { try PlanEditor.removeWall($0, number: pick.number) }
     }
 
     private func openingSheet(_ form: StudioOpeningForm) -> some View {
@@ -723,7 +731,7 @@ private struct StudioWallsCard: View {
     var body: some View {
         StudioToolCard {
             if let pick = model.pickedWall, let side = model.side(pick) {
-                studioCardTitle(String(format: "Стена %lld · %@".tr, pick.number, StudioNumber.length(side.length, units: units)),
+                studioCardTitle(canvas.wallName(pick) + " · " + StudioNumber.length(side.length, units: units),
                                 detail: prefs.lockWalls ? "Стены закреплены: тянуть нельзя, длину можно ввести числом".tr : nil)
                 ChipFlow(spacing: 8) {
                     GlassChip("Длина", icon: "ruler") { model.openLength(pick) }
@@ -878,9 +886,9 @@ private struct StudioOpeningsCard: View {
     }
 
     @ViewBuilder private func picked(_ pick: StudioOpeningPick, _ spec: PlanEditor.OpeningSpec) -> some View {
-        let title = String(format: "%@ %@ · стена %lld".tr, Self.kindTitle(spec.kind),
-                           canvas.planPrefs.pair(spec.width, spec.height), spec.wall)
-        studioCardTitle(title, detail: typeLine(pick))
+        let size = canvas.planPrefs.pair(spec.width, spec.height)
+        let wall = canvas.wallName(StudioWallPick(room: pick.room, number: spec.wall))
+        studioCardTitle(Self.kindTitle(spec.kind) + " " + size + " · " + wall, detail: typeLine(pick))
         PillSegmented(selection: Binding(get: { spec.kind == .door || spec.kind == .window ? spec.kind : .opening },
                                          set: { kind in
                                              let ceiling = plan(pick.room)?.ceilingHeight ?? 2.7
@@ -914,6 +922,11 @@ private struct StudioOpeningsCard: View {
         }
     }
 
+    /// «Окно · Стена Б».
+    private func chipTitle(_ spec: PlanEditor.OpeningSpec) -> String {
+        Self.kindTitle(spec.kind) + " · " + canvas.wallName(StudioWallPick(room: canvas.focusRoom, number: spec.wall))
+    }
+
     @ViewBuilder private var empty: some View {
         let kind = canvas.effectiveTemplate.kind
         studioCardTitle(kind == .window ? "Коснитесь стены — поставим окно".tr : (kind == .door ? "Коснитесь стены — поставим дверь".tr : "Коснитесь стены — поставим проём".tr))
@@ -925,7 +938,7 @@ private struct StudioOpeningsCard: View {
                 HStack(spacing: 8) {
                     GlassChip("Все окна и двери", icon: "list.bullet") { showList = true }
                     ForEach(existing, id: \.id) { item in
-                        GlassChip(String(format: "%@ · стена %lld".tr, Self.kindTitle(item.spec.kind), item.spec.wall),
+                        GlassChip(chipTitle(item.spec),
                                   icon: Self.icon(item.spec.kind)) {
                             model.pickedOpening = StudioOpeningPick(room: canvas.focusRoom, id: item.id)
                         }
@@ -1059,6 +1072,8 @@ struct StudioPlanRoom {
     let label: PlanPoint
     /// Подписи длин стен: номер, середина стены, наружу, длина.
     let wallLabels: [(number: Int, mid: PlanPoint, out: PlanPoint, length: Double)]
+    /// Буквы стен для кружков: номер → «Б».
+    var wallMarks: [Int: String] = [:]
     /// Длины стен по наружной грани (для «Размеры снаружи»); у перегородок между комнатами — нет.
     var outerLabels: [StudioPlanOuterLabel] = []
     /// Предметы, снятые камерой (у комнаты ещё нет дизайна): рисуются теми же рисунками, только спокойнее.
@@ -1309,6 +1324,8 @@ final class StudioPlanModel: ObservableObject {
                                     area: plan.netFloorArea, label: label, wallLabels: labels, scanned: scanned,
                                     scannedIcons: scanned.map { ProStudioView.icon($0.kind, name: $0.name) })
         result.outerLabels = outerLabels(result)
+        let names = WallNames(roomPlan)
+        result.wallMarks = Dictionary(labels.map { ($0.number, names.mark($0.number)) }, uniquingKeysWith: { first, _ in first })
         return result
     }
 
@@ -3136,7 +3153,7 @@ enum StudioPlanDraw {
         if scene.tool == .walls || scene.tool == .openings, scene.rooms.indices.contains(scene.focus) { numbers(&context, scene.rooms[scene.focus], scene.transform) }
     }
 
-    /// «Стена 3» в карточке и голосом — та, на которой кружок с этим номером. Стоит на самой стене, с наружной стороны: внутри
+    /// «Стена Б» в карточке и голосом — та, на которой кружок с этой буквой. Стоит на самой стене, с наружной стороны: внутри
     /// подписана длина.
     private static func numbers(_ context: inout GraphicsContext, _ room: StudioPlanRoom, _ t: StudioPlanTransform) {
         let radius = 11 * StudioPlanFont.scale
@@ -3147,7 +3164,7 @@ enum StudioPlanDraw {
             let circle = Path(ellipseIn: CGRect(x: at.x - radius, y: at.y - radius, width: radius * 2, height: radius * 2))
             context.fill(circle, with: .color(Theme.bar))
             context.stroke(circle, with: .color(Theme.panel), lineWidth: 1.5)
-            context.draw(Text(verbatim: "\(label.number)").font(StudioPlanFont.wall.font).foregroundColor(Theme.onBar), at: at)
+            context.draw(Text(verbatim: room.wallMarks[label.number] ?? "\(label.number)").font(StudioPlanFont.wall.font).foregroundColor(Theme.onBar), at: at)
         }
     }
 

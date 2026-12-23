@@ -951,6 +951,12 @@ one("раздели комнату пополам", studio(.addWall(room: nil, a
 one("поставь перегородку вдоль комнаты", studio(.addWall(room: nil, axis: "along", at: nil)))
 one("убери стену 2", studio(.removeWall(room: nil, number: 2)))
 one("удали вторую стену", studio(.removeWall(room: nil, number: 2)))
+// Стены на экране подписаны буквами: 100 + сторона контура.
+one("убери стену Б", studio(.removeWall(room: nil, number: 101)))
+one("удали стену А", studio(.removeWall(room: nil, number: 100)))
+one("убери стену буква В", studio(.removeWall(room: nil, number: 102)))
+one("remove wall c", studio(.removeWall(room: nil, number: 102)))
+one("убери стену в гостиной", studio(.removeWall(room: "Гостиная", number: nil)))
 expect("убери стену 2", [.openStudio(project: nil, mode: .plan), studio(.removeWall(room: nil, number: 2))])
 one("сделай стену 3 длиной 4 метра", studio(.setWallLength(room: nil, number: 3, meters: 4)))
 one("потолок 2,7", studio(.setCeilingHeight(room: nil, meters: 2.7)))

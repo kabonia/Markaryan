@@ -1851,8 +1851,16 @@ import os
             return String(format: "удалить комнату «%@»".tr, room)
         case .removeWall(let number):
             guard let number else { return "убрать выбранную стену с её дверями и окнами".tr }
+            if number >= AssistantRules.wallLetterBase {
+                let letter = MaketWalls.letter(number - AssistantRules.wallLetterBase)
+                return String(format: "убрать стену %@ с её дверями и окнами".tr, letter)
+            }
             return String(format: "убрать стену %lld с её дверями и окнами".tr, number)
         case .wallLength(let number, let meters):
+            if number >= AssistantRules.wallLetterBase {
+                let letter = MaketWalls.letter(number - AssistantRules.wallLetterBase)
+                return String(format: "сделать стену %@ длиной %@".tr, letter, Units.length(meters))
+            }
             return String(format: "сделать стену %lld длиной %@".tr, number, Units.length(meters))
         case .removeOpening(let kind, let wall):
             let what: String
