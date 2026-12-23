@@ -1646,7 +1646,7 @@ private struct StudioWallsTab: View {
                         ceilingRoom = room
                     }
                     if let openList {
-                        StudioCatalogChip(title: "Все размеры списком", icon: "list.bullet") {
+                        StudioCatalogChip(title: "Изменить размеры списком", icon: "list.bullet") {
                             collapse()
                             openList(room)
                         }

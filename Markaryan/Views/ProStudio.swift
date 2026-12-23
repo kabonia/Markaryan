@@ -2556,8 +2556,8 @@ extension ProStudioView {
         Color.clear
             .sheet(item: openingsSheet) { target in
                 NavigationStack {
+                    // «Закрыть» — своя: с несохранёнными правками она сначала спросит.
                     PlanEditorView(planID: target.id)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { editOpenings = nil } } }
                 }
                     .onDisappear { studio.reloadEdited(store.floorPlans, target: target.id) }
             }

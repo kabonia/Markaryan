@@ -764,7 +764,7 @@ private struct StudioWallsCard: View {
             ceilingText = canvas.planPrefs.number(height)
             showCeiling = true
         } label: { Label(String(format: "Потолок %@…".tr, StudioNumber.length(height, units: units)), systemImage: "arrow.up.to.line") }
-        Button { canvas.actions.openListEditor(room) } label: { Label("Все размеры списком", systemImage: "list.bullet") }
+        Button { canvas.actions.openListEditor(room) } label: { Label("Изменить размеры списком", systemImage: "list.bullet") }
     }
 
     /// Перегородка поперёк комнаты посередине (её потом тянут или удаляют как любую стену).
@@ -916,7 +916,7 @@ private struct StudioOpeningsCard: View {
                     Button { change(pick, spec) { $0.hingeAtEnd.toggle() } } label: { Label("Открывать в другую сторону", systemImage: "arrow.left.arrow.right") }
                 }
                 Button { openingForm = StudioOpeningForm(room: pick.room, segmentID: pick.id, spec: spec) } label: {
-                    Label("Все размеры", systemImage: "slider.horizontal.3")
+                    Label("Изменить размеры", systemImage: "slider.horizontal.3")
                 }
                 Button { showList = true } label: { Label("Все окна и двери", systemImage: "list.bullet") }
             }

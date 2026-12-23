@@ -25,8 +25,8 @@ struct RoomDimsTab: View {
             }
         }
         MaketActionGroup {
-            NavigationLink { PlanMeasurementsView(plan: plan) } label: {
-                MaketActionRowLabel(symbol: "list.bullet.rectangle", title: "Все размеры", detail: "по стенам, для мастера — текстом", separator: true)
+            NavigationLink { PlaceStep { PlanMeasurementsView(plan: plan) } } label: {
+                MaketActionRowLabel(symbol: "list.bullet.rectangle", title: "Все размеры", detail: "по стенам: посмотреть, изменить, отправить", separator: true)
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
             NavigationLink { OpeningsListView(plans: [plan], embedded: true) } label: {

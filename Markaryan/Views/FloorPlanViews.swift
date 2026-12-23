@@ -236,23 +236,30 @@ extension Color {
 // MARK: - Design tab: scan → room → measurements → design → result
 
 /// «Все размеры»: пол, потолок, стены, проёмы и отделка — числами; стены — теми же буквами, что на макете, и открываются.
-/// Мастеру — одним сообщением.
+/// Мастеру — одним сообщением. Здесь размеры читают, правят их в «Изменить размеры» (`PlanEditorView`).
 struct PlanMeasurementsView: View {
     let plan: FloorPlan
+    @EnvironmentObject private var store: AppStore
     @Environment(\.openPlace) private var open
+    @State private var editing = false
 
-    var body: some View {
+    /// Комната, как она сохранена сейчас: после правки цифры здесь уже новые.
+    private var fresh: FloorPlan { store.floorPlans.first { $0.id == plan.id } ?? plan }
+
+    var body: some View { page(fresh) }
+
+    private func page(_ plan: FloorPlan) -> some View {
         let rows = PlanMeasurements.list(plan)
         let groups = rows.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
         let windows = plan.windows.count, doors = plan.doorLeaves.count
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 RoomNumbers(items: [
                     .init(value: "\(PlanWalls.numbered(plan).count)", label: "стены".tr, spoken: String(format: "Стены: %lld".tr, PlanWalls.numbered(plan).count)),
                     .init(value: "\(windows)", label: "окна".tr, spoken: String(format: "Окна: %lld".tr, windows)),
                     .init(value: "\(doors)", label: "двери".tr, spoken: String(format: "Двери: %lld".tr, doors)),
                 ])
-                sides
+                sides(plan)
                 ForEach(groups, id: \.self) { group in
                     MeasurementGroupCard(title: group, rows: rows.filter { $0.group == group })
                 }
@@ -265,15 +272,20 @@ struct PlanMeasurementsView: View {
         }
         .screenBackground()
         .maketPinned {
-            ShareLink(item: Self.shareText(plan)) { MaketButtonFace(title: "Отправить размеры", icon: "paperplane") }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
+            MaketButtonRow {
+                ShareLink(item: Self.shareText(plan)) { MaketButtonFace(title: "Отправить размеры", icon: "paperplane") }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+                MaketButton(title: "Изменить", icon: "pencil", primary: false, fill: true) { editing = true }
+                    .accessibilityHint(Text("Изменить размеры"))
+            }
         }
+        .sheet(isPresented: $editing) { NavigationStack { PlanEditorView(planID: plan.id) } }
         .navigationTitle("Все размеры").helperScreen("Все размеры")
         .navigationBarTitleDisplayMode(.inline)
     }
 
     /// Чертёж с буквами и стены списком: касание открывает стену.
-    @ViewBuilder private var sides: some View {
+    @ViewBuilder private func sides(_ plan: FloorPlan) -> some View {
         let walls = RoomWalls.list(plan)
         if !walls.isEmpty {
             DesignBlock(title: "Стены") {
