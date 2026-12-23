@@ -459,17 +459,19 @@ struct ReelMakerView: View {
         .onDisappear {
             if model.isRendering { model.cancel() }
             player?.pause()
+            VoiceSession.shared.end(.video)
         }
         .onChange(of: model.phase) { _, phase in
             if case .done(let url) = phase {
                 // Голос за кадром слышен и при выключенном звонке.
-                try? AVAudioSession.sharedInstance().setCategory(.playback)
+                try? VoiceSession.shared.begin(.video)
                 let next = AVPlayer(url: url)
                 player = next
                 next.play()
             } else {
                 player?.pause()
                 player = nil
+                VoiceSession.shared.end(.video)
             }
         }
     }

@@ -675,9 +675,7 @@ extension ObjectDashboard {
         guard await AVAudioApplication.requestRecordPermission() else { problem = String(format: "Разрешите микрофон: Настройки → %@.".tr, Brand.name); return }
         let locale = AppLanguage.isRussian ? Locale(identifier: "ru-RU") : Locale.current
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable else { problem = "Распознавание речи сейчас недоступно.".tr; return }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.record, mode: .measurement, options: .duckOthers)
-        try? session.setActive(true, options: .notifyOthersOnDeactivation)
+        try? VoiceSession.shared.begin(.dictation)
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         // Приватность: распознаём на устройстве, когда это возможно.
@@ -687,13 +685,13 @@ extension ObjectDashboard {
         // Микрофон не дал звука (идёт звонок, его держит другое приложение) — говорим об этом: отвод с пустым форматом роняет приложение.
         guard format.sampleRate > 0, format.channelCount > 0 else {
             problem = "Микрофон занят.".tr
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            VoiceSession.shared.end(.dictation)
             return
         }
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
         engine.prepare()
-        do { try engine.start() } catch { problem = "Микрофон занят.".tr; input.removeTap(onBus: 0); return }
+        do { try engine.start() } catch { problem = "Микрофон занят.".tr; input.removeTap(onBus: 0); VoiceSession.shared.end(.dictation); return }
         self.request = request
         text = ""
         listening = true
@@ -713,7 +711,7 @@ extension ObjectDashboard {
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
         task?.finish()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        VoiceSession.shared.end(.dictation)
     }
 }
 
