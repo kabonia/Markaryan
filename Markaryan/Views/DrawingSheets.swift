@@ -283,7 +283,7 @@ struct DrawingFullScreen: View {
     }
 
     private var pinch: some View {
-        Label("Разведите пальцы — станет крупнее", systemImage: "hand.pinch").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+        Label("Разведите пальцы — станет крупнее", systemImage: "plus.magnifyingglass").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 16).frame(minHeight: 48)
             .glassPanel(in: MaketPlate(), chip: true)
             .padding(.top, 12)
