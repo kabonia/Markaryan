@@ -184,8 +184,12 @@ import UIKit
         select(tab)
         await settle { rail.hostWindow != nil && rail.depth == 1 }
         guard place.shape == .page else { return }
-        rail.root.open(place)
-        await settle { rail.depth > 1 && !rail.moving }
+        // По одному шагу: сначала комната, о которой речь, потом сам экран — «Назад» приведёт в неё.
+        for step in [place.under, place].compactMap({ $0 }) {
+            rail.root.top.open(step)
+            let count = rail.root.count
+            await settle { rail.depth >= count && !rail.moving }
+        }
         // VoiceOver: экран сменился не касанием — читать с его начала.
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
@@ -344,7 +348,8 @@ import UIKit
     private func exists(_ place: AppPlace) -> Bool {
         guard let store else { return true }
         switch place {
-        case .room(let id, _), .wall(let id, _), .acceptRoom(let id): return store.floorPlans.contains { $0.id == id }
+        case .room(let id, _), .wall(let id, _), .acceptRoom(let id), .materialsRoom(let id), .priceRoom(let id),
+             .drawingsRoom(let id), .networksRoom(let id): return store.floorPlans.contains { $0.id == id }
         case .apartment(let id): return store.apartments.contains { $0.id == id }
         case .payment(let id): return store.paymentStages.contains { $0.id == id }
         case .remark(let id): return store.objectWorks.remarks.contains { $0.id == id }

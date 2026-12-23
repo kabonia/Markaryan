@@ -664,7 +664,10 @@ extension ProjectWorkspace {
         if old.budgetLimit != budgetLimit { touch(SyncKey.budgetLimit, at: now) }
         if old.priceSettings != priceSettings { touch(SyncKey.priceSettings, at: now) }
         if old.paymentStages != paymentStages || old.paymentContractSum != paymentContractSum { touch(SyncKey.payments, at: now) }
-        if old.works != works { touch(SyncKey.worksBook, at: now) }
+        if old.works != works {
+            touch(SyncKey.worksBook, at: now)
+            recordWorks(from: old.works ?? ObjectWorks(), to: works ?? ObjectWorks(), at: now)
+        }
         if old.money != money { touch(SyncKey.moneyBook, at: now) }
         if old.roomWorks != roomWorks {
             let before = old.roomWorks ?? [:], after = roomWorks ?? [:]
@@ -683,6 +686,17 @@ extension ProjectWorkspace {
             bury(SyncKey.plan + id.uuidString, at: now)
             if roomWorks?[id.uuidString] != nil { roomWorks?[id.uuidString] = nil }
         }
+    }
+
+    /// «Работы» — по одной записи: замечание одного участника не стирает график другого (WorksSync.swift).
+    private mutating func recordWorks(from old: ObjectWorks, to new: ObjectWorks, at now: Date) {
+        recordList(WorksKey.work, from: old.schedule, to: new.schedule, key: { $0.id.uuidString }, at: now)
+        recordList(WorksKey.remark, from: old.remarks, to: new.remarks, key: { $0.id.uuidString }, at: now)
+        recordList(WorksKey.report, from: old.reports, to: new.reports, key: { $0.id.uuidString }, at: now)
+        recordList(WorksKey.act, from: old.acts, to: new.acts, key: { $0.id.uuidString }, at: now)
+        recordList(WorksKey.check, from: old.checks, to: new.checks, key: { $0.id.uuidString }, at: now)
+        recordList(WorksKey.scan, from: old.scans, to: new.scans, key: { $0.id.uuidString }, at: now)
+        recordList(WorksKey.stage, from: old.stages, to: new.stages, key: { $0.id }, at: now)
     }
 
     /// Паспорт без полей типа (имя, адрес, этап, площадь, заметки, точка на карте).
@@ -829,8 +843,10 @@ extension ProjectWorkspace {
         let payments = pick(SyncKey.payments, localPayments, remotePayments) { l, r in r.0 == nil && r.1 == nil ? l : r }
         out.paymentStages = payments.0
         out.paymentContractSum = payments.1
-        // «Работы и приёмка» — целиком, более поздняя правка (без отметок — версия сервера, если в ней они есть).
-        out.works = pick(SyncKey.worksBook, local.works, remote.works) { l, r in r == nil ? l : r }
+        // «Работы и приёмка» — по одной записи: замечания, отчёты, акты, проверки и график обоих участников остаются.
+        let book = WorksMerge(localStamps: localStamps, remoteStamps: remoteStamps, deleted: deleted).merge(local.works, remote.works)
+        out.works = book.works
+        for id in book.renumbered { stamps[WorksKey.remark + id.uuidString] = now }
         out.money = pick(SyncKey.moneyBook, local.money, remote.money) { l, r in r == nil ? l : r }
         out.stamps = stamps.isEmpty ? nil : stamps
         out.deletedIDs = deleted.isEmpty ? nil : deleted
@@ -917,16 +933,7 @@ extension ProjectWorkspace {
             out.projectPhotos = []
             out.money = nil
             // Шаблон: график работ остаётся (снова «ждёт»), замечания, отчёты и акты — нет.
-            out.works = works.map { book in
-                var clean = ObjectWorks()
-                clean.schedule = book.schedule.map { item in
-                    var reset = item
-                    reset.status = .waiting
-                    reset.progress = 0
-                    return reset
-                }
-                return clean
-            }
+            out.works = works?.template
             // Шаблон — без оплат по договору: график остаётся, этапы снова не оплачены.
             out.budgetItems = budgetItems.filter { !$0.id.hasPrefix(Self.paymentBudgetPrefix) }.map { item in
                 var clean = item
@@ -946,16 +953,9 @@ extension ProjectWorkspace {
                 clone.hidden = original.hidden
                 return clone
             }
-            if var book = works {
-                for index in book.remarks.indices {
-                    book.remarks[index].roomID = room(book.remarks[index].roomID)
-                    book.remarks[index].beforePhoto = book.remarks[index].beforePhoto.flatMap { photoIDs[$0] }
-                    book.remarks[index].afterPhoto = book.remarks[index].afterPhoto.flatMap { photoIDs[$0] }
-                }
-                for index in book.reports.indices { book.reports[index].photos = book.reports[index].photos.compactMap { photoIDs[$0] } }
-                for index in book.acts.indices { book.acts[index].roomID = room(book.acts[index].roomID) }
-                out.works = book
-            }
+            out.works = works?.remapped(room: { room($0) }, photo: { photoIDs[$0] }, plan: { plan($0) })
+            // Дубль проходит этапы заново, как и вехи выше; «дизайн не нужен» остаётся — это про сам объект.
+            if mode == .full { out.works?.stages.removeAll { $0.state == .done } }
             if var book = money {
                 for index in book.receipts.indices { book.receipts[index].photoID = book.receipts[index].photoID.flatMap { photoIDs[$0] } }
                 out.money = book

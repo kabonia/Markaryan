@@ -11,10 +11,14 @@ struct ProjectPhotoByID: View {
     @EnvironmentObject private var store: AppStore
     let id: UUID?
     var maxPixel: CGFloat = 900
+    /// О чём снимок: «замечание №3 «Скол плитки»» — для «Попросить прислать», когда снимок на другом iPhone.
+    var about = ""
 
     var body: some View {
         if let id, let photo = store.projectPhotos.first(where: { $0.id == id }) {
             LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: maxPixel)
+        } else if id != nil {
+            MissingPhotoView(about: about)
         } else {
             ZStack {
                 Theme.panelRaised
@@ -428,7 +432,7 @@ struct RemarkDetailView: View {
             ZStack(alignment: .leading) {
                 ProjectPhotoByID(id: remark.afterPhoto ?? remark.beforePhoto, maxPixel: 1400)
                     .frame(width: width, height: proxy.size.height).clipped()
-                ProjectPhotoByID(id: remark.beforePhoto, maxPixel: 1400)
+                ProjectPhotoByID(id: remark.beforePhoto, maxPixel: 1400, about: String(format: "замечание №%1$lld «%2$@»".tr, remark.number, remark.title))
                     .frame(width: width, height: proxy.size.height).clipped()
                     .mask(alignment: .leading) { Rectangle().frame(width: remark.afterPhoto == nil ? width : width * split) }
                 if remark.afterPhoto != nil {
@@ -867,50 +871,8 @@ struct AcceptanceHubView: View {
         .buttonStyle(MaketPressStyle(scale: 0.98))
     }
 
-    /// Акт комнаты: есть — открыть; нет — собрать из замечаний и задач комнаты.
-    private func openAct(_ plan: FloorPlan, existing: RoomAcceptanceAct?) {
-        if let existing {
-            refresh(existing, plan: plan)
-            opened = existing.id
-            return
-        }
-        var act = RoomAcceptanceAct(roomID: plan.id, room: plan.name.tr)
-        let remarks = store.objectWorks.remarks.filter { $0.roomID == plan.id }
-        let tasks = MaketRoomInfo.tasks(of: plan.id, plans: store.floorPlans, tasks: store.projectTasks)
-        act.works = tasks.map(\.title).prefix(4).joined(separator: ", ")
-        if let member = store.projectTeam.first(where: { ["master", "brigade", "foreman"].contains($0.role) }) {
-            act.executor = member.name
-            act.executorID = member.id
-        }
-        fill(&act, remarks: remarks, tasks: tasks.count)
-        store.updateWorks { $0.acts.append(act) }
-        opened = act.id
-    }
-
-    /// Акт ещё не подписан: замечания, добавленные или закрытые после первого открытия, попадают в него.
-    private func refresh(_ existing: RoomAcceptanceAct, plan: FloorPlan) {
-        guard existing.ownerSignature == nil, existing.executorSignature == nil else { return }
-        let remarks = store.objectWorks.remarks.filter { $0.roomID == plan.id }
-        let tasks = MaketRoomInfo.tasks(of: plan.id, plans: store.floorPlans, tasks: store.projectTasks)
-        var act = existing
-        fill(&act, remarks: remarks, tasks: tasks.count)
-        guard act != existing else { return }
-        store.updateWorks { book in
-            if let index = book.acts.firstIndex(where: { $0.id == act.id }) { book.acts[index] = act }
-        }
-    }
-
-    /// Состав и итог по замечаниям комнаты; итог, который человек написал сам, не трогаем.
-    private func fill(_ act: inout RoomAcceptanceAct, remarks: [Remark], tasks: Int) {
-        let open = remarks.filter { !$0.isClosed }
-        act.remarkIDs = remarks.map(\.id)
-        act.checked = max(remarks.count, tasks)
-        act.passed = act.checked - open.count
-        let verdict = open.isEmpty ? "Принято без замечаний".tr
-            : String(format: "Принято с замечаниями: %@".tr, open.map(\.title).joined(separator: "; "))
-        if act.verdict.isEmpty || act.verdict == (act.autoVerdict ?? "Принято без замечаний".tr) { act.verdict = verdict }
-        act.autoVerdict = verdict
-    }
+    /// Акт комнаты: собирается из её проверок и замечаний и обновляется при каждом входе (Core/AppStore+Works.swift).
+    private func openAct(_ plan: FloorPlan, existing: RoomAcceptanceAct?) { opened = store.openAct(plan.id) }
 }
 
 /// Акт приёмки комнаты: состав, итог, фото и подписи пальцем владельца и мастера; PDF и отправка.

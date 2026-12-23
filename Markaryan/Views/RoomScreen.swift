@@ -24,10 +24,7 @@ struct RoomScreenView: View {
     @State private var tab: RoomTab? = nil
     @State private var wallsList = false
     @State private var switching = false
-    /// Что открыли с вкладок этой комнаты.
-    @State private var step: Step?
-
-    private enum Step: Hashable { case openings, materials, price, networks }
+    @State private var openings = false
 
     private var plan: FloorPlan? { store.floorPlans.first { $0.id == planID } }
 
@@ -74,7 +71,8 @@ struct RoomScreenView: View {
                         Button { open(.sendRoom(plan.id)) } label: { Label("Отправить", systemImage: "paperplane") }
                         Button { copy(plan.id) } label: { Label("Сделать копию", systemImage: "plus.square.on.square") }
                         Button { wallsList = true } label: { Label("Стена под плиткой", systemImage: "square.3.layers.3d") }
-                        Button { step = .networks } label: { Label("Электрика и трубы", systemImage: "bolt.horizontal") }
+                        Button { open(.networksRoom(plan.id)) } label: { Label("Электрика и трубы", systemImage: "bolt.horizontal") }
+                        Button { open(.drawingsRoom(plan.id)) } label: { Label("Чертежи", systemImage: "doc.text") }
                         Button { openStudio(plan, mode: .plan) } label: { Label("План в 3D‑студии", systemImage: "square.on.square") }
                         Button { openAll() } label: { Label("Все функции комнаты", systemImage: "square.grid.2x2") }
                     }
@@ -105,7 +103,7 @@ struct RoomScreenView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Комната")
-        .navigationDestination(item: $step) { screen($0, plan: plan) }
+        .navigationDestination(isPresented: $openings) { OpeningsListView(plans: [plan], embedded: true) }
         .sheet(isPresented: $wallsList) {
             // Стена — место: навигатор дождётся, пока лист закроется, и положит её на страницу под ним.
             WallPickerSheet(plan: plan) { index in wallsList = false; open(.wall(plan.id, index)) }
@@ -125,15 +123,6 @@ struct RoomScreenView: View {
         guard let new = store.duplicateRoom(id) else { return }
         Haptics.success()
         open(.room(new, shown))
-    }
-
-    @ViewBuilder private func screen(_ step: Step, plan: FloorPlan) -> some View {
-        switch step {
-        case .openings: OpeningsListView(plans: [plan], embedded: true)
-        case .materials: RoomMaterialsView(plan: plan)
-        case .price: if let design = plan.proposals.last { MarketEstimateView(plan: plan, proposal: design) }
-        case .networks: EngineeringScreen(focus: EngineeringFocus(room: plan.id.uuidString))
-        }
     }
 
     /// Замечания по кругу внутри комнаты: от центра к углам.
@@ -256,7 +245,7 @@ struct RoomScreenView: View {
             }
             .padding(.vertical, 4)
             .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            Button { step = .networks } label: {
+            Button { open(.networksRoom(plan.id)) } label: {
                 HStack(spacing: 12) {
                     MaketIcon(asset: "glass-draw", symbol: "bolt.horizontal", size: 40)
                     VStack(alignment: .leading, spacing: 1) {
@@ -278,7 +267,7 @@ struct RoomScreenView: View {
                 }
                 MaketActionRow(symbol: "ruler", title: "Измерить рулеткой", detail: "камерой", separator: true) { open(.ruler) }
                 MaketActionRow(symbol: "viewfinder", title: "Переснять", detail: "снять комнату камерой ещё раз", separator: true) { open(.scanRoom) }
-                MaketActionRow(symbol: "door.left.hand.closed", title: "Окна и двери", detail: "вид, размер и цена", separator: true) { step = .openings }
+                MaketActionRow(symbol: "door.left.hand.closed", title: "Окна и двери", detail: "вид, размер и цена", separator: true) { openings = true }
                 MaketActionRow(symbol: "list.bullet.rectangle", title: "Все размеры и детали", detail: "короба, розетки, как снято в 3D") { openAll() }
             }
         }
@@ -407,10 +396,10 @@ struct RoomScreenView: View {
                 row("Бюджет концепции".tr, LiveHomeMoney.short(proposal.budgetMin) + " – " + LiveHomeMoney.short(proposal.budgetMax))
             }
             MaketActionGroup {
-                MaketActionRow(symbol: "shippingbox", title: "Сколько купить", detail: "упаковки и мешки по размерам комнаты", separator: true) { step = .materials }
+                MaketActionRow(symbol: "shippingbox", title: "Сколько купить", detail: "упаковки и мешки по размерам комнаты", separator: true) { open(.materialsRoom(plan.id)) }
                 if proposal != nil {
                     MaketActionRow(symbol: "rublesign.circle", title: "Цена этого дизайна", detail: "материалы и работы по ценам города", priceKind: "priceEstimate25",
-                                   separator: true) { step = .price }
+                                   separator: true) { open(.priceRoom(plan.id)) }
                 }
                 MaketActionRow(symbol: "doc.text", title: "Смета объекта", detail: "все комнаты вместе") { open(.estimate) }
             }
