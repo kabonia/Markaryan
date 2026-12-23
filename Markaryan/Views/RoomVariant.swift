@@ -222,7 +222,7 @@ struct RoomVariantPage: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 MaketTopBar(title: String(format: "Вариант %lld".tr, variant.number), subtitle: plan.name.tr + " · " + design.style.tr, back: { dismiss() }) { menu(plan) }
-                RoomVariantPictures(variant: variant) { shown = $0 }
+                RoomVariantPictures(plan: plan, variant: variant) { shown = $0 }
                 about(design)
                 RoomVariantFinishes(design: design)
                 RoomVariantFurniture(plan: plan, design: design)
@@ -246,7 +246,7 @@ struct RoomVariantPage: View {
             }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Мебель, отделка и картинки этого варианта удалятся. Оплаченные картинки останутся в «Моих файлах».")
+            Text("Мебель, отделка и картинки этого варианта удалятся. Оплаченное останется в «Оплаченных».")
         }
     }
 
@@ -316,8 +316,9 @@ struct RoomSimpleNote: View {
     }
 }
 
-/// Картинки варианта: листаются, касание — во весь экран. Рендеров нет — комната в его красках.
+/// Картинки варианта: листаются, касание — во весь экран. Рендеров нет — комната в 3D с его мебелью.
 struct RoomVariantPictures: View {
+    let plan: FloorPlan
     let variant: DesignVariant
     /// Отметка «Выбран»; на вкладке «Дизайн» её заменяет номер варианта.
     var tag: String? = nil
@@ -351,7 +352,7 @@ struct RoomVariantPictures: View {
 
     @ViewBuilder private func picture(_ renders: [RoomRender]) -> some View {
         if renders.isEmpty {
-            StyleRoomIllustration(palette: variant.proposal.palette)
+            RoomLook3D(plan: plan, design: variant.proposal)
         } else {
             TabView(selection: $shown) {
                 ForEach(renders) { render in
@@ -591,7 +592,7 @@ struct RoomComparePage: View {
     private func column(_ variant: DesignVariant, _ plan: FloorPlan, other: DesignVariant, pick: @escaping (UUID) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear.aspectRatio(4 / 3, contentMode: .fit)
-                .overlay { DesignPicture(design: variant.proposal) }
+                .overlay { DesignPicture(plan: plan, design: variant.proposal) }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
                 .overlay(alignment: .topLeading) { if variant.chosen { MaketTag("Выбран", kind: .action).padding(8) } }
             if plan.proposals.count > 2 {

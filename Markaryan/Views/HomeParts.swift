@@ -93,6 +93,7 @@ struct TilePairs<Item: Identifiable, Tile: View>: View {
 struct MaketRoomPicture: View {
     let planID: UUID
     @EnvironmentObject private var store: AppStore
+    @Environment(\.colorScheme) private var scheme
     @State private var image: UIImage?
 
     var body: some View {
@@ -115,17 +116,17 @@ struct MaketRoomPicture: View {
     /// Рендер выбранного варианта мог появиться и без правки комнаты.
     private func stamp(_ plan: FloorPlan?) -> String {
         guard let plan else { return "" }
-        return plan.lookStamp + (store.roomPicture(plan)?.lastPathComponent ?? "")
+        return plan.lookStamp + (store.roomPicture(plan)?.lastPathComponent ?? "") + (scheme == .dark ? "-dark" : "")
     }
 
     private func load(_ plan: FloorPlan?) async {
         guard let plan else { return }
         let url = store.roomPicture(plan)
         let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            url.flatMap { RenderThumbnails.thumbnail($0) } ?? ObjectModelSnapshot.cached(plan)
+            url.flatMap { RenderThumbnails.thumbnail($0) }
         }.value
         if let ready { show(ready); return }
-        let made = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
+        let made = await RoomLookShots.shared.picture(plan, plan.chosenProposal, dark: scheme == .dark)
         if !Task.isCancelled, let made { show(made) }
     }
 

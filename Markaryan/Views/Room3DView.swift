@@ -1861,8 +1861,9 @@ enum Room3DBuilder {
 extension Room3DBuilder {
     /// Off-screen render of any view (used as the base for FLUX and for the presentation).
     /// Auto-exposure: the frame is measured and re-exposed until it is neither burnt out nor too dark.
-    static func snapshot(plan: FloorPlan, proposal: DesignProposal?, mode: Room3DViewMode, viewpoint: Int = 0, shot: InteriorShot? = nil, size: CGSize = CGSize(width: 1536, height: 1152), autoExposure: Bool = true) -> UIImage? {
+    static func snapshot(plan: FloorPlan, proposal: DesignProposal?, mode: Room3DViewMode, viewpoint: Int = 0, shot: InteriorShot? = nil, size: CGSize = CGSize(width: 1536, height: 1152), autoExposure: Bool = true, background: UIColor? = nil) -> UIImage? {
         let built = Self.scene(plan: plan, proposal: proposal, mode: mode, viewpoint: viewpoint, shot: shot)
+        if let background { built.background.contents = background }
         let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
         renderer.scene = built
         let cameraNode = built.rootNode.childNode(withName: "camera", recursively: false)

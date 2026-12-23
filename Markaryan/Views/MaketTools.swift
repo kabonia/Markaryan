@@ -10,10 +10,12 @@ struct MaketMaterialEntry: View {
     @Environment(\.openPlace) private var open
     /// Вкладкой «На моей стене» внутри «Примерить отделку»: своей шапки нет.
     var embedded = false
+    /// Только эта комната; nil — все комнаты объекта.
+    var room: UUID? = nil
     @State private var choice: MaketWallChoice?
 
     var body: some View {
-        let plans = store.floorPlans.sorted { $0.createdAt < $1.createdAt }
+        let plans = store.floorPlans.filter { room == nil || $0.id == room }.sorted { $0.createdAt < $1.createdAt }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if embedded {
@@ -52,7 +54,7 @@ struct MaketMaterialEntry: View {
         .hidesFloatingTabBar(!embedded)
         .navigationTitle("Примерить отделку")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $choice) { item in WallMaterialView(planID: item.planID, wall: item.wall) }
+        .navigationDestination(item: $choice) { item in PlaceStep { WallMaterialView(planID: item.planID, wall: item.wall) } }
     }
 }
 

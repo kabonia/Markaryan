@@ -238,8 +238,9 @@ struct RoomMaketDrawing: View {
 
 // MARK: - Картинка варианта
 
-/// Вариант дизайна на плитке: его рендер, а пока рендеров нет — комната в красках этого варианта.
+/// Вариант дизайна на плитке: его рендер, а пока рендеров нет — эта комната в 3D с его мебелью и красками.
 struct DesignPicture: View {
+    let plan: FloorPlan
     let design: DesignProposal
     var maxPixel: CGFloat = 700
     @EnvironmentObject private var store: AppStore
@@ -249,10 +250,76 @@ struct DesignPicture: View {
         Color.clear
             .frame(maxWidth: .infinity)
             .overlay {
-                if let url { LocalThumbnail(url: url, maxPixel: maxPixel) } else { StyleRoomIllustration(palette: design.palette) }
+                if let url { LocalThumbnail(url: url, maxPixel: maxPixel) } else { RoomLook3D(plan: plan, design: design) }
             }
             .background(Theme.panelRaised)
             .clipped()
             .accessibilityHidden(true)
+    }
+}
+
+/// Комната с мебелью и отделкой варианта — снимок её 3D. Пока он готовится, на его месте чертёж комнаты.
+struct RoomLook3D: View {
+    let plan: FloorPlan
+    let design: DesignProposal?
+    @Environment(\.colorScheme) private var scheme
+    @State private var image: UIImage?
+
+    var body: some View {
+        let dark = scheme == .dark
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .overlay {
+                if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) } else { RoomSketch(plan: plan) }
+            }
+            .background(Theme.panelRaised)
+            .clipped()
+            .accessibilityHidden(true)
+            .task(id: RoomLookShots.key(plan, design, dark: dark)) {
+                let made = await RoomLookShots.shared.picture(plan, design, dark: dark)
+                if !Task.isCancelled, let made { withAnimation(.easeOut(duration: 0.25)) { image = made } }
+            }
+    }
+}
+
+/// Снимки комнат в 3D — по одному: одну и ту же комнату просят сразу карточка, плитка и список. Лежат в кэше; поправили
+/// комнату, вариант или сменили тему — новый снимок. Фон вечером — графит, как у карточки.
+actor RoomLookShots {
+    static let shared = RoomLookShots()
+
+    private static let folder: URL? = {
+        guard let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let url = base.appendingPathComponent("RoomLookShots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
+
+    /// Чей снимок: комната, вариант и тема. Прежние снимки того же стираем.
+    private static func owner(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> String {
+        [plan.id.uuidString, design.map { String($0.id.uuidString.prefix(8)) } ?? "none", dark ? "dark" : "day"].joined(separator: "-")
+    }
+
+    static func key(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> String {
+        func seconds(_ date: Date?) -> Int { Int((date ?? .distantPast).timeIntervalSince1970.rounded()) }
+        let room = seconds(plan.editedAt ?? plan.createdAt)
+        let look = design.map { "\(seconds($0.editedAt))-\($0.furniture.count)" } ?? "0"
+        return owner(plan, design, dark: dark) + "-\(room)-" + look
+    }
+
+    func picture(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> UIImage? {
+        guard !Task.isCancelled else { return nil }
+        let url = Self.folder?.appendingPathComponent(Self.key(plan, design, dark: dark) + ".jpg")
+        if let url, let ready = UIImage(contentsOfFile: url.path) { return ready }
+        guard plan.bounds.maxX - plan.bounds.minX > 0.3, plan.bounds.maxY - plan.bounds.minY > 0.3 else { return nil }
+        let night = UIColor(Theme.panel).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+        guard let image = Room3DBuilder.snapshot(plan: plan, proposal: design, mode: .top, size: CGSize(width: 1100, height: 1100),
+                                                 background: dark ? night : nil) else { return nil }
+        if let url, let folder = Self.folder, let data = image.jpegData(compressionQuality: 0.86) {
+            let prefix = Self.owner(plan, design, dark: dark)
+            let old = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            for name in old where name.hasPrefix(prefix) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+            try? data.write(to: url, options: .atomic)
+        }
+        return image
     }
 }
