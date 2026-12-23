@@ -85,7 +85,8 @@ struct ProjectTask: Codable, Identifiable, Equatable {
     }
 
     fileprivate enum CodingKeys: String, CodingKey {
-        case id, title, assignee, dueDate, status, notes, createdAt, assigneePhone, assigneeTelegram, roomID
+        case roomID
+        case id, title, assignee, dueDate, status, notes, createdAt, assigneePhone, assigneeTelegram
     }
 }
 

@@ -258,7 +258,7 @@ enum DesignPresentationPDF {
         case .sketch: how = "по рисунку"
         case .camera: how = "по камере"
         }
-        return "Размеры — " + how + (method == .manual ? "" : ", " + method.tolerance) + "."
+        return method == .manual ? "Размеры — \(how)." : "Размеры — \(how), \(method.tolerance)."
     }
 
     /// «Окна: ПВХ · 2‑кам. · Г+П/О · Двери: Межкомнатная · Экошпон» — только выбранные типы; ничего не выбрано — nil.

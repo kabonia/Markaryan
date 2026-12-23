@@ -26,10 +26,12 @@ struct RoomExample: Identifiable, Equatable {
     var wish: String {
         func part(_ title: String, _ finish: DesignFinish) -> String? {
             guard !finish.material.isEmpty else { return nil }
-            return title + " — " + finish.material + (finish.color.isEmpty ? "" : " (\(finish.color))")
+            let text = "\(title) — \(finish.material)"
+            return finish.color.isEmpty ? text : text + " (\(finish.color))"
         }
         let surfaces = [part("пол", floor), part("стены", walls)].compactMap { $0 }
-        return "Сделай как в комнате «\(name)»" + (surfaces.isEmpty ? "." : ": " + surfaces.joined(separator: ", ") + ".")
+        let start = "Сделай как в комнате «\(name)»"
+        return surfaces.isEmpty ? start + "." : "\(start): \(surfaces.joined(separator: ", "))."
     }
 }
 

@@ -143,7 +143,8 @@ extension FloorPlan {
                 return sum + min(2, near)
             }
         }
-        return (abs(width - old.width) + abs(depth - old.depth)) * 2 + gap(self, old) + gap(old, self)
+        let sides = abs(width - old.width) + abs(depth - old.depth)
+        return sides * 2 + gap(self, old) + gap(old, self)
     }
 
     /// Тот же контур, но обход и первый угол — как у прежнего.
