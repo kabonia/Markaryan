@@ -329,6 +329,8 @@ enum DesignText {
         var simple = false
         /// Почему не вышло и вернулись ли кредиты; nil — ещё делается.
         var failure: String?
+        /// Запуск с ценой кнопки. Связь оборвалась — «Сделать ещё раз» идёт им же: готовый ответ сервер отдаёт без второй оплаты.
+        var launch: AILaunch?
         /// Не хватило кредитов: вместо «Сделать ещё раз» — «Пополнить».
         var needsCredits = false
         var isRunning: Bool { failure == nil }
@@ -377,6 +379,9 @@ enum DesignText {
     @discardableResult
     func start(_ request: Request, plan: FloorPlan, image: UIImage?, store: AppStore, open: (@MainActor () -> Void)? = nil) -> Bool {
         guard !isRunning(plan.id) else { return false }
+        let before = jobs[plan.id].flatMap { $0.request == request ? $0.launch : nil }
+        let place = AIPlace(title: plan.name, planID: plan.id, objectID: store.activeProjectID)
+        let launch = before ?? AILaunch(.roomDesign, price: BillingCenter.shared.price(.roomDesign), place: place)
         jobs[plan.id] = Job(request: request, startedAt: Date())
         let task = "roomdesign-" + plan.id.uuidString, action = "Дизайн комнаты"
         let again: @MainActor () -> Void = { [weak self] in _ = self?.start(request, plan: plan, image: image, store: store, open: open) }
@@ -384,8 +389,10 @@ enum DesignText {
                                   place: plan.name.tr, expected: Self.expected, open: open, retry: again)
         Task {
             do {
-                let result = try await store.generateDesign(for: plan, planImage: image, style: request.style, purpose: request.purpose,
-                                                            wishes: request.wishes, allowOffline: false)
+                let result = try await launch.run {
+                    try await store.generateDesign(for: plan, planImage: image, style: request.style, purpose: request.purpose,
+                                                   wishes: request.wishes, allowOffline: false)
+                }
                 jobs[plan.id] = nil
                 guard store.addDesign(result, planID: plan.id) else {
                     LiveProgress.shared.finish(task, stage: "Комнату удалили — дизайн не применён".tr, failed: true)
@@ -400,6 +407,7 @@ enum DesignText {
                     if error is AIConsentDeclined { HelperCenter.shared.failed(error, action: action, task: task, retry: again) }
                     return
                 }
+                jobs[plan.id]?.launch = error is URLError ? launch : nil
                 jobs[plan.id]?.needsCredits = (error as? ClaudeError)?.needsTopUp == true
                 jobs[plan.id]?.failure = error.localizedDescription
                 LiveProgress.shared.finish(task, stage: "Дизайн не получился".tr, failed: true)
