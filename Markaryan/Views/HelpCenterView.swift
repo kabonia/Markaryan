@@ -126,7 +126,7 @@ struct HelpCenterView: View {
                 .font(.subheadline).foregroundStyle(Color.white.opacity(0.9)).fixedSize(horizontal: false, vertical: true)
             Button { askAssistant(nil) } label: {
                 HStack {
-                    Text("Опишите вопрос или проблему…").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text("Опишите вопрос или проблему…").font(.subheadline).foregroundStyle(Theme.paperMuted).lineLimit(1)
                     Spacer(minLength: 8)
                     Image(systemName: "arrow.up").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .frame(width: 38, height: 38).background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

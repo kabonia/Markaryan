@@ -785,7 +785,7 @@ struct MaketDataAccountView: View {
                     Button { confirmDelete = true } label: {
                         HStack(spacing: 14) {
                             Image(systemName: "trash").font(.body).foregroundStyle(Theme.danger)
-                                .frame(width: 34, height: 34).background(Theme.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .frame(width: 34, height: 34).background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("Удалить аккаунт").font(.body.weight(.semibold)).foregroundStyle(Theme.danger)
                                 Text("сначала предложим выгрузить всё").font(.footnote).foregroundStyle(Theme.muted)

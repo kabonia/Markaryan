@@ -452,7 +452,7 @@ struct ReelMakerView: View {
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Theme.dangerTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         formatCard
         if model.hasOwnStills { sourcePicker }
@@ -693,7 +693,7 @@ struct ReelMakerView: View {
                             Text("Заполнить").font(.captionMedium).foregroundStyle(Theme.accent)
                                 .frame(minHeight: 32).tapArea(6)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.quiet)
                     }
                 }
             }
@@ -728,7 +728,7 @@ struct ReelMakerView: View {
             Button(role: .cancel) { model.cancel() } label: {
                 Label("Отменить", systemImage: "xmark").font(.buttonLabel).foregroundStyle(Theme.danger)
                     .padding(.horizontal, 22).padding(.vertical, 12)
-                    .background(Theme.danger.opacity(0.08), in: MaketPlate())
+                    .background(Theme.dangerTint, in: MaketPlate())
             }
             .buttonStyle(.pressScale)
         }
@@ -783,6 +783,7 @@ struct ReelMakerView: View {
             Button { model.reset() } label: {
                 Label("Изменить и собрать заново", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
             }
+            .buttonStyle(.quiet)
             .padding(.top, 4)
         }
     }

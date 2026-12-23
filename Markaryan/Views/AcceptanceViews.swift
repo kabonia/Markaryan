@@ -362,12 +362,14 @@ enum DefectFinder {
             for (i, d) in defects.enumerated() {
                 guard let x = d.x, let y = d.y else { continue }
                 let p = CGPoint(x: x / 1000 * image.size.width, y: y / 1000 * image.size.height)
-                let color: UIColor = d.severity == "критично" ? .systemRed : d.severity == "существенно" ? .systemOrange : .systemYellow
+                // Цифра читается на любом фото: критично — белая на красном, существенно — чёрная на жёлтом, мелочь — белая на графите.
+                let major = d.severity == "существенно"
+                let color: UIColor = d.severity == "критично" ? UIColor(Theme.Day.danger) : major ? Brand.markFill : Brand.markInk
                 color.setStroke(); color.withAlphaComponent(0.85).setFill()
                 let circle = UIBezierPath(ovalIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
                 circle.lineWidth = r / 5; circle.fill()
                 let text = "\(i + 1)" as NSString
-                let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: r), .foregroundColor: UIColor.white]
+                let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: r), .foregroundColor: major ? Brand.markInk : UIColor.white]
                 let s = text.size(withAttributes: attrs)
                 text.draw(at: CGPoint(x: p.x - s.width / 2, y: p.y - s.height / 2), withAttributes: attrs)
             }
@@ -547,7 +549,7 @@ struct AcceptanceView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.danger)
                     .frame(width: 32, height: 32)
-                    .background(Theme.danger.opacity(0.1), in: MaketPlate())
+                    .background(Theme.dangerTint, in: MaketPlate())
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
@@ -605,7 +607,7 @@ struct AcceptanceView: View {
 @MainActor enum AcceptanceAct {
     static func pdf(checks: [AcceptanceCheck], store: AppStore, images: (AcceptanceCheck) -> UIImage?) -> URL? {
         let page = CGRect(x: 0, y: 0, width: 595, height: 842), m: CGFloat = 40
-        let ink = UIColor(red: 0.09, green: 0.14, blue: 0.12, alpha: 1), gold = UIColor(red: 0.58, green: 0.44, blue: 0.16, alpha: 1)
+        let ink = Brand.markInk, muted = UIColor(Theme.Day.muted), danger = UIColor(Theme.Day.danger)
         let data = UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
             var y: CGFloat = 0
             func newPage() { ctx.beginPage(); y = m }
@@ -618,14 +620,14 @@ struct AcceptanceView: View {
             }
             newPage()
             text("Акт осмотра".tr, .boldSystemFont(ofSize: 20))
-            text([store.inObject ? store.projectDisplayName : "", store.passport.address, Date().formatted(date: .long, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · "), .systemFont(ofSize: 11), gold, gap: 12)
+            text([store.inObject ? store.projectDisplayName : "", store.passport.address, Date().formatted(date: .long, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · "), .systemFont(ofSize: 11), muted, gap: 12)
             let problems = checks.filter { !$0.ok && !$0.fixed }
             text(String(format: "Проверок: %lld. Замечаний: %lld. В норме: %lld.".tr, checks.count, problems.count, checks.filter(\.ok).count), .systemFont(ofSize: 11), gap: 14)
             for (i, c) in checks.enumerated() {
-                text("\(i + 1). \(c.room.tr): \(c.title.tr) — " + (c.ok ? "в норме" : c.fixed ? "исправлено" : "Замечание").tr, .boldSystemFont(ofSize: 11.5), c.ok ? ink : UIColor.systemRed)
-                if let measure = c.measureText { text(measure, .boldSystemFont(ofSize: 10.5), c.ok ? ink : UIColor.systemRed) }
+                text("\(i + 1). \(c.room.tr): \(c.title.tr) — " + (c.ok ? "в норме" : c.fixed ? "исправлено" : "Замечание").tr, .boldSystemFont(ofSize: 11.5), c.ok ? ink : danger)
+                if let measure = c.measureText { text(measure, .boldSystemFont(ofSize: 10.5), c.ok ? ink : danger) }
                 text(c.detail.tr, .systemFont(ofSize: 10.5))
-                text(String(format: "Норма (справочно): %@".tr, c.norm.tr), .italicSystemFont(ofSize: 9.5), gold)
+                text(String(format: "Норма (справочно): %@".tr, c.norm.tr), .italicSystemFont(ofSize: 9.5), muted)
                 if let image = images(c) {
                     let w = min(300, page.width - 2 * m), h = w * image.size.height / max(1, image.size.width)
                     if y + h > page.height - m { newPage() }
@@ -640,9 +642,9 @@ struct AcceptanceView: View {
             let byHand = checks.contains { $0.measure != nil && $0.lidar != true }
             let source = [byLidar ? "Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом.".tr : nil,
                           byHand ? "Ручные замеры — рейкой, уровнем или щупом, как указано в пункте.".tr : nil].compactMap { $0 }.joined(separator: " ")
-            text((source.isEmpty ? "" : source + " ") + "Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.".tr, .systemFont(ofSize: 9), gold, gap: 20)
+            text((source.isEmpty ? "" : source + " ") + "Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.".tr, .systemFont(ofSize: 9), muted, gap: 20)
             text("Собственник".tr + ": ____________________        " + "Представитель подрядчика или застройщика".tr + ": ____________________", .systemFont(ofSize: 10.5))
-            text(String(format: "Подготовлено в приложении «%@»".tr, Brand.name), .systemFont(ofSize: 9), gold)
+            text(String(format: "Подготовлено в приложении «%@»".tr, Brand.name), .systemFont(ofSize: 9), muted)
         }
         // «Ленина 5/1» — косая черта в имени файла стала бы папкой, и акт не сохранился бы.
         let safe = String(store.projectDisplayName.components(separatedBy: CharacterSet(charactersIn: "/\\:\n")).joined(separator: "-").prefix(80))

@@ -70,7 +70,7 @@ struct CADSheetHeader: View {
             Button { Haptics.tap(); dismiss() } label: {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
                     .frame(width: 32, height: 32)
-                    .background(Theme.panelRaised, in: MaketPlate())
+                    .quietPlate()
                     .tapArea(6)
             }
             .buttonStyle(.plain)

@@ -48,7 +48,7 @@ struct MaketOnSiteRow: View {
                             .overlay(MaketPlate().stroke(Theme.fill, lineWidth: 2).padding(-4))
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Circle().fill(Theme.fill).frame(width: 7, height: 7)
+                                Circle().fill(Theme.pick).frame(width: 7, height: 7)
                                 Text("Сейчас на объекте").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                             }
                             Text(verbatim: task.assignee + " · " + task.title)
@@ -153,7 +153,7 @@ struct MaketNikaHint: View {
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.95))
                         Button { close(task) } label: {
-                            Text("Не надо").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text("Не надо").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                                 .padding(.horizontal, 14).frame(height: 44)
                                 .background(Theme.track, in: MaketPlate())
                         }
@@ -167,7 +167,7 @@ struct MaketNikaHint: View {
                             Text("Открыть настройки").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                                 .frame(minHeight: 44).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.quiet)
                     }
                 }
             }
@@ -299,7 +299,7 @@ struct MaketHome3DView: View {
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             .disabled(store.floorPlans.isEmpty)
-            .opacity(store.floorPlans.isEmpty ? 0.5 : 1)
+            .opacity(store.floorPlans.isEmpty ? 0.65 : 1)
             .accessibilityHint(Text(store.floorPlans.isEmpty ? "Сначала снимите хотя бы одну комнату" : "Прогулка по дому от первого лица"))
         }
     }

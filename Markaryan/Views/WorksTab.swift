@@ -59,7 +59,7 @@ struct WorksTabView: View {
                     Text(dayTitle(day)).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
                     Spacer()
                     Button("График работ") { route = .schedule }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
                 weekStrip.maketAppear(1)
                 if book.schedule.isEmpty {
@@ -168,7 +168,7 @@ struct WorksTabView: View {
                 Spacer()
                 if let report = book.reports.first(where: { Calendar.current.isDate($0.date, inSameDayAs: day) }) {
                     Button("Отчёт за день") { route = .report(report.id) }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             if let member {
@@ -277,6 +277,7 @@ struct WorksTabView: View {
                 Button { Haptics.tap(); newTask = true } label: {
                     Label("Задача", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
+                .buttonStyle(.quiet)
             }
             if items.isEmpty {
                 Text("Ничего не ждёт — замечания, отчёты и подписи появятся здесь. Своё дело на объекте — кнопкой «Задача».").font(.subheadline).foregroundStyle(Theme.muted)
@@ -469,12 +470,12 @@ struct WorkScheduleMaketView: View {
                 MWCircleIcon(symbol: "shippingbox", tint: Theme.warning, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.title + " · " + event.start.mwShort).font(.headline).foregroundStyle(Theme.ink)
-                    Text(event.note).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(event.note).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .background(Theme.warningTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
     }
 

@@ -36,9 +36,9 @@ struct DocEstimateHubView: View {
                             Text("Начать").font(.subheadline.weight(.bold))
                             Image(systemName: "arrow.right").font(.footnote.weight(.bold))
                         }
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(.white, in: MaketPlate())
+                        .background(Theme.fill, in: MaketPlate())
                     }
                     .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -131,7 +131,7 @@ struct DocEstimateProgressCard: View {
                     }
                     Button("Убрать") { center.delete(job.id) }
                 }
-                .font(.subheadline.weight(.semibold)).tint(Theme.accent)
+                .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
             } else {
                 // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
                 let stageKey = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
@@ -204,7 +204,7 @@ struct DocEstimateNewView: View {
                     Text(store.projectCityOrNil.map { String(format: "Цены: %@".tr, $0) } ?? String(format: "Город не выбран — цены по г. %@".tr, store.projectCity))
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    NavigationLink("Изменить") { RegionPickerView() }.font(.subheadline.weight(.semibold)).tint(Theme.accent)
+                    NavigationLink("Изменить") { RegionPickerView() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
                 .padding(12).softCard(radius: 18)
 
@@ -256,7 +256,7 @@ struct DocEstimateNewView: View {
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
                             Text("Например: дом 10×12 из газобетона D500 300 мм, лента 400×1200 B25, перекрытие монолит 200 мм, кровля металлочерепица… Или просто список наименований с объёмами.")
-                                .font(.subheadline).foregroundStyle(Theme.muted.opacity(0.7)).padding(16).allowsHitTesting(false)
+                                .font(.subheadline).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
                         }
                     }
 
@@ -280,7 +280,7 @@ struct DocEstimateNewView: View {
                         Button { showBilling = true } label: {
                             Label("Пополнить", systemImage: "plus.circle.fill").font(.subheadline.weight(.bold))
                         }
-                        .tint(Theme.accent)
+                        .buttonStyle(.quiet)
                     }
                 }
                 if counting {
@@ -972,7 +972,7 @@ struct DocEstimateResultView: View {
                             }
                         }
                         .contentShape(Rectangle())
-                        .opacity(outNote(sectionState) == nil ? 1 : 0.55)
+                        .opacity(outNote(sectionState) == nil ? 1 : 0.7)
                     }
                     .buttonStyle(.plain)
                     ScopeStateMenu(state: sectionState, title: "Весь раздел", onPick: { state in setScope(state, original.items) })
@@ -1150,7 +1150,7 @@ struct DocWorkRow: View {
                         .strikethrough(state == .excluded)
                 }
                 .contentShape(Rectangle())
-                .opacity(state == .included ? 1 : 0.6)
+                .opacity(state == .included ? 1 : 0.7)
             }
             .buttonStyle(.plain)
             if let onState { ScopeStateMenu(state: state, onPick: onState) }

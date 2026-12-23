@@ -248,9 +248,9 @@ struct HouseResultView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(Array((result.warnings ?? []).enumerated()), id: \.offset) { _, warning in
                         if let text = warning.text {
-                            Label(text.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.Day.ink)
+                            Label(text.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.ink)
                                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color(red: 1, green: 0.96, blue: 0.86), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
                     }
                     header.appearStagger(index: 0)

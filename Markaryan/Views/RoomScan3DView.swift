@@ -330,7 +330,7 @@ enum RoomScan3DScene {
     private func highlight() {
         for item in model.items {
             guard let material = root.childNode(withName: "item-\(item.id)", recursively: false)?.geometry?.firstMaterial else { continue }
-            material.multiply.contents = item.id == picked ? UIColor(red: 0.62, green: 1, blue: 0.82, alpha: 1) : UIColor.white
+            material.multiply.contents = item.id == picked ? UIColor(red: 1, green: 0.86, blue: 0.42, alpha: 1) : UIColor.white
         }
     }
 
@@ -560,6 +560,7 @@ struct RoomScan3DViewer: View {
                     }
                     Spacer(minLength: 0)
                 }
+                .buttonStyle(.quiet)
             }
             Text(note).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             exportButton
@@ -756,7 +757,7 @@ struct RoomScan3DTile: View {
                         Text("Убрать").frame(minHeight: 44).contentShape(Rectangle())
                     }
                 }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                .font(.footnote.weight(.semibold)).buttonStyle(.quiet)
             }
             Spacer(minLength: 0)
         }

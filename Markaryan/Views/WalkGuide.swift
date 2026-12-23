@@ -17,7 +17,7 @@ extension WalkGoal {
     var hint: String {
         switch self {
         case .look: return "Ведите пальцем по экрану — смотреть вокруг. Джойстик слева — идти."
-        case .door: return "Идите к золотой метке у выхода — или нажмите «Провести»."
+        case .door: return "Идите к жёлтой метке у выхода — или нажмите «Провести»."
         case .exit: return "Дверь открыта: идите джойстиком прямо в проём."
         case .terrace: return "Пройдите к краю террасы и повернитесь лицом к дому."
         case .facade: return "Идите по дорожке к калитке и обернитесь — дом виден целиком."
@@ -183,7 +183,7 @@ struct WalkCoachCard: View {
     private var hide: some View {
         Button { Haptics.tap(); withAnimation(.easeOut(duration: 0.25)) { model.guideOn = false } } label: {
             Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted)
-                .frame(width: 26, height: 26).background(Theme.panelRaised, in: MaketPlate())
+                .frame(width: 26, height: 26).quietPlate()
                 .padding(9)   // 26 + 9 + 9 = 44 pt
                 .contentShape(Rectangle())
         }

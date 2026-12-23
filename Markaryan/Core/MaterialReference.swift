@@ -330,7 +330,7 @@ struct MaterialReferenceCard: View {
                         HStack(spacing: 8) { ProgressView(); Text("ИИ распознаёт…").font(.subheadline).foregroundStyle(Theme.muted) }
                     } else if let failure = item.failure {
                         Text(failure).font(.footnote).foregroundStyle(Theme.danger)
-                        Button("Повторить", action: retry).font(.footnote.weight(.semibold))
+                        Button("Повторить", action: retry).font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                     } else {
                         Text(AppLanguage.isRussian || item.english.isEmpty ? item.title.tr : item.english).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                         Text(item.question.tr).font(.footnote).foregroundStyle(Theme.orange)

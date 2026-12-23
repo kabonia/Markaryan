@@ -423,7 +423,7 @@ struct PhotoCountView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay {
                     if part.status == .counting {
-                        VStack(spacing: 8) { ProgressView().tint(.white); Text("ИИ считает…").font(.footnote.weight(.semibold)) }
+                        VStack(spacing: 8) { ProgressView().tint(.white); Text("ИИ считает…").font(.footnote.weight(.semibold)).foregroundStyle(Theme.onScene) }
                             .padding(14).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
                     }
                 }
@@ -533,12 +533,12 @@ struct PartThumbnail: View {
             Group {
                 switch part.status {
                 case .counting: ProgressView().tint(.white).controlSize(.small)
-                case .done: Text("\(part.points.count)").font(.subheadline.bold()).monospacedDigit()
-                case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
+                case .done: Text("\(part.points.count)").font(.subheadline.bold()).monospacedDigit().foregroundStyle(Theme.onScene)
+                case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.sceneDanger)
                 }
             }
             .padding(6)
-            Text("\(number)").font(.footnote.bold()).padding(4).background(.black.opacity(0.6), in: MaketPlate()).padding(4)
+            Text("\(number)").font(.footnote.bold()).foregroundStyle(Theme.onScene).padding(4).background(.black.opacity(0.6), in: MaketPlate()).padding(4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .frame(width: 78, height: 78)
@@ -566,8 +566,8 @@ struct LiveCountCameraView: View {
                 VStack(spacing: 14) {
                     Text("Нет доступа к камере").font(.title3.bold()).foregroundStyle(.white)
                     Link("Открыть настройки", destination: URL(string: UIApplication.openSettingsURLString)!)
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 18).padding(.vertical, 11).background(.white, in: MaketPlate())
+                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 18).padding(.vertical, 11).background(Theme.fill, in: MaketPlate())
                 }
             }
             Color.white.opacity(flash ? 0.6 : 0).ignoresSafeArea().allowsHitTesting(false)

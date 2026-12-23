@@ -297,7 +297,7 @@ struct TaskPill: View {
                     if item.stoppable {
                         Button { Haptics.tap(); confirmStop = item } label: {
                             Image(systemName: "stop.fill").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.inkSecondary)
-                                .frame(width: 26, height: 26).background(Theme.panelRaised, in: MaketPlate())
+                                .frame(width: 26, height: 26).quietPlate()
                                 .tapArea(9)
                         }
                         .buttonStyle(.plain)

@@ -407,7 +407,7 @@ struct CallMasterSheet: View {
                 Text("Сообщение мастеру").font(.headline).foregroundStyle(Theme.ink)
                 Spacer()
                 if custom != nil {
-                    Button("Собрать заново") { custom = nil }.font(.footnote.weight(.semibold))
+                    Button("Собрать заново") { custom = nil }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             TextEditor(text: Binding(get: { message }, set: { custom = $0 }))

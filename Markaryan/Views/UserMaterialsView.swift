@@ -119,7 +119,7 @@ struct UserMaterialEditor: View {
                                         Label(option.title.tr, systemImage: on ? "checkmark.circle.fill" : "circle").font(.subheadline.weight(.semibold))
                                             .padding(.horizontal, 12).padding(.vertical, 8)
                                             .background(on ? Theme.accentTint : Theme.panelRaised, in: MaketPlate())
-                                            .overlay(MaketPlate().strokeBorder(on ? Theme.accent : .clear, lineWidth: 1.5))
+                                            .overlay(MaketPlate().strokeBorder(on ? Theme.accent : Theme.stroke, lineWidth: 1.5))
                                             .contentTransition(.symbolEffect(.replace))
                                     }
                                     .buttonStyle(.pressScale).foregroundStyle(on ? Theme.accent : Theme.ink)
@@ -131,7 +131,7 @@ struct UserMaterialEditor: View {
                                     ForEach(presets, id: \.self) { preset in
                                         Button { width = UserMaterial.format(preset.w); height = UserMaterial.format(preset.h) } label: {
                                             Text(preset.title.tr).font(.footnote.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 7).tapArea(7, .vertical)
-                                                .background(Theme.panelRaised, in: MaketPlate())
+                                                .quietPlate()
                                         }
                                         .buttonStyle(.pressScale).foregroundStyle(Theme.ink)
                                     }

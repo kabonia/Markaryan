@@ -737,7 +737,7 @@ private struct WindowSashesCard: View {
     private func stepButton(_ symbol: String, label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); withAnimation(.snappy) { action() } } label: {
             Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                .frame(width: 44, height: 34).background(Theme.panelRaised, in: MaketPlate())
+                .frame(width: 44, height: 34).quietPlate()
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -792,11 +792,11 @@ private struct SashCell: View {
         ZStack(alignment: .bottom) {
             Rectangle().fill(sash == .fixed ? Color(red: 0.90, green: 0.95, blue: 0.99) : Color(red: 0.84, green: 0.92, blue: 0.98))
             SashSymbol(sash: sash, hingeLeft: hingeLeft)
-                .stroke(Theme.ink.opacity(0.65), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: sash == .slide ? [] : [5, 3]))
+                .stroke(Theme.paperInk.opacity(0.65), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, dash: sash == .slide ? [] : [5, 3]))
                 .padding(8)
-            Rectangle().strokeBorder(Theme.ink.opacity(0.7), lineWidth: 2)
+            Rectangle().strokeBorder(Theme.paperInk.opacity(0.7), lineWidth: 2)
             if AppLanguage.isRussian {
-                Text(OpeningLabels.sashLetter(sash)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text(OpeningLabels.sashLetter(sash)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.paperInk)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color.white.opacity(0.9), in: MaketPlate())
                     .padding(.bottom, 6)
@@ -913,7 +913,7 @@ private struct WindowColorCard: View {
             .padding(.leading, 8).padding(.trailing, 13)
             .frame(minHeight: 38)
             .background {
-                if selected { MaketPlate().fill(Theme.accentGradient) } else { MaketPlate().fill(Theme.panelRaised) }
+                MaketChoicePlate(selected: selected)
             }
             .contentShape(MaketPlate())
         }
@@ -1052,7 +1052,7 @@ private struct DoorKitCard: View {
                     Text(String(format: "Доборы %lld см".tr, Int(suggested.rounded()))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         .frame(minHeight: 34)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.quiet)
             }
         }
     }
@@ -1060,7 +1060,7 @@ private struct DoorKitCard: View {
     private func stepButton(_ symbol: String, label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
             Image(systemName: symbol).font(.footnote.weight(.bold)).foregroundStyle(enabled ? Theme.ink : Theme.faint)
-                .frame(width: 44, height: 34).background(Theme.panelRaised, in: MaketPlate())
+                .frame(width: 44, height: 34).quietPlate()
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

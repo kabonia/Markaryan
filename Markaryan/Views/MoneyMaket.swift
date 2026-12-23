@@ -361,7 +361,7 @@ struct PaymentDetailView: View {
     private var stage: PaymentStage? { store.paymentStages.first { $0.id == stageID } }
 
     var body: some View {
-        if let stage { content(stage) } else { Text("Этап удалён").foregroundStyle(Theme.muted) }
+        if let stage { content(stage) } else { MaketEmptyState(symbol: "trash", title: "Этап удалён", page: true) }
     }
 
     private func content(_ stage: PaymentStage) -> some View {
@@ -428,7 +428,7 @@ struct PaymentDetailView: View {
                             Text(act.room).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                         Spacer(minLength: 6)
-                        Button("Акт") { openAct = act.id }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Button("Акт") { openAct = act.id }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                     }
                     .padding(12)
                     .background((act.signedByBoth ? Theme.accentTint : Theme.progressFill.opacity(0.14)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))

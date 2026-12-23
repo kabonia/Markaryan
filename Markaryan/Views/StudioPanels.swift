@@ -105,7 +105,7 @@ struct StudioPanelHeader: View {
             if let close {
                 Button { Haptics.tap(); close() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 34, height: 34).background(Theme.panelRaised, in: MaketPlate())
+                        .frame(width: 34, height: 34).quietPlate()
                         .tapArea(5)
                 }
                 .buttonStyle(.plain)
@@ -115,7 +115,7 @@ struct StudioPanelHeader: View {
     }
 }
 
-/// Чип выбора внутри панелей (как на макете): белый с тонкой рамкой, выбранный — заливка `tint` с белым текстом.
+/// Чип выбора внутри панелей (как на макете): белый с тонкой рамкой, выбранный — жёлтый с чёрным текстом.
 struct StudioChip: View {
     let title: String
     var icon: String? = nil
@@ -133,7 +133,7 @@ struct StudioChip: View {
             .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 13).frame(height: 34)
             .background(selected ? AnyShapeStyle(tint) : AnyShapeStyle(Theme.panel), in: MaketPlate())
-            .overlay(MaketPlate().strokeBorder(selected ? Color.clear : Theme.ink.opacity(0.12), lineWidth: 1))
+            .overlay(MaketPlate().strokeBorder(selected ? Color.clear : Theme.stroke, lineWidth: 1))
             .tapArea(5, .vertical)
         }
         .buttonStyle(.pressScale)
@@ -210,7 +210,7 @@ struct StudioLightCard: View {
                         .fill(LinearGradient(stops: [.init(color: Color(red: 1, green: 0.72, blue: 0.42), location: 0),
                                                      .init(color: Color(red: 1, green: 0.906, blue: 0.639), location: 0.45),
                                                      .init(color: Color(red: 0.557, green: 0.773, blue: 1), location: 0.75),
-                                                     .init(color: Color(red: 0.357, green: 0.373, blue: 0.78), location: 1)],
+                                                     .init(color: Color(red: 0.200, green: 0.290, blue: 0.420), location: 1)],
                                              startPoint: .leading, endPoint: .trailing))
                         .frame(height: 6)
                         .padding(.horizontal, 9)
@@ -371,7 +371,7 @@ struct StudioMiniPlan: View {
             path.move(to: point(first))
             for p in outline.dropFirst() { path.addLine(to: point(p)) }
             path.closeSubpath()
-            context.fill(path, with: .color(index == studio.focus ? Theme.fill.opacity(0.45) : Color.white.opacity(0.7)))
+            context.fill(path, with: .color(index == studio.focus ? Theme.fill.opacity(0.45) : Theme.panelRaised))
             context.stroke(path, with: .color(Theme.ink.opacity(0.85)), lineWidth: 1.2)
         }
     }
@@ -458,7 +458,7 @@ struct StudioCatalogPanel: View {
             }
         }
         .padding(.horizontal, 12).frame(height: 42)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .fieldSurface()
     }
 
     @ViewBuilder private var content: some View {
@@ -699,7 +699,7 @@ struct StudioCatalogPanel: View {
             }
             .frame(maxWidth: .infinity, minHeight: 112)
             .padding(.horizontal, 4)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.pressScale)
     }
@@ -965,7 +965,7 @@ struct StudioFinishPanel: View {
                 Text(title).font(.system(size: Self.labelSize(title, width: width), weight: .semibold))
                     .foregroundStyle(on ? Theme.accent : Theme.inkSecondary)
                     .lineLimit(2).multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: 26, alignment: .top)
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .top)
                 if let price {
                     Text(price).maketFont(13, .bold, relativeTo: .footnote).monospacedDigit()
                         .foregroundStyle(on && !allRooms ? Theme.accent : Theme.muted)
@@ -980,10 +980,10 @@ struct StudioFinishPanel: View {
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// Кегль подписи образца: 11 pt, а если самое длинное слово не влезает в ширину образца — меньше (не меньше 8,5),
+    /// Кегль подписи образца: 13 pt, а если самое длинное слово не влезает в ширину образца — меньше (не меньше 8,5),
     /// чтобы слова не рвались посередине («Микроцемент», «Состаренная доска»).
     private static func labelSize(_ title: String, width: CGFloat) -> CGFloat {
-        let base: CGFloat = 11
+        let base: CGFloat = 13
         let font = UIFont.systemFont(ofSize: base, weight: .semibold)
         let room = max(20, width - 4)
         var size = base
@@ -1058,13 +1058,12 @@ private struct StudioSurfacePicker: View {
             Text(LocalizedStringKey(item.title))
                 .maketFont(14, .bold, relativeTo: .subheadline)
                 .lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
+                .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
                 .padding(.horizontal, 6)
                 .frame(maxWidth: .infinity, minHeight: 36)
                 .background {
                     if on {
-                        MaketPlate().fill(Theme.panel)
-                            .shadow(color: Theme.ink.opacity(0.12), radius: 3, x: 0, y: 2)
+                        MaketPlate().fill(Theme.fill)
                             .matchedGeometryEffect(id: "surface", in: namespace)
                     }
                 }
@@ -2304,7 +2303,7 @@ struct StudioCoachOverlay: View {
             }
         }
         .padding(18)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
     }
 

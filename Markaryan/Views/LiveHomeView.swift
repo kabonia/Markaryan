@@ -294,8 +294,8 @@ struct LiveHomeView: View {
         case nil: title = "Всё готово".tr
         }
         return HStack(spacing: 7) {
-            Circle().fill(Theme.fill).frame(width: 8, height: 8)
-                .overlay(Circle().stroke(Theme.fill.opacity(0.4), lineWidth: 3).scaleEffect(1.8))
+            Circle().fill(Theme.pick).frame(width: 8, height: 8)
+                .overlay(Circle().stroke(Theme.pick.opacity(0.4), lineWidth: 3).scaleEffect(1.8))
             Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep).lineLimit(1)
         }
         .padding(.leading, 11).padding(.trailing, 13).frame(height: 34)

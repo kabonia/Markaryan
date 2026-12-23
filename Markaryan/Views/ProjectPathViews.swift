@@ -478,11 +478,11 @@ struct HomeStepCard: View {
                 ShowcasePhoto(name: step.video, active: true)
                 if live { ShowcaseVideo(name: step.video, active: true) }
             }
-            LinearGradient(colors: [Color(red: 0.03, green: 0.08, blue: 0.06).opacity(0.9), Color(red: 0.03, green: 0.08, blue: 0.06).opacity(0.5), .clear],
+            LinearGradient(colors: [Theme.heroShade, Theme.heroShade.opacity(0.55), .clear],
                            startPoint: .leading, endPoint: .trailing)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text("\(step.number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.ink)
+                    Text("\(step.number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.paperInk)
                         .frame(width: 24, height: 24).background(Color.white, in: MaketPlate())
                     Text(String(format: "Шаг %lld".tr, step.number)).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                 }
@@ -868,9 +868,9 @@ private enum AppSearchRecents {
     }
 }
 
-/// Подсветка совпадения в названии: фон rgba(14,143,110,.14) — один и тот же днём и вечером.
+/// Подсветка совпадения в названии — как маркером: жёлтый 35 %, один и тот же днём и вечером.
 private enum AppSearchHighlight {
-    static let color = Color(red: 14 / 255, green: 143 / 255, blue: 110 / 255).opacity(0.14)
+    static let color = Theme.fill.opacity(0.35)
 
     static func text(_ title: String, needle: String) -> AttributedString {
         var text = AttributedString(title)
@@ -1552,7 +1552,7 @@ struct AppSearchView: View {
                 .overlay {
                     if more > 0 {
                         ZStack {
-                            Color.black.opacity(0.45)
+                            Color.black.opacity(0.6)
                             Text(verbatim: "+\(more)")
                                 .maketFont(15, .bold, relativeTo: .subheadline)
                                 .foregroundStyle(Color.white)
@@ -1737,7 +1737,7 @@ private struct AppSearchField: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 38, height: 38)
-                .background(NikaInk.panel2, in: MaketPlate())
+                .quietPlate()
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel(Text("Сказать голосом"))

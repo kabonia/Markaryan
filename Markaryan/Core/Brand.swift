@@ -248,7 +248,14 @@ enum Theme {
     /// Спокойный синий — сведения.
     static let sky = adaptive(DayUI.sky, EveningUI.sky)
     static let sage = adaptive(DayUI.sage, EveningUI.sage)
-    /// Текст и значок на плотной заливке статуса (`danger`, `success`, `sky`): днём белый, вечером графит.
+    /// Подложки статусов с текстом `success`, `danger`, `warning`, `sky` — сплошные: слово одинаково читается и на
+    /// карточке, и прямо на странице. Прозрачных (`danger.opacity(0.1)`) больше не ставим.
+    static let successTint = adaptive(hex(0xE4EEE8), hex(0x2B3B36))
+    static let dangerTint = adaptive(hex(0xF9EAEA), hex(0x3C3031))
+    static let warningTint = adaptive(hex(0xFFF4D1), hex(0x443C22))
+    static let skyTint = adaptive(hex(0xE5ECF1), hex(0x323941))
+    /// Текст и значок на плотной заливке статуса (`danger`, `success`, `sky`): днём белый, вечером графит. Поверх камеры
+    /// и фото плашка беды — `Day.danger` с белым текстом: вечерний красный светлый.
     static let onStatus = adaptive(UIColor.white, graphite)
     /// «В работе» — заливка точек и полосок (в тексте — `warning`): жёлтый действия.
     static let progressFill = fill

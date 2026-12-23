@@ -317,7 +317,7 @@ struct HouseVisualCard: View {
             if let picture {
                 if let before {
                     BeforeAfterSlider(before: before, after: picture).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                    Button("Открыть картинку") { openedPicture = true }.font(.footnote.weight(.semibold))
+                    Button("Открыть картинку") { openedPicture = true }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 } else {
                     Button { openedPicture = true } label: {
                         Image(uiImage: picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -398,7 +398,7 @@ struct HouseScansInline: View {
                     Text("Мои макеты дома").font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
                     Spacer()
                     // Список открыт всегда: только там можно удалить макет и увидеть ошибку.
-                    Button("Все") { showAll = true }.font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Button("Все") { showAll = true }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
                 ForEach(Array(scans.prefix(3).enumerated()), id: \.element.id) { index, scan in
                     Group {

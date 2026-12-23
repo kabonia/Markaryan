@@ -92,7 +92,7 @@ struct VariantsRow: View {
         HStack(spacing: 8) {
             variant("Эконом", "дешёвые предложения", low, Theme.sage)
             variant("Средний", "обычные цены", typical, Theme.accent)
-            variant("Премиум", "дорогие материалы", high, IconPalette.violet.deep)
+            variant("Премиум", "дорогие материалы", high, Theme.inkSecondary)
         }
     }
     /// Вариант с пояснением мелким: что значит «эконом», «средний», «премиум».
