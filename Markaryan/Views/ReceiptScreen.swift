@@ -61,6 +61,9 @@ extension CGImagePropertyOrientation {
     private(set) var photo: UIImage?
     private(set) var object: UUID?
     private var launch: AILaunch?
+    /// Экран чека открыт: ответ он покажет сам. Ушли — скажем плашкой и вернём туда, откуда снимали.
+    var isWatched = false
+    private var place = AppPlace.scanReceipt
 
     var isReading: Bool { if case .reading = phase { return true } else { return false } }
 
@@ -73,8 +76,9 @@ extension CGImagePropertyOrientation {
         phase = .ready(reading)
     }
 
-    func start(_ image: UIImage, price: AIPrice, store: AppStore) {
+    func start(_ image: UIImage, price: AIPrice, from place: AppPlace, store: AppStore) {
         guard !isReading else { return }
+        self.place = place
         photo = image
         object = store.activeProjectID
         launch = AILaunch(.receipt, price: price, place: AIPlace(title: store.inObject ? store.projectDisplayName : "", objectID: store.activeProjectID))
@@ -103,6 +107,10 @@ extension CGImagePropertyOrientation {
                 guard reading.isReadable else { throw ClaudeError.unread("", refunded: false) }
                 phase = .ready(reading)
                 Haptics.success()
+                if !isWatched {
+                    let place = self.place
+                    UndoCenter.shared.saved("Чек прочитан", button: "Открыть") { AppNavigator.shared.open(place) }
+                }
             } catch {
                 phase = .failed(SavedFailure(error, reading: .receipt))
                 HelperCenter.shared.noted(error, action: Self.action)
@@ -184,11 +192,14 @@ struct ReceiptScreen: View {
     }
 
     var body: some View {
-        page
+        // ZStack: вид страницы меняется (снимок — итог), а окна, камера и `.task` держатся за неизменный корень — иначе закрылись бы.
+        ZStack { page }
             .photoSource($source) { picked in if let image = picked.first?.image { take(image) } }
             .holdsScreen(photo != nil && saved == nil)
             .featureIntro(.receipt)
             .task { await begin() }
+            .onAppear { job.isWatched = true }
+            .onDisappear { job.isWatched = false }
             .onChange(of: job.phase) { _, phase in follow(phase) }
     }
 
@@ -326,6 +337,9 @@ struct ReceiptScreen: View {
     /// Не вышло по дороге — повтор бесплатный, тем же запуском; снимок не прочитался — это уже новый запрос с ценой.
     private var isFailed: Bool { if case .failed(let failure) = job.phase { return !failure.needsNewPhotos && !failure.needsTopUp } else { return false } }
 
+    /// Где этот чек ждут: у платежа, в закупке или просто «Снять чек».
+    private var place: AppPlace { payment.map { .payment($0.id) } ?? (purchase == nil ? .scanReceipt : .shopping) }
+
     private func icon(_ gate: AIGate) -> String {
         switch gate.action {
         case .topUp: return "plus"
@@ -340,7 +354,7 @@ struct ReceiptScreen: View {
         case .retry: Task { await billing.refresh() }
         case .wait: break
         case .run:
-            if isFailed { job.again(store) } else if let photo { job.start(photo, price: gate.price, store: store) }
+            if isFailed { job.again(store) } else if let photo { job.start(photo, price: gate.price, from: place, store: store) }
         }
     }
 
