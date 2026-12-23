@@ -606,7 +606,8 @@ struct NikaRoom: View {
         Color.clear
             .frame(maxWidth: NikaPlacement.pillWidest)
             .frame(height: height)
-            .background(alignment: .top) { NikaRoomProbe().frame(height: 1) }
+            // Плашка — на просвет ниже верхнего ряда.
+            .background(alignment: .top) { NikaRoomProbe().frame(height: 1).padding(.top, NikaPlacement.gap) }
             .accessibilityHidden(true)
             .animation(reduceMotion ? nil : NikaStageView.curve, value: height)
             .onReceive(AssistantBus.shared.$nikaRoom.removeDuplicates()) { height = $0 }
