@@ -20,7 +20,7 @@ struct ObjectDoc: Identifiable, Hashable {
         /// Загрузить чертежи или ТЗ — ИИ составит смету.
         case newEstimate
         case quoteCheck
-        /// Подписанный акт приёмки или новая приёмка.
+        /// Акт приёмки: подписанный — посмотреть, с одной подписью — сразу на подпись. Или новая приёмка.
         case act(UUID)
         case acceptance
         /// Договор с мастером: готовый или новый.
@@ -75,14 +75,39 @@ enum ObjectDocs {
         var note: String
     }
 
+    /// Акт приёмки комнаты. Подписали не оба — он первый в списке: пока подписи нет, работа не принята.
+    struct Act {
+        enum State: Int { case waitsMaster, waitsOwner, refused, signed }
+
+        var id: UUID
+        /// Комната, словами человека.
+        var title: String
+        /// У подписанного — «принято 12 декабря» (уже переведено).
+        var note: String
+        var state: State
+
+        /// Из записи приёмки: чьи подписи есть и не отказались ли принять; ни одной подписи — акта ещё нет.
+        static func state(owner: Bool, master: Bool, refused: Bool) -> State? {
+            if refused { return .refused }
+            switch (owner, master) {
+            case (true, true): return .signed
+            case (true, false): return .waitsMaster
+            case (false, true): return .waitsOwner
+            case (false, false): return nil
+            }
+        }
+    }
+
     struct Input {
         var context = SendContext()
         /// Сметы по документам, свежие первыми.
         var estimates: [Item<String>] = []
-        /// Подписанные акты приёмки комнат.
-        var acts: [Item<UUID>] = []
-        /// Договоры с мастерами, свежие первыми.
+        /// Акты приёмки комнат, свежие первыми.
+        var acts: [Act] = []
+        /// Договоры с мастерами, свежие первыми (`store.contractDocs`).
         var contracts: [Item<UUID>] = []
+        /// Этапы оплаты уже записаны.
+        var payments = false
         /// Предложения, которые выдали заказчику.
         var proposals: [Item<UUID>] = []
         /// Собранные презентации дизайна.
@@ -105,13 +130,19 @@ enum ObjectDocs {
                             ObjectDoc(open: .newEstimate, title: "Смета по документам", note: "загрузите чертежи или задание — ИИ посчитает объёмы и цены", symbol: "doc.on.doc"),
                             ObjectDoc(open: .quoteCheck, title: "Проверить смету мастера", note: "по фото или PDF", symbol: "doc.text.magnifyingglass")]
         case .acts:
-            let signed = input.acts.map { ObjectDoc(open: .act($0.id), title: $0.title, note: $0.note, badge: "PDF", symbol: "checkmark.shield") }
-            return signed + [ObjectDoc(open: .acceptance, title: "Акт приёмки", note: "проверка по строительным нормам и подпись", symbol: "checkmark.shield"),
-                             file(.act, .preview(.act), title: "Акт скрытых работ")]
+            let states: [Act.State: (note: String, symbol: String)] = [
+                .waitsMaster: ("ждёт подписи мастера", "signature"), .waitsOwner: ("ждёт вашей подписи", "signature"), .refused: ("не принято", "exclamationmark.shield")]
+            let acts = input.acts.enumerated().sorted { ($0.element.state.rawValue, $0.offset) < ($1.element.state.rawValue, $1.offset) }.map(\.element)
+            return acts.map { act in
+                ObjectDoc(open: .act(act.id), title: act.title, note: states[act.state]?.note ?? act.note, badge: act.state == .signed ? "PDF" : "",
+                          symbol: states[act.state]?.symbol ?? "checkmark.shield")
+            } + [ObjectDoc(open: .acceptance, title: "Принять работу", note: "проверить и подписать на этом телефоне", symbol: "checkmark.shield"),
+                 file(.act, .preview(.act), title: "Акт скрытых работ")]
         case .contract:
             return input.contracts.map { ObjectDoc(open: .contract($0.id), title: $0.title, note: $0.note, badge: "PDF", symbol: "signature") }
-                + [ObjectDoc(open: .contracts, title: "Договор с мастером", note: "работы, цена, сроки и платежи — на бумаге", symbol: "doc.badge.plus"),
-                   ObjectDoc(open: .payments, title: "Платежи по договору", note: "этапы, суммы и сроки", symbol: "banknote")]
+                + [ObjectDoc(open: .contracts, title: "Договор с мастером", note: "работы, цена, сроки и платежи — на бумаге", symbol: "doc.badge.plus")]
+                // Договора ещё нет — и платить по нему нечего: одна понятная строка.
+                + (input.contracts.isEmpty && !input.payments ? [] : [ObjectDoc(open: .payments, title: "Платежи по договору", note: "этапы, суммы и сроки", symbol: "banknote")])
         case .proposals:
             return input.proposals.map { ObjectDoc(open: .proposal($0.id), title: $0.title, note: $0.note, badge: "PDF", symbol: "doc.richtext") }
                 + input.presentations.map { ObjectDoc(open: .presentation($0.id), title: $0.title, note: $0.note, badge: "PDF", symbol: "photo.on.rectangle") }

@@ -2,13 +2,33 @@ import Foundation
 
 // MARK: - Сборка: что готовится и сколько осталось
 
-/// Ход сборки файлов: «Готовим чертежи… · 1 из 3».
+/// Один шаг: файл или ссылка. Прогулка из видов 3D собирается не секунду — у неё тот же ход и та же «Остановить».
+enum SendStep: Hashable {
+    case file(SendFormat), link(SendLink)
+
+    /// Ключи каталога строк.
+    var title: String {
+        switch self {
+        case .file(let format): return format.title
+        case .link(let link): return link.title
+        }
+    }
+
+    var working: String {
+        switch self {
+        case .file(let format): return format.working
+        case .link(let link): return link.working
+        }
+    }
+}
+
+/// Ход сборки: «Готовим чертежи… · 1 из 3», потом «Готовим прогулку… · 3 из 3».
 struct SendProgress: Equatable {
-    let steps: [SendFormat]
-    /// Сколько файлов уже готово.
+    let steps: [SendStep]
+    /// Сколько уже готово.
     var done = 0
 
-    var current: SendFormat? { steps.indices.contains(done) ? steps[done] : nil }
+    var current: SendStep? { steps.indices.contains(done) ? steps[done] : nil }
     /// Доля для полосы: 0…1.
     var fraction: Double { steps.isEmpty ? 1 : Double(min(done, steps.count)) / Double(steps.count) }
 
@@ -21,26 +41,31 @@ struct SendProgress: Equatable {
 }
 
 enum SendRunner {
-    /// Что получилось: файлы по порядку и то, что собрать не вышло.
+    /// Что получилось: файлы по порядку, ссылки и то, что собрать не вышло.
     struct Result<File> {
         var files: [File] = []
-        var failed: [(format: SendFormat, error: Error)] = []
+        var links: [SendLink: URL] = [:]
+        var failed: [(step: SendStep, error: Error)] = []
     }
 
-    /// Собирает файлы по одному. Лист закрыли (задачу отменили) — следующий файл не начинается, а готовые никуда не уходят:
-    /// бросает `CancellationError`. Один файл не собрался — остальные собираются дальше.
-    static func run<File>(_ formats: Set<SendFormat>, onStep: (SendProgress) async -> Void, make: (SendFormat) async throws -> [File]) async throws -> Result<File> {
-        var progress = SendProgress(steps: SendFormat.allCases.filter(formats.contains))
+    /// Собирает по одному: сначала файлы, потом ссылки. Лист закрыли или нажали «Остановить» (задачу отменили) — следующий
+    /// шаг не начинается, а готовое никуда не уходит: бросает `CancellationError`. Одно не собралось — остальное собирается дальше.
+    static func run<File>(_ formats: Set<SendFormat>, links: Set<SendLink> = [], onStep: (SendProgress) async -> Void,
+                          make: (SendFormat) async throws -> [File], link: (SendLink) async throws -> URL) async throws -> Result<File> {
+        var progress = SendProgress(steps: SendFormat.allCases.filter(formats.contains).map(SendStep.file) + SendLink.allCases.filter(links.contains).map(SendStep.link))
         var result = Result<File>()
-        for format in progress.steps {
+        for step in progress.steps {
             try Task.checkCancellation()
             await onStep(progress)
             do {
-                result.files += try await make(format)
+                switch step {
+                case .file(let format): result.files += try await make(format)
+                case .link(let kind): result.links[kind] = try await link(kind)
+                }
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                result.failed.append((format, error))
+                result.failed.append((step, error))
             }
             progress.done += 1
         }

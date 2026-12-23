@@ -63,8 +63,11 @@ check(SendKit.defaults(for: .master, in: usual) == [.drawings, .smeta] && SendKi
 check(SendKit.defaults(for: .electrician, in: usual) == [.drawings] && SendKit.defaults(for: .plumber, in: usual) == [.drawings], "Electrician and plumber: their sheets")
 check(SendKit.defaults(for: .designer, in: usual) == [.drawings, .dxf], "Designer: drawings and DXF")
 check(SendKit.defaults(for: .family, in: full) == [.renders] && SendKit.links(for: .family, in: full) == [.walk], "Family: renders and a link to the walk")
-check(SendKit.defaults(for: .family, in: usual) == [.picture] && SendKit.links(for: .family, in: usual).isEmpty && SendKit.problem(.renders, for: .family, in: usual) == "появится, когда сделаете первый рендер",
-      "No renders and no walk yet — the plan as a picture, the reason is on the tile")
+check(SendKit.defaults(for: .family, in: usual) == [.picture] && SendKit.links(for: .family, in: usual) == [.walk] && SendKit.problem(.renders, for: .family, in: usual) == "появится, когда сделаете первый рендер",
+      "No renders and no walk yet — the plan as a picture and views from 3D, the reason is on the tile")
+var offline = usual
+offline.online = false
+check(SendKit.links(for: .family, in: offline).isEmpty && SendKit.defaults(for: .family, in: offline) == [.picture] && SendKit.links(for: .family, in: empty).isEmpty, "Without the internet — only the picture")
 check(SendKit.defaults(for: .family, in: SendContext(budgetLines: 3)).isEmpty, "Nothing to look at yet")
 check(SendRecipient.allCases.allSatisfy { recipient in
     places.allSatisfy { place in SendKit.links(for: recipient, from: place, in: full).isEmpty == !(recipient == .family && [.object, .plan, .room, .document(.renders)].contains(place)) }
@@ -235,37 +238,58 @@ check(SendScope.level(1).includes(room: kitchen, level: 1) && !SendScope.level(1
 
 check(SendLink.page(for: SendRecipient.me.kit) == .master && SendLink.page(for: .assignee("Иван")) == .assignee("Иван") && SendLink.page(for: SendRecipient.client.kit) == .client,
       "A link never carries the budget: it is easy to forward")
-check(SendLink.allCases.allSatisfy { $0.problem(in: empty) != nil && $0.problem(in: full) == nil } && SendLink.only("Кухня") == "только Кухня", "A link needs a room; one room is said honestly")
-check(SendLink.walk.problem(in: usual) == "появится, когда сделаете прогулку" && SendLink.walk.note(for: .family).contains("60 дней") && SendLink.model.note(for: .family).contains("30 дней"), "The walk link lives longer")
+check(SendLink.allCases.allSatisfy { $0.problem(in: empty) == "появится, когда будет хотя бы одна комната" && $0.problem(in: full) == nil } && SendLink.only("Кухня") == "только Кухня",
+      "A link needs a room; one room is said honestly")
+check(SendLink.allCases.allSatisfy { $0.problem(in: usual) == nil && $0.problem(in: offline) == "нужен интернет" }, "A link needs the internet, not credits")
+check(SendLink.walk.note(for: .family, in: usual) == "виды из 3D · бесплатно" && SendLink.walk.note(for: .family, in: full).contains("60 дней") && SendLink.model.note(for: .family, in: full).contains("30 дней"),
+      "No drawn walk — free views from 3D; the walk link lives longer")
+check(SendLink.walk.problem(in: SendContext(walks: 1)) == nil && SendLink.model.problem(in: SendContext(walks: 1)) != nil, "A saved walk needs no rooms")
 check(SendLink.offered(to: .family) == [.walk, .model] && SendRecipient.allCases.allSatisfy { !SendLink.offered(to: $0).isEmpty && SendLink.offered(to: $0).contains(.page) == ($0 != .family) },
       "The page of the object — to everyone but the family: they are invited")
-check(SendLink.allCases.allSatisfy { !$0.title.isEmpty && !$0.symbol.isEmpty && $0.phrase.hasPrefix("ссылка ") }, "Every link has a name, a sign and a word")
-check(SendLink.page.note(for: .master).contains("без цен") && SendLink.page.note(for: .me).contains("без цен") && SendLink.page.note(for: .contractor).contains("платежи по договору"),
+check(SendLink.allCases.allSatisfy { !$0.title.isEmpty && !$0.symbol.isEmpty && $0.phrase.hasPrefix("ссылка ") && $0.working.hasPrefix("Готовим ") }, "Every link has a name, a sign and a word")
+check(SendLink.page.note(for: .master, in: full).contains("без цен") && SendLink.page.note(for: .me, in: full).contains("без цен") && SendLink.page.note(for: .contractor, in: full).contains("платежи по договору"),
       "What the page shows is said for each reader")
 check(ProgramFile.allCases.map(\.server) == [nil, nil, "ifc", "step", nil], "Free files first; the full model and STEP are built by the server")
 check(ProgramFile.allCases.allSatisfy { $0.problem(in: empty) != nil && $0.problem(in: usual) == nil }, "Every file is made of rooms")
 check(ProgramFile.ifc.title == "Модель для архитектора (IFC)" && ProgramFile.ifcFull.title == "То же с мебелью и сантехникой", "The free model first, the paid one — the same with furniture")
 check(Set(ProgramFile.models + [.dxf, .ifc]) == Set(SendFormat.programs + [.model]), "3D files for programs are not lost")
+func price(_ file: ProgramFile, _ credits: Int?) -> String { file.price(credits, count: { "\($0) кредитов" }) }
+check(price(.step, 0) == "бесплатно" && price(.step, 15) == "15 кредитов" && price(.ifcFull, nil) == "цену покажем до оплаты" && price(.dxf, nil) == "бесплатно" && price(.dxf, 15) == "бесплатно",
+      "The price on the row is what the server says; free is called free")
+check(ProgramFile.allCases.map { $0.problem(in: usual, on: false) } == [nil, nil, "временно не работает", "временно не работает", nil]
+      && ProgramFile.allCases.map { $0.problem(in: offline) } == [nil, nil, "нужен интернет", "нужен интернет", nil], "The server is off or there is no internet — its rows are grey")
 
 // MARK: «Документы» — один экран
 
 var docs = ObjectDocs.Input(context: usual)
 docs.estimates = [.init(id: "e1", title: "Смета кухни", note: "12 декабря")]
-docs.acts = [.init(id: UUID(), title: "Кухня", note: "принято 12 декабря")]
+docs.acts = [.init(id: UUID(), title: "Кухня", note: "принято 12 декабря", state: .signed), .init(id: UUID(), title: "Спальня", note: "", state: .refused),
+             .init(id: UUID(), title: "Ванная", note: "", state: .waitsMaster), .init(id: UUID(), title: "Прихожая", note: "", state: .waitsOwner)]
 let deal = UUID()
-docs.contracts = [.init(id: deal, title: "Договор № 1 — Олег", note: "подписан 12 декабря")]
+docs.contracts = [.init(id: deal, title: "Договор № 1 — Олег, плитка", note: "ждёт подписи")]
 docs.proposals = [.init(id: UUID(), title: "Предложение № 3", note: "987 654 ₽")]
 let shelves = ObjectDocs.sections(docs)
 func opened(_ section: ObjectDocs.Section) -> [ObjectDoc] { shelves.first { $0.section == section }?.rows ?? [] }
 check(shelves.map(\.section.title) == ["Чертежи", "Сметы", "Акты", "Договор", "Предложения и презентации", "Для программ (CAD)"], "Drawings, estimates, acts, the contract, proposals — one screen")
-check(opened(.contract).map(\.open) == [.contract(deal), .contracts, .payments] && ObjectDocs.rows(.contract, ObjectDocs.Input()).map(\.open) == [.contracts, .payments],
-      "The contract: the signed one first, then a new one and the payments")
+var paid = ObjectDocs.Input()
+paid.payments = true
+check(opened(.contract).map(\.open) == [.contract(deal), .contracts, .payments] && ObjectDocs.rows(.contract, paid).map(\.open) == [.contracts, .payments],
+      "The contract: the ready one first, then a new one and the payments")
+check(ObjectDocs.rows(.contract, ObjectDocs.Input()).map(\.title) == ["Договор с мастером"], "No contract yet — one clear row, not an empty section")
+// Акты: чего ждём — первым, подписанные — ниже.
+check(opened(.acts).map(\.title) == ["Ванная", "Прихожая", "Спальня", "Кухня", "Принять работу", "Акт скрытых работ"]
+      && opened(.acts).prefix(4).map(\.note) == ["ждёт подписи мастера", "ждёт вашей подписи", "не принято", "принято 12 декабря"]
+      && opened(.acts).prefix(4).map(\.badge) == ["", "", "", "PDF"], "Half-signed acts are first and say whose signature is missing")
+typealias ActState = ObjectDocs.Act.State
+check(ObjectDocs.Act.state(owner: true, master: false, refused: false) == ActState.waitsMaster && ObjectDocs.Act.state(owner: false, master: true, refused: false) == ActState.waitsOwner
+      && ObjectDocs.Act.state(owner: true, master: true, refused: false) == ActState.signed && ObjectDocs.Act.state(owner: true, master: true, refused: true) == ActState.refused
+      && ObjectDocs.Act.state(owner: false, master: false, refused: false) == nil, "The state comes from the signatures")
 check(opened(.drawings).map(\.open) == [.drawings] && opened(.estimates).contains { $0.open == .preview(.smeta) } && opened(.acts).contains { $0.open == .preview(.act) },
       "Drawings, the estimate and the act open to look at, not to send")
 let all = shelves.flatMap(\.rows)
 check(all.filter { if case .send = $0.open { return true } else { return false } }.map(\.open) == [.send(.csv), .send(.dxf)], "Only what the iPhone cannot show goes straight to «Отправить»")
 check(opened(.programs).first?.title == "Чертёж для проектировщика" && opened(.programs).first?.note == "откроется в чертёжной программе, на iPhone — нет", "The DXF is last and says what opens it")
-check(opened(.estimates).first?.open == .estimate("e1") && opened(.acts).first?.title == "Кухня" && opened(.proposals).first?.title == "Предложение № 3", "Ready documents go first")
+check(opened(.estimates).first?.open == .estimate("e1") && opened(.proposals).first?.title == "Предложение № 3", "Ready documents go first")
 check([.payments, .contracts, .acceptance, .quoteCheck, .newEstimate, .newProposal, .programs].allSatisfy { open in all.contains { $0.open == open } }, "Nothing from the old screen is lost")
 check(Set(all.map(\.id)).count == all.count && all.allSatisfy { !$0.title.isEmpty && !$0.note.isEmpty && !$0.symbol.isEmpty }, "Every row has a name, a note and a sign")
 check(opened(.acts).first { $0.open == .preview(.act) }?.problem == "появится, когда снимете трубы и провода до закрытия стен", "The empty act waits for photos")
@@ -287,11 +311,12 @@ func wait(_ body: @escaping () async -> Void) {
     done.wait()
 }
 struct Broken: Error {}
-final class Log { var steps: [String] = []; var made: [SendFormat] = []; var files: [String] = []; var failed: [SendFormat] = []; var cancelled = false }
+final class Log { var steps: [String] = []; var made: [SendFormat] = []; var files: [String] = []; var links: [SendLink: URL] = [:]; var failed: [SendStep] = []; var cancelled = false }
 
-let progress = SendProgress(steps: [.drawings, .smeta, .act], done: 1)
+let progress = SendProgress(steps: [.file(.drawings), .file(.smeta), .file(.act)], done: 1)
 check(progress.title == "Готовим смету… · 2 из 3" && abs(progress.fraction - 1.0 / 3) < 1e-9, "Progress names the file and the count")
-check(SendProgress(steps: [.drawings]).title == "Готовим чертежи…" && SendProgress(steps: [.drawings], done: 1).title == nil, "One file — no count; done — nothing")
+check(SendProgress(steps: [.file(.drawings)]).title == "Готовим чертежи…" && SendProgress(steps: [.file(.drawings)], done: 1).title == nil, "One file — no count; done — nothing")
+check(SendProgress(steps: [.file(.picture), .link(.walk)], done: 1).title == "Готовим прогулку… · 2 из 2" && SendStep.link(.walk).title == "Прогулка" && SendStep.file(.smeta).title == "Смета PDF", "A link is a step like a file")
 
 let whole = Log()
 wait {
@@ -299,12 +324,44 @@ wait {
         whole.made.append(format)
         if format == .smeta { throw Broken() }
         return [format.rawValue + ".pdf"]
-    })
+    }, link: { _ in throw Broken() })
     whole.files = result?.files ?? []
-    whole.failed = result?.failed.map(\.format) ?? []
+    whole.failed = result?.failed.map(\.step) ?? []
 }
-check(whole.made == [.drawings, .smeta, .act] && whole.files == ["drawings.pdf", "act.pdf"] && whole.failed == [.smeta], "One file failed — the rest is ready")
+check(whole.made == [.drawings, .smeta, .act] && whole.files == ["drawings.pdf", "act.pdf"] && whole.failed == [.file(.smeta)], "One file failed — the rest is ready")
 check(whole.steps == ["Готовим чертежи… · 1 из 3", "Готовим смету… · 2 из 3", "Готовим акт… · 3 из 3", "готово"], "Every step is shown")
+
+// Файлы, потом ссылки — одним ходом; ссылка не вышла — файлы всё равно уходят.
+let linked = Log()
+wait {
+    let result = try? await SendRunner.run([.picture], links: [.walk, .model], onStep: { linked.steps.append($0.title ?? "готово") }, make: { _ in ["план.png"] },
+                                           link: { kind in if kind == .model { throw Broken() }; return URL(string: "https://example.com/\(kind.rawValue)")! })
+    linked.files = result?.files ?? []
+    linked.links = result?.links ?? [:]
+    linked.failed = result?.failed.map(\.step) ?? []
+}
+check(linked.steps == ["Рисуем план… · 1 из 3", "Готовим прогулку… · 2 из 3", "Готовим ссылку на 3D… · 3 из 3", "готово"] && linked.files == ["план.png"]
+      && linked.links == [.walk: URL(string: "https://example.com/walk")!] && linked.failed == [.link(.model)], "Files, then links, in one progress: \(linked.steps)")
+// «Остановить» посреди ссылки: ни файлов, ни ссылки.
+let stopped = Log()
+wait {
+    let work = Task.detached {
+        do {
+            _ = try await SendRunner.run([.picture], links: [.walk], onStep: { _ in }, make: { _ in ["план.png"] }, link: { _ in
+                // Сеть при отмене бросает свою ошибку, а не `CancellationError`.
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                throw Broken()
+            })
+            stopped.files = ["ушло"]
+        } catch is CancellationError {
+            stopped.cancelled = true
+        } catch {}
+    }
+    try? await Task.sleep(nanoseconds: 50_000_000)
+    work.cancel()
+    await work.value
+}
+check(stopped.cancelled && stopped.files.isEmpty, "Stopped while the link was being made — nothing is sent")
 
 // Квартира и отдельные комнаты — свои файлы; где листов нет, нет и файла, нет нигде — причина словами.
 let parts = Log()
@@ -329,7 +386,7 @@ wait {
                     return 1
                 }
                 return ["файл"]
-            })
+            }, link: { _ in throw Broken() })
             closed.files = ["ушло"]
         } catch is CancellationError {
             closed.cancelled = true
@@ -340,5 +397,15 @@ wait {
     await work.value
 }
 check(closed.cancelled && closed.made == [.drawings] && closed.files.isEmpty, "The sheet was closed — the work stopped and nothing pops up")
+
+// MARK: Фото в акте скрытых работ — по дате съёмки
+
+struct Shot { let name: String; let taken: Date?; let added: Date }
+func day(_ n: Double) -> Date { Date(timeIntervalSince1970: n * 86_400) }
+let shots = [Shot(name: "сегодня", taken: nil, added: day(22)), Shot(name: "трубы", taken: day(14), added: day(22)), Shot(name: "щит", taken: day(12), added: day(23)),
+             Shot(name: "кабель", taken: day(14), added: day(21))]
+check(ActPhotos.sorted(shots, taken: \.taken, added: \.added).map(\.name) == ["щит", "трубы", "кабель", "сегодня"], "Photos go by the day they were taken")
+func label(_ shot: Shot) -> String { ActPhotos.date(taken: shot.taken, added: shot.added) { "\(Int($0.timeIntervalSince1970 / 86_400)) дек." } }
+check(shots.map(label) == ["добавлено 22 дек.", "14 дек.", "12 дек.", "14 дек."], "The upload day is never shown as the shooting day")
 
 print("Send kit tests: \(passed) passed")

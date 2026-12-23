@@ -144,9 +144,11 @@ struct SendContext: Equatable {
     var docEstimate = false
     /// Статьи бюджета с суммой.
     var budgetLines = 0
-    /// Рендеры выбранного и прогулки, которые можно показать ссылкой.
+    /// Рендеры выбранного и прогулки с кадрами ИИ; прогулок нет — ссылка покажет виды из 3D (`SendLink.walk`).
     var renders = 0
     var walks = 0
+    /// Есть интернет: ссылки и модели IFC и STEP делает сервер.
+    var online = true
     /// Выбраны комната или этаж, а не всё: смета и отчёт всё равно по всему объекту — об этом говорим.
     var part = false
     /// На плане есть сантехника (`SendKit.plumbing`): без неё у сантехника нет ни одного листа.
@@ -267,7 +269,7 @@ enum SendKit {
         return kept.isEmpty ? defaults(for: new, from: place, in: context) : kept
     }
 
-    /// Какие ссылки отмечены сразу: близкому — прогулка, если она есть.
+    /// Какие ссылки отмечены сразу: близкому — прогулка. Рендеров ещё нет — рядом с ней план картинкой.
     static func links(for recipient: SendRecipient, from place: SendPlace = .object, in context: SendContext) -> Set<SendLink> {
         wanted(for: recipient, from: place) == [.renders] && recipient == .family && SendLink.walk.problem(in: context) == nil ? [.walk] : []
     }
@@ -399,10 +401,11 @@ enum SendLink: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Что откроется (ключ каталога строк): платежи по договору видят только те, кто его подписал.
-    func note(for recipient: SendRecipient) -> String {
+    /// Что откроется (ключ каталога строк): платежи по договору видят только те, кто его подписал. Прогулку ИИ ещё не
+    /// рисовали — показываем виды из 3D: кредиты за них не нужны.
+    func note(for recipient: SendRecipient, in context: SendContext) -> String {
         switch self {
-        case .walk: return "пройти по комнатам в браузере, 60 дней"
+        case .walk: return context.walks == 0 ? "виды из 3D · бесплатно" : "пройти по комнатам в браузере, 60 дней"
         case .model: return "модель откроется в браузере, 30 дней"
         case .page:
             switch recipient.money {
@@ -423,11 +426,18 @@ enum SendLink: String, CaseIterable, Identifiable {
     /// Что в модели, если она не всего объекта: «только Кухня» — пока общую модель не собрать. Уже переведено.
     static func only(_ room: String) -> String { ScreenText.fill("только %@", room) }
 
-    /// Почему недоступна (ключ каталога строк); nil — можно.
+    /// Почему недоступна (ключ каталога строк); nil — можно. Для прогулки хватает комнат: кадров ИИ нет — будут виды из 3D.
     func problem(in context: SendContext) -> String? {
+        if context.rooms == 0 && (self != .walk || context.walks == 0) { return "появится, когда будет хотя бы одна комната" }
+        return context.online ? nil : "нужен интернет"
+    }
+
+    /// Что сейчас происходит (ключ каталога строк).
+    var working: String {
         switch self {
-        case .walk: return context.walks == 0 ? "появится, когда сделаете прогулку" : nil
-        case .model, .page: return context.rooms == 0 ? "появится, когда будет хотя бы одна комната" : nil
+        case .walk: return "Готовим прогулку…"
+        case .model: return "Готовим ссылку на 3D…"
+        case .page: return "Готовим страницу объекта…"
         }
     }
 
@@ -489,5 +499,18 @@ enum ProgramFile: String, CaseIterable, Identifiable {
     /// Файлы внутри строки «3D‑модель»: для iPhone, для программ, для печати.
     static let models: [SendFormat] = [.model, .glb, .obj, .stl]
 
-    func problem(in context: SendContext) -> String? { context.rooms == 0 ? "появится, когда будет хотя бы одна комната" : nil }
+    /// Цена на строке (уже переведено). `credits` — что ответил сервер (`CADExport.quote`): 0 — бесплатно; nil — ещё не узнали.
+    /// `count` — «15 кредитов» (`CreditsText.count`).
+    func price(_ credits: Int?, count: (Int) -> String) -> String {
+        guard server != nil else { return ScreenText.tr("бесплатно") }
+        guard let credits else { return ScreenText.tr("цену покажем до оплаты") }
+        return credits > 0 ? count(credits) : ScreenText.tr("бесплатно")
+    }
+
+    /// Почему строка серая (ключ каталога строк); nil — можно. `on` — сервер сейчас собирает такие файлы (`cadExport` в его возможностях).
+    func problem(in context: SendContext, on: Bool = true) -> String? {
+        if context.rooms == 0 { return "появится, когда будет хотя бы одна комната" }
+        guard server != nil else { return nil }
+        return on ? (context.online ? nil : "нужен интернет") : "временно не работает"
+    }
 }

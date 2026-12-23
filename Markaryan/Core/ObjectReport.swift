@@ -37,3 +37,19 @@ enum ObjectReport {
         return out.joined(separator: "\n")
     }
 }
+
+// MARK: - Снимки в «Акте скрытых работ»
+
+/// Дата под снимком труб и проводов: важно, когда их сняли, а не когда загрузили.
+enum ActPhotos {
+    /// По дате съёмки; у снимка без неё — по дате загрузки. Равные даты — в прежнем порядке.
+    static func sorted<Photo>(_ photos: [Photo], taken: (Photo) -> Date?, added: (Photo) -> Date) -> [Photo] {
+        photos.enumerated().map { (offset: $0.offset, date: taken($0.element) ?? added($0.element), photo: $0.element) }
+            .sorted { ($0.date, $0.offset) < ($1.date, $1.offset) }.map(\.photo)
+    }
+
+    /// «12 дек. 2026 г.», а если даты съёмки нет — «добавлено 22 дек. 2026 г.»: за дату съёмки загрузку не выдаём. Уже переведено.
+    static func date(taken: Date?, added: Date, day: (Date) -> String) -> String {
+        taken.map(day) ?? ScreenText.fill("добавлено %@", day(added))
+    }
+}
