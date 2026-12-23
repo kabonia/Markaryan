@@ -329025,6 +329025,52 @@
           }
         }
       }
+    },
+    "Сначала сделайте дизайн этой комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design this room first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primero haz el diseño de esta habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先为这个房间做设计"
+          }
+        }
+      }
+    },
+    "Цена считается по его материалам и мебели.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price is based on its materials and furniture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio se calcula según sus materiales y muebles."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格按设计中的材料和家具计算。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
