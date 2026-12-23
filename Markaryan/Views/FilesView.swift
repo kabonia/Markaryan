@@ -108,13 +108,20 @@ struct FilesView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     chip("Все", counts.values.reduce(0, +), nil)
-                    ForEach(FileShelf.allCases.filter { counts[$0] != nil || $0 == shelf }) { item in chip(item.title, counts[item] ?? 0, item) }
+                    ForEach(shelves(counts)) { item in chip(item.title, counts[item] ?? 0, item) }
                 }
                 .padding(.vertical, 2)
             }
             .scrollClipDisabled()
             if inObject, !store.floorPlans.isEmpty { roomMenu }
             if !search.isEmpty || FilesLibrary.list(files.entries, scope: scope).count > 12 { searchField }
+        }
+    }
+
+    /// Пустые полки не мешают; «Скрытые работы» у объекта с комнатами видны всегда: их снимают, пока стены открыты.
+    private func shelves(_ counts: [FileShelf: Int]) -> [FileShelf] {
+        FileShelf.allCases.filter { item in
+            counts[item] != nil || item == shelf || (item == .hidden && inObject && !store.floorPlans.isEmpty)
         }
     }
 

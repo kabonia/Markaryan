@@ -267,7 +267,7 @@ struct RoomMaterialsView: View {
             Text(first ? "Сколько это стоит в вашем городе".tr : String(format: "Новых материалов без цены: %lld".tr, missing)).font(.cardTitle).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if first || city == nil { PriceCityRow(plain: true) }
-            AIGateBox(.materialPrices, items: count, verb: "Найти цены", blocked: city == nil ? "Выберите город: цены ищем в нём" : nil, secondary: true) { _ in
+            AIGateBox(.materialPrices, items: count, verb: "Найти цены", place: AIPlace(title: plan.name, planID: plan.id), blocked: city == nil ? "Выберите город: цены ищем в нём" : nil, secondary: true) { _ in
                 prices.search(plan, groups, city: city, store: store)
             }
         }

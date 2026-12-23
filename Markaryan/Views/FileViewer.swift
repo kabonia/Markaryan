@@ -28,6 +28,15 @@ struct FileViewer: View {
     @State private var gone: Set<String> = []
     @State private var bare = false
     @State private var note: ViewerNote?
+    @State private var fixing: Fixing?
+
+    /// Рендер варианта комнаты: его правят в отмеченном месте.
+    private struct Fixing: Identifiable {
+        let id = UUID()
+        let image: UIImage
+        let title: String
+        let editing: RenderResultView.Editing
+    }
 
     init(shown: String, among entries: [FileEntry], files: FilesCenter) {
         self.files = files
@@ -66,6 +75,21 @@ struct FileViewer: View {
         .statusBarHidden(bare)
         .helperScreen("Рендер")
         .onChange(of: shown) { note = nil }
+        .fullScreenCover(item: $fixing) { item in RenderResultView(image: item.image, title: item.title, editing: item.editing) }
+    }
+
+    /// Чей это рендер: комната и вариант. nil — картинка не из студии или комната в другом объекте.
+    private func editing(_ entry: FileEntry?) -> RenderResultView.Editing? {
+        guard let entry, let room = entry.room, let plan = store.floorPlans.first(where: { $0.id == room }) else { return nil }
+        let keys = entry.data == .studioRender ? [entry.key] : entry.copies.filter { $0.data == .studioRender }.map(\.key)
+        let proposals = keys.compactMap { key in key.split(separator: "/").first.flatMap { UUID(uuidString: String($0)) } }
+        guard let proposal = proposals.first(where: { id in plan.proposals.contains { $0.id == id } }) else { return nil }
+        return RenderResultView.Editing(planID: room, proposalID: proposal)
+    }
+
+    private func fix(_ item: Item) {
+        guard let editing = editing(item.entry), let url = item.url, let image = UIImage(contentsOfFile: url.path) else { return }
+        fixing = Fixing(image: image, title: item.title, editing: editing)
     }
 
     /// Ролик смотрят один; картинки листают.
@@ -122,7 +146,13 @@ struct FileViewer: View {
             }
             .accessibilityElement(children: .combine)
             if let url = item.url {
-                ShareLink(item: url) { MaketButtonFace(title: "Отправить", icon: "paperplane") }.buttonStyle(PressScaleStyle(scale: 0.98))
+                let send = ShareLink(item: url) { MaketButtonFace(title: "Отправить", icon: "paperplane") }.buttonStyle(PressScaleStyle(scale: 0.98))
+                if editing(item.entry) != nil {
+                    MaketButtonRow {
+                        send
+                        MaketButton(title: "Поправить место", icon: "wand.and.stars", primary: false) { fix(item) }
+                    }
+                } else { send }
             }
         }
         .modifier(ViewerBottom())
