@@ -13,6 +13,8 @@ struct QuoteCheckView: View {
     @State private var pages: [PickedPhoto] = []
     /// Начать не вышло (кончилось место): текст рядом с кнопкой, страницы остаются.
     @State private var stuck: SavedFailure?
+    /// Прошлые снимки не прочитались, выбрали другие: новая проверка встанет на место прежней.
+    @State private var replacing: UUID?
     /// Пришли из своей сметы: сравнение с ней раскрыто сразу.
     private let against: String?
 
@@ -53,11 +55,13 @@ struct QuoteCheckView: View {
         current = nil
         pages = []
         stuck = nil
+        replacing = nil
     }
 
     private func remove(_ id: UUID) {
         guard let record = checks.record(id) else { return }
         if current == id { current = nil }
+        if replacing == id { replacing = nil }
         SavedRemoval.remove(.quote, id, title: record.title(.app)) { checks.delete(id) }
     }
 
@@ -74,7 +78,7 @@ struct QuoteCheckView: View {
                 .buttonStyle(PressScaleStyle(scale: 0.98))
         } else {
             AIGateBox(.quoteCheck, items: FoundPrices.batch, verb: "Проверить", blocked: city == nil ? "Выберите город: цены ищем в нём" : nil) { _ in
-                await begin(pages, instead: nil)
+                await begin(pages, instead: replacing)
             }
         }
     }
@@ -87,6 +91,7 @@ struct QuoteCheckView: View {
         }
         stuck = nil
         pages = []
+        replacing = nil
         withAnimation(.snappy) { current = id }
     }
 
@@ -173,7 +178,8 @@ struct QuoteCheckView: View {
             if let failure { FailureNote(failure) }
             if failure?.needsNewPhotos == true {
                 SourcePicker(camera: "Снять ещё раз", gallery: "Другие фото", limit: QuoteReading.maxPages, files: true) { picked in
-                    Task { await begin(picked, instead: record.id) }
+                    replacing = record.id
+                    withAnimation(.snappy) { pages = Array(picked.prefix(QuoteReading.maxPages)); current = nil }
                 }
             }
             AIGateBox(.quoteCheck, items: FoundPrices.batch, verb: failure?.needsNewPhotos == true ? "Попробовать ещё раз" : "Продолжить",

@@ -633,6 +633,7 @@ struct LiveCountCameraView: View {
     @ObservedObject private var billing = BillingCenter.shared
     @StateObject private var camera = CountCameraController()
     @State private var flash = false
+    @State private var shooting = false
 
     var body: some View {
         ZStack {
@@ -721,10 +722,18 @@ struct LiveCountCameraView: View {
         return session.parts.isEmpty ? "Наведите на пачку или кучу и сделайте снимок" : "Сдвиньтесь к следующей части без перекрытия и снимите ещё"
     }
 
+    /// Снимок платный: дрогнувший палец не должен сделать два подряд.
     private func shoot() {
+        guard !shooting else { return }
+        shooting = true
         Haptics.tap()
         withAnimation(.easeOut(duration: 0.08)) { flash = true }
-        Task { try? await Task.sleep(for: .milliseconds(140)); withAnimation(.easeIn(duration: 0.2)) { flash = false } }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(140))
+            withAnimation(.easeIn(duration: 0.2)) { flash = false }
+            try? await Task.sleep(for: .milliseconds(560))
+            shooting = false
+        }
         camera.capture()
     }
 }

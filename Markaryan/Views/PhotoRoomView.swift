@@ -11,6 +11,8 @@ struct PhotoRoomView: View {
     @State private var current: UUID?
     @State private var photos: [PickedPhoto]
     @State private var stuck: SavedFailure?
+    /// Прошлые снимки не подошли, выбрали другие: новая оценка встанет на место прежней, со стилем и картинкой «после».
+    @State private var replacing: UUID?
     @State private var editing: Editing?
     @FocusState private var typing: Bool
     private let wish: RoomWish?
@@ -67,11 +69,13 @@ struct PhotoRoomView: View {
         current = nil
         photos = []
         stuck = nil
+        replacing = nil
     }
 
     private func remove(_ id: UUID) {
         guard let record = sizes.record(id) else { return }
         if current == id { current = nil }
+        if replacing == id { replacing = nil }
         let title = record.name.isEmpty ? SavedResultKind.sizes.title.tr : record.name
         SavedRemoval.remove(.sizes, id, title: title) { sizes.delete(id) }
     }
@@ -88,7 +92,7 @@ struct PhotoRoomView: View {
             PrimaryButton(title: "Создать комнату", icon: "checkmark") { make(record.id) }.disabled(!record.isRoom)
             if !record.isRoom { MaketDisabledReason("Проверьте цифры: длина и ширина — от 0,8 м, высота — от 1,8 до 8 м") }
         } else {
-            AIGateBox(.roomSize, verb: "Оценить размеры") { _ in await begin(photos, instead: nil) }
+            AIGateBox(.roomSize, verb: "Оценить размеры") { _ in await begin(photos, instead: replacing) }
         }
     }
 
@@ -103,6 +107,7 @@ struct PhotoRoomView: View {
         }
         stuck = nil
         photos = []
+        replacing = nil
         withAnimation(.snappy) { current = id }
     }
 
@@ -190,7 +195,10 @@ struct PhotoRoomView: View {
             PageStrip(images: images(record))
             if let failure { FailureNote(failure) }
             if other {
-                SourcePicker(camera: "Снять ещё раз", gallery: "Другие фото", limit: Self.limit) { picked in Task { await begin(picked, instead: record.id) } }
+                SourcePicker(camera: "Снять ещё раз", gallery: "Другие фото", limit: Self.limit) { picked in
+                    replacing = record.id
+                    withAnimation(.snappy) { photos = Array(picked.prefix(Self.limit)); current = nil }
+                }
             }
             AIGateBox(.roomSize, verb: other ? "Попробовать ещё раз" : "Продолжить", secondary: other) { _ in sizes.read(record.id) }
         }

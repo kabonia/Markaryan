@@ -24,6 +24,8 @@ struct PlanFromImageView: View {
     @State private var failure: SavedFailure?
     @State private var importing = false
     @State private var asked = false
+    /// Квартира создана, экран закрывается: второе касание не должно создать её ещё раз.
+    @State private var created = false
     @FocusState private var typing: Bool
 
     private var busy: Bool { object.map { drafts.reading.contains($0) } ?? false }
@@ -297,6 +299,8 @@ struct PlanFromImageView: View {
     }
 
     private func create() {
+        guard !created else { return }
+        created = true
         typing = false
         let clean = name.trimmingCharacters(in: .whitespaces), apartment = clean.isEmpty ? "Моя квартира".tr : clean
         let rooms = plans.map { plan -> FloorPlan in
