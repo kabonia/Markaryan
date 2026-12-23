@@ -154,10 +154,11 @@ struct NikaStageView: View {
     private var movable: Bool { field.room == nil && !field.lowSheet }
 
     private func release(_ value: DragGesture.Value) {
-        if value.translation.height > 60 || value.predictedEndTranslation.height > 200 {
-            model.send(.fold)
-        } else {
-            withAnimation(reduceMotion ? nil : Self.curve) { pull = 0 }
+        let folds = value.translation.height > 60 || value.predictedEndTranslation.height > 200
+        // Одним движением: панель сжимается оттуда, куда её дотянули, а не прыгает назад под палец.
+        withAnimation(reduceMotion ? nil : Self.curve) {
+            if folds { model.send(.fold) }
+            pull = 0
         }
     }
 
