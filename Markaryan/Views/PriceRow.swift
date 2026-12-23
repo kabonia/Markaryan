@@ -124,13 +124,15 @@ struct PriceCityRow: View {
 
     var body: some View {
         let city = store.priceCity
+        // «Город не выбран» уже стоит названием — подпись его не повторяет.
+        let about = note ?? (city.isChosen ? city.note : "цены по Москве".tr)
         PlaceLink(place: city.isChosen ? .priceSources : .city) {
             HStack(spacing: 12) {
                 Image(systemName: "mappin.and.ellipse").font(.body.weight(.bold)).foregroundStyle(Theme.accent)
                     .frame(width: 36, height: 36).quietPlate().accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(city.title).font(.body.weight(.bold)).foregroundStyle(Theme.ink)
-                    Text(note ?? city.note).font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(about).font(.subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .multilineTextAlignment(.leading)

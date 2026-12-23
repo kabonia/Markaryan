@@ -449,6 +449,7 @@ struct MaketManualRoomView: View {
                             HStack(spacing: 10) {
                                 Image(systemName: item.symbol).font(.title3.weight(.semibold))
                                 Text(item.title.tr).font(.headline).multilineTextAlignment(.leading)
+                                    .lineLimit(item.title.tr.wordLines).minimumScaleFactor(0.7)
                                 Spacer(minLength: 0)
                             }
                             .padding(.horizontal, 14).frame(minHeight: 60)

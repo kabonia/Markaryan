@@ -445291,6 +445291,29 @@
         }
       }
     },
+    "цены по Москве": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moscow prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precios de Moscú"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "莫斯科价格"
+          }
+        }
+      }
+    },
     "Идёт больше суток": {
       "extractionState": "manual",
       "localizations": {

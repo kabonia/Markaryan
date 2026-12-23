@@ -146,8 +146,10 @@ private struct NikaChatHeader: View {
                 Text(verbatim: about)
                     .maketFont(14, .semibold, relativeTo: .footnote)
                     .foregroundStyle(Theme.muted)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.85)
+                    .wholeWords(about)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)

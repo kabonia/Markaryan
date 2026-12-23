@@ -297,8 +297,9 @@ struct StudioTabRow: View {
                 Text(item.title.tr)
                     .maketFont(13, .bold, relativeTo: .footnote)
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.9)
+                    // «Комнаты» — одно слово: сжимается, а не рвётся.
+                    .lineLimit(item.title.tr.wordLines)
+                    .minimumScaleFactor(item.title.tr.wordLines == 1 ? 0.7 : 0.9)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(ink)

@@ -160,6 +160,8 @@ struct AsBuiltCheckView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Комната готова? Снимите её ещё раз").font(.cardTitle).foregroundStyle(Theme.ink)
                 Text("Сравним стены, двери, окна и высоту с планом и покажем, где разошлось и на сколько.").captionStyle()
+                    .wholeWords("Сравним стены, двери, окна и высоту с планом и покажем, где разошлось и на сколько.".tr)
+                    .fixedSize(horizontal: false, vertical: true)
                 AsBuiltDeviationMap(design: design, report: nil, selected: nil).frame(height: 220)
                 Label("Сканируйте при свете, мебель лучше вынести.", systemImage: "sun.max").font(.subheadline).foregroundStyle(Theme.muted)
             }

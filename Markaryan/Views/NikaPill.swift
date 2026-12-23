@@ -248,6 +248,8 @@ private struct NikaPill: View {
     /// Тело: шар и слова. Касание — развернуть.
     private func body(_ line: NikaCall.Line) -> some View {
         let words = line.text { $0.tr }, big = type.isAccessibilitySize
+        // Вопрос о деньгах и удалении и готовое дело («Записала 20 000 ₽») видны целиком, остальное — одной строкой.
+        let whole = model.stage.ask != nil || !line.buttons.isEmpty
         return HStack(spacing: 10) {
             NikaRing(size: 44, line: 3)
                 .matchedGeometryEffect(id: "orb", in: space)
@@ -255,10 +257,9 @@ private struct NikaPill: View {
                 Text(verbatim: words.title)
                     .maketFont(16, .heavy, relativeTo: .headline)
                     .foregroundStyle(Theme.onHero)
-                    // Вопрос о деньгах и удалении виден целиком, остальное — одной строкой.
-                    .lineLimit(model.stage.ask != nil ? 5 : big ? 3 : 1)
+                    .lineLimit(model.stage.ask != nil ? 5 : big ? 3 : whole ? 2 : 1)
                     .minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: model.stage.ask != nil)
+                    .fixedSize(horizontal: false, vertical: whole)
                 if !words.detail.isEmpty {
                     Text(verbatim: words.detail)
                         .maketFont(14, .semibold, relativeTo: .subheadline)

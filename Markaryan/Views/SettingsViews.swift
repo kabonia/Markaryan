@@ -236,7 +236,9 @@ struct MaketPermissionsView: View {
                     }
                 }
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+                // Слова целиком: высоту система мерит с переносами по слогам, а рисует без них — последнее слово пропадало.
                 Text("Спрашиваем один раз — когда функция понадобилась. Передумали — в «Настройках» iPhone.")
+                    .wholeWords("Спрашиваем один раз — когда функция понадобилась. Передумали — в «Настройках» iPhone.".tr)
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 MaketButton(title: "Открыть Настройки", icon: "gearshape", primary: false, fill: true) { openPhoneSettings() }
             }
