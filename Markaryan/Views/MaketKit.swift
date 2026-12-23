@@ -468,7 +468,7 @@ enum MaketStage: Int, CaseIterable, Identifiable, Hashable {
         case .dizain: return "sofa"
         case .smeta: return "doc.text"
         case .zakupka: return "cart"
-        case .remont: return "paintroller"
+        case .remont: return "hammer.fill"
         case .priemka: return "checkmark.shield"
         }
     }

@@ -14,6 +14,9 @@ if command -v python3 >/dev/null 2>&1; then
   python3 Tests/Wiring/check.py
 fi
 
+# Имена роликов, картинок и SF Symbols из кода существуют: опечатка не ломает сборку, а оставляет пустую плитку.
+python3 tools/media_check.py
+
 # Заставка: складной метр складывается в замкнутый дом, звенья не растягиваются, живая заставка — раз в день.
 swiftc -swift-version 5 -O "$CORE/FoldingRuler.swift" Tests/Splash/main.swift -o "$OUT/markaryan-splash-tests"
 "$OUT/markaryan-splash-tests"
