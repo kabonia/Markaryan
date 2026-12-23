@@ -77,6 +77,8 @@ struct ProStudioView: View {
     @State private var walk: StudioWalkTarget?
     /// «Щиток и проверка» из слоя «Сети»: экран «Инженерные сети» поверх студии.
     @State private var engineeringOpen = false
+    /// Сколько места под верхней строкой занимает плашка Ники; 0 — она шар.
+    @State private var nikaRoom: CGFloat = 0
     @State private var render: UIImage?
     @State private var renderBusy = false
     @State private var library: [ImportedModels.Meta] = []
@@ -419,14 +421,21 @@ extension ProStudioView {
 
     private func disappear() {
         studio.closed = true
-        let bus = AssistantBus.shared
-        bus.studioMode = nil
-        bus.studioRooms = []
-        bus.studioRoom = nil
-        bus.studioIsDemo = false
+        // Поверх — её же прогулка, чертёж или «Электрика и трубы»: студия открыта, просто не видна.
+        guard !covered else { return }
+        AssistantBus.shared.studioClosed()
         // Меню над предметом и лист товара — только пока студия на экране.
         StudioAnchor.shared.rect = nil
         StudioObjectBus.shared.shopOpen = false
+    }
+
+    /// Поверх студии её же экран во весь рост.
+    private var covered: Bool { walk != nil || drawingRequest != nil || engineeringOpen }
+
+    private func uncover() {
+        walk = nil
+        drawingRequest = nil
+        engineeringOpen = false
     }
 
     private func publish() {
@@ -450,6 +459,8 @@ extension ProStudioView {
                 .onChange(of: full.safeAreaInsets) { _, insets in updateLayout(full.size, insets: insets) }
         }
         .ignoresSafeArea(.keyboard)
+        // Место плашки Ники; в примере что‑то меняли — просьба открыть другое его не закроет.
+        .modifier(NikaInStudio(room: $nikaRoom, edited: (!persist || isDemo) && studio.hasUndoableEdits))
     }
 
     private func updateLayout(_ size: CGSize, insets: EdgeInsets) {
@@ -755,8 +766,11 @@ extension ProStudioView {
     /// прячется (`railShown`), а не опускает лист.
     private var halfHeight: CGFloat { screenHeight * 0.64 }
 
-    /// Лист «на весь экран»: под кнопками «×» и «Скажите, что сделать».
-    private var fullHeight: CGFloat { max(halfHeight, screenHeight - safeInsets.top - StudioChromeMetrics.topReserve) }
+    /// Верхняя строка и под ней — плашка Ники, когда она есть: столбик, листы и меню начинаются ниже. План и камера не прыгают.
+    private var topReserve: CGFloat { StudioChromeMetrics.topReserve + nikaRoom }
+
+    /// Лист «на весь экран»: под верхней строкой и плашкой Ники.
+    private var fullHeight: CGFloat { max(halfHeight, screenHeight - safeInsets.top - topReserve) }
 
     /// Телефон: лист вкладок поднят (половина или весь экран).
     private var sheetExpanded: Bool { !wideLayout && sheetDetent != .collapsed }
@@ -850,7 +864,7 @@ extension ProStudioView {
     private var renderSliderLength: CGFloat? {
         guard renderModeTopRow, studio.mode == .inside, !studio.rooms.isEmpty,
               !(studio.wholeHouse && studio.housePreset == .outside) else { return nil }
-        let free = screenSize.height - StudioChromeMetrics.topReserve - 8 - renderCardHeight - 16
+        let free = screenSize.height - topReserve - 8 - renderCardHeight - 16
         return free >= 120 ? min(380, free) : nil
     }
 
@@ -888,7 +902,7 @@ extension ProStudioView {
 
     /// Где может стоять меню предмета: не под верхними кнопками, рельсом, панелью слева и листом.
     private var objectMenuLimits: EdgeInsets {
-        EdgeInsets(top: StudioChromeMetrics.topReserve, leading: leftPanelOpen ? leftPanelWidth + 16 : 8,
+        EdgeInsets(top: topReserve, leading: leftPanelOpen ? leftPanelWidth + 16 : 8,
                    bottom: bottomBlock + 8, trailing: StudioChromeMetrics.railReserve)
     }
 
@@ -896,16 +910,22 @@ extension ProStudioView {
 
     private var topLeft: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                CircleGlassButton("xmark", label: "Закрыть студию") { close() }
-                if showsModeSegment {
-                    // «2D | 3D | Снаружи» — на виду всегда, и в рендере: выбранный режим залит, строка не перестраивается.
-                    StudioModeSegment(items: modeSegmentItems, selected: modeSegmentSelected) { pickModeSegment($0) }
-                        .frame(maxWidth: segmentMaxWidth)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    CircleGlassButton("xmark", label: "Закрыть студию") { close() }
+                        .overlay(alignment: .bottomTrailing) { if savedShown { savedMark } }
+                        .accessibilityValue(savedShown ? Text("Сохранено") : Text(verbatim: ""))
+                    if showsModeSegment {
+                        // «2D | 3D | Снаружи» — на виду всегда, и в рендере: выбранный режим залит, строка не перестраивается.
+                        StudioModeSegment(items: modeSegmentItems, selected: modeSegmentSelected) { pickModeSegment($0) }
+                            .frame(maxWidth: segmentMaxWidth)
+                    }
+                    // Место шара Ники: сам он — в своём окне, один на всё приложение.
+                    NikaOrbSlot(size: StudioChromeMetrics.button)
+                    if !showsModeSegment || wideLayout { Spacer(minLength: 0) }
                 }
-                // Шар голоса студии (и галочка «Сохранено»); шар Ники — внизу справа (`NikaCapsule`).
-                StudioVoiceCapsule(saved: savedShown, compact: true)
-                if !showsModeSegment || wideLayout { Spacer(minLength: 0) }
+                // Ника стала плашкой — встаёт сюда, остальное опускается под неё.
+                NikaRoom()
             }
             VStack(alignment: .leading, spacing: 8) {
                 if let job = renderJobShown, render == nil {
@@ -940,6 +960,17 @@ extension ProStudioView {
         .padding(.trailing, renderModeTopRow ? 12 : StudioChromeMetrics.railReserve)
         .padding(.top, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// «Сохранено» — галочкой на «×»: пару секунд после правки.
+    private var savedMark: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(Theme.success)
+            .background(Circle().fill(Theme.panel).padding(1))
+            .offset(x: 3, y: 3)
+            .transition(.scale.combined(with: .opacity))
+            .accessibilityHidden(true)
     }
 
     /// Ширина «2D | 3D | Снаружи»: на телефоне — всё место в строке, на iPad — не шире 280 pt.
@@ -1115,7 +1146,7 @@ extension ProStudioView {
             // Рендер на телефоне: рельса нет — ползунок высоты сразу под верхней строкой, до карточки.
             if let length = renderSliderLength {
                 StudioHeightSlider(rig: studio.cameraRig, length: length)
-                    .padding(.top, StudioChromeMetrics.topReserve + 4)
+                    .padding(.top, topReserve + 4)
                     .transition(.opacity)
             }
             if showsRail {
@@ -1258,7 +1289,7 @@ extension ProStudioView {
                     StudioNavControls(rig: twin.cameraRig)
                 }
             }
-            .padding(.top, StudioChromeMetrics.topReserve)
+            .padding(.top, topReserve)
             .padding(.trailing, StudioChromeMetrics.railReserve)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
@@ -1322,7 +1353,7 @@ extension ProStudioView {
         if renderCardOpen {
             // «Снимок этого вида»: на телефоне — карточка внизу под живым 3D, на iPad — плавает справа внизу.
             VStack(spacing: 0) {
-                Spacer(minLength: StudioChromeMetrics.topReserve)
+                Spacer(minLength: topReserve)
                 renderCard
                     .frame(width: wideLayout ? 420 : nil)
                     .padding(.trailing, wideLayout ? 8 : 0)
@@ -1349,7 +1380,7 @@ extension ProStudioView {
             .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if showsTabCard {
             VStack(spacing: 0) {
-                Spacer(minLength: StudioChromeMetrics.topReserve)
+                Spacer(minLength: topReserve)
                 StudioBottomSheet(tabs: tabItems, selected: selectedTabID, detent: wideLayout ? .collapsed : sheetDetent,
                                   halfHeight: halfHeight, fullHeight: fullHeight, safeBottom: safeInsets.bottom, canPull: !wideLayout,
                                   select: { selectTab($0) }, setDetent: { setDetent($0) }, onCardHeight: { cardHeight = $0 },
@@ -1373,7 +1404,7 @@ extension ProStudioView {
                 .frame(width: leftPanelWidth)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .glassCard(radius: StudioChromeMetrics.cardRadius)
-                .padding(.leading, 8).padding(.top, StudioChromeMetrics.topReserve).padding(.bottom, 8)
+                .padding(.leading, 8).padding(.top, topReserve).padding(.bottom, 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .transition(.move(edge: .leading).combined(with: .opacity))
         } else if leftPanelOpen {
@@ -1397,7 +1428,7 @@ extension ProStudioView {
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: StudioChromeMetrics.cardRadius, style: .continuous))
             .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 8)
-            .padding(.leading, 8).padding(.top, StudioChromeMetrics.topReserve).padding(.bottom, 8)
+            .padding(.leading, 8).padding(.top, topReserve).padding(.bottom, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .transition(.move(edge: .leading).combined(with: .opacity))
         }
@@ -2537,7 +2568,7 @@ extension ProStudioView {
     // MARK: Прогулка
 
     private func openWalk() {
-        guard !studio.rooms.isEmpty else { return }
+        guard !studio.rooms.isEmpty, walk == nil else { return }
         let plans: [FloorPlan] = studio.rooms.map { room in
             var plan = room.plan
             if let proposal = room.proposal { plan.proposals = [proposal] }
@@ -2760,6 +2791,41 @@ extension ProStudioView {
     }
 
     private func handle(_ command: StudioCommand) {
+        guard covered, Self.showsRoom(command) else { obey(command); return }
+        // Просят о комнате, а поверх неё прогулка или чертёж: сначала комната на виду, потом дело.
+        uncover()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            obey(command)
+        }
+    }
+
+    /// Списки и «назад» экрана не меняют; прогулка уже открыта — вторую не открываем.
+    private static func showsRoom(_ command: StudioCommand) -> Bool {
+        switch command {
+        case .listItems, .listDetails, .walk: return false
+        case .open(let request): return request != "back" && request != "leave"
+        default: return true
+        }
+    }
+
+    /// Как «×»: сначала своё поверх студии, потом она сама — со всеми её вопросами.
+    private func goBack() {
+        if covered { uncover() } else { close() }
+    }
+
+    /// «Выйди из студии»: пример с правками сначала спрашивает.
+    private func askLeave() {
+        guard !persist || isDemo, studio.hasUndoableEdits else { leave(); return }
+        let wait = covered
+        uncover()
+        Task { @MainActor in
+            if wait { try? await Task.sleep(for: .milliseconds(600)) }
+            leaveAsk = true
+        }
+    }
+
+    private func obey(_ command: StudioCommand) {
         StudioVoice.editsAtCommand = studio.editCount
         switch command {
         case .mode(let mode):
@@ -3317,7 +3383,9 @@ extension ProStudioView {
         case "render": openRenderCard()
         case "settings": afterPanel { settingsOpen = true }
         case "sheet-full": openTab(sheetTab ?? lastTab ?? .furniture, detent: .full)
-        case "sheet-close": if sheetDetent != .collapsed { collapseSheet() }
+        case "sheet-close":
+            if studio.panel != nil { withAnimation(.snappy) { studio.panel = nil } }
+            if sheetDetent != .collapsed { collapseSheet() }
         case "estimate": if !studio.rooms.isEmpty { withAnimation(.snappy) { studio.panel = .estimate } }
         case "share": afterPanel { shareAsk = true }
         case "share-plan": exportPlanImage()
@@ -3451,7 +3519,7 @@ extension ProStudioView {
     /// не под верхними кнопками, рельсом и нижней карточкой.
     private func roomMenuPoint(_ target: StudioRoomMenuTarget, size: CGSize, origin: CGPoint) -> CGPoint {
         let halfWidth: CGFloat = 150, halfHeight: CGFloat = 30
-        let top = StudioChromeMetrics.topReserve + halfHeight
+        let top = topReserve + halfHeight
         let bottom = max(top, size.height - bottomBlock - 10 - halfHeight)
         let left = 8 + halfWidth
         let right = max(left, size.width - StudioChromeMetrics.railReserve - halfWidth)
@@ -3522,6 +3590,9 @@ extension ProStudioView {
 
     /// «Открой …» голосом: то же, что `openRequest`, и короткий ответ.
     private func voiceOpen(_ request: String) {
+        // Просьбы двери Ники: ответа на них не ждут.
+        if request == "back" { goBack(); return }
+        if request == "leave" { askLeave(); return }
         let needsRooms: Set<String> = ["sheet-rooms", "sheet-walls", "sheet-furniture", "sheet-finish", "sheet-search", "sheet-full",
                                        "estimate", "share-plan", "mode-2d", "mode-3d", "360", "cine", "camera-eye", "camera-top",
                                        "walk", "window", "drawings", "drawing-set", "dxf", "estimate-pdf"]

@@ -611,6 +611,21 @@ struct NikaRoom: View {
     }
 }
 
+/// Студия: сколько места занять плашке под верхней строкой. Пример с правками занят — просьба открыть другое его не закроет.
+struct NikaInStudio: ViewModifier {
+    @Binding var room: CGFloat
+    let edited: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(AssistantBus.shared.$nikaRoom.removeDuplicates()) { next in
+                withAnimation(reduceMotion ? nil : NikaStageView.curve) { room = next }
+            }
+            .holdsScreen(edited)
+    }
+}
+
 private struct NikaRoomProbe: UIViewRepresentable {
     func makeUIView(context: Context) -> NikaRoomView {
         let view = NikaRoomView()

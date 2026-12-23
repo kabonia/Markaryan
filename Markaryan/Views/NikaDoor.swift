@@ -110,9 +110,9 @@ import UIKit
 
     /// То же, что стрелка или «×» этого экрана, со всеми его вопросами; экран открыла Ника — туда, где просили.
     func back() -> Left {
+        if nav.walk == nil, bus.studioMode != nil { return studio("back") }
         guard !nav.busy else { return .busy }
         NikaDiary.shared.door()
-        if nav.walk == nil, bus.studioMode != nil { bus.studio.send(.open("back")); return .done }
         let left = here?.key, moved = up()
         guard let step = steps.last, step.key == left else {
             if !moved { steps = [] }
@@ -126,14 +126,39 @@ import UIKit
 
     /// «Закрой смету»: закрыть, только если открыто именно это. `nowhere` — «и так закрыто».
     func close(_ wanted: AppPlace) -> Left {
+        let place = nav.named(wanted)
+        if place == .studio, bus.studioMode != nil { return studio("leave") }
         guard !nav.busy else { return .busy }
         NikaDiary.shared.door()
-        let place = nav.named(wanted)
-        if place == .studio, bus.studioMode != nil { bus.studio.send(.open("leave")); return .done }
         if here?.key == place.key { return back() }
         guard !covered, rail.root.next?.has(place) == true else { return .nowhere }
         rail.root.close { $0.key == place.key }
         return .done
+    }
+
+    /// Студия закрывается сама, как «×»: сначала своё поверх неё, потом она; пример с правками спросит «Выйти без сохранения?».
+    private func studio(_ request: String) -> Left {
+        let over = overStudio
+        // Поверх неё форма, где что‑то введено.
+        if over != nil, nav.busy { return .busy }
+        NikaDiary.shared.door()
+        guard let over, over.modalPresentationStyle != .fullScreen else { bus.studio.send(.open(request)); return .done }
+        // Лист: его флаг знает только сама студия — снимаем через UIKit.
+        over.dismiss(animated: true)
+        if request == "leave" {
+            Task {
+                try? await Task.sleep(for: .milliseconds(600))
+                bus.studio.send(.open(request))
+            }
+        }
+        return .done
+    }
+
+    /// Окно поверх открытой студии: её прогулка, чертежи, лист. nil — сверху она сама.
+    private var overStudio: UIViewController? {
+        guard var top = host?.presentedViewController?.presentedViewController, !top.isBeingDismissed else { return nil }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
     }
 
     /// На шаг выше. false — уже начало вкладки.

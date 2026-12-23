@@ -22,6 +22,14 @@ import Combine
     /// Открыть студию поверх приложения (показывает RootView).
     @Published var studioRequest: StudioRequest?
 
+    /// Студия закрыта совсем, а не скрыта своей прогулкой: команд ей больше не шлём.
+    func studioClosed() {
+        if studioMode != nil { studioMode = nil }
+        if !studioRooms.isEmpty { studioRooms = [] }
+        if studioRoom != nil { studioRoom = nil }
+        if studioIsDemo { studioIsDemo = false }
+    }
+
     func openStudio(planID: UUID? = nil, apartmentID: UUID? = nil, demo: Bool = false, mode: AssistantStudioMode? = nil) {
         studioRequest = StudioRequest(planID: planID, apartmentID: apartmentID, demo: demo, mode: mode)
     }

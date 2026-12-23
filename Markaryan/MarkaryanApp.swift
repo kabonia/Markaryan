@@ -500,7 +500,8 @@ private struct AssistantPresentations: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(AssistantBus.shared.$studioRequest.removeDuplicates()) { studio = $0 }
-            .fullScreenCover(item: studioShown) { request in
+            // Закрыли вместе с её прогулкой — «студии больше нет» скажет только отсюда: сама она уже была скрыта.
+            .fullScreenCover(item: studioShown, onDismiss: { AssistantBus.shared.studioClosed() }) { request in
                 ProStudioScreen(request: request)
             }
     }
