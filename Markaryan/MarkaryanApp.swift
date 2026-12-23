@@ -67,9 +67,12 @@ import Combine
                     guard url.scheme == "smetapro", url.host == "process" else { return }
                     openProcess(url)
                 }
-                .alert("Сохранение", isPresented: Binding(get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } })) {
-                    Button("Понятно") { store.storageError = nil }
-                } message: { Text(store.storageError ?? "") }
+                // Не записалось на iPhone — сообщением: системное окно прервало бы съёмку и закрыло набранное.
+                .onChange(of: store.storageError) { _, text in
+                    guard let text else { return }
+                    store.storageError = nil
+                    HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "storage", title: "Не сохранилось".tr, text: text, buttons: [], at: Date()))
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
@@ -310,10 +313,16 @@ struct RootView: View {
             .modifier(OldWays())
             .deepLinkRouting()
             .onChange(of: store.meaningfulActions) { _, _ in
-                if store.shouldAskForReview {
-                    Task { try? await Task.sleep(for: .seconds(1.2)); requestReview() }
-                }
+                if store.shouldAskForReview { Task { await askForReview() } }
             }
+    }
+
+    /// Просьба оценить — только когда сверху ничего нет: ни окна, ни сообщения, ни «Отменить». Занято — в другой раз.
+    private func askForReview() async {
+        try? await Task.sleep(for: .seconds(1.2))
+        await nav.idle()
+        guard !AssistantOverlay.shared.rootPresents, helper.notices.current == nil, UndoCenter.shared.current == nil else { return }
+        requestReview()
     }
 
     var body: some View {
@@ -339,7 +348,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $store.showAR) { ARMeasureView() }
         .fullScreenCover(isPresented: $store.showRoomScan) { RoomScanView() }
         .fullScreenCover(isPresented: $store.showHouseScan) { HouseScanView() }
-        .modifier(RootHosts())
+        .callSummaryHost() // «Итог разговора» после звонка из приложения
         .modifier(PlanSaveWhereHost())
         .sheet(item: $store.arTransfer) { transfer in
             NavigationStack { CalculatorView(kind: transfer.kind, initialValues: [transfer.key: String(format: "%.2f", transfer.value)], measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
@@ -434,26 +443,6 @@ private struct LiftedTaskPill: View {
     private var bottom: CGFloat {
         guard compact else { return 90 }
         return bar.isVisible ? FloatingTabBar.overlayInset + 8 : 12
-    }
-}
-
-/// Корневые «хозяева» (по одному на приложение): «Итог разговора» после звонка из приложения
-/// и окно с итогом восстановления резервной копии объекта (.smetapro).
-private struct RootHosts: ViewModifier {
-    @EnvironmentObject private var store: AppStore
-
-    func body(content: Content) -> some View {
-        content
-            .callSummaryHost()
-            .alert("Резервная копия", isPresented: noticeShown) {
-                Button("Понятно") { store.backupNotice = nil }
-            } message: {
-                Text(verbatim: store.backupNotice ?? "")
-            }
-    }
-
-    private var noticeShown: Binding<Bool> {
-        Binding(get: { store.backupNotice != nil }, set: { if !$0 { store.backupNotice = nil } })
     }
 }
 

@@ -481,6 +481,8 @@ struct AssistantOverlayRoot: View {
         overlay.orbAvoid.map { $0.offsetBy(dx: -overlay.safeInsets.left, dy: -overlay.safeInsets.top) }
     }
 
+    private var orbSlot: CGRect? { overlay.orbSlot?.offsetBy(dx: -overlay.safeInsets.left, dy: -overlay.safeInsets.top) }
+
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottom) {
@@ -488,7 +490,7 @@ struct AssistantOverlayRoot: View {
                 if showsOrb {
                     let insets = overlay.safeInsets
                     NikaFloatingOrb(isOff: consent.record?.granted == false, defaultBottom: orbDefaultBottom(geo.size),
-                                    buttons: orbButtons, onDragStart: dismissHint) {
+                                    buttons: orbButtons, slot: orbSlot, onDragStart: dismissHint) {
                         dismissHint()
                         // Как в макете: касание — лист «Чем помочь?»; голос включает фиолетовый микрофон в листе.
                         VoiceAssistantModel.shared.openSheet()
