@@ -109,7 +109,7 @@ struct LevelAccuracyPanel: View {
     private func why(_ surface: LevelCalibrator.Surface) -> String {
         surface == .flat
             ? "Выпуклая камера не даёт телефону лечь ровно. Настройте один раз — или кладите его на край стола, чтобы камера свисала, либо в чехле.".tr
-            : "Настройка уберёт ошибку самого датчика.".tr
+            : "Настройка уберёт ошибку датчика. Боковые кнопки тоже чуть наклоняют телефон — в чехле он стоит ровнее.".tr
     }
 
     private func status(_ surface: LevelCalibrator.Surface) -> String {

@@ -316422,29 +316422,6 @@
         }
       }
     },
-    "Настройка уберёт ошибку самого датчика.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calibration removes the error of the sensor itself."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La calibración elimina el error del propio sensor."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "校准可消除传感器自身的误差。"
-          }
-        }
-      }
-    },
     "Настроено %@, поправка %@. Надели или сняли чехол — настройте ещё раз.": {
       "extractionState": "manual",
       "localizations": {
@@ -317131,6 +317108,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "轻点数字可切换单位"
+          }
+        }
+      }
+    },
+    "Настройка уберёт ошибку датчика. Боковые кнопки тоже чуть наклоняют телефон — в чехле он стоит ровнее.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calibration removes the sensor error. The side buttons tilt the phone a little too — it stands straighter in a case."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La calibración elimina el error del sensor. Los botones laterales también inclinan un poco el teléfono: con funda se apoya mejor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校准可消除传感器误差。侧边按键也会让手机略微倾斜，戴上保护壳会立得更正。"
           }
         }
       }
