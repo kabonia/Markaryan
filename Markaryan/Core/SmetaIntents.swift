@@ -17,19 +17,26 @@ import SwiftUI
     static var language: SiriLanguage { SiriLanguage(code: AppLanguage.code) }
     static var symbol: String { CalculationEngine.currencySymbol }
 
-    /// Объекты для Siri и «Команд» (без «Без объекта»).
+    /// Объекты для Siri и «Команд»: без «Без объекта» и без архива — трату в архивном объекте на экранах не увидеть.
     static func projects(_ store: AppStore) -> [SmetaProjectEntity] {
-        store.objects.map { SmetaProjectEntity(id: $0.id, name: $0.displayName.tr) }
+        choices(store).filter { !$0.archived }.map { SmetaProjectEntity(id: $0.id, name: $0.name) }
     }
 
-    /// Куда записать: названный объект; иначе открытый; иначе единственный. nil — объектов несколько, а открыта работа
-    /// «Без объекта»: Siri переспросит.
-    static func target(_ entity: SmetaProjectEntity?, store: AppStore) -> UUID? {
-        if let entity, store.projectWorkspaces.contains(where: { $0.id == entity.id }) { return entity.id }
-        if store.inObject, let active = store.activeProjectID { return active }
-        let objects = store.objects
-        if objects.count == 1 { return objects[0].id }
-        return objects.isEmpty ? store.activeProjectID : nil
+    static func choices(_ store: AppStore) -> [SiriTarget.Choice] {
+        store.objects.map { SiriTarget.Choice(id: $0.id, name: $0.displayName.tr, archived: $0.id != store.activeProjectID && MaketObjectArchive.shared.contains($0.id)) }
+    }
+
+    /// Куда записать: названный объект; иначе открытый; иначе единственный живой. Живых несколько, а открыта работа «Без объекта» —
+    /// Siri спросит (`question`). Названный — в архиве: туда не пишем, говорим об этом и ждём другой.
+    static func target(_ parameter: IntentParameter<SmetaProjectEntity?>, question: IntentDialog, store: AppStore) throws -> UUID {
+        switch SiriTarget.pick(parameter.wrappedValue?.id, open: store.inObject ? store.activeProjectID : nil, from: choices(store)) {
+        case .object(let id): return id
+        case .loose: return store.activeProjectID ?? AppStore.looseWorkID
+        case .ask: throw parameter.needsValueError(question)
+        case .archived(let name):
+            let text: LocalizedStringResource = "Объект «\(name)» в архиве. Верните его в «Моих объектах» или назовите другой."
+            throw parameter.needsValueError(IntentDialog(text))
+        }
     }
 
     /// Сделать `change` в объекте `id`. Открыт другой — откроем нужный на время и вернём прежний в том же такте
@@ -73,9 +80,12 @@ struct SmetaProjectQuery: EntityStringQuery {
         SmetaIntentStore.projects(SmetaIntentStore.store())
     }
 
-    /// «на даче» → «Дача»: слова сравниваются по основе.
+    /// «на даче» → «Дача»: слова сравниваются по основе. Среди живых такого нет, а в архиве есть — его: Siri скажет, что он в архиве.
     @MainActor func entities(matching string: String) async throws -> [SmetaProjectEntity] {
-        SmetaIntentStore.projects(SmetaIntentStore.store()).filter { SiriText.matches($0.name, query: string) }
+        let store = SmetaIntentStore.store()
+        let live = SmetaIntentStore.projects(store).filter { SiriText.matches($0.name, query: string) }
+        guard live.isEmpty else { return live }
+        return SmetaIntentStore.choices(store).filter { $0.archived && SiriText.matches($0.name, query: string) }.map { SmetaProjectEntity(id: $0.id, name: $0.name) }
     }
 }
 
@@ -98,7 +108,7 @@ struct AddExpenseIntent: AppIntent {
         let what = SiriText.lowerFirst(item ?? "")
         guard !what.isEmpty else { throw $item.needsValueError("На что потратили? Например: плитка или доставка") }
         let store = SmetaIntentStore.store()
-        guard let id = SmetaIntentStore.target(project, store: store) else { throw $project.needsValueError("В какой объект записать?") }
+        let id = try SmetaIntentStore.target($project, question: "В какой объект записать?", store: store)
         let sum = min(amount, 1_000_000_000).rounded()
         let expense = SmetaIntentStore.within(id, store: store) { () -> SiriExpense in
             // Трата — со словами «на что»: в «Потрачено» видно не только сумму.
@@ -126,7 +136,7 @@ struct BudgetStatusIntent: AppIntent {
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
         let store = SmetaIntentStore.store()
-        guard let id = SmetaIntentStore.target(project, store: store) else { throw $project.needsValueError("По какому объекту?") }
+        let id = try SmetaIntentStore.target($project, question: "По какому объекту?", store: store)
         let budget = SmetaIntentStore.budget(id, store: store)
         store.track("siri_budget")
         let reply = SiriReply.status(budget, language: SmetaIntentStore.language, symbol: SmetaIntentStore.symbol, tr: { $0.tr })
@@ -145,11 +155,16 @@ struct AddProjectTaskIntent: AppIntent {
     @Parameter(title: "Объект") var project: SmetaProjectEntity?
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        let title = SiriText.upperFirst(text ?? "")
+        var title = SiriText.upperFirst(text ?? ""), date = due, spoken: NikaWhen?
         guard !title.isEmpty else { throw $text.needsValueError("Что нужно сделать?") }
+        // «Позвонить плиточнику завтра в 9» — срок из самих слов, а не в названии задачи.
+        if date == nil, let hit = NikaWhen.find(in: title, now: Date(), calendar: .current), !hit.rest.isEmpty {
+            title = SiriText.upperFirst(hit.rest)
+            spoken = hit.when
+            date = hit.when.due(.current)
+        }
         let store = SmetaIntentStore.store()
-        guard let id = SmetaIntentStore.target(project, store: store) else { throw $project.needsValueError("В какой объект добавить?") }
-        let date = due
+        let id = try SmetaIntentStore.target($project, question: "В какой объект добавить?", store: store)
         let result = SmetaIntentStore.within(id, store: store) { () -> (name: String, open: Int) in
             if let date {
                 store.addProjectTask(title: title, assignee: "", dueDate: date, notes: "")
@@ -159,8 +174,9 @@ struct AddProjectTaskIntent: AppIntent {
             return (store.projectDisplayName.tr, store.projectTasks.filter { $0.status != .done }.count)
         }
         store.track("siri_task")
-        let reply = SiriReply.taskAdded(title: title, project: result.name, open: result.open,
-                                        due: date?.formatted(.dateTime.day().month(.wide)), tr: { $0.tr })
+        let day = date?.formatted(.dateTime.day().month(.wide))
+        let when = spoken.map { NikaDeed.when($0, now: Date(), calendar: .current, tr: { $0.tr }, date: { $0.formatted(.dateTime.day().month(.wide)) }) }
+        let reply = SiriReply.taskAdded(title: title, project: result.name, open: result.open, due: when ?? day, tr: { $0.tr })
         return .result(dialog: "\(reply)")
     }
 }
@@ -172,7 +188,7 @@ struct AddProjectTaskIntent: AppIntent {
 /// задачи и расчёты — без открытия приложения; что нужно показать (студия, скан, функции) — приложение откроется,
 /// и помощник продолжит там. Переспросил — Siri спросит и вернётся с ответом.
 struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
-    static let title: LocalizedStringResource = "Спросить помощника"
+    static let title: LocalizedStringResource = "Спросить Нику"
     static let description = IntentDescription("Любая просьба своими словами: посчитать материалы и работу, ответить по бюджету и задачам, записать трату или задачу, открыть нужный экран.")
     /// Бюджет и задачи — личное: на заблокированном iPhone Siri сначала попросит разблокировать.
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -227,11 +243,22 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     /// Нить разговора с Siri: «посчитай плитку» → «какая площадь?» → «двадцать метров». Через 5 минут — заново.
     private var history: [AssistantTurn] = []
     private var lastAt = Date.distantPast
-    /// Трата или бюджет ждут «да» (Siri переспросила): что сделать после ответа.
+    /// Действие ответа: команда приложения или дело — запись в объект (`NikaDeed`).
+    private struct Step {
+        var action: AssistantAction
+        var command: AssistantCommand?
+        var deed: NikaDeed?
+
+        var needsScreen: Bool { deed?.needsScreen ?? command.map(SiriAssistant.needsScreen) ?? false }
+        var known: Bool { deed != nil || command != nil }
+    }
+    /// Трата, бюджет или оплата ждут «да», а «отметь клей» — какой именно (Siri переспросила): что сделать после ответа.
     private struct Held {
-        var steps: [(action: AssistantAction, command: AssistantCommand?)]
+        var steps: [Step]
         var reply: AssistantReply
         var request: AssistantRequest
+        /// Из чего выбрать: ответ решает, что делать первым шагом.
+        var options: [NikaBook.Option] = []
         var at = Date()
     }
     private var held: Held?
@@ -239,7 +266,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     private var heldPay: (said: String, price: Int, at: Date)?
     /// Как вернуть последнюю трату, бюджет, задачу или запись («Siri, спроси СтройПлан 3D» → «отмени»).
     private var lastUndo: AssistantDataUndo?
-    /// Её строка в журнале «Что делал ИИ»: «отмени» через Siri отменяет через журнал.
+    /// Её строка в журнале «Что делал ИИ»: «отмени» через Siri отменяет через журнал. У дел (задача со сроком, отметка) — только она.
     private var lastUndoEntry: UUID?
     /// Для журнала: просьба, по которой Siri действует (после «да» — исходная, а не «да»).
     private var journalSaid = ""
@@ -249,11 +276,11 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         lastAt = Date()
         let store = SmetaIntentStore.store()
         // «Отмени» сразу после записи через Siri — без сервера.
-        if let undo = lastUndo, held == nil, AssistantSpeech.isUndo(said) {
+        if lastUndo != nil || lastUndoEntry != nil, held == nil, AssistantSpeech.isUndo(said) {
+            let undo = lastUndo, entry = lastUndoEntry
             lastUndo = nil
-            let entry = lastUndoEntry
             lastUndoEntry = nil
-            let ok = undo.revert(entry: entry, store: store)
+            let ok = undo.map { $0.revert(entry: entry, store: store) } ?? entry.map { AIActionLog.shared.undo($0) } ?? false
             if ok { store.flush() }
             let words = ok ? (HumanVoice.voiceSetting == "male" ? "Вернул как было." : "Вернула как было.").tr : "Это уже поменяли — возвращать нечего".tr
             remember(said, words)
@@ -279,7 +306,15 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         if let waiting = held {
             held = nil
             if Date().timeIntervalSince(waiting.at) < VoiceAssistantModel.heldLimit {
+                // «Аванс или первый этап?» — «аванс», «первый».
+                if !waiting.options.isEmpty, let one = NikaBook.pick(said, from: waiting.options) {
+                    journalSaid = waiting.request.text
+                    var steps = waiting.steps
+                    steps[0].deed = one.deed
+                    return await carry(steps, reply: waiting.reply, request: waiting.request, said: said, store: store)
+                }
                 switch AssistantConfirm.answer(said) {
+                case .yes where !waiting.options.isEmpty: break
                 case .yes:
                     journalSaid = waiting.request.text
                     return await run(waiting.steps, reply: waiting.reply, request: waiting.request, said: said, store: store)
@@ -317,41 +352,63 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         }
         // У Siri спросить «Запомнить это?» негде: запоминается только то, что попросили запомнить.
         AssistantMemory.shared.learn(remember: reply.remember, forget: reply.forget, said: said)
-        let context = Self.context(store)
-        let commands = reply.actions.map { (action: $0, command: AssistantActionMapper.command($0, context: context)) }
+        let context = Self.context(store, said: said)
+        let steps = reply.actions.map { Step(action: $0, command: AssistantActionMapper.command($0, context: context), deed: AssistantActionMapper.deed($0, context: context)) }
         // Что‑то нужно показать — всё делает приложение (и то, что можно было бы сделать здесь: порядок важен).
-        if commands.contains(where: { $0.command.map(Self.needsScreen) ?? false }) {
+        if steps.contains(where: \.needsScreen) {
             remember(said, reply.say)
             return .openApp(reply, request)
         }
-        // Трата и бюджет — только после «да»: то, что до них (задача, заметка), — сразу; Siri переспросит с суммой.
-        if let cut = commands.firstIndex(where: { $0.command.flatMap(AssistantRisk.of).map { !$0.isPaid } ?? false }) {
-            var done: [AssistantResult] = []
-            for item in commands[..<cut] {
-                guard let command = item.command else { continue }
-                if let result = execute(command, name: item.action.name, store: store) { done.append(result) }
+        return await carry(steps, reply: reply, request: request, said: said, store: store)
+    }
+
+    /// Деньги (трата, бюджет, оплата) — только после «да», «какой клей?» — после ответа: то, что до них, — сразу.
+    private func carry(_ steps: [Step], reply: AssistantReply, request: AssistantRequest, said: String, store: AppStore) async -> Outcome {
+        var steps = steps
+        for index in steps.indices {
+            let ready = steps[index].deed.map { NikaDesk.ready($0, store: store) }
+            var options: [NikaBook.Option] = [], question: String?
+            switch ready {
+            case .ask(let text, let list)?:
+                question = text
+                options = list
+            case .go(let exact, _)?: steps[index].deed = exact
+            default: break
             }
+            var risk: AssistantRisk?
+            if let ready {
+                risk = NikaDesk.risk(ready)
+            } else if let command = steps[index].command, let found = AssistantRisk.of(command), !found.isPaid {
+                risk = found
+            }
+            guard question != nil || risk != nil else { continue }
+            var done: [AssistantResult] = []
+            for item in steps[..<index] { if let result = execute(item, store: store) { done.append(result) } }
             if !done.isEmpty { store.flush() }
-            let rest = Array(commands[cut...])
-            held = Held(steps: rest, reply: reply, request: request)
-            let question = VoiceAssistantModel.question(for: rest.compactMap { $0.command.flatMap(AssistantRisk.of) }, store: store)
-            remember(said, question)
-            return .question(question)
+            let rest = Array(steps[index...])
+            held = Held(steps: rest, reply: reply, request: request, options: options)
+            var asked: [AssistantRisk] = []
+            if let risk { asked.append(risk) }
+            for step in rest.dropFirst() where step.deed == nil {
+                if let command = step.command, let next = AssistantRisk.of(command) { asked.append(next) }
+            }
+            let text = question ?? VoiceAssistantModel.question(for: asked, store: store)
+            remember(said, text)
+            return .question(text)
         }
-        return await run(commands, reply: reply, request: request, said: said, store: store)
+        return await run(steps, reply: reply, request: request, said: said, store: store)
     }
 
     /// Сделать без экрана и сказать итог (второй круг — если считали или что‑то не вышло). said — последняя фраза
     /// человека (после вопроса — его «да»), она и ответ идут в нить разговора.
-    private func run(_ commands: [(action: AssistantAction, command: AssistantCommand?)], reply: AssistantReply, request: AssistantRequest,
-                     said: String, store: AppStore) async -> Outcome {
+    private func run(_ steps: [Step], reply: AssistantReply, request: AssistantRequest, said: String, store: AppStore) async -> Outcome {
         var results: [AssistantResult] = []
-        for item in commands {
-            guard let command = item.command else {
+        for item in steps {
+            guard item.known else {
                 results.append(AssistantResult(name: item.action.name, ok: false, text: "Это я пока не умею".tr))
                 continue
             }
-            if let result = execute(command, name: item.action.name, store: store) { results.append(result) }
+            if let result = execute(item, store: store) { results.append(result) }
         }
         if !results.isEmpty { store.flush() }
         // Посчитали или что‑то не вышло — второй круг: помощник говорит итог по‑человечески.
@@ -389,7 +446,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     }
 
     private func makeRequest(_ said: String, store: AppStore) -> AssistantRequest {
-        let context = Self.context(store)
+        let context = Self.context(store, said: said)
         var tools: [AssistantTool] = []
         var names = Set<String>()
         for tool in AssistantToolCatalog.global(context: context) + AssistantToolCatalog.studio {
@@ -399,7 +456,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
         let details = [
             "Человек говорит с помощником через Siri: приложение закрыто, экрана нет, ответ Siri прочитает вслух.",
             "Калькулятор здесь не открывается: приложение само посчитает материалы и работу и вернёт итог.",
-            "Траты, задачи, заметки и бюджет записываются без открытия приложения.",
+            "Траты, задачи, заметки, замечания, закупка, отметки и бюджет записываются без открытия приложения.",
             "Студия, скан, функции и звонки — приложение откроется само.",
         ].joined(separator: "\n")
         let screen = AssistantScreenInfo(id: "siri", title: "Siri", details: details)
@@ -411,11 +468,15 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
                                 app: AssistantKnowledge.snapshot(store))
     }
 
-    static func context(_ store: AppStore) -> AssistantContext {
+    static func context(_ store: AppStore, said: String = "") -> AssistantContext {
         let plans = store.floorPlans.map(\.name)
-        var context = AssistantContext(screen: "Siri", roomNames: plans, projectNames: plans, english: !AppLanguage.isRussian,
-                                       features: Dictionary(ShowcaseItem.all.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }))
+        var context = AssistantContext(screen: "Siri", roomNames: plans, projectNames: plans + store.objects.map(\.displayName), english: !AppLanguage.isRussian,
+                                       features: AppGuide.names(whole: store.objectKind.wholeTitle) { $0.tr })
         context.imperial = Units.imperial
+        context.assistantName = AssistantMemory.shared.name
+        // Дела записывает само приложение, поэтому их инструменты уходят и в разговоре с Siri.
+        context.deeds = true
+        context.said = said
         return context
     }
 
@@ -428,6 +489,23 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     }
 
     /// Сделать без экрана. nil — нечего докладывать (отмена).
+    private func execute(_ step: Step, store: AppStore) -> AssistantResult? {
+        let name = step.action.name
+        guard let deed = step.deed else { return step.command.flatMap { execute($0, name: name, store: store) } }
+        switch NikaDesk.ready(deed, store: store) {
+        case .no(let why): return AssistantResult(name: name, ok: false, text: why)
+        case .ask(let question, _): return AssistantResult(name: name, ok: false, text: question)
+        case .go(let exact, _):
+            guard let done = NikaDesk.perform(exact, store: store) else { return AssistantResult(name: name, ok: false, text: "Это уже поменяли".tr) }
+            NikaDesk.installJournalUndo()
+            let undo = NikaDesk.journal(done.undo, project: store.activeProjectID)
+            let entry = AIActionLog.shared.record(source: .voice, tool: name, title: done.title, said: journalSaid, project: store.activeProjectID, undo: undo)
+            lastUndo = nil
+            lastUndoEntry = undo == nil ? nil : entry.id
+            return AssistantResult(name: name, ok: true, text: [done.title, done.detail ?? ""].filter { !$0.isEmpty }.joined(separator: ". "))
+        }
+    }
+
     private func execute(_ command: AssistantCommand, name: String, store: AppStore) -> AssistantResult? {
         let action: VoiceAction
         switch command {
@@ -507,10 +585,10 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
     private static func failure(_ error: Error) -> String {
         if let refusal = VoiceAssistantModel.refusal(error) {
             return refusal.status == 402 && !refusal.message.lowercased().contains("приостановлен")
-                ? "Кредиты на балансе закончились. Пополнить можно в приложении: Профиль → «Тарифы и баланс».".tr
+                ? "Кредиты закончились. Пополнить можно в приложении: справа вверху «Кредиты».".tr
                 : refusal.message
         }
-        if case .noServer? = error as? AssistantClientError { return "Умный помощник сейчас недоступен. Попробуйте позже.".tr }
+        if case .noServer? = error as? AssistantClientError { return "ИИ временно недоступен. Попробуйте позже.".tr }
         return "Не получилось связаться с сервером. Проверьте интернет и попробуйте ещё раз.".tr
     }
 }
@@ -518,7 +596,7 @@ struct AskAssistantIntent: AppIntent, ForegroundContinuableIntent {
 // MARK: Открыть приложение на нужном экране
 
 struct OpenVoiceAssistantIntent: AppIntent {
-    static let title: LocalizedStringResource = "Голосовой помощник"
+    static let title: LocalizedStringResource = "Поговорить с Никой"
     static let description = IntentDescription("Открывает приложение и сразу слушает: трата, задача, скан, смета или вопрос.")
     static let openAppWhenRun = true
 
@@ -530,7 +608,7 @@ struct OpenVoiceAssistantIntent: AppIntent {
 
 struct ScanRoomIntent: AppIntent {
     static let title: LocalizedStringResource = "Скан комнаты"
-    static let description = IntentDescription("Открывает скан комнаты: камера и LiDAR строят точный план за минуту.")
+    static let description = IntentDescription("Открывает скан комнаты: обойдите её с камерой — план готов за 2 минуты.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
@@ -541,7 +619,7 @@ struct ScanRoomIntent: AppIntent {
 
 struct OpenEstimateIntent: AppIntent {
     static let title: LocalizedStringResource = "Открыть смету"
-    static let description = IntentDescription("Открывает раздел «Смета»: сметы по документам, калькуляторы и расчёты.")
+    static let description = IntentDescription("Открывает смету объекта: работы и материалы по комнатам.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
@@ -595,7 +673,7 @@ struct SmetaProShortcuts: AppShortcutsProvider {
             "Посчитай в \(.applicationName)",
             "Вопрос в \(.applicationName)",
             "\(.applicationName), помоги"
-        ], shortTitle: "Спросить помощника", systemImageName: "sparkles")
+        ], shortTitle: "Спросить Нику", systemImageName: "sparkles")
         AppShortcut(intent: AddExpenseIntent(), phrases: [
             "Добавь трату в \(.applicationName)",
             "Запиши трату в \(.applicationName)",
@@ -611,7 +689,7 @@ struct SmetaProShortcuts: AppShortcutsProvider {
             "Открой голосового помощника \(.applicationName)",
             "Голосовой помощник \(.applicationName)",
             "Помощник \(.applicationName)"
-        ], shortTitle: "Голосовой помощник", systemImageName: "waveform")
+        ], shortTitle: "Поговорить с Никой", systemImageName: "waveform")
         AppShortcut(intent: AddProjectTaskIntent(), phrases: [
             "Добавь задачу в \(.applicationName)",
             "Новая задача в \(.applicationName)"
@@ -866,7 +944,7 @@ struct SmetaSiriGuideView: View {
             GradientIconTile("hand.tap.fill", palette: .slate, size: 44)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Кнопка действия").font(.headline).foregroundStyle(Theme.ink)
-                Text("iPhone 15 Pro и новее: Настройки → Кнопка действия → «Команда» → «Голосовой помощник». Одно нажатие — и можно говорить.")
+                Text("iPhone 15 Pro и новее: Настройки → Кнопка действия → «Команда» → «Поговорить с Никой». Одно нажатие — и можно говорить.")
                     .font(.footnote).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -939,9 +1017,9 @@ private struct SmetaSiriPhrase: Identifiable {
         SmetaSiriPhrase(id: "voice", symbol: "waveform", palette: .violet, phrase: "Открой голосового помощника %@",
                         detail: "Приложение откроется и сразу будет слушать"),
         SmetaSiriPhrase(id: "scan", symbol: "camera.metering.matrix", palette: .blue, phrase: "Сканируй комнату в %@",
-                        detail: "Сразу камера и LiDAR — план за минуту"),
+                        detail: "Сразу камера — план комнаты за 2 минуты"),
         SmetaSiriPhrase(id: "estimate", symbol: "doc.text.fill", palette: .orange, phrase: "Открой смету в %@",
-                        detail: "Сметы, калькуляторы и расчёты"),
+                        detail: "Работы и материалы по комнатам"),
         SmetaSiriPhrase(id: "demo", symbol: "house.lodge.fill", palette: .green, phrase: "Покажи дом в соснах в %@",
                         detail: "Вилла в 3D: прогулка, мебель, отделка и смета"),
         SmetaSiriPhrase(id: "shopping", symbol: "cart.fill", palette: .pink, phrase: "Покажи закупку в %@",
