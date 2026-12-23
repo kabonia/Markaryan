@@ -429,9 +429,13 @@ import os
         }
         Task {
             saying += 1
-            await voice.say(text)
+            await voice.read(text)
             saying -= 1
             replied(mine)
+            // Попросили прочитать, а в ответ тишина — почему, и «Ещё раз».
+            guard turn == mine, voice.unspoken else { return }
+            retry = { [weak self] in self?.readAloud(text) }
+            send(.message(.failed(voice.silentReason ?? "голос не ответил")))
         }
     }
 
@@ -688,7 +692,7 @@ import os
             door.readScreen()
         }
         if silent {
-            send(.message(.silent(HumanVoice.speaksAnswers ? "голос не ответил" : "голос выключен")))
+            send(.message(.silent(voice.silentReason ?? "голос не ответил")))
         }
     }
 
@@ -732,7 +736,7 @@ import os
             // Окно согласия на экране — человек читает: не перебиваем.
             guard let self, !Task.isCancelled, self.turn == mine, self.stage.busy == .thinking, self.stage.aloud, AIConsent.shared.asking == nil else { return }
             self.fillerSpeaking = true
-            await self.voice.say((Self.fillers.randomElement() ?? "Секунду…").tr)
+            await self.voice.fill((Self.fillers.randomElement() ?? "Секунду…").tr)
             self.fillerSpeaking = false
         }
     }
