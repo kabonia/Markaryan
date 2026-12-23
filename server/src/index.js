@@ -7,7 +7,7 @@ import zlib from 'node:zlib';
 import { pipeline } from 'node:stream';
 import { config } from './config.js';
 import { ApiError, appLanguage, languageNote, publicMessage, errorBody } from './util.js';
-import { consume as limitConsume, consumePaid as limitConsumePaid, refund as limitRefund, remaining, perMinuteLimits } from './limits.js';
+import { consume as limitConsume, consumePaid as limitConsumePaid, refund as limitRefund, consumeAnswerVoice, refundAnswerVoice, remaining, perMinuteLimits } from './limits.js';
 import * as billing from './billing.js';
 import * as payments from './payments.js';
 import { payPage, donePage } from './paypage.js';
@@ -47,6 +47,7 @@ import * as cad from './cad.js';
 import { metered, record as recordCost, owner as costOwner } from './costs.js';
 import * as assistant from './assistant.js';
 import * as tts from './tts.js';
+import * as answerVoice from './answer-voice.js';
 import * as scanDetails from './scanDetails.js';
 import * as aiSwitch from './ai-switch.js';
 
@@ -141,6 +142,8 @@ function cleanMessages(list, { maxChars = 120_000, maxImages = 4 } = {}) {
   while (kept.length > 1 && kept[0].role === 'assistant') kept.shift(); // переписка начинается с человека
   return kept;
 }
+/** Пожелания к рендеру — по‑английски (модели картинок понимают его лучше). Подсказка своя: этим путём чат не заменить. */
+const TRANSLATE_WISHES = "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.";
 /** Дизайн‑концепция и план по картинке стоят как дизайн, даже с приложенной картинкой; остальное с фото — разбор фото. */
 const DESIGN_TOOLS = new Set(['design_proposal', 'floor_plan']);
 
@@ -398,9 +401,9 @@ function answering(model, { helper = false } = {}) {
 // minus what the AI already spent. Returns billing.chargeCall: {credits, free, budgetUsd, extraCredits}.
 // `ref` — ссылка на результат для «Истории кредитов» (ключ задачи приложения, номер задания).
 // `live` — ответ отдаётся в этом же запросе: прерванное перезапуском сервера списание вернётся при запуске.
-function consume(kind, installId, ip, units, billingKind, attested = false, ref = undefined, { live = false } = {}) {
+function consume(kind, installId, ip, units, billingKind, attested = false, ref = undefined, { live = false, feature, maxCredits } = {}) {
   const bk = billingKind ?? kind;
-  const paid = billing.chargeCall(installId, bk, units, ip, { attested, ref, live });
+  const paid = billing.chargeCall(installId, bk, units, ip, { attested, ref, live, feature, maxCredits });
   // Оплачено кредитами или пакетом — без дневных лимитов (сколько хочет, столько и делает; каждый вызов не дороже
   // своей цены). Дневные лимиты — только на бесплатное: квота дня, бесплатные функции, оплата выключена.
   const free = !(paid.credits > 0 || paid.pack);
@@ -430,16 +433,24 @@ function refund(kind, installId, ip, amount, costUsd = 0, billingKind, which = {
 const PAID_KEEP_MS = billing.REPEAT_MS;
 /** Запуск сервера: ответы, отданные раньше, в памяти не сохранились (billing.claimRepeat). */
 const STARTED_AT = Date.now();
-/** Вторые круги помощника, уже выданные бесплатно (ключ первого круга) — по одному на фразу. */
+/** Вторые круги помощника без оплаты (она выключена), уже выданные (ключ первого круга) — по одному на фразу. */
 const assistantFollowUps = new Set();
 const paidAnswers = new Map();
+/** Ответ этого ключа ещё в памяти (или готовится): повтор отдаёт его же и второй раз ничего не списывает. */
+const keptAnswer = (id) => {
+  const kept = paidAnswers.get(id);
+  return kept && (kept.pending || Date.now() - kept.at < PAID_KEEP_MS) ? kept.promise : null;
+};
 async function paidCall(call, fn) {
   const { installId, ref } = call;
   if (typeof ref !== 'string' || !ref || ref.length > 300) return paidCallOnce(call, fn);
   const id = `${installId}\n${call.billingKind ?? call.kind}\n${ref}`;
-  const kept = paidAnswers.get(id);
-  if (kept && (kept.pending || Date.now() - kept.at < PAID_KEEP_MS)) return kept.promise;
-  const promise = paidCallOnce(call, fn);
+  const kept = keptAnswer(id);
+  if (kept) return kept;
+  return keepAnswer(id, paidCallOnce(call, fn));
+}
+/** Запомнить ответ по ключу на PAID_KEEP_MS; не получилось — забыть: повтор с тем же ключом снова пробует. */
+async function keepAnswer(id, promise) {
   const entry = { promise, pending: true, at: Date.now() };
   paidAnswers.set(id, entry);
   try {
@@ -452,16 +463,17 @@ async function paidCall(call, fn) {
     throw error;
   }
 }
-async function paidCallOnce({ kind, billingKind, installId, ip, units, attested, ref, receipt }, fn) {
+async function paidCallOnce({ kind, billingKind, installId, ip, units, attested, ref, receipt, feature, maxCredits, voice }, fn) {
   const bk = billingKind ?? kind;
   const again = billing.claimRepeat(installId, bk, ref, STARTED_AT);
-  if (again) return repeatCall({ bk, installId, units, ref, receipt }, again, fn);
-  const paid = consume(kind, installId, ip, units, bk, attested, ref, { live: true });
+  if (again) return repeatCall({ bk, installId, units, ref, receipt, voice }, again, fn);
+  const paid = consume(kind, installId, ip, units, bk, attested, ref, { live: true, feature, maxCredits });
   const track = {};
   // Человек никогда не платит больше показанной цены: доплата по факту — только до потолка, показанного на экране
   // («не больше M», units.cap); без потолка — ничего сверх списанного. Перерасход ИИ — наш расход, он пишется
-  // в журнал расходов (overspend) и учитывается в ценах.
-  const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, units.cap - paid.credits)) : 0;
+  // в журнал расходов (overspend) и учитывается в ценах. Согласие человека (maxCredits) держит и доплату.
+  const agreed = maxCredits === undefined || maxCredits === null ? Infinity : Math.max(0, Number(maxCredits) || 0);
+  const extraCredits = Number.isFinite(units?.cap) ? Math.min(paid.extraCredits, Math.max(0, Math.min(units.cap, agreed) - paid.credits)) : 0;
   try {
     // Сбой, оплаченный пакетом (или бесплатный), возвращается целиком — его расход наш, а не против выручки аккаунта.
     const result = await metered(bk, paid.credits, fn, { budgetUsd: paid.budgetUsd, installId, free: (ok) => paid.free || (!ok && !(paid.credits > 0)), track, units, op: paid.op, ref, paidBy: paidByOf(paid) });
@@ -474,7 +486,9 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
     // Строка учёта, не расход: себестоимость вызова уже в его строке (поле usd здесь — справочно, отчёт её не суммирует).
     if (uncovered > 0.01) recordCost({ kind: 'overspend', billingKind: bk, op: paid.op, who: costOwner(installId), callUsd: Number(track.usd.toFixed(5)), charged, fair: Math.round(fair * 100) / 100, uncovered });
     // Чек вызова: сколько фактически списано (после сверки по факту), пакетом ли, номер операции.
-    if (receipt) Object.assign(receipt, { op: paid.op, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
+    if (receipt) Object.assign(receipt, { op: paid.op, usd: track.usd, pack: Boolean(paid.pack), charged: billing.chargedFor(installId, paid.op) ?? paid.credits });
+    // Голос ответа входит в вопрос: его фразы ни в вопросы дня, ни в кредиты не идут. `voice` — есть ли что озвучивать.
+    if (voice?.(result) && billing.enabled()) answerVoice.open(installId, { paid: Boolean(paid.credits > 0 || paid.pack) });
     return result;
   } catch (error) {
     refund(kind, installId, ip, paid.credits, error?.costUsd || 0, bk, paid);
@@ -483,11 +497,12 @@ async function paidCallOnce({ kind, billingKind, installId, ip, units, attested,
   }
 }
 /** Оплаченный ответ не пережил перезапуск сервера: выполнить ещё раз без списания, расход — за счёт сервера. */
-async function repeatCall({ bk, installId, units, ref, receipt }, { budgetUsd, undo }, fn) {
+async function repeatCall({ bk, installId, units, ref, receipt, voice }, { budgetUsd, undo }, fn) {
   const held = billing.holdFree(installId, bk, budgetUsd);
   try {
     const result = await metered(bk, 0, fn, { budgetUsd, installId, free: true, units, ref, paidBy: 'repeat' });
     if (receipt) Object.assign(receipt, { charged: 0 });
+    if (voice?.(result) && billing.enabled()) answerVoice.open(installId);
     return result;
   } catch (error) {
     undo();
@@ -496,6 +511,50 @@ async function repeatCall({ bk, installId, units, ref, receipt }, { budgetUsd, u
     if (held) billing.release(installId, { op: held });
   }
 }
+/**
+ * Второй круг помощника за счёт первого: null — права нет (первый круг не отвечен, прошло 30 минут, уже был), тогда это
+ * обычный вопрос. С оплатой право помнит billing (переживает перезапуск), без неё — память сервера.
+ */
+async function followUp(installId, parentKey, key, fn) {
+  if (typeof parentKey !== 'string' || !parentKey || parentKey.length > 300) return null;
+  const id = key ? `${installId}\nassistant\n${key}` : null;
+  const kept = id ? keptAnswer(id) : null;
+  if (kept) return kept;
+  let undo = () => {};
+  if (billing.enabled()) {
+    const claim = billing.claimFollowUp(installId, parentKey);
+    if (!claim) return null;
+    undo = claim.undo;
+  } else {
+    const parent = `${installId}\nassistant\n${parentKey}`;
+    if (!paidAnswers.has(parent) || paidAnswers.get(parent).pending || assistantFollowUps.has(parent)) return null;
+    assistantFollowUps.add(parent);
+    if (assistantFollowUps.size > 2000) assistantFollowUps.delete(assistantFollowUps.values().next().value);
+    undo = () => assistantFollowUps.delete(parent);
+  }
+  const answer = metered('assistant', 0, fn, { installId, free: true, op: 'follow-up', ref: parentKey, paidBy: 'free' })
+    .catch((error) => { undo(); throw error; });
+  return id ? keepAnswer(id, answer) : answer;
+}
+/**
+ * Второй заход за пустым дизайном (`parentKey` — ключ оплаченного первого, billing.claimRedo): без списания, повтор тем же
+ * ключом — тот же ответ. null — права нет: дальше это обычный платный запрос, и без согласия на цену он не спишет.
+ */
+async function redo(installId, kind, parentKey, key, units, fn) {
+  if (typeof parentKey !== 'string' || !parentKey || parentKey.length > 300) return null;
+  const id = typeof key === 'string' && key && key.length <= 300 ? `${installId}\n${kind}\n${key}` : null;
+  const kept = id ? keptAnswer(id) : null;
+  if (kept) return kept;
+  const claim = billing.claimRedo(installId, kind, parentKey);
+  if (!claim) return null;
+  const held = billing.holdFree(installId, kind, claim.budgetUsd);
+  const answer = metered(kind, 0, fn, { budgetUsd: claim.budgetUsd, installId, free: true, units, ref: parentKey, paidBy: 'redraw' })
+    .catch((error) => { claim.undo(); throw error; })
+    .finally(() => { if (held) billing.release(installId, { op: held }); });
+  return id ? keepAnswer(id, answer) : answer;
+}
+/** Сколько вопросов осталось и сколько стоит следующий — вместе с ответом (с оплатой): приложению не нужен второй запрос. */
+const questionsLeft = (installId, attested) => (billing.enabled() ? { question: billing.question(installId, { attested }) } : {});
 /** Человеку ушёл общий текст — подробность (провайдер, код) остаётся в журнале сервера. */
 function logHidden(error) {
   if (error instanceof ApiError && publicMessage(error) !== error.message) console.warn('[error]', error.status, error.message);
@@ -741,7 +800,9 @@ async function handle(req, res) {
     const body = await readBody(req, 4096);
     if (body.on !== false) throw new ApiError(403, 'Автопродление включается при оплате на сайте.');
     billing.setAutopay(installId, false);
-    return send(res, 200, billing.me(installId));
+    // Тот же ответ, что и /v1/billing/me: приложение заменяет им свой — ни цены, ни бесплатные вопросы не откатываются.
+    const me = billing.me(installId, { ip, attested, ...devGiftOptions() });
+    return send(res, 200, pricingV2(req) ? { ...me, pricing: pricingTable() } : me);
   }
   // «История кредитов»: на что ушли кредиты, что получено, что ещё идёт и где был возврат.
   if (req.method === 'GET' && url.pathname === '/v1/billing/history') {
@@ -924,7 +985,7 @@ async function handle(req, res) {
       // Без LiDAR обработчик макет не соберёт: отказ до оплаты и до загрузки сотен МБ.
       if (input?.manifest && input.manifest.lidar === false) throw new ApiError(422, 'Для макета дома снаружи нужен iPhone с LiDAR (модели Pro). На этом iPhone размеры дома можно ввести вручную в «Смете дома».', { code: 'no-lidar' });
       if (!houseWorker.accepting()) throw Object.assign(new ApiError(503, 'Макет дома снаружи сейчас недоступен — размеры можно ввести вручную в «Смете дома».', { code: 'feature_disabled' }), { disabled: 'houseScan' });
-      const charged = consume('json', installId, ip, undefined, 'houseScan', attested);
+      const charged = consume('json', installId, ip, undefined, 'houseScan', attested, undefined, { maxCredits: input?.maxCredits });
       const credits = charged.credits;
       let scan;
       try { scan = houseScans.create(input, installId, { credits, paid: credits > 0 || Boolean(charged.pack), op: charged.op }); } catch (error) { refund('json', installId, ip, credits, 0, 'houseScan', charged); markRefunded(error, { credits }); throw error; }
@@ -958,7 +1019,19 @@ async function handle(req, res) {
 
   if (url.pathname === '/v1/ai/chat') {
     const helper = body.tier === 'helper';
+    // Перевод пожеланий к картинке — часть рендера, а не вопрос Нике: ни вопросов дня, ни кредитов, свой дневной лимит.
+    if (helper && body.purpose === 'prompt' && billing.enabled() && !billing.isOverdrawn(installId)
+      && (attested || !['helper', 'all'].some((k) => billing.attestStrict().has(k)))) {
+      const wishes = cleanMessages(body.messages, { maxChars: 2_000, maxImages: 0 }).slice(-1);
+      limitConsume('prompt', installId, ip);
+      try {
+        const text = await metered('helper', 0, () => ai.chat({ system: TRANSLATE_WISHES, messages: wishes, maxTokens: 400, tier: 'helper' }), { installId, free: true, paidBy: 'free' });
+        return send(res, 200, { text });
+      } catch (error) { limitRefund('prompt', installId, ip); throw error; }
+    }
     const messages = cleanMessages(body.messages, helper ? { maxChars: 16_000, maxImages: 1 } : { maxChars: 32_000, maxImages: 3 });
+    // Помощник: приложение сказало, на сколько кредитов за ответ человек согласился (billing.askBefore), голос — внутри.
+    const consent = { maxCredits: body.maxCredits, ...(helper ? { voice: Boolean } : {}) };
     const kind = messages.some((m) => m.image) ? 'vision' : 'chat';
     const billingKind = kind === 'vision' ? 'vision' : helper ? 'helper' : 'chat';
     const params = {
@@ -967,7 +1040,12 @@ async function handle(req, res) {
     };
     // Цена по размеру: модель, длина переписки, фото, длина ответа.
     const units = sized(req, billingKind, { ...answering(undefined, { helper }), ...textSize(params.system, messages), maxTokens: params.maxTokens });
-    if (!body.stream) return send(res, 200, { text: await paidCall({ kind, billingKind, installId, ip, units, attested, ref: body.requestKey }, () => ai.chat(params)) });
+    const call = { kind, billingKind, installId, ip, units, attested, ref: body.requestKey, ...(kind === 'vision' ? { feature: 'photoQuestion' } : {}), ...consent };
+    const left = () => (helper ? questionsLeft(installId, attested) : {});
+    if (!body.stream) {
+      const text = await paidCall(call, () => ai.chat(params));
+      return send(res, 200, { text, ...left() });
+    }
     // Server‑sent events: data: {"delta":"…"} … data: {"done":true}
     // Списание, сверка и возврат — как у обычного ответа (paidCall): не дороже показанной цены, обрыв — возврат за вычетом
     // потраченного ИИ, повтор с тем же ключом — тот же ответ. Поток открывается после списания: отказ (402) — обычный JSON.
@@ -978,13 +1056,13 @@ async function handle(req, res) {
     };
     const heartbeat = setInterval(() => write(': ping\n\n'), 15_000);
     try {
-      const text = await paidCall({ kind, billingKind, installId, ip, units, attested, ref: body.requestKey }, () => {
+      const text = await paidCall(call, () => {
         write();
         return ai.chat({ ...params, onDelta: (delta) => { started = true; write(`data: ${JSON.stringify({ delta })}\n\n`); } });
       });
       // Готовый ответ по ключу (или модель без потока) — одним куском.
       if (!started && text) write(`data: ${JSON.stringify({ delta: text })}\n\n`);
-      write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      write(`data: ${JSON.stringify({ done: true, ...left() })}\n\n`);
     } catch (error) {
       if (!open) throw error;
       logHidden(error);
@@ -1003,7 +1081,7 @@ async function handle(req, res) {
     const items = Math.min(40, Array.isArray(body.items) ? body.items.length : 0);
     // По размеру: ищутся только позиции без свежей цены в кэше; готовые — бесплатно.
     const units = sized(req, 'priceEstimate', { missing: estimate.missingCount(request) }, { items });
-    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested, ref: body.requestKey }, () => estimate.priceEstimate(request)));
+    return send(res, 200, await paidCall({ kind: 'chat', billingKind: 'priceEstimate', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits }, () => estimate.priceEstimate(request)));
   }
 
   if (url.pathname === '/v1/ai/json') {
@@ -1019,51 +1097,82 @@ async function handle(req, res) {
     const effort = DESIGN_TOOLS.has(name) ? 'medium' : undefined;
     const maxTokens = Math.min(16_000, Number(body.maxTokens) || 8000);
     const units = sized(req, kind, { ...answering(model), ...textSize(body.system, messages, JSON.stringify(body.schema).length), maxTokens });
-    const result = await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey }, () => ai.json({
+    const ask = () => ai.json({
       system: String(body.system || '').slice(0, 60_000), messages, schema: body.schema, name, description: String(body.description || '').slice(0, 2_000),
       maxTokens, model, meta, ...(effort ? { effort } : {}),
-    }));
+    });
+    const result = (DESIGN_TOOLS.has(name) ? await redo(installId, kind, body.parentKey, body.requestKey, units, ask) : null)
+      ?? await paidCall({ kind, installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, feature: billing.TOOL_FEATURES[name] }, ask);
     return send(res, 200, { json: result, model: meta.model || meta.provider || null });
   }
 
   // Голосовой помощник: фраза для озвучки + действия в приложении. Цена и бесплатная квота — как у помощника.
+  // Дизайн не вышел: в комнату не встал ни один предмет, и второй заход не помог — кредиты возвращаются, как за
+  // отбракованный кадр (billing.rejectRender — те же ограничения).
+  if (url.pathname === '/v1/ai/json/reject') {
+    const key = typeof body.requestKey === 'string' ? body.requestKey : '';
+    if (!key || key.length > 300) throw new ApiError(400, 'Нет ключа дизайна.');
+    if (!attested && billing.attestStrict().has('reject')) return send(res, 200, { refundedCredits: 0, balance: billing.balanceOf(installId), reason: 'attest' });
+    const result = billing.rejectRender(installId, key, { kind: 'json' });
+    if (!result.reason) paidAnswers.delete(`${installId}\njson\n${key}`); // «Повторить» — новая попытка, а не прежний пустой ответ
+    return send(res, 200, { refundedCredits: result.refunded, balance: result.balance, ...(result.reason ? { reason: result.reason } : {}) });
+  }
+
   if (url.pathname === '/v1/ai/assistant') {
     const input = assistant.normalize(body);
     const built = assistant.prompt(input);
     const model = config.openrouter.assistantModels[0];
     const units = sized(req, 'assistant', { model, price: modelPrice(model), ...textSize(built.system, built.messages, JSON.stringify(built.schema).length), maxTokens: assistant.MAX_TOKENS });
     // Второй круг (доклад о сделанном после действий в приложении) — часть той же фразы: одно списание на фразу.
-    // Приложение шлёт parentKey — requestKey первого круга; бесплатно только если тот оплачен в последние 30 минут, один раз.
-    const parent = typeof body.parentKey === 'string' && body.parentKey.length <= 300 ? `${installId}\nassistant\n${body.parentKey}` : null;
-    if (parent && paidAnswers.has(parent) && !paidAnswers.get(parent).pending && !assistantFollowUps.has(parent)) {
-      assistantFollowUps.add(parent);
-      if (assistantFollowUps.size > 2000) assistantFollowUps.delete(assistantFollowUps.values().next().value);
-      return send(res, 200, await metered('assistant', 0, () => assistant.ask(input, built), { installId, free: true, op: 'follow-up', ref: body.parentKey, paidBy: 'free' }));
-    }
-    return send(res, 200, await paidCall({ kind: 'assistant', installId, ip, units, attested, ref: input.requestKey }, () => assistant.ask(input, built)));
+    // Приложение шлёт parentKey — requestKey первого круга; бесплатно только если тот отвечен в последние 30 минут, один раз.
+    // Повтор второго круга тем же ключом (оборвалась связь) — тот же ответ, а не новый вопрос.
+    const follow = await followUp(installId, body.parentKey, input.requestKey, () => assistant.ask(input, built));
+    if (follow) return send(res, 200, { ...follow, ...questionsLeft(installId, attested) });
+    // Рядом говорят без конца (телевизор): на фразу, про которую неясно, к Нике ли она, молчим сами — без ИИ и без списаний.
+    if (input.capabilities.includes('ignore') && billing.tooNoisy(installId)) return send(res, 200, { ...assistant.silence(input), ...questionsLeft(installId, attested) });
+    const receipt = {};
+    const reply = await paidCall({ kind: 'assistant', installId, ip, units, attested, ref: input.requestKey, receipt, maxCredits: body.maxCredits,
+      voice: (answer) => answer?.addressed !== false }, () => assistant.ask(input, built));
+    // Говорили не с Никой (люди рядом, телевизор): она промолчала — вопрос не считается.
+    if (reply?.addressed !== false) billing.addressed(installId);
+    else if (receipt.op) billing.unanswered(installId, receipt.op, receipt.usd);
+    return send(res, 200, { ...reply, ...questionsLeft(installId, attested) });
   }
 
   // Озвучка ответов помощника: звук (mp3) или JSON‑ошибка (приложение тогда отвечает текстом: голоса iPhone в нём нет).
-  // Новая фраза — из общей бесплатной квоты помощника, дальше кредит; бесплатные фразы (квота дня, оплата выключена)
-  // ещё и в дневном лимите озвучки LIMIT_TTS. Фраза из кэша — бесплатно. Расход пишется в data/costs.log.
+  // Кредиты за голос не списываются никогда: фразы ответа входят в вопрос (answer-voice.js), остальные новые фразы
+  // («Секунду…», ролики, «Послушать») — в дневном лимите озвучки LIMIT_TTS, готовые из кэша — без лимита.
+  // Расход пишется в data/costs.log.
   if (url.pathname === '/v1/ai/tts') {
     const input = tts.normalize(body);
     const hit = tts.cachedVoice(input);
     if (hit) return sendAudio(res, hit);
-    // Новая фраза — из общей бесплатной квоты помощника (20 в день), дальше 1 кредит; готовая из кеша — бесплатно.
-    let paid = null;
+    let taken = null, counted = false;
+    const beforeSynthesis = () => {
+      taken = answerVoice.take(installId, input.text.length);
+      // Фраза без вопроса — только подлинному приложению (ATTEST_STRICT) и не аккаунту, чьи функции ИИ остановлены.
+      if (!taken && (billing.isOverdrawn(installId) || (!attested && ['tts', 'helper', 'all'].some((k) => billing.attestStrict().has(k))))) {
+        throw new ApiError(403, 'Живой голос сейчас недоступен.');
+      }
+      try {
+        if (taken) consumeAnswerVoice(installId, taken); else limitConsume('tts', installId, ip);
+        counted = true;
+      } catch (error) { answerVoice.giveBack(installId, taken); throw error; }
+    };
+    const giveBack = () => {
+      if (!counted) return;
+      answerVoice.giveBack(installId, taken);
+      if (taken) refundAnswerVoice(taken); else limitRefund('tts', installId, ip);
+    };
     try {
-      // Новая фраза за кредиты — платный расход (защита от перерасхода видит и озвучку); из квоты дня и сбой (возврат
-      // целиком) — бесплатный.
-      const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis: () => { paid = consume('tts', installId, ip, {}, 'tts', attested, body.requestKey, { live: true }); } }),
-        { installId, free: (ok) => !ok || !(paid?.credits > 0), paidBy: () => paidByOf(paid) });
-      if (paid) billing.finish(installId, 'tts', paid);
+      // Голос ответа за кредит — платный расход (его видит защита от перерасхода); остальное и сбой — расход сервера.
+      const result = await metered('tts', 0, () => tts.speak(input, { beforeSynthesis }),
+        { installId, free: (ok) => !ok || !taken?.paid, paidBy: () => (taken?.paid ? 'credits' : 'free') });
+      if (result.cached) giveBack(); // нашлась готовая, запасным голосом: озвучивать не пришлось
       return sendAudio(res, result);
     } catch (error) {
-      if (paid) { refund('tts', installId, ip, paid.credits, 0, 'tts', paid); markRefunded(error, paid); }
+      giveBack();
       throw error;
-    } finally {
-      if (paid) billing.release(installId, { op: paid.op });
     }
   }
 
@@ -1073,13 +1182,13 @@ async function handle(req, res) {
     const input = scanDetails.normalize(body);
     const built = scanDetails.prompt(input);
     const units = sized(req, 'vision', { ...answering(undefined), ...textSize(built.system, built.messages, JSON.stringify(built.schema).length), maxTokens: scanDetails.MAX_TOKENS });
-    return send(res, 200, await paidCall({ kind: 'scanDetails', billingKind: 'vision', installId, ip, units, attested, ref: body.requestKey }, () => scanDetails.analyze(input, built)));
+    return send(res, 200, await paidCall({ kind: 'scanDetails', billingKind: 'vision', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, feature: 'scanDetails' }, () => scanDetails.analyze(input, built)));
   }
 
   if (url.pathname === '/v1/ai/material-identify') {
     if (typeof body.image !== 'string' || body.image.length < 1000) throw new ApiError(400, 'Нет изображения.');
     const units = sized(req, 'material', { model: 'anthropic/claude-sonnet-5.5', price: modelPrice('anthropic/claude-sonnet-5.5'), chars: 2_500 + String(body.text || '').slice(0, 4000).length, images: 1, maxTokens: 3_000 });
-    return send(res, 200, await paidCall({ kind: 'vision', billingKind: 'material', installId, ip, units, attested, ref: body.requestKey }, () => materials.identify(body)));
+    return send(res, 200, await paidCall({ kind: 'vision', billingKind: 'material', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits }, () => materials.identify(body)));
   }
 
   // «Дом снаружи», этап 0: крыша по 3–5 фото (тип, детали, уклон, конёк, метки достоверности).
@@ -1150,7 +1259,7 @@ async function handle(req, res) {
       const receipt = {};
       const { image, engine } = free
         ? await redrawCall(installId, units, draw)
-        : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey, receipt }, draw);
+        : await paidCall({ kind, billingKind: 'imageEdit', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits, receipt }, draw);
       // Цена оплаченной попытки — в кэше ответа: по ней проверяются бесплатные перерисовки этого кадра.
       // chargedCredits — фактически списано этим запросом (после сверки по факту; пакет — 0 кредитов).
       return { image, engine: engine.id, title: engine.title, chargedCredits: free ? 0 : (receipt.charged ?? 0),
@@ -1181,7 +1290,7 @@ async function handle(req, res) {
     const prompt = String(body.prompt || '').slice(0, 3000);
     const first = preferredEngines(body.prefer)[0];
     const units = sized(req, 'image', { model: first?.model || 'unknown', resolution: config.images.resolution, promptChars: prompt.length, references: -1 });
-    const answer = await paidCall({ kind: 'image', installId, ip, units, attested, ref: body.requestKey }, async () => {
+    const answer = await paidCall({ kind: 'image', installId, ip, units, attested, ref: body.requestKey, maxCredits: body.maxCredits }, async () => {
       // The photoreal engines draw best (the one picked in the app first); Kandinsky or Alice AI ART when none is set up or all fail.
       const engines = preferredEngines(body.prefer);
       if (engines.length > 0) {

@@ -59,6 +59,8 @@ enum HouseFromRoomsStore {
     @Published private(set) var demo: Bool
     private(set) var objectID = AppStore.looseWorkID
     private var loaded = false
+    /// Скан с улицы до «Собрать заново»: «Вернуть как было» возвращает и его.
+    private var scanBefore: (id: String, result: HouseResult, fit: HouseAssembly.ScanFit?)?
     /// Номер последнего расчёта фасада: устаревший (толщину стен меняли подряд) не перетирает новый.
     private var exteriorRun = 0
     /// Фасад не построился (меньше трёх точек контура) — сообщение вместо вечного «Строим фасад…».
@@ -77,6 +79,14 @@ enum HouseFromRoomsStore {
         progress = HouseFromRoomsStore.progress(objectID)
         reload(store)
         if let id = progress.apartmentID, let house = HouseFromRoomsStore.house(for: id), progress.scanID != nil { scanResult = house }
+        adoptFinish()
+    }
+
+    /// Фасад и кровлю могли сменить на странице дома или в 3D‑студии: отметки здесь — те же.
+    func adoptFinish() {
+        guard !demo, let key = finishKey, let saved = HouseFinishStore.load([key]) else { return }
+        if progress.facade.finish != saved.facade, let same = HouseAssembly.FacadeMaterial.allCases.first(where: { $0.finish == saved.facade }) { progress.facade = same }
+        if progress.covering.finish != saved.covering, let same = HouseAssembly.RoofCovering.allCases.first(where: { $0.finish == saved.covering }) { progress.covering = same }
     }
 
     /// Комнаты объекта заново (после скана новой комнаты): собранные остаются на местах, новые — рядом.
@@ -109,6 +119,8 @@ enum HouseFromRoomsStore {
         } else {
             list = HouseAssembly.spread(list)
         }
+        // Комнат стало больше или меньше — прежняя расстановка уже не о них.
+        if Set(list.map(\.id)) != Set(rooms.map(\.id)) { before = nil }
         rooms = list
         if !levels.contains(level) { level = levels.first ?? 0 }
         refresh()
@@ -152,19 +164,31 @@ enum HouseFromRoomsStore {
             return r
         }
         let box = HouseBuildBox(value: (input, progress.options))
+        // Дом снят и с улицы: собранное заново надо снова поставить в его контур, иначе комнаты окажутся мимо стен.
+        let scan = progress.scanID.flatMap { id in scanResult.map { (id: id, result: $0, fit: scanFit) } }
+        let street = HouseBuildBox(value: scan?.result)
         Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                HouseBuildBox(value: HouseAssembly.assemble(box.value.0, options: box.value.1))
+            let built = await Task.detached(priority: .userInitiated) {
+                let done = HouseAssembly.assemble(box.value.0, options: box.value.1)
+                return HouseBuildBox(value: Self.onStreet(done, scan: street.value, options: box.value.1))
             }.value.value
+            let result = built.assembly
             let poses = Dictionary(result.rooms.map { ($0.id, $0.pose) }, uniquingKeysWith: { first, _ in first })
             withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
                 for i in rooms.indices { if let pose = poses[rooms[i].id] { rooms[i].pose = pose } }
                 loose = result.loose
                 assembled = true
                 before = wasAssembled ? old : nil
+                scanBefore = scan
+                scanFit = scan == nil ? nil : built.fit
                 if !keeping { arranged = false }
             }
             working = false
+            // Контуры больше не сходятся — фасад по комнатам; скан остаётся в списке, совместить можно ещё раз.
+            if scan != nil, built.fit == nil {
+                useRooms()
+                notice = "Комнаты встали иначе, чем в скане с улицы. Совместите их ещё раз на шаге «Фасад».".tr
+            }
             refresh()
             if result.loose.isEmpty { Haptics.success() } else { Haptics.warning() }
             if !result.loose.isEmpty { notice = String(format: "Не нашли стыка для комнат: %lld — поставьте их пальцем.".tr, result.loose.count) }
@@ -180,8 +204,25 @@ enum HouseFromRoomsStore {
             self.before = nil
             arranged = true
         }
+        if let scanBefore {
+            progress.scanID = scanBefore.id
+            scanResult = scanBefore.result
+            scanFit = scanBefore.fit
+        }
         Haptics.tap()
         refresh()
+    }
+
+    /// Собранные комнаты — в координаты скана с улицы. nil в `fit` — скана нет или контуры не сошлись.
+    nonisolated private static func onStreet(_ done: HouseAssembly.Assembly, scan: HouseResult?, options: HouseAssembly.Options)
+        -> (assembly: HouseAssembly.Assembly, fit: HouseAssembly.ScanFit?) {
+        let placed = done.rooms.filter { !done.loose.contains($0.id) }
+        guard let scan, let ext = HouseAssembly.exterior(placed, options: options),
+              let fit = HouseAssembly.fitScan(HouseAssembly.scanOutline(scan), toInner: ext.inner, scanOpenings: HouseAssembly.scanOpenings(scan),
+                                              openings: ext.openings.map(\.center)), fit.match > 0.6 else { return (done, nil) }
+        var moved = done
+        moved.rooms = HouseAssembly.rooms(done.rooms, into: fit)
+        return (moved, fit)
     }
 
     func move(_ id: UUID, to pose: PlanPlacement) {
@@ -367,6 +408,29 @@ enum HouseFromRoomsStore {
     }
 }
 
+/// Отделка мастера → отделка дома (HouseFinish): одни и те же материалы под разными именами.
+private extension HouseAssembly.FacadeMaterial {
+    var finish: TwinFacade {
+        switch self {
+        case .plaster: return .plaster
+        case .brick: return .brick
+        case .siding: return .siding
+        case .wood: return .blockhouse
+        }
+    }
+}
+
+private extension HouseAssembly.RoofCovering {
+    var finish: TwinCovering {
+        switch self {
+        case .metalTile: return .metaltile
+        case .softTile: return .softroof
+        case .seam: return .seam
+        case .profiled: return .profroof
+        }
+    }
+}
+
 // MARK: - Экран
 
 /// Что открыть в студии: собранный дом объекта или пример.
@@ -425,6 +489,8 @@ struct HouseFromRoomsView: View {
                 if step > 2, !model.assembled || !model.loose.isDisjoint(with: Set(model.included.map(\.id))) { step = 2 }
             }
             if step >= 3, model.exterior == nil { model.buildExterior() }
+            // Вернулись со страницы дома или из студии: отделку могли сменить там.
+            model.adoptFinish()
         }
         // Комнату добавили любым способом — она уже в списке сборки.
         .onChange(of: store.floorPlans.map(\.id)) { _, _ in model.reload(store) }
@@ -526,6 +592,8 @@ struct HouseFromRoomsView: View {
             PrimaryButton(title: nextTitle, icon: nextIcon) { next() }
                 .disabled(!canGoNext)
         }
+        // Шар Ники встаёт над кнопками, а не на них.
+        .nikaOrbAvoids()
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 10)
         .background { Theme.background.ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }

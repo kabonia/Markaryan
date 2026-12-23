@@ -45,12 +45,54 @@ struct HousePinned: ViewModifier {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             if let bar {
                 VStack(spacing: 8) { bar }
+                    // Шар Ники встаёт над кнопкой, а не на неё.
+                    .nikaOrbAvoids()
                     .padding(.horizontal, 20).padding(.vertical, 10)
                     .frame(maxWidth: .infinity)
                     .readableWidth()
                     .background { Theme.background.ignoresSafeArea(edges: .bottom) }
                     .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
             }
+        }
+    }
+}
+
+/// Платная кнопка: цена на ней самой, под ней — сколько останется. Кредитов не хватает — она же ведёт в «Кредиты», прайс не
+/// загрузился — спрашивает его ещё раз, нет интернета — ждёт и говорит почему.
+struct HouseAIButton: View {
+    let work: AIWork
+    var frames: Int? = nil
+    var items: Int? = nil
+    /// Русский ключ: «Сделать рендер», «Узнать цены».
+    let verb: String
+    var icon = "wand.and.stars"
+    /// Уже идёт: слова вместо кнопки.
+    var busy: String? = nil
+    let run: (AILaunch) -> Void
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var network = AppNetwork.shared
+    @State private var topUp = false
+
+    var body: some View {
+        let gate = billing.gate(work, items: items, frames: frames, online: network.online)
+        VStack(spacing: 8) {
+            PrimaryButton(title: busy ?? gate.button(verb), icon: gate.missing == nil ? icon : "plus") { press(gate) }
+                .disabled(busy != nil || !gate.enabled)
+            if busy == nil, let note = gate.note {
+                Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            }
+        }
+        .sheet(isPresented: $topUp) { PlaceWindow(.credits) }
+    }
+
+    private func press(_ gate: AIGate) {
+        Haptics.tap()
+        switch gate.action {
+        case .run: run(AILaunch(work, price: gate.price, place: AIPlace(title: "Дом снаружи", objectID: store.activeProjectID)))
+        case .topUp: topUp = true
+        case .retry: Task { await billing.refresh() }
+        case .wait: break
         }
     }
 }
@@ -201,12 +243,6 @@ struct HousePictureCard: View {
 // MARK: - Тексты: что уходит из страницы дома
 
 enum HouseTexts {
-    /// «до 8 кредитов»: задача спишет не больше.
-    static func upTo(_ credits: Int) -> String {
-        guard AppLanguage.isRussian else { return String(format: "до %lld кредитов".tr, credits) }
-        return "до \(credits) " + (credits % 10 == 1 && credits % 100 != 11 ? "кредита" : "кредитов")
-    }
-
     static func sizes(_ result: HouseResult) -> String {
         var lines = ["Дом снаружи".tr]
         if let l = result.footprint?.length?.value, let w = result.footprint?.gableWidth?.value { lines.append(String(format: "Размеры: %@ × %@".tr, Units.length(l), Units.length(w))) }
@@ -612,7 +648,8 @@ struct HouseEnergySection: View {
         guard !loaded else { return }
         if let data = UserDefaults.standard.data(forKey: storeKey), let saved = try? JSONDecoder().decode(EnergyInputs.self, from: data) { energy = saved }
         else if !rub { energy.gasPrice = 0.45; energy.electricityPrice = 0.17 }
-        energy.city = store.projectCity
+        // Город не выбран — считаем по широте дома, а не по чужому городу.
+        energy.city = store.projectCityOrNil ?? ""
         energy.latitude = latitude
         pricePerKW = rub ? 75_000 : 2_800
         loaded = true
@@ -815,15 +852,19 @@ struct HouseEnergySection: View {
         found = UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(MarketEstimate.self, from: $0) }
     }
 
+    /// Что уйдёт на поиск: материалы с количеством, без строк «всего», не больше 25 за раз — за них и цена на кнопке.
+    static func asked(_ lines: [TakeoffLine]) -> [TakeoffLine] {
+        Array(lines.filter { !$0.unit.isEmpty && !$0.name.hasPrefix("Площадь") && !$0.name.hasPrefix("Стены без") && !$0.name.hasSuffix(": всего") }.prefix(25))
+    }
+
     func find(_ lines: [TakeoffLine], key: String, city: String) async {
         guard let base = AIServerConfig.marketURL else { problem = "Поиск цен работает через сервер приложения."; return }
         guard !busy else { return }
         busy = true; problem = nil
         defer { busy = false }
-        let items = lines.filter { !$0.unit.isEmpty && !$0.name.hasPrefix("Площадь") && !$0.name.hasPrefix("Стены без") && !$0.name.hasSuffix(": всего") }
-            .prefix(25).map { MarketEstimateRequestItem(name: $0.name, kind: "material", unit: $0.unit, quantity: ($0.quantity * 10).rounded() / 10) }
+        let items = Self.asked(lines).map { MarketEstimateRequestItem(name: $0.name, kind: "material", unit: $0.unit, quantity: ($0.quantity * 10).rounded() / 10) }
         do {
-            let answer = try await ServerAIClient(base: base).priceEstimate(city: city, items: Array(items))
+            let answer = try await ServerAIClient(base: base).priceEstimate(city: city, items: items)
             if let data = try? JSONEncoder().encode(answer) { UserDefaults.standard.set(data, forKey: key) }
             // Пока искали, отделку могли сменить: показываем только цены на нынешние материалы.
             if key == shown { found = answer }

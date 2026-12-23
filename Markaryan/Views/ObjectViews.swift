@@ -133,7 +133,7 @@ struct ObjectContextChip: View {
         .accessibilityLabel(store.inObject ? "Объект: \(store.projectDisplayName)" : "Работа без объекта")
         .alert("Новый объект", isPresented: $newObject) {
             TextField("Например, дача", text: $newName)
-            Button("Создать") { store.createProject(name: newName, address: ""); newName = "" }
+            Button("Создать") { store.startObject(name: newName); newName = "" }
             Button("Отмена", role: .cancel) { newName = "" }
         } message: { Text("Всё, что вы сделаете дальше, сохранится в этот объект.") }
     }
@@ -143,9 +143,6 @@ struct ObjectContextChip: View {
 struct ObjectLinkedItems: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var links = ObjectLinks.shared
-    @State private var openedScan: HouseScanUploader.Remote?
-    @State private var loadingScan = false
-    @State private var scanProblem: String?
 
     var body: some View {
         if let object = store.activeProjectID, store.inObject, links.count(in: object) > 0 {
@@ -157,15 +154,6 @@ struct ObjectLinkedItems: View {
                         Text(kind.title.tr).font(.captionMedium).foregroundStyle(Theme.muted).padding(.top, 4).padding(.leading, 2)
                         ForEach(items) { item in row(item, kind: kind) }
                     }
-                }
-            }
-            .alert("Обмер не открылся", isPresented: Binding(get: { scanProblem != nil }, set: { if !$0 { scanProblem = nil } })) {
-                Button("Понятно", role: .cancel) {}
-            } message: { Text(verbatim: scanProblem ?? "") }
-            .sheet(item: $openedScan) { scan in
-                NavigationStack {
-                    HousePage(id: scan.id)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Готово") { openedScan = nil } } }
                 }
             }
         }
@@ -180,7 +168,8 @@ struct ObjectLinkedItems: View {
                     NavigationLink { SavedCalculationView(item: calc) } label: { label }
                 } else { label }
             case .houseScan:
-                Button { Task { await openScan(item.itemID) } } label: { label.overlay(alignment: .trailing) { if loadingScan { ProgressView().padding(.trailing, 40) } } }
+                // Дом лежит на iPhone: открывается сразу и без связи, а нет его — страница сама скажет, что нажать.
+                PlaceLink(place: .house(item.itemID)) { label }
             case .docEstimate:
                 NavigationLink { DocEstimateResultLoader(id: item.itemID) } label: { label }
             case .picture:
@@ -197,25 +186,6 @@ struct ObjectLinkedItems: View {
         .contextMenu {
             Button(role: .destructive) { links.unlink(kind, id: item.itemID) } label: { Label("Убрать из объекта", systemImage: "folder.badge.minus") }
         }
-    }
-
-    private func openScan(_ id: String) async {
-        guard !loadingScan else { return }
-        loadingScan = true
-        defer { loadingScan = false }
-        guard let uploader = HouseScanUploader(), let list = try? await uploader.list() else {
-            scanProblem = "Обмер хранится на сервере, а связи нет. Проверьте интернет и нажмите ещё раз.".tr
-            return
-        }
-        guard let scan = list.first(where: { $0.id == id }) else {
-            scanProblem = "Этого обмера на сервере больше нет. Убрать его из объекта — долгое нажатие.".tr
-            return
-        }
-        guard scan.result != nil else {
-            scanProblem = "Макет дома ещё не готов — откройте чуть позже.".tr
-            return
-        }
-        openedScan = scan
     }
 }
 

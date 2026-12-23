@@ -122,6 +122,18 @@ extension ObjectWorks {
         }
     }
 
+    /// Дела одного человека — для его карточки в «Команде»: незакрытые замечания и незаконченные работы. Сверяем по
+    /// участнику, а у вписанных руками — по имени.
+    func duties(of id: UUID?, name: String) -> (remarks: [Remark], works: [WorkItem]) {
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        func his(_ other: UUID?, _ text: String) -> Bool {
+            if let id, let other { return id == other }
+            return !key.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == key
+        }
+        return (remarks.filter { !$0.isClosed && his($0.assigneeID, $0.assignee) }.sorted { $0.number < $1.number },
+                schedule.filter { $0.kind == .work && $0.status != .done && his($0.assigneeID, $0.assignee) }.sorted { $0.start < $1.start })
+    }
+
     /// Есть что терять при «Заменить»: свои работы или отметки о ходе.
     var hasOwnSchedule: Bool { schedule.contains { $0.kind == .work } }
 
@@ -254,8 +266,9 @@ struct GanttScale: Equatable {
             return GanttScale(step: .weeks(weeks), ticks: ticks)
         }
         // Месяцы: подпись над первым днём графика и над первым числом каждого следующего месяца — если помещается.
+        // Много лет бывает по опечатке в дате: шаг растёт, пока подписи не встанут, — но не бесконечно.
         var step = 1
-        while Double(step) * 28 * perDay < label, step < 12 { step += 1 }
+        while Double(step) * 28 * perDay < label, step < 1200 { step += 1 }
         var ticks = [first]
         var month = calendar.date(from: calendar.dateComponents([.year, .month], from: first)) ?? first
         while let next = calendar.date(byAdding: .month, value: step, to: month), next <= last {

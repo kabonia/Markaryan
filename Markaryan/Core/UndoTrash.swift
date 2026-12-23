@@ -160,8 +160,8 @@ enum UndoTrash {
             var isDir: ObjCBool = false
             guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
             if isDir.boolValue {
-                let names = ((try? fm.contentsOfDirectory(atPath: url.path)) ?? []).sorted(by: UserDataPaths.natural)
-                out += names.filter { UserDataPaths.keepsFile(kind, name: $0) }.map { url.appendingPathComponent($0) }
+                let names = (try? fm.contentsOfDirectory(atPath: url.path)) ?? []
+                out += UserDataPaths.kept(kind, names: names).map { url.appendingPathComponent($0) }
             } else if kind != .roomLook || !item.name.hasSuffix(".base.jpg") {
                 out.append(url)
             }

@@ -304,7 +304,7 @@ enum DrawingsPDF {
             // комплектацию и цвет образца марки на всё её «Кол.».
             func same(_ group: OpeningGroup) -> Bool {
                 guard group.prefix == prefix, group.type == type, group.width == width, group.height == height else { return false }
-                guard group.sample.window == segment.window, group.sample.door == segment.door else { return false }
+                guard group.sample.window?.typeOnly == segment.window?.typeOnly, group.sample.door?.typeOnly == segment.door?.typeOnly else { return false }
                 return group.sample.isFloorWindow == segment.isFloorWindow
             }
             if let index = groups.firstIndex(where: same) {

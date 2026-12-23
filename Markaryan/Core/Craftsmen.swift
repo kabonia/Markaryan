@@ -109,6 +109,14 @@ enum CraftText {
         return formatter.string(from: date)
     }
 
+    /// «15 декабря, 18:30» — там, где договорились о часе.
+    static func dayTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.setLocalizedDateFormatFromTemplate("jmm")
+        return dayMonth(date) + ", " + formatter.string(from: date)
+    }
+
     /// Расстояние: «650 м», «1,8 км», «24 км».
     static func distance(_ meters: Double) -> String {
         if meters < 950 { return number((meters / 10).rounded() * 10, digits: 0) + " " + t("м") }
@@ -735,6 +743,169 @@ enum CraftBook {
     }
 }
 
+// MARK: - Названные цены: исправить, удалить, сравнить
+
+extension CraftContact {
+    /// Названные цены, свежие сверху. `index` — место в `quotes`: по нему цену исправляют и удаляют.
+    var datedQuotes: [(index: Int, quote: CraftQuote)] {
+        (quotes ?? []).enumerated().map { (index: $0.offset, quote: $0.element) }
+            .sorted { $0.quote.date != $1.quote.date ? $0.quote.date > $1.quote.date : $0.index > $1.index }
+    }
+
+    /// Исправили цену (лишний ноль, не та работа). false — такой уже нет.
+    @discardableResult
+    mutating func setQuote(_ quote: CraftQuote, at index: Int) -> Bool {
+        guard var list = quotes, list.indices.contains(index) else { return false }
+        list[index] = quote
+        quotes = list
+        return true
+    }
+
+    /// Удалить цену; возвращает её — для «Отменить» (`insertQuote` на то же место).
+    @discardableResult
+    mutating func removeQuote(at index: Int) -> CraftQuote? {
+        guard var list = quotes, list.indices.contains(index) else { return nil }
+        let removed = list.remove(at: index)
+        quotes = list.isEmpty ? nil : list
+        return removed
+    }
+
+    mutating func insertQuote(_ quote: CraftQuote, at index: Int) {
+        var list = quotes ?? []
+        list.insert(quote, at: min(max(0, index), list.count))
+        quotes = list
+    }
+}
+
+/// Строка в сравнении цен: названная по телефону или присланная в ответ на запрос.
+struct PriceRow: Identifiable, Equatable {
+    enum Source: Equatable {
+        /// Карточка в «Моих мастерах» и место цены в ней.
+        case call(contact: UUID, index: Int)
+        /// Предложение по ссылке: запрос и номер предложения.
+        case offer(tender: String, bid: String)
+    }
+
+    var source: Source
+    var name: String
+    var phone: String?
+    var amount: Double
+    /// За что: «плитка в санузле», название запроса.
+    var scope: String
+    var days: Int?
+    var date: Date?
+    var trades: [Trade]
+
+    var id: String {
+        switch source {
+        case .call(let contact, let index): return "call-\(contact.uuidString)-\(index)"
+        case .offer(let tender, let bid): return "offer-\(tender)-\(bid)"
+        }
+    }
+}
+
+/// Цены на одну специальность, дешёвые сверху.
+struct PriceGroup: Identifiable, Equatable {
+    /// nil — специальность не указана.
+    var trade: Trade?
+    var rows: [PriceRow]
+    var id: String { trade?.rawValue ?? "other" }
+}
+
+enum PriceBoard {
+    /// Все цены, названные мастерами из книги.
+    static func calls(_ contacts: [CraftContact]) -> [PriceRow] {
+        contacts.flatMap { contact in
+            (contact.quotes ?? []).enumerated().compactMap { index, quote -> PriceRow? in
+                guard quote.amount > 0, quote.amount.isFinite else { return nil }
+                return PriceRow(source: .call(contact: contact.id, index: index), name: contact.name, phone: contact.phone, amount: quote.amount,
+                                scope: quote.scope, days: quote.days, date: quote.date, trades: (quote.trade ?? contact.mainTrade).map { [$0] } ?? [])
+            }
+        }
+    }
+
+    /// По специальностям в порядке работ; строка с двумя специальностями — в обеих. Присланное по ссылке и сохранённое потом
+    /// в карточку мастера — одна строка: человек, сумма и работа те же.
+    static func groups(_ rows: [PriceRow]) -> [PriceGroup] {
+        func same(_ a: PriceRow, _ b: PriceRow) -> Bool {
+            guard let phone = a.phone.flatMap(PhoneRU.normalize), phone == b.phone.flatMap(PhoneRU.normalize) else { return false }
+            return a.amount == b.amount && CraftText.normalized(a.scope) == CraftText.normalized(b.scope)
+        }
+        var unique: [PriceRow] = []
+        for row in rows {
+            if let at = unique.firstIndex(where: { same($0, row) }) {
+                // Из двух записей об одном и том же оставляем живую — ту, что по ссылке.
+                if case .offer = row.source, case .call = unique[at].source { unique[at] = row }
+            } else {
+                unique.append(row)
+            }
+        }
+        func sorted(_ list: [PriceRow]) -> [PriceRow] {
+            list.enumerated().sorted { a, b in
+                if a.element.amount != b.element.amount { return a.element.amount < b.element.amount }
+                let x = a.element.date ?? .distantPast, y = b.element.date ?? .distantPast
+                return x != y ? x > y : a.offset < b.offset
+            }.map(\.element)
+        }
+        var out = Trade.workOrder.compactMap { trade -> PriceGroup? in
+            let list = unique.filter { $0.trades.contains(trade) }
+            return list.isEmpty ? nil : PriceGroup(trade: trade, rows: sorted(list))
+        }
+        let other = unique.filter { $0.trades.isEmpty }
+        if !other.isEmpty { out.append(PriceGroup(trade: nil, rows: sorted(other))) }
+        return out
+    }
+}
+
+// MARK: - Карточку поправили: копии имени и номера в объектах
+
+/// Карточка в книге до и после правки. В команду объекта и в задачу кладутся копии имени, номера и Telegram: сменили номер
+/// в карточке, а «Команда» звонила на прежний.
+struct ContactChange: Equatable {
+    var old: CraftContact
+    var new: CraftContact
+
+    /// Что изменилось в книге из того, что копируется в объекты. Карточку слили с другой по номеру — копии переходят к
+    /// оставшейся; удалили — остаются как есть.
+    static func list(from before: [CraftContact], to after: [CraftContact]) -> [ContactChange] {
+        let byID = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return before.compactMap { old in
+            let next = byID[old.id] ?? old.phoneKey.flatMap { key in after.first { $0.phoneKey == key } }
+            guard let new = next, new.id != old.id || new.name != old.name || new.phone != old.phone || new.telegram != old.telegram else { return nil }
+            return ContactChange(old: old, new: new)
+        }
+    }
+
+    /// Копия этой карточки: взята из неё или, у записей без ссылки на карточку, с тем же номером либо Telegram.
+    func concerns(contact id: UUID?, phone: String?, telegram: String?) -> Bool {
+        if let id { return id == old.id }
+        if let key = Self.phoneKey(phone) { return key == Self.phoneKey(old.phone) }
+        return Self.handle(telegram).map { $0 == Self.handle(old.telegram) } ?? false
+    }
+
+    /// Что совпадало с прежней карточкой, становится новым; вписанное отдельно остаётся.
+    func applied(name: String, phone: String?, telegram: String?) -> (name: String, phone: String?, telegram: String?) {
+        let sameName = Self.word(name) == Self.word(old.name) && !Self.word(new.name).isEmpty
+        return (sameName ? new.name : name,
+                Self.phoneKey(phone) == Self.phoneKey(old.phone) ? new.phone : phone,
+                Self.handle(telegram) == Self.handle(old.telegram) ? new.telegram : telegram)
+    }
+
+    private static func word(_ text: String) -> String { CraftText.normalized(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+
+    private static func phoneKey(_ phone: String?) -> String? {
+        guard let text = phone?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return PhoneRU.normalize(text) ?? text
+    }
+
+    /// «@master», «t.me/master» и «Master» — одно имя.
+    private static func handle(_ telegram: String?) -> String? {
+        let text = (telegram ?? "").lowercased().components(separatedBy: "/").last { !$0.isEmpty } ?? ""
+        let clean = text.trimmingCharacters(in: CharacterSet(charactersIn: "@ \n\t"))
+        return clean.isEmpty ? nil : clean
+    }
+}
+
 /// Файл книги: {"version":1,"contacts":[…]}. Одна испорченная запись не обнуляет книгу.
 enum CraftBookCodec {
     static let version = 1
@@ -1144,14 +1315,14 @@ enum CallRecap {
     /// Заголовок листа: «Разговор с Сергей (плиточник) — записать итог?».
     static func title(_ call: PendingCall) -> String { CraftText.f("Разговор: %@ — записать итог?", call.who) }
 
-    /// Запись в журнал: «Звонок: Сергей (плиточник) — договорились…, 45 000 ₽, приедет 12 декабря».
+    /// Запись в журнал: «Звонок: Сергей (плиточник) — договорились…, 45 000 ₽, приедет 12 декабря, 8:00».
     static func diaryText(_ call: PendingCall, agreed: String, price: Double?, visit: Date?, callBack: Date?) -> String {
         var parts: [String] = []
         let a = agreed.trimmingCharacters(in: .whitespacesAndNewlines)
         if !a.isEmpty { parts.append(a) }
         if let price, price > 0 { parts.append(CraftText.money(price)) }
-        if let visit { parts.append(CraftText.f("приедет %@", CraftText.dayMonth(visit))) }
-        if let callBack { parts.append(CraftText.f("перезвонить %@", CraftText.dayMonth(callBack))) }
+        if let visit { parts.append(CraftText.f("приедет %@", CraftText.dayTime(visit))) }
+        if let callBack { parts.append(CraftText.f("перезвонить %@", CraftText.dayTime(callBack))) }
         if parts.isEmpty { parts.append(CraftText.t("без договорённостей")) }
         return CraftText.f("Звонок: %@ — %@", call.who, parts.joined(separator: ", "))
     }

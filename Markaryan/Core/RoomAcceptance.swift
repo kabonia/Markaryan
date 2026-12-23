@@ -21,6 +21,8 @@ struct AcceptancePlace: Hashable, Identifiable {
     var kind: Kind = .room
     /// Без окна (прихожая, кладовая) пункты «Окна» и «Батареи» не спрашиваем.
     var windows = true
+    /// Комнаты внутри — у объекта целиком: он осмотрен, когда осмотрена каждая, а не когда поставили галочку в одной.
+    var rooms: [AcceptancePlace] = []
 
     var id: String { roomID?.uuidString ?? "whole" }
 }
@@ -251,8 +253,10 @@ struct RoomAcceptance: Equatable {
     struct Point: Equatable, Identifiable {
         var point: AcceptancePoint
         var state: PointState
-        /// Замечание этого пункта (открыть с чек‑листа).
+        /// Замечание этого пункта (открыть с чек‑листа): открытое, а если всё исправлено — последнее закрытое.
         var remarkID: UUID?
+        /// Стоит отметка «В порядке», и её можно снять. Пункт бывает готов и без неё — по замеру или закрытому замечанию.
+        var marked = false
         var id: String { point.id }
     }
 
@@ -264,6 +268,8 @@ struct RoomAcceptance: Equatable {
     /// Для акта: сколько проверено и сколько из этого в порядке.
     var checked: Int
     var passed: Int
+    /// «Осмотрел сам, замечаний нет»: по списку уже не идём.
+    var looked = false
     /// Замечания места по номерам: открытые у мастера и исправленные, которые ждут хозяина.
     var open: [Remark]
     var toCheck: [Remark]
@@ -276,6 +282,8 @@ struct RoomAcceptance: Equatable {
     /// «9 проверок. Готово 6.»
     var pointsDone: Int { points.filter { $0.state != .empty }.count }
     var isChecked: Bool { checkedAt != nil }
+    /// Список пройден весь — или человек осмотрел сам.
+    var isListDone: Bool { looked || pointsDone >= points.count }
     /// Незакрытые: и у мастера, и ждущие проверки.
     var unresolved: [Remark] { (toCheck + open).sorted { $0.number < $1.number } }
     /// «Не принимать»: пока такое не исправлено, итог — «Не принято».
@@ -287,10 +295,13 @@ struct RoomAcceptance: Equatable {
         case notChecked
         /// Есть замечания «Не принимать» — переспросить перед подписью.
         case rejects(Int)
+        /// Список пройден не весь: «Продолжить проверку» или подписать так.
+        case unfinished(done: Int, total: Int)
     }
     var signQuestion: SignQuestion? {
         if !isChecked { return .notChecked }
-        return rejects.isEmpty ? nil : .rejects(rejects.count)
+        if !rejects.isEmpty { return .rejects(rejects.count) }
+        return isListDone ? nil : .unfinished(done: pointsDone, total: points.count)
     }
 
     /// Итог словами — то, что приложение подставляет в акт.
@@ -309,13 +320,32 @@ struct RoomAcceptance: Equatable {
         return "Принято без замечаний".tr
     }
 
+    /// Пришли за актом (из «Документов»): проверка начата или кто‑то уже подписал — открыть сразу «2. Подпишите акт».
+    var opensAtSign: Bool { isChecked || act != nil }
+
+    /// Какое место открыть первым: ждёт нашей подписи или проверки исправленного → приёмка по графику сегодня → начали и
+    /// не закончили → ещё не проверяли → ждём мастера → уже принято. `planned` — `AcceptancePlace.id` приёмок на сегодня.
+    static func first(_ list: [RoomAcceptance], planned: Set<String> = []) -> AcceptancePlace? {
+        func rank(_ item: RoomAcceptance) -> Int {
+            switch item.state {
+            case .waitsOwner: return 0
+            case .waitsExecutor: return 4
+            case .accepted: return 5
+            case .notChecked, .remarks, .clean:
+                if !item.toCheck.isEmpty { return 0 }
+                return planned.contains(item.place.id) ? 1 : (item.state == .notChecked ? 3 : 2)
+            }
+        }
+        return list.enumerated().min { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }?.element.place
+    }
+
     /// Где место на пути приёмки — одной строкой: список комнат, страница комнаты, карточка «2. Подпишите акт».
     func line(day: (Date) -> String = RoomAcceptance.day) -> String {
         switch state {
-        case .notChecked: return "ещё не проверяли".tr
-        case .remarks:
+        case .notChecked, .remarks:
+            // Мастер исправил и ждёт нас — это важнее, чем «ещё не проверяли» остальное.
             if !toCheck.isEmpty { return String(format: "исправлено, проверьте: %lld".tr, toCheck.count) }
-            return String(format: "замечаний: %lld".tr, unresolved.count + problems.count)
+            return state == .notChecked ? "ещё не проверяли".tr : String(format: "замечаний: %lld".tr, unresolved.count + problems.count)
         case .clean: return "замечаний нет — можно подписать".tr
         case .waitsExecutor: return "ждём подпись мастера".tr
         case .waitsOwner: return "ждёт вашей подписи".tr
@@ -325,7 +355,8 @@ struct RoomAcceptance: Equatable {
 
     /// Что сейчас главное — жёлтая кнопка внизу приёмки.
     enum Action: Equatable {
-        case check
+        /// Начать или продолжить проверку по списку.
+        case check(done: Int, total: Int)
         /// Мастер исправил — проверить.
         case verify(Int)
         case sendRemarks(Int)
@@ -337,7 +368,8 @@ struct RoomAcceptance: Equatable {
         /// Уже переведено.
         var title: String {
             switch self {
-            case .check: return "Проверить по списку".tr
+            case .check(let done, let total):
+                return done == 0 ? "Начать проверку".tr : String(format: "Продолжить проверку · %lld из %lld".tr, done, total)
             case .verify(let count): return String(format: "Проверить исправленное: %lld".tr, count)
             case .sendRemarks(let count): return String(format: "Отправить мастеру: %lld".tr, count)
             case .sign: return "Подписать акт".tr
@@ -349,15 +381,16 @@ struct RoomAcceptance: Equatable {
 
     var action: Action {
         switch state {
-        case .notChecked: return .check
-        case .remarks:
-            if !toCheck.isEmpty { return .verify(toCheck.count) }
-            let unsent = open.filter(\.needsSending).count
-            return unsent > 0 ? .sendRemarks(unsent) : .sign
-        case .clean, .waitsOwner: return .sign
+        case .waitsOwner: return .sign
         case .waitsExecutor: return .askSign
         case .accepted: return .sendAct
+        case .notChecked, .remarks, .clean: break
         }
+        // Мастер ждёт нашей проверки — раньше списка; найденное отправляем, когда список пройден, одним сообщением.
+        if !toCheck.isEmpty { return .verify(toCheck.count) }
+        if !isListDone { return .check(done: pointsDone, total: points.count) }
+        let unsent = open.filter(\.needsSending).count
+        return unsent > 0 ? .sendRemarks(unsent) : .sign
     }
 
     static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated)) }
@@ -414,49 +447,79 @@ extension ObjectWorks {
             return !remark.isClosed || (remark.closedAt ?? remark.createdAt) > since
         }
 
+        // Замечание закрыли, а потом вернули в работу — его проверка снова с проблемой, даже если отмечена «исправлено».
+        let open = Set(remarks.filter { !$0.isClosed }.map(\.id))
+        func hasOpenRemark(_ check: AcceptanceCheck) -> Bool { check.remarkID.map(open.contains) ?? false }
+        func isProblem(_ check: AcceptanceCheck) -> Bool { check.isOpen || hasOpenRemark(check) }
+
         let points = AcceptancePoint.list(for: place).map { point -> RoomAcceptance.Point in
             // Пункт отвечен галочкой или замером того же самого. Объект целиком проверяют отдельно: галочка в одной комнате
             // на вопрос «Стены во всей квартире» не отвечает, а вот открытая проблема любой комнаты — отвечает.
             let own = checks.filter { check in
-                guard place.roomID != nil || check.roomID == nil || check.isOpen else { return false }
+                guard place.roomID != nil || check.roomID == nil || isProblem(check) else { return false }
                 return check.point == point.id || (check.measureKind.map { point.measures.contains($0) } ?? false)
             }
-            guard !own.isEmpty else { return RoomAcceptance.Point(point: point, state: .empty, remarkID: nil) }
-            let problem = own.filter(\.isOpen).max { $0.date < $1.date }
-            return RoomAcceptance.Point(point: point, state: problem == nil ? .ok : .problem, remarkID: problem?.remarkID)
+            guard !own.isEmpty else { return RoomAcceptance.Point(point: point, state: .empty) }
+            let problem = own.filter(isProblem).max { $0.date < $1.date }
+            let shown = problem ?? own.filter { $0.remarkID != nil }.max { $0.date < $1.date }
+            return RoomAcceptance.Point(point: point, state: problem == nil ? .ok : .problem, remarkID: shown?.remarkID,
+                                        marked: own.contains { $0.ok && $0.point == point.id })
         }
 
-        // «Проверено»: каждая проверка и каждое замечание, записанное руками. «В порядке» — без открытой проблемы.
+        // «Проверено пунктов»: пункт чек‑листа — один, сколько бы проблем в нём ни нашли; замер, фото и замечание, записанное
+        // руками, — каждое само по себе. «В порядке» — без открытой проблемы.
+        let marks = Dictionary(grouping: checks.filter { $0.kind == .point }) { ($0.roomID?.uuidString ?? "") + "|" + ($0.point ?? "") }
+        let others = checks.filter { $0.kind != .point }
         let manual = remarks.filter { remark in !checks.contains { $0.remarkID == remark.id } }
-        let checked = checks.count + manual.count
-        let failed = checks.filter(\.isOpen).count + manual.filter { !$0.isClosed }.count
+        let checked = marks.count + others.count + manual.count
+        let failed = marks.values.filter { $0.contains(where: isProblem) }.count + others.filter(isProblem).count
+            + manual.filter { !$0.isClosed }.count
+
+        // Осмотрено ли место. Комната — любой проверкой; объект целиком — своей или когда осмотрена каждая комната: одна
+        // галочка на кухне не повод писать «Принято без замечаний» про всю квартиру.
+        let inside = place.roomID == nil ? place.rooms.map { acceptance(of: $0) } : []
+        /// Когда комнату осмотрели: хозяин принял её актом или её проверяли (`fully` — прошли весь её список).
+        func seen(_ room: RoomAcceptance, fully: Bool) -> Date? {
+            let signed = room.act.flatMap { $0.acceptsRoom ? $0.ownerSignedAt ?? $0.signedAt : nil }
+            let looked = fully && !room.isListDone ? nil : room.checkedAt
+            return [signed, looked].compactMap { $0 }.filter { date in since.map { date > $0 } ?? true }.max()
+        }
+        let visits = inside.map { seen($0, fully: false) }
+        let inspected = place.roomID != nil ? !checks.isEmpty
+            : checks.contains { $0.roomID == nil } || (!visits.isEmpty && visits.allSatisfy { $0 != nil })
+        let looked = checks.contains { $0.kind == .look && $0.roomID == place.roomID }
+            || (!inside.isEmpty && inside.allSatisfy { seen($0, fully: true) != nil })
 
         let state: RoomAcceptance.State
         if let act, act.signedByBoth { state = .accepted }
         else if act?.ownerSignature != nil { state = .waitsExecutor }
         else if act?.executorSignature != nil { state = .waitsOwner }
-        else if checks.isEmpty { state = .notChecked }
+        else if !inspected { state = .notChecked }
         else { state = failed > 0 ? .remarks : .clean }
 
-        return RoomAcceptance(place: place, state: state, points: points, checkedAt: checks.map(\.date).max(),
-                              checked: checked, passed: max(0, checked - failed),
+        return RoomAcceptance(place: place, state: state, points: points, checkedAt: inspected ? (checks.map(\.date) + visits.compactMap { $0 }).max() : nil,
+                              checked: checked, passed: max(0, checked - failed), looked: looked,
                               open: remarks.filter { !$0.isClosed && !$0.awaitsCheck }, toCheck: remarks.filter(\.awaitsCheck),
                               closed: remarks.filter(\.isClosed),
-                              problems: checks.filter { $0.isOpen && $0.remarkID == nil }.map { RemarkDraft(check: $0).title }, act: act)
+                              problems: checks.filter { $0.isOpen && !hasOpenRemark($0) }.map { RemarkDraft(check: $0).title }, act: act)
+    }
+
+    /// Последнее слово хозяина о месте (nil — объект целиком): подписал «Принято» — принято, подписал после этого «Не
+    /// принято» — снова нет.
+    func isAccepted(_ room: UUID?) -> Bool {
+        acts.filter { $0.roomID == room && $0.ownerSignature != nil }
+            .max { ($0.ownerSignedAt ?? $0.date) < ($1.ownerSignedAt ?? $1.date) }?.acceptsRoom ?? false
     }
 
     /// Хозяин принял каждую комнату или весь объект одним актом — этап «Приёмка» пройден.
     func allAccepted(rooms: [UUID]) -> Bool {
-        if acts.contains(where: { $0.roomID == nil && $0.acceptsRoom }) { return true }
-        guard !rooms.isEmpty else { return false }
-        let accepted = Set(acts.filter(\.acceptsRoom).compactMap(\.roomID))
-        return rooms.allSatisfy(accepted.contains)
+        isAccepted(nil) || (!rooms.isEmpty && rooms.allSatisfy { isAccepted($0) })
     }
 
     /// Когда приняли объект: день, когда хозяин подписал акт на всё или последнюю комнату. С него идёт гарантия.
     func acceptedAt(rooms: [UUID]) -> Date? {
         func first(_ room: UUID?) -> Date? { acts.filter { $0.roomID == room && $0.acceptsRoom }.compactMap { $0.ownerSignedAt ?? $0.signedAt }.min() }
-        if let whole = first(nil) { return whole }
+        if isAccepted(nil) { return first(nil) }
         return allAccepted(rooms: rooms) ? rooms.compactMap(first).max() : nil
     }
 }
@@ -475,33 +538,35 @@ extension ObjectWorks {
     @discardableResult
     mutating func record(_ check: AcceptanceCheck, in place: AcceptancePlace, photo: UUID? = nil, draft: RemarkDraft? = nil,
                          worker: RemarkWorker? = nil, due: Date? = nil) -> Remark? {
+        defer { tidy() }
         var check = check
         check.roomID = place.roomID
         if place.roomID != nil || check.room.isEmpty { check.room = place.name }
         if let photo { check.photoID = photo }
 
-        // Пункт чек‑листа один: «в порядке» заменяет прежние отметки этой приёмки и закрывает их замечания.
         if let point = check.point {
             let since = acceptedBefore(place, except: nil) ?? .distantPast
             let old = checks.filter { $0.point == point && $0.roomID == check.roomID && $0.date > since }
             if check.ok {
-                for id in old.compactMap(\.remarkID) {
-                    guard let at = remarks.firstIndex(where: { $0.id == id }) else { continue }
-                    if !remarks[at].isClosed { remarks[at].accept(at: check.date) }
-                    if check.remarkID == nil { check.remarkID = id }
-                }
-                checks.removeAll { check in old.contains { $0.id == check.id } }
-            } else if let same = sameProblem(old, draft: check.kind == .plan ? nil : draft), let at = remarks.firstIndex(where: { $0.id == same.remarkID }) {
-                // Та же проблема, что уже записана: второе замечание не заводим; закрытое возвращаем в работу.
-                if remarks[at].isClosed { remarks[at].giveBack(note: draft?.detail ?? "", photo: photo, at: check.date) }
-                checks.removeAll { $0.id == same.id }
-                check.remarkID = remarks[at].id
-                checks.insert(check, at: 0)
-                return remarks[at]
-            } else {
-                // Была галочка «в порядке», теперь — новая проблема; другие проблемы этого пункта остаются.
-                checks.removeAll { check in check.ok && old.contains { $0.id == check.id } }
+                settle(old, by: check)
+                return nil
             }
+            // Слова сравнения с планом составляет приложение: каждый новый скан — о той же проблеме.
+            let words = check.kind == .plan ? nil : draft
+            if let id = sameProblem(old, draft: words, photo: check.photoID ?? draft?.photo) {
+                // Та же проблема, что уже записана: второе замечание не заводим; закрытое возвращаем в работу.
+                checks.removeAll { item in (item.ok || item.remarkID == id) && old.contains { $0.id == item.id } }
+                check.remarkID = id
+                checks.insert(check, at: 0)
+                change(id) { remark in
+                    remark.checkID = check.id
+                    if remark.isClosed { remark.giveBack(note: draft?.detail ?? "", photo: photo ?? draft?.photo, at: check.date) }
+                }
+                if let words { enrich(id, with: words, at: check.date) }
+                return remark(id)
+            }
+            // Была галочка «в порядке», теперь — новая проблема; другие проблемы этого пункта остаются.
+            checks.removeAll { item in item.ok && old.contains { $0.id == item.id } }
         }
         guard !check.ok, !check.fixed else {
             checks.insert(check, at: 0)
@@ -522,23 +587,68 @@ extension ObjectWorks {
         return remark
     }
 
-    /// Прежняя отметка того же пункта о той же проблеме: без нового текста — любая с замечанием, с текстом — с таким же.
-    private func sameProblem(_ old: [AcceptanceCheck], draft: RemarkDraft?) -> AcceptanceCheck? {
-        old.filter { $0.remarkID != nil }.max { a, b in (a.isOpen ? 1 : 0, a.date) < (b.isOpen ? 1 : 0, b.date) }.flatMap { check in
-            guard let draft else { return check }
-            return old.first { item in remarks.contains { $0.id == item.remarkID && $0.title == draft.cleanTitle } }
+    /// «В порядке»: пункт чек‑листа один, и отметка у него одна; открытые замечания пункта она закрывает. Проверки с
+    /// проблемой остаются историей: снимут отметку — вернутся вместе с замечанием. `old` — прежние проверки пункта.
+    private mutating func settle(_ old: [AcceptanceCheck], by mark: AcceptanceCheck) {
+        var mark = mark
+        let ids = Set(old.map(\.id))
+        // Проблема без своего замечания (пришла от соавтора) получает его здесь: закроется с остальными и так же вернётся.
+        for index in checks.indices where ids.contains(checks[index].id) && checks[index].isOpen && checks[index].remarkID == nil {
+            checks[index].remarkID = add(RemarkDraft(check: checks[index]), checkID: checks[index].id, at: checks[index].date).id
         }
+        let linked = checks.filter { ids.contains($0.id) }.compactMap(\.remarkID)
+        let open = remarks.indices.filter { linked.contains(remarks[$0].id) && !remarks[$0].isClosed }
+        // Отметка уже стоит, и с тех пор ничего не нашли: она помнит, какие замечания закрыла, — вторая не нужна.
+        if mark.kind == .point, open.isEmpty, old.contains(where: \.ok) { return }
+        for at in open { remarks[at].accept(at: mark.date) }
+        if mark.kind == .plan {
+            // Новый скан заменяет прежний, а замечание остаётся при нём: вернут в работу — снова «не по плану».
+            mark.remarkID = linked.first
+            checks.removeAll { ids.contains($0.id) }
+        } else {
+            checks.removeAll { $0.ok && ids.contains($0.id) }
+        }
+        checks.insert(mark, at: 0)
     }
 
-    /// Снять ошибочную отметку «В порядке». Замечание, которое она закрыла, снова там, где было.
+    /// Замечание о той же проблеме среди прежних отметок пункта. Без своих слов — последнее, открытое первым; со словами —
+    /// с тем же названием и местом. Второй «Скол» с другим снимком — другая проблема, если первый ещё не исправили.
+    private func sameProblem(_ old: [AcceptanceCheck], draft: RemarkDraft?, photo: UUID?) -> UUID? {
+        func plain(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        let known = old.sorted { a, b in (a.isOpen ? 1 : 0, a.date) > (b.isOpen ? 1 : 0, b.date) }
+            .compactMap { check in check.remarkID.flatMap { remark($0) } }
+        guard let draft else { return known.first?.id }
+        return known.first { remark in
+            plain(remark.title) == plain(draft.title) && plain(remark.place) == plain(draft.place)
+                && (remark.isClosed || photo == nil || remark.beforePhoto == nil || remark.beforePhoto == photo)
+        }?.id
+    }
+
+    /// Ту же проблему отметили ещё раз и вписали новое — подробности, срок, фото, мастера: оно не теряется. Важность —
+    /// большая из двух: «Не принимать» случайно не станет обычным замечанием.
+    private mutating func enrich(_ id: UUID, with draft: RemarkDraft, at date: Date) {
+        guard let remark = remark(id) else { return }
+        var next = RemarkDraft(remark)
+        if !draft.detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { next.detail = draft.detail }
+        if next.photo == nil { next.photo = draft.photo }
+        if draft.due != nil { next.due = draft.due }
+        if draft.assigneeID != nil || !draft.assignee.isEmpty { (next.assigneeID, next.assignee) = (draft.assigneeID, draft.assignee) }
+        let weight = Remark.Severity.allCases
+        if (weight.firstIndex(of: draft.severity) ?? 0) > (weight.firstIndex(of: next.severity) ?? 0) { next.severity = draft.severity }
+        edit(id, with: next, at: date)
+    }
+
+    /// Снять ошибочную отметку «В порядке»: всё как до неё. Замечания, которые закрыла она, снова там, где были; закрытые
+    /// раньше остаются закрытыми.
     mutating func uncheck(_ point: AcceptancePoint, in place: AcceptancePlace) {
         let since = acceptedBefore(place, except: nil) ?? .distantPast
         let marked = checks.filter { $0.ok && $0.point == point.id && $0.roomID == place.roomID && $0.date > since }
-        for id in marked.compactMap(\.remarkID) {
-            guard let at = remarks.firstIndex(where: { $0.id == id }) else { continue }
-            remarks[at].undoAccept()
-        }
         checks.removeAll { check in marked.contains { $0.id == check.id } }
+        for mark in marked {
+            // Отметка закрывает замечания своим временем — по нему их и узнаём.
+            for at in remarks.indices where remarks[at].closedAt == mark.date && remarks[at].roomID == mark.roomID { remarks[at].undoAccept() }
+        }
+        tidy()
     }
 
     /// Ответ поиска дефектов: каждый дефект — проверка и замечание с этим фото; дефектов нет — проверка «в порядке».
@@ -757,13 +867,38 @@ extension ObjectWorks {
     }
 }
 
+extension RoomAcceptanceAct {
+    /// Состояние акта словами (русский ключ): список актов и «Документы».
+    var stateTitle: String {
+        if refused { return "не принято" }
+        if signedByBoth { return "подписан" }
+        if ownerSignature != nil { return "ждём подпись мастера" }
+        return executorSignature != nil ? "ждёт вашей подписи" : "не подписан"
+    }
+}
+
 // MARK: Перенос из прошлых версий
+
+/// Задача «Устранить: скол на плитке (Кухня)»: прошлая версия заводила её по проблеме из приёмки, потому что замечаний
+/// проверка не писала.
+struct OldDefectTask: Equatable {
+    var worker: RemarkWorker?
+    var due: Date?
+    /// Что человек дописал в задачу сам.
+    var words = ""
+    /// «В работе» — мастер о проблеме уже знает.
+    var started = false
+    /// «Готово» — проблему исправили.
+    var done = false
+    var date = Date()
+}
 
 extension ObjectWorks {
     /// Проверки, которые раньше лежали только на этом iPhone. Комнату находим по названию, неисправленная проблема
     /// становится замечанием — как у новых проверок. `photos` — снимок проверки → фото объекта. Повторный перенос ничего
-    /// не задваивает.
-    mutating func adopt(_ old: [AcceptanceCheck], rooms: [UUID: String], photos: [UUID: UUID] = [:]) {
+    /// не задваивает. `tasks` — задачи по этим проверкам: замечание берёт их мастера и срок, а сами задачи вызывающий
+    /// убирает, иначе одна проблема стояла бы и в задачах, и в замечаниях.
+    mutating func adopt(_ old: [AcceptanceCheck], rooms: [UUID: String], photos: [UUID: UUID] = [:], tasks: [UUID: OldDefectTask] = [:]) {
         for check in old.sorted(by: { $0.date < $1.date }) where !checks.contains(where: { $0.id == check.id }) {
             var next = check
             next.norm = AcceptanceCheck.plainNorm(check.norm)
@@ -772,10 +907,20 @@ extension ObjectWorks {
                 next.imageFile = nil
             }
             next.roomID = check.roomID ?? Self.room(named: check.room, in: rooms)
+            let task = tasks[check.id]
+            if task?.done == true { next.fixed = true }
             if next.isOpen, next.remarkID == nil {
                 var draft = RemarkDraft(check: next)
                 draft.room = next.roomID.flatMap { rooms[$0] } ?? next.room
-                next.remarkID = add(draft, checkID: next.id, at: next.date).id
+                if let task {
+                    draft.assigneeID = task.worker?.id
+                    draft.assignee = task.worker?.name ?? ""
+                    draft.due = task.due
+                    draft.detail = [draft.detail, task.words].filter { !$0.isEmpty }.joined(separator: "\n")
+                }
+                let id = add(draft, checkID: next.id, at: next.date).id
+                next.remarkID = id
+                if let task, task.started, task.worker != nil { change(id) { $0.send(at: max(task.date, next.date)) } }
             }
             checks.insert(next, at: 0)
         }
@@ -783,12 +928,77 @@ extension ObjectWorks {
     }
 
     /// Комната по названию, как его вписали: точное совпадение (регистр и пробелы не важны) и только если оно одно.
+    /// «Комната» — слово, которое приложение подставляло само: если комната в объекте одна, это она.
     static func room(named text: String, in rooms: [UUID: String]) -> UUID? {
         func plain(_ s: String) -> String { s.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "ё", with: "е") }
         let name = plain(text)
         guard !name.isEmpty else { return nil }
         let found = rooms.filter { plain($0.value) == name }
+        if found.isEmpty, rooms.count == 1, ["Комната", "Room", "Habitación", "房间"].map(plain).contains(name) { return rooms.first?.key }
         return found.count == 1 ? found.first?.key : nil
+    }
+
+    /// Записи одной комнаты — другой: лишняя комната «Приёмка: Гостиная» переезжает внутрь настоящей вместе со своими
+    /// замечаниями, проверками и актами. В подписанном акте название остаётся прежним: его текст не меняем.
+    mutating func reassign(room old: UUID, to new: UUID, name: String) {
+        for index in remarks.indices where remarks[index].roomID == old { (remarks[index].roomID, remarks[index].room) = (new, name) }
+        for index in checks.indices where checks[index].roomID == old { (checks[index].roomID, checks[index].room) = (new, name) }
+        for index in scans.indices where scans[index].roomID == old { scans[index].roomID = new }
+        for index in acts.indices where acts[index].roomID == old {
+            acts[index].roomID = new
+            if !acts[index].isSigned { acts[index].room = name }
+        }
+    }
+}
+
+// MARK: Комнату перенесли в другой объект
+
+extension ObjectWorks {
+    /// Вынуть записи комнаты: замечания, проверки, сканы после ремонта и акты переезжают вместе с ней. График и отчёты —
+    /// про объект, они остаются.
+    mutating func take(room id: UUID) -> ObjectWorks {
+        var part = ObjectWorks()
+        part.remarks = remarks.filter { $0.roomID == id }
+        part.checks = checks.filter { $0.roomID == id }
+        part.scans = scans.filter { $0.roomID == id }
+        part.acts = acts.filter { $0.roomID == id }
+        remarks.removeAll { $0.roomID == id }
+        checks.removeAll { $0.roomID == id }
+        scans.removeAll { $0.roomID == id }
+        acts.removeAll { $0.roomID == id }
+        return part
+    }
+
+    /// Принять записи приехавшей комнаты. Номера замечаний, которые здесь уже есть, не меняются: занятый номер получает
+    /// приезжее.
+    mutating func join(_ part: ObjectWorks) {
+        var taken = Set(remarks.map(\.number))
+        var next = max(nextRemarkNumber, (part.remarks.map(\.number).max() ?? 0) + 1)
+        for var remark in part.remarks.sorted(by: { $0.number < $1.number }) where self.remark(remark.id) == nil {
+            if !taken.insert(remark.number).inserted {
+                remark.number = next
+                next += 1
+            }
+            remarks.append(remark)
+        }
+        checks = part.checks.filter { check in !checks.contains { $0.id == check.id } } + checks
+        scans = part.scans.filter { scan in !scans.contains { $0.id == scan.id } } + scans
+        acts += part.acts.filter { act in !acts.contains { $0.id == act.id } }
+        tidy()
+    }
+
+    /// Фото, на которые ссылаются замечания, проверки и акты: едут вместе с ними.
+    var photoIDs: Set<UUID> {
+        var ids: [UUID?] = checks.map(\.photoID)
+        for remark in remarks { ids += [remark.beforePhoto, remark.afterPhoto] + remark.log.map(\.photo) }
+        for line in acts.flatMap({ $0.lines ?? [] }) { ids += [line.before, line.after] }
+        return Set(ids.compactMap { $0 })
+    }
+
+    /// Ключи записей для отметок совместного доступа (`ProjectWorkspace.touch`): вернулись в объект, где их уже «удалили».
+    var syncKeys: [String] {
+        remarks.map { WorksKey.remark + $0.id.uuidString } + checks.map { WorksKey.check + $0.id.uuidString }
+            + scans.map { WorksKey.scan + $0.id.uuidString } + acts.map { WorksKey.act + $0.id.uuidString }
     }
 }
 

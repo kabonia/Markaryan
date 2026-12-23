@@ -20,57 +20,15 @@ final class SceneSnapshotter {
 }
 
 extension HouseParams {
-    /// Смета по размерам обмера: длина, ширина, этажность по высоте карниза, крыша и покрытие с фото.
-    /// `finish` — отделка, которую человек выбрал у дома: она важнее той, что на фото.
+    /// Анкета сметы по обмеру (`init(measured:)`) с отделкой, которую человек выбрал у дома: она важнее той, что на фото.
     static func from(_ result: HouseResult, finish: HouseFinish? = nil) -> HouseParams {
-        var p = HouseParams()
-        if let length = result.footprint?.length?.value, let width = result.footprint?.gableWidth?.value {
-            p.length = max(length, width).rounded(toPlaces: 1)
-            p.width = min(length, width).rounded(toPlaces: 1)
-        }
-        if let eave = result.eaveHeight?.value {
-            p.floors = min(3, max(1, Int((eave / 2.9).rounded())))
-            let h = (min(8, max(2.2, eave / Double(p.floors))) * 10).rounded() / 10
-            p.floorHeights = [h, h, h]
-        }
-        switch result.roof?.type {
-        case "hip": p.setRoof("hip")
-        case "half_hip": p.setRoof("half_hip")
-        case "flat": p.setRoof("flat")
-        default: p.setRoof("gable")
-        }
-        if let pitch = result.roof?.pitchDeg?.value { p.pitch = min(60, max(10, (pitch / 5).rounded() * 5)) }
-        let covering = (result.roof?.byPhoto?.covering ?? "").lowercased()
-        if !p.flatRoof {
-            if covering.contains("гибк") || covering.contains("мягк") || covering.contains("shingle") { p.roofCover = "softroof" }
-            else if covering.contains("профн") || covering.contains("корруг") { p.roofCover = "profroof" }
-            else if covering.contains("фальц") || covering.contains("seam") { p.roofCover = "seamroof" }
-            else if covering.contains("керамич") || covering.contains("ceramic") || covering.contains("clay") { p.roofCover = "ceramic" }
-            else if covering.contains("цемент") || covering.contains("concrete") { p.roofCover = "cement" }
-            else if covering.contains("композит") || covering.contains("composite") { p.roofCover = "composite" }
-            else if covering.contains("ондулин") || covering.contains("ondulin") { p.roofCover = "ondulin" }
-            else { p.roofCover = "metaltile" }
-        }
-        let facade = (result.roof?.byPhoto?.facade ?? "").lowercased()
-        if facade.contains("клинкер") || facade.contains("clinker") { p.facade = "clinker" }
-        else if facade.contains("кирпич") || facade.contains("brick") { p.facade = "facing" }
-        else if facade.contains("металлосайдинг") || facade.contains("metal siding") { p.facade = "metal_siding" }
-        else if facade.contains("сайдинг") || facade.contains("siding") { p.facade = "siding" }
-        else if facade.contains("керамогранит") || facade.contains("porcelain") { p.facade = "porcelain" }
-        else if facade.contains("фиброцемент") || facade.contains("fibre") || facade.contains("fiber") { p.facade = "fibrocement" }
-        else if facade.contains("планкен") || facade.contains("дерев") || facade.contains("wood") { p.facade = "planken" }
-        else if facade.contains("краск") || facade.contains("окраш") || facade.contains("paint") { p.facade = "paint" }
-        else if facade.contains("штукатур") || facade.contains("plaster") { p.facade = "bark" }
+        var p = HouseParams(measured: result)
         if let finish {
             p.facade = finish.estimateFacade
             if !p.flatRoof { p.roofCover = finish.estimateCovering }
         }
         return p
     }
-}
-
-private extension Double {
-    func rounded(toPlaces places: Int) -> Double { let f = pow(10, Double(places)); return (self * f).rounded() / f }
 }
 
 /// Цвета для картинки дома — простые варианты.
@@ -136,8 +94,16 @@ struct HouseCountSection: View {
     let page: HouseScanBook.Page?
     let look: TwinLook
     let changeFinish: () -> Void
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var estimates = DocEstimateCenter.shared
 
     var body: some View {
+        if let kept = page.flatMap({ store.houseEstimate($0.scan.id) }) {
+            MaketActionGroup {
+                PlaceRow(.savedEstimate(kept.id), "doc.text", "Открыть смету",
+                         MoneyText.full(kept.total) + " · " + kept.date.formatted(.dateTime.day().month(.wide)), clip: "smeta", last: true)
+            }
+        }
         if let result {
             let p = HouseParams.from(result, finish: look.finish)
             HouseCard("Смета дома") {
@@ -230,6 +196,7 @@ struct HouseWindows: ViewModifier {
     @Binding var asScanned: Bool
     @Binding var picking: Bool
     @Binding var confirmDelete: Bool
+    @Binding var helping: Bool
     @Binding var problem: String?
     let page: HouseScanBook.Page?
     let scene: TwinSceneController
@@ -244,6 +211,7 @@ struct HouseWindows: ViewModifier {
             .quickLookPreview($arURL)
             .sheet(isPresented: $sending) { HouseSendSheet(scene: scene, result: result, lines: lines) }
             .sheet(isPresented: $asScanned) { if let page { HouseAsScanned(id: page.scan.id) } }
+            .sheet(isPresented: $helping) { FeatureIntroSheet(intro: .houseTwin) }
             .sheet(isPresented: $picking) { if let page { picker(page.scan) } }
             .confirmationDialog("Удалить макет дома? Размеры и 3D‑модель сотрутся.", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Удалить", role: .destructive, action: onDelete)
