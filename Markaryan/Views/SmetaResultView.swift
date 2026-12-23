@@ -544,6 +544,6 @@ extension CADCanopy {
 struct CuttingRow: View {
     let action: () -> Void
     var body: some View {
-        MaketActionRow(symbol: "scissors", title: "Раскрой для цеха", detail: "стойки, фермы, прогоны и сколько хлыстов", action: action)
+        MaketActionRow(symbol: "scissors", title: "Раскрой для цеха", detail: "стойки, фермы, прогоны и сколько хлыстов", priceKind: "cadTruss", action: action)
     }
 }

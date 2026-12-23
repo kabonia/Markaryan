@@ -70,7 +70,7 @@ extension CalculationKind {
             let count = Double(windows.count)
             numbers = ["width": windows.reduce(0) { $0 + $1.length } / count, "height": windows.reduce(0) { $0 + $1.height } / count, "count": count]
         case .electricPoints:
-            let design = plan.proposals.last
+            let design = plan.chosenProposal
             let electric = ElectricPlanner.plan(for: plan, proposal: design, room: RoomKind.detect(plan: plan, proposal: design))
             numbers = ["sockets": Double(electric.sockets.count), "switches": Double(electric.switches.count), "lights": Double(electric.lights.count)]
         case .slab, .strip, .piles, .concreteMix, .rebar, .masonry, .roof, .insulation, .fence, .archRoof: return nil
@@ -78,5 +78,31 @@ extension CalculationKind {
         // Комната без размеров — подставлять нечего.
         guard numbers.values.allSatisfy({ $0.isFinite }), numbers.values.contains(where: { $0 > 0.01 }) else { return nil }
         return numbers.mapValues { CalculationEngine.inputText((max(0, $0) * 100).rounded() / 100) }
+    }
+}
+
+// MARK: - Плитка: размер, диагональ и затирка
+
+/// Готовые размеры плитки с обычной упаковкой, запас на диагональ и сколько нужно затирки.
+enum TileCalc {
+    struct Size: Hashable, Identifiable {
+        let width: Double
+        let height: Double
+        /// Площадь в упаковке, м².
+        let pack: Double
+        var id: String { title }
+        /// «60×60», см.
+        var title: String { "\(Int(width))×\(Int(height))" }
+    }
+
+    static let sizes = [Size(width: 30, height: 30, pack: 1.08), Size(width: 30, height: 60, pack: 1.44), Size(width: 60, height: 60, pack: 1.44)]
+    /// Запас на подрезку, %: прямо и по диагонали.
+    static let straight = 10.0, diagonal = 25.0
+
+    /// Затирка, кг: чем мельче плитка, тем больше швов. `area` — площадь укладки без запаса, м².
+    static func groutKg(area: Double, size: Size, reserve: Double) -> Double {
+        guard area > 0, size.width > 0, size.height > 0 else { return 0 }
+        let perM2 = 0.012 * (size.width + size.height) / (size.width * size.height) * 100
+        return (area * (1 + max(0, reserve) / 100) * perM2 * 10).rounded() / 10
     }
 }

@@ -235,11 +235,7 @@ struct ObjectDashboard: View {
         case "measure": Menu { measureMenu } label: { face }
         case "materials", "design": PlaceLink(place: .roomDesign) { face }.buttonStyle(.plain)
         case "estimate":
-            if store.objectKind.inBuilding {
-                NavigationLink { ApartmentEstimateHubView() } label: { face }.buttonStyle(.plain)
-            } else {
-                NavigationLink { FullEstimateHubView() } label: { face }.buttonStyle(.plain)
-            }
+            PlaceLink(place: .estimate) { face }.buttonStyle(.plain)
         case "purchase": NavigationLink { ShoppingListView() } label: { face }.buttonStyle(.plain)
         case "acceptance": NavigationLink { AcceptanceView() } label: { face }.buttonStyle(.plain)
         default: NavigationLink { ProjectTasksView() } label: { face }.buttonStyle(.plain)

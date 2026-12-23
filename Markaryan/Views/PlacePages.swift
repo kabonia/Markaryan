@@ -36,7 +36,7 @@ struct RoomPricePage: View {
     @Environment(\.openPlace) private var open
 
     var body: some View {
-        if let plan = store.floorPlans.first(where: { $0.id == id }), let design = plan.proposals.last {
+        if let plan = store.floorPlans.first(where: { $0.id == id }), let design = plan.chosenProposal {
             MarketEstimateView(plan: plan, proposal: design)
         } else {
             MaketEmptyState(clip: "dphoto", title: "Сначала сделайте дизайн этой комнаты", text: "Цена считается по его материалам и мебели.",

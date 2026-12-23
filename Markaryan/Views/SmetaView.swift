@@ -66,7 +66,7 @@ struct SmetaView: View {
     private func count() {
         rooms = store.quoteRooms()
         quote = store.objectQuote()
-        let bought = store.floorPlans.filter { plan in plan.proposals.last.map { MarketEstimateCache.load($0.id) != nil } ?? false }
+        let bought = store.floorPlans.filter { plan in plan.chosenProposal.map { MarketEstimateCache.load($0.id) != nil } ?? false }
         priced = Set(bought.map(\.id))
     }
 
@@ -86,6 +86,7 @@ struct SmetaView: View {
             savedCard(id, total)
             if let quote, !quote.isEmpty { RoomSumsCard(quote: quote, priced: priced) }
         case .rooms:
+            if let object = store.activeProjectID { HostEstimateCard(object: object) }
             PriceCityRow()
             if let quote, !quote.isEmpty {
                 QuoteSumCard(quote: quote)
@@ -421,7 +422,7 @@ struct SmetaIncludedView: View {
 
     /// «Светильники: 14 — считаем по площади…»: откуда взялось количество, пока своей схемы нет.
     private static func lightsNote(_ store: AppStore) -> String {
-        let lights = ElectricPlanner.lightsCount(store.floorPlans.map { ($0, $0.proposals.last) })
+        let lights = ElectricPlanner.lightsCount(store.floorPlans.map { ($0, $0.chosenProposal) })
         guard lights > 0 else { return "точки посчитаны по площади и мебели" }
         return String(format: "светильники: %lld — по площади. Свои — в «Электрике и трубах»".tr, lights)
     }

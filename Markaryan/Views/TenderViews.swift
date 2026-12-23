@@ -135,7 +135,7 @@ struct TendersListView: View {
             Text("Тендер — это ссылка на вашу смету для 3–5 бригад. Каждая впишет цену по строкам, а приложение сравнит и подскажет, кто честнее.")
                 .font(.subheadline).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            NavigationLink { DocEstimateHubView() } label: {
+            PlaceLink(place: .estimate) label: {
                 HStack(spacing: 8) {
                     Text("Открыть сметы").font(.headline)
                     Image(systemName: "arrow.right").font(.subheadline.weight(.semibold))

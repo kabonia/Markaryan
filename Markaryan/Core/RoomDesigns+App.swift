@@ -436,7 +436,7 @@ extension DataDeletionCenter {
         let title = before.name
         var targets = [DeletionTarget(kind: .studioRender, key: design.id.uuidString, title: "Рендеры · " + title),
                        DeletionTarget(kind: .presentation, key: design.id.uuidString, title: "Презентация · " + title),
-                       DeletionTarget(kind: .marketEstimate, key: design.id.uuidString, title: "Смета по рынку · " + title)]
+                       DeletionTarget(kind: .marketEstimate, key: design.id.uuidString, title: "Цена этого дизайна · " + title)]
         targets += walkTargets(before, variants: [design.id], keeping: after)
         remove(targets, projectName: projectName)
     }

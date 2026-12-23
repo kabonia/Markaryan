@@ -390,7 +390,7 @@ struct HomeView: View {
             }
             // Частые действия, которые были здесь раньше: смета по документам, обмер дома, размеры по фото, AR‑рулетка.
             LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                NavigationLink { DocEstimateHubView() } label: {
+                PlaceLink(place: .estimateDocs) label: {
                     IconTileLabel(title: "Смета по документам", symbol: "doc.text.magnifyingglass", palette: .teal, lead: "PDF, DWG", caption: "объёмы и цены")
                 }
                 .buttonStyle(TiltPressStyle(haptic: true))
@@ -462,7 +462,7 @@ struct HomeView: View {
 
     @ViewBuilder private func recentDestination(_ item: HomeRecent) -> some View {
         switch item {
-        case .smeta: DocEstimateHubView()
+        case .smeta: SmetaView()
         case .plan(let plan): PlaceView(.room(plan.id))
         case .walk: MyFilesView()
         case .house(let house): HouseResultView(scan: house)

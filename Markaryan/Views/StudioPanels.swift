@@ -1081,7 +1081,7 @@ struct StudioEstimatePanel: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject var studio: ProStudioController
     let sendPDF: () -> Void
-    /// «Смета по рынку» для комнаты в фокусе: цены магазинов города (nil — у комнаты нет дизайна).
+    /// «Цена этого дизайна» для комнаты в фокусе: цены магазинов города (nil — у комнаты нет дизайна).
     let market: (() -> Void)?
     let close: (() -> Void)?
     /// «Мебель к покупке»: вся мебель дизайна с подобранными товарами (nil — ссылки нет).
@@ -1226,10 +1226,10 @@ struct StudioEstimatePanel: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// «Смета по рынку» — платная: что даёт и цена видны до касания. Название — как у экрана, который откроется.
+    /// «Цена этого дизайна» — платная: что даёт и цена видны до касания. Название — как у экрана, который откроется.
     private func marketLink(_ action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            documentLink("Смета по рынку", detail: "Настоящие цены города по комнате, со ссылками на магазины", icon: "cart", action)
+            documentLink("Цена этого дизайна", detail: "Настоящие цены города по комнате, со ссылками на магазины", icon: "cart", action)
             PaidNote(kind: "priceEstimate25").padding(.leading, 32)
         }
     }

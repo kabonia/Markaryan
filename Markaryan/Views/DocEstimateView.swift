@@ -2,167 +2,73 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 
-// MARK: - Hub: new estimate, jobs in progress, saved estimates
+/// Пояснение к «АР, КР, ТЗ» — для кнопки «i» у документов.
+private let docTermsText = "АР — архитектурные решения: планы этажей с размерами, разрезы, фасады, списки отделки и проёмов. КР — конструкции: фундамент, стены, перекрытия, арматура. ТЗ — задание: список работ своими словами. Подойдёт и готовая смета подрядчика в Excel."
 
-/// Пояснение к «АР, КР, ТЗ» — для кнопки «i» на экранах сметы по документам.
-private let docTermsText = "АР — архитектурные решения: планы этажей с размерами, разрезы, фасады, ведомости отделки и проёмов. КР — конструктивные решения: фундамент, стены, перекрытия, арматура. ТЗ — техническое задание: список работ своими словами. Подойдёт и готовая смета подрядчика в Excel."
-
-struct DocEstimateHubView: View {
-    @EnvironmentObject private var store: AppStore
-    @ObservedObject private var center = DocEstimateCenter.shared
-    @ObservedObject private var billing = BillingCenter.shared
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 6) {
-                    KickerLabel("Сметный отдел ИИ", icon: "sparkles")
-                    Text("Смета по документам").screenTitleStyle()
-                    Text("Загрузите чертежи, задание или готовую смету — ИИ снимет объёмы, посчитает материалы и цены вашего города и проверит себя на пропуски.")
-                        .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                }
-                NavigationLink { DocEstimateNewView() } label: {
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack(spacing: -10) {
-                            GradientIconTile("doc.richtext.fill", palette: .blue, size: 50)
-                            GradientIconTile("tablecells.fill", palette: .green, size: 50)
-                            GradientIconTile("photo.fill", palette: .amber, size: 50)
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Новая смета").font(.title3.weight(.heavy)).tracking(-0.4).foregroundStyle(.white)
-                            Text("Загрузите PDF, Excel, фото листов или текст").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.82))
-                        }
-                        HStack(spacing: 6) {
-                            Text("Начать").font(.subheadline.weight(.bold))
-                            Image(systemName: "arrow.right").font(.footnote.weight(.bold))
-                        }
-                        .foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Theme.fill, in: MaketPlate())
-                    }
-                    .padding(20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
-                    .shadow(color: Theme.raisedShadow, radius: 20, x: 0, y: 12)
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                // Цена — до нажатия: сколько стоит смета и что точную цену покажем перед запуском.
-                if billing.credits(for: "smeta") != nil {
-                    VStack(alignment: .leading, spacing: 4) {
-                        PaidNote(kind: "smeta")
-                        Text(billing.smetaByContent ? "Точную цену покажем перед запуском — по числу позиций. До «Запустить» ничего не списывается."
-                             : "Если ИИ не справился — кредиты вернутся сами.")
-                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                if !center.running.isEmpty {
-                    SectionHeader("Считается")
-                    ForEach(center.running) { job in DocEstimateProgressCard(job: job) }
-                }
-                if !center.saved.isEmpty {
-                    SectionHeader("Мои сметы")
-                    VStack(spacing: 0) {
-                        ForEach(Array(center.saved.enumerated()), id: \.element.id) { index, item in
-                            NavigationLink { DocEstimateResultLoader(id: item.id) } label: {
-                                HStack(spacing: 14) {
-                                    GradientIconTile("doc.text.fill", palette: IconPalette.cycle(index), size: 46)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(item.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).lineLimit(1)
-                                        Text("\(item.city) · \(item.date.formatted(date: .abbreviated, time: .omitted))").font(.footnote).foregroundStyle(Theme.muted)
-                                    }
-                                    Spacer()
-                                    Text(CalculationEngine.money(item.total)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                                }
-                                .padding(.horizontal, 14).padding(.vertical, 12)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu { Button(role: .destructive) { center.deleteWithUndo(item.id) } label: { Label("Удалить", systemImage: "trash") } }
-                            if index < center.saved.count - 1 { Divider().padding(.leading, 74) }
-                        }
-                    }
-                    .softCard()
-                    MaketHint("Чтобы удалить смету, нажмите на неё и подержите.", key: "docEstimate.delete")
-                }
-                if center.saved.count >= 2 {
-                    NavigationLink { DocEstimateCompareView() } label: { SecondaryActionLabel(title: "Сравнить две сметы", icon: "arrow.left.arrow.right") }
-                        .buttonStyle(PremiumPressStyle())
-                }
-                HStack(alignment: .top, spacing: 2) {
-                    InfoNote(text: "Точность зависит от документов: чем полнее АР и КР (планы с размерами, разрезы, спецификации, ведомости отделки и проёмов), тем точнее объёмы. Каждая цифра в смете — с формулой или ссылкой на лист.")
-                    MaketInfoButton("Что такое АР, КР и ТЗ", text: docTermsText)
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Смета по документам").helperScreen("Смета по документам (АР, КР, ТЗ)", details: DocEstimateCenter.shared.running
-            .map { $0.error == nil ? "«\($0.title)»: \($0.stageTitle), \(Int($0.progress * 100))%" : "«\($0.title)»: ошибка — \($0.error ?? "неизвестно")" }
-            .joined(separator: "; ")).featureIntro(.docEstimate)
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear { center.resumeAll() }
-    }
-}
+// MARK: - Смета считается
 
 struct DocEstimateProgressCard: View {
     @ObservedObject private var center = DocEstimateCenter.shared
     let job: DocEstimateCenter.Running
-    private let stages: [(String, String)] = [("read", "Чтение листов с объёмами"), ("merge", "Сводная ведомость объёмов"), ("norms", "Нормы расхода и техника"), ("prices", "Рыночные цены"), ("audit", "Проверка аудитором"), ("additions", "Техника, доставка и работы аудитора"), ("verify", "Ценовой аудитор: крупные и сомнительные цены")]
+    private let stages: [(String, String)] = [("read", "Читаем листы"), ("merge", "Собираем список работ"), ("norms", "Считаем материалы и технику"), ("prices", "Ищем цены в вашем городе"), ("audit", "Проверяем, что не забыли"), ("additions", "Добавляем забытое"), ("verify", "Перепроверяем крупные цены")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                GradientIconTile(job.error == nil ? "wand.and.stars" : "exclamationmark.triangle.fill", palette: job.error == nil ? .violet : .orange, size: 44)
-                    .symbolEffect(.pulse, isActive: job.error == nil)
-                Text(job.title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
-                Spacer()
-                if job.error == nil { ProgressView().tint(Theme.accent) }
+                GradientIconTile(job.error == nil ? "wand.and.stars" : "exclamationmark.triangle.fill", size: 44, clip: job.error == nil ? "ai" : nil)
+                Text(job.title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 6)
+                if job.error == nil { ProgressView() }
             }
-            if let error = job.error {
-                Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
-                HStack(spacing: 18) {
-                    // Документы остаются только на сервере: «Повторить» — новая смета с тем же названием (прошлые этапы
-                    // сервер узнаёт по документам и не считает заново).
-                    NavigationLink { DocEstimateNewView(initialTitle: job.title == "Смета" ? "" : job.title) } label: {
-                        Label("Повторить", systemImage: "arrow.clockwise")
-                    }
-                    Button("Убрать") { center.deleteWithUndo(job.id) }
-                }
-                .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-            } else {
-                // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
-                let stageKey = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
-                let current = stages.firstIndex { $0.0 == stageKey } ?? -1
-                ForEach(Array(stages.enumerated()), id: \.offset) { index, stage in
-                    if stage.0 != "additions" || job.stage == "additions" {
-                        HStack(spacing: 10) {
-                            Image(systemName: index < current ? "checkmark.circle.fill" : index == current ? "circle.dotted" : "circle")
-                                .foregroundStyle(index <= current ? Theme.orange : Theme.muted.opacity(0.5))
-                            Text(index == current ? DocEstimateCenter.stageText(job.stage, server: job.stageTitle) : stage.1.tr).font(.subheadline).foregroundStyle(index <= current ? Theme.ink : Theme.muted)
-                            Spacer()
-                            if index == current, job.progress > 0, job.progress < 1 { Text("\(Int(job.progress * 100))%").font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted) }
-                        }
-                    }
-                }
-                Text("Обычно 5–15 минут. Можно свернуть приложение — пришлём уведомление.").font(.footnote).foregroundStyle(Theme.muted)
-            }
+            if let error = job.error { failed(error) } else { steps }
         }
         .padding(16).softCard()
     }
+
+    /// «Повторить» открывает анкету с теми же файлами: загружать их заново не нужно, прочитанные листы сервер помнит.
+    @ViewBuilder private func failed(_ error: String) -> some View {
+        Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+        MaketButtonRow {
+            NavigationLink { DocEstimateNewView(job: job.id) } label: { MaketButtonFace(title: "Повторить", icon: "arrow.clockwise", kind: .second, wide: false) }
+            MaketButton(title: "Убрать", icon: "xmark", primary: false) { center.deleteWithUndo(job.id) }
+        }
+    }
+
+    @ViewBuilder private var steps: some View {
+        // Сервер шлёт ещё «logistics» (техника и доставка — часть норм) и «resume» (продолжение чтения).
+        let key = job.stage == "logistics" ? "norms" : job.stage == "resume" ? "read" : job.stage
+        let current = stages.firstIndex { $0.0 == key } ?? -1
+        ForEach(Array(stages.enumerated()), id: \.offset) { index, stage in
+            if stage.0 != "additions" || job.stage == "additions" {
+                HStack(spacing: 10) {
+                    Image(systemName: index < current ? "checkmark.circle.fill" : index == current ? "circle.dotted" : "circle")
+                        .foregroundStyle(index <= current ? Theme.accent : Theme.faint)
+                    Text(index == current ? DocEstimateCenter.stageText(job.stage, server: job.stageTitle) : stage.1.tr).font(.subheadline.weight(index == current ? .semibold : .regular))
+                        .foregroundStyle(index <= current ? Theme.ink : Theme.muted)
+                    Spacer(minLength: 6)
+                    if index == current, job.progress > 0, job.progress < 1 { Text("\(Int(job.progress * 100)) %").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted) }
+                }
+            }
+        }
+        Text(AIWait.smeta.text(tr: { $0.tr }).spoken).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+    }
 }
 
-// MARK: - New estimate
+// MARK: - «По документам»: новая смета
 
+/// Чертежи, задание, таблица или список работ → сначала бесплатный подсчёт позиций и цена → «Сделать смету».
+/// Всё введённое лежит в черновике: вышли, позвонили, смета не посчиталась — файлы на месте.
 struct DocEstimateNewView: View {
     @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var center = DocEstimateCenter.shared
+    /// Номер сметы, которую повторяем; nil — новая.
+    private let job: String?
+    @State private var keeper: DocDraftKeeper
     @State private var title = ""
     @State private var text = ""
     @State private var docs: [DocAttachment] = []
-    /// Налоговый режим исполнителя; по умолчанию — из реквизитов КП (последний выбранный).
+    /// Налоговый режим исполнителя; по умолчанию — из реквизитов.
     @State private var tax: TaxMode = ProposalProfileStore.shared.profile.taxMode
     @State private var delivery = 4.0
     /// Доставка процентом от материалов вместо расчёта рейсов (когда доставка уже заложена в ценах или считается иначе).
@@ -174,259 +80,297 @@ struct DocEstimateNewView: View {
     @State private var error: String?
     /// «Считаем позиции…»: документы на сервере, он считает позиции и цену (ничего не списано).
     @State private var counting = false
-    /// Оценка перед запуском и номер задания, которое ждёт «Запустить».
+    /// Цена перед запуском и номер задания, которое её ждёт.
     @State private var quote: DocEstimateQuote?
     @State private var quoteID: String?
-    /// «Запустить» ответил 402: оценка остаётся, рядом с ошибкой — «Пополнить».
+    /// Не хватает кредитов: цена остаётся, рядом — «Пополнить».
     @State private var needsTopUp = false
-    @State private var showBilling = false
-    @ObservedObject private var billing = BillingCenter.shared
+    @State private var proOpen = false
+    /// Черновик прочитан: до этого не пишем.
+    @State private var opened = false
+    /// Файлы прошлой сметы не нашлись.
+    @State private var filesLost = false
+    @State private var launched: String?
 
-    /// `initialTitle` — «Повторить» упавшую смету: то же название, документы — заново.
-    init(initialTitle: String = "") {
-        _title = State(initialValue: initialTitle)
+    init(job: String? = nil) {
+        self.job = job
+        _keeper = State(initialValue: DocDraftKeeper(job: job, base: UserDataPaths.base))
     }
 
     private var pages: Int { docs.reduce(0) { $0 + $1.pages.count } }
-    private var canStart: Bool { !busy && (!docs.isEmpty || text.trimmingCharacters(in: .whitespacesAndNewlines).count > 10) }
+    private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var hasInput: Bool { !docs.isEmpty || words.count > 10 }
+    private var problem: String? {
+        if !hasInput { return "Загрузите документ или опишите работы словами" }
+        return store.priceCity.searchBlock
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // Шаги сметы по документам: что загрузить, что настроить, что получите.
-                StepsBar(steps: ["Документы", "Настройки", "Смета"], current: docs.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).count <= 10 ? 0 : 1,
-                         hint: docs.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).count <= 10 ? "загрузите чертежи, ТЗ или таблицу — или опишите работы текстом" : "проверьте город и настройки — затем «Рассчитать смету»")
-                FeatureGuideCard(.docEstimate)
-                field("Название объекта") { TextField("Например: Жилой дом 10×12, Сочи", text: $title).foregroundStyle(Theme.ink) }
-                HStack(spacing: 12) {
-                    GradientIconTile("location.fill", palette: .blue, size: 38)
-                    // Город не выбран — не выдаём запасной город за «ваш»: говорим, по какому городу пойдут цены.
-                    Text(store.projectCityOrNil.map { String(format: "Цены: %@".tr, $0) } ?? String(format: "Город не выбран — цены по г. %@".tr, store.projectCity))
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    NavigationLink("Изменить") { RegionPickerView() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-                }
-                .padding(12).softCard(radius: 18)
-
-                HStack(alignment: .center, spacing: 2) {
-                    SectionHeader("Документы")
-                    MaketInfoButton("Что такое АР, КР и ТЗ", text: docTermsText)
-                }
-                .padding(.top, 6)
-                ForEach(rows: $docs) { $doc in
-                    HStack(spacing: 12) {
-                        Group {
-                            if let preview = doc.preview { Image(uiImage: preview).resizable().scaledToFill() }
-                            else { GradientIconTile("doc.text.fill", palette: .blue, size: 44) }
-                        }
-                        .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(doc.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                            Text(doc.summary.tr).font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        Spacer(minLength: 6)
-                        Menu {
-                            Picker("Тип", selection: $doc.kind) { ForEach(DocKind.allCases) { Text($0.title.tr).tag($0) } }
-                        } label: {
-                            Text(doc.kind.short.tr).font(.footnote.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 6).tapArea(8, .vertical)
-                                .background(Theme.accentTint, in: MaketPlate()).foregroundStyle(Theme.orange)
-                        }
-                        Button { docs.removeAll { $0.id == doc.id } } label: { Image(systemName: "xmark.circle.fill").accessibilityLabel("Очистить").foregroundStyle(Theme.muted) }
-                    }
-                    .padding(12).softCard(radius: 18)
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-                    // Что это за документ, как его читать, что в нём пропустить и где ловушки — без сети.
-                    DocReadingCard(doc: $doc).padding(.top, -8)
-                }
-                MaketButtonRow {
-                    Button { importing = true } label: { SecondaryActionLabel(title: "PDF / Excel", icon: "doc.badge.plus") }
-                    PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { SecondaryActionLabel(title: "Фото листов", icon: "photo.on.rectangle") }
-                }
-                .buttonStyle(PremiumPressStyle())
-                if pages > 0 { Text("Листов: \(pages) из \(DocAttachment.maxPages). Укажите тип каждого документа — АР, КР, ТЗ или смета: агенты читают их по‑разному.").font(.footnote).foregroundStyle(Theme.muted) }
-                NavigationLink { DocDecoderView() } label: {
-                    Label("Расшифровать текст документа и сокращения", systemImage: "character.book.closed").font(.subheadline.weight(.semibold))
-                }
-                .tint(Theme.accent)
-
-                SectionHeader("Список работ").padding(.top, 6)
-                TextEditor(text: $text)
-                    .frame(minHeight: 140).scrollContentBackground(.hidden).foregroundStyle(Theme.ink)
-                    .padding(10).softCard(radius: 18)
-                    .overlay(alignment: .topLeading) {
-                        if text.isEmpty {
-                            Text("Например: дом 10×12 из газобетона D500 300 мм, лента 400×1200 B25, перекрытие монолит 200 мм, кровля металлочерепица… Или просто список наименований с объёмами.")
-                                .font(.subheadline).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
-                        }
-                    }
-
-                SectionHeader("Налоги и накладные").padding(.top, 6)
-                VStack(spacing: 12) {
-                    taxPicker
-                    Toggle("Доставка — % от материалов", isOn: $deliveryPercent.animation()).foregroundStyle(Theme.ink)
-                    if deliveryPercent {
-                        Stepper("Доставка материалов: \(Int(delivery)) %", value: $delivery, in: 0...15).foregroundStyle(Theme.ink)
-                    } else {
-                        Text("Техника — по реальной аренде (смены, минимальный заказ, подача), доставка — рейсами по закупке. Строки доставки из ваших документов не задваиваются.")
-                            .font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    Stepper("Непредвиденные: \(Int(contingency)) %", value: $contingency, in: 0...20).foregroundStyle(Theme.ink)
-                }
-                .font(.subheadline).tint(Theme.accent).padding(14).softCard(radius: 18)
-
-                if let error {
-                    Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger)
-                    if needsTopUp {
-                        Button { showBilling = true } label: {
-                            Label("Пополнить", systemImage: "plus.circle.fill").font(.subheadline.weight(.bold))
-                        }
-                        .buttonStyle(.quiet)
-                    }
-                }
-                if counting {
-                    HStack(spacing: 10) { ProgressView(); Text(billing.smetaByContent ? "Считаем позиции…" : "Готовим и отправляем документы…").font(.subheadline).foregroundStyle(Theme.muted) }
-                        .frame(maxWidth: .infinity).padding(16)
-                } else if let quote, quoteID != nil {
-                    quoteCard(quote)
-                } else if busy {
-                    HStack(spacing: 10) { ProgressView(); Text("Готовим и отправляем документы…").font(.subheadline).foregroundStyle(Theme.muted) }
-                        .frame(maxWidth: .infinity).padding(16)
-                } else {
-                    PrimaryButton(title: "Рассчитать смету", icon: "sparkles") { Task { await count() } }
-                        .maketDisabled(canStart ? nil : "Загрузите документ или опишите работы текстом.", dims: false)
-                    priceNote
-                }
+            VStack(alignment: .leading, spacing: 14) {
+                if let launched { launchedCard(launched) } else { form }
             }
             .padding(20)
             .readableWidth()
         }
-        .screenBackground(mesh: false)
+        .scrollDismissesKeyboard(.interactively)
+        .maketPinned { if launched == nil { bar } }
+        .screenBackground()
+        .navigationTitle("По документам").navigationBarTitleDisplayMode(.inline).featureIntro(.docEstimate)
+        .helperScreen("Новая смета по документам", details: "Документов: \(docs.count), листов: \(pages)")
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: docs.count)
-        .navigationTitle("Новая смета").helperScreen("Новая смета по документам", details: "Документов: \(docs.count), листов: \(pages)")
-        .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .image, .plainText, .commaSeparatedText, .rtf, .spreadsheet, UTType("org.openxmlformats.spreadsheetml.sheet") ?? .spreadsheet, UTType("com.microsoft.excel.xls") ?? .spreadsheet], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: Self.fileTypes, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await add(urls) } }
         }
         .onChange(of: photos) { _, items in Task { await addPhotos(items) } }
-        // Оценка — для этих документов и настроек: что‑то поменяли — посчитать заново.
+        // Цена — для этих документов и настроек: что‑то поменяли — посчитать заново.
         .onChange(of: quoteInputs) { _, _ in quote = nil; quoteID = nil; needsTopUp = false }
-        // Пополнили — оценка на месте, можно снова «Запустить».
-        .sheet(isPresented: $showBilling, onDismiss: { Task { await billing.refresh() } }) { NavigationStack { BillingView() } }
+        .task(id: draftKey) { await saveSoon() }
+        .onAppear(perform: openDraft)
+        .onDisappear { saveDraft() }
         // Баланс ещё не загружен (нет сети при запуске) — пробуем снова: цена не должна выглядеть бесплатной.
         .task { if billing.me == nil { await billing.refresh() } }
     }
 
-    /// Всё, от чего зависит оценка на сервере (документы, текст, город и настройки сметы).
-    private var quoteInputs: String {
-        [docs.map { "\($0.id)\($0.kind.rawValue)" }.joined(separator: ","), text, title, store.projectCity, tax.rawValue,
-         "\(deliveryPercent)", "\(delivery)", "\(contingency)"].joined(separator: "|")
+    private static let fileTypes: [UTType] = {
+        var types: [UTType] = [.pdf, .image, .plainText, .commaSeparatedText, .rtf, .spreadsheet]
+        types.append(contentsOf: ["org.openxmlformats.spreadsheetml.sheet", "com.microsoft.excel.xls"].compactMap { UTType($0) })
+        return types
+    }()
+
+    // MARK: Черновик
+
+    private func openDraft() {
+        guard !opened else { return }
+        if let job, title.isEmpty, let old = center.running.first(where: { $0.id == job })?.title, old != "Смета" { title = old }
+        keeper.open({ draft, folder in (draft, draft.docs.compactMap { DocAttachment($0, folder: folder) }) }) { restored in
+            defer { opened = true }
+            guard let (draft, files) = restored else { filesLost = job != nil; return }
+            // Человек мог успеть что‑то добавить, пока черновик читался: его файлы — после прежних, а не вместо.
+            docs = files + docs
+            if title.isEmpty { title = draft.title }
+            if text.isEmpty { text = draft.text }
+            if let mode = TaxMode(parsing: draft.taxMode) { tax = mode }
+            deliveryPercent = draft.deliveryInPercent
+            delivery = draft.deliveryPct
+            contingency = draft.contingencyPct
+            filesLost = files.count < draft.docs.count
+        }
     }
 
-    /// Оценка перед запуском: позиции, листы с объёмами и без, цена «около» и «не больше», время.
-    private func quoteCard(_ q: DocEstimateQuote) -> some View {
+    private var draft: DocDraft {
+        var draft = DocDraft()
+        draft.title = title
+        draft.text = text
+        draft.docs = docs.map(\.draft)
+        draft.taxMode = tax.rawValue
+        draft.deliveryInPercent = deliveryPercent
+        draft.deliveryPct = delivery
+        draft.contingencyPct = contingency
+        draft.job = quoteID
+        return draft
+    }
+
+    private var draftKey: String { quoteInputs + (quoteID ?? "") + "\(opened)" }
+
+    private func saveSoon() async {
+        try? await Task.sleep(for: .milliseconds(500))
+        if !Task.isCancelled { saveDraft() }
+    }
+
+    private func saveDraft() {
+        guard opened, launched == nil else { return }
+        let files = docs
+        keeper.save(draft) { name in files.lazy.compactMap { $0.file(name) }.first }
+    }
+
+    private func startOver() {
+        let old = (title: title, text: text, docs: docs)
+        keeper.restart()
+        title = ""; text = ""; docs = []; quote = nil; quoteID = nil; error = nil; filesLost = false
+        UndoCenter.shared.deleted("Файлы и список убраны".tr) {
+            title = old.title; text = old.text; docs = old.docs
+        }
+    }
+
+    // MARK: Анкета
+
+    @ViewBuilder private var form: some View {
+        if filesLost {
+            Label("Загрузите файлы ещё раз. Прочитанные листы второй раз не считаем.", systemImage: "arrow.clockwise")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        }
+        documentsCard
+        workListCard
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                GradientIconTile("checklist", palette: .green, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(String(format: "Позиций в документах: %lld".tr, q.positions)).font(.cardTitle).foregroundStyle(Theme.ink)
-                    if q.pages > 0 {
-                        Text(String(format: "Листов с объёмами: %lld из %lld".tr, q.usefulPages, q.pages)).font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                }
-            }
-            if q.skippedPages > 0 {
-                Label(String(format: "Без объёмов — бесплатно: %lld (титул, содержание, общие данные). Их не читаем.".tr, q.skippedPages), systemImage: "gift.fill")
-                    .font(.footnote).foregroundStyle(Theme.success).fixedSize(horizontal: false, vertical: true)
-            }
-            if q.resume {
-                Text("Объёмы и нормы уже посчитаны в прошлый раз — осталось посчитать цены.").font(.footnote).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            // Баланс не загружен — цену всё равно показываем: сервер её спишет.
-            if billing.me?.enabled != false {
-                if billing.me == nil {
-                    Text("Баланс загружается…").font(.footnote).foregroundStyle(Theme.muted)
-                }
-                if let extra = q.packCredits {
-                    HStack(spacing: 6) {
-                        Text("Из пакета").font(.footnote).foregroundStyle(Theme.muted)
-                        if let packs = billing.me?.packs?["smeta"], packs > 0 { PackTag(count: packs) }
-                        if extra > 0 { Text("+").font(.footnote).foregroundStyle(Theme.muted); CreditTag(credits: extra) }
-                    }
-                } else if q.credits > 0 {
-                    HStack(spacing: 6) { Text("Около").font(.footnote).foregroundStyle(Theme.muted); CreditTag(credits: q.credits) }
-                    Text(String(format: "Не больше %@. Итог — по факту, лишнее вернётся.".tr, CreditsText.count(q.maxCredits)))
-                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if q.minutes > 0 {
-                Text(String(format: "Займёт около %lld мин. Можно свернуть приложение — пришлём уведомление.".tr, q.minutes))
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            if busy {
-                HStack(spacing: 10) { ProgressView(); Text("Запускаем смету…").font(.subheadline).foregroundStyle(Theme.muted) }
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-            } else {
-                PrimaryButton(title: "Запустить", icon: "play.fill") { Task { await confirm() } }
-                Button { quote = nil; quoteID = nil } label: {
-                    Text("Отмена").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).frame(minHeight: 44)
-                }
-                .tint(Theme.accent)
-            }
+            Text("Название объекта").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            TextField("Например: Жилой дом 10×12", text: $title).padding(14).fieldSurface(14)
+            PriceCityRow(plain: true)
         }
-        .padding(16).softCard(radius: 20)
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .padding(16).softCard()
+        proCard
+        if let quote, quoteID != nil { quoteCard(quote) }
+        if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true) }
+        if hasInput { Button("Начать заново") { startOver() }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet).frame(minHeight: 44) }
     }
 
-    /// Налоговый режим вместо переключателя НДС: что попадёт в итог и как это напечатается в КП.
-    private var taxPicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text("Налоги").foregroundStyle(Theme.ink)
-                Spacer(minLength: 8)
-                Picker("Налоги", selection: $tax.animation()) {
-                    ForEach(TaxMode.allCases) { mode in Text(mode.title.tr).tag(mode) }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .tint(Theme.accent)
+    private var documentsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 2) {
+                SectionHeader("Документы", inCard: true)
+                MaketInfoButton("Что такое АР, КР и ТЗ", text: docTermsText)
             }
-            Text(taxHint.tr).font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+            Text("Чертежи, задание или готовая смета: PDF, Excel, фото листов.").font(.subheadline).foregroundStyle(Theme.muted)
+            ForEach(rows: $docs) { $doc in documentRow($doc) }
+            MaketButtonRow {
+                MaketButton(title: "Файл", icon: "doc.badge.plus", primary: false) { importing = true }
+                PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { MaketButtonFace(title: "Фото листов", icon: "photo.on.rectangle", kind: .second, wide: false) }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
+            }
+            if busy, launched == nil, quote == nil { HStack(spacing: 10) { ProgressView(); Text("Читаем файлы…").font(.subheadline).foregroundStyle(Theme.muted) } }
+            if pages > 0 {
+                Text(String(format: "Листов: %lld из %lld. У каждого документа проверьте вид — его читают по‑своему.".tr, pages, DocAttachment.maxPages))
+                    .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            NavigationLink { DocDecoderView() } label: { Text("Что значат сокращения").font(.subheadline.weight(.bold)).maketWordLink() }
+                .frame(minHeight: 44)
         }
+        .padding(16).softCard()
     }
 
-    private var taxHint: String { tax.estimateHint }
-
-    /// Цена до нажатия. Новый сервер: по числу позиций — сначала покажем позиции и цену, потом «Запустить».
-    /// Старый — сама смета, доплата за листы сверх двух и сколько ждать.
-    private var priceNote: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if billing.smetaByContent || billing.me == nil {
-                Text("Цена — по числу позиций в документах, а не по листам. Перед запуском покажем, сколько позиций нашли и сколько это стоит.")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                if billing.me == nil {
-                    Text("Смета платная — баланс загружается…").font(.footnote).foregroundStyle(Theme.muted)
-                }
-            } else {
-                PaidNote(kind: "smeta")
-                if billing.credits(for: "smetaPage") != nil {
-                    HStack(spacing: 6) {
-                        Text("+ за каждый лист сверх двух:").font(.footnote).foregroundStyle(Theme.muted)
-                        PaidNote(kind: "smetaPage")
-                    }
-                }
-                Text("Обычно 5–15 минут. Можно свернуть приложение — пришлём уведомление.").font(.footnote).foregroundStyle(Theme.muted)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+    private func documentRow(_ doc: Binding<DocAttachment>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(label.tr).font(.subheadline).foregroundStyle(Theme.muted)
-            content().padding(14).fieldSurface(16)
+            HStack(spacing: 12) {
+                Group {
+                    if let preview = doc.wrappedValue.preview { Image(uiImage: preview).resizable().scaledToFill() }
+                    else { GradientIconTile("doc.text.fill", size: 48) }
+                }
+                .frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(doc.wrappedValue.name.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(doc.wrappedValue.summary.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    let gone = doc.wrappedValue
+                    let index = docs.firstIndex { $0.id == gone.id } ?? 0
+                    docs.removeAll { $0.id == gone.id }
+                    UndoCenter.shared.deleted("Документ убран".tr) { docs.insert(gone, at: min(index, docs.count)) }
+                } label: { Image(systemName: "xmark").font(.body.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .accessibilityLabel(Text(String(format: "Убрать: %@".tr, doc.wrappedValue.name)))
+            }
+            HStack(spacing: 8) {
+                Text("Что это").font(.subheadline).foregroundStyle(Theme.muted)
+                Picker("Что это", selection: doc.kind) { ForEach(DocKind.allCases) { Text($0.title.tr).tag($0) } }
+                    .labelsHidden().tint(Theme.accent)
+            }
+            // Что ИИ в нём прочитает, что пропустить и где ловушки — без сети.
+            DocReadingCard(doc: doc)
         }
+        .padding(12).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .transition(.opacity)
+    }
+
+    private var workListCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Список работ", inCard: true)
+            Text("Нет документов — напишите словами, что нужно сделать.").font(.subheadline).foregroundStyle(Theme.muted)
+            TextEditor(text: $text)
+                .frame(minHeight: 120).scrollContentBackground(.hidden).foregroundStyle(Theme.ink)
+                .padding(8).fieldSurface(14)
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty {
+                        Text("Например: дом 10×12 из газобетона, ленточный фундамент, крыша из металлочерепицы…")
+                            .font(.body).foregroundStyle(Theme.faint).padding(16).allowsHitTesting(false)
+                    }
+                }
+                .accessibilityLabel(Text("Список работ"))
+        }
+        .padding(16).softCard()
+    }
+
+    private var proCard: some View {
+        DisclosureGroup(isExpanded: $proOpen) {
+            VStack(alignment: .leading, spacing: 12) {
+                SmetaTaxRow(tax: tax) { tax = $0 }
+                Toggle("Доставка — % от материалов", isOn: $deliveryPercent.animation())
+                if deliveryPercent {
+                    Stepper(String(format: "Доставка материалов: %lld %%".tr, Int(delivery)), value: $delivery, in: 0...15)
+                } else {
+                    Text("Технику считаем по аренде, доставку — рейсами по закупке. Доставка из ваших документов второй раз не прибавится.")
+                        .foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                Stepper(String(format: "Непредвиденные: %lld %%".tr, Int(contingency)), value: $contingency, in: 0...20)
+            }
+            .font(.subheadline).foregroundStyle(Theme.ink).padding(.top, 10)
+        } label: { SmetaFoldLabel(symbol: "percent", title: "Для сметчика — можно не трогать", detail: "налоги, доставка, запас") }
+            .disclosureCard()
+    }
+
+    /// Всё, от чего зависит цена на сервере (документы, текст, город и настройки сметы).
+    private var quoteInputs: String {
+        let files = docs.map { "\($0.id)\($0.kind.rawValue)" }.joined(separator: ",")
+        let numbers = "\(deliveryPercent)|\(delivery)|\(contingency)"
+        return [files, text, title, store.priceCity.city, tax.rawValue, numbers].joined(separator: "|")
+    }
+
+    // MARK: Цена и запуск
+
+    /// Что нашли в документах: позиции, листы с объёмами и без, время.
+    private func quoteCard(_ q: DocEstimateQuote) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(String(format: "Нашли позиций: %lld".tr, q.positions)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            if q.pages > 0 { quoteLine(String(format: "Листов с объёмами: %lld из %lld".tr, q.usefulPages, q.pages)) }
+            if q.skippedPages > 0 { quoteLine(String(format: "Листов без объёмов: %lld — их не читаем, это бесплатно".tr, q.skippedPages)) }
+            if q.resume { quoteLine("Объёмы уже посчитаны в прошлый раз — осталось посчитать цены.".tr) }
+            if q.minutes > 0 { quoteLine(String(format: "Займёт около %lld мин. Можно свернуть приложение — пришлём уведомление.".tr, q.minutes)) }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .transition(.opacity)
+    }
+
+    private func quoteLine(_ text: String) -> some View {
+        Text(text).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Сколько спишется: пакет смет, пакет и доплата или «около N, не больше M».
+    private func priceText(_ q: DocEstimateQuote) -> String? {
+        guard billing.me?.enabled != false else { return nil }
+        if let extra = q.packCredits {
+            return extra == 0 ? "Из вашего пакета смет".tr : String(format: "Из пакета смет и ещё %@".tr, CreditsText.count(extra))
+        }
+        guard q.credits > 0 else { return nil }
+        return String(format: "Около %@, не больше %@. Лишнее вернётся.".tr, CreditsText.count(q.credits), CreditsText.count(q.maxCredits))
+    }
+
+    @ViewBuilder private var bar: some View {
+        VStack(spacing: 8) {
+            if counting {
+                HStack(spacing: 10) { ProgressView(); Text("Считаем позиции в документах…").font(.subheadline).foregroundStyle(Theme.muted) }.frame(minHeight: 44)
+            } else if let quote, quoteID != nil {
+                if let price = priceText(quote) { Text(price).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center) }
+                if needsTopUp { PlaceLink(place: .credits) { MaketButtonFace(title: "Пополнить", icon: "plus.circle", kind: .second) }.buttonStyle(PressScaleStyle(scale: 0.98)) }
+                PrimaryButton(title: busy ? "Запускаем…" : "Сделать смету", icon: "sparkles") { Task { await confirm() } }.disabled(busy)
+            } else {
+                Text("Сначала посчитаем позиции и покажем цену — это бесплатно").font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                PrimaryButton(title: "Посчитать", icon: "function") { Task { await count() } }.maketDisabled(busy ? "Читаем файлы…" : problem, dims: false)
+                if hasInput, store.priceCity.searchBlock != nil {
+                    PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.bold)).maketWordLink() }.frame(minHeight: 44)
+                }
+            }
+        }
+    }
+
+    /// Запустили: ход здесь же, готовая — одной кнопкой.
+    @ViewBuilder private func launchedCard(_ id: String) -> some View {
+        if let running = center.running.first(where: { $0.id == id }) {
+            DocEstimateProgressCard(job: running)
+        } else if center.saved.contains(where: { $0.id == id }) {
+            MaketEmptyState(clip: "smeta", title: "Смета готова", text: "Она уже в «Моих сметах».")
+            PlaceLink(place: .savedEstimate(id)) { MaketButtonFace(title: "Открыть смету", icon: "doc.text") }.buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+        PlaceLink(place: .estimate) { MaketButtonFace(title: "Мои сметы", icon: "tray.full", kind: .second) }.buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
     /// Чтение файлов и отрисовка листов — вне главного потока: большой PDF не замораживает экран.
@@ -491,21 +435,24 @@ struct DocEstimateNewView: View {
               contingencyPct: contingency, deliveryMode: deliveryPercent ? "percent" : "lines", taxMode: tax.serverValue)
     }
 
-    /// «Рассчитать смету»: сервер считает позиции и цену — ничего не списано. Старый сервер оценок не знает и сразу
-    /// запускает смету (цена — по листам, как в подписи под кнопкой).
+    /// «Посчитать»: сервер считает позиции и цену — ничего не списано. Старый сервер цены до запуска не знает и сразу
+    /// запускает смету.
     private func count() async {
         counting = true; error = nil; needsTopUp = false
         defer { counting = false }
         do {
-            let answer = try await DocEstimateCenter.shared.quote(title: title.trimmingCharacters(in: .whitespaces), city: store.projectCity, text: text, docs: docs, options: options)
+            let answer = try await DocEstimateCenter.shared.quote(title: title.trimmingCharacters(in: .whitespaces), city: store.priceCity.city, text: text, docs: docs, options: options)
             switch answer {
             case .quoted(let id, let found):
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { quote = found; quoteID = id }
+                // Номер — в черновик сразу, до «Сделать смету»: по нему смета найдёт свои документы.
+                saveDraft()
                 Haptics.tap()
-            case .started:
+            case .started(let id):
                 ProposalProfileStore.shared.profile.taxMode = tax
+                keeper.launched()
                 Haptics.success()
-                dismiss()
+                launched = id
             }
         } catch {
             self.error = error.localizedDescription
@@ -513,7 +460,7 @@ struct DocEstimateNewView: View {
         }
     }
 
-    /// «Запустить»: списывается оценка (итог — по факту, не больше потолка), смета считается в фоне.
+    /// «Сделать смету»: списывается оценка (итог — по факту, не больше потолка), смета считается в фоне.
     private func confirm() async {
         guard let quoteID else { return }
         busy = true; error = nil; needsTopUp = false
@@ -522,13 +469,14 @@ struct DocEstimateNewView: View {
             try await DocEstimateCenter.shared.confirm(quoteID, title: title.trimmingCharacters(in: .whitespaces), options: options,
                                                        hasDocs: !docs.isEmpty)
             ProposalProfileStore.shared.profile.taxMode = tax
+            keeper.launched()
             Haptics.success()
             Task { await billing.refresh() }
-            dismiss()
+            withAnimation(.snappy) { launched = quoteID }
         } catch let failure as DocEstimateError {
             self.error = failure.localizedDescription
             if failure.needsTopUp {
-                // Не хватает кредитов: ничего не списано, оценка остаётся — пополнить и снова «Запустить».
+                // Не хватает кредитов: ничего не списано, оценка остаётся — пополнить и нажать ещё раз.
                 needsTopUp = true
                 Task { await billing.refresh() }
             } else {
@@ -541,8 +489,8 @@ struct DocEstimateNewView: View {
             self.error = declined.localizedDescription
         } catch {
             // Ответ не дошёл (обрыв связи): сервер мог уже запустить смету. Номер задания запомнен, оценка остаётся —
-            // повторный «Запустить» второй раз не спишет, а запущенная смета появится в «Считается».
-            self.error = "Нет ответа от сервера. Проверьте интернет и нажмите «Запустить» ещё раз — второй раз не спишем."
+            // повторное нажатие второй раз не спишет, а запущенная смета появится в «Считается».
+            self.error = "Нет ответа от сервера. Проверьте интернет и нажмите «Сделать смету» ещё раз — второй раз не спишем."
         }
     }
 }

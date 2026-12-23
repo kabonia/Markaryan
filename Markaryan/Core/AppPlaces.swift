@@ -49,8 +49,8 @@ enum AppPlace: Hashable, Sendable {
     // Дизайн
     case designPhoto, tryFinish, facade, pictures, materials, furniture, openings, variants, ideas
     case studio, studioRoom(UUID), walk, walkRoom(UUID), movie, clientVideo, panorama, drawings, networks
-    // Деньги
-    case spending, estimate, savedEstimate(String), estimateDocs, houseEstimate, metalEstimate, price, comparePrices, priceRequest(String), quoteCheck
+    // Деньги. `estimateNetworks` — «Что вошло» сметы, сразу «Электрика» и «Сантехника»: сюда ведёт «В смету» со схемы.
+    case spending, estimate, estimateNetworks, savedEstimate(String), estimateDocs, houseEstimate, metalEstimate, price, comparePrices, priceRequest(String), quoteCheck
     case shopping, compareShops, barcode, stores, receipts, scanReceipt, payments, payment(UUID)
     case calculators, calculator(String), myCalculations, calculation(UUID), countPhoto, priceSources, priceList, proposal
     // Работы. `newRemark` — «Снять замечание»: комната, если её уже знаем; `contact` — карточка из книги мастеров.
@@ -87,7 +87,7 @@ extension AppPlace {
         // Страницы
         case .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .openings, .variants, .ideas, .movie, .clientVideo,
              .panorama, .drawings, .networks: return (.design, .page)
-        case .spending, .estimate, .savedEstimate, .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest, .quoteCheck,
+        case .spending, .estimate, .estimateNetworks, .savedEstimate, .estimateDocs, .houseEstimate, .metalEstimate, .price, .comparePrices, .priceRequest, .quoteCheck,
              .shopping, .compareShops, .barcode, .stores, .receipts, .scanReceipt, .payments, .payment, .calculators, .calculator, .myCalculations,
              .calculation, .countPhoto, .priceSources, .priceList, .proposal: return (.money, .page)
         case .schedule, .work, .remarks, .remark, .acceptance, .acceptRoom, .act, .comparePlan, .level, .reports, .report, .team, .invite,
@@ -131,6 +131,7 @@ extension AppPlace {
         case .materialsRoom(let id), .priceRoom(let id): return .room(id, .estimate)
         case .networksRoom(let id), .wall(let id, _): return .room(id, .dims)
         case .drawingsRoom(let id): return .room(id)
+        case .estimateNetworks: return .estimate
         default: return nil
         }
     }
