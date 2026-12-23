@@ -146,7 +146,7 @@ struct PaymentView: View {
                 if line.stage.itemIDs != nil || line.isPaid {
                     MaketActionRow(symbol: "folder", title: "За что платим", detail: names.isEmpty ? "отдельной статьёй".tr : names.joined(separator: ", "), separator: true) { sheet = .items }
                 }
-                MaketActionRow(symbol: "receipt", title: "Приложить квитанцию", detail: line.isPaid ? "сумма не изменится" : "сумма станет оплатой этапа", clip: "receipt") { receipt = true }
+                MaketActionRow(symbol: "doc.text.viewfinder", title: "Приложить квитанцию", detail: line.isPaid ? "сумма не изменится" : "сумма станет оплатой этапа", clip: "receipt") { receipt = true }
             }
             if !receipts.isEmpty {
                 VStack(spacing: 0) {

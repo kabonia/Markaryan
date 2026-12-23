@@ -151,7 +151,7 @@ struct SpendForm: View {
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
         if line == nil {
             MaketActionGroup {
-                MaketActionRow(symbol: "receipt", title: "Есть чек?", detail: "снимите его — сумму вписывать не придётся", clip: "receipt") {
+                MaketActionRow(symbol: "doc.text.viewfinder", title: "Есть чек?", detail: "снимите его — сумму вписывать не придётся", clip: "receipt") {
                     dismiss()
                     open(.scanReceipt)
                 }
@@ -219,7 +219,7 @@ struct SpendForm: View {
             .buttonStyle(PressScaleStyle(scale: 0.98))
         } else if line?.origin == .record, !isRefund {
             MaketActionGroup {
-                MaketActionRow(symbol: "receipt", title: "Приложить чек", detail: "сумма станет точной, второй раз не запишется", clip: "receipt") { attaching = true }
+                MaketActionRow(symbol: "doc.text.viewfinder", title: "Приложить чек", detail: "сумма станет точной, второй раз не запишется", clip: "receipt") { attaching = true }
             }
         }
     }

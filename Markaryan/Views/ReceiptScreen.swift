@@ -538,8 +538,7 @@ struct ReceiptItemsCard: View {
             let shown = showsAll ? items : Array(items.prefix(Self.short))
             VStack(spacing: 0) {
                 ForEach(shown.indices, id: \.self) { index in
-                    PriceRow(shown[index].name, detail: Self.count(shown[index]), text: CalculationEngine.money(shown[index].sum),
-                             separator: index < shown.count - 1 || items.count > shown.count)
+                    row(shown[index], separator: index + 1 < shown.count || items.count > shown.count)
                 }
                 if items.count > shown.count {
                     MaketLink("Все покупки", chevron: false) { withAnimation(.snappy) { showsAll = true } }.frame(maxWidth: .infinity, minHeight: 48)
@@ -547,6 +546,10 @@ struct ReceiptItemsCard: View {
             }
             .padding(.horizontal, 16).softCard()
         }
+    }
+
+    private func row(_ item: ReceiptItem, separator: Bool) -> some View {
+        PriceRow(item.name, detail: Self.count(item), text: CalculationEngine.money(item.sum), separator: separator)
     }
 
     /// «4 × 450 ₽»; количество не разобрали — пусто.

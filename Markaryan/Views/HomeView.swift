@@ -527,7 +527,7 @@ struct HomeView: View {
                     HomeToolRow(icon: "checkmark.shield.fill", title: "Проверка сметы", text: "Фото сметы подрядчика → где завышено, переплата и что забыли.", accent: Theme.sky, badge: "Новое", palette: .violet)
                 }
                 PlaceLink(place: .scanReceipt) {
-                    HomeToolRow(icon: "receipt.fill", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "Новое", palette: .orange)
+                    HomeToolRow(icon: "doc.text.viewfinder", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "Новое", palette: .orange)
                 }
                 // Кино‑рендер отдельной строкой: в карусели его не находили. Открывает витрину — пример видео, кадры, шаги и цена.
                 Button { watch = ShowcaseStart(item: "walk") } label: {

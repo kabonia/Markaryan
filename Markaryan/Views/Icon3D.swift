@@ -29,8 +29,8 @@ enum Icon3D {
         "checkmark.seal.fill": "i3d_acceptance",
         "checkmark.shield.fill": "i3d_quote_check",
         "checkmark.shield": "i3d_quote_check",
-        "receipt.fill": "i3d_receipt",
-        "receipt": "i3d_receipt",
+        // Свой символ «receipt» есть только в iOS 18.2: на прежних версиях место осталось бы пустым.
+        "doc.text.viewfinder": "i3d_receipt",
         "photo.on.rectangle.angled": "i3d_gallery",
         // Проект · быстрые плитки, результат дома
         "figure.walk": "i3d_walk",
@@ -54,7 +54,6 @@ enum Icon3D {
         "square.split.2x2": "i3d_apartment",
         "view.3d": "i3d_360",
         "film.stack.fill": "i3d_reel",
-        "paintroller.fill": "i3d_roller",
         "building.2.fill": "i3d_facade",
         "square.stack.3d.up.fill": "i3d_materials",
         "list.bullet.rectangle.fill": "i3d_full_estimate",

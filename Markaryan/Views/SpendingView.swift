@@ -171,7 +171,7 @@ struct SpendingView: View {
         SectionHeader("Последние траты", note: rows.count > Self.short ? "\(rows.count)" : nil).padding(.top, 6)
         if rows.isEmpty {
             MaketEmptyState(clip: "receipt", title: "Трат пока нет", text: "Запишите первую — или снимите чек, сумма запишется сама.", button: nil)
-            MaketActionGroup { PlaceRow(.scanReceipt, "receipt", "Снять чек", "с QR‑кодом — бесплатно", clip: "receipt", last: true) }
+            MaketActionGroup { PlaceRow(.scanReceipt, "doc.text.viewfinder", "Снять чек", "с QR‑кодом — бесплатно", clip: "receipt", last: true) }
         } else {
             let shown = showsAll ? rows : Array(rows.prefix(Self.short))
             VStack(spacing: 0) {

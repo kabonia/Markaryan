@@ -28,6 +28,11 @@ struct SpendLine: Identifiable, Equatable {
     let record: SpendRecord
 }
 
+/// Окно «Изменить трату» открывается по строке (`navigationDestination(item:)`).
+extension SpendLine: Hashable {
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
 /// Одна покупка целиком: запись или несколько записей с общим номером.
 struct SpendPurchase: Identifiable, Equatable {
     let id: UUID

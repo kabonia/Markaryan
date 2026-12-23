@@ -14,7 +14,7 @@ final class AVAudioSession: @unchecked Sendable {
     enum Mode: String { case `default`, spokenAudio, voiceChat, measurement, moviePlayback }
     struct CategoryOptions: OptionSet {
         let rawValue: Int
-        static let duckOthers = CategoryOptions(rawValue: 1), defaultToSpeaker = CategoryOptions(rawValue: 2), allowBluetooth = CategoryOptions(rawValue: 4)
+        static let duckOthers = CategoryOptions(rawValue: 1), defaultToSpeaker = CategoryOptions(rawValue: 2), allowBluetooth = CategoryOptions(rawValue: 4), mixWithOthers = CategoryOptions(rawValue: 8)
     }
     struct SetActiveOptions: OptionSet { let rawValue: Int; static let notifyOthersOnDeactivation = SetActiveOptions(rawValue: 1) }
     private static let one = AVAudioSession()

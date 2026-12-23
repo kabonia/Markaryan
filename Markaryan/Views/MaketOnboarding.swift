@@ -443,6 +443,7 @@ struct MaketOnboardingView: View {
     private func animateBuild() async {
         guard build == 0 else { return }
         if reduceMotion { build = 1; return }
+        await AppLaunch.shown()
         for step in 1...25 {
             try? await Task.sleep(for: .milliseconds(100))
             withAnimation(.easeOut(duration: 0.1)) { build = Double(step) / 25 }

@@ -78,7 +78,7 @@ struct MaketStageAction {
                     MaketStageAction(title: "Все позиции", icon: "list.bullet.rectangle") { AppNavigator.shared.open(.estimate) })
         case .zakupka:
             return (MaketStageAction(title: "Список покупок", icon: "cart") { push(.shopping) },
-                    MaketStageAction(title: "Чек в траты", icon: "receipt") { open("receipt") })
+                    MaketStageAction(title: "Чек в траты", icon: "doc.text.viewfinder") { open("receipt") })
         case .remont:
             return (MaketStageAction(title: "Задачи", icon: "checklist") { push(.tasks) },
                     MaketStageAction(title: "Фото работ", icon: "camera") { push(.media) })
