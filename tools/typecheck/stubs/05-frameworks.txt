@@ -44,17 +44,28 @@ class SFSpeechRecognitionResult: NSObject { var isFinal: Bool { get }; var bestT
 class SFTranscription: NSObject { var formattedString: String { get } }
 class SFSpeechRecognitionTask: NSObject { func cancel(); func finish(); var isCancelled: Bool { get } }
 class UNUserNotificationCenter: NSObject { class func current() -> UNUserNotificationCenter; var delegate: (any UNUserNotificationCenterDelegate)?; func requestAuthorization(options: UNAuthorizationOptions = []) async throws -> Bool; func requestAuthorization(options: UNAuthorizationOptions = [], completionHandler: @escaping (Bool, Error?) -> Void); func notificationSettings() async -> UNNotificationSettings; func getNotificationSettings(completionHandler: @escaping (UNNotificationSettings) -> Void); func add(_ r: UNNotificationRequest) async throws; func add(_ r: UNNotificationRequest, withCompletionHandler: ((Error?) -> Void)? = nil); func removePendingNotificationRequests(withIdentifiers: [String]); func removeDeliveredNotifications(withIdentifiers: [String]); func removeAllPendingNotificationRequests(); func getPendingNotificationRequests(completionHandler: @escaping ([UNNotificationRequest]) -> Void); func pendingNotificationRequests() async -> [UNNotificationRequest] }
+class UNNotificationAction: NSObject { init(identifier: String, title: String, options: UNNotificationActionOptions = []) }
+struct UNNotificationActionOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let foreground: UNNotificationActionOptions; static let destructive: UNNotificationActionOptions; static let authenticationRequired: UNNotificationActionOptions }
+class UNNotificationCategory: NSObject { init(identifier: String, actions: [UNNotificationAction], intentIdentifiers: [String], options: UNNotificationCategoryOptions = []) }
+struct UNNotificationCategoryOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let customDismissAction: UNNotificationCategoryOptions }
+extension UNUserNotificationCenter { func setNotificationCategories(_ c: Set<UNNotificationCategory>) }
+extension UNMutableNotificationContent { var categoryIdentifier: String { get set } }
 protocol UNUserNotificationCenterDelegate: AnyObject { }
 class UNNotificationSettings: NSObject { var authorizationStatus: UNAuthorizationStatus { get } }
 enum UNAuthorizationStatus: Int { case notDetermined, denied, authorized, provisional, ephemeral }
 struct UNAuthorizationOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let alert: UNAuthorizationOptions; static let sound: UNAuthorizationOptions; static let badge: UNAuthorizationOptions }
-class UNNotificationContent: NSObject { }
-class UNMutableNotificationContent: UNNotificationContent { var title: String; var subtitle: String; var body: String; var sound: UNNotificationSound?; var userInfo: [AnyHashable: Any]; var badge: NSNumber?; var threadIdentifier: String; var interruptionLevel: UNNotificationInterruptionLevel }
+class UNNotificationContent: NSObject { var title: String { get }; var body: String { get }; var userInfo: [AnyHashable: Any] { get } }
+class UNMutableNotificationContent: UNNotificationContent { override var title: String { get set }; var subtitle: String; override var body: String { get set }; var sound: UNNotificationSound?; override var userInfo: [AnyHashable: Any] { get set }; var badge: NSNumber?; var threadIdentifier: String; var interruptionLevel: UNNotificationInterruptionLevel }
 class UNNotificationSound: NSObject { class var `default`: UNNotificationSound { get } }
 class UNNotificationTrigger: NSObject { }
 class UNCalendarNotificationTrigger: UNNotificationTrigger { init(dateMatching: DateComponents, repeats: Bool) }
 class UNTimeIntervalNotificationTrigger: UNNotificationTrigger { init(timeInterval: TimeInterval, repeats: Bool) }
 class UNNotificationRequest: NSObject { init(identifier: String, content: UNNotificationContent, trigger: UNNotificationTrigger?); var identifier: String { get }; var content: UNNotificationContent { get } }
+class UNNotification: NSObject { var date: Date { get }; var request: UNNotificationRequest { get } }
+class UNNotificationResponse: NSObject { var notification: UNNotification { get }; var actionIdentifier: String { get } }
+let UNNotificationDefaultActionIdentifier: String
+let UNNotificationDismissActionIdentifier: String
+struct UNNotificationPresentationOptions: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let badge: UNNotificationPresentationOptions; static let sound: UNNotificationPresentationOptions; static let list: UNNotificationPresentationOptions; static let banner: UNNotificationPresentationOptions }
 class PHPhotoLibrary: NSObject { class func shared() -> PHPhotoLibrary; enum AccessLevel_ { case x }; class func authorizationStatus(for: PHAccessLevel) -> PHAuthorizationStatus; class func requestAuthorization(for: PHAccessLevel) async -> PHAuthorizationStatus; class func requestAuthorization(for: PHAccessLevel, handler: @escaping (PHAuthorizationStatus) -> Void); func performChanges(_ b: @escaping () -> Void) async throws; func performChanges(_ b: @escaping () -> Void, completionHandler: ((Bool, Error?) -> Void)? = nil) }
 enum PHAccessLevel: Int { case addOnly = 1, readWrite }
 enum PHAuthorizationStatus: Int { case notDetermined, restricted, denied, authorized, limited }

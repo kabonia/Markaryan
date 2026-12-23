@@ -177,6 +177,13 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/Walkthrough.swift" "$CORE/ProjectK
 # Мастера и магазины: телефоны и ссылки, специальности по работам, книга контактов, запрос мастеру без цены рынка, ИНН, итог разговора (Craftsmen).
 swiftc -swift-version 5 -O "$CORE/Craftsmen.swift" Tests/Contacts/main.swift -o "$OUT/markaryan-contacts-tests"
 "$OUT/markaryan-contacts-tests"
+# Объект целиком: задачи со своим часом, журнал, команда и «Работы» двух участников, копия, шаблон и файл объекта; когда
+# напомнить о задаче, запрос цен до отправки. Модели — из ProjectModels.swift и CommercialProposal.swift без экранной части.
+{ echo 'import Foundation'; sed -e '/^import SwiftUI$/d' -e '/^import Combine$/d' -e '/^import UIKit$/d' "$CORE/ProjectModels.swift"; } > "$OUT/WorksProjectModels.swift"
+{ echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/WorksPaymentStage.swift"
+# shellcheck disable=SC2086
+swiftc -swift-version 5 $PLAN_FILES "$CORE/ProjectKind.swift" "$CORE/StudioPriceBook.swift" "$CORE/SurfaceShapes.swift" "$CORE/ObjectMoney.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/TaskMoments.swift" "$CORE/TenderDraft.swift" "$OUT/WorksProjectModels.swift" "$OUT/WorksPaymentStage.swift" Tests/Works/Stubs.swift Tests/WorksObject/main.swift -o "$OUT/markaryan-works-object-tests"
+"$OUT/markaryan-works-object-tests"
 # Приёмка в мм: допуски СП, «в норме» как на сервере, пункты для рейтинга подрядчика, мм и дюймы.
 swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main.swift -o "$OUT/markaryan-acceptance-tests"
 "$OUT/markaryan-acceptance-tests"

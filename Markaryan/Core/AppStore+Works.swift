@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import UIKit
 
@@ -196,10 +197,19 @@ extension AppStore {
         await photosReady(objectWorks.remarks.filter { ids.contains($0.id) }.flatMap(\.photosToSend))
         let remarks = objectWorks.remarks.filter { ids.contains($0.id) }
         let text = RemarkMessage.text(remarks, object: projectDisplayName, remind: remind, room: { roomName(of: $0) })
+        return (text, photoFiles(remarks.sorted { $0.number < $1.number }.flatMap(\.photosToSend)))
+    }
+
+    /// Отчёт за день — слова и снимки: раньше уходили только слова.
+    func reportMessage(_ report: DailyReport) async -> (text: String, photos: [URL]) {
+        await photosReady(report.photos)
+        return (ReportMessage.text(report), photoFiles(report.photos))
+    }
+
+    /// Файлы снимков объекта, без повторов; удалённый снимок пропускаем.
+    private func photoFiles(_ ids: [UUID]) -> [URL] {
         var seen = Set<UUID>()
-        let files = remarks.sorted { $0.number < $1.number }.flatMap(\.photosToSend).filter { seen.insert($0).inserted }
-            .compactMap { id in projectPhotos.first { $0.id == id } }.compactMap { projectPhotoURL($0) }
-        return (text, files)
+        return ids.filter { seen.insert($0).inserted }.compactMap { id in projectPhotos.first { $0.id == id } }.compactMap { projectPhotoURL($0) }
     }
 
     /// Удалить замечание; возвращает, что вернёт «Отменить» (`restoreRemark`).
@@ -436,7 +446,7 @@ extension AppStore {
                                          amount: index < amounts.count && amounts[index] > 0 ? CalculationEngine.money(amounts[index]) : "",
                                          due: stage.due, paid: paid)
         }
-        source.jobs = workspace.tasks.map { WaitingSource.Job(id: $0.id, title: $0.title, due: $0.dueDate, done: $0.status == .done) }
+        source.jobs = workspace.tasks.map(Self.waitingJob)
         // Запросы цен без объекта показываем только у открытого: иначе они считались бы у каждого.
         source.offers = TenderCenter.shared.offers(for: workspace.id == Self.looseWorkID ? nil : workspace.id, loose: workspace.id == activeProjectID)
         source.purchase = purchase
@@ -446,7 +456,152 @@ extension AppStore {
     /// Подписи под плитками «Работ».
     func worksDigest(now: Date = Date()) -> WorksDigest {
         WorksDigest(works: objectWorks, rooms: roomNames, team: projectTeam.count,
-                    jobs: projectTasks.map { WaitingSource.Job(id: $0.id, title: $0.title, due: $0.dueDate, done: $0.status == .done) }, now: now)
+                    jobs: projectTasks.map(Self.waitingJob), now: now)
+    }
+
+    private static func waitingJob(_ task: ProjectTask) -> WaitingSource.Job {
+        // Срока нет, а напомнить просили — дело на день напоминания.
+        let clock = task.clock ?? (task.dueDate == nil ? task.remindAt : nil)
+        return WaitingSource.Job(id: task.id, title: task.title, due: task.dueDate ?? task.remindAt, done: task.status == .done,
+                                 clock: clock?.formatted(date: .omitted, time: .shortened) ?? "")
+    }
+
+    // MARK: Мастера выбрали по ценам
+
+    /// Что было в объекте до выбора мастера — для «Отменить».
+    struct WinnerRecord {
+        var line: ProjectBudgetItem
+        /// Строка сметы до выбора; nil — её не было.
+        var before: ProjectBudgetItem?
+        /// Кого добавили в команду и кого убрали.
+        var added: ObjectTeamMember?
+        var removed: ObjectTeamMember?
+    }
+
+    /// Мастера выбрали: сумма и имя — в смету объекта, человек — в команду. Запрос цен другого объекта записываем в него, а не
+    /// в открытый; объекта уже нет — nil, никуда не пишем. `old` — кого заменили: его строка и место в команде переходят к
+    /// новому, если дел за ним ещё нет.
+    @discardableResult
+    func recordWinner(_ bid: TenderBid, of tender: Tender, replacing old: TenderBid? = nil) -> WinnerRecord? {
+        withinObject(of: tender) { putWinner(bid, of: tender, replacing: old) }
+    }
+
+    /// «Отменить» выбор: строка сметы и команда — как были. Оплаченное не трогаем.
+    func undoWinner(_ record: WinnerRecord, of tender: Tender) {
+        _ = withinObject(of: tender) {
+            if let index = budgetItems.firstIndex(where: { $0.id == record.line.id }) {
+                let paid = budgetItems[index].actual
+                if var before = record.before {
+                    before.actual = paid
+                    budgetItems[index] = before
+                } else if paid == 0 {
+                    budgetItems.remove(at: index)
+                }
+            }
+            if let added = record.added { projectTeam.removeAll { $0.id == added.id } }
+            if let removed = record.removed, !projectTeam.contains(where: { $0.id == removed.id }) { projectTeam.append(removed) }
+        }
+    }
+
+    private func withinObject<T>(of tender: Tender, _ change: () -> T) -> T? {
+        guard let object = TenderCenter.shared.object(of: tender), object != activeProjectID else { return change() }
+        return objectName(object) == nil ? nil : SmetaIntentStore.within(object, store: self, change)
+    }
+
+    private func putWinner(_ bid: TenderBid, of tender: Tender, replacing old: TenderBid?) -> WinnerRecord {
+        let id = "tender-\(tender.id)"
+        let before = budgetItems.first { $0.id == id }
+        // Строку могли переименовать: своё название остаётся, а с именем прежнего мастера — меняется.
+        let renamed = before.map { line in old.map { !line.title.contains($0.name) } ?? true } ?? false
+        var line = ProjectBudgetItem(id: id, title: renamed ? before?.title ?? "" : String(format: "Мастер: %@".tr, bid.name))
+        (line.planned, line.actual, line.included) = (bid.total, before?.actual ?? 0, before?.included ?? true)
+        if let index = budgetItems.firstIndex(where: { $0.id == id }) { budgetItems[index] = line } else { budgetItems.append(line) }
+        var record = WinnerRecord(line: line, before: before)
+        // В команду — только объекта, из которого спрашивали цены.
+        let object = TenderCenter.shared.object(of: tender)
+        guard inObject, object == nil || object == activeProjectID else { return record }
+        func index(_ phone: String) -> Int? {
+            guard let key = PhoneRU.normalize(phone) else { return nil }
+            return projectTeam.firstIndex { $0.phone.flatMap(PhoneRU.normalize) == key }
+        }
+        if let old, old.id != bid.id, let at = index(old.phone), isFree(projectTeam[at], of: tender) { record.removed = projectTeam.remove(at: at) }
+        guard index(bid.phone) == nil else { return record }
+        let firm = bid.company?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let member = ObjectTeamMember(name: bid.name, role: (firm.isEmpty ? ContactRole.master : ContactRole.brigade).rawValue,
+                                      phone: PhoneRU.normalize(bid.phone) ?? bid.phone, note: String(format: "Выбран по ценам: «%@»".tr, tender.title),
+                                      contactID: ContactsBook.shared.find(phone: bid.phone)?.id)
+        projectTeam.append(member)
+        record.added = member
+        return record
+    }
+
+    /// Человека добавил сам выбор по этому запросу, и работ, замечаний и задач за ним нет — его место свободно.
+    private func isFree(_ member: ObjectTeamMember, of tender: Tender) -> Bool {
+        let notes = ["Выбран по ценам: «%@»", "Подрядчик по тендеру «%@»"].map { String(format: $0.tr, tender.title) }
+        guard let note = member.note, notes.contains(note) else { return false }
+        let own = duties(of: member)
+        return own.remarks.isEmpty && own.works.isEmpty && own.tasks.isEmpty
+    }
+
+    // MARK: Итог разговора
+
+    /// О чём договорились по телефону — задачами со своим часом: «Перезвонить» напомнит ровно в это время, «Приезд» —
+    /// накануне и за час.
+    func addCallTasks(_ call: PendingCall, agreed: String, visit: Date?, callBack: Date?) {
+        let notes = agreed.trimmingCharacters(in: .whitespacesAndNewlines)
+        var added: [ProjectTask] = []
+        if let callBack {
+            added.append(ProjectTask(title: CallRecap.callBackTask(call), assignee: call.name, dueDate: callBack, notes: notes,
+                                     assigneePhone: call.phone).reminding(at: callBack))
+        }
+        if let visit {
+            added.append(ProjectTask(title: CallRecap.visitTask(call), assignee: call.name, dueDate: visit, notes: notes,
+                                     assigneePhone: call.phone).reminding(at: nil))
+        }
+        guard !added.isEmpty else { return }
+        projectTasks.insert(contentsOf: added, at: 0)
+    }
+}
+
+// MARK: - «Мои мастера» и объекты
+
+/// Карточку поправили в книге — копии имени и номера в командах и задачах всех объектов едут следом, откуда бы ни правили.
+@MainActor enum ContactFollower {
+    private static var token: AnyCancellable?
+    private static var known: [CraftContact] = []
+
+    static func start(_ store: AppStore) {
+        let book = ContactsBook.shared
+        known = book.contacts
+        token = book.$contacts.dropFirst().sink { [weak store] next in
+            let changes = ContactChange.list(from: known, to: next)
+            known = next
+            guard !changes.isEmpty else { return }
+            // Значение приходит чуть раньше, чем книга его запишет, — объекты правим следующим шагом.
+            Task { @MainActor in store?.contactsChanged(changes) }
+        }
+    }
+}
+
+extension ContactsBook {
+    /// Исправить названную цену. `index` — из `CraftContact.datedQuotes`.
+    func setQuote(_ quote: CraftQuote, at index: Int, of id: UUID) {
+        guard var card = contact(id), card.setQuote(quote, at: index) else { return }
+        upsert(card)
+    }
+
+    /// Удалить названную цену; возвращает её — для «Отменить» (`restoreQuote`).
+    @discardableResult
+    func removeQuote(at index: Int, of id: UUID) -> CraftQuote? {
+        guard var card = contact(id), let removed = card.removeQuote(at: index) else { return nil }
+        upsert(card)
+        return removed
+    }
+
+    func restoreQuote(_ quote: CraftQuote, at index: Int, of id: UUID) {
+        guard var card = contact(id) else { return }
+        card.insertQuote(quote, at: index)
+        upsert(card)
     }
 }
 
