@@ -384,7 +384,7 @@ struct BalanceChip: View {
 
     var body: some View {
         if Self.hasServer && billing.me?.enabled != false {
-            let credits = billing.me?.credits
+            let credits = billing.shownCredits
             VStack(spacing: -1) {
                 Text(verbatim: credits.map { $0.formatted() } ?? "…")
                     .maketFont(19, .black, relativeTo: .headline, digits: true)
@@ -411,7 +411,7 @@ struct BalanceChip: View {
 
     /// «Баланс: 21 кредит. Пополнить» — русские формы по числу; на других языках — ключ каталога.
     private var accessibilityText: String {
-        guard let credits = billing.me?.credits else { return "Баланс загружается…".tr }
+        guard let credits = billing.shownCredits else { return "Баланс загружается…".tr }
         if AppLanguage.isRussian { return "Баланс: " + CreditsText.count(credits) + ". Пополнить" }
         return String(format: "Баланс: %lld кредитов. Пополнить".tr, credits)
     }

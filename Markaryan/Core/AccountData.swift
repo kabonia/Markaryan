@@ -30,8 +30,8 @@ enum AccountData {
 
     /// Архив: копия каждого объекта и свой прайс (их приложение открывает обратно), фото, видео, рендеры, прогулки и сметы в PDF обычными
     /// файлами → zip средствами системы (NSFileCoordinator .forUploading). Что‑то не скопировалось — остальное всё равно в архиве, а `warning`
-    /// говорит, чего в нём нет.
-    @MainActor static func archive(_ store: AppStore) async throws -> (url: URL, warning: String?) {
+    /// говорит, чего в нём нет. `progress` — доля готового; «Отменить» — отмена задачи, временное убираем за собой.
+    @MainActor static func archive(_ store: AppStore, progress: (@MainActor @Sendable (Double) -> Void)? = nil) async throws -> (url: URL, warning: String?) {
         let fm = FileManager.default
         // Прежние архивы уже отправлены, а места занимают столько же, сколько сами данные.
         for old in (try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: nil)) ?? [] where old.lastPathComponent.hasPrefix("Export-") { try? fm.removeItem(at: old) }
@@ -44,7 +44,9 @@ enum AccountData {
         defer { for place in [folder, parts] { try? fm.removeItem(at: place) } }
         store.flush()
         var copies: [AccountArchive.Item] = [], lost: [String] = [], cut: [String] = []
-        for object in store.projectWorkspaces {
+        for (index, object) in store.projectWorkspaces.enumerated() {
+            try Task.checkCancellation()
+            progress?(0.6 * Double(index) / Double(max(store.projectWorkspaces.count, 1)))
             guard let copy = try? await store.exportBackup(object.id), let own = take(copy.url, into: parts) else { lost.append(object.displayName); continue }
             copies.append(AccountArchive.Item(source: own, folder: .objects, title: object.displayName))
             if copy.skipped > 0 { cut.append(object.displayName) }
@@ -56,7 +58,7 @@ enum AccountData {
         }
         let prices = WorksPriceCSV.own()
         let readme = AccountArchive.readme(app: Brand.name, objects: copies.count, prices: prices != nil)
-        return try await Task.detached(priority: .userInitiated) {
+        let work = Task.detached(priority: .userInitiated) {
             var lostFiles = 0
             // Сметы — теми же PDF, что уходят из «Отправить».
             let items = files + estimates.compactMap { estimate -> AccountArchive.Item? in
@@ -71,7 +73,13 @@ enum AccountData {
                     try fm.copyItem(at: source, to: target)
                 } catch { lostFiles += 1 }
             }
-            for (source, path) in AccountArchive.layout(items) { copy(source, to: folder.appendingPathComponent(path)) }
+            let plan = AccountArchive.layout(items)
+            for (index, file) in plan.enumerated() {
+                try Task.checkCancellation()
+                if index % 10 == 0, let progress { let part = 0.6 + 0.3 * Double(index) / Double(plan.count); await progress(part) }
+                copy(file.source, to: folder.appendingPathComponent(file.path))
+            }
+            try Task.checkCancellation()
             // Всё, чему своей папки нет: 3D‑модели, панорамы, расчёты.
             let rest = folder.appendingPathComponent(AccountArchive.Folder.rest.rawValue.tr, isDirectory: true)
             func inside(_ place: URL) -> [URL] { (try? fm.contentsOfDirectory(at: place, includingPropertiesForKeys: nil)) ?? [] }
@@ -85,8 +93,11 @@ enum AccountData {
             }
             if let prices { try Data(prices.utf8).write(to: folder.appendingPathComponent(AccountArchive.prices.tr + ".csv")) }
             try Data(readme.utf8).write(to: folder.appendingPathComponent("Прочтите".tr + ".txt"))
-            return (try zip(folder, into: root), AccountArchive.warning(objects: lostObjects, files: lostFiles, partial: partial))
-        }.value
+            try Task.checkCancellation()
+            if let progress { await progress(0.92) }
+            return (url: try zip(folder, into: root), warning: AccountArchive.warning(objects: lostObjects, files: lostFiles, partial: partial))
+        }
+        return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 
     private static let photoFolder = "MarkaryanProjectPhotos"
