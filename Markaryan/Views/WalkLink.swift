@@ -18,7 +18,7 @@ enum WalkShareLink {
 
     /// Кадры прогулки этой комнаты или квартиры: нарисованные раньше, иначе — виды с 3D‑модели.
     @MainActor static func frames(_ map: WalkMap, bodies: [WallBody]?, setting: ObjectSetting? = nil,
-                                  progress: (Double) -> Void = { _ in }) async -> Pack? {
+                                  progress: @MainActor (Double) -> Void = { _ in }) async -> Pack? {
         func name(_ room: Int?) -> String { room.flatMap { map.rooms.indices.contains($0) ? map.rooms[$0].name : nil } ?? "" }
         if let ready = PhotoTourStore.load(PhotoTourStore.key(map)), ready.count > 1 {
             return Pack(frames: Array(ready.prefix(limit)), rooms: ready.map { name($0.room) }, drawn: true)

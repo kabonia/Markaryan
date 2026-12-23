@@ -141,17 +141,8 @@ struct FloorPlanDetailView: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .sheet(item: $openedPhoto) { item in
-            NavigationStack {
-                RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Рендер", editing: proposal.map { .init(planID: planID, proposalID: $0.id) })
-                    .toolbar {
-                        if proposal != nil {
-                            ToolbarItem(placement: .primaryAction) {
-                                Button { openedPhoto = nil; openStudio(.render) } label: { Label("Править", systemImage: "hand.draw") }
-                            }
-                        }
-                    }
-            }
+        .fullScreenCover(item: $openedPhoto) { item in
+            RenderResultView(image: item.image, title: proposal?.title ?? plan?.name ?? "Рендер", editing: proposal.map { .init(planID: planID, proposalID: $0.id) })
         }
         .sheet(item: $comparison) { item in NavigationStack { EngineComparisonView(comparison: item) } }
         .sheet(isPresented: $showOpenings) { if let plan { OpeningsListView(plans: [plan]) } }

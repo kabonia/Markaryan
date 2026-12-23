@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 import CryptoKit
 
 // MARK: - «Материалы»: свои образцы, мебель по фото и 3D‑модели. Одно хранилище на всё: «Отделка» студии, «Примерить отделку»,

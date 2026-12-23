@@ -268,7 +268,7 @@ struct CineWalkScreen: View {
         .statusBarHidden()
         .onAppear { refreshRedraw() }
         .onDisappear { redrawTask?.cancel() }
-        .onChange(of: current?.revision) { _, _ in player.load(shownVideo) }
+        .onChange(of: current?.revision) { _, _ in player.load(shownVideo); player.play() }
         .sheet(isPresented: $linking) {
             WalkLinkSheet(source: .frames(shownFrames, rooms: shownFrames.indices.map { roomName($0) }), title: title)
         }

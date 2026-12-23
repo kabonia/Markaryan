@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 import Combine
 
 // MARK: - «Фасад дома»: фото → каким сделать → результат. Можно и без фото — описать словами.
