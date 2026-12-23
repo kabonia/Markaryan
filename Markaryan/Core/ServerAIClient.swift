@@ -271,8 +271,8 @@ struct ServerAIClient: AIEngine {
     let base: URL
     /// The model the user picked for the design (OpenRouter id): the server tries it first. Nil — the server's order.
     var designModel: String? = nil
-    /// Свой ключ платного разбора (`structured`): повтор с ним — и после закрытия приложения — сервер отдаёт без второй
-    /// оплаты. nil — новый на каждый вызов.
+    /// Свой ключ платного разбора (`structured`) или дизайна: повтор с ним — и после закрытия приложения — сервер отдаёт без
+    /// второй оплаты. nil — новый на каждый вызов.
     var requestKey: String? = nil
     /// "helper": the server answers with its cheap, fast model (the in-app helper).
     var tier: String? = nil
@@ -281,9 +281,8 @@ struct ServerAIClient: AIEngine {
     /// Служебная просьба помощнику, а не вопрос человека: "prompt" — перевод пожеланий к картинке, часть рендера. Новый сервер в
     /// вопросы дня её не считает.
     var purpose: String? = nil
-    /// Дизайн: свой ключ запроса и ключ оплаченного, за которым идёт второй заход (в первом не вышло ни одного предмета), —
-    /// он за счёт сервера или никакой.
-    var requestKey: String? = nil
+    /// Дизайн: ключ оплаченного, за которым идёт второй заход (в первом не вышло ни одного предмета), — он за счёт сервера или
+    /// никакой.
     var redoOf: String? = nil
     /// Ключ вопроса помощнику: поток оборвался — тихий повтор тем же ключом отдаёт тот же ответ, а не второй вопрос.
     private let questionKey = UUID().uuidString

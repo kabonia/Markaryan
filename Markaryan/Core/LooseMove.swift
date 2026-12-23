@@ -153,13 +153,10 @@ struct LooseMove {
         return known
     }
 
-    /// Комната задачи — по имени поля: связь с комнатой у задач появляется вместе с разделом «Комната».
-    private static func room(of task: ProjectTask) -> String? { RecordTree(task)?["roomID"]?.text }
-
     private mutating func moveTasks(_ rooms: Set<String>) {
         let from = loose.object
         let tasks = from.tasks.filter { task in
-            if let room = Self.room(of: task), rooms.contains(room) { return parts.contains(.rooms) }
+            if let room = task.roomID?.uuidString, rooms.contains(room) { return parts.contains(.rooms) }
             return parts.contains(.works)
         }
         home.object.tasks = Self.woven(tasks, into: home.object.tasks, by: \.createdAt)
@@ -300,14 +297,23 @@ struct LooseMove {
     }
 
     private static func joined(_ item: ShoppingItem, into mine: ShoppingItem, reserves: (Double, Double)) -> ShoppingItem? {
-        guard let a = RecordTree(mine), let b = RecordTree(item), var out: ShoppingItem = a.summed(b, ["quantity", "boughtCount", "spentRecorded", "fixedPacks"]).value() else { return nil }
+        guard let a = RecordTree(mine), let b = RecordTree(item), var out: ShoppingItem = a.summed(b, ["quantity", "fixedPacks"]).value() else { return nil }
+        // Фасовка бывает разной: две канистры по 10 л — это четыре по 5 л.
+        let ratio = item.packs(of: mine)
         // Один и тот же расчёт в обоих списках — количество по вкладам, а не вдвое больше.
         if !out.contributions.isEmpty { out.recalculate() }
         // Количество поправлено руками хотя бы в одном списке — складываем то, что показано.
-        if mine.manualCount != nil || item.manualCount != nil { out.manualCount = mine.buyCount(reserve: reserves.1) + item.buyCount(reserve: reserves.0) }
+        if mine.manualCount != nil || item.manualCount != nil { out.manualCount = mine.buyCount(reserve: reserves.1) + item.buyCount(reserve: reserves.0) * ratio }
         out.status = mine.status == item.status ? mine.status : .needed
+        out.boughtCount = mine.boughtCount + item.boughtCount * ratio
+        out.plannedPrice = mine.plannedPrice ?? item.plannedPrice.map { $0 / ratio }
+        out.actualPrice = mine.actualPrice ?? item.actualPrice.map { $0 / ratio }
         let paid = (mine.actualPrice ?? 0) * mine.boughtCount + (item.actualPrice ?? 0) * item.boughtCount
         if mine.actualPrice != nil, item.actualPrice != nil, out.boughtCount > 0 { out.actualPrice = paid / out.boughtCount }
+        // Записанное в «Потрачено» — покупками обеих позиций.
+        var both = mine
+        both.addRecorded(from: item)
+        (out.recorded, out.spentRecorded) = (both.recorded, both.spentRecorded)
         out.note = mine.note == item.note || item.note.isEmpty ? mine.note : [mine.note, item.note].filter { !$0.isEmpty }.joined(separator: " · ")
         return out
     }

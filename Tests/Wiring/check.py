@@ -81,8 +81,10 @@ purge_plan = body("DataDeletion+App.swift", r"func purge\(plan ?\w*: FloorPlan")
 renders = bool(anywhere(r"class RoomRenderJobs"))
 check("Удаление комнаты: рендеры", "RoomRenderJobs" not in delete_plan and "RoomRenderJobs.shared.stop" in purge_plan,
       "остановка рендеров стоит в deletePlan, а не в purge(plan:) — «Отменить» вернёт комнату без них", when=renders)
-check("Удаление комнаты: прогулки", "ofOtherVariants" not in delete_plan and "Walk" in purge_plan,
-      "прогулки других вариантов чистит deletePlan — «Отменить» их не вернёт", when=bool(anywhere(r"ofOtherVariants")))
+check("Удаление комнаты: прогулки и сканы после ремонта", "otherWalkTargets(" in purge_plan and "scanTargets(" in purge_plan and "purge(plan: scan" not in delete_plan,
+      "прогулки других вариантов или сканы стираются мимо purge(plan:) — «Отменить» их не вернёт", when=renders)
+check("Удаление комнаты: оплаченный дизайн", before(purge_plan, "keepDesigns(", "UndoTrash.put("),
+      "варианты дизайна нужно положить в «Оплаченные» раньше, чем уедут их картинки", when=bool(anywhere(r"func keepDesigns\(")))
 
 # --- Уведомления и сообщения ------------------------------------------------------------------------------------------
 

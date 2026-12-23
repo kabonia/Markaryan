@@ -33,7 +33,9 @@ struct ProjectDeletionPreview: Identifiable {
     static func preview(_ id: UUID, store: AppStore) -> ProjectDeletionPreview? {
         guard let workspace = store.workspaceSnapshot(id) else { return nil }
         let footprint = footprint(workspace)
-        return ProjectDeletionPreview(id: id, summary: DataDeletion.summary(footprint, targets: DataDeletion.targets(footprint)))
+        var summary = DataDeletion.summary(footprint, targets: DataDeletion.targets(footprint))
+        summary.paid += workspace.floorPlans.flatMap(\.proposals).filter(\.isPaid).count
+        return ProjectDeletionPreview(id: id, summary: summary)
     }
 
     /// Удалить объект целиком: всё его — с диска и из списков; оплаченное — в «Оплаченные». Ничего от него не остаётся
@@ -49,6 +51,7 @@ struct ProjectDeletionPreview: Identifiable {
         let footprint = footprint(workspace)
         let targets = DataDeletion.targets(footprint)
         let name = footprint.name
+        for plan in workspace.floorPlans { keepDesigns(plan.proposals, of: plan, projectName: name) }
 
         // Списки в памяти — сразу. Сметы — маленькие JSON: в архив здесь же, потом из списка смет.
         let estimates = targets.filter { $0.kind == .docEstimate }
@@ -148,28 +151,42 @@ struct ProjectDeletionPreview: Identifiable {
 
     // MARK: Комната
 
-    /// Всё сохранённое по комнате: рендеры студии, презентации, примерка отделки, её прогулки и 360°, 3D‑модель скана.
-    /// Зовёт AppStore.deletePlan, пока комната ещё в списке: файлы ждут «Отменить», вышло время — оплаченное в «Оплаченных».
-    /// В списке её уже нет (удалили в студии, там своя отмена) — сразу насовсем.
+    /// Всё сохранённое по комнате: варианты дизайна, рендеры студии, презентации, примерка отделки, прогулки и 360° всех её
+    /// вариантов, 3D‑модель скана и сканы после ремонта. Зовёт AppStore.deletePlan, пока комната ещё в списке: файлы ждут
+    /// «Отменить», вышло время — оплаченное в «Оплаченных». В списке её уже нет (удалили в студии, там своя отмена) — сразу
+    /// насовсем.
     static func purge(plan: FloorPlan, projectName: String?) {
-        let keys = derivedKeys([plan])
-        let targets = DataDeletion.roomTargets(plan.id, name: plan.name, proposals: plan.proposals.map(\.id), modelFile: plan.modelFilename,
+        let store = AppStore.main(), keys = derivedKeys([plan])
+        var targets = DataDeletion.roomTargets(plan.id, name: plan.name, proposals: plan.proposals.map(\.id), modelFile: plan.modelFilename,
                                                scanFolder: plan.scan3D?.folder, walks: keys.walks, live360: keys.live360)
-        let undo = AppStore.main().roomUndo(plan.id)
+        targets += otherWalkTargets(plan)
+        for scan in store.objectWorks.scans.filter({ $0.roomID == plan.id }).compactMap(\.plan) { targets += scanTargets(scan) }
+        let undo = store.roomUndo(plan.id)
         for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
+        // Варианты дизайна — в «Оплаченные» сразу, пока их картинки на месте; вернут комнату — уйдут оттуда.
+        let designs = keepDesigns(plan.proposals, of: plan, projectName: projectName)
         // Черновик предложения по цене дизайна — вместе с комнатой, но не раньше, чем пройдёт время «Отменить».
         let draft = ProposalDraftStore.room(plan.id)
-        guard let undo else { ProposalDraftStore.clear(draft); erase(targets, projectName: projectName); return }
+        guard let undo else {
+            RoomRenderJobs.shared.stop(in: [plan])
+            ProposalDraftStore.clear(draft)
+            erase(targets, projectName: projectName)
+            return
+        }
         let tasks = tasks(of: plan, keys)
         // Плашка готового вела бы в пустоту.
         for item in TaskCenter.shared.items where item.finished && tasks.contains(item.id) { TaskCenter.shared.dismiss(item.id) }
         let files = targets.filter(\.exists).map { UndoTrash.put($0, projectName: projectName) }
         UndoCenter.shared.deleted(.room, files: files, gone: {
             // Возвращать уже не будут: рисовать для неё больше нечего, а что успело прийти за эти секунды — убрать следом.
+            RoomRenderJobs.shared.stop(in: [plan])
             for item in TaskCenter.shared.running where item.stoppable && tasks.contains(item.id) { LiveProgress.shared.cancel(item.id) }
             ProposalDraftStore.clear(draft)
             erase(targets, projectName: projectName)
-        }, undo: undo)
+        }, undo: {
+            undo()
+            designs.forEach { PaidArchive.delete($0) }
+        })
     }
 
     /// Задачи ИИ этой комнаты — по их номерам (`LiveProgress.start`).

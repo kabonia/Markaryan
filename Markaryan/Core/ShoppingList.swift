@@ -835,7 +835,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     var recordedCount: Double? { lastPurchase?.count }
 
     /// Записи с суммой, вписанной прежней версией: её покупки номера не имеют.
-    fileprivate var allRecorded: [ShoppingRecorded] {
+    var allRecorded: [ShoppingRecorded] {
         guard recorded.isEmpty, spentRecorded > 0 else { return recorded }
         return [ShoppingRecorded(purchase: nil, count: countedRecorded, amount: spentRecorded, at: .distantPast)]
     }
@@ -853,9 +853,40 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         setRecorded(list)
     }
 
-    fileprivate mutating func setRecorded(_ list: [ShoppingRecorded]) {
+    mutating func setRecorded(_ list: [ShoppingRecorded]) {
         recorded = list
         spentRecorded = list.reduce(0) { $0 + $1.amount }
+    }
+
+    /// Сколько в одной единице покупки: 10 — в канистре на 10 л, 1 — у того, что берут без упаковки.
+    private var packSize: Double {
+        if let size = package?.size, size > 0 { return size }
+        if let packs = fixedPacks, packs > 0, quantity > 0 { return quantity / Double(packs) }
+        return 1
+    }
+
+    /// Сколько единиц покупки `own` в одной единице этой позиции: канистра на 10 л — это две по 5 л.
+    func packs(of own: ShoppingItem) -> Double {
+        if own.fixedPacks != nil, fixedPacks != nil { return 1 }
+        return packSize / own.packSize
+    }
+
+    /// «Без объекта» переехало в объект, две одинаковые позиции стали одной: записанное в «Потрачено» — обеих, по номерам
+    /// покупок (траты переезжают вместе со списком). Звать раньше, чем меняются купленное и цена: по ним считается записанное
+    /// прежней версией.
+    mutating func addRecorded(from other: ShoppingItem) {
+        let ratio = other.packs(of: self)
+        var list = allRecorded
+        for part in other.allRecorded {
+            let count = part.count * ratio
+            if let i = list.firstIndex(where: { $0.purchase == part.purchase }) {
+                let at = max(list[i].at, part.at)
+                list[i] = ShoppingRecorded(purchase: part.purchase, count: list[i].count + count, amount: list[i].amount + part.amount, at: at)
+            } else {
+                list.append(ShoppingRecorded(purchase: part.purchase, count: count, amount: part.amount, at: part.at))
+            }
+        }
+        setRecorded(list)
     }
 }
 

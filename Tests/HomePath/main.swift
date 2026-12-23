@@ -304,16 +304,20 @@ signed.schedule = [job("Ламинат", -5, -1, .done, place: "Гостиная
 states = RoomWorkState.all(plans: house, tasks: [], works: signed)
 same(states[wc.id], .accepted, "акт подписан — «принята»")
 same(states[hall.id], .done, "по графику готово")
-same(RoomNames.tasks(of: wc.id, plans: house, tasks: [ProjectTask(title: "Залить пол"), ProjectTask(title: "Сантехника", notes: "САНУЗЕЛ")]).map(\.title),
+same(RoomTasks.tasks(of: wc.id, plans: house, tasks: [ProjectTask(title: "Залить пол"), ProjectTask(title: "Сантехника", notes: "САНУЗЕЛ")]).map(\.title),
      ["Сантехника"], "дела комнаты — по названию и заметкам")
 let small = room("Зал")
-check(RoomNames.tasks(of: small.id, plans: [small], tasks: [ProjectTask(title: "Залить стяжку")]).isEmpty, "«залить» — не зал")
+check(RoomTasks.tasks(of: small.id, plans: [small], tasks: [ProjectTask(title: "Залить стяжку")]).isEmpty, "«залить» — не зал")
 let green = room("Зелёная комната")
-same(RoomNames.tasks(of: green.id, plans: [green], tasks: [ProjectTask(title: "Краска в зеленую комнату")]).count, 1, "«ё» и «е» — одно")
+same(RoomTasks.tasks(of: green.id, plans: [green], tasks: [ProjectTask(title: "Краска в зеленую комнату")]).count, 1, "«ё» и «е» — одно")
+
+same(RoomTasks.tasks(of: one.id, plans: house, tasks: [ProjectTask(title: "Плитка в санузле", roomID: one.id)]).count, 1, "привязка к комнате важнее слов")
+states = RoomWorkState.all(plans: house, tasks: [ProjectTask(title: "Плитка в санузле", status: .inProgress, roomID: one.id)])
+check(states[one.id] == .inProgress && states[wc.id] == .notStarted, "…и в состоянии комнаты")
 
 // Похожие слова — не комната: «Гарантия» — не гараж, «Подвести» — не подвал, «балка» — не балкон.
 let rare = [room("Гараж"), room("Подвал"), room("Балкон"), room("Санузел")]
-func named(_ place: Int, _ title: String) -> Bool { !RoomNames.tasks(of: rare[place].id, plans: rare, tasks: [ProjectTask(title: title)]).isEmpty }
+func named(_ place: Int, _ title: String) -> Bool { !RoomTasks.tasks(of: rare[place].id, plans: rare, tasks: [ProjectTask(title: title)]).isEmpty }
 check(!named(0, "Гарантия на окна") && !named(1, "Подвести воду к мойке") && !named(2, "Усилить балку"), "похожее слово — не комната")
 check(named(0, "Ворота в гараже") && named(1, "Свет в подвале") && named(2, "Утеплить балкон") && named(3, "Плитка в санузле"), "падежи комнат")
 
