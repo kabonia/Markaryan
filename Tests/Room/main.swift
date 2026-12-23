@@ -737,6 +737,43 @@ same(plain.features[0].wall, PlanWalls.numbered(plain).min { PlanMath.distance(p
 
 same(FloorPlan.starting([p(0, 0), p(1, 0)], like: kept.floorPolygon).count, 2, "Не контур — не трогаем")
 
+// MARK: Обмер и сверка рулеткой: на двух телефонах и после «Переснять» (сама сверка — раздел «Измерить»)
+
+func tape(_ wall: Int, _ length: Double, _ made: Double) -> RoomMeasure.Check { RoomMeasure.Check(wall: wall, length: length, date: day(made)) }
+var taped = room("По фото", [(0, 0), (4, 0), (4, 3), (0, 3)])
+taped.measure = RoomMeasure(method: "photo")
+let beforeTape = taped
+taped.measure?.checks = [tape(0, 4, 1)]
+check(PlanChange.differs(beforeTape, taped) && !PlanChange.sameStorage(beforeTape, taped), "Размер совпал, стены не двигали — сверка всё равно уходит соавторам")
+
+var hisTape = beforeTape, herTape = beforeTape
+hisTape.measure = RoomMeasure(method: nil, checks: [tape(1, 3, 5), tape(0, 4, 2)])
+herTape.measure?.checks = [tape(0, 4, 4), tape(3, 2.8, 4), tape(9, 4, 4)]
+let bothTapes = hisTape.joining(herTape, mine: hisTape) { _ in true }
+same(bothTapes.measure?.checks, [tape(0, 4, 4), tape(1, 3, 5)], "Она сверила стену А, он — стену Б: у каждой стены последняя сверка, чужая длина не прилипает")
+same(bothTapes.measure?.method, "photo", "Способ обмера не теряется, даже если вторая сторона его не знает")
+var plainTape = beforeTape
+plainTape.measure = nil
+same(plainTape.joining(taped, mine: plainTape) { _ in true }.measure, taped.measure, "Прежняя версия приложения сохранила комнату — обмер вернулся")
+check(plainTape.joining(plainTape, mine: plainTape) { _ in true }.measure == nil, "Записи нет ни у кого")
+
+// Пересняли, и камера начала с другой стены: точность новой съёмки, а сверенная после неё стена осталась той же стеной.
+var lidar = room("Скан", [(0, 0), (4, 0), (4, 3), (0, 3)], source: .lidar)
+lidar.floorPolygon = [p(4, 3), p(0, 3), p(0, 0), p(4, 0)]
+lidar.measure = RoomMeasure(method: "scan", checks: [tape(2, 4, 6)])
+let measuredAgain = retake(lidar, over: taped)
+same(measuredAgain.measure?.method, "scan", "Переснять — способ новый")
+same(measuredAgain.measure?.checks.map(\.wall), [0], "Сверка — у «Стены А», прежних сверок нет")
+check(retake(room("Скан", [(0, 0), (4, 0), (4, 3), (0, 3)], source: .lidar), over: taped).measure == nil, "У новой съёмки записи нет — прежняя к ней не относится")
+
+// Комнаты прежней версии: поля нет — читаются как раньше.
+var formerRoom = try JSONSerialization.jsonObject(with: JSONEncoder().encode(taped)) as! [String: Any]
+formerRoom["measure"] = nil
+let plainRoom = try JSONDecoder().decode(FloorPlan.self, from: JSONSerialization.data(withJSONObject: formerRoom))
+check(plainRoom.measure == nil && plainRoom.name == "По фото", "Старая комната читается, способ не записан")
+formerRoom["measure"] = "ой"
+check((try? JSONDecoder().decode(FloorPlan.self, from: JSONSerialization.data(withJSONObject: formerRoom)))?.name == "По фото", "Непонятный обмер не роняет комнату")
+
 // MARK: Вкладка «Дизайн»: какая комната показана
 
 let earlier = inFlat(room("Кухня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 1), later = inFlat(room("Спальня", [(0, 0), (3, 0), (3, 3), (0, 3)]), 0, made: 2)
@@ -751,6 +788,65 @@ var worked = earlier
 worked.proposals = [design("Поздний", "", made: 9)]
 same(DesignTab.chosen(saved: "", plans: [worked, later]), .room(earlier.id), "Новый дизайн — тоже работа")
 check(DesignTab.chosen(saved: "", plans: []) == nil, "Комнат нет")
+
+// MARK: «Как в гостиной» и вкусы
+
+var cosy = design("Тёплый минимализм", "Скандинавский", made: 5)
+(cosy.floor.material, cosy.floor.color) = ("Дуб натуральный", "#C8A27A")
+(cosy.walls.material, cosy.walls.color) = ("Краска", "#F4EFE6")
+var lounge = room("Гостиная", [(0, 0), (5, 0), (5, 4), (0, 4)]), den = room("Кабинет", [(0, 0), (3, 0), (3, 3), (0, 3)]), bare = room("Спальня", [(0, 0), (4, 0), (4, 3), (0, 3)])
+lounge.proposals = [design("Прежний", "Лофт", made: 9), cosy]
+den.proposals = [design("Кабинет", "Современный", made: 6)]
+same(RoomExample.list(for: bare.id, in: [bare, lounge, den]).map(\.name), ["Кабинет", "Гостиная"], "Комнаты с дизайном, новый — первым; своя и пустая — нет")
+same(RoomExample.list(for: den.id, in: [bare, lounge, den]).map(\.style), ["Скандинавский"], "Стиль — выбранного варианта, а не самого нового")
+let sample = RoomExample.list(for: bare.id, in: [lounge])[0]
+same(sample.wish, "Сделай как в комнате «Гостиная»: пол — Дуб натуральный (#C8A27A), стены — Краска (#F4EFE6).", "Для ИИ — пол и цвет стен")
+check(RoomExample.list(for: bare.id, in: [bare]).isEmpty, "Других комнат с дизайном нет — предлагать нечего")
+let remembered = ["Меня зовут Анна", "Любит тёплое дерево", "Не любит ковры", "Ремонт на кухне начнут в марте", "Стены 2,7 м", "Мастер Иван +7 900 123‑45‑67, любит белый чай",
+                  "Любит тёплое дерево", "Prefers light walls", "喜欢木地板"]
+same(DesignTastes.pick(remembered), ["Любит тёплое дерево", "Не любит ковры", "Prefers light walls", "喜欢木地板"], "Вкусы — без имён, дат, размеров и повторов")
+same(DesignTastes.wishes(" кровать 180 см ", example: sample, tastes: ["без ковров"]),
+     "кровать 180 см. " + sample.wish + " Вкусы хозяев: без ковров.", "Пожелания, образец и вкусы — одной строкой")
+same(DesignTastes.wishes("", tastes: []), "", "Ничего не выбрали — и дописывать нечего")
+
+// MARK: Оплаченный дизайн удалённой комнаты — в «Оплаченных»
+
+/// Строка истории кредитов: архиву от неё нужны только эти два поля (сама модель — CreditsHistory.swift).
+struct CreditOperation { var kind: String; var subject: String? }
+let shelf = FileManager.default.temporaryDirectory.appendingPathComponent("room-archive-" + UUID().uuidString, isDirectory: true)
+PaidArchive.rootOverride = shelf.appendingPathComponent("Archive", isDirectory: true)
+try FileManager.default.createDirectory(at: shelf, withIntermediateDirectories: true)
+let coverFile = shelf.appendingPathComponent("picture-1.jpg")
+try Data("jpg".utf8).write(to: coverFile)
+
+var bought = design("Тёплый минимализм", "Скандинавский", made: 4, [item("Диван", "sofa", 2.2, 0.9)])
+bought.designModel = "anthropic/claude"
+var hall = room("Гостиная", [(0, 0), (5, 0), (5, 4), (0, 4)])
+hall.proposals = [bought]
+hall.modelFilename = "room.usdz"
+guard let simple = OfflineDesigner.propose(plan: hall, style: "Лофт", purpose: "Гостиная", wishes: "") else { fatalError("FAIL: простой вариант") }
+check(simple.isSimple && !simple.isPaid && !bought.isSimple && bought.isPaid, "Простой вариант и вариант ИИ различаются")
+var early = design("Раньше", "Лофт", made: 1)
+early.summary = "Спокойная гостиная с диваном"
+check(!early.isSimple, "Вариант ИИ ранней версии без имени модели — не «простой, бесплатно»")
+hall.proposals = [simple, bought]
+check(DesignArchive.keep(simple, of: hall, cover: coverFile, projectName: nil) == nil && PaidArchive.list().isEmpty, "Бесплатный вариант не храним")
+guard let shelved = DesignArchive.keep(bought, of: hall, cover: coverFile, projectName: "Квартира") else { fatalError("FAIL: архив дизайна") }
+same(shelved.title, "Гостиная · Скандинавский", "Подпись в «Оплаченных»")
+check(PaidArchive.files(shelved).contains { $0.lastPathComponent == "picture-1.jpg" } && FileManager.default.fileExists(atPath: coverFile.path), "Обложка — копией")
+check(DesignArchive.isDesign(shelved) && shelved.projectName == "Квартира", "Видно, что это дизайн и чей")
+let revived = DesignArchive.room(shelved)
+same(revived?.proposals.map(\.id), [bought.id], "Внутри — комната с одним этим вариантом")
+check(revived?.id == hall.id && revived?.modelFilename == nil && revived?.proposals.first?.furniture.count == 1, "Размеры, номер и мебель — на месте, стёртый скан не обещаем")
+same(PaidArchive.find(kind: PaidArchive.kind(for: CreditOperation(kind: "json", subject: nil)), ref: "job-1", near: day(4) - 60, window: 3_600)?.id, shelved.id, "Строка истории «Дизайн комнаты» его находит")
+let foreign = PaidArchive.keep(kind: "future", title: "Из новой версии", ref: "future:1", files: [coverFile])
+check(foreign.map { DesignArchive.isDesign($0) || DesignArchive.room($0) != nil } == false && PaidArchive.list().count == 2, "Незнакомый вид архив не роняет и за дизайн не сходит")
+var redone = bought
+redone.furniture = []
+if let twice = DesignArchive.keep(redone, of: hall, cover: nil, projectName: nil) {
+    check(twice.id == shelved.id && DesignArchive.room(twice)?.proposals.first?.furniture.isEmpty == true, "Вернули и снова удалили — одна строка, вариант последний")
+}
+try? FileManager.default.removeItem(at: shelf)
 
 // MARK: Старые задачи объекта и отметка правки (модели — из ProjectModels.swift, см. Tests/run.sh)
 

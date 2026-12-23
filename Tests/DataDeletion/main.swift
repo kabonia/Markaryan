@@ -179,6 +179,34 @@ touch("Panoramas/p2/pano.jpg")
 let pano = DataDeletion.remove(.panorama, key: "p2", title: "Панорама")
 check(pano.archived == 0 && pano.removed == 1 && !exists("Panoramas/p2"), "free panorama")
 
+// Комнату перенесли в другой объект: её прогулка и 360° теперь его, удаление прежнего объекта их не трогает.
+let from = UUID(), to = UUID()
+touch("PhotoTours/w-room/0.jpg")
+touch("PhotoTours/w-flat/0.jpg")
+touch("Live360/l-room/0-pano.jpg")
+for (kind, key) in [(UserDataKind.walk, "w-room"), (.walk, "w-flat"), (.live360, "l-room")] { DataLedger.record(kind, key: key, project: from) }
+let made = DataLedger.entries(project: from).first { $0.key == "w-room" }?.at
+DataLedger.move(DataLedger.entries(project: from).filter { $0.key.hasSuffix("-room") }, to: to)
+DataLedger.reset()
+check(DataLedger.project(of: .walk, key: "w-room") == to && DataLedger.project(of: .live360, key: "l-room") == to, "files moved with the room")
+check(DataLedger.project(of: .walk, key: "w-flat") == from, "the flat's walk stays")
+check(DataLedger.entries(project: to).first { $0.key == "w-room" }?.at == made, "made when it was made")
+var old = ProjectFootprint(id: from, name: "Старый")
+old.ledger = DataLedger.entries(project: from)
+DataDeletion.execute(DataDeletion.targets(old), projectName: old.name)
+check(exists("PhotoTours/w-room/0.jpg") && exists("Live360/l-room/0-pano.jpg") && !exists("PhotoTours/w-flat"), "old object deleted — the room's files are intact")
+
+// Вариант дизайна вернули из «Оплаченных» — его картинки и презентация снова на месте, в архиве их больше нет.
+let design = UUID().uuidString, pictures = "MarkaryanPresentations/\(design)", home = base.appendingPathComponent(pictures, isDirectory: true)
+touch(pictures + "/picture-1.jpg")
+touch(pictures + "/дизайн.pdf")
+let shelved = DataDeletion.remove(.presentation, key: design, title: "Презентация · Кухня")
+check(shelved.archived == 1 && !exists(pictures), "presentation archived")
+let place = UserDataKind.presentation.archiveRef(key: design) ?? ""
+check(PaidArchive.giveBack(kind: "image", ref: place, to: home), "presentation given back")
+check(exists(pictures + "/picture-1.jpg") && exists(pictures + "/дизайн.pdf") && !PaidArchive.list().contains { $0.ref == place }, "files are where they were")
+check(!PaidArchive.giveBack(kind: "image", ref: place, to: home), "only once")
+
 // Ключи настроек объекта и комнаты.
 check(DataDeletion.defaultsKeys(project: objectA).count == 6 && DataDeletion.defaultsKeys(project: objectA).allSatisfy { $0.hasSuffix(objectA.uuidString) }, "defaults keys")
 check(DataDeletion.defaultsKeys(plan: plan) == ["roomWorks.\(plan.uuidString)"], "room keys")

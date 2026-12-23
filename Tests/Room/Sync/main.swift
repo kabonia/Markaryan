@@ -92,4 +92,6 @@ unlinked.recordChanges(from: linked, plansChanged: false, at: hour(11))
 let task = merge(linked, unlinked).tasks[0]
 check(task.roomID == kitchen.id && task.status == .done, "Привязка к комнате своя, статус — новый")
 
+moveTests()
+
 print("Room sync tests passed: \(passed)")
