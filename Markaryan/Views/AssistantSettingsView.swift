@@ -20,7 +20,7 @@ struct NikaSettingsView: View {
     @State private var confirmForget = false
     @State private var showsSkills = false
     @State private var showsDetails = false
-    @State private var trying = false
+    @StateObject private var trial = NikaVoiceTrial()
 
     init(close: (() -> Void)? = nil) {
         self.close = close
@@ -43,7 +43,7 @@ struct NikaSettingsView: View {
             } message: {
                 Text("Разговоры сотрутся тоже. Имя, голос и обращение останутся.")
             }
-            .onDisappear { if trying { voice.stop() } }
+            .onDisappear { trial.stop() }
     }
 
     private var page: some View {
@@ -51,7 +51,7 @@ struct NikaSettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 MaketTopBar(title: title, subtitle: "", back: { leave() }) { moreMenu }
                 SectionHeader("Голос и имя")
-                AssistantVoicePicker()
+                AssistantVoicePicker(trial: trial)
                 speechCard
                 nameCard
                 SectionHeader("Что помнит", note: memory.items.isEmpty ? nil : String(memory.items.count))
@@ -124,7 +124,8 @@ struct NikaSettingsView: View {
             } maximumValueLabel: {
                 Image(systemName: "hare.fill").foregroundStyle(Theme.muted).accessibilityHidden(true)
             } onEditingChanged: { editing in
-                if !editing { tryVoice() }
+                // Новый темп — сразу слышно.
+                if !editing { trial.listen(HumanVoice.voiceSetting) }
             }
             .tint(Theme.fill)
             .accessibilityValue(Text(speedTitle))
@@ -135,15 +136,6 @@ struct NikaSettingsView: View {
     private var speedTitle: String {
         if abs(speed - 1) < 0.01 { return "Обычный".tr }
         return String(format: "%@×", CalculationEngine.format((speed * 100).rounded() / 100))
-    }
-
-    /// Новый темп — сразу слышно.
-    private func tryVoice() {
-        trying = true
-        Task {
-            await voice.preview()
-            trying = false
-        }
     }
 
     private var nameCard: some View {
@@ -300,17 +292,36 @@ typealias NikaMemoryView = NikaSettingsView
 
 // MARK: - Два голоса
 
+/// «Послушать» на этом экране: чей голос звучит. Один на карточки и темп: новое прослушивание обрывает прежнее.
+@MainActor private final class NikaVoiceTrial: ObservableObject {
+    @Published private(set) var playing: String?
+    /// Голос не прозвучал — почему и что делать (иначе нажали, а в ответ тишина).
+    @Published private(set) var failure: String?
+    private var serial = 0
+
+    func listen(_ value: String) {
+        serial += 1
+        let mine = serial, voice = HumanVoice.shared
+        playing = value
+        failure = nil
+        Task {
+            await voice.preview(voice: value)
+            guard mine == serial else { return }
+            playing = nil
+            if voice.unspoken { failure = voice.notice ?? "Не получилось проиграть голос. Проверьте связь и нажмите ещё раз".tr }
+        }
+    }
+
+    /// Ничего не слушают — Нику, если она как раз говорит, не прерывает.
+    func stop() { if playing != nil { HumanVoice.shared.stop() } }
+}
+
 /// Ника и Макс — двумя карточками. «Послушать» ничего не меняет, «Выбрать» ничего не играет: голос не сменится случайно.
-struct AssistantVoicePicker: View {
-    @ObservedObject private var voice = HumanVoice.shared
+private struct AssistantVoicePicker: View {
+    @ObservedObject var trial: NikaVoiceTrial
     @ObservedObject private var memory = AssistantMemory.shared
     @AppStorage(HumanVoice.voiceKey) private var gender = "female"
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// Чей голос сейчас слушают.
-    @State private var playing: String?
-    @State private var serial = 0
-    /// Голос не прозвучал — почему и что делать (иначе нажали, а в ответ тишина).
-    @State private var failure: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -320,9 +331,8 @@ struct AssistantVoicePicker: View {
                 card("female", kind: "женский голос")
                 card("male", kind: "мужской голос")
             }
-            if let failure { NikaSettingsNote(symbol: "speaker.slash", text: failure) }
+            if let failure = trial.failure { NikaSettingsNote(symbol: "speaker.slash", text: failure) }
         }
-        .onDisappear { if playing != nil { voice.stop() } }
     }
 
     private func card(_ value: String, kind: String) -> some View {
@@ -358,10 +368,10 @@ struct AssistantVoicePicker: View {
     }
 
     private func listenButton(_ value: String) -> some View {
-        let sounding = playing == value
+        let sounding = trial.playing == value
         return Button {
             Haptics.tap()
-            if sounding { voice.stop() } else { listen(value) }
+            if sounding { trial.stop() } else { trial.listen(value) }
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: sounding ? "stop.fill" : "play.fill").font(.footnote.weight(.bold)).accessibilityHidden(true)
@@ -400,19 +410,6 @@ struct AssistantVoicePicker: View {
             }
             .buttonStyle(PressScaleStyle(scale: 0.97))
             .accessibilityHint(Text(verbatim: memory.name(voice: value)))
-        }
-    }
-
-    private func listen(_ value: String) {
-        serial += 1
-        let mine = serial
-        playing = value
-        failure = nil
-        Task {
-            await voice.preview(voice: value)
-            guard mine == serial else { return }
-            playing = nil
-            if voice.unspoken { failure = voice.notice ?? "Не получилось проиграть голос. Проверьте связь и нажмите ещё раз".tr }
         }
     }
 }

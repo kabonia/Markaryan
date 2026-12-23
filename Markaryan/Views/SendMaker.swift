@@ -191,11 +191,10 @@ enum SendItem {
         switch link {
         case .walk:
             let pack = try await walk()
-            return try await WalkShareLink.create(frames: pack.frames, title: name, rooms: pack.rooms)
+            return try await WalkShareLink.create(frames: pack.frames, title: name, rooms: pack.rooms, drawn: pack.drawn)
         case .model:
-            let model = try await ObjectModelFile.write(plans, name: name, format: .model)
-            try Task.checkCancellation()
-            return try await ModelShare.upload(model: model, title: name, poster: plans.lazy.compactMap { RoomLookStore.load($0.id) }.first)
+            // Снимок сделаем с самой модели: рендер вместо неё сбивает. Страница знает, что это комната или квартира.
+            return try await ModelShare.upload(ModelGoods(title: name, plans: plans))
         case .page:
             let page = SendLink.page(for: kit)
             // Имя исполнителя и «подрядчику» — чтобы «Кто видит объект» сказал, что в ссылке видно.
@@ -211,8 +210,8 @@ enum SendItem {
     }
 
     /// Кадры прогулки по выбранному: нарисованные ИИ, а где их нет — виды из 3D, бесплатно. Этажи и отдельные комнаты — подряд.
-    private func walk() async throws -> (frames: [PhotoTourFrame], rooms: [String]) {
-        var frames: [PhotoTourFrame] = [], rooms: [String] = []
+    private func walk() async throws -> (frames: [PhotoTourFrame], rooms: [String], drawn: Bool) {
+        var frames: [PhotoTourFrame] = [], rooms: [String] = [], drawn = true
         let layouts = Self.walkLayouts(homes: homes, singles: singles)
         // На каждую часть — поровну кадров: иначе первая комната заняла бы всю ссылку.
         let share = max(2, WalkShareLink.limit / max(1, layouts.count))
@@ -221,12 +220,14 @@ enum SendItem {
             let map = WalkMap(layout: layout)
             guard let pack = await WalkShareLink.frames(map, bodies: layout.wallBodies()) else { continue }
             let count = min(share, pack.frames.count, WalkShareLink.limit - frames.count)
+            // Хоть одна часть — виды из 3D: страница «прогулкой по дизайну» себя не назовёт.
+            drawn = drawn && pack.drawn
             frames += pack.frames.prefix(count)
             rooms += (0..<count).map { pack.rooms.indices.contains($0) ? pack.rooms[$0].tr : "" }
         }
         try Task.checkCancellation()
         guard !frames.isEmpty else { throw ClaudeError.api("Прогулка не собралась. Попробуйте ещё раз.".tr) }
-        return (frames, rooms)
+        return (frames, rooms, drawn)
     }
 
     nonisolated static func walkLayouts(homes: [Apartment], singles: [FloorPlan]) -> [ApartmentLayout] {

@@ -28,6 +28,8 @@ do {
         check(number.flatMap(names.side) == side, "туда и обратно: сторона \(side)")
     }
     check(WallNames.number(ofSide: 9, in: plan) == nil, "нет такой стороны")
+    check((0..<4).allSatisfy { WallNames.numbers(ofSide: $0, in: plan) == [WallNames.number(ofSide: $0, in: plan) ?? -1] }, "целая стена — одна на сторону")
+    check(WallNames.numbers(ofSide: 9, in: plan).isEmpty, "нет стороны — нет и стен")
 }
 do {
     // Перегородка внутри комнаты буквы не занимает.

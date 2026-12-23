@@ -729,6 +729,9 @@ struct StudioEstimatePanel: View {
     @State private var live: StudioEstimate?
     /// «Добавить» у подсказок про окна и двери: список проёмов.
     @State private var openingsOpen = false
+    /// Смета всего объекта, когда в студии открыта только его часть (один этаж, одна комната): план трат — общий, и перенос
+    /// одной комнаты стёр бы в нём остальные. nil — в студии и так весь объект.
+    @State private var whole: StudioEstimate?
     /// В плане уже есть суммы — заменить или прибавить.
     @State private var budgetAsk: BudgetQuestion?
     /// «Срок ремонта по смете»: этапы по смете, сроки и .ics для календаря.
@@ -758,7 +761,17 @@ struct StudioEstimatePanel: View {
     /// Настройки цен объекта поменялись — смета пересчитывается здесь же (студия пересчитает при следующей правке).
     private func recompute() {
         live = isObject ? StudioEstimate.make(roomInputs, options: store.studioEstimateOptions()) : nil
+        countWhole()
     }
+
+    private func countWhole() {
+        let here = Set(studio.rooms.map(\.id))
+        let part = isObject && store.floorPlans.contains { !here.contains($0.id) }
+        whole = part ? store.objectQuote()?.estimate : nil
+    }
+
+    /// Что уходит в план трат: всегда весь объект.
+    private var forBudget: StudioEstimate { whole ?? estimate }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -806,7 +819,10 @@ struct StudioEstimatePanel: View {
             Button("Оставить как есть", role: .cancel) {}
         }
         .onAppear { if isObject { recompute() } }
-        .onChange(of: studio.estimate) { _, _ in live = nil }
+        .onChange(of: studio.estimate) { _, _ in
+            live = nil
+            countWhole()
+        }
         .onChange(of: store.objectPriceSettings) { _, _ in recompute() }
         .onChange(of: store.objectLaborFactor) { _, _ in recompute() }
         .onChange(of: store.workPriceOverrides) { _, _ in recompute() }
@@ -880,7 +896,8 @@ struct StudioEstimatePanel: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader("Дальше")
             if canApplyToBudget {
-                documentLink(store.budgetButton(store.budgetTransfer(estimate)).text, detail: "Суммы по этапам станут планом трат", icon: "chart.bar.doc.horizontal") { applyToBudget() }
+                documentLink(store.budgetButton(store.budgetTransfer(forBudget)).text,
+                             detail: whole == nil ? "Суммы по этапам станут планом трат" : "Все комнаты объекта: суммы по этапам станут планом трат", icon: "chart.bar.doc.horizontal") { applyToBudget() }
             }
             if !estimate.lines.isEmpty { documentLinks }
             if let furniture {
@@ -962,11 +979,11 @@ struct StudioEstimatePanel: View {
     /// Повтор той же сметы заменяет прежнюю; вписанное руками и другую смету — только после вопроса. «План обновлён · Отменить»
     /// показывает общий центр.
     private func applyToBudget() {
-        if let ask = store.budgetQuestion(store.budgetTransfer(estimate)) { budgetAsk = ask } else { putToBudget(nil) }
+        if let ask = store.budgetQuestion(store.budgetTransfer(forBudget)) { budgetAsk = ask } else { putToBudget(nil) }
     }
 
     private func putToBudget(_ answer: BudgetAnswer?) {
-        if store.putToBudget(store.budgetTransfer(estimate), answer: answer) > 0 { Haptics.success() }
+        if store.putToBudget(store.budgetTransfer(forBudget), answer: answer) > 0 { Haptics.success() }
     }
 
     /// «Не вошло: электрика, вывоз мусора · Добавить» — чтобы сумму не приняли за полную.
@@ -1235,7 +1252,7 @@ struct StudioEstimateLinesList: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(StudioMoney.full(line.total)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
                 if editable != nil {
-                    Text("своя цена ›").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent).lineLimit(1)
+                    Text("своя цена ›").maketFont(13, .semibold, relativeTo: .footnote).maketWordLink().lineLimit(1)
                 }
             }
         }
@@ -1369,7 +1386,7 @@ struct EstimatePriceSettingsCard: View {
         }
         if let compare {
             Button { Haptics.tap(); compare() } label: {
-                Text("Сравнить три варианта ↓").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent)
+                Text("Сравнить три варианта ↓").maketFont(13, .semibold, relativeTo: .footnote).maketWordLink()
                     .frame(minHeight: 32, alignment: .leading)
                     .contentShape(Rectangle())
                     .tapArea(6, .vertical)

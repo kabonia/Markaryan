@@ -26,6 +26,7 @@ private struct HouseScanWalkView: View {
     let newWalk: () -> Void
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var recorder = HouseScanRecorder()
     @StateObject private var buzz = ScanBuzz()
     @ObservedObject private var center = HouseScanCenter.shared
@@ -66,26 +67,54 @@ private struct HouseScanWalkView: View {
     private var busy: Bool { (phase == .scanning || phase == .control) && recorder.frameCount > 0 }
 
     var body: some View {
-        content
-            .holdsScreen(busy)
-            .onAppear {
-                center.reloadUnsent()
-                if beginsAtOnce, !didBegin { didBegin = true; startRecording() }
-                // Брошенные обходы (не дошли до сохранения) старше 7 дней — удаляем в фоне: это сотни МБ.
-                let keep = recorder.folder
-                DispatchQueue.global(qos: .utility).async { HouseScanStore.cleanupOrphans(olderThan: 7, keeping: keep) }
-            }
-            .onChange(of: phase) { _, value in UIApplication.shared.isIdleTimerDisabled = value == .scanning || value == .sending }
+        windows(content.holdsScreen(busy))
+            .onAppear { opened() }
+            .onChange(of: phase) { _, value in keepAwake(value) }
+            .onChange(of: scenePhase) { _, now in cameraBack(now) }
             .onDisappear { closed() }
-            .confirmationDialog("Прервать скан? Снятое сотрётся.", isPresented: $confirmCancel, titleVisibility: .visible) {
-                Button("Прервать", role: .destructive) { recorder.discard(); dismiss() }
-                Button(phase == .control ? "Вернуться" : "Продолжить снимать", role: .cancel) {}
-            }
+            .task { await billing.refresh() }
+    }
+
+    // Окна — отдельно от остального: одной цепочкой это выражение компилятор Xcode не осиливает.
+    private func windows(_ page: some View) -> some View {
+        page
+            .confirmationDialog("Прервать скан? Снятое сотрётся.", isPresented: $confirmCancel, titleVisibility: .visible) { cancelChoices }
             .sheet(isPresented: $showIntro) { FeatureIntroSheet(intro: .houseScan) }
             .sheet(isPresented: $topUp) { PlaceWindow(.credits) }
             .sheet(isPresented: $showParcel) { ParcelView() }
-            .task { await billing.refresh() }
     }
+
+    @ViewBuilder private var cancelChoices: some View {
+        Button("Прервать", role: .destructive) { recorder.discard(); dismiss() }
+        if phase == .control {
+            Button("Вернуться", role: .cancel) {}
+        } else {
+            Button("Продолжить снимать", role: .cancel) {}
+        }
+    }
+
+    private func opened() {
+        center.reloadUnsent()
+        if beginsAtOnce, !didBegin { didBegin = true; startRecording() }
+        // Брошенные обходы (не дошли до сохранения) старше 7 дней — удаляем в фоне: это сотни МБ.
+        let keep = recorder.folder
+        DispatchQueue.global(qos: .utility).async { HouseScanStore.cleanupOrphans(olderThan: 7, keeping: keep) }
+    }
+
+    /// Вернулись из «Настроек» с доступом к камере — снова «Начать скан дома», а не «Открыть Настройки».
+    private func cameraBack(_ now: ScenePhase) {
+        guard now == .active, AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return }
+        cameraDenied = false
+    }
+
+    /// Во время обхода и отправки экран не гаснет.
+    private func keepAwake(_ value: Phase) {
+        let isBusy: Bool = value == .scanning || value == .sending
+        UIApplication.shared.isIdleTimerDisabled = isBusy
+    }
+
+    /// Обойти дом можно: у iPhone есть датчик глубины, и сервер принимает сканы.
+    private var canWalk: Bool { HouseScanRecorder.canScanHouse && !serverOff }
 
     private var showsCamera: Bool { phase == .scanning || phase == .control }
 
@@ -110,7 +139,7 @@ private struct HouseScanWalkView: View {
 
     @ViewBuilder private var phaseView: some View {
         switch phase {
-        case .intro: if HouseScanRecorder.canScanHouse && !serverOff { intro } else { otherWays }
+        case .intro: if canWalk { intro } else { otherWays }
         case .scanning: scanningOverlay
         case .control: controlStep
         case .sending: sending
@@ -131,7 +160,8 @@ private struct HouseScanWalkView: View {
             Text(title.tr).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
-            if phase == .intro {
+            // Памятка — про обход с камерой: там, где снять нельзя, она ни к чему.
+            if phase == .intro, canWalk {
                 CircleGlassButton("questionmark", label: "Как пользоваться", size: 52) { showIntro = true }
             } else {
                 Color.clear.frame(width: 52, height: 52)
@@ -174,9 +204,7 @@ private struct HouseScanWalkView: View {
         .readableWidth(560)
     }
 
-    private func openSettings() {
-        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-    }
+    private func openSettings() { MaketCamera.openSettings(from: .houseOutside) }
 
     // MARK: Перед съёмкой
 
@@ -259,6 +287,8 @@ private struct HouseScanWalkView: View {
     private var intro: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                // Снятое ждёт отправки — это первое, за чем сюда пришли.
+                if !center.unsent.isEmpty { HouseScansInline() }
                 MaketClipPicture(clip: "clip-house").frame(height: 190).frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .accessibilityHidden(true)
@@ -278,7 +308,7 @@ private struct HouseScanWalkView: View {
                     }
                 }
                 if showUses { uses }
-                HouseScansInline()
+                if center.unsent.isEmpty { HouseScansInline() }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
@@ -343,6 +373,7 @@ private struct HouseScanWalkView: View {
     private var otherWays: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !center.unsent.isEmpty { HouseScansInline() }
                 MaketEmptyState(clip: "housescan", title: serverOff ? "Сейчас не работает у нас" : "Нужен iPhone Pro",
                                 text: serverOff ? "Дело не в вашем iPhone. Попробуйте позже — или посчитайте дом без съёмки."
                                                 : "Дом снаружи снимает датчик глубины — он есть в iPhone Pro, начиная с 12 Pro. На этом iPhone дом можно собрать иначе.")
@@ -351,7 +382,7 @@ private struct HouseScanWalkView: View {
                     MaketActionRow(symbol: "rublesign.circle", title: "Смета дома", detail: "впишите размеры — посчитаем бесплатно", separator: true, clip: "smeta") { leave(.houseEstimate) }
                     MaketActionRow(symbol: "photo", title: "Фасад дома", detail: "новый фасад по одному фото", clip: "facade") { leave(.facade) }
                 }
-                HouseScansInline()
+                if center.unsent.isEmpty { HouseScansInline() }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
@@ -498,7 +529,8 @@ private struct HouseScanWalkView: View {
             guard let wall = Self.meters(controlText), wall > 0.5, wall < 100 else { error = "Длина стены — от 0,5 до 100 м. Поправьте или сотрите размер."; return }
             control.append(HouseScanManifest.Control(kind: "wall_length", meters: wall, note: "рулетка"))
         }
-        if let side = Self.meters(blockedText), side > 0.5, side < 100 {
+        if recorder.hasBlocked, !blockedText.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let side = Self.meters(blockedText), side > 0.5, side < 100 else { error = "Длина стены — от 0,5 до 100 м. Поправьте или сотрите размер."; return }
             control.append(HouseScanManifest.Control(kind: "blocked_side_length", meters: side, note: "недоступная сторона: техпаспорт или замер"))
         }
         saving = true

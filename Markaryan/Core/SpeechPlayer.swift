@@ -54,7 +54,6 @@ final class SpeechPlayer: @unchecked Sendable {
     private var whole = false
     private var opened = false
     private var started = false
-    private var paused = false
     /// Порции, отданные плееру до остановки, уже не в счёт.
     private var epoch = 0
 
@@ -96,7 +95,7 @@ final class SpeechPlayer: @unchecked Sendable {
     /// Движок останавливался сам (наушники, смена маршрута) и поднят снова: речь продолжается с того же места.
     func revive() {
         queue.async { [self] in
-            guard report != nil, playout.playing, !paused else { return }
+            guard report != nil, playout.playing else { return }
             restart()
         }
     }
@@ -144,23 +143,6 @@ final class SpeechPlayer: @unchecked Sendable {
 
     /// Замолчать сразу (перебили, закрыли, новая реплика).
     func halt() { queue.sync { drop() } }
-
-    func pause() {
-        queue.async { [self] in
-            guard report != nil, !paused else { return }
-            paused = true
-            node?.pause()
-            note(running: false)
-        }
-    }
-
-    func resume() {
-        queue.async { [self] in
-            guard report != nil, paused else { return }
-            paused = false
-            if playout.playing { play() }
-        }
-    }
 
     /// Притихнуть вчетверо и обратно — не прерывая речь (поверх неё громкий звук: человек или шум).
     func hush(_ on: Bool) {
@@ -299,7 +281,7 @@ final class SpeechPlayer: @unchecked Sendable {
 
     private func play() {
         // Движок не идёт (маршрут как раз меняется): `play()` уронил бы приложение — продолжит `revive()`.
-        guard let engine, let node, !paused, engine.isRunning else { return }
+        guard let engine, let node, engine.isRunning else { return }
         node.play()
         note(running: true)
         if !started {
@@ -354,7 +336,6 @@ final class SpeechPlayer: @unchecked Sendable {
         whole = false
         opened = false
         started = false
-        paused = false
         lock.lock()
         levels = []
         mark = (0, 0)

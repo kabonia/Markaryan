@@ -35,6 +35,21 @@ struct AILaunch: Equatable, Sendable {
         try await Self.local.withValue(self) { try await work() }
     }
 
+    /// Чем повторить после ошибки. Оборвалась связь — тем же запуском: готовый ответ сервер отдаёт без второй оплаты. Цена вышла
+    /// выше, чем на кнопке, — ничего не списано: тот же ключ и названная цена. Иначе ответ был и не подошёл — новый запуск.
+    func next(after error: Error) -> AILaunch {
+        if let need = error as? AIPayNeeded { return AILaunch(work, price: .credits(need.price), place: place, key: key) }
+        if error is URLError { return self }
+        return AILaunch(work, maxCredits: maxCredits, place: place, key: UUID().uuidString)
+    }
+
+    private init(_ work: AIWork, maxCredits: Int?, place: AIPlace?, key: String) {
+        self.work = work
+        self.maxCredits = maxCredits
+        self.place = place
+        self.key = key
+    }
+
     /// Ключ запроса внутри запуска: у повтора того же содержания — тот же, у другого — свой (сервер по ключу отдаёт прежний
     /// ответ, что бы в запросе ни лежало).
     func requestKey(_ content: [String]) -> String { key + "-" + Self.mark(content) }

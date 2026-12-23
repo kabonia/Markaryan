@@ -44,6 +44,7 @@ struct PaidArchiveViewer: View {
             VideoPlayer(player: player)
                 .onAppear { player = AVPlayer(url: video); player?.play() }
                 .onDisappear { player?.pause() }
+                .modifier(VideoSound(url: video))
         } else if !images.isEmpty {
             TabView { ForEach(images, id: \.self) { ArchiveImage(url: $0) } }
                 .tabViewStyle(.page)

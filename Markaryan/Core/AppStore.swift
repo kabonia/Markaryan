@@ -210,8 +210,6 @@ extension SmetaProBackup {
     private var storageFailed = false
     @Published var arTransfer: ARTransfer?
     @Published var showAR = false
-    /// Рулетка камерой открывается сразу на замере площади (вход «Обвести пол камерой»); рулетка сбрасывает флаг, когда прочитает его.
-    @Published var arStartsWithArea = false
     @Published var lastPriceSync: Date? { didSet { UserDefaults.standard.set(lastPriceSync, forKey: "lastPriceSync") } }
     /// City for market prices and partner contractors.
     @Published var userRegion: UserRegion? { didSet { scheduleSave(userRegion, key: "userRegion"); publishObjectSetting() } }
@@ -1651,12 +1649,6 @@ extension SmetaProBackup {
             items += [URLQueryItem(name: "lat", value: String(format: "%.2f", lat)), URLQueryItem(name: "lon", value: String(format: "%.2f", lon))]
         }
         return items
-    }
-
-    /// Asks for the city once: from location if allowed, otherwise opens the manual city choice.
-    func ensureRegion() async {
-        guard userRegion == nil, !regionDetecting else { return }
-        if !(await detectRegion()) { showRegionPicker = true }
     }
 
     @discardableResult

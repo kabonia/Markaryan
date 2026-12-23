@@ -911,7 +911,7 @@ struct EngineeringScreen: View {
                                     onSend: { who in send(SendRecipient(who)) })
             case .spec:
                 EngineeringSpecPane(ready: ready, demo: isDemo, computing: computing, onSettings: { window = .settings }, onShopping: { addToShopping(ready.plan) },
-                                    onEstimate: { addToEstimate(ready.money) }, onOpenEstimate: { go(.estimate) }, onDrawings: { drawings = true },
+                                    onEstimate: { addToEstimate(ready.money) }, onOpenEstimate: { go(.estimateNetworks) }, onDrawings: { drawings = true },
                                     onTables: { shareTables() })
             }
         } else {
@@ -960,7 +960,8 @@ struct EngineeringScreen: View {
         store.track("engineering_to_estimate")
         Haptics.success()
         UndoCenter.shared.offer("Электрика и сантехника по точкам — в смете", undo: undo)
-        go(.estimate)
+        // Смета открывается на этих группах, а не с начала.
+        go(.estimateNetworks)
     }
 
     /// «Таблицы для Excel»: схема текстом (щит, группы, замечания) и таблицы щита и материалов.

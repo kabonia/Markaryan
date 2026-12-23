@@ -98,6 +98,16 @@ import SwiftUI
         Task { await refresh(); await sendRest() }
     }
 
+    /// iPhone разбудил приложение: ответ о макете могли отложить, а он уже готов.
+    func catchUp() async {
+        guard !Self.waiting.isEmpty, let uploader = HouseScanUploader() else { return }
+        for id in Self.waiting.sorted() {
+            guard !Task.isCancelled, let scan = try? await uploader.status(id), Self.waiting.contains(id) else { continue }
+            guard !scan.isWorking else { continue }
+            show(scan)
+        }
+    }
+
     func reloadUnsent() { unsent = HouseScanStore.pending() }
 
     /// Список с сервера. Второй вызов, пока идёт первый, ждёт его же.
@@ -152,6 +162,7 @@ import SwiftUI
 
     // MARK: Ждать макет
 
+    var isWaiting: Bool { !Self.waiting.isEmpty }
     private static var waiting: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: waitingKey) ?? []) }
         set { UserDefaults.standard.set(newValue.sorted(), forKey: waitingKey) }
@@ -215,6 +226,10 @@ import SwiftUI
     /// Ответ, который iOS привезла уже после перезапуска: экран его не ждёт. true — это был скан дома.
     func landed(_ data: Data) {
         guard case .scan(let scan) = HouseScanBook.answer(data, status: 200) else { return }
+        show(scan)
+    }
+
+    private func show(_ scan: HouseScanRemote) {
         // О задаче прошлого запуска плашка не знает: без неё не будет ни уведомления, ни «Открыть».
         TaskCenter.shared.resume(Self.task(scan.id), kind: "walk", title: "Макет дома".tr, symbol: "house.lodge.fill", stage: Self.stage(scan),
                                  startedAt: Date(), progress: scan.progress ?? 0)
@@ -380,6 +395,8 @@ import SwiftUI
         followers[scan.id]?.cancel()
         if scan.isWorking { LiveProgress.shared.cancel(Self.task(scan.id)) }
         HouseScanBook.remove(scan.id, in: HouseScanStore.root)
+        let house = scan.result
+        Task.detached(priority: .utility) { HouseDraftStore.forget(house) }
         for path in UserDataPaths.paths(.houseScan, key: scan.id) { try? FileManager.default.removeItem(at: path) }
         DataLedger.hide(.houseScan, key: scan.id)
         ObjectLinks.shared.unlink(.houseScan, id: scan.id)

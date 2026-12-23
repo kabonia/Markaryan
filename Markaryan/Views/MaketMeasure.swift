@@ -323,34 +323,6 @@ struct MaketNumberSheet: View {
     }
 }
 
-struct MeasureTile: View {
-    let value: String
-    /// Русский ключ.
-    let caption: String
-    var action: (() -> Void)? = nil
-    /// Число набегает (площадь): значение и как его написать.
-    var number: Double? = nil
-    var format: ((Double) -> String)? = nil
-
-    var body: some View {
-        Button { action?() } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Group {
-                    if let number, let format { MaketCountUp(value: number, format: format) } else { Text(value) }
-                }
-                .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-                Text(caption.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.97))
-        .disabled(action == nil)
-    }
-}
-
 // MARK: «По размерам»: форма → размеры по стенам → окна и двери
 
 struct MaketManualRoomView: View {

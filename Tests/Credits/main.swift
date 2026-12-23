@@ -300,6 +300,11 @@ func launchTests() async {
     // Сервер ответил «дороже», человек согласился: тот же запуск с новой ценой — тот же ключ.
     let dearer = AILaunch(.planPhoto, price: .credits(9), key: launch.key).signed(body, log: log)
     check(signed["requestKey"] as? String == dearer["requestKey"] as? String && dearer["maxCredits"] as? Int == 9, "повтор — тем же ключом, хоть и по новой цене")
+    let asked = launch.next(after: AIPayNeeded(price: 9, balance: 0)), cut = launch.next(after: URLError(.networkConnectionLost))
+    check(asked.key == launch.key && asked.maxCredits == 9 && asked.place == launch.place, "спросили цену выше — тот же ключ, новая цена")
+    same(cut, launch, "оборвалась связь — повтор тем же запуском, второй оплаты нет")
+    let other = launch.next(after: CocoaError(.coderReadCorrupt))
+    check(other.key != launch.key && other.maxCredits == 7 && other.place == launch.place, "ответ пришёл и не подошёл — новый запуск по той же цене")
     check(launch.signed(["city": "Омск"], log: log)["requestKey"] as? String != signed["requestKey"] as? String, "другой запрос — другой ключ")
     let own = launch.signed(["requestKey": "photodesign:1", "maxCredits": 0], log: log)
     check(own["requestKey"] as? String == "photodesign:1" && own["maxCredits"] as? Int == 0, "свой ключ и своё согласие не трогаем")

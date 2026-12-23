@@ -259,6 +259,14 @@ do {
     progress.options.exterior = 0.5
     let back = try! JSONDecoder().decode(HouseAssemblyProgress.self, from: JSONEncoder().encode(progress))
     check(back == progress && back.current == 3 && back.share == 0.5, "ход: JSON")
+    // Комнаты без стыка помнятся; ход, сохранённый прошлой версией, открывается и без них.
+    progress.loose = [UUID()]
+    let data = try! JSONEncoder().encode(progress)
+    check(try! JSONDecoder().decode(HouseAssemblyProgress.self, from: data).loose == progress.loose, "ход: комнаты без места")
+    var old = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
+    old["loose"] = nil
+    let before = try! JSONDecoder().decode(HouseAssemblyProgress.self, from: JSONSerialization.data(withJSONObject: old))
+    check(before.loose.isEmpty && before.roof == .hip && before.done == [1, 2], "ход прошлой версии")
 }
 
 if failures == 0 { print("HouseAssembly: all tests passed") } else { print("HouseAssembly: \(failures) failures"); exit(1) }

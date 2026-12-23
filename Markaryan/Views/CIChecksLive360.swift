@@ -580,10 +580,10 @@ struct ModelImportDemoRoute: View {
 /// Маршрут «studiomodel»: студия комнаты, в которой стоит модель из файла.
 struct ImportedModelStudioRoute: View {
     @EnvironmentObject private var store: AppStore
-    @State private var target: FurnitureDemoRoute.Target?
+    @State private var target: UUID?
     var body: some View {
         Group {
-            if let target { FurnitureEditorView(planID: target.plan, proposalID: target.proposal, initialMode: .model) } else { ProgressView() }
+            if let target { PlaceView(.studioRoom(target)) } else { ProgressView() }
         }
         .onAppear {
             guard target == nil, var room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }), !room.proposals.isEmpty,
@@ -597,7 +597,7 @@ struct ImportedModelStudioRoute: View {
             room.proposals[0].furniture.append(FurnitureEditor.placeNew(piece, plan: room, furniture: room.proposals[0].furniture))
             store.floorPlans.removeAll { $0.id == room.id }
             store.floorPlans.append(room)
-            target = FurnitureDemoRoute.Target(plan: room.id, proposal: room.proposals[0].id)
+            target = room.id
         }
     }
 }

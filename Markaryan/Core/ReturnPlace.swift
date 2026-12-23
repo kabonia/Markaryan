@@ -5,7 +5,7 @@ import Foundation
 // скан не начинался. Запоминаем место перед уходом и открываем его один раз (Tests/Measure).
 
 enum ReturnPlace {
-    private static let key = "return.place"
+    private static let key = "returnPlace"
     /// Дольше — человек уже забыл, зачем уходил.
     static let lifetime: TimeInterval = 15 * 60
 

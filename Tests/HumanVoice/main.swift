@@ -137,13 +137,13 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     let down: @Sendable (String) throws -> AssistantSpeechAudio = { _ in throw AssistantClientError.server(status: 500, message: "") }
     speechScript = down
     await voice.say("Тишина номер один.")
-    check(played.count == fp + 1 && voice.silentReason != nil && voice.notice == nil, "G: failure → text with a reason")
+    check(played.count == fp + 1 && voice.silentReason == "голос не ответил" && voice.notice == nil, "G: failure → text with a reason")
     await voice.say("Молчание номер два.")
     check(voice.notice != nil, "G: two in a row → a pause with a notice")
     speechScript = ok("bbb")
     let g = speechCalls.count, gp = played.count
     await voice.say("Пока пауза, новая фраза текстом.")
-    check(speechCalls.count == g && voice.silentReason == voice.notice, "G: paused → no waiting for the server")
+    check(speechCalls.count == g && voice.silentReason == "голос не ответил", "G: paused → no waiting for the server")
     await voice.say(reply)
     check(speechCalls.count == g && played.count == gp + 1, "G: paused → ready phrases still sound")
     await voice.preview()
@@ -153,7 +153,7 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     speechScript = { _ in throw AssistantClientError.server(status: 402, message: "") }
     let e = speechCalls.count
     await voice.say("Отказ сервера.")
-    check(speechCalls.count == e + 1 && voice.notice?.contains("исчерпан") == true && voice.notice?.contains("кредит") == false && voice.silentReason == voice.notice, "E: refusal → text, no retry, the reason is said")
+    check(speechCalls.count == e + 1 && voice.notice?.contains("исчерпан") == true && voice.notice?.contains("кредит") == false && voice.silentReason == "голос на сегодня исчерпан", "E: refusal → text, no retry, the reason is said")
     await voice.say("Ещё одна новая.")
     check(speechCalls.count == e + 1, "E: while refused the server is not asked")
     speechScript = ok("bbb")
@@ -161,11 +161,15 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     await voice.say("Кредиты есть.")
     check(voice.notice == nil && voice.silentReason == nil && speechCalls.count == e + 2, "E: the assistant answered → voice again")
 
-    // Выключенные ответы — только текст; ролик‑подсказка звучит всё равно.
+    // Выключенные ответы — только текст; «Озвучить» и «Послушать» человек просит сам — звучат всё равно.
     defaults.set(false, forKey: HumanVoice.speakKey)
     let n = played.count
     await voice.say("Выключено.")
-    check(played.count == n && voice.caption == "Выключено.", "answers off → text only")
+    check(played.count == n && voice.caption == "Выключено." && voice.unspoken && voice.silentReason == "голос выключен" && voice.notice == nil, "answers off → text only, and it is known")
+    await voice.read("Выключено.")
+    check(played.count == n + 1 && played.last == Played(sound: sound("bbb", "Выключено.")) && !voice.unspoken, "answers off → «Озвучить» still speaks")
+    await voice.preview()
+    check(played.count == n + 2, "answers off → «Послушать» still speaks")
     defaults.removeObject(forKey: HumanVoice.speakKey)
 
     // Перебили: реплика кончается сразу, звук следующей — её собственный.
@@ -183,8 +187,22 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     await long.value
     check(!voice.isSpeaking && voice.level == 0, "interrupted: silence at once")
     await voice.say("Новый ответ.")
-    hold = false
     check(played.last == Played(sound: sound("bbb", "Новый ответ.")), "interrupted: the next reply is clean")
+
+    // Человек стал диктовать посреди её слов: замолкает сразу; пока диктует — ответы текстом, и сервер в этом не виноват.
+    let over = Task { await voice.say("Говорю долго, а человек диктует.") }
+    await settle { voice.isSounding }
+    VoiceSession.shared.onSpeechTaken?()
+    await over.value
+    check(!voice.isSpeaking, "dictation: silence at once")
+    VoiceSession.shared.dictating = true
+    let quiet = played.count
+    for word in ["Первый.", "Второй.", "Третий."] { await voice.say(word) }
+    check(played.count == quiet && voice.unspoken && voice.silentReason == "звук занят" && voice.notice == nil, "dictation: answers are text, the server is not blamed")
+    VoiceSession.shared.dictating = false
+    await voice.say("Продиктовано.")
+    check(played.last == Played(sound: sound("bbb", "Продиктовано.")), "dictation is over: the voice is back")
+    hold = false
 
     // Звонок: речь — в его движке; кончился — снова в своём, а не заговорит в остановленном.
     let call = AVAudioEngine()
@@ -204,7 +222,7 @@ _ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.au
     check(played.count == still && voice.unspoken, "call: the engine stopped → text, not another path")
     // Звук не открыл телефон, а не сервер подвёл: сколько бы раз ни повторилось — сервер не «отдыхает» две минуты.
     for word in ["Раз.", "Два.", "Три."] { await voice.say(word) }
-    check(voice.notice == nil && voice.silentReason != nil, "call: no sound on the phone is not the server's failure")
+    check(voice.notice == nil && voice.silentReason == "звук занят", "call: no sound on the phone is not the server's failure")
     AVAudioEngine.refuses = false
     voice.onCallStopped = nil
     voice.leave()

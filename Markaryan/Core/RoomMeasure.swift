@@ -25,6 +25,13 @@ struct WallNames {
     /// Сторона контура у стены `number`; nil — перегородка внутри комнаты.
     func side(_ number: Int) -> Int? { sides[number] }
 
+    /// Все стены редактора вдоль стороны контура: одна — обычная комната, несколько — сторона из кусков.
+    static func numbers(ofSide index: Int, in plan: FloorPlan) -> [Int] {
+        let outline = plan.outline
+        guard outline.indices.contains(index), outline.count >= 3 else { return [] }
+        return PlanWalls.numbered(plan).filter { !$0.isPartition && side(from: $0.start, to: $0.end, outline: outline) == index }.map(\.number)
+    }
+
     /// Стена редактора для стороны контура; nil — сторона собрана из нескольких кусков или стены на ней нет.
     static func number(ofSide index: Int, in plan: FloorPlan) -> Int? {
         let outline = plan.outline

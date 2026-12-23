@@ -764,7 +764,7 @@ private struct StudioObjectLook: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Цвет").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 LazyVGrid(columns: Self.swatchColumns, alignment: .leading, spacing: 8) {
-                    ForEach(FurnitureEditorView.colors, id: \.0) { hex, name in swatch(hex, name) }
+                    ForEach(StudioColors.all, id: \.0) { hex, name in swatch(hex, name) }
                 }
                 Text("Материал").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 LazyVGrid(columns: Self.materialColumns, alignment: .leading, spacing: 8) {
@@ -974,4 +974,12 @@ struct StudioRoomMenu: View {
         }
         close()
     }
+}
+
+/// Цвета палитры предмета: код и русский ключ.
+enum StudioColors {
+    static let all: [(String, String)] = [
+        ("#F2EEE6", "Белый"), ("#D9CBB4", "Бежевый"), ("#B89C7D", "Дуб"), ("#7A5A3E", "Орех"), ("#3D3F42", "Графит"),
+        ("#9AA59A", "Шалфей"), ("#4E6A82", "Синий"), ("#B5654A", "Терракота"), ("#C8A15A", "Золото"), ("#1F1F1F", "Чёрный"),
+    ]
 }

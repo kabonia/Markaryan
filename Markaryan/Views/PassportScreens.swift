@@ -500,7 +500,7 @@ extension AppStore {
         guard let index = diary.firstIndex(where: { $0.id == id }) else { return }
         let object = activeProjectID, removed = diary[index]
         withAnimation(.snappy) { _ = diary.remove(at: index) }
-        UndoCenter.shared.offer("Запись удалена".tr) { [weak self] in
+        UndoCenter.shared.deleted("Запись удалена".tr) { [weak self] in
             guard let self, self.activeProjectID == object, !self.diary.contains(where: { $0.id == removed.id }) else { return }
             withAnimation(.snappy) { self.diary.insert(removed, at: min(index, self.diary.count)) }
         }

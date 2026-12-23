@@ -580,6 +580,9 @@ extension WallNames {
     func name(_ number: Int) -> String { side(number).map(MaketWalls.title) ?? "Перегородка".tr }
 
     func title(_ wall: WallSide) -> String { MaketWalls.title(wall, names: self) }
+
+    /// Метка в кружке на плане: буква стены, у перегородки — первая буква слова.
+    func mark(_ number: Int) -> String { side(number).map(MaketWalls.letter) ?? String("Перегородка".tr.prefix(1)) }
 }
 
 /// Место шара Ники в ряду плавающих кнопок действий: пустое, 54 pt. Сам шар один — в окне помощника; пока его не

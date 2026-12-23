@@ -66,7 +66,7 @@ struct OpeningTypeSheet: View {
     }
 
     private var regionLabel: String {
-        RegionPriceFactor.label(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        store.priceCity.note
     }
 
     private var lines: [OpeningPriceLine] {
@@ -129,7 +129,7 @@ struct OpeningTypeSheet: View {
                     DoorTypeForm(spec: $door, wallThickness: scannedWall)
                 }
                 if let draft, kind != .opening {
-                    OpeningHints(segment: draft, plan: plan, city: store.userRegion?.city ?? store.projectCity,
+                    OpeningHints(segment: draft, plan: plan, city: store.priceCity.city,
                                  latitude: store.userRegion?.latitude ?? 55.75, house: store.objectKind == .house)
                     OpeningPriceCard(lines: lines, regionLabel: regionLabel, own: draft.ownPrice != nil)
                     OpeningOwnPriceCard(window: kind == .window, price: kind == .window ? $window.ownPrice : $door.ownPrice)
@@ -456,10 +456,10 @@ struct OpeningTypeEditor: View {
                     DoorTypeForm(spec: doorBinding)
                 }
                 if let plan {
-                    OpeningHints(segment: segment, plan: plan, city: store.userRegion?.city ?? store.projectCity,
+                    OpeningHints(segment: segment, plan: plan, city: store.priceCity.city,
                                  latitude: store.userRegion?.latitude ?? 55.75, house: store.objectKind == .house)
                 }
-                OpeningPriceCard(lines: lines, regionLabel: RegionPriceFactor.label(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity),
+                OpeningPriceCard(lines: lines, regionLabel: store.priceCity.note,
                                  own: segment.ownPrice != nil)
                 OpeningOwnPriceCard(window: kind == .window, price: kind == .window ? windowBinding.ownPrice : doorBinding.ownPrice)
             }

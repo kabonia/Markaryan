@@ -245,7 +245,8 @@ enum ParcelStore {
         Haptics.success()
         guard !isWatched(object) else { return }
         if UIApplication.shared.applicationState != .active {
-            BackgroundAI.notify(id: "parcel-" + object.uuidString, title: "Выписка прочитана", body: "Откройте «Участок» и проверьте цифры.")
+            BackgroundAI.notify(id: "parcel-" + object.uuidString, title: "Выписка прочитана", body: "Откройте «Участок» и проверьте цифры.",
+                                result: ResultAddress(.screen, id: "parcel", object: object))
         }
         UndoCenter.shared.saved("Выписка прочитана", button: "Проверить") { AppNavigator.shared.go(.parcel) }
     }

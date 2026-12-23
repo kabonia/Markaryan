@@ -43,16 +43,21 @@ enum AccountData {
         for place in [folder, parts] { try fm.createDirectory(at: place, withIntermediateDirectories: true) }
         defer { for place in [folder, parts] { try? fm.removeItem(at: place) } }
         store.flush()
-        var copies: [AccountArchive.Item] = [], lost: [String] = [], cut: [String] = []
+        var copies: [AccountArchive.Item] = [], acts: [AccountArchive.Item] = [], lost: [String] = [], cut: [String] = []
         for (index, object) in store.projectWorkspaces.enumerated() {
             try Task.checkCancellation()
             progress?(0.6 * Double(index) / Double(max(store.projectWorkspaces.count, 1)))
             guard let copy = try? await store.exportBackup(object.id), let own = take(copy.url, into: parts) else { lost.append(object.displayName); continue }
             copies.append(AccountArchive.Item(source: own, folder: .objects, title: object.displayName))
             if copy.skipped > 0 { cut.append(object.displayName) }
+            // Акты приёмки — теми же PDF, что подписывают с мастером.
+            for act in object.works?.acts ?? [] {
+                guard let made = AcceptanceActPDF.make(act: act, store: store, object: object), let own = take(made, into: parts) else { continue }
+                acts.append(AccountArchive.Item(source: own, folder: .acts, object: object.displayName, title: act.room.isEmpty ? "Весь объект".tr : act.room, date: act.date))
+            }
         }
         let lostObjects = lost, partial = cut
-        let files = copies + photos(store) + media()
+        let files = copies + acts + photos(store) + media()
         let estimates = DocEstimateCenter.shared.saved.compactMap { saved in
             DocEstimateCenter.shared.result(saved.id).map { (title: saved.title, date: saved.date, result: $0) }
         }

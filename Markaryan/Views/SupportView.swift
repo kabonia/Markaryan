@@ -219,6 +219,7 @@ private struct HelpScreen: View {
                 MaketActionRow(symbol: "map", title: "Что где находится", detail: "покажем по вкладкам за минуту", separator: true, clip: "tour") { HelperCenter.shared.startTour() }
                 MaketActionRow(symbol: "square.grid.2x2", title: "Как всё устроено", detail: "пять вкладок и что в них", separator: true) { overview = true }
                 PlaceRow(.allFunctions, "list.bullet", "Все функции", "с ценами и роликами")
+                PlaceRow(.clips(), "play.rectangle", "Смотреть все ролики", "подряд, без звука")
                 MaketActionRow(symbol: "hand.wave", title: "Знакомство ещё раз", detail: "ролик и с чего начать", separator: true) { greeting = true }
                 MaketActionRow(symbol: "lightbulb", title: "Показать подсказки заново", detail: hintsBack ? "готово — подсказки снова появятся" : "закрытые подсказки вернутся на экраны",
                                chevron: false) {

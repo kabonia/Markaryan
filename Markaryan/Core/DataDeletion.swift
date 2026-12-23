@@ -36,7 +36,7 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
     case importedModel
     /// Смета по документам: Documents/doc-estimates/<id>.json.
     case docEstimate
-    /// макет дома снаружи: модель на iPhone HouseScans/models/<id>.obj; сам скан — на сервере (скрывается).
+    /// Дом снаружи: модель и готовые размеры на iPhone — HouseScans/models/<id>.obj, results/<id>.json; сам скан — на сервере (скрывается).
     case houseScan
     /// Проверка сметы, счёт и размеры по фото, цены материалов: SavedResults/<вид>/<id>/; ключ — «вид/id».
     case savedResult
@@ -231,7 +231,7 @@ enum UserDataPaths {
         case .photoScan: return [b.appendingPathComponent("PhotoScans/\(key)", isDirectory: true)]
         case .importedModel: return [b.appendingPathComponent("ImportedModels/\(key)", isDirectory: true)]
         case .docEstimate: return [documents.appendingPathComponent("doc-estimates/\(key).json")]
-        case .houseScan: return [b.appendingPathComponent("HouseScans/models/\(key).obj")]
+        case .houseScan: return [b.appendingPathComponent("HouseScans/models/\(key).obj"), b.appendingPathComponent("HouseScans/results/\(key).json")]
         case .savedResult: return [b.appendingPathComponent("SavedResults/\(key)", isDirectory: true)]
         case .marketEstimate: return [b.appendingPathComponent("market-estimates/\(key).json")]
         }

@@ -183,7 +183,7 @@ for language in ["en", "es", "zh-Hans"] {
     for line in PhoneAccess.never { _ = line.tr }
     let readme = AccountArchive.readme(app: "X", objects: 2, prices: true)
     for fate in AccountArchive.Fate.allCases { check(readme.contains(fate.title.tr), "«Прочтите» — три списка, \(language)") }
-    for folder in AccountArchive.Folder.allCases where folder != .acts { check(readme.contains(folder.rawValue.tr), "«Прочтите» называет папку «\(folder.rawValue)» её именем, \(language)") }
+    for folder in AccountArchive.Folder.allCases { check(readme.contains(folder.rawValue.tr), "«Прочтите» называет папку «\(folder.rawValue)» её именем, \(language)") }
     let letter = ObjectCode.invitation(object: "X", code: "AB2CD34F", app: "Y", link: nil)
     _ = ObjectCode.invitation(object: "X", code: "AB2CD34F", app: "Y", link: photo)
     same(ObjectCode.find(in: letter), "AB2CD34F", "код из приглашения, \(language)")

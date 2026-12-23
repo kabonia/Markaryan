@@ -1495,6 +1495,8 @@ struct HouseAssemblyProgress: Codable, Equatable {
     var scanID: String?
     /// Квартира‑дом, в которую собраны комнаты.
     var apartmentID: UUID?
+    /// Комнаты дома, которым не нашлось стыка: они ещё ждут, когда их поставят.
+    var loose: Set<UUID> = []
     var updatedAt = Date()
 
     init() {}
@@ -1503,7 +1505,7 @@ struct HouseAssemblyProgress: Codable, Equatable {
     var current: Int { (1...4).first { !done.contains($0) } ?? 4 }
     var share: Double { Double(done.count) / 4 }
 
-    private enum CodingKeys: String, CodingKey { case done, roof, pitch, facade, covering, options, excluded, scanID, apartmentID, updatedAt }
+    private enum CodingKeys: String, CodingKey { case done, roof, pitch, facade, covering, options, excluded, scanID, apartmentID, loose, updatedAt }
 
     /// Мягкое чтение: новые поля не ломают сохранённый ход.
     init(from decoder: Decoder) throws {
@@ -1517,6 +1519,7 @@ struct HouseAssemblyProgress: Codable, Equatable {
         excluded = (try? c.decode(Set<UUID>.self, forKey: .excluded)) ?? []
         scanID = try? c.decode(String.self, forKey: .scanID)
         apartmentID = try? c.decode(UUID.self, forKey: .apartmentID)
+        loose = (try? c.decode(Set<UUID>.self, forKey: .loose)) ?? []
         updatedAt = (try? c.decode(Date.self, forKey: .updatedAt)) ?? Date()
     }
 }

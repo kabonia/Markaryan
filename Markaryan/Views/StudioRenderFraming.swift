@@ -68,7 +68,11 @@ extension ProStudioController {
     func restoreView() {
         guard let home = renderHome else { return }
         renderHome = nil
-        guard home.outside == (mode == .outside), let node = renderCamera, let lens = node.camera, renderUntouched(node, home) else { return }
+        guard home.outside == (mode == .outside), let node = renderCamera, let lens = node.camera, renderUntouched(node, home) else {
+            // Камеру повернули сами — место оставляем, а угол обзора, расширенный для рамки, — снова по высоте камеры.
+            updateLens()
+            return
+        }
         move(node, lens, home.position, home.orientation, home.lens)
         if !home.outside {
             pivot = home.pivot

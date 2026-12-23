@@ -274,8 +274,10 @@ enum AssistantPlanVoice {
 
     /// «1 — 4,20 м (дверь 0,80 м)» для каждой стены.
     static func wallLines(_ plan: FloorPlan) -> [String] {
-        PlanWalls.numbered(plan).map { side in
-            var text = "\(side.number) — \(PlanEditor.meters(side.length)) м"
+        let names = WallNames(plan)
+        return PlanWalls.numbered(plan).map { side in
+            // Человек видит букву («Стена Б»), инструменты принимают номер.
+            var text = "\(side.number) («\(names.name(side.number))») — \(PlanEditor.meters(side.length)) м"
             let doors = side.doors.map { ($0.segment.kind == .door ? "дверь " : "проём без двери ") + PlanEditor.meters($0.to - $0.from) + " м" }
             let windows = side.windows.map { "окно " + PlanEditor.meters($0.to - $0.from) + " м" }
             if !(doors + windows).isEmpty { text += " (" + (doors + windows).joined(separator: ", ") + ")" }

@@ -154,8 +154,6 @@ enum ScreenshotRoute {
             HouseEstimateParamsView()
         } else if route == "metal" {
             MetalEstimateParamsView()
-        } else if route == "assistant" {
-            AIAssistantView(context: .general)
         } else if route == "about" {
             AboutAppView()
         } else if route == "photocount" {
@@ -174,7 +172,7 @@ enum ScreenshotRoute {
         } else if route == "kp" || route == "kpco" {
             ProposalPreviewRoute(company: route == "kpco")
         } else if route == "housescans" {
-            ScrollView { HouseScansInline().padding(20) }.screenBackground()
+            HouseStatesDemo()
         } else if route == "parcel" || route.hasPrefix("parcel-") {
             ParcelView(demo: .make(route))
         } else if route == "housescan" {
@@ -247,14 +245,6 @@ enum ScreenshotRoute {
             NavigationStack { FinishTryOnView() }
         } else if route == "ideas" {
             NavigationStack { IdeasGalleryView() }
-        } else if route == "furniture" {
-            NavigationStack { FurnitureDemoRoute() }
-        } else if route == "studio-plan" {
-            NavigationStack { FurnitureDemoRoute(studioMode: .plan) }
-        } else if route == "studio-render" {
-            NavigationStack { FurnitureDemoRoute(studioMode: .render) }
-        } else if route == "studio-full" {
-            NavigationStack { FurnitureDemoRoute(studioExpanded: true) }
         } else if route == "usermaterials" {
             NavigationStack { UserMaterialsView().onAppear { UserMaterialDemo.seed() } }
         } else if route == "usermaterial-add" {
@@ -263,8 +253,6 @@ enum ScreenshotRoute {
             NavigationStack { FloorsDemoRoute() }
         } else if route == "templates" {
             NavigationStack { RoomTemplatesView() }
-        } else if route == "finishpicker" {
-            NavigationStack { FurnitureDemoRoute(finishes: true) }
         } else if route.hasPrefix("room3d") {
             NavigationStack { Room3DDemoRoute(finish: String(route.dropFirst(6).drop { $0 == "-" })) }
         } else if route.hasPrefix("dz-") {
@@ -487,32 +475,6 @@ enum ScreenshotRoute {
             FeatureIntroSheet(intro: intro)
         } else {
             Text("Неизвестный маршрут: \(route)")
-        }
-    }
-}
-/// Редактор мебели на примере квартиры — проверка «Дуо» (план и 3D вместе) на телефоне, iPad и широком экране.
-struct FurnitureDemoRoute: View {
-    struct Target { let plan: FloorPlan.ID; let proposal: UUID }
-    @EnvironmentObject private var store: AppStore
-    /// true — экран «Отделка» (стены, пол, потолок) той же комнаты.
-    var finishes = false
-    /// Студия: с какого вида открыть (3D, план, рендер) и во весь экран ли.
-    var studioMode: FurnitureEditorView.StudioMode = .model
-    var studioExpanded = false
-    @State private var target: Target?
-
-    var body: some View {
-        Group {
-            if let target {
-                if finishes { DesignFinishPicker(planID: target.plan, proposalID: target.proposal) }
-                else { FurnitureEditorView(planID: target.plan, proposalID: target.proposal, initialMode: studioMode, initialExpanded: studioExpanded) }
-            } else { ProgressView() }
-        }
-        .onAppear {
-            guard target == nil, let room = DemoContent.apartment().rooms.first(where: { !$0.proposals.isEmpty }),
-                  let proposal = room.proposals.first else { return }
-            if !store.floorPlans.contains(where: { $0.id == room.id }) { store.floorPlans.append(room) }
-            target = Target(plan: room.id, proposal: proposal.id)
         }
     }
 }

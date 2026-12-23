@@ -202,18 +202,23 @@ struct HelperMessage: Identifiable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Прочитать ответ вслух живым голосом приложения (HumanVoice; без сети — голос iPhone).
+    /// Прочитать ответ вслух голосом Ники (`HumanVoice`); без связи — только текст: другого голоса в приложении нет.
     func speak(_ text: String) {
         let clean = Self.visible(text).replacingOccurrences(of: #"[*#_`>|✓]"#, with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         speech?.cancel()
-        speech = Task { await HumanVoice.shared.say(clean) }
+        speech = Task { [weak self] in
+            await HumanVoice.shared.read(clean)
+            if !Task.isCancelled { self?.speech = nil }
+        }
     }
 
+    /// Замолчать, если вслух читают ответ поддержки: слов Ники в разговоре это не обрывает.
     func stopSpeaking() {
-        speech?.cancel()
-        speech = nil
+        guard let speech else { return }
+        speech.cancel()
+        self.speech = nil
         HumanVoice.shared.stop()
     }
 

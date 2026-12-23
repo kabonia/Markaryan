@@ -19,6 +19,7 @@ check(ResultAddress.of(task: "live360-rooms-abc") == ResultAddress(.walk, id: "r
 check(ResultAddress.of(task: "street360-rooms-abc") == ResultAddress(.walk, id: "rooms-abc"), "street 360 — the same walk")
 check(ResultAddress.of(task: "house360-h1") == ResultAddress(.house, id: "h1", part: "360"), "house 360")
 check(ResultAddress.of(task: "housephotos-house-980-270") == ResultAddress(.house, id: "house-980-270", part: "photos"), "house photos")
+check(ResultAddress.of(task: "housepicture-house-980-270") == ResultAddress(.house, id: "house-980-270", part: "picture"), "house picture opens its house")
 check(ResultAddress.of(task: "housescan-7f3a") == ResultAddress(.houseScans, id: "7f3a") && ResultAddress.of(task: "housescan-") == nil, "a finished house model opens that very house")
 check(ResultAddress.of(task: "shops-\(a.uuidString)") == ResultAddress(.shops, object: a) && ResultAddress.of(task: "shops-") == nil, "shop prices of an object")
 check(ResultAddress(.houseScans, id: "7f3a").button == "Открыть дом" && ResultAddress(.houseScans).button == "Открыть макеты", "the button names what opens")

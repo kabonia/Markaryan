@@ -47,7 +47,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .walkVideo: return "Видеоролик прогулки"
         case .planPhoto: return "План по фото"
         case .roomSize: return "Размеры по фото"
-        case .houseOutside: return "Макет дома снаружи"
+        case .houseOutside: return "Макет дома"
         case .scanDetails: return "Детали комнаты по скану"
         case .parcel: return "Выписка на участок"
         case .smeta: return "Смета по документам"
@@ -83,8 +83,8 @@ enum AIWait: String, CaseIterable, Sendable {
         case .shopPrices: return .shopping
         case .walkVideo, .photo360: return .walk
         case .house360, .housePhotos, .houseOutside: return .house
-        case .planPhoto: return .kept
-        case .receipt, .defects, .ownMaterial: return .here
+        case .planPhoto, .defects: return .kept
+        case .receipt, .ownMaterial: return .here
         case .parcel: return .parcel
         }
     }
