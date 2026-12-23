@@ -108,8 +108,13 @@ extension BillingMe {
         guard sizeBased else { return base * ((n + 24) / 25) }
         if let by = pricing?.priceEstimateBy, by.indices.contains(n) { return by[n] }
         // Сервер ещё не прислал список: цена 25 позиций по числу поисков (пачками по 5 и треть — повторно), вверх.
-        func searches(_ k: Int) -> Int { (k + 4) / 5 + (k * 3 + 9) / 10 }
-        return (base * searches(n) + searches(25) - 1) / searches(25)
+        func searches(_ k: Int) -> Int {
+            let fresh = (k + 4) / 5
+            let again = (k * 3 + 9) / 10
+            return fresh + again
+        }
+        let full = searches(25)
+        return (base * searches(n) + full - 1) / full
     }
 
     /// Цена считается по размеру задачи и сверяется по факту (сервер с 04.12).

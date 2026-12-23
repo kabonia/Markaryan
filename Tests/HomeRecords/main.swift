@@ -180,6 +180,12 @@ same(onlyRooms.home.object.works?.acts.count, 1, "акт комнаты")
 same(onlyRooms.loose.object.works?.remarks.map(\.title), ["Дверь в подъезд"], "общее замечание осталось")
 check(onlyRooms.loose.object.tasks.count == 2 && onlyRooms.loose.object.budgetItems.count == 3 && onlyRooms.loose.purchases != nil, "дела и деньги остались")
 intact(onlyRooms.undone(loose: onlyRooms.loose, home: onlyRooms.home).loose.object, loose.object, "и вернулось")
+// Задача, привязанная к комнате, едет с ней и без галочки «Работы и задачи».
+var linked = loose
+linked.object.tasks.append(ProjectTask(title: "Заказать фартук", roomID: kitchen.id))
+let withTask = LooseMove([.rooms], from: linked, to: flat)!
+same(withTask.home.object.tasks.map(\.title), ["Заказать фартук"], "задача кухни — вместе с кухней")
+same(withTask.loose.object.tasks.map(\.title), ["Позвонить Олегу", "Купить клей"], "остальные задачи на месте")
 // Всё, кроме комнат: записанное в комнате остаётся с ней, чек уезжает со своим фото.
 let noRooms = LooseMove(all.subtracting([.rooms, .photos]), from: loose, to: flat)!
 same(noRooms.home.object.works?.remarks.map(\.title), ["Дверь в подъезд"], "замечание комнаты не уехало без неё")
@@ -193,6 +199,38 @@ var priced = loose
 priced.object.priceSettings = ObjectPriceSettings()
 check(LooseMove(all, from: priced, to: flat)!.home.object.priceSettings != nil, "уровень цен — с комнатами в пустой объект")
 check(LooseMove(all, from: priced, to: home)!.home.object.priceSettings == nil, "а чужие сметы не пересчитываем")
+
+// Одинаковый товар в разной фасовке, оба куплены и записаны в «Потрачено»: канистры сходятся, записи — обеих покупок, второй
+// раз записать не предложат.
+var wide = ShoppingList(projectKey: "a", title: "Без объекта"), narrow = ShoppingList(projectKey: "b", title: "Квартира")
+wide.merge([ShoppingSourceLine(name: "Грунтовка", quantity: 20, unit: "л")], from: ShoppingImportSource(key: "room-a", title: "Кухня"))
+narrow.merge([ShoppingSourceLine(name: "Грунтовка", quantity: 5, unit: "л")], from: ShoppingImportSource(key: "room-b", title: "Ванная"))
+func buy(_ list: inout ShoppingList, _ price: Double, _ purchase: UUID) {
+    list.items[0].actualPrice = price
+    list.setStatus(.bought, of: list.items[0].id, now: day(-1))
+    list.markSpendRecorded([list.items[0].id], purchase: purchase, now: day(-1))
+}
+let wideBuy = UUID(), narrowBuy = UUID()
+buy(&wide, 900, wideBuy)
+buy(&narrow, 500, narrowBuy)
+let packs = wide.items[0].packs(of: narrow.items[0]), spentBoth = wide.items[0].spent + narrow.items[0].spent
+check(packs > 1, "канистры разные: \(packs)")
+let primer = LooseMove.joined(wide, into: narrow, for: flat.object)!.items[0]
+check(abs(primer.boughtCount - (narrow.items[0].boughtCount + wide.items[0].boughtCount * packs)) < 1e-9, "куплено — в канистрах этого списка: \(primer.boughtCount)")
+check(abs(primer.spent - spentBoth) < 0.01 && abs(primer.spentRecorded - spentBoth) < 0.01, "потрачено столько же: \(primer.spent)")
+same(Set(primer.recorded.map(\.purchase)), [wideBuy, narrowBuy], "записи обеих покупок")
+check(primer.unrecordedCount < 1e-9, "второй раз записать не предложат")
+
+// Цены магазинов найдены за кредиты: у объекта своя закупка — остаются и его цены, и приехавшие.
+func shopPrice(_ item: String, _ shop: String, _ price: Double) -> ShopPrice {
+    ShopPrice(item: item, shop: Shop(id: shop, title: shop), price: price, source: .search, seen: Date(), city: "Тула")
+}
+narrow.shops.put(shopPrice(narrow.items[0].key, "petrovich", 480))
+wide.shops.put(shopPrice(wide.items[0].key, "lemana", 450))
+wide.shops.mark([wide.items[0].key], city: "Тула")
+let bothShops = LooseMove.joined(wide, into: narrow, for: flat.object)!.shops
+same(Set(bothShops.prices.map(\.shop.id)), ["petrovich", "lemana"], "оплаченные цены магазинов — из обоих списков")
+check(bothShops.searched[wide.items[0].key] != nil, "искали — второй раз платить не предложат")
 
 // Деревом записей ничего не теряется: числа, даты, подписи.
 var book = loose.object.works!
@@ -256,10 +294,15 @@ var crewWorks = ProjectWorkspace()
 crewWorks.works = ObjectWorks()
 crewWorks.works!.schedule = [WorkItem(title: "Стяжка", start: day(1), end: day(2), assignee: "Сергей")]
 crewWorks.works!.remarks = [Remark(number: 4, title: "Плинтус", room: "Кладовка", detail: "отошёл от стены")]
+var deal = WorkContract(number: 3, date: day(-2))
+deal.master = .init(name: "Аркадий Петров")
+deal.works = [.init(title: "Плитка на стены", place: "Санузел")]
+crewWorks.works!.contracts = [deal]
 var worksIndex = RecordSearch()
 worksIndex.add(RecordSearch.Place(workspace: crewWorks, name: "А", isOpen: true))
 same(worksIndex.find("Сергею").records.map(\.title), ["Стяжка"], "работа — по мастеру")
 same(worksIndex.find("отошёл кладовка").records.map(\.title), ["Плинтус"], "замечание — по комнате и описанию")
+check(worksIndex.find("договор").records.map(\.kind) == [.contract] && worksIndex.find("Аркадий").records.first?.open == .contract(deal.id), "договор — по слову и по мастеру")
 // Человек из книги мастеров второй раз из команды не показывается.
 var booked = RecordSearch()
 var member = oleg

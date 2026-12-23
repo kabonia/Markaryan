@@ -274,6 +274,10 @@ struct SavedPresentation: Codable, Hashable {
     struct Picture: Codable, Hashable {
         var title: String
         var file: String
+        /// Номер ракурса (0 — «Вид от входа»); nil — картинка сохранена прежней версией.
+        var shot: Int? = nil
+        /// ИИ нарисовал неточно — вместо рендера точный вид из 3D; nil — рендер (или прежняя версия).
+        var exact: Bool? = nil
     }
     var createdAt = Date()
     var folder: String
@@ -281,6 +285,9 @@ struct SavedPresentation: Codable, Hashable {
     var pictures: [Picture]
     /// Picture engine that made the photoreal views (nil — only the exact 3D model).
     var engine: String?
+    /// Сколько ракурсов заказали: картинок меньше — остальные можно дорисовать (`RoomRenders`). nil — прежняя версия,
+    /// там сохраняли всё, что вышло.
+    var shots: Int? = nil
 }
 
 struct DesignMaterial: Codable, Hashable {

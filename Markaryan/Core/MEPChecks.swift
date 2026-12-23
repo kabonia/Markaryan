@@ -189,7 +189,7 @@ enum MEPChecks {
         /// `room` — комната снизу на другом уровне той же квартиры; nil — отметка человека (весь пол комнаты).
         func check(_ upper: FloorPlan, over lower: RoomKind, sameHome: Bool, room: FloorPlan?) {
             let wet = isWet(upper), kitchen = !wet && isKitchen(upper)
-            let items = upper.proposals.last?.furniture ?? []
+            let items = upper.chosenProposal?.furniture ?? []
             let laundry = isLaundry(upper)
             let washer = !wet && !kitchen && (laundry || items.contains { $0.model == "washer" })
             var found: [(code: String, message: String)] = []
@@ -257,8 +257,8 @@ enum MEPChecks {
 
     /// Тип комнаты: из концепции, из назначения, из названия и скана; nil — неизвестно (не считаем жилой).
     static func roomKind(_ plan: FloorPlan) -> RoomKind? {
-        plan.proposals.last?.roomKind.flatMap(RoomKind.init(rawValue:))
-            ?? RoomKind.keyword(plan.proposals.last?.roomPurpose ?? "")
+        plan.chosenProposal?.roomKind.flatMap(RoomKind.init(rawValue:))
+            ?? RoomKind.keyword(plan.chosenProposal?.roomPurpose ?? "")
             ?? RoomKind.fromScan(plan)
     }
 
@@ -276,8 +276,8 @@ enum MEPChecks {
         switch roomKind(plan) {
         case .kitchen?: return true
         case .living?:
-            return RoomKind.kitchenAllowed(.living, text: plan.name + " " + (plan.proposals.last?.roomPurpose ?? ""))
-                || (plan.proposals.last?.furniture ?? []).contains { $0.model == "kitchen" }
+            return RoomKind.kitchenAllowed(.living, text: plan.name + " " + (plan.chosenProposal?.roomPurpose ?? ""))
+                || (plan.chosenProposal?.furniture ?? []).contains { $0.model == "kitchen" }
         default: return false
         }
     }
