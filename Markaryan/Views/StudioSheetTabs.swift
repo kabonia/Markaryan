@@ -967,7 +967,7 @@ private struct StudioPickView: View {
             VStack(alignment: .leading, spacing: 4) {
                 picture(height: 62, radius: 14)
                 Text(StudioPickText.name(pick)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.85)
+                    .lineLimit(StudioPickText.name(pick).wordLines).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(width: 82)

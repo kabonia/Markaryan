@@ -802,18 +802,27 @@ struct EngineeringScreen: View {
         isDemo ? 0 : store.projectPhotos.filter { $0.roomID == wall.room && $0.wall == wall.side }.count
     }
 
+    /// Слова целиком: не помещаются со значками — остаются без них, с крупным шрифтом ряд прокручивается.
     private var tools: some View {
-        HStack(spacing: 8) {
-            GlassChip("Весь план", icon: "arrow.up.left.and.arrow.down.right") {
-                withAnimation(.snappy) { viewport = EngViewport(turn: viewport.turn) }
-            }
-            if !threeD {
-                GlassChip("Стены", icon: "square.split.2x1", selected: mode == .walls) { toggle(.walls) }
-                GlassChip("Передвинуть", icon: "hand.draw", selected: mode == .move) { toggle(.move) }
-            }
+        ViewThatFits(in: .horizontal) {
+            toolRow(icons: true)
+            toolRow(icons: false)
+            ScrollView(.horizontal, showsIndicators: false) { toolRow(icons: false) }.scrollClipDisabled()
         }
         .padding(.horizontal, 12)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func toolRow(icons: Bool) -> some View {
+        HStack(spacing: 8) {
+            GlassChip("Весь план", icon: icons ? "arrow.up.left.and.arrow.down.right" : nil) {
+                withAnimation(.snappy) { viewport = EngViewport(turn: viewport.turn) }
+            }
+            if !threeD {
+                GlassChip("Стены", icon: icons ? "square.split.2x1" : nil, selected: mode == .walls) { toggle(.walls) }
+                GlassChip("Передвинуть", icon: icons ? "hand.draw" : nil, selected: mode == .move) { toggle(.move) }
+            }
+        }
     }
 
     private func toggle(_ next: EngMode) {
