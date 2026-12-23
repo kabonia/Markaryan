@@ -194,7 +194,7 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "Комната по нескольким фото — дальше материалы, цены и визуализация", visual: .photo("scan-room"), filter: .repair,
                      tryTitle: "Снять комнату", howto: "v-scan-room",
                      steps: ["Снимите комнату с углов", "ИИ прикинет длину, ширину и высоту", "Поправьте цифры — и комната готова"]),
-        ShowcaseItem(id: "house", step: .measure, name: "Макет дома снаружи", title: "Дом в 3D — с размерами стен и крыши",
+        ShowcaseItem(id: "house", step: .measure, name: "Дом снаружи", title: "Дом в 3D — с размерами стен и крыши",
                      why: "Площади фасадов и кровли для сметы — без рулетки и лестниц", visual: .house3D, filter: .house,
                      tryTitle: "Обойти дом", howto: "v-house-walk",
                      steps: ["Обойдите дом в 4–8 м от стен", "Второй круг — крыша и фронтоны", "Через 2 минуты — 3D‑макет и площади"]),
@@ -223,7 +223,7 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "Увидеть ремонт до начала работ и выбрать отделку без ошибок", visual: .beforeAfter, filter: .repair,
                      tryTitle: "Снять комнату", howto: "v-design-photo",
                      steps: ["Снимите комнату или выберите фото", "Выберите стиль или напишите, что поменять", "Стены и окна — на своих местах, уточняйте словами"], tag: "хит"),
-        ShowcaseItem(id: "roomDesign", step: .design, name: "Дизайн по скану", title: "Дизайн‑проект комнаты",
+        ShowcaseItem(id: "roomDesign", step: .design, name: "Сделать дизайн", title: "Дизайн‑проект комнаты",
                      why: "Стиль, фотореалистичные рендеры, чертежи и смета — по вашему плану", visual: .video("w3-bedroom"), filter: .repair,
                      tryTitle: "Выбрать комнату", howto: "v-design-photo",
                      steps: ["Скан или план комнаты", "Стиль и назначение", "Рендеры, PDF‑презентация, чертежи"]),
@@ -301,11 +301,11 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "Сумма сама попадёт в траты объекта, перерасход виден сразу", visual: .photo("receipt"), filter: .check,
                      tryTitle: "Сфотографировать чек", howto: "v-blueprints",
                      steps: ["Сфотографируйте чек", "Сумма попадёт в траты", "Перерасход виден сразу"]),
-        ShowcaseItem(id: "quoteCheck", step: .object, name: "Проверка сметы", title: "Не переплатить подрядчику",
+        ShowcaseItem(id: "quoteCheck", step: .object, name: "Проверить смету мастера", title: "Не переплатить подрядчику",
                      why: "Сверим каждую строку с ценами города — покажем переплату и забытое", visual: .photo("estimate-paper"), filter: .check,
                      tryTitle: "Проверить смету", howto: "v-blueprints",
                      steps: ["Фото сметы подрядчика", "Сверим строки с ценами города", "Переплата и пропуски — списком"]),
-        ShowcaseItem(id: "acceptance", step: .object, name: "Приёмка без приёмщика", title: "Проверьте ремонт сами — по нормам СП",
+        ShowcaseItem(id: "acceptance", step: .object, name: "Приёмка", title: "Проверьте ремонт сами — по нормам СП",
                      why: "Ровность стен, дефекты по фото и акт осмотра — без переплат", visual: .video("v-acceptance"), filter: .check,
                      tryTitle: "Начать приёмку", howto: "v-acceptance",
                      steps: ["Пройдите список проверок", "ИИ найдёт замечания на фото", "Подпишите акт и отправьте мастеру"]),
@@ -829,6 +829,62 @@ struct ShowcaseSceneView: UIViewRepresentable {
     func updateUIView(_ view: SCNView, context: Context) {
         view.isPlaying = active
         view.rendersContinuously = active
+    }
+}
+
+/// «Как это работает»: вертикальный ролик Veo, три шага по очереди, «Попробовать сейчас».
+struct ShowcaseHowto: View {
+    let item: ShowcaseItem
+    var onTry: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var step = 0
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            ShowcaseVideo(name: item.howto, active: true).ignoresSafeArea()
+            LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.22),
+                                   .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.85), location: 1)],
+                           startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 4) {
+                    ForEach(0..<item.steps.count, id: \.self) { k in
+                        MaketPlate().fill(k <= step ? Color.white : Color.white.opacity(0.3)).frame(height: 3)
+                    }
+                }
+                HStack {
+                    Text(String(format: "Как это работает · %@".tr, item.name.tr)).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(1)
+                    Spacer()
+                    CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
+                }
+                .padding(.top, 8)
+                Spacer()
+                Text(String(format: "Шаг %lld из %lld".tr, step + 1, item.steps.count)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.mint)
+                    .contentTransition(.numericText())
+                Text(item.steps[step].tr).maketFont(30, .heavy, relativeTo: .title).tracking(-0.8).foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                    .id(step).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                Button { onTry() } label: {
+                    Label("Попробовать сейчас", systemImage: "sparkles").font(.headline).foregroundStyle(Theme.onAccent)
+                        .frame(maxWidth: .infinity).frame(height: 54)
+                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                        .shadow(color: Theme.cardShadow, radius: 14, y: 6)
+                }
+                .buttonStyle(PremiumPressStyle())
+                .padding(.top, 22)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 30)
+        }
+        .background(Color.black.ignoresSafeArea())
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.snappy) { step = (step + 1) % item.steps.count } }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_200_000_000)
+                withAnimation(.snappy) { step = (step + 1) % item.steps.count }
+            }
+        }
     }
 }
 
