@@ -152,11 +152,14 @@ enum ScanReadiness {
         var ring = walls.filter { $0.start.distance(to: $0.end) >= 0.3 }
         var loose: [(start: PlanPoint, end: PlanPoint)] = []
         while true {
-            let kept = ring.indices.filter { index in
-                [ring[index].start, ring[index].end].allSatisfy { end in
-                    ring.indices.contains { $0 != index && PlanMath.distance(end, toSegment: ring[$0].start, ring[$0].end) <= gap }
+            let walls = ring
+            func meets(_ end: PlanPoint, _ index: Int) -> Bool {
+                for (other, wall) in walls.enumerated() where other != index {
+                    if PlanMath.distance(end, toSegment: wall.start, wall.end) <= gap { return true }
                 }
+                return false
             }
+            let kept = walls.indices.filter { meets(walls[$0].start, $0) && meets(walls[$0].end, $0) }
             if kept.count == ring.count { break }
             loose += ring.indices.filter { !kept.contains($0) }.map { ring[$0] }
             ring = kept.map { ring[$0] }
@@ -165,9 +168,12 @@ enum ScanReadiness {
         let xs = ring.flatMap { [$0.start.x, $0.end.x] }, ys = ring.flatMap { [$0.start.y, $0.end.y] }
         guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max() else { return false }
         guard min(right - left, bottom - top) >= 0.7 else { return false }
-        return loose.flatMap { [$0.start, $0.end] }.allSatisfy {
-            $0.x >= left - gap && $0.x <= right + gap && $0.y >= top - gap && $0.y <= bottom + gap
+        func inside(_ point: PlanPoint) -> Bool {
+            let across = point.x >= left - gap && point.x <= right + gap
+            let along = point.y >= top - gap && point.y <= bottom + gap
+            return across && along
         }
+        return loose.allSatisfy { inside($0.start) && inside($0.end) }
     }
 
     static func ready(_ walls: [(start: PlanPoint, end: PlanPoint)], floor: Bool, ceiling: Bool) -> Bool {

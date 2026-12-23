@@ -111,7 +111,9 @@ do {
     // Дверь со скана поправили: сторона открывания и петли остаются.
     var scan = room(4, 3)
     let at = scan.segments.firstIndex { $0.kind == .door }!
-    swap(&scan.segments[at].start, &scan.segments[at].end)
+    let door = scan.segments[at]
+    scan.segments[at].start = door.end
+    scan.segments[at].end = door.start
     scan.segments[at].scanOpensOut = false
     var drafts = MaketPlanBuilder.drafts(scan)
     let one = drafts.firstIndex { $0.kind == .door }!
