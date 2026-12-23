@@ -72,6 +72,13 @@ struct NikaChat: View {
                     .modifier(pull)
                     .offset(y: -above)
             }
+            // Клавиатура iPad: Esc сворачивает.
+            .background {
+                Button("Свернуть") { model.send(.fold) }
+                    .keyboardShortcut(.cancelAction)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
             .onChange(of: top + talk + bottom, initial: true) { _, sum in
                 if sum > 100, abs(sum - height) > 0.5 { height = sum }
             }

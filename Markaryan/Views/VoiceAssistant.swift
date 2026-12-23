@@ -1214,8 +1214,16 @@ import os
 
     /// Позвонить и написать: карточка человека. Набирает и отправляет он сам.
     private func reach(_ reach: NikaReach) -> ActionResult {
+        guard let store else { return .failed("Не получилось открыть раздел".tr) }
+        let who = reach.name.map(NikaPeople.title) ?? VoiceContactMatcher.whoText(role: reach.role, trade: reach.trade)
+        let people = NikaDesk.people(reach, store: store)
+        // Карточка — листом: Ника сначала маленькая, иначе легла бы на него.
+        send(.opening("Открываю…".tr))
         guard bus.contact(reach) else { return .failed("Не получилось открыть раздел".tr) }
-        return .made(Made(outcome: AssistantOutcome(title: "", detail: nil, ok: true, undoable: false), did: nil))
+        AssistantOverlay.shared.look()
+        let lost = male ? "Не нашёл: %@" : "Не нашла: %@"
+        let title = people.isEmpty ? String(format: lost.tr, who) : String(format: "Вот: %@".tr, people.count == 1 ? people[0].name : who)
+        return .made(Made(outcome: AssistantOutcome(title: title, detail: nil, ok: true, undoable: false), did: .shown))
     }
 
     // MARK: Открыть
@@ -1318,7 +1326,9 @@ import os
             send(.opening(AppGuide.opening("Калькуляторы") { $0.tr }))
             bus.presentCalculator(calc, values: values.mapValues(Self.number))
             return .made(Made(outcome: AssistantOutcome(title: done ?? "", detail: nil, ok: true, undoable: false), did: .shown))
-        case .contact, .stores:
+        case .contact(let role, let trade, let message):
+            return reach(NikaReach(name: nil, role: role, trade: trade, message: message, text: nil))
+        case .stores:
             if let place = place(of: command) { return await open(place, opened: done) }
             guard bus.perform(command) else { return .failed("Не получилось открыть раздел".tr) }
             return .made(Made(outcome: AssistantOutcome(title: done ?? "", detail: nil, ok: true, undoable: false), did: done == nil ? nil : .shown))

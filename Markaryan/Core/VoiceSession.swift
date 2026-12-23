@@ -46,7 +46,7 @@ import AVFoundation
         }
         // Идёт звонок: речь звучит в нём, остальные берут звук на время.
         if current == .call, use != .call {
-            if use == .speech || use == .level { return }
+            if use == .speech { return }
             borrowed = true
             onBorrow?(true)
         }
