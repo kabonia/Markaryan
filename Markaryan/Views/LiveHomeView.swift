@@ -533,7 +533,7 @@ struct LiveHomeView: View {
                     Text("Готовый объект: макет, смета, этапы и ремонт. Нажимайте что угодно — ничего не сломается.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         MaketButton(title: "Открыть пример", icon: "play.fill", fill: true) { showDemo = true }
                         MaketButton(title: "Смета", primary: false) { showPinesEstimate = true }
                     }

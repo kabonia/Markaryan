@@ -265,7 +265,7 @@ struct PartnerOfferSection: View {
         Group {
             if store.userRegion == nil {
                 Button { store.showRegionPicker = true } label: {
-                    SecondaryActionLabel(title: "Выберите город, чтобы увидеть подрядчиков", icon: "mappin.and.ellipse")
+                    SecondaryActionLabel(title: "Подрядчики: выбрать город", icon: "mappin.and.ellipse")
                 }.buttonStyle(PremiumPressStyle())
             } else if !partners.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {

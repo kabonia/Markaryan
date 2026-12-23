@@ -474,7 +474,7 @@ struct StudioRenderCard: View {
             } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.inkSecondary)
                     .frame(width: 30, height: 30)
-                    .quietPlate()
+                    .quietPlate(in: Circle())
                     .tapArea(7)
             }
             .buttonStyle(.plain)

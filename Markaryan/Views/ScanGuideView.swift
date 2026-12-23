@@ -555,7 +555,7 @@ struct ScanHUDTopBar<Trailing: View>: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { onClose() }
+                CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { onClose() }
                 HStack(spacing: 10) {
                     if recording { ScanRecDot() }
                     VStack(alignment: .leading, spacing: 1) {

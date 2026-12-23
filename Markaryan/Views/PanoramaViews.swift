@@ -361,11 +361,11 @@ struct PanoramaCaptureView: View {
     }
 
     private var cancelButton: some View {
-        Button("Отмена") {
+        Button {
             if model.captured > 0 { confirmCancel = true } else { model.stop(); dismiss() }
+        } label: {
+            Text("Отмена").font(.headline).maketHeaderPill()
         }
-        .font(.headline).foregroundStyle(Theme.ink)
-            .padding(.horizontal, 14).padding(.vertical, 9).glassSurface(in: MaketPlate())
     }
 
     private var controls: some View {
@@ -502,10 +502,7 @@ struct PanoramaScreen: View {
                     Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                         .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
                     Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
-                    }
-                    .accessibilityLabel("Закрыть")
+                    CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
                 }
                 .padding(.horizontal, 16).padding(.top, 8)
                 Spacer()
