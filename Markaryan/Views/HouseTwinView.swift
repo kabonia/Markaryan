@@ -191,7 +191,7 @@ struct HouseOutsideView: View {
                                lines: takeoffLines, onDelete: { Task { await delete() } }))
         .fullScreenCover(item: $housePhotos) { cover in PhotoTourScreen(frames: cover.frames, map: nil, title: "Дом".tr) }
         .fullScreenCover(isPresented: $studio, onDismiss: onEdited) { ProStudioScreen(house: result, startOutside: true) }
-        .navigationDestination(isPresented: $estimating) { HouseEstimateDoor() }
+        .navigationDestination(isPresented: $estimating) { HouseEstimateDoor(result: result, finish: scene.look.finish, page: page) }
         .overlay {
             if let p = live360Progress { waiting(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, wait: .house360) }
         }
@@ -325,7 +325,7 @@ struct HouseOutsideView: View {
             PrimaryButton(title: "Чертежи в PDF", icon: "doc.richtext") {
                 if let url = drawings() { shareFile = SharedFile(url: url); Haptics.success() } else { problem = "Не получилось собрать PDF. Проверьте свободное место и попробуйте ещё раз.".tr }
             }
-        case .count: PrimaryButton(title: page.flatMap { store.houseEstimate($0.scan.id) } == nil ? "Посчитать дом" : "Посчитать заново", icon: "rublesign.circle") { HouseEstimateDoor.prepare(result, finish: scene.look.finish); estimating = true }
+        case .count: PrimaryButton(title: page.flatMap { store.houseEstimate($0.scan.id) } == nil ? "Посчитать дом" : "Посчитать заново", icon: "rublesign.circle") { estimating = true }
         case .sun, .energy: EmptyView()
         }
     }

@@ -238,9 +238,10 @@ struct ProjectDeletionPreview: Identifiable {
         case .houseScan(let id, let result):
             DataLedger.hide(.houseScan, key: id)
             Task {
-                if await secureHouseScan(id: id, known: result, title: "Макет дома снаружи", projectName: nil) {
+                if await secureHouseScan(id: id, known: result, title: "Дом снаружи", projectName: nil) {
                     ObjectLinks.shared.unlink(.houseScan, id: id)
                     for path in UserDataPaths.paths(.houseScan, key: id) { try? FileManager.default.removeItem(at: path) }
+                    HouseScanBook.remove(id, in: HouseScanStore.root)
                 } else {
                     DataLedger.unhide(.houseScan, key: id)
                 }
@@ -266,7 +267,7 @@ struct ProjectDeletionPreview: Identifiable {
 
     /// Оплаченный обмер дома — в «Оплаченные» перед удалением с сервера: 3D‑модель (если скачана) и размеры (JSON).
     /// Уже в архиве (повторная попытка после ошибки сети) — второй раз не кладётся.
-    static func archiveHouseScan(id: String, result: HouseResult?, title: String = "Макет дома снаружи", projectName: String? = nil) {
+    static func archiveHouseScan(id: String, result: HouseResult?, title: String = "Дом снаружи", projectName: String? = nil) {
         guard !PaidArchive.list().contains(where: { $0.kind == "houseScan" && $0.ref == id }) else { return }
         var files = UserDataPaths.paidFiles(.houseScan, key: id)
         var temporary: URL?
@@ -288,6 +289,7 @@ struct ProjectDeletionPreview: Identifiable {
             for scan in scans {
                 if await secureHouseScan(id: scan.key, known: nil, title: scan.title, projectName: projectName) {
                     for path in scan.paths { try? FileManager.default.removeItem(at: path) }
+                    HouseScanBook.remove(scan.key, in: HouseScanStore.root)
                 } else {
                     DataLedger.unhide(.houseScan, key: scan.key)
                 }

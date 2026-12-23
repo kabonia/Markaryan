@@ -24,6 +24,23 @@ extension HouseParams {
         if let seen = Self.first(Self.facadeWords, in: result.roof?.byPhoto?.facade) { facade = seen }
     }
 
+    /// Дом считают ещё раз: размеры, крыша и отделка — с макета (`self`), а фундамент, стены, инженерия и запас — как человек ответил
+    /// в прошлой смете этого дома.
+    func keepingAnswers(of old: HouseParams) -> HouseParams {
+        var p = old
+        p.length = length
+        p.width = width
+        p.floors = floors
+        p.floorHeights = floorHeights
+        p.roof = roof
+        p.pitch = pitch
+        p.roofCover = roofCover
+        p.facade = facade
+        // Крыша стала другой — плоскую утепляют иначе, чем скатную.
+        if flatRoof != old.flatRoof { p.roofInsulation = roofInsulation }
+        return p
+    }
+
     private static func first(_ words: [(String, [String])], in text: String?) -> String? {
         let text = (text ?? "").lowercased()
         return words.first { $0.1.contains { text.contains($0) } }?.0

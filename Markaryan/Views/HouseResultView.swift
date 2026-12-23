@@ -119,7 +119,7 @@ struct HouseBareView: View {
                 if page?.scan.hasModel == true {
                     Button { asScanned = true } label: { SecondaryActionLabel(title: "Как снято, в 3D", icon: "cube") }.buttonStyle(PressScaleStyle(scale: 0.98))
                 }
-                Button { HouseEstimateDoor.prepare(result, finish: nil); estimating = true } label: { SecondaryActionLabel(title: "Посчитать дом", icon: "rublesign.circle") }.buttonStyle(PressScaleStyle(scale: 0.98))
+                Button { estimating = true } label: { SecondaryActionLabel(title: "Посчитать дом", icon: "rublesign.circle") }.buttonStyle(PressScaleStyle(scale: 0.98))
                 ShareLink(item: HouseTexts.sizes(result)) { SecondaryActionLabel(title: "Отправить размеры", icon: "paperplane") }.buttonStyle(PressScaleStyle(scale: 0.98))
             }
             .padding(20).readableWidth()
@@ -128,7 +128,7 @@ struct HouseBareView: View {
         .navigationTitle("Дом снаружи")
         .navigationBarTitleDisplayMode(.inline)
         .hidesFloatingTabBar()
-        .navigationDestination(isPresented: $estimating) { HouseEstimateDoor() }
+        .navigationDestination(isPresented: $estimating) { HouseEstimateDoor(result: result, page: page) }
         .sheet(isPresented: $asScanned) { if let page { HouseAsScanned(id: page.scan.id) } }
     }
 }
@@ -403,7 +403,8 @@ struct HouseScansInline: View {
         }
         .task { center.reloadUnsent(); await center.refresh() }
         .confirmationDialog("Удалить макет дома? Размеры и 3D‑модель сотрутся.", isPresented: shown($deleting), titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { if let scan = deleting { Task { problem = await center.delete(scan) } } }
+            // Какой дом удаляем, запоминаем сразу: окно, закрываясь, стирает выбор.
+            if let scan = deleting { Button("Удалить", role: .destructive) { Task { problem = await center.delete(scan) } } }
             Button("Отмена", role: .cancel) {}
         } message: { if deleting?.isReady == true { Text("Оплаченный макет останется в «Оплаченных».") } }
         .alert("Не получилось", isPresented: shown($problem)) { Button("Понятно", role: .cancel) {} } message: { Text(verbatim: problem ?? "") }
