@@ -47,6 +47,8 @@ SYMBOL = [re.compile(r'\b(?:systemImage|systemName|systemImageName|symbol): *(?:
           re.compile(r'\bicon: *(?:[^"\n]{0,60}\? *)?"([^"\\]+)"(?: *: *"([^"\\]+)")?')]
 TABLE = re.compile(r"\b(?:var|func) +\w*(?:[sS]ymbol|[iI]con|systemImage)\w*\b.*: *String\??|\bfunc +\w*(?:[sS]ymbol|[iI]con)\w*\(.*-> *String")
 LITERAL = re.compile(r'"([a-z0-9]+(?:\.[a-z0-9]+)*)"')
+# Имя настройки или записи на диске — тоже слово с точками («return.place»), но не значок.
+KEY = re.compile(r'\b(?:(?:let|var) +key *(?:: *String *)?=|forKey:|AppStorage\() *"([^"\\]+)"')
 # Слова с точками, которые похожи на символ, но им не являются: статьи цен, имена файлов, адреса подсказок.
 PLAIN = re.compile(r"\.(?:json|jpg|png|pdf|glb|obj|fbx|usdz|mp4|md|txt)$|^(?:door|window|x|e|i|a)\.|^[0-9.]+$|^keyboard\.dismiss$|^app\.network$|^level\.[a-zA-Z]+$")
 
@@ -87,6 +89,7 @@ for path in sorted([*APP.rglob("*.swift"), *(ROOT / "LiveActivity").rglob("*.swi
             found |= {name for name in re.findall(r'(?:return|\?|:) *"([a-z0-9.]{4,})"(?= *(?:$|:|\)))', line) if not PLAIN.search(name)}
             if raw == indent + "}":
                 table = False
+        found -= set(KEY.findall(line))
         for name in found:
             if not re.fullmatch(r"[a-z0-9]+(?:\.[a-z0-9]+)*", name) or name in SYMBOLS:
                 if name in SYMBOLS:

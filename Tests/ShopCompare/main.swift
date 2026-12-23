@@ -506,8 +506,9 @@ do {
     list.price("Саморез", petrovich, 1.2)
     list.shops.setDelivery(990, shop: "petrovich", now: now)
     let table = list.table(), glue = table.row("Плиточный"), screw = table.row("Саморез")
-    check(ShopWords.each(glue.best!, glue.need) == "489 ₽ за мешок 25 кг", ShopWords.each(glue.best!, glue.need))
-    check(ShopWords.each(screw.best!, screw.need).replacingOccurrences(of: ".", with: ",") == "1,2 ₽ за шт", ShopWords.each(screw.best!, screw.need))
+    // Знак ₽ не уезжает от числа на другую строку — ни у крупной суммы, ни у копеечной.
+    check(ShopWords.each(glue.best!, glue.need) == "489\u{00A0}₽ за мешок 25 кг", ShopWords.each(glue.best!, glue.need))
+    check(ShopWords.each(screw.best!, screw.need).replacingOccurrences(of: ".", with: ",") == "1,2\u{00A0}₽ за шт", ShopWords.each(screw.best!, screw.need))
     check(ShopWords.count(glue.best!, glue.need) == "5 мешков по 25 кг" && ShopWords.need(glue.need) == "нужно 118 кг", "сколько взять и сколько нужно")
     check(ShopWords.source(glue.best!.price).hasPrefix("с сайта, ") && ShopWords.source(table.row("Кабель").best!.price).hasPrefix("вписали вы, "), "откуда цена")
     let text = ShopWords.message(list, table, table.plan(across: ["lemanapro", "petrovich"]))

@@ -1133,7 +1133,7 @@ private enum AssistantRules {
         ("foreman", ["прораб", "бригадир", "foreman", "supervisor"]), ("designer", ["дизайнер", "архитектор", "designer", "architect"]),
         ("management", ["управляющ", "управляйк", "домоуправ", "жэк", "тсж", "диспетчер", "management", "concierge"]),
         ("supplier", ["поставщик", "снабжен", "supplier"]), ("store", ["магазин"]),
-        ("brigade", ["бригад", "подрядчик", "crew", "contractor", "builders"]), ("master", ["мастер", "handyman"]),
+        ("brigade", ["бригад", "подрядчик", "crew", "contractor", "builders"]), ("master", ["мастер", "handyman", "tradesm", "tradespe", "craftsm", "craftspe"]),
     ]
 
     /// «Позвони прорабу», «набери электрика», «напиши дизайнеру», «отправь смс сантехнику», «позвони в УК», «call the foreman».
@@ -1285,10 +1285,11 @@ private enum AssistantRules {
     static func craftsman(_ w: AssistantWords) -> AssistantCommand? {
         let ask: Set<String> = ["найди", "найдите", "найти", "поищи", "ищу", "нужен", "нужна", "нужны", "подбери", "посоветуй", "порекомендуй", "find", "need"]
         let people = ["электрик", "сантехник", "плиточник", "маляр", "штукатур", "плотник", "столяр", "кровельщик", "каменщик", "бетонщик", "оконщик", "мебельщик", "сборщик",
-                      "отделочник", "бригад", "мастер", "подрядчик", "прораб", "electrician", "plumber", "tiler", "painter", "plasterer", "carpenter", "roofer", "handyman", "contractor"]
-        // «Найди мастера в приложении» — поиск; «найди магазин» — карта.
+                      "отделочник", "бригад", "мастер", "подрядчик", "прораб", "electrician", "plumber", "tiler", "painter", "plasterer", "carpenter", "roofer", "handyman", "contractor",
+                      "tradesm", "tradespe", "craftsm", "craftspe"]
+        // «Найди мастера в приложении» — поиск; «найди магазин» — карта; «need to pay the tradesman» — дело, а не поиск.
         guard w.t.count <= 7, w.t.prefix(2).contains(where: ask.contains), w.t.contains(where: { word in people.contains { word.hasPrefix($0) } }),
-              !w.has(["магазин", "store", "shop", "приложени"]), !w.phrase("in the app") else { return nil }
+              !w.has(["магазин", "store", "shop", "приложени"]), !w.phrase("in the app"), !w.phrase("need to") else { return nil }
         return .openFeature("findMaster")
     }
 
@@ -1454,7 +1455,8 @@ private enum AssistantRules {
         ("houseEstimate", [["смет", "дом"], ["дом", "под", "ключ"], ["house", "estimate"], ["estimate", "house"], ["turnkey"]]),
         ("fullEstimate", [["типов", "смет"], ["смет", "площад"], ["примерн", "смет"], ["rough", "estimate"], ["estimate", "area"]]),
         ("quoteCheck", [["провер", "смет"], ["смет", "подрядчик"], ["смет", "бригад"], ["переплат"], ["check", "quote"], ["quote", "check"], ["contractor", "quote"], ["check", "estimate"], ["review", "estimate"]]),
-        ("comparePrices", [["сравн", "мастер"], ["сравн", "подрядчик"], ["сравн", "бригад"], ["тендер"], ["compare", "quote"], ["compare", "contractor"]]),
+        ("comparePrices", [["сравн", "мастер"], ["сравн", "подрядчик"], ["сравн", "бригад"], ["тендер"], ["compare", "quote"], ["compare", "contractor"], ["compare", "tradesm"],
+                           ["compare", "tradespe"], ["compare", "craftsm"]]),
         ("metal", [["металл"], ["навес"], ["ангар"], ["каркас"], ["metal"], ["carport"], ["hangar"]]),
         ("market", [["цен", "дизайн"], ["стоимост", "дизайн"], ["price", "design"], ["design", "cost"]]),
         ("roomMaterials", [["материал", "комнат"], ["materials", "room"]]),
@@ -3586,7 +3588,7 @@ enum AssistantTitles {
     /// Кому звоним: дательный падеж (или «в …») и по‑английски.
     static let roleNames: [String: (String, String)] = [
         "foreman": ("прорабу", "the foreman"), "designer": ("дизайнеру", "the designer"), "management": ("в управляющую компанию", "the building management"),
-        "supplier": ("поставщику", "the supplier"), "store": ("в магазин", "the store"), "brigade": ("бригаде", "the crew"), "master": ("мастеру", "a craftsman"),
+        "supplier": ("поставщику", "the supplier"), "store": ("в магазин", "the store"), "brigade": ("бригаде", "the crew"), "master": ("мастеру", "a tradesman"),
     ]
     static let tradeNames: [String: (String, String)] = [
         "electrician": ("электрику", "the electrician"), "plumber": ("сантехнику", "the plumber"), "tiler": ("плиточнику", "the tiler"),
@@ -3595,7 +3597,7 @@ enum AssistantTitles {
         "mason": ("каменщику", "the mason"), "concrete": ("бетонщику", "the concrete crew"), "windows": ("мастеру по окнам", "the window installer"),
         "doors": ("мастеру по дверям", "the door installer"), "heating": ("мастеру по отоплению", "the heating engineer"),
         "furniture": ("сборщику мебели", "the furniture assembler"), "cleaning": ("в клининг", "the cleaners"), "facade": ("фасадчику", "the facade crew"),
-        "demolition": ("мастеру по демонтажу", "the demolition crew"), "general": ("мастеру", "a craftsman"),
+        "demolition": ("мастеру по демонтажу", "the demolition crew"), "general": ("мастеру", "a tradesman"),
     ]
     /// Комната в предложном и винительном падежах и по‑английски.
     static let roomForms: [String: (String, String, String)] = [
@@ -3708,7 +3710,7 @@ enum AssistantTitles {
             return en ? "Got it: \(english)" : "Запомнил: \(ru)"
         case .contact(let role, let trade, let message):
             let ru = trade.flatMap { tradeNames[$0]?.0 } ?? role.flatMap { roleNames[$0]?.0 } ?? "мастеру"
-            let english = trade.flatMap { tradeNames[$0]?.1 } ?? role.flatMap { roleNames[$0]?.1 } ?? "a craftsman"
+            let english = trade.flatMap { tradeNames[$0]?.1 } ?? role.flatMap { roleNames[$0]?.1 } ?? "a tradesman"
             if message { return en ? "Texting \(english)" : "Пишу \(ru)" }
             return en ? "Calling \(english)" : "Звоню \(ru)"
         case .stores(let query):
@@ -3778,7 +3780,7 @@ enum AssistantTitles {
         case .measure: return en ? "Turning on the tape" : "Включаю рулетку"
         case .render: return en ? "Rendering this view" : "Делаю рендер этого вида"
         case .walk: return en ? "Starting a walk" : "Начинаю прогулку"
-        case .cineTour: return en ? "Opening the walk video" : "Открываю видеоролик прогулки"
+        case .cineTour: return en ? "Opening the walkthrough video" : "Открываю видеоролик прогулки"
         case .removeItem(let name, let room):
             return en ? "Removing \(itemName(name, en: en))\(inRoom(room, en: en))" : "Убираю \(itemName(name, en: en))\(inRoom(room, en: en))"
         case .selectItem(let name, let room):

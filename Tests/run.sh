@@ -490,7 +490,7 @@ swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AIWork.s
 "$OUT/markaryan-search-tests"
 # Записи объекта: поиск по своему («Олегу», «чек Леруа») и перенос сделанного «Без объекта» в объект с «Отменить».
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AmountWords.swift" "$CORE/WorkContractText.swift" "$CORE/AppSearch.swift" "$CORE/LooseMove.swift" "$CORE/RecordSearch.swift" "$CORE/SearchBoard.swift" Tests/HomeRecords/main.swift -o "$OUT/markaryan-home-records-tests"
+swiftc -swift-version 5 -O $PLAN_FILES $OBJECT_FILES $HOME_FILES "$CORE/AmountWords.swift" "$CORE/WorkContractText.swift" "$CORE/WorkContractFiles.swift" "$CORE/AppSearch.swift" "$CORE/LooseMove.swift" "$CORE/RecordSearch.swift" "$CORE/SearchBoard.swift" Tests/HomeRecords/main.swift -o "$OUT/markaryan-home-records-tests"
 "$OUT/markaryan-home-records-tests"
 
 # Чертежи как у архитектора: форматы, штампы, шрифт, оси, цепочки, отметки, масштабы, PDF и DXF (Tests/Drawings);
