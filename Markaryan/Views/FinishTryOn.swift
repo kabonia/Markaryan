@@ -263,11 +263,8 @@ struct FinishTryOnView: View {
             BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = FloorPlanDetailView.PhotoSheetItem(image: after) }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .id(ObjectIdentifier(after))
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: applied?.summary ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Button("Другое фото") { Haptics.tap(); showGallery = true }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-            }
+            Text(verbatim: applied?.summary ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            AnotherPhotoMenu(onCard: true, camera: { showCamera = true }, gallery: { showGallery = true })
         }
         .padding(12).softCard()
     }

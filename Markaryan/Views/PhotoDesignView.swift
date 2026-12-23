@@ -303,11 +303,12 @@ struct PhotoDesignView: View {
             BeforeAfterSlider(before: before, after: after, opensItself: fresh) { viewing = FloorPlanDetailView.PhotoSheetItem(image: after) }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .id(shown)
-            HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: variantTitle).font(.cardTitle).foregroundStyle(Theme.ink)
-                Spacer(minLength: 8)
+            Text(verbatim: variantTitle).font(.cardTitle).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
                 Button("Приблизить") { Haptics.tap(); viewing = FloorPlanDetailView.PhotoSheetItem(image: after) }
                     .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                Spacer(minLength: 0)
+                AnotherPhotoMenu(onCard: true, camera: { showCamera = true }, gallery: { showGallery = true })
             }
             if let plan {
                 SavedLine(text: String(format: "Сохранено в комнате «%@»".tr, plan.name.tr)) { open(.room(plan.id, .design)) }
