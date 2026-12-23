@@ -13,6 +13,7 @@ var failures = 0, passed = 0
 @MainActor func run() {
     let sound = VoiceSession.shared, session = AVAudioSession.sharedInstance()
     sound.onBorrow = { journal.add($0 ? "call: give" : "call: take back") }
+    sound.onSpeechTaken = { journal.add("speech: stop") }
 
     // Обычная речь: включить, выключить.
     try! sound.begin(.speech)
@@ -127,6 +128,42 @@ var failures = 0, passed = 0
     settle()
     check(journal.take(), ["playback/default", "on", "off"], "opened and closed at once: in order")
     check(sound.current == nil, "nobody holds the sound")
+
+    // Ника говорит, а человек стал диктовать: она замолкает до того, как звук сменился, и обратно его не отбирает.
+    try! sound.begin(.speech)
+    try! sound.begin(.dictation)
+    check(journal.take(), ["playback/spokenAudio", "on", "speech: stop", "record/measurement", "on"], "dictation silences her first")
+    check((try? sound.begin(.speech)) == nil, "while a person dictates she does not start")
+    sound.end(.speech, stopping: AVAudioEngine())
+    settle()
+    check(journal.take(), ["engine stopped"], "and her end does not stop the dictation")
+    check(sound.current == .dictation, "the dictation still owns the sound")
+    sound.end(.dictation)
+    settle()
+    check(journal.take(), ["off"], "dictated: the sound is free")
+
+    // Ролик на экране: Ника говорит поверх и возвращает ему звук, не выключая; сам ролик её обрывает.
+    try! sound.begin(.video)
+    try! sound.begin(.speech)
+    sound.end(.speech, stopping: AVAudioEngine())
+    settle()
+    check(journal.take(), ["playback/moviePlayback", "on", "playback/spokenAudio", "on", "engine stopped", "playback/moviePlayback", "on"], "after her words the video goes on")
+    try! sound.begin(.speech)
+    try! sound.begin(.video)
+    check(journal.take(), ["playback/spokenAudio", "on", "speech: stop", "playback/moviePlayback", "on"], "a new video silences her")
+    sound.end(.video)
+    settle()
+    check(journal.take(), ["off"], "the video is closed: the sound is free")
+    // Ролику звук не дали — он его и не ждёт.
+    session.busy = true
+    check((try? sound.begin(.video)) == nil, "busy: the video is told so")
+    session.busy = false
+    _ = journal.take()
+    try! sound.begin(.speech)
+    sound.end(.speech)
+    settle()
+    check(journal.take(), ["playback/spokenAudio", "on", "off"], "and her words end as usual")
+    check(sound.current == nil, "nobody is left")
 }
 MainActor.assumeIsolated { run() }
 

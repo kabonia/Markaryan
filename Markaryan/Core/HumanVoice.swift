@@ -111,6 +111,7 @@ import Combine
     private override init() {
         super.init()
         SpeechCache.dropLegacy()
+        VoiceSession.shared.onSpeechTaken = { HumanVoice.shared.stop() }
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
