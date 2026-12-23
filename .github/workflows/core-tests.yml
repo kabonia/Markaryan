@@ -1,0 +1,29 @@
+name: Тесты ядра — на машинах GitHub
+
+# Все наборы из Tests/run.sh частями рядом, компилятором той же версии, что в Xcode. Запуск: отправить код в ветку claude/check-284.
+on:
+  push:
+    branches: ['claude/check-284']
+
+concurrency:
+  group: core-tests
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    container: swift:6.3
+    timeout-minutes: 90
+    steps:
+      - run: apt-get update -q >/dev/null && apt-get install -yq python3 nodejs git >/dev/null; swiftc --version
+      - uses: actions/checkout@v4
+      - name: Тесты ядра
+        run: |
+          python3 tools/check-tests.py 4 > tests.log 2>&1; code=$?
+          tail -60 tests.log
+          if [ $code -ne 0 ]; then grep -E "FAIL|error:|красн" tests.log | sort -u | head -40 | while IFS= read -r line; do echo "::error::${line:0:900}"; done; fi
+          exit $code
