@@ -478,6 +478,8 @@
 		C18349AAEFEDA44473B8E3C3 /* Markaryan/Core/ObjectPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28349AAEFEDA44473B8E3C3 /* Markaryan/Core/ObjectPeople.swift */; };
 		A15F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A25F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift */; };
 		A15F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A25F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift */; };
+		A116017A0176427241F11BF4 /* Markaryan/Core/SelfTestLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A216017A0176427241F11BF4 /* Markaryan/Core/SelfTestLog.swift */; };
+		A17FF07005A3F94FBB836413 /* Markaryan/Core/MaketFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27FF07005A3F94FBB836413 /* Markaryan/Core/MaketFit.swift */; };
 		C19D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */; };
 		C1D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift */; };
 		C106A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */; };
@@ -892,6 +894,8 @@
 		C28349AAEFEDA44473B8E3C3 /* Markaryan/Core/ObjectPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectPeople.swift; sourceTree = "<group>"; };
 		A25F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SplashView.swift; sourceTree = "<group>"; };
 		A25F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FoldingRuler.swift; sourceTree = "<group>"; };
+		A216017A0176427241F11BF4 /* Markaryan/Core/SelfTestLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SelfTestLog.swift; sourceTree = "<group>"; };
+		A27FF07005A3F94FBB836413 /* Markaryan/Core/MaketFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/MaketFit.swift; sourceTree = "<group>"; };
 		C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ProStudioSceneCatalog.swift; sourceTree = "<group>"; };
 		C2D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioCatalogThumbs.swift; sourceTree = "<group>"; };
 		C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioRenderSheet.swift; sourceTree = "<group>"; };
@@ -1389,6 +1393,8 @@
 				C28349AAEFEDA44473B8E3C3 /* Markaryan/Core/ObjectPeople.swift */,
 				A25F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift */,
 				A25F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift */,
+				A216017A0176427241F11BF4 /* Markaryan/Core/SelfTestLog.swift */,
+				A27FF07005A3F94FBB836413 /* Markaryan/Core/MaketFit.swift */,
 				C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */,
 				C2D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift */,
 				C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */,
@@ -2251,6 +2257,8 @@
 				C18349AAEFEDA44473B8E3C3 /* Markaryan/Core/ObjectPeople.swift in Sources */,
 				A15F0C7D42E89B3611D7E501 /* Markaryan/Views/SplashView.swift in Sources */,
 				A15F0C7D42E89B3611D7E502 /* Markaryan/Core/FoldingRuler.swift in Sources */,
+				A116017A0176427241F11BF4 /* Markaryan/Core/SelfTestLog.swift in Sources */,
+				A17FF07005A3F94FBB836413 /* Markaryan/Core/MaketFit.swift in Sources */,
 				C19D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift in Sources */,
 				C1D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift in Sources */,
 				C106A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift in Sources */,

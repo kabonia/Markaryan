@@ -189,10 +189,11 @@ struct ObjectThumb: View {
     var body: some View {
         let layout = MaketLayout(plans: object.floorPlans)
         ZStack {
-            Theme.panelRaised
+            // Свой макет — на графите, как на главной карточке «Дома»: белые стены на светлой плитке не видны.
+            layout.isEmpty ? Theme.panelRaised : Theme.heroPanel
             if !layout.isEmpty {
                 MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false,
-                               insets: EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
+                               insets: EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
             } else if object.kind == .house {
                 MaketShelfClipFace(name: "house")
             } else {
