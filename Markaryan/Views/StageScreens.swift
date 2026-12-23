@@ -2,321 +2,457 @@ import SwiftUI
 import UIKit
 import AVFoundation
 
-// MARK: - Экраны этапов «Макет»
-// Сверху — тот же макет с подписями этапа (площадь, дизайн, деньги, статусы), снизу — шесть кружков-этапов,
-// итог одной строкой и карточкой, одна главная кнопка и одна запасная.
+// MARK: - «Путь ремонта» и страница этапа
+//
+// Шесть этапов: где объект сейчас и что дальше. Этап закрывается сам — по данным объекта; то, что делали не в приложении,
+// отмечает человек: «Уже сделано», «Не нужно», «Мы уже здесь». Любую отметку можно вернуть.
+
+/// Отметка этапа с «Отменить».
+@MainActor enum StageMarks {
+    static func run(_ offer: ObjectStagePath.Offer, _ stage: MaketStage, store: AppStore) {
+        let target = ObjectStage.allCases[stage.rawValue]
+        let object = store.activeProjectID
+        let marks = store.objectWorks.stages, milestones = store.milestones
+        Haptics.success()
+        withAnimation(.snappy) {
+            switch offer {
+            case .done: store.markStage(target, .done)
+            case .skip: store.markStage(target, .skipped)
+            case .here: store.reachStage(target)
+            case .undo: store.markStage(target, nil)
+            }
+        }
+        UndoCenter.shared.offer(said(offer, stage)) {
+            guard store.activeProjectID == object else { return }
+            withAnimation(.snappy) { restore(marks, milestones, store: store) }
+        }
+    }
+
+    private static func said(_ offer: ObjectStagePath.Offer, _ stage: MaketStage) -> String {
+        switch offer {
+        case .done: return String(format: "%@: уже сделано".tr, stage.title.tr)
+        case .skip: return String(format: "%@: не нужно".tr, stage.title.tr)
+        case .here: return String(format: "Сейчас этап «%@»".tr, stage.title.tr)
+        case .undo: return String(format: "%@: отметка снята".tr, stage.title.tr)
+        }
+    }
+
+    /// Вернуть, как было, — только то, что изменилось: за эти секунды отметить могли и другое.
+    private static func restore(_ marks: [StageMark], _ milestones: [ProjectMilestone], store: AppStore) {
+        for stage in ObjectStage.allCases {
+            let old = marks.last { $0.stage == stage }?.state
+            if old != store.objectWorks.stages.last(where: { $0.stage == stage })?.state { store.markStage(stage, old) }
+        }
+        for old in milestones where old.completed {
+            guard let index = store.milestones.firstIndex(where: { $0.id == old.id }), !store.milestones[index].completed else { continue }
+            store.milestones[index].completed = true
+        }
+    }
+
+    /// Слова кнопки: «Дизайн не нужен» вместо общего «Не нужно».
+    static func title(_ offer: ObjectStagePath.Offer, _ stage: MaketStage) -> String {
+        offer == .skip ? ObjectStage.allCases[stage.rawValue].skipTitle ?? offer.title : offer.title
+    }
+}
+
+/// Тихие кнопки отметок под главным делом этапа.
+private struct StageOffers: View {
+    let stage: MaketStage
+    let offers: [ObjectStagePath.Offer]
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        if !offers.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                MaketButtonRow {
+                    ForEach(offers, id: \.self) { offer in
+                        Button { StageMarks.run(offer, stage, store: store) } label: { MaketButtonFace(title: StageMarks.title(offer, stage), kind: .second) }
+                            .buttonStyle(PressScaleStyle(scale: 0.97))
+                    }
+                }
+                if offers.contains(.here) {
+                    Text("Предыдущие этапы останутся позади.").font(.footnote).foregroundStyle(Theme.muted)
+                }
+            }
+        }
+    }
+}
+
+/// «Путь ремонта» — шесть этапов: текущий крупно, с одной жёлтой кнопкой дела; остальные — строками.
+struct RepairPathView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var open
+
+    var body: some View {
+        let path = MaketPath.active(store)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: path.stepLine).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
+                    MaketRuler(progress: path.overall).accessibilityHidden(true)
+                }
+                .maketHero()
+                if let stage = path.current { now(stage, path) }
+                MaketActionGroup {
+                    ForEach(MaketStage.allCases) { stage in
+                        PlaceLink(place: .stage(stage.number)) { row(stage, path) }
+                            .buttonStyle(PressScaleStyle(scale: 0.98))
+                    }
+                }
+                ahead(path)
+            }
+            .padding(20)
+            .readableWidth()
+        }
+        .screenBackground()
+        .navigationTitle("Путь ремонта")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await PurchaseFacts.shared.refresh(store) }
+        .helperScreen("Путь ремонта")
+    }
+
+    private func now(_ stage: MaketStage, _ path: MaketPath) -> some View {
+        let step = NextStep.stage(NextStep.Facts.active(store), at: stage)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                GradientIconTile(stage.symbol, size: 60, clip: stage.clip).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: stage.title.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                    Text(verbatim: step.title).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                    if !step.detail.isEmpty { Text(verbatim: step.detail).font(.subheadline).foregroundStyle(Theme.muted) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            PrimaryButton(title: step.button, icon: "arrow.right") { open(step.open) }
+            StageOffers(stage: stage, offers: path.offers(stage))
+        }
+        .padding(16)
+        .softCard()
+    }
+
+    private func row(_ stage: MaketStage, _ path: MaketPath) -> some View {
+        let done = path.isDone(stage), now = path.current == stage
+        return MaketActionRowLabel(symbol: stage.symbol, title: stage.title, detail: StageWords.detail(stage, path),
+                                   value: done ? "Готово" : (now ? "Сейчас" : nil), valueKind: done ? .success : .accent,
+                                   separator: stage != MaketStage.allCases.last, clip: stage.clip)
+    }
+
+    /// Ремонт давно идёт, а приложение только поставили: одним касанием — на свой этап.
+    @ViewBuilder private func ahead(_ path: MaketPath) -> some View {
+        let next = MaketStage.allCases.filter { path.offers($0).contains(.here) }
+        if !next.isEmpty {
+            Menu {
+                ForEach(next) { stage in
+                    Button(stage.title.tr, systemImage: stage.symbol) { StageMarks.run(.here, stage, store: store) }
+                }
+            } label: {
+                MaketButtonFace(title: "Мы уже дальше", icon: "flag", kind: .second)
+            }
+            Text("Выберите, где вы сейчас. Предыдущие этапы останутся позади.").font(.footnote).foregroundStyle(Theme.muted)
+        }
+    }
+}
+
+enum StageWords {
+    /// Строка под этапом. Отметил сам человек — так и пишем: «Подберите стиль» под сделанным дизайном сбивало бы.
+    static func detail(_ stage: MaketStage, _ path: MaketPath) -> String {
+        path.isMarked(stage) && !path.isSkipped(stage) ? "отметили сами".tr : path.detail(stage)
+    }
+}
+
+// MARK: - Страница этапа
 
 struct StageScreenView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var smeta = DocEstimateCenter.shared
+    @Environment(\.openPlace) private var open
     @ObservedObject private var network = MaketNetwork.shared
-
     @State var stage: MaketStage
-    @State private var selected: UUID?
-    @State private var route: MaketRoute?
-    @State private var launch: ShowcaseItem?
-    @State private var watch: ShowcaseStart?
-    @State private var askAI = false
-    @State private var export = false
+
+    /// Одно дело этапа — жёлтая кнопка внизу.
+    private struct Deal {
+        let title: String
+        let icon: String
+        let place: AppPlace
+    }
 
     var body: some View {
         let path = MaketPath.active(store)
-        let rooms = MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks)
-        let layout = MaketLayout(plans: store.floorPlans)
-        let actions = MaketStageActions.pair(stage, store: store, open: open, push: { route = $0 }, studio: openStudio)
-        GeometryReader { geo in
-            let sheetHeight = geo.size.height * 0.6
-            ZStack(alignment: .top) {
-                MeshBackground()
-                if layout.isEmpty {
-                    MaketEmptyPlot(size: 150).padding(.top, 110)
-                } else {
-                    MaketModelView(layout: layout, rooms: rooms, threeD: true, selected: $selected,
-                                   captions: captions(path), compactChips: true,
-                                   insets: EdgeInsets(top: 96, leading: 12, bottom: sheetHeight, trailing: 12))
-                        .ignoresSafeArea(edges: .bottom)
-                }
-                MaketTopBar(title: store.projectDisplayName,
-                            subtitle: String(format: "%@ · этап %lld из %lld".tr, stage.title.tr, stage.number, MaketStage.allCases.count),
+        let blank = needsRoom(path)
+        let deal = blank ? Deal(title: "Добавить комнату", icon: "plus", place: .addRoom) : main(path)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                MaketTopBar(title: stage.title.tr, subtitle: String(format: "Этап %lld из %lld".tr, stage.number, MaketStage.allCases.count),
                             back: { dismiss() }) {
-                    Button { route = .export } label: { Label("Экспорт и отправка", systemImage: "square.and.arrow.up") }
-                    Button { route = .media } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
+                    Button { open(.repairPath) } label: { Label("Путь ремонта", systemImage: "list.number") }
+                    Button { open(.send) } label: { Label("Отправить", systemImage: "square.and.arrow.up") }
+                    Button { open(.files) } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
                 }
-                .padding(.horizontal, 16).padding(.top, 4)
-            }
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 0) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            MaketStageDots(path: path, selected: $stage)
-                            header(path)
-                            if !network.online { MaketOfflineBanner() }
-                            summary(path)
-                        }
-                        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 20)
-                    }
-                    .scrollIndicators(.hidden)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        MaketButtonRow {
-                            MaketButton(title: actions.0.title, icon: actions.0.icon, fill: true) {
-                                if stage == .dizain { askAI = true } else { actions.0.run() }
-                            }
-                            MaketButton(title: actions.1.title, icon: actions.1.icon, primary: false, action: actions.1.run)
-                        }
-                        .padding(.horizontal, 16).padding(.bottom, 8)
-                    }
+                MaketStageDots(path: path, selected: $stage)
+                    .padding(14)
+                    .softCard()
+                if !network.online { MaketOfflineBanner() }
+                header(path)
+                if blank {
+                    noRooms
+                } else {
+                    model
+                    summary(path)
+                    more(path)
                 }
-                .frame(height: sheetHeight)
-                .maketSheet()
+                StageOffers(stage: stage, offers: path.offers(stage))
             }
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
+            .readableWidth()
         }
+        .screenBackground()
+        .maketPinned { PrimaryButton(title: deal.title, icon: deal.icon) { open(deal.place) } }
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
+        .task { await PurchaseFacts.shared.refresh(store) }
         .helperScreen(stage.title)
-        .navigationDestination(item: $route) { MaketRouteScreen(route: $0) }
-        .onChange(of: route) { _, next in if next == .export { route = nil; export = true } }
-        .sheet(isPresented: $export) { ExportSendSheet(planID: nil) }
-        .modifier(FeatureLauncher(open: $launch, watch: $watch))
-        .sheet(isPresented: $askAI) {
-            MaketAIPriceSheet(title: "Примерить другой стиль", subtitle: "ИИ нарисует комнату по вашему плану и фото",
-                              asset: "i3d_photo_design", rooms: store.floorPlans.map { $0.name.tr }) {
-                open("roomDesign")
-            } free: {
-                openStudio()
-            }
-            .presentationDetents([.large])
+    }
+
+    /// Без комнаты этапу нечего показать. Смета, закупка и работы бывают и без обмера — если они уже есть, экран не пустой.
+    private func needsRoom(_ path: MaketPath) -> Bool {
+        guard store.floorPlans.isEmpty else { return false }
+        switch stage {
+        case .obmer: return false
+        case .dizain: return !path.isDone(.dizain)
+        case .smeta: return !path.isDone(.smeta)
+        case .zakupka: return path.purchaseTotal == 0 && path.planned <= 0
+        case .remont: return path.works == 0 && path.tasks == 0
+        case .priemka: return path.works == 0 && path.tasks == 0 && store.objectWorks.acts.isEmpty
         }
     }
 
-    // MARK: Подписи этапа на макете
+    // MARK: Главная кнопка
 
-    private func captions(_ path: MaketPath) -> [UUID: String] {
+    private func main(_ path: MaketPath) -> Deal {
+        let step = NextStep.stage(NextStep.Facts.active(store), at: stage)
+        switch stage {
+        case .obmer: return Deal(title: path.rooms == 0 ? "Добавить первую комнату" : "Добавить комнату", icon: "plus", place: .addRoom)
+        case .dizain:
+            let left = store.floorPlans.contains { $0.proposals.isEmpty }
+            return left ? Deal(title: step.title, icon: "sparkles", place: step.open) : Deal(title: "Открыть дизайн", icon: "sofa", place: .tab(.design))
+        case .smeta:
+            return path.isDone(.smeta) ? Deal(title: "Открыть смету", icon: "doc.text", place: .estimate)
+                : Deal(title: "Посчитать смету", icon: "plus.forwardslash.minus", place: .price)
+        case .zakupka:
+            return Deal(title: path.purchaseTotal > 0 ? "Открыть закупку" : "Составить закупку", icon: "cart", place: .shopping)
+        case .remont, .priemka: return Deal(title: step.title, icon: stage == .remont ? "hammer" : "checkmark.shield", place: step.open)
+        }
+    }
+
+    // MARK: Шапка этапа
+
+    private func header(_ path: MaketPath) -> some View {
+        HStack(spacing: 14) {
+            GradientIconTile(stage.symbol, size: 64, clip: stage.clip).accessibilityHidden(true)
+            Text(verbatim: StageWords.detail(stage, path)).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if path.isDone(stage) { StatusTag("Готово", kind: .success) } else if path.current == stage { StatusTag("Сейчас", kind: .accent) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var noRooms: some View {
+        MaketEmptyState(clip: "scan", symbol: "viewfinder", title: "Сначала добавьте комнату",
+                        text: "Камерой, по фото плана или размерами — дальше посчитаем по ней.")
+    }
+
+    /// Макет с подписями этапа: площадь, есть ли дизайн, доля сметы.
+    @ViewBuilder private var model: some View {
+        let layout = MaketLayout.cached(store.floorPlans)
+        let words = captions
+        if !layout.isEmpty, !words.isEmpty {
+            MaketModelView(layout: layout, rooms: MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks), threeD: true,
+                           selected: .constant(nil), captions: words, compactChips: true, interactive: false,
+                           insets: EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
+                .frame(height: 220)
+                .frame(maxWidth: .infinity)
+                .softCard()
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var captions: [UUID: String] {
         var out: [UUID: String] = [:]
         switch stage {
-        case .obmer:
-            for plan in store.floorPlans { out[plan.id] = Units.area(plan.area, digits: 1) }
-        case .dizain:
-            for plan in store.floorPlans { out[plan.id] = plan.proposals.isEmpty ? "без дизайна".tr : "дизайн готов".tr }
-        case .smeta:
-            guard path.planned > 0, path.area > 0 else { break }
-            for plan in store.floorPlans {
-                out[plan.id] = "≈ " + LiveHomeMoney.short(path.planned * plan.area / path.area)
-            }
+        case .obmer: for plan in store.floorPlans { out[plan.id] = Units.area(plan.area, digits: 1) }
+        case .dizain: for plan in store.floorPlans { out[plan.id] = (plan.proposals.isEmpty ? "без дизайна" : "дизайн готов").tr }
         default: break
         }
         return out
     }
 
-    // MARK: Заголовок этапа
-
-    private func header(_ path: MaketPath) -> some View {
-        HStack(spacing: 14) {
-            MaketIcon(asset: stage.asset, symbol: stage.symbol, size: 64)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: "\(stage.number) · " + stage.title.tr).font(.title.weight(.heavy)).foregroundStyle(Theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Text(path.detail(stage)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
-            }
-            Spacer(minLength: 4)
-            if path.isDone(stage) {
-                MaketStatusPill(title: "готово", status: .done)
-            } else if path.current == stage {
-                MaketStatusPill(title: "сейчас", status: .progress)
-            } else {
-                MaketStatusPill(title: "ждёт", status: .idle)
-            }
-        }
-    }
-
     // MARK: Итог этапа
 
     @ViewBuilder private func summary(_ path: MaketPath) -> some View {
-        if store.floorPlans.isEmpty && stage != .obmer {
-            MaketStateView(kind: .empty) {
-                AppNavigator.shared.open(.scanRoom)
-            } secondary: { route = .manualRoom }
-        } else {
-            switch stage {
-            case .obmer: obmerCard(path)
-            case .dizain: dizainCard(path)
-            case .smeta: smetaCard(path)
-            case .zakupka: zakupkaCard(path)
-            case .remont: remontCard(path)
-            case .priemka: priemkaCard(path)
-            }
+        switch stage {
+        case .obmer: rooms(path)
+        case .dizain: designs
+        case .smeta: estimate(path)
+        case .zakupka: purchase(path)
+        case .remont: repair(path)
+        case .priemka: acceptance
         }
     }
 
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12, content: content)
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .softCard(radius: 26)
-    }
+    private var plans: [FloorPlan] { store.floorPlans.sorted { $0.createdAt < $1.createdAt } }
 
-    private func line(_ title: String, _ value: String, dot: Color? = nil) -> some View {
-        HStack(spacing: 10) {
-            if let dot { RoundedRectangle(cornerRadius: 4).fill(dot).frame(width: 16, height: 16) }
-            Text(title).font(.body).foregroundStyle(Theme.ink).lineLimit(1)
-            Spacer(minLength: 6)
-            Text(value).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-        }
-    }
-
-    private func obmerCard(_ path: MaketPath) -> some View {
-        card {
-            Button { route = .measure } label: {
-                HStack {
-                    Text("Комнаты и площади").font(.subheadline).foregroundStyle(Theme.muted)
-                    Spacer()
-                    Text("Обмер").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+    @ViewBuilder private func rooms(_ path: MaketPath) -> some View {
+        if !plans.isEmpty {
+            card("Комнаты и площади", value: Units.area(path.area, digits: 1)) {
+                ForEach(plans) { plan in
+                    PlaceLink(place: .room(plan.id)) { line(plan.name.tr, Units.area(plan.area, digits: 1), chevron: true) }.buttonStyle(.plain)
                 }
             }
-            .buttonStyle(.plain)
-            Text(path.rooms > 0 ? Units.area(path.area, digits: 1) : "—").font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
-            ForEach(store.floorPlans.sorted { $0.createdAt < $1.createdAt }) { plan in
-                line(plan.name.tr + (plan.source == .lidar ? " · LiDAR" : ""), Units.area(plan.area, digits: 1))
-                Divider().overlay(Theme.hairline)
-            }
         }
     }
 
-    private func dizainCard(_ path: MaketPath) -> some View {
-        card {
-            Text("Дизайн по комнатам").font(.subheadline).foregroundStyle(Theme.muted)
-            ForEach(store.floorPlans.sorted { $0.createdAt < $1.createdAt }) { plan in
-                Button { route = .room(plan.id) } label: {
-                    HStack(spacing: 12) {
-                        MaketRoomThumb(planID: plan.id, size: 48)
-                        Text(plan.name.tr).font(.body).foregroundStyle(Theme.ink).lineLimit(1)
-                        Spacer(minLength: 6)
-                        if plan.proposals.isEmpty {
-                            Text("нет").font(.subheadline).foregroundStyle(Theme.muted)
-                        } else {
-                            MaketStatusPill(title: "готово", status: .done)
-                        }
+    @ViewBuilder private var designs: some View {
+        if !plans.isEmpty {
+            card("Дизайн по комнатам") {
+                ForEach(plans) { plan in
+                    PlaceLink(place: .room(plan.id, .design)) {
+                        line(plan.name.tr, (plan.proposals.isEmpty ? "нет" : "готово").tr, done: !plan.proposals.isEmpty, chevron: true)
                     }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(PremiumPressStyle())
-            }
-            HStack(spacing: 10) {
-                Image(systemName: "sparkles").foregroundStyle(Theme.assistant)
-                Text("Цену ИИ видно до запуска — без сюрпризов").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
 
-    private func smetaCard(_ path: MaketPath) -> some View {
+    @ViewBuilder private func estimate(_ path: MaketPath) -> some View {
         let items = store.budgetItems.filter { $0.included && $0.planned > 0 }.sorted { $0.planned > $1.planned }
-        let top = Array(items.prefix(3))
-        let rest = items.dropFirst(3).reduce(0) { $0 + $1.planned }
-        let colors: [Color] = [Theme.fill, Theme.inkSecondary, Theme.faint, Theme.track]
-        return card {
-            HStack {
-                Text("Итого по смете").font(.subheadline).foregroundStyle(Theme.muted)
-                Spacer()
+        if !items.isEmpty {
+            card("Итого по смете", value: MoneyText.short(path.planned)) {
                 if path.spent > 0 {
-                    Text(String(format: "потрачено %@".tr, LiveHomeMoney.short(path.spent))).font(.footnote.weight(.semibold))
-                        .foregroundStyle(path.spent > path.planned ? Theme.danger : Theme.accent)
+                    Text(String(format: "потрачено %@".tr, MoneyText.short(path.spent))).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(path.spent > path.planned ? Theme.danger : Theme.muted)
                 }
+                ForEach(items.prefix(4)) { line($0.title.tr, MoneyText.short($0.planned)) }
+                let rest = items.dropFirst(4).reduce(0) { $0 + $1.planned }
+                if rest > 0 { line("Остальное".tr, MoneyText.short(rest)) }
             }
-            Text(path.planned > 0 ? LiveHomeMoney.short(path.planned) : "—").font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
-            if path.planned > 0 {
-                GeometryReader { proxy in
-                    HStack(spacing: 3) {
-                        ForEach(Array(top.enumerated()), id: \.offset) { index, item in
-                            MaketPlate().fill(colors[index]).frame(width: max(6, proxy.size.width * CGFloat(item.planned / path.planned) - 3))
-                        }
-                        if rest > 0 { MaketPlate().fill(colors[3]) }
+        }
+    }
+
+    /// Куплено — по списку закупки. Раньше «закупку» показывали статьями бюджета, хотя трата в статье — ещё не покупка.
+    @ViewBuilder private func purchase(_ path: MaketPath) -> some View {
+        if path.purchaseTotal > 0 {
+            card("Закупка", value: String(format: "%lld из %lld".tr, path.purchaseBought, path.purchaseTotal)) {
+                MaketRuler(progress: path.progress(.zakupka)).accessibilityHidden(true)
+            }
+        }
+    }
+
+    @ViewBuilder private func repair(_ path: MaketPath) -> some View {
+        let tasks = Array(store.projectTasks.filter { $0.status != .done }
+            .sorted { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }.prefix(4))
+        if path.works > 0 || path.tasks > 0 {
+            card("Ход ремонта", value: "\(Int((path.progress(.remont) * 100).rounded())) %") {
+                MaketRuler(progress: path.progress(.remont)).accessibilityHidden(true)
+                ForEach(tasks) { task in
+                    PlaceLink(place: .task(task.id)) {
+                        line(task.title, task.dueDate.map(NextStep.day) ?? "", late: ProjectTaskFilter.isOverdue(task), chevron: true)
                     }
+                    .buttonStyle(.plain)
                 }
-                .frame(height: 14)
-                ForEach(Array(top.enumerated()), id: \.offset) { index, item in
-                    line(item.title.tr, LiveHomeMoney.short(item.planned), dot: colors[index])
-                }
-                if rest > 0 { line("Остальное".tr, LiveHomeMoney.short(rest), dot: colors[3]) }
-            } else {
-                Text("Посчитайте смету по комнатам — цены города, работы и материалы").font(.subheadline).foregroundStyle(Theme.muted)
+            }
+        }
+        payment
+        photos
+    }
+
+    @ViewBuilder private var payment: some View {
+        if let next = store.nextPayment {
+            MaketActionGroup {
+                PlaceRow(.payment(next.id), "banknote", next.stage.title,
+                         next.due.map { String(format: "ближайший платёж · %@".tr, NextStep.day($0)) } ?? "ближайший платёж".tr, clip: "pay",
+                         value: MoneyText.short(next.now), last: true)
             }
         }
     }
 
-    private func zakupkaCard(_ path: MaketPath) -> some View {
-        let items = store.budgetItems.filter { $0.included && $0.planned > 0 }
-        return card {
-            Text("Закупка по смете").font(.subheadline).foregroundStyle(Theme.muted)
-            Text(path.itemsPlanned > 0 ? "\(Int((path.progress(.zakupka) * 100).rounded())) %" : "—")
-                .font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
-            ForEach(items) { item in
-                HStack(spacing: 10) {
-                    MaketStatusDot(status: item.actual > 0 ? .done : .idle, size: 20)
-                    Text(item.title.tr).font(.body).foregroundStyle(Theme.ink).lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(item.actual > 0 ? LiveHomeMoney.short(item.actual) : LiveHomeMoney.short(item.planned))
-                        .font(.subheadline).foregroundStyle(item.actual > 0 ? Theme.ink : Theme.muted)
-                }
-            }
-            if items.isEmpty {
-                Text("Список покупок соберётся из сметы — по мешкам и коробкам").font(.subheadline).foregroundStyle(Theme.muted)
+    @ViewBuilder private var photos: some View {
+        let last = store.projectPhotos.sorted { $0.date > $1.date }.prefix(3).map(\.id)
+        if !last.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader("Последние фото", actionTitle: "Все фото") { open(.files) }
+                WorksPhotos(ids: Array(last), columns: 3, height: 96)
             }
         }
     }
 
-    private func remontCard(_ path: MaketPath) -> some View {
-        let open = store.projectTasks.filter { $0.status != .done }.prefix(5)
-        return card {
-            Text("Ход ремонта").font(.subheadline).foregroundStyle(Theme.muted)
-            Text(path.tasks > 0 ? "\(Int((path.progress(.remont) * 100).rounded())) %" : "—")
-                .font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
-            if path.tasks > 0 { ProgressView(value: path.progress(.remont)) }
-            ForEach(Array(open)) { task in
-                HStack(spacing: 10) {
-                    MaketStatusDot(status: task.status == .inProgress ? .progress : .idle, size: 20)
-                    Text(task.title).font(.body).foregroundStyle(Theme.ink).lineLimit(1)
-                    Spacer(minLength: 6)
-                    if let due = task.dueDate {
-                        Text(due.formatted(.dateTime.day().month(.abbreviated))).font(.subheadline).foregroundStyle(Theme.muted)
-                    }
+    @ViewBuilder private var acceptance: some View {
+        let states = RoomWorkState.all(plans: store.floorPlans, tasks: store.projectTasks, works: store.objectWorks)
+        if !plans.isEmpty {
+            let accepted = states.values.filter { $0 == .accepted }.count
+            card("Приёмка по комнатам", value: String(format: "%lld из %lld".tr, accepted, plans.count)) {
+                ForEach(plans) { plan in
+                    let state = states[plan.id] ?? .notStarted
+                    PlaceLink(place: .acceptRoom(plan.id)) { line(plan.name.tr, state.title.tr, done: state == .accepted, chevron: true) }
+                        .buttonStyle(.plain)
                 }
-            }
-            if path.tasks == 0 {
-                Text("Добавьте задачи мастерам — сроки, фото и оплата будут видны здесь").font(.subheadline).foregroundStyle(Theme.muted)
             }
         }
     }
 
-    private func priemkaCard(_ path: MaketPath) -> some View {
-        let rooms = MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks)
-        let accepted = rooms.filter { $0.status == .done }.count
-        return card {
-            Text("Приёмка по комнатам").font(.subheadline).foregroundStyle(Theme.muted)
-            Text(String(format: "Принято: %lld из %lld".tr, accepted, rooms.count)).font(.title.weight(.heavy)).foregroundStyle(Theme.ink)
-            ForEach(rooms) { room in
-                HStack(spacing: 10) {
-                    MaketStatusDot(status: room.status, size: 20)
-                    Text(room.name).font(.body).foregroundStyle(Theme.ink).lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(room.statusTitle.tr).font(.subheadline).foregroundStyle(room.status.ink)
-                }
+    // MARK: Что ещё есть на этапе
+
+    @ViewBuilder private func more(_ path: MaketPath) -> some View {
+        MaketActionGroup {
+            switch stage {
+            case .obmer:
+                PlaceRow(.roomBySize, "ruler", "Ввести размеры", "по рулетке, бесплатно", clip: "ruler")
+                PlaceRow(.allRooms, "square.grid.2x2", "Все комнаты", "найти, сравнить, удалить", clip: "apartment", last: true)
+            case .dizain:
+                PlaceRow(.studio, "cube", "3D‑студия", "расставить мебель и отделку", clip: "studio")
+                PlaceRow(.tryFinish, "paintbrush", "Примерить отделку", "на фото или на своей стене", clip: "finish", last: true)
+            case .smeta:
+                PlaceRow(.spending, "chart.bar", "Статьи и траты", "сколько посчитали и потратили", clip: "calc")
+                PlaceRow(.sendFile("smeta"), "square.and.arrow.up", "Отправить смету", "файлом или ссылкой", clip: "send", last: true)
+            case .zakupka:
+                PlaceRow(.compareShops, "building.2", "Сравнить магазины", "где список дешевле", clip: "bag")
+                PlaceRow(.scanReceipt, "qrcode.viewfinder", "Чек в траты", "снять или отсканировать", clip: "receipt", last: true)
+            case .remont:
+                PlaceRow(.schedule, "calendar", "График", "что и когда делают", clip: "cal")
+                PlaceRow(.tasks, "checklist", "Задачи", "кому и к какому дню", clip: "crew", last: true)
+            case .priemka:
+                PlaceRow(.remarks, "exclamationmark.bubble", "Замечания", "что переделать", clip: "remarks")
+                PlaceRow(.comparePlan, "viewfinder", "Сравнить с планом", "скан после ремонта", clip: "scan", last: true)
             }
-            Text("Ровность стен, плитка, проёмы — по нормам СП, с фото и актом").font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 
-    // MARK: Пульт
+    // MARK: Детали
 
-    private func open(_ id: String) { launch = ShowcaseItem.all.first { $0.id == id } }
-
-    private func openStudio() {
-        let plan = store.floorPlans.max { ($0.editedAt ?? $0.createdAt) < ($1.editedAt ?? $1.createdAt) }
-        guard let plan else { AssistantBus.shared.openStudio(demo: true, mode: .inside); return }
-        if let id = plan.apartmentID, store.apartments.contains(where: { $0.id == id }) {
-            AssistantBus.shared.openStudio(apartmentID: id, mode: .inside)
-        } else {
-            AssistantBus.shared.openStudio(planID: plan.id, mode: .inside)
+    private func card<Content: View>(_ title: String, value: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            if let value { Text(verbatim: value).maketFont(30, .black, relativeTo: .largeTitle, digits: true).foregroundStyle(Theme.ink) }
+            content()
         }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .softCard()
+    }
+
+    private func line(_ title: String, _ value: String, done: Bool = false, late: Bool = false, chevron: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            if done { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success).accessibilityHidden(true) }
+            Text(verbatim: title).font(.body).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.leading)
+            Spacer(minLength: 6)
+            Text(verbatim: value).font(.subheadline.weight(.semibold)).foregroundStyle(late ? Theme.danger : Theme.inkSecondary).lineLimit(1)
+            if chevron { Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint).accessibilityHidden(true) }
+        }
+        .frame(minHeight: chevron ? 44 : 30)
+        .contentShape(Rectangle())
     }
 }
 
@@ -433,133 +569,6 @@ struct MaketOfflineBanner: View {
         .padding(12)
         .softCard(radius: 20)
         .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: Цена ИИ и мало кредитов
-
-/// Лист перед платным действием ИИ: что сделает, цена до нажатия и остаток после; не хватает — «Пополнить»
-/// и бесплатная замена. ИИ выключен — «Включить ИИ».
-struct MaketAIPriceSheet: View {
-    /// Русские ключи.
-    let title: String
-    let subtitle: String
-    var asset = "i3d_ai"
-    var rooms: [String] = []
-    /// Ключ цены в BillingCenter (`credits(for:)`).
-    var priceKind = "imageEdit"
-    var run: () -> Void
-    var free: () -> Void = {}
-
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var billing = BillingCenter.shared
-    @ObservedObject private var consent = AIConsent.shared
-    @State private var topUp = false
-    @State private var settings = false
-
-    private var price: Int? { billing.credits(for: priceKind) }
-    private var balance: Int? { billing.me?.credits }
-    private var aiOff: Bool { consent.record?.granted == false }
-    private var short: Int? {
-        guard let price, let balance, balance < price else { return nil }
-        return price - balance
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(spacing: 14) {
-                        MaketIcon(asset: asset, symbol: "sparkles", size: 72)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(title.tr).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
-                            Text(subtitle.tr).font(.subheadline).foregroundStyle(Theme.muted)
-                        }
-                    }
-                    if !rooms.isEmpty {
-                        HStack(spacing: 10) {
-                            Image(systemName: "square.split.2x2").foregroundStyle(Theme.ink)
-                            Text(rooms.prefix(4).joined(separator: ", ")).font(.body).foregroundStyle(Theme.ink).lineLimit(1)
-                        }
-                        Divider().overlay(Theme.hairline)
-                    }
-                    if aiOff {
-                        MaketStateView(kind: .aiOff) { settings = true } secondary: { dismiss(); free() }
-                    } else {
-                        priceBox
-                        if short != nil {
-                            Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { free() } } label: {
-                                MaketRow(asset: "i3d_finish", symbol: "sofa", title: "Бесплатно: готовые стили".tr,
-                                         subtitle: "без ИИ · сразу на вашем макете".tr) {
-                                    Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-                                }
-                                .padding(.horizontal, 14).softCard(radius: 22)
-                            }
-                            .buttonStyle(PremiumCardPressStyle())
-                        }
-                        HStack(spacing: 8) {
-                            Image(systemName: "clock").foregroundStyle(Theme.muted)
-                            Text((short != nil ? "После пополнения вернём сюда — выбор сохранится." : "Около минуты · с пометкой «Сделано ИИ»").tr)
-                                .font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                    }
-                }
-                .padding(20)
-            }
-            .safeAreaInset(edge: .bottom) {
-                if !aiOff {
-                    MaketButtonRow {
-                        if short != nil {
-                            MaketButton(title: "Пополнить", icon: "plus", fill: true) { topUp = true }
-                        } else {
-                            MaketButton(title: runTitle, icon: "sparkles", fill: true) {
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { run() }
-                            }
-                        }
-                        MaketButton(title: "Отменить", primary: false) { dismiss() }
-                    }
-                    .padding(.horizontal, 20).padding(.bottom, 8)
-                }
-            }
-            .background { MeshBackground() }
-            .navigationDestination(isPresented: $topUp) { BillingView() }
-            .navigationDestination(isPresented: $settings) { AIConsentSettingsView() }
-        }
-        .task { await billing.refresh() }
-    }
-
-    private var runTitle: String {
-        guard let price else { return "Сделать".tr }
-        return String(format: "Сделать · %@".tr, CreditsText.count(price))
-    }
-
-    private var priceBox: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text((short != nil ? "Нужно" : "Цена").tr).font(.subheadline).foregroundStyle(Theme.muted)
-                Text(MaketPriceTag.words(price))
-                    .font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.assistant)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            }
-            Rectangle().fill(Theme.stroke).frame(width: 1, height: 56)
-            VStack(alignment: .leading, spacing: 4) {
-                if let balance {
-                    Text(String(format: "У вас %@".tr, CreditsText.count(balance))).font(.headline).foregroundStyle(Theme.ink)
-                    if let short {
-                        Label(String(format: "не хватает %@".tr, CreditsText.count(short)), systemImage: "wallet.pass")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
-                    } else if let price {
-                        Text(String(format: "после — останется %lld".tr, balance - price)).font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                } else {
-                    Text("Баланс загружается…").font(.subheadline).foregroundStyle(Theme.muted)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(18)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }
 

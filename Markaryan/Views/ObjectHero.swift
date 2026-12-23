@@ -2,29 +2,8 @@ import SwiftUI
 import SceneKit
 import ImageIO
 
-// Герой объекта — только то, что человек реально сделал: рендер → 3D‑модель его плана → чертёж плана →
-// пустое состояние с быстрым стартом. Пример «Дом в соснах» для своего объекта не показывается никогда.
-
-/// Что сейчас на герое объекта.
-enum ObjectHeroKind: Equatable {
-    case render, model, plan, empty
-
-    /// Метка на фото: по факту.
-    var tag: String {
-        switch self {
-        case .render: return "Рендер"
-        case .model: return "3D‑модель"
-        case .plan: return "План"
-        case .empty: return "Новый объект"
-        }
-    }
-}
-
-/// Картинка героя и что это.
-struct ObjectHeroVisual {
-    var image: UIImage?
-    var kind: ObjectHeroKind
-}
+// Картинка объекта — только то, что человек реально сделал: рендер, иначе снимок 3D‑модели его плана.
+// Пример «Дом в соснах» для своего объекта не показывается никогда.
 
 @MainActor enum ObjectVisuals {
     /// Самый свежий рендер объекта: картинка, сохранённая в объект, → кадры готовых презентаций комнат →
@@ -154,84 +133,3 @@ enum ObjectModelSnapshot {
         return image
     }
 }
-
-// MARK: - Пустой объект
-
-/// Герой нового объекта: ещё нечего показать — светлая карточка с иллюстрацией и быстрым стартом.
-struct ObjectHeroEmptyCard: View {
-    @EnvironmentObject private var store: AppStore
-    let title: String
-    var subtitle: String? = nil
-    var onScan: () -> Void
-    var onDraw: () -> Void
-    var onTemplate: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            illustration
-                .frame(height: 168)
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .topLeading) { StatusTag(ObjectHeroKind.empty.tag, kind: .accent, icon: "sparkles").padding(14) }
-                .overlay(alignment: .topTrailing) { if store.inObject { ObjectKindBadge(kind: store.objectKind).padding(14) } }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title.tr).font(.title2.weight(.heavy)).tracking(-0.6).foregroundStyle(Theme.ink).lineLimit(2)
-                if let subtitle { Text(subtitle.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.captionInk).lineLimit(1) }
-                TileCaption(store.objectKind.inBuilding ? "здесь появится ваша 3D‑модель с видом из окна, а после рендера — фото будущего интерьера"
-                                : "здесь появится ваша 3D‑модель, а после рендера — фото будущего интерьера",
-                            lead: store.objectKind.hasExterior ? "Отсканируйте комнату, дом или нарисуйте план" : "Отсканируйте комнату или нарисуйте план",
-                            tint: Theme.accent, style: .card, lines: 3)
-                    .padding(.top, 2)
-            }
-            .padding(.horizontal, 18).padding(.top, 14)
-            HStack(spacing: 8) {
-                quick("Скан", icon: "viewfinder", palette: .blue, action: onScan)
-                quick("Нарисовать", icon: "pencil.and.ruler", palette: .orange, action: onDraw)
-                quick("Шаблон", icon: "square.grid.2x2.fill", palette: .green, action: onTemplate)
-            }
-            .padding(14)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: Theme.Radius.hero, raised: true)
-    }
-
-    /// Светлая «чертёжная» сцена: сетка, контур комнаты пунктиром и объёмный куб будущей модели.
-    private var illustration: some View {
-        ZStack {
-            Theme.panelRaised
-            Canvas { context, size in
-                var grid = Path()
-                var x: CGFloat = 0
-                while x <= size.width { grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: size.height)); x += 22 }
-                var y: CGFloat = 0
-                while y <= size.height { grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y)); y += 22 }
-                context.stroke(grid, with: .color(Theme.accent.opacity(0.08)), lineWidth: 0.6)
-                let room = CGRect(x: size.width / 2 - 92, y: size.height / 2 - 52, width: 184, height: 112)
-                context.stroke(Path(roundedRect: room, cornerRadius: 6), with: .color(Theme.accent.opacity(0.45)),
-                               style: StrokeStyle(lineWidth: 1.6, dash: [6, 5]))
-            }
-            HStack(spacing: 18) {
-                GradientIconTile("viewfinder", palette: .blue, size: 38).rotationEffect(.degrees(-8)).offset(y: 18)
-                GradientIconTile("cube.transparent.fill", palette: .green, size: 62)
-                GradientIconTile("pencil.and.ruler", palette: .orange, size: 38).rotationEffect(.degrees(8)).offset(y: 18)
-            }
-        }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.hero, topTrailingRadius: Theme.Radius.hero, style: .continuous))
-        .accessibilityHidden(true)
-    }
-
-    private func quick(_ title: String, icon: String, palette: IconPalette, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            VStack(spacing: 6) {
-                GradientIconTile(icon, palette: palette, size: 34)
-                Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, minHeight: 74)
-            .quietPlate(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle())
-    }
-}
-
-#if DEBUG
-#endif

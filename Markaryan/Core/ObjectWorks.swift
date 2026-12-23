@@ -69,6 +69,8 @@ struct ObjectWorks: Codable, Equatable {
     /// отметкой в графике, а «исправлено» у проверки — то же, что у её замечания. Замечание удалили — проверка больше не держит комнату: человек решил, что это не проблема.
     mutating func tidy() {
         lastNumber = max(lastNumber, remarks.map(\.number).max() ?? 0)
+        // Открыть акт — ещё не создать: пустые черновики прошлой версии убираем, комната откроет свой заново.
+        acts.removeAll(where: \.isUntouched)
         // Прошлая версия «Не принято» не писала: её подписанные акты (без `autoWorks`) — принятые.
         for index in acts.indices where acts[index].isSigned && acts[index].lines == nil {
             acts[index] = sealed(acts[index], refusable: acts[index].autoWorks != nil)

@@ -774,6 +774,10 @@ extension RoomAcceptanceAct {
         return verdictIsAuto && (autoWorks.map { $0 == works } ?? true) && (autoExecutor.map { $0 == executor } ?? true)
     }
 
+    /// Пустой черновик: его создала прошлая версия одним касанием комнаты. У её актов не записано, чьи в них слова, — со
+    /// словами оставляем.
+    var isUntouched: Bool { isDraft && (autoWorks != nil || works.isEmpty) && (autoExecutor != nil || executor.isEmpty) }
+
     /// Итог составило приложение. До `autoVerdict` приложение само писало только «Принято без замечаний».
     var verdictIsAuto: Bool { verdict.isEmpty || verdict == (autoVerdict ?? "Принято без замечаний".tr) }
 

@@ -5,10 +5,8 @@ import CoreLocation
 // MARK: - «Вызвать мастера»: честный запрос с объёмами из сметы
 //
 // Что сделать, сколько, где и когда — без рыночной цены (она видна только пользователю и не задаёт мастеру «якорь»).
-// Кому: команда объекта, свои мастера из книги или новый номер. Каналы: звонок, SMS, Telegram, WhatsApp (запасной —
-// в России может не открываться), копия и «Другое приложение». Ниже — что спросить до найма, официальные проверки и
-// «Нет своего мастера?»: тендер, «Проверено замерами», компании рядом (Apple Карты), поиск на Авито, Яндекс Услугах,
-// 2ГИС и Профи.
+// Сверху — кому и готовый текст, внизу всегда «Отправить». Остальное — под «Уточнить»: адрес, срок, бюджет, материалы, что
+// спросить и проверка по ИНН. «Нет своего мастера?» — сравнить цены, кто рядом и поиск на площадках.
 
 /// Кнопка «Вызвать мастера». Подпись до 14 знаков — компактная капсула для строк («Позвать», «Найти мастера»),
 /// длиннее — кнопка во всю ширину.
@@ -140,6 +138,9 @@ struct CallMasterSheet: View {
     @State private var logged = false
     @State private var savedNew = false
     @State private var addedToTeam = false
+    /// Раскрыто «Уточнить» и «Нет своего мастера?».
+    @State private var detailed = false
+    @State private var searching = false
 
     init(scope: WorkScope, embedded: Bool = false) {
         self.init(scope: scope, recipient: nil)
@@ -201,18 +202,22 @@ struct CallMasterSheet: View {
                     header
                     recipientsCard
                     messageCard
-                    optionsCard
-                    channelsCard
-                    questionsCard
-                    CraftCheckLinks(inn: target?.inn) { flash($0) }
-                    NoMasterSection(scope: scope, trade: trade, city: city, message: partnerMessage)
+                    followUps
+                    details
+                    MaketActionGroup {
+                        MaketActionRow(symbol: "magnifyingglass", title: "Нет своего мастера?", detail: "рядом, на площадках и сравнить цены",
+                                       clip: "crew") { withAnimation(.snappy) { searching.toggle() } }
+                    }
+                    if searching { NoMasterSection(scope: scope, trade: trade, message: partnerMessage) }
                 }
                 .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 28)
                 .readableWidth(720)
             }
             .scrollDismissesKeyboard(.interactively)
-            .screenBackground(mesh: false)
-            .navigationTitle("Вызвать мастера")
+            .screenBackground()
+            .maketPinned { sendBar }
+            .holdsScreen(custom != nil || (useNew && !(newName + newPhone).isEmpty))
+            .navigationTitle("Задание мастеру")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
@@ -257,6 +262,31 @@ struct CallMasterSheet: View {
         }
         .padding(16)
         .softCard()
+    }
+
+    /// Адрес, срок, бюджет, материалы, проверка и вопросы — кому это нужно; без них сообщение уже готово.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button { Haptics.selection(); withAnimation(.snappy) { detailed.toggle() } } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Уточнить").font(.headline).foregroundStyle(Theme.ink)
+                        Text("адрес, срок, бюджет, материалы").font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    Image(systemName: detailed ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                }
+                .padding(16)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .softCard()
+            if detailed {
+                optionsCard
+                questionsCard
+                CraftCheckLinks(inn: target?.inn) { flash($0) }
+            }
+        }
     }
 
     /// Цена работы только для пользователя: «Ориентир 2026 ≈ …» или «По рынку (г. …) ≈ …».
@@ -354,7 +384,7 @@ struct CallMasterSheet: View {
                 }
                 Spacer(minLength: 0)
             }
-            .contentShape(Rectangle())
+            .frame(minHeight: 48).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -372,7 +402,7 @@ struct CallMasterSheet: View {
                     Text("Новый мастер").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Spacer(minLength: 0)
                 }
-                .contentShape(Rectangle())
+                .frame(minHeight: 48).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(useNew ? .isSelected : [])
@@ -467,81 +497,71 @@ struct CallMasterSheet: View {
         .softCard()
     }
 
-    // MARK: Каналы
+    // MARK: Отправить
 
-    private var channelsCard: some View {
-        let phone = target?.cleanPhone
-        let telegramLink = ContactActions.telegramURL(handle: target?.telegram, phone: phone)
-        return VStack(alignment: .leading, spacing: 12) {
-            Text(target == nil ? "Отправить".tr : String(format: "Отправить: %@".tr, target?.name ?? "")).font(.headline).foregroundStyle(Theme.ink)
-                .lineLimit(1)
-            LazyVGrid(columns: AdaptiveGrid.quad, spacing: 10) {
-                if let phone {
-                    IconTileButton("Позвонить", symbol: "phone.fill", palette: .green) {
-                        ContactActions.call(name: target?.name ?? "", phone: phone, trade: trade, contactID: target?.contactID)
-                        afterSend()
-                    }
-                }
-                IconTileButton("SMS", symbol: "message.fill", palette: .blue) {
-                    ContactActions.sms(phone: phone, body: message)
-                    afterSend()
-                }
-                if let telegramLink {
-                    IconTileButton("Telegram", symbol: "paperplane.fill", palette: .teal) {
-                        ContactActions.telegram(telegramLink, text: message)
-                        flash("Текст скопирован — вставьте в чат")
-                        afterSend()
-                    }
-                }
-                if let phone, let link = PhoneRU.whatsAppURL(phone, text: message) {
-                    IconTileButton("WhatsApp", symbol: "bubble.left.fill", palette: .slate) {
-                        ContactActions.open(link)
-                        afterSend()
-                    }
-                }
-                IconTileButton("Скопировать", symbol: "doc.on.doc", palette: .slate) {
-                    ContactActions.copy(message)
-                    flash("Текст скопирован")
-                }
-                IconTileButton("Другое приложение", symbol: "square.and.arrow.up", palette: .violet) {
-                    ContactActions.share([message])
-                    afterSend()
-                }
-                IconTileButton("Задание (PDF)", symbol: "doc.richtext", palette: .amber) {
-                    if let url = CraftsmanBriefPDF.make(brief) {
-                        ContactActions.share([url])
-                        afterSend()
-                    }
-                }
-            }
-            if phone != nil {
-                Text("WhatsApp в России может не открываться — есть SMS и Telegram").font(.footnote).foregroundStyle(Theme.muted)
-            }
+    /// Есть телефон — сообщение; только Telegram — туда; никого не выбрали — приложение и человека выберет сам.
+    private var sendBar: some View {
+        VStack(spacing: 8) {
             if let notice {
                 Label(notice.tr, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
             }
-            followUps
+            PrimaryButton(title: "Отправить", icon: "paperplane.fill") { send() }
+            Menu { ways } label: { MaketButtonFace(title: "Другим способом", icon: "ellipsis", kind: .second) }
         }
-        .padding(16)
-        .softCard()
+    }
+
+    private func send() {
+        if let target, target.cleanPhone == nil, let chat = ContactActions.telegramURL(handle: target.telegram, phone: nil) {
+            telegram(chat)
+            return
+        }
+        ContactActions.send(text: message, to: target?.cleanPhone) { if $0 { afterSend() } }
+    }
+
+    private func telegram(_ chat: URL) {
+        ContactActions.telegram(chat, text: message)
+        flash("Текст скопирован — вставьте в чат")
+        afterSend()
+    }
+
+    @ViewBuilder private var ways: some View {
+        let phone = target?.cleanPhone
+        if let phone {
+            Button {
+                ContactActions.call(name: target?.name ?? "", phone: phone, trade: trade, contactID: target?.contactID)
+                afterSend()
+            } label: { Label("Позвонить", systemImage: "phone.fill") }
+        }
+        if let chat = ContactActions.telegramURL(handle: target?.telegram, phone: phone) {
+            Button { telegram(chat) } label: { Label("Telegram", systemImage: "paperplane.fill") }
+        }
+        if let phone, let link = PhoneRU.whatsAppURL(phone, text: message) {
+            Button { ContactActions.open(link); afterSend() } label: { Label("WhatsApp (может не открыться)", systemImage: "bubble.left.fill") }
+        }
+        Button { ContactActions.share([message]) { if $0 { afterSend() } } } label: { Label("Другое приложение", systemImage: "square.and.arrow.up") }
+        Button {
+            guard let url = CraftsmanBriefPDF.make(brief) else { return }
+            ContactActions.share([url]) { if $0 { afterSend() } }
+        } label: { Label("Задание (PDF)", systemImage: "doc.richtext") }
+        Button { ContactActions.copy(message); flash("Текст скопирован") } label: { Label("Скопировать", systemImage: "doc.on.doc") }
     }
 
     /// После отправки: сохранить нового мастера в книгу и в команду объекта.
     @ViewBuilder private var followUps: some View {
         if logged, let t = target {
-            HStack(spacing: 8) {
-                if t.kind == .new, t.cleanPhone != nil, !savedNew, book.find(phone: t.phone) == nil {
-                    Button { saveNew(t) } label: {
-                        Label("В мои мастера", systemImage: "person.crop.circle.badge.plus").font(.footnote.weight(.semibold))
+            let saves = t.kind == .new && t.cleanPhone != nil && !savedNew && book.find(phone: t.phone) == nil
+            let joins = store.inObject && t.kind != .team && !addedToTeam && !inTeam(t)
+            if saves || joins {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: String(format: "Запомнить: %@".tr, t.name.isEmpty ? (t.cleanPhone.map(PhoneRU.display) ?? "") : t.name))
+                        .font(.headline).foregroundStyle(Theme.ink)
+                    MaketButtonRow {
+                        if saves { MaketButton(title: "В мои мастера", icon: "person.crop.circle.badge.plus", primary: false, fill: true) { saveNew(t) } }
+                        if joins { MaketButton(title: "В команду объекта", icon: "person.3.fill", primary: false, fill: true) { addToTeam(t) } }
                     }
-                    .buttonStyle(.bordered)
                 }
-                if store.inObject, t.kind != .team, !addedToTeam, !inTeam(t) {
-                    Button { addToTeam(t) } label: {
-                        Label("В команду объекта", systemImage: "person.3.fill").font(.footnote.weight(.semibold))
-                    }
-                    .buttonStyle(.bordered)
-                }
+                .padding(16)
+                .softCard()
             }
         }
     }
@@ -549,22 +569,16 @@ struct CallMasterSheet: View {
     // MARK: Что спросить
 
     private var questionsCard: some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 8) {
+        FoldCard("Что спросить у мастера", note: "до того, как договориться") {
+            VStack(alignment: .leading, spacing: 10) {
                 ForEach(CraftChecklist.items(for: trade), id: \.self) { item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "checkmark.circle").font(.caption).foregroundStyle(Theme.accent).padding(.top, 2)
-                        Text(item.tr).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "checkmark.circle").font(.body).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                        Text(item.tr).font(.body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .padding(.top, 8)
-        } label: {
-            Text("Что спросить у мастера").font(.headline).foregroundStyle(Theme.ink)
         }
-        .tint(Theme.accent)
-        .padding(16)
-        .softCard(radius: 20)
     }
 
     // MARK: Действия
@@ -635,12 +649,11 @@ struct CallMasterSheet: View {
 
 // MARK: - «Нет своего мастера?»
 
-/// Тендер по этим строкам, «Проверено замерами», партнёры (с пометкой «Реклама»), компании рядом и поиск на площадках.
+/// Сравнить цены мастеров по этим строкам, проверенные приёмкой, партнёры (с пометкой «Реклама»), кто рядом и площадки.
 struct NoMasterSection: View {
     @EnvironmentObject private var store: AppStore
     let scope: WorkScope
     let trade: Trade
-    let city: String
     let message: String
 
     /// Строки для тендера: только с объёмом.
@@ -666,46 +679,15 @@ struct NoMasterSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader("Нет своего мастера?")
             if tenderLines.count >= 1 {
                 let title = scope.title.isEmpty ? trade.title.tr : trade.title.tr + " · " + scope.title.tr
                 TenderStartButton(title: title) { tenderLines }
             }
-            // Каталог «Проверено замерами» — только по выбранному городу (без него вышли бы подрядчики города по умолчанию).
+            // Каталог — только по выбранному городу (без него вышли бы подрядчики города по умолчанию).
             if let region = store.projectCityOrNil { VerifiedContractorsSection(city: region, trade: trade) }
             PartnerOfferSection(category: Self.partnerCategory(trade), summary: message, showsEmptyState: false)
-            NearbyStoresButton(query: trade.mapQuery, title: "Компании рядом")
-            searchLinks
-        }
-    }
-
-    private var searchLinks: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Найти мастера на площадках").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-            linkRow("Искать на Avito", icon: "magnifyingglass", url: CraftSearchLinks.avito(query: trade.searchQuery, city: city))
-            linkRow("Яндекс Услуги", icon: "magnifyingglass", url: CraftSearchLinks.yandexUslugi(query: trade.searchQuery, city: city))
-            linkRow("2ГИС", icon: "map", url: CraftSearchLinks.twoGIS(query: trade.mapQuery, city: city))
-            linkRow("Профи", icon: "magnifyingglass", url: CraftSearchLinks.profi(query: trade.searchQuery, city: city))
-            Text("Площадки откроются в браузере. Перед наймом проверьте мастера по ИНН и договоритесь о договоре и оплате по этапам.")
-                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
-        }
-        .padding(16)
-        .softCard(radius: 20)
-    }
-
-    @ViewBuilder private func linkRow(_ title: String, icon: String, url: URL?) -> some View {
-        if let url {
-            Link(destination: url) {
-                HStack(spacing: 10) {
-                    Image(systemName: icon).foregroundStyle(Theme.accent).frame(width: 22)
-                    Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                }
-                .padding(.vertical, 8)
-                .contentShape(Rectangle())
-            }
+            NearbyStoresButton(query: trade.mapQuery, title: "Рядом на карте")
+            MasterSearchLinks(trade: trade)
         }
     }
 }

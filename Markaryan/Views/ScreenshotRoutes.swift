@@ -337,7 +337,7 @@ enum ScreenshotRoute {
         } else if route == "apartment-estimate" { NavigationStack { SmetaView() }
         } else if route == "calc-result" { NavigationStack { CalculatorView(kind: .slab) }
         } else if route == "market-estimate", let sample = Room3DDemoRoute.sample("") { NavigationStack { MarketEstimateView(plan: sample.plan, proposal: sample.proposal) }
-        } else if route == "acceptance-check" { NavigationStack { AcceptanceView() }
+        } else if route == "acceptance-check" { NavigationStack { PlaceView(.level) }
         } else if route == "tenders" { NavigationStack { TendersListView() }
         } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview, key: "demo")
         } else if route == "docs-nav" { NavigationStack { DocEstimateNewView() }
@@ -396,7 +396,7 @@ enum ScreenshotRoute {
         } else if route == "reel-wide" { NavigationStack { ReelMakerView(demo: true, format: .horizontal) }
         } else if route == "asbuilt" { NavigationStack { AsBuiltCheckView(design: AsBuiltSamples.design, asBuilt: AsBuiltSamples.asBuilt, isSample: true) }
         } else if route == "asbuilt-start" { NavigationStack { AsBuiltCheckView(design: AsBuiltSamples.design) }
-        } else if route == "asbuilt-hub" { NavigationStack { AsBuiltCheckHubView() }
+        } else if route == "asbuilt-hub" { NavigationStack { PlaceView(.comparePlan) }
         } else if route == "shopping" {
             NavigationStack { ShoppingListView(demo: ShoppingList.sample()) }
         } else if route == "shoppingEmpty" {
