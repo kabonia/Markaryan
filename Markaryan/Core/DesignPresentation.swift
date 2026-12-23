@@ -150,7 +150,7 @@ enum DesignPresentationPDF {
                 if let types = Self.openingTypes(content.plan) {
                     statY += text(types, CGRect(x: 600, y: statY, width: 206, height: 60), .systemFont(ofSize: 9, weight: .semibold), ink, lineSpacing: 2) + 10
                 }
-                text("Размеры — по лидар‑скану, мм. Перед заказом мебели и сантехники проверьте ключевые размеры рулеткой.", CGRect(x: 600, y: statY + 4, width: 206, height: 60), .systemFont(ofSize: 8), muted, lineSpacing: 2)
+                text(Self.source(content.plan) + " Перед заказом мебели и сантехники проверьте ключевые размеры рулеткой.", CGRect(x: 600, y: statY + 4, width: 206, height: 60), .systemFont(ofSize: 8), muted, lineSpacing: 2)
                 footer()
             }
 
@@ -191,7 +191,7 @@ enum DesignPresentationPDF {
             }
 
             // 5–6. 3D layouts (exact model)
-            if let top = content.topRender { imagePage("3D‑планировка", "Вид сверху", top, caption: "Точная 3D‑модель по скану: стены, проёмы и расстановка — 1:1 с обмерным планом") }
+            if let top = content.topRender { imagePage("3D‑планировка", "Вид сверху", top, caption: "Точная 3D‑модель: стены, проёмы и расстановка — 1:1 с обмерным планом") }
             if let iso = content.isoRender { imagePage("3D‑планировка", "Объёмный вид", iso, caption: "Изометрия точной 3D‑модели помещения в выбранной концепции") }
 
             // 6+. Interior visualisations
@@ -229,7 +229,7 @@ enum DesignPresentationPDF {
             header("Отделка и бюджет", "Материалы проекта")
             var materialY: CGFloat = 86
             for material in proposal.materials {
-                if materialY > page.height - 60 { break }
+                if materialY > page.height - 90 { footer(); newPage(); header("Отделка и бюджет", "Материалы проекта (продолжение)"); materialY = 86 }
                 text(material.name, CGRect(x: margin, y: materialY, width: 480, height: 14), .systemFont(ofSize: 10, weight: .semibold))
                 materialY += 14
                 materialY += text("\(material.where) · \(material.amount)", CGRect(x: margin, y: materialY, width: 480, height: 30), .systemFont(ofSize: 9), muted) + 8
@@ -245,6 +245,20 @@ enum DesignPresentationPDF {
 
         }
         return url
+    }
+
+    /// Откуда размеры — по способу обмера: «Размеры — по фото, ±5 см.».
+    private static func source(_ plan: FloorPlan) -> String {
+        let method = MaketMeasureLog.method(plan)
+        let how: String
+        switch method {
+        case .scan: how = "по скану"
+        case .manual: how = "по введённым размерам"
+        case .photo: how = "по фото"
+        case .sketch: how = "по рисунку"
+        case .camera: how = "по камере"
+        }
+        return "Размеры — " + how + (method == .manual ? "" : ", " + method.tolerance) + "."
     }
 
     /// «Окна: ПВХ · 2‑кам. · Г+П/О · Двери: Межкомнатная · Экошпон» — только выбранные типы; ничего не выбрано — nil.
