@@ -552,6 +552,19 @@
     const SAMPLES = phone ? 64 : 96;
     const directions = skyDirections(SAMPLES);
     let sum = null, samples = 0, reveal = 0;
+    // Видеокарта считает отдельно от страницы: новое задание — только когда готово прежнее, иначе на слабом компьютере
+    // кнопки перестали бы отвечать. `goal` — сколько кадров сложить: слабой видеокарте меньше, совсем слабой — ни одного.
+    let goal = SAMPLES, burst = 1, fence = null, asked = 0, heavy = 0;
+    function free(now) {
+      if (!fence) return true;
+      if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED && now - asked < 4000) { burst = 1; return false; }
+      gl.deleteSync(fence); fence = null;
+      const each = (now - asked) / burst;
+      // Первый кадр долгий у всех: видеокарта готовит память — судим со второго.
+      if (each > 70 && ++heavy > 1) goal = each > 250 ? 0 : Math.min(goal, 32);
+      burst = now - asked < 24 ? Math.min(phone ? 2 : 8, burst + 1) : 1;
+      return true;
+    }
     function targets() {
       const { width, height } = canvas;
       if (sum && sum.width === width && sum.height === height) return sum;
@@ -638,9 +651,13 @@
         slow = now && dt > 0.045 && moving ? slow + 1 : Math.max(0, slow - 0.25);
         if (slow > 8 && sharp > 1 && performance.now() - start >= 0) { sharp = Math.max(1, sharp - 0.5); slow = 0; resize(); }
       } else if (fine && !fingers.size && targets().whole && !(document.hidden)) {
-        if (samples < SAMPLES) { const until = performance.now() + 9; do gather(); while (samples < SAMPLES && performance.now() < until && !phone); }
-        if (samples >= Math.min(SAMPLES, 32) && (reveal < 1 || samples === SAMPLES)) { reveal = Math.min(1, reveal + 0.1); present(smooth(reveal)); }
-        if (samples === SAMPLES && reveal === 1) return;
+        if (samples < goal && free(now)) {
+          burst = Math.min(burst, goal - samples); asked = now;
+          for (let i = 0; i < burst; i++) gather();
+          fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+        }
+        if (samples >= Math.min(goal, 32) && samples && (reveal < 1 || samples >= goal)) { reveal = Math.min(1, reveal + 0.1); present(smooth(reveal)); }
+        if (samples >= goal && (reveal === 1 || !goal)) return;
       } else return;
       loop = requestAnimationFrame(tick);
     }

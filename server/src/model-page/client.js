@@ -110,7 +110,7 @@
     press(topButton, top); $('hint').classList.add('gone');
   });
   let sizes = false;
-  sizesButton?.addEventListener('click', () => { sizes = !sizes; press(sizesButton, sizes); if (sizes) again3D(); else clear(); });
+  sizesButton?.addEventListener('click', () => { sizes = !sizes; press(sizesButton, sizes); $('hint').classList.add('gone'); if (sizes) again3D(); else clear(); });
   // «Без крыши» снимает её, «С потолком» — возвращает: потолок сначала снят, иначе внутрь не видно.
   let lid = false;
   lidButton?.addEventListener('click', () => { lid = !lid; press(lidButton, lid); viewer.show(data.lid, data.lid === 'roof' ? !lid : lid); again3D(); });
