@@ -956,7 +956,7 @@ struct EngineeringClarifySheet: View {
         switch question.action {
         case .fixPlan:
             ForEach(question.places.indices, id: \.self) { index in
-                MaketButton(title: room(question.places[index]).map { "«" + $0 + "» — " + "открыть комнату".tr } ?? "Открыть комнату", icon: "square.dashed", primary: false, fill: true) {
+                MaketButton(title: room(question.places[index]).map { String(format: "Открыть «%@»".tr, $0) } ?? "Открыть комнату", icon: "square.dashed", primary: false, fill: true) {
                     onFix(question.places[index])
                 }
             }
