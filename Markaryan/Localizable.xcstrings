@@ -377671,6 +377671,374 @@
         }
       }
     },
+    "Дольше обычного, но ответ ещё идёт — нажимать заново не нужно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taking longer than usual, but the answer is still on its way — no need to tap again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarda más de lo habitual, pero la respuesta sigue en camino: no hace falta pulsar otra vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比平时久一些，但结果仍在生成中，无需再次点击。"
+          }
+        }
+      }
+    },
+    "Ещё задач: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More tasks: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más tareas: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有任务：%lld"
+          }
+        }
+      }
+    },
+    "Сейчас ничего не делается": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is running now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora no hay nada en marcha"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有进行中的任务"
+          }
+        }
+      }
+    },
+    "Запустите рендер, смету или прогулку — здесь будет видно, сколько осталось.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a render, an estimate or a walkthrough — you will see here how much is left."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicie un render, un presupuesto o un recorrido: aquí verá cuánto falta."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动渲染、预算或漫游后，这里会显示还剩多久。"
+          }
+        }
+      }
+    },
+    "Приложение перезапускалось: показываем последний известный ход. Когда придёт ответ, он появится сам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app was restarted: this is the last known progress. The result will appear on its own when it arrives."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app se reinició: este es el último avance conocido. El resultado aparecerá solo cuando llegue."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用已重启：这里是最后已知的进度。结果到达后会自动出现。"
+          }
+        }
+      }
+    },
+    "Нажмите «%@» внизу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap “%@” below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pulse «%@» abajo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击下方的“%@”。"
+          }
+        }
+      }
+    },
+    "Подробно по времени": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step by step with times"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paso a paso con horas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按时间查看详情"
+          }
+        }
+      }
+    },
+    "ИИ читает листы проекта, считает объёмы, подбирает цены и проверяет итог второй раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI reads the project sheets, works out quantities, finds prices and checks the total a second time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA lee las hojas del proyecto, calcula cantidades, busca precios y revisa el total por segunda vez."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 读取图纸、计算工程量、查找价格，并再次核对总额。"
+          }
+        }
+      }
+    },
+    "ИИ рисует картинку, похожую на фото, а iPhone сверяет, что стены и мебель на своих местах.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI draws a photo-like picture, and iPhone checks that walls and furniture stay in place."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibuja una imagen que parece una foto y el iPhone comprueba que paredes y muebles estén en su sitio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 绘制近似照片的图片，iPhone 会核对墙体和家具的位置。"
+          }
+        }
+      }
+    },
+    "ИИ рисует комнату с нескольких сторон — из картинок соберётся презентация.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI draws the room from several sides — the pictures become a presentation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibuja la habitación desde varios lados; con las imágenes se arma la presentación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 从多个角度绘制房间，再用这些图片生成演示文稿。"
+          }
+        }
+      }
+    },
+    "ИИ рисует круговые картинки вокруг дома — из каждой точки можно осмотреться.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI draws all-round pictures of the house — you can look around from every point."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibuja vistas circulares alrededor de la casa: desde cada punto se puede mirar en derredor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 在房屋四周绘制全景图，每个点都可以环顾四周。"
+          }
+        }
+      }
+    },
+    "ИИ рисует дом снаружи по его макету — картинки, похожие на фото.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI draws the outside of the house from its model — pictures that look like photos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibuja el exterior de la casa a partir de su maqueta: imágenes que parecen fotos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 根据模型绘制房屋外观，图片近似照片。"
+          }
+        }
+      }
+    },
+    "ИИ рисует прогулку по комнатам, а iPhone собирает из картинок видео.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI draws a walk through the rooms, and iPhone turns the pictures into a video."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibuja un recorrido por las habitaciones y el iPhone monta el vídeo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 绘制房间漫游画面，iPhone 将其合成为视频。"
+          }
+        }
+      }
+    },
+    "ИИ рисует круговые картинки комнат — по ним можно ходить и осматриваться.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI draws all-round pictures of the rooms — you can walk and look around."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibuja vistas circulares de las habitaciones: se puede caminar y mirar alrededor."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 绘制房间全景图，可以走动并环顾四周。"
+          }
+        }
+      }
+    },
+    "ИИ рисует улицу вокруг дома — вид из окон и с участка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI draws the street around the house — the view from the windows and the yard."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA dibuja la calle alrededor de la casa: la vista desde las ventanas y el terreno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 绘制房屋周围的街景：窗外和院子里的景色。"
+          }
+        }
+      }
+    },
+    "Оплаченное останется в «Оплаченных».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you paid for stays in “Paid”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo pagado se queda en «Pagados»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已付费的内容会保留在“已付费”中。"
+          }
+        }
+      }
+    },
     "Фото удалено": {
       "extractionState": "manual",
       "localizations": {

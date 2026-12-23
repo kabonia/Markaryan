@@ -1181,6 +1181,8 @@ private struct MaketButtonPlateModifier: ViewModifier {
             .background { shape.fill(plate) }
             .overlay { shape.strokeBorder(line, lineWidth: 1.5) }
             .contentShape(shape)
+            // Стоит внизу экрана, а не в прокрутке, — шар Ники встанет над ней сам.
+            .nikaOrbAvoidsUnlessScrolled()
     }
 
     private var ink: Color {

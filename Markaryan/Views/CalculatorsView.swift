@@ -1896,7 +1896,7 @@ struct CalculationHistoryView: View {
         }
     }
 
-    /// Удалить и 5 секунд дать «Отменить»: расчёт вернётся на своё место и в свой объект.
+    /// Удалить и дать «Отменить»: расчёт вернётся на своё место и в свой объект.
     private func delete(_ ids: [UUID]) {
         let store = self.store
         let removed = store.calculations.enumerated()
@@ -1907,7 +1907,7 @@ struct CalculationHistoryView: View {
         let removedLinks = ObjectLinks.shared.links.filter { $0.kind == ObjectLinks.Kind.calculation.rawValue && keys.contains($0.itemID) }
         for key in keys { ObjectLinks.shared.unlink(.calculation, id: key) }
         withAnimation(.snappy) { store.calculations.removeAll { ids.contains($0.id) } }
-        UndoCenter.shared.offer((removed.count == 1 ? "Расчёт удалён" : "Расчёты удалены").tr) {
+        UndoCenter.shared.deleted((removed.count == 1 ? "Расчёт удалён" : "Расчёты удалены").tr) {
             var list = store.calculations
             for entry in removed where !list.contains(where: { $0.id == entry.item.id }) {
                 list.insert(entry.item, at: min(entry.index, list.count))
@@ -2797,31 +2797,24 @@ struct SavedNotice: Equatable {
     var files: [URL] = []
 }
 
+/// Прежняя плашка экрана — теперь это общая плашка внизу (`UndoCenter.saved`): тот же вид, что у «Удалено · Отменить», поверх
+/// любого экрана. Сама ничего не рисует. Новым экранам — сразу `UndoCenter.shared.saved("…") { отправить }`.
 struct SavedNoticeBar: View {
     let notice: SavedNotice
     var onShare: (() -> Void)?
     var onClose: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.mint)
-            Text(notice.text).font(.footnote.weight(.semibold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
-            if let onShare, !notice.files.isEmpty {
-                Button { onShare() } label: {
-                    Label("Отправить", systemImage: "square.and.arrow.up").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.accentGradient, in: MaketPlate())
-                }
-            }
-            Button { onClose() } label: { Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.8)).tapArea(12) }
-                .accessibilityLabel("Закрыть")
-        }
-        .padding(12)
-        .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.goldHairline, lineWidth: 0.8))
-        .padding(.horizontal, 16)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
-        .accessibilityElement(children: .combine)
+        Color.clear.frame(height: 0).accessibilityHidden(true)
+            .onAppear(perform: tell)
+            .onChange(of: notice) { _, _ in tell() }
+    }
+
+    private func tell() {
+        let share = notice.files.isEmpty ? nil : onShare
+        UndoCenter.shared.saved(notice.text, button: "Отправить", action: share)
+        // Экран своё сообщение отдал: то же самое в следующий раз снова покажется.
+        Task { onClose() }
     }
 }
 

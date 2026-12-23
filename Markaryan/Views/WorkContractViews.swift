@@ -158,7 +158,7 @@ struct WorkContractsView: View {
     private func remove(_ contract: WorkContract) {
         removing = nil
         guard let undo = store.removeContract(contract.id) else { return }
-        UndoCenter.shared.offer("Договор удалён".tr, undo: undo)
+        UndoCenter.shared.deleted("Договор удалён".tr, undo: undo)
     }
 }
 
@@ -616,7 +616,7 @@ private struct ContractScreen: View {
     }
 
     private func remove() {
-        if let undo = editor.remove() { UndoCenter.shared.offer("Договор удалён".tr, undo: undo) }
+        if let undo = editor.remove() { UndoCenter.shared.deleted("Договор удалён".tr, undo: undo) }
         dismiss()
     }
 }

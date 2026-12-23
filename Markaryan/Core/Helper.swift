@@ -576,53 +576,63 @@ struct HelperNoticeBanner: View {
             .sheet(item: $helper.noticeSheet) { sheet in
                 switch sheet {
                 case .billing: PlaceWindow(.credits)
-                case .support: NavigationStack { SupportView(presetTopic: "broken", presetFeature: nil) }
+                case .support: NavigationStack { SupportComposeView(topic: "broken", feature: nil) }
                 }
             }
     }
 
     private func card(_ notice: AppNotice) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            GradientIconTile(notice.kind.symbol, palette: notice.kind == .failure ? .orange : .amber, size: 38)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: notice.title).font(.headline).foregroundStyle(Theme.ink)
-                Text(verbatim: notice.text).font(.subheadline).foregroundStyle(Theme.inkSecondary)
-                if let money = notice.money { Text(verbatim: money).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success) }
-                if !notice.buttons.isEmpty { buttons(notice) }
-                if helper.notices.more > 0 {
-                    Text(String(format: "Ещё сообщений: %lld".tr, helper.notices.more)).font(.footnote).foregroundStyle(Theme.muted)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: notice.kind.symbol).font(.title3.weight(.bold)).foregroundStyle(tint(notice))
+                    .frame(width: 44, height: 44)
+                    .background(tint(notice, soft: true), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: notice.title).font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text(verbatim: notice.text).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                    if let money = notice.money { Text(verbatim: money).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                CircleGlassButton("xmark", label: "Закрыть") { helper.closeNotice(notice.id) }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            Button { Haptics.tap(); helper.closeNotice(notice.id) } label: {
-                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                    .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle()).tapArea(9)
+            if !notice.buttons.isEmpty { buttons(notice) }
+            if helper.notices.more > 0 {
+                Text(String(format: "Ещё сообщений: %lld".tr, helper.notices.more)).font(.footnote).foregroundStyle(Theme.muted)
             }
-            .accessibilityLabel("Закрыть")
         }
         .padding(14)
-        .glassCard(radius: 22)
+        .softCard()
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+        .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 6)
         .padding(.horizontal, 14)
         .accessibilityElement(children: .contain)
         .transition(.move(edge: .top).combined(with: .opacity))
         .id(notice.id)
     }
 
+    /// Красное — сломалось; связь, лимит, разрешение, кредиты — просьба, а не беда.
+    private func tint(_ notice: AppNotice, soft: Bool = false) -> Color {
+        if notice.kind == .failure { return soft ? Theme.dangerTint : Theme.danger }
+        return soft ? Theme.warningTint : Theme.warning
+    }
+
+    /// Первая — жёлтая: что нажать, чтобы дело пошло дальше. Остальные — тихие.
     private func buttons(_ notice: AppNotice) -> some View {
         FlowLayout(spacing: 8) {
             ForEach(notice.buttons, id: \.self) { button in
-                let main = button == notice.buttons.first
-                Button { Haptics.tap(); helper.press(button, on: notice) } label: {
-                    Label(button.title.tr, systemImage: button.symbol).font(.subheadline.weight(.bold))
-                        .padding(.horizontal, 14).frame(minHeight: 44)
-                        .foregroundStyle(main ? Theme.onAccent : Theme.accent)
-                        .background(main ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.accentTint), in: Capsule())
-                }
-                .buttonStyle(.pressScale)
+                Button { Haptics.tap(); helper.press(button, on: notice) } label: { face(button, main: button == notice.buttons.first) }
+                    .buttonStyle(.pressScale)
             }
         }
-        .padding(.top, 4)
+    }
+
+    @ViewBuilder private func face(_ button: NoticeButton, main: Bool) -> some View {
+        let label = Label(button.title.tr, systemImage: button.symbol).font(.subheadline.weight(.bold)).lineLimit(1)
+            .padding(.horizontal, 14).frame(minHeight: 48)
+        if main { label.maketActionPlate() } else { label.foregroundStyle(Theme.ink).quietPlate() }
     }
 }
 
