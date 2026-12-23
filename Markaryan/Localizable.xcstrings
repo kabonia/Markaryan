@@ -377027,6 +377027,29 @@
         }
       }
     },
+    "Макет дома, участок, сканы и свои 3D‑модели": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "House model, plot, scans and your own 3D models"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maqueta de la casa, parcela, escaneos y tus propios modelos 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房屋模型、地块、扫描和您自己的 3D 模型"
+          }
+        }
+      }
+    },
     "%@: не по горизонту": {
       "extractionState": "manual",
       "localizations": {

@@ -56,8 +56,8 @@ extension Font {
 extension View {
     /// Крупный заголовок экрана: 34, самый жирный и плотный, цвет ink.
     func screenTitleStyle() -> some View { font(.screenTitle).tracking(-1.1).foregroundStyle(Theme.ink) }
-    /// Название листа снизу: 27, одной строкой — лист уже экрана, а справа от названия крестик. Длинное сжимается до 0,8;
-    /// на самом крупном шрифте — две строки.
+    /// Название листа снизу: 27, одной строкой — лист уже экрана, а справа от названия крестик. Длинное сжимается до 0,8,
+    /// на самом крупном шрифте приложения (xxxLarge) — до 0,7, чтобы не обрезалось на узком iPhone.
     func windowTitleStyle() -> some View { modifier(MaketWindowTitle()) }
     /// Заголовок раздела: 22, самый жирный и плотный, цвет ink.
     func sectionTitleStyle() -> some View { font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink) }
@@ -72,7 +72,8 @@ private struct MaketWindowTitle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .maketFont(27, .black, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
-            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.8)
+            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+            .minimumScaleFactor(typeSize >= .xxxLarge ? 0.7 : 0.8)
             .accessibilityAddTraits(.isHeader)
     }
 }

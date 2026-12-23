@@ -4,9 +4,14 @@ import Combine
 
 @main struct MarkaryanApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var store = AppStore.main()
+    @StateObject private var start = AppStart()
     @Environment(\.scenePhase) private var scenePhase
+    /// Пока данные не прочитаны, приложение для своих дел ещё «не на экране»: дела возвращения начнутся вместе с ним.
+    private var phase: ScenePhase { start.store == nil ? .background : scenePhase }
     init() {
+        #if DEBUG
+        ScreenshotRoute.prepare()  // снимки: каждый маршрут — с чистого листа
+        #endif
         QAPerf.start()  // замеры UI‑прогона: только с -qaPerf YES
         QAPerf.mark("app_init")
         // «Удалить аккаунт»: стереть данные до того, как их прочтёт хранилище.
@@ -44,14 +49,26 @@ import Combine
     /// Карточка процесса в Dynamic Island: идёт — «Что сейчас происходит», готово — сразу результат (TaskCenter.openProcess).
     @MainActor private func openProcess(_ url: URL) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        TaskCenter.shared.openProcess(kind: url.lastPathComponent, id: query.first { $0.name == "id" }?.value,
-                                      open: query.contains { $0.name == "open" && $0.value == "1" })
+        let id = query.first { $0.name == "id" }?.value
+        let open = query.contains { $0.name == "open" && $0.value == "1" }
+        Task {
+            // Приложение только запускается — карточка дождётся главного экрана, как и остальные ссылки.
+            await AppLaunch.whenBuilt()
+            TaskCenter.shared.openProcess(kind: url.lastPathComponent, id: id, open: open)
+        }
+    }
+    /// Резервная копия объекта из «Файлов», AirDrop или почты: восстановить, когда главный экран собран.
+    @MainActor private func restore(_ file: URL) {
+        Task {
+            await AppLaunch.whenBuilt()
+            await start.open().restoreBackupFile(file)
+        }
     }
 
     var body: some Scene {
         WindowGroup {
             // Тема — «День», «Вечер» или «Авто» по солнцу в городе проекта (AppearanceCenter, Views/AppChrome.swift).
-            LaunchGateView().environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
+            LaunchGateView(start: start).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
                 .aiConsentSheet() // окно согласия на обработку нейросетью (AIConsent)
                 // Крупный шрифт из настроек iPhone — да; самые огромные размеры ломают карточки — до xxxLarge.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -59,7 +76,7 @@ import Combine
                 .onOpenURL { url in
                     // Файл резервной копии объекта (.smetapro) из «Файлов», AirDrop или почты — восстановить объект.
                     if url.isFileURL {
-                        if url.pathExtension.lowercased() == SmetaProBackup.fileExtension { Task { await store.restoreBackupFile(url) } }
+                        if url.pathExtension.lowercased() == SmetaProBackup.fileExtension { restore(url) }
                         return
                     }
                     // Siri, виджеты, «Команды»: smetapro://voice, scan, estimate, demo, project?id=…, shopping, feature/<id>.
@@ -67,14 +84,9 @@ import Combine
                     guard url.scheme == "smetapro", url.host == "process" else { return }
                     openProcess(url)
                 }
-                // Не записалось на iPhone — сообщением: системное окно прервало бы съёмку и закрыло набранное.
-                .onChange(of: store.storageError) { _, text in
-                    guard let text else { return }
-                    store.storageError = nil
-                    HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "storage", title: "Не сохранилось".tr, text: text, buttons: [], at: Date()))
-                }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: phase) { _, phase in
+            guard let store = start.store else { return }
             if phase != .active {
                 // «Неактивно» (шторка, баннер, переключатель приложений) — запись в фоне, без подтормаживания;
                 // уход в фон — дождаться записи: данные уже на диске, когда iOS остановит приложение.
@@ -100,92 +112,179 @@ import Combine
                 NoticeWindow.shared.install()
             }
         }
-        // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
+        // «Электрика и трубы» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
         WindowGroup("Электрика и трубы", id: EngineeringWindow.id, for: UUID.self) { $objectID in
-            EngineeringWindowRoot(objectID: objectID)
-                .environmentObject(store).tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
+            EngineeringWindowGate(start: start, objectID: objectID)
+                .tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
     }
 }
 
-/// Запуск: короткая заставка (`SplashView`), затем приложение. Цены обновляются в фоне — медленная сеть запуск не держит.
-struct LaunchGateView: View {
+/// Данные приложения открываются после первого кадра. Раньше их читала сама сцена, и сразу за ними, ещё до первого кадра,
+/// собирался первый экран: пока главный поток был занят, на экране стоял пустой жёлтый экран системы.
+@MainActor final class AppStart: ObservableObject {
+    /// Siri или уведомление могли поднять приложение раньше экрана — тогда данные уже открыты.
+    @Published private(set) var store: AppStore? = AppStore.opened
+
+    @discardableResult func open() -> AppStore {
+        if let store { return store }
+        let ready = AppStore.main()
+        store = ready
+        return ready
+    }
+}
+
+/// «Инженерные сети» могут открыться раньше главного окна (iPad восстанавливает окна сам).
+private struct EngineeringWindowGate: View {
+    @ObservedObject var start: AppStart
+    let objectID: UUID?
+
+    var body: some View {
+        if let store = start.store {
+            EngineeringWindowRoot(objectID: objectID).environmentObject(store)
+        } else {
+            Color.clear.screenBackground().task {
+                await ScreenFrame.shown()
+                start.open()
+            }
+        }
+    }
+}
+
+/// Не записалось на iPhone — сообщением: системное окно прервало бы съёмку и закрыло набранное.
+private struct StorageTrouble: ViewModifier {
+    @ObservedObject var store: AppStore
+
+    func body(content: Content) -> some View {
+        content.onChange(of: store.storageError, initial: true) { _, text in
+            guard let text else { return }
+            store.storageError = nil
+            HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "storage", title: "Не сохранилось".tr, text: text, buttons: [], at: Date()))
+        }
+    }
+}
+
+/// Приложение после загрузки: вкладки, а новичку — знакомство. Отдельно от запуска: следит за данными.
+private struct MainAppView: View {
     @EnvironmentObject private var store: AppStore
     @AppStorage(FirstRun.doneKey) private var onboardingCompleted = false
     /// Какое знакомство прошли; у обновившихся прежнее засчитывается, заново не показываем.
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
     @AppStorage(FirstRun.movedHintKey) private var movedHintSeen = false
-    /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
-    static let onboardingCurrent = 3
-    /// Живая заставка в этот запуск — раз в день; в остальные разы сразу готовая картинка и приложение без ожидания.
-    @State private var playsSplash = SplashView.isDue
-    @State private var revealsSplash = false
-    @State private var opensApp = false
+    private static let gate = UUID()
+
     /// В объектах уже что‑то есть: приложением пользовались, а отметки нет (данные приехали из копии iCloud).
     private var used: Bool {
         !store.calculations.isEmpty || store.projectWorkspaces.contains { !$0.floorPlans.isEmpty || !$0.tasks.isEmpty || !$0.projectPhotos.isEmpty }
     }
+    private var onboarding: Bool { FirstRun.shows(done: onboardingCompleted, used: used) }
+
     private func finishOnboarding() {
         onboardingCompleted = true
-        onboardingVersion = Self.onboardingCurrent
+        onboardingVersion = LaunchGateView.onboardingCurrent
     }
     /// Новичок прошёл знакомство: «Ваши объекты теперь здесь» — не ему, у него ничего не переезжало.
     private func greeted() {
         movedHintSeen = true
         finishOnboarding()
     }
+
     /// Знакомство — только новичкам. Экскурсию «Что где» следом не предлагаем: человек выбрал, с чего начать; она — в «Помощи».
-    private var mainApp: some View {
+    var body: some View {
         RootView()
-            .transition(.opacity.combined(with: .scale(scale: 1.015)))
             .fullScreenCover(isPresented: Binding(get: { onboarding },
                                                   set: { if !$0 { greeted() } })) {
                 MaketOnboardingView { greeted() }.environmentObject(store)
             }
             // Идёт знакомство — ссылка или Siri откроются после него.
             .onChange(of: onboarding, initial: true) { _, on in AppNavigator.shared.hold(Self.gate, on) }
-            .onAppear { if onboardingVersion < Self.onboardingCurrent, !onboarding { finishOnboarding() } }
+            .onAppear { if onboardingVersion < LaunchGateView.onboardingCurrent, !onboarding { finishOnboarding() } }
     }
-    private static let gate = UUID()
-    private var onboarding: Bool { FirstRun.shows(done: onboardingCompleted, used: used) }
+}
+
+/// Запуск по порядку: первый кадр (`SplashView`, такой же, как системный экран) → ролик пошёл → под ним читаются данные и
+/// собирается приложение → ролик доиграл и всё готово — приложение на экране. Всё тяжёлое — после первого кадра. Цены
+/// обновляются в фоне — медленная сеть запуск не держит. Ссылка, уведомление, Siri и кнопка на значке идут так же: место
+/// открывается под заставкой.
+struct LaunchGateView: View {
+    @ObservedObject var start: AppStart
+    /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
+    static let onboardingCurrent = 3
+    @StateObject private var splash = SplashRun()
+    @State private var curtain: SplashCurtain?
+    /// Приложение собрано (возможно, ещё под заставкой).
+    @State private var mounted = AppLaunch.done
+    /// Заставка снята.
+    @State private var opensApp = AppLaunch.done
+    /// Запуск уже идёт: система может показать корень повторно, второй заставки не нужно.
+    @State private var launching = false
+
+    @ViewBuilder private func content(_ store: AppStore) -> some View {
+        #if DEBUG
+        if let route = ScreenshotRoute.current {
+            ScreenshotStage(route: route).onAppear { QAPerf.firstFrame("route") }
+        } else {
+            MainAppView()
+        }
+        #else
+        MainAppView()
+        #endif
+    }
+
     var body: some View {
         ZStack {
-            if opensApp {
-                #if DEBUG
-                if let route = ScreenshotRoute.current, ScreenshotRoute.tab == nil {
-                    NavigationStack { ScreenshotRoute.screen(route) }
-                        .onAppear { AppearanceCenter.shared.mode = ScreenshotRoute.evening ? .evening : .day }
-                } else {
-                    mainApp.onAppear { if let tab = ScreenshotRoute.tab { store.tab = tab } }
-                }
-                #else
-                mainApp
-                #endif
-            } else {
-                SplashView(revealed: revealsSplash || !playsSplash, still: !playsSplash)
+            if mounted, let store = start.store {
+                content(store)
+                    .environmentObject(store)
+                    .modifier(StorageTrouble(store: store))
+            }
+            // Накладка стоит своим окном — здесь заставка больше не нужна.
+            if !opensApp, curtain == nil {
+                SplashView(run: splash)
                     .transition(.opacity)
+                    .zIndex(1)
             }
         }
         .background(KeyboardDismissInstaller().frame(width: 0, height: 0))
-        .task {
-            #if DEBUG
-            if UserDefaults.standard.bool(forKey: "screenshotLandscape"),
-               let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
-                scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
-            }
-            #endif
-            KeyboardHelper.install()
-            BudgetActivityCenter.shared.attach(store)
-            Task { await store.refreshPriceBook(silent: true) }
-            if playsSplash {
-                SplashView.markPlayed()
-                withAnimation(.easeOut(duration: 0.18)) { revealsSplash = true }
-                try? await Task.sleep(for: SplashView.playTime)
-            }
-            withAnimation(.easeInOut(duration: playsSplash ? 0.45 : 0.3)) { opensApp = true }
-            store.track("app_open")
+        .task { await launch() }
+    }
+
+    private func launch() async {
+        guard !opensApp, !launching else { return }
+        launching = true
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "screenshotLandscape"),
+           let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
         }
+        #endif
+        // Сначала — кадр на экран, потом всё остальное: чтение данных и сборка первого экрана занимают главный поток.
+        await ScreenFrame.shown()
+        QAPerf.mark("splash_shown")
+        // Снимок самой заставки: стоит на своём кадре, приложение под ней не открываем.
+        if splash.frozen != nil { return }
+        let cover = SplashCurtain(splash)
+        splash.start()
+        // Ролик ушёл системе анимации — дальше он идёт сам, даже пока читаются данные.
+        await ScreenFrame.shown()
+        curtain = cover
+        let store = start.open()
+        KeyboardHelper.install()
+        BudgetActivityCenter.shared.attach(store)
+        Task { await store.refreshPriceBook(silent: true) }
+        mounted = true
+        // Первый экран собран и показан (под заставкой), место из ссылки или уведомления открыто — приложение готово.
+        await ScreenFrame.shown()
+        await AppNavigator.shared.settled(within: 1)
+        QAPerf.mark("app_ready")
+        await splash.loaded()
+        QAPerf.mark("app_opens")
+        AppLaunch.done = true
+        let fade = 0.35
+        withAnimation(.easeInOut(duration: fade)) { opensApp = true }
+        cover?.lift(fade)
+        store.track("app_open")
     }
 }
 
@@ -356,6 +455,7 @@ struct RootView: View {
             // Сообщения и «Удалено · Отменить» — своим окном: видны и над студией, и над любым листом.
             NoticeWindow.shared.install()
             TaskCenter.shared.openKind = { kind in nav.go(kind == "smeta" ? .estimate : .tab(.design)) }
+            AppLaunch.built = true
         }
         .overlay { HelperTourOverlay().animation(.easeInOut(duration: 0.2), value: helper.tourStep) }
         .modifier(AssistantPresentations())
