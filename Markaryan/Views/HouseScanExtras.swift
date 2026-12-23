@@ -3,64 +3,13 @@ import UIKit
 import AVFoundation
 import simd
 
-/// Голосовые подсказки при обходе: человек смотрит на дом, а не в экран. Язык — как у приложения.
+/// Подсказки при обходе — текстом на экране. Голоса iPhone в приложении нет; включить подсказки вслух — только голосом Ники
+/// (`HumanVoice.hint`, готовые фразы). Звук телефона этот экран не трогает: раньше, закрываясь, он глушил звонок с Никой.
 @MainActor final class HouseScanVoice: ObservableObject {
-    /// Голосовые подсказки убраны: подсказки — только текстом на экране.
-    let enabled = false
-    private let synth = AVSpeechSynthesizer()
-    private var lastText = ""
-    private var lastTime = Date.distantPast
-
-    private var voiceLanguage: String {
-        let code = AppLanguage.code
-        if code.hasPrefix("ru") { return "ru-RU" }
-        if code.hasPrefix("es") { return "es-ES" }
-        if code.hasPrefix("zh") { return "zh-CN" }
-        return "en-US"
-    }
-
-    func prepare() {
-        // Подсказки слышно и при беззвучном режиме; музыку приглушаем, а не останавливаем.
-        // Голоса нет — звук и музыку на телефоне не трогаем.
-    }
-
-    func say(_ hint: HouseScanHint) {
-        guard enabled else { return }
-        let text = hint.text.tr
-        let now = Date()
-        // Новая подсказка — сразу (если прошлая договорена или прошло 3 с); «Идите дальше» — не чаще раза в 20 с.
-        if text == lastText { return }
-        if hint == .keepGoing && now.timeIntervalSince(lastTime) < 20 { return }
-        if synth.isSpeaking && now.timeIntervalSince(lastTime) < 3 { return }
-        lastText = text
-        lastTime = now
-        synth.stopSpeaking(at: .word)
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: voiceLanguage)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
-        synth.speak(utterance)
-    }
-
-    /// Любая фраза (подсказки скана комнаты RoomPlan): не повторяем ту же чаще раза в 6 с.
-    func speak(_ phrase: String) {
-        guard enabled else { return }
-        let text = phrase.tr
-        let now = Date()
-        if text == lastText && now.timeIntervalSince(lastTime) < 6 { return }
-        if synth.isSpeaking && now.timeIntervalSince(lastTime) < 2.5 { return }
-        lastText = text
-        lastTime = now
-        synth.stopSpeaking(at: .word)
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: voiceLanguage)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.05
-        synth.speak(utterance)
-    }
-
-    func stop() {
-        synth.stopSpeaking(at: .immediate)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
+    func prepare() {}
+    func say(_ hint: HouseScanHint) {}
+    func speak(_ phrase: String) {}
+    func stop() {}
 }
 
 /// Подсказки съёмки рукой: человек смотрит на стены и под ноги, а не в экран. Новое предупреждение — толчок, «можно
