@@ -71,13 +71,15 @@ struct ShopItemSheet: View {
 
     private var need: ShopNeed { row.need }
     private var query: String { item?.searchQuery ?? ShopAsk.plain(need.name) }
+    /// Поле, которое закрывается, успевает спросить свой текст ещё раз — отдаём пустое, а не падаем.
+    private var form: Binding<ShopDraft> { Binding(get: { draft ?? ShopDraft() }, set: { if draft != nil { draft = $0 } }) }
 
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     ShopSheetHeader(title: need.name.trNumbers, note: ShopWords.need(need)) { dismiss() }.id("top")
-                    if let form = Binding($draft) {
+                    if draft != nil {
                         ShopPriceForm(draft: form, need: need, known: shops, usual: row.best.map { $0.price.perUnit }, save: save, cancel: { draft = nil })
                     }
                     prices

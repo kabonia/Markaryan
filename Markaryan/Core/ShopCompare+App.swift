@@ -164,7 +164,7 @@ struct ShopPricesNotFound: LocalizedError {
         Self.setTicket(nil, project)
         let result = Found(priced: Set(found.prices.map(\.item)).count, asked: ticket.items, skipped: found.skipped, note: note)
         withAnimation(.snappy) { states[project] = .found(result) }
-        Haptics.success()
+        if watching[project, default: 0] > 0 { Haptics.success() }
         UIAccessibility.post(notification: .announcement, argument: Self.text(result))
         finishPlate(project, stage: Self.text(result), failed: false)
     }

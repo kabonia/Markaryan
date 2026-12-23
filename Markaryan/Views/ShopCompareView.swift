@@ -46,7 +46,16 @@ struct ShopCompareView: View {
     @State private var variant = ShopVariant.many
     @State private var sheet: ShopCompareSheet?
     @State private var allShops = false
-    @State private var saveFailed = false
+    @State private var trouble = Trouble.save
+    @State private var showsTrouble = false
+
+    private enum Trouble {
+        case save, offline
+        var title: String { self == .save ? "Не удалось записать" : "Нет связи с интернетом" }
+        var text: String {
+            self == .save ? "На iPhone нет места. Освободите его и попробуйте ещё раз." : "Без неё не узнать цену поиска. Проверьте связь и попробуйте ещё раз."
+        }
+    }
 
     /// `openShopping` — открыть «Закупку» (каркас подставит место); nil — покажем её листом.
     init(openShopping: (() -> Void)? = nil, demo: ShopCompareDemo? = nil) {
@@ -71,11 +80,7 @@ struct ShopCompareView: View {
             .toolbar(.hidden, for: .navigationBar)
             .hidesFloatingTabBar()
             .sheet(item: $sheet) { sheetView($0) }
-            .alert("Не удалось записать", isPresented: $saveFailed) {
-                Button("Понятно", role: .cancel) {}
-            } message: {
-                Text("На iPhone нет места. Освободите его и попробуйте ещё раз.")
-            }
+            .alert(trouble.title.tr, isPresented: $showsTrouble) { Button("Понятно", role: .cancel) {} } message: { Text(trouble.text.tr) }
             .modifier(ShopCompareEvents(project: project, city: city, money: store.objectMoney, live: demo == nil,
                                         appear: appear, rebuild: rebuild, received: received))
             .assistantScreen("compareShops", title: "Сравнить магазины".tr, tools: Self.assistantTools, details: { details }, handle: { voice($0) })
@@ -141,7 +146,8 @@ struct ShopCompareView: View {
         case .failed(let failure):
             ShopFailureCard(failure: failure, primary: bottom == nil, retry: { search.retry(project, title: list.title) },
                             topUp: { sheet = .credits }, close: { search.dismiss(project) })
-        case .found(let found): ShopFoundCard(found: found) { search.dismiss(project) }
+        // Не нашли ничего — об этом скажет сам ответ ниже.
+        case .found(let found): if advice?.gap != .noPrices { ShopFoundCard(found: found) { search.dismiss(project) } }
         case nil: EmptyView()
         }
     }
@@ -177,6 +183,7 @@ struct ShopCompareView: View {
     }
 
     private var startText: String {
+        if case .found(let found) = state, let note = found.note { return note }
         guard canSearch, !table.toFind.isEmpty else { return "Впишите цены сами: коснитесь позиции, откройте магазин и вернитесь с ценой." }
         if city == nil { return "Сначала город: ищем в тех магазинах, где вы покупаете. Цены, которые знаете, можно вписать уже сейчас." }
         if table.toFind.count > ShopRules.searchLimit {
@@ -376,6 +383,14 @@ struct ShopCompareView: View {
     private func find(_ rows: [ShopTable.Row]) {
         guard demo == nil else { return }
         guard let city else { sheet = .city; return }
+        guard billing.me != nil else {
+            // Сколько это стоит, ещё не знаем: сначала цена на кнопке, искать — следующим касанием.
+            Task {
+                await billing.refresh()
+                if billing.me == nil { tell(.offline) }
+            }
+            return
+        }
         search.start(table, rows: rows, city: city, project: project, title: list.title)
     }
 
@@ -390,11 +405,16 @@ struct ShopCompareView: View {
         }
         guard let next = ShopDesk.edit(project, change) else {
             Haptics.warning()
-            saveFailed = true
+            tell(.save)
             return false
         }
         show(next)
         return true
+    }
+
+    private func tell(_ next: Trouble) {
+        trouble = next
+        showsTrouble = true
     }
 
     /// «Купить здесь»: позиция уходит в закупку с этим магазином и ценой.
