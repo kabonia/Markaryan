@@ -1,7 +1,12 @@
 // Payments: ЮKassa (Russia — СБП and cards, autopay for plans, 54‑ФЗ receipts) and the App Store (USA and the rest —
 // in‑app purchases paid with Apple Pay / the Apple ID card). Both only add credits through billing.grant (idempotent).
+import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
+import { config } from './config.js';
 import { ApiError, request, readJSON } from './util.js';
+import { writeWhole } from './files.js';
+import { limiter } from './guard.js';
 import * as billing from './billing.js';
 
 // ---------- ЮKassa ----------
@@ -48,45 +53,91 @@ function returnUrl(origin) {
   return `${clean}/pay/done`;
 }
 
+// Метка в адресе возврата → платёж: человек вернулся из банка, и страница узнаёт, чем кончилась именно его оплата.
+const marksFile = () => path.join(config.dataDir, 'pay-marks.json');
+const MARK_DAYS = 7;
+function marks() {
+  try { return JSON.parse(fs.readFileSync(marksFile(), 'utf8')); } catch { return {}; }
+}
+function remember(mark, id) {
+  const now = Date.now(), fresh = Object.entries(marks()).filter(([, m]) => now - m.at < MARK_DAYS * 86_400_000).slice(-5_000);
+  writeWhole(marksFile(), JSON.stringify({ ...Object.fromEntries(fresh), [mark]: { id, at: now } }));
+}
+const answers = new Map(); // метка → { at, promise }: ЮKassa спрашиваем не чаще раза в 3 секунды на платёж
+/**
+ * Чем кончилась оплата: { state: 'paid' | 'pending' | 'canceled' | 'unknown', product, code, reason }. Оплаченная сразу
+ * засчитывается — не дожидаясь уведомления от ЮKassa.
+ */
+export async function stateOf(mark) {
+  const known = answers.get(mark);
+  if (known && (known.final || Date.now() - known.at < 3_000)) return known.promise;
+  const payment = /^[\w-]{12}$/.test(String(mark ?? '')) ? marks()[mark] : null;
+  if (!payment) return { state: 'unknown' };
+  const entry = { at: Date.now(), final: false, promise: null };
+  entry.promise = applyYookassa(payment.id).then(({ status, installId, product, reason }) => {
+    const state = status === 'succeeded' ? 'paid' : status === 'canceled' ? 'canceled' : 'pending';
+    entry.final = state !== 'pending';
+    return { state, product, reason, code: installId ? billing.codeFor(installId) : undefined };
+  }).catch((error) => { console.warn('[pay] состояние платежа:', error.message); return { state: 'pending' }; });
+  answers.set(mark, entry);
+  if (answers.size > 1_000) answers.delete(answers.keys().next().value);
+  return entry.promise;
+}
+
+/** Оплат с одного адреса в час — чтобы номера аккаунтов не подбирали формой. */
+const orders = limiter({ max: 20, ms: 3_600_000 });
+
 /** The payment page sends the account number, e‑mail (for the receipt), product and method; answer — where to pay. */
-export async function createYookassa(body) {
+export async function createYookassa(body, ip = '') {
+  if (ip && !orders.take(ip)) throw new ApiError(429, 'Слишком много попыток подряд. Попробуйте через час.');
   const found = billing.findByCode(body?.code);
-  if (!found) throw new ApiError(404, 'Аккаунт не найден. Номер — в приложении: Профиль → «Тарифы и баланс».');
+  if (!found) throw new ApiError(404, 'Такого номера аккаунта нет. Он в приложении: Профиль → «Написать нам», внизу. В прежней версии — «Тарифы и баланс».');
   const p = billing.product(String(body?.product || ''));
   if (!p?.rub) throw new ApiError(400, 'Выберите тариф.');
   // Скрытое (BILLING_HIDDEN) не продаём и на сайте: страница его не показывает, прямой запрос — тоже нет.
   if (!billing.PRODUCTS.some((x) => x.id === p.id) || billing.HIDDEN_PRODUCTS.has(p.id)) throw new ApiError(400, 'Этот тариф сейчас недоступен — выберите другой.');
   const email = String(body?.email || '').trim().slice(0, 120);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ApiError(400, 'Укажите почту — на неё придёт чек.');
-  const method = body?.method === 'card' ? 'bank_card' : 'sbp';
+  const method = body?.method === 'card' ? 'bank_card' : 'sbp', mark = crypto.randomBytes(9).toString('base64url');
   const payment = await ykApi('POST', 'payments', {
     amount: { value: p.rub.toFixed(2), currency: 'RUB' },
     capture: true,
     payment_method_data: { type: method },
-    confirmation: { type: 'redirect', return_url: returnUrl(body?.origin) },
+    confirmation: { type: 'redirect', return_url: withMark(returnUrl(body?.origin), mark) },
     description: `${p.title}, аккаунт ${found.account.code}`.slice(0, 128),
     save_payment_method: Boolean(p.plan && yk().recurring),
     receipt: receipt(p, email),
     metadata: { installId: found.installId, product: p.id, email },
   });
+  remember(mark, payment.id);
   return { id: payment.id, url: payment.confirmation?.confirmation_url };
+}
+function withMark(address, mark) {
+  const url = new URL(address);
+  url.searchParams.set('p', mark);
+  return url.href;
 }
 
 /** Applies a payment after checking it with ЮKassa itself (the webhook body is never trusted on its own). */
 export async function applyYookassa(paymentId) {
   const payment = await ykApi('GET', `payments/${encodeURIComponent(paymentId)}`);
-  if (payment.status !== 'succeeded' || !payment.paid) return { status: payment.status };
   const { installId, product, email } = payment.metadata || {};
+  if (payment.status !== 'succeeded' || !payment.paid) return { status: payment.status, installId, product, reason: payment.cancellation_details?.reason };
   if (!installId || !product) return { status: 'ignored' };
   const result = billing.grant(installId, product, 'yookassa', `yk:${payment.id}`);
-  if (payment.payment_method?.saved && billing.product(product)?.plan) {
+  // Способ оплаты запоминается с первой отметкой об оплате. Повторное уведомление и открытая ещё раз страница «Оплачено» не
+  // включают автоплатёж, который человек с тех пор выключил.
+  if (!result.duplicate && payment.payment_method?.saved && billing.product(product)?.plan) {
     const card = payment.payment_method.card;
     billing.setPaymentMethod(installId, { id: payment.payment_method.id, product, email, title: card ? `${card.card_type || 'Карта'} •${card.last4}` : 'СБП' });
   }
-  return { status: 'succeeded', duplicate: result.duplicate };
+  return { status: 'succeeded', duplicate: result.duplicate, installId, product };
 }
 
-export async function yookassaWebhook(body) {
+/** Уведомления ЮKassa: каждое — запрос к ней же, поэтому с одного адреса — не чаще (на 429 она пришлёт ещё раз). */
+const notices = limiter({ max: 300, ms: 60_000 });
+export async function yookassaWebhook(body, ip = '') {
+  if (ip && !notices.take(ip)) throw new ApiError(429, 'Слишком много уведомлений подряд.', { retryable: true });
   // A refund: the credits of that payment are taken back (checked with ЮKassa).
   if (String(body?.event || '').startsWith('refund.')) {
     const refund = await ykApi('GET', `refunds/${encodeURIComponent(String(body?.object?.id || ''))}`);
@@ -101,7 +152,8 @@ export async function yookassaWebhook(body) {
   }
   const id = body?.object?.id;
   if (typeof id !== 'string' || !/^[0-9a-f-]{20,50}$/i.test(id)) throw new ApiError(400, 'Неверное уведомление.');
-  return applyYookassa(id);
+  const { status, duplicate } = await applyYookassa(id);
+  return { status, ...(duplicate === undefined ? {} : { duplicate }) };
 }
 
 /** Autopay: a day before a plan ends, its saved card / СБП account is charged again (only when autopay is on). */
@@ -187,6 +239,20 @@ export function testflightProof(jws, options) {
   } catch { return null; }
 }
 
+/**
+ * Номер приложения на Apple ID человека (AppTransaction из StoreKit 2, подписана Apple; App Store и TestFlight): один и тот
+ * же после переустановки и на новом iPhone, у каждого в семье свой. Имени и почты в нём нет. Нет или чужое — null.
+ */
+export function appPerson(jws, options) {
+  try {
+    if (!jws || String(jws).length > 16_384) return null;
+    const tx = verifyAppleJWS(jws, options);
+    return ourBundle(tx.bundleId) ? personOf(tx) : null;
+  } catch { return null; }
+}
+/** appTransactionId из подписанных данных; у сборок Xcode — «0», у старых систем его нет. */
+const personOf = (tx) => (/^[1-9]\d{3,}$/.test(String(tx.appTransactionId ?? '')) ? String(tx.appTransactionId) : null);
+
 /** Бесплатный пробный период подписки (вводное предложение FREE_TRIAL): денег нет — кредиты только на пробу. */
 export const isFreeTrial = (tx) => tx?.offerDiscountType === 'FREE_TRIAL' || (Number(tx?.offerType) === 1 && Number(tx?.price) === 0);
 
@@ -197,17 +263,37 @@ export const isFreeTrial = (tx) => tx?.offerDiscountType === 'FREE_TRIAL' || (Nu
  */
 /**
  * Тестовые покупки (среда Sandbox: проверка Apple, TestFlight, Xcode) денег не приносят. Проверяющий Apple покупает
- * именно в Sandbox против боевого сервера, поэтому они засчитываются — с пометкой sandbox, без выручки и с потолками
+ * именно в Sandbox против боевого сервера, поэтому они засчитываются — с пометкой sandbox и с потолками
  * (billing.grantSandbox). Засчитываются только привязанные к номеру установки (appAccountToken — приложение ставит его
  * всегда): потолки считаются по этому номеру. APPLE_ALLOW_SANDBOX=1 — как настоящие (только тестовый сервер!).
  */
 export const sandboxAllowed = () => process.env.APPLE_ALLOW_SANDBOX === '1';
 const isSandbox = (tx) => String(tx?.environment || '').toLowerCase() === 'sandbox';
 
-export function applyAppleTransaction(installId, tx) {
+/** Цепочка подписки: один номер на все её продления. */
+const chainOf = (tx) => (tx.originalTransactionId ? `as:${tx.originalTransactionId}` : undefined);
+/**
+ * Покупка с номером другой установки. App Store отдаёт её приложению только с тем же Apple ID, поэтому:
+ * — та установка удалена или серверу не известна — покупка этой;
+ * — подписка — и при живой прежней установке (новый iPhone, второе устройство), но только подлинному приложению.
+ * Разовая покупка живой установки остаётся за ней. `person` — Apple ID этого приложения (appPerson), если он известен.
+ */
+function mayTake(owner, tx, p, { attested, person }) {
+  if (person && tx.appTransactionId && person !== String(tx.appTransactionId)) return false;
+  return !billing.isKnown(owner) || (Boolean(p?.plan) && attested);
+}
+
+/**
+ * `notified` — покупку прислал сам App Store (уведомление), а не приложение; `here` — человек нажал «Восстановить покупки»:
+ * подписка дальше — этой установке.
+ */
+export function applyAppleTransaction(installId, tx, { attested = false, person = null, notified = false, here = false } = {}) {
   if (!ourBundle(tx.bundleId)) throw new ApiError(400, 'Покупка из другого приложения.');
   const sandbox = isSandbox(tx) && !sandboxAllowed();
-  if (tx.appAccountToken && tx.appAccountToken.toLowerCase() !== String(installId).toLowerCase()) throw new ApiError(403, 'Покупка другого аккаунта.');
+  const owner = tx.appAccountToken ? String(tx.appAccountToken).toUpperCase() : null;
+  const foreign = Boolean(owner) && owner !== String(installId).toUpperCase();
+  const p = billing.product(tx.productId);
+  if (!notified && foreign && !mayTake(owner, tx, p, { attested, person })) throw new ApiError(403, 'Покупка другого аккаунта.');
   if (tx.revocationDate) {
     if (tx.isUpgraded && tx.expiresDate && tx.purchaseDate) {
       const unused = (tx.expiresDate - tx.revocationDate) / Math.max(1, tx.expiresDate - tx.purchaseDate);
@@ -216,24 +302,43 @@ export function applyAppleTransaction(installId, tx) {
     return billing.revoke(`as:${tx.transactionId}`, 'appstore');
   }
   if (tx.expiresDate && tx.expiresDate < Date.now()) return { status: 'expired' };
-  const p = billing.product(tx.productId);
   if (!p) return { status: 'unknown-product' };
   if (sandbox && !tx.appAccountToken) return { status: 'sandbox' };
-  const result = billing.grant(installId, p.id, 'appstore', `as:${tx.transactionId}`, {
-    until: tx.expiresDate ? new Date(tx.expiresDate).toISOString() : undefined, trial: Boolean(p.plan) && isFreeTrial(tx), sandbox,
-    chain: tx.originalTransactionId ? `as:${tx.originalTransactionId}` : undefined,
-    // Продление или новая покупка — по признаку Apple; Apple ID покупателя — для лимитов тестовых покупок.
-    reason: typeof tx.transactionReason === 'string' ? tx.transactionReason.toUpperCase() : undefined,
+  const ref = `as:${tx.transactionId}`, chain = p.plan ? chainOf(tx) : undefined;
+  const until = tx.expiresDate ? new Date(tx.expiresDate).toISOString() : undefined, trial = Boolean(p.plan) && isFreeTrial(tx);
+  // Продление или новая покупка — по признаку Apple.
+  const reason = typeof tx.transactionReason === 'string' ? tx.transactionReason.toUpperCase() : undefined;
+  if (notified && billing.isErased(installId)) {
+    // Данные установки удалены, а подписка продлевается: период дождётся, когда этот Apple ID откроет приложение снова.
+    if (!chain || sandbox) return { status: 'ignored' };
+    return { status: 'waiting', ...billing.keepWaiting(chain, { product: p.id, source: 'appstore', ref, until, trial }) };
+  }
+  // Подписка по семейному доступу: тариф виден, а кредиты — у того, кто её оформил.
+  const family = foreign && tx.inAppOwnershipType === 'FAMILY_SHARED';
+  const plan = { until, source: 'appstore', ref, chain, sandbox };
+  if (family && chain) { billing.showPlan(installId, p.id, { ...plan, holds: false }); return { status: 'ok', duplicate: true }; }
+  const bought = !foreign && reason === 'PURCHASE' && !billing.isCounted(ref);
+  const { to, moved, from } = chain ? billing.subscriber(installId, chain, { ref, owner, here, bought }) : { to: installId, moved: false };
+  if (chain && !sandbox) billing.takeWaiting(to, chain);
+  const result = billing.grant(to, p.id, 'appstore', ref, {
+    until, trial, sandbox, chain, reason,
+    // Apple ID покупателя — для лимитов тестовых покупок.
     appleAccount: sandbox && tx.appTransactionId ? `at:${tx.appTransactionId}` : undefined,
   });
+  if (!notified) {
+    if (chain) billing.showPlan(installId, p.id, { ...plan, from, holds: to === installId });
+    // Номер человека есть и в самой покупке: подарок новичку на следующей установке он второй раз не получит.
+    billing.account(installId, '', { person: person || personOf(tx) });
+    billing.touch(installId);
+  }
   if (result.limited) return { status: 'sandbox' };
-  return { status: 'ok', duplicate: result.duplicate, ...(sandbox ? { sandbox: true } : {}) };
+  return { status: 'ok', duplicate: result.duplicate, ...(moved ? { moved: true } : {}), ...(sandbox ? { sandbox: true } : {}) };
 }
 
 /** The app sends the signed transactions after a purchase and at launch (renewals while the app was closed). */
-export function appleSync(installId, body) {
+export function appleSync(installId, body, options) {
   const list = (Array.isArray(body?.transactions) ? body.transactions : []).slice(0, 50);
-  return { results: list.map((jws) => { try { return applyAppleTransaction(installId, verifyAppleJWS(jws)); } catch (error) { return { status: 'error', error: error.message }; } }) };
+  return { results: list.map((jws) => { try { return applyAppleTransaction(installId, verifyAppleJWS(jws), options); } catch (error) { return { status: 'error', error: error.message }; } }) };
 }
 
 /** App Store Server Notifications V2: renewals arrive even when the app is never opened. */
@@ -246,6 +351,12 @@ export function appleNotification(body) {
   if (payload.notificationType === 'REFUND' || payload.notificationType === 'REVOKE') return billing.revoke(`as:${tx.transactionId}`, 'appstore');
   // Возврат отменён (REFUND_REVERSED) — редкость: кредиты вернёт поддержка (журнал покажет покупку).
   if (payload.notificationType === 'REFUND_REVERSED') return { status: 'ignored' };
-  if (!tx.appAccountToken) return { status: 'no-account' };
-  return applyAppleTransaction(tx.appAccountToken.toUpperCase(), tx);
+  return applyNotice(tx);
+}
+/** Продление от App Store — установке, у которой подписка сейчас; новая покупка — той, на которой её сделали. */
+export function applyNotice(tx) {
+  const chain = chainOf(tx), owner = tx.appAccountToken ? String(tx.appAccountToken).toUpperCase() : null;
+  const bought = owner && String(tx.transactionReason || '').toUpperCase() === 'PURCHASE';
+  const to = (!bought && chain && billing.holderOf(chain)) || owner;
+  return to ? applyAppleTransaction(to, tx, { notified: true }) : { status: 'no-account' };
 }

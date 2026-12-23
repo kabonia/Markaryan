@@ -1,0 +1,10 @@
+[Unit]
+Description=АртСтрой: цены для сметы дома раз в неделю, понедельник 04:00 МСК
+
+[Timer]
+OnCalendar=Mon *-*-* 04:00:00 Europe/Moscow
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

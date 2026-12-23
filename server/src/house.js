@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import { cityDemand } from './city-demand.js';
 import { normalizePlace } from './market.js';
 import { CATALOG, BY_CODE, regionFactor } from './house-catalog.js';
 import { totals, taxOptions } from './smeta.js';
@@ -169,12 +170,28 @@ export function geometry(p) {
 const priceDir = () => path.join(config.dataDir, 'house-prices');
 export const slug = (city) => normalizePlace(city).replace(/[^a-zа-я0-9]+/g, '-').replace(/^-|-$/g, '') || 'city';
 
+/** Цены городов в памяти: папка меняется раз в неделю, а смету считают без остановки. */
+let books = { dir: '', changed: 0, list: [] };
 export function loadBooks() {
-  try {
-    return fs.readdirSync(priceDir()).filter((f) => f.endsWith('.json')).flatMap((f) => {
-      try { return [JSON.parse(fs.readFileSync(path.join(priceDir(), f), 'utf8'))]; } catch { return []; }
-    });
-  } catch { return []; }
+  const dir = priceDir();
+  let changed;
+  try { changed = fs.statSync(dir).mtimeMs; } catch { return []; }
+  if (books.dir !== dir || books.changed !== changed) {
+    books = { dir, changed, list: fs.readdirSync(dir).filter((f) => f.endsWith('.json')).flatMap((f) => {
+      try { return [JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))]; } catch { return []; }
+    }) };
+  }
+  return books.list;
+}
+/** Когда цены собирали в последний раз и сколько городов (отчёт владельцу, журнал запуска). */
+export function pricesStatus() {
+  const list = loadBooks();
+  return { cities: list.length, updatedAt: list.map((b) => b.updatedAt).filter(Boolean).sort().at(-1) || null };
+}
+/** Какие цены возьмёт смета для этого города — до расчёта: свои, ближайшего города, средние или ориентир (`cities` меньше двух). */
+export function priceSource({ city, region, lat, lon } = {}) {
+  const { get: _, ...source } = resolvePrices(String(city || '').slice(0, 60), lat, lon, String(region || '').slice(0, 80));
+  return { ...source, updatedAt: source.updatedAt ?? (source.cities > 1 ? pricesStatus().updatedAt : null) };
 }
 
 function distanceKm(a, b) {
@@ -206,7 +223,7 @@ export function resolvePrices(city, lat, lon, region = '') {
     return xs.length >= 2 ? { low: median(xs.map((x) => x.low)), typical: median(xs.map((x) => x.typical)), high: median(xs.map((x) => x.high)), sources: [], cities: xs.length } : null;
   };
   return {
-    city: book?.city || null, coverage: own ? 'city' : near ? 'nearby' : 'national', distanceKm: near ? Math.round(near.d) : undefined, updatedAt: book?.updatedAt || null,
+    city: book?.city || null, coverage: own ? 'city' : near ? 'nearby' : 'national', distanceKm: near ? Math.round(near.d) : undefined, updatedAt: book?.updatedAt || null, cities: books.length,
     get(code) {
       const item = BY_CODE.get(code);
       const real = book?.items?.[code];
@@ -638,7 +655,7 @@ export function build({ works, logistics, order, city, region = '', lat, lon, op
     ordered.push(s);
   }
 
-  const where = prices.coverage === 'city' ? `г. ${prices.city}` : prices.coverage === 'nearby' ? `ближайший город с ценами — ${prices.city} (${prices.distanceKm} км)` : 'медиана по городам России';
+  const where = prices.coverage === 'city' ? `г. ${prices.city}` : prices.coverage === 'nearby' ? `ближайший город с ценами — ${prices.city} (${prices.distanceKm} км)` : prices.cities > 1 ? `медиана по городам России (${prices.cities})` : 'ориентир — по городам России цен пока нет';
   const date = prices.updatedAt ? String(prices.updatedAt).slice(0, 10).split('-').reverse().join('.') : null;
   return {
     title, city, createdAt: new Date().toISOString(), object,
@@ -656,62 +673,10 @@ export function build({ works, logistics, order, city, region = '', lat, lon, op
   };
 }
 
-/**
- * Cities people estimate houses in: the weekly collection prices them first (demand decides, not a fixed list).
- * Счётчик — разные люди, а не запросы: один адрес даёт городу не больше одного голоса в сутки (иначе один скрипт
- * поднимал выдуманные города наверх и съедал недельный бюджет сбора цен). Городов — не больше 3 000 (редкие уходят).
- * Координаты — грубо, до 0,1° (≈10 км): только чтобы найти магазины рядом. Файл пишется в фоне, не на каждый запрос.
- */
-const DEMAND_MAX = 3000;
-let demand = null;
-let demandSeen = { day: '', keys: new Set() };
-let demandTimer = null;
-const demandFile = () => path.join(config.dataDir, 'house-demand.json');
-function demandList() {
-  if (demand) return demand;
-  try { demand = JSON.parse(fs.readFileSync(demandFile(), 'utf8')); } catch { demand = {}; }
-  return demand;
-}
-function saveDemandSoon() {
-  if (demandTimer) return;
-  demandTimer = setTimeout(() => {
-    demandTimer = null;
-    const data = JSON.stringify(demand, null, 1);
-    const file = demandFile();
-    fs.promises.mkdir(config.dataDir, { recursive: true })
-      .then(() => fs.promises.writeFile(`${file}.tmp`, data))
-      .then(() => fs.promises.rename(`${file}.tmp`, file))
-      .catch((error) => console.error('house-demand:', error.message));
-  }, 2000);
-  demandTimer.unref?.();
-}
-export function noteDemand(city, lat, lon, client = '') {
-  const name = String(city || '').trim().replace(/\s+/g, ' ').slice(0, 60);
-  if (!name || !/^[\p{L}][\p{L}\p{N} .,'’()-]*$/u.test(name)) return;
-  const day = new Date().toISOString().slice(0, 10);
-  if (demandSeen.day !== day) demandSeen = { day, keys: new Set() };
-  const k = normalizePlace(name);
-  const vote = `${client}|${k}`;
-  if (client && demandSeen.keys.has(vote)) return;
-  if (client) demandSeen.keys.add(vote);
-  const list = demandList();
-  if (!list[k] && Object.keys(list).length >= DEMAND_MAX) {
-    // Место для нового города: уходит самый редкий и давний.
-    const [weakest] = Object.entries(list).sort((a, b) => (a[1].count - b[1].count) || String(a[1].lastAt).localeCompare(String(b[1].lastAt)))[0] || [];
-    if (weakest) delete list[weakest];
-  }
-  const item = list[k] || { city: name, count: 0 };
-  item.count += 1; item.lastAt = new Date().toISOString();
-  if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { item.lat = Math.round(lat * 10) / 10; item.lon = Math.round(lon * 10) / 10; }
-  list[k] = item;
-  saveDemandSoon();
-}
+/** Cities people estimate houses in: the weekly collection prices them first (demand decides, not a fixed list). Координаты — до 0,1° (≈10 км). */
+const demand = cityDemand('house-demand.json', { key: normalizePlace });
+export const noteDemand = (city, lat, lon, client = '') => demand.note(city, { lat, lon }, client);
 /** Для тестов и остановки: записать спрос сразу. */
-export function flushDemand() {
-  if (!demand) return;
-  if (demandTimer) { clearTimeout(demandTimer); demandTimer = null; }
-  fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.writeFileSync(demandFile(), JSON.stringify(demand, null, 1));
-}
+export const flushDemand = demand.flush;
 
 export { CATALOG };

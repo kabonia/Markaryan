@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { freePort } from './with-server.js';
 
 const { config } = await import('../src/config.js');
 config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-12-'));
@@ -82,7 +83,7 @@ test('App Store Sandbox: проверяющий Apple получает всё, �
   assert.equal(payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.100', 'sb-2')).duplicate, true);
   // Купленным можно пользоваться: запас на ИИ — как у подарка, за сутки до 1500 ₽ (смета пакета на 420 позиций и кадры).
   assert.equal(acc.freeRub, free0 + 1500);
-  billing.spent(id, 15); // 1350 ₽ себестоимости ИИ
+  billing.spent(id, 15); // 1350 ₽ расхода ИИ
   assert.ok(billing.chargeCall(id, 'chat', {}, '', { attested: true }).credits > 0);
   // Дальше запаса — остановка с понятным текстом (не «возврат денег, напишите в поддержку»).
   billing.spent(id, 4);
@@ -326,7 +327,7 @@ test('отчёт: тестовые покупки — подарок, не пр�
   billing.account(id, '', { attested: true });
   payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.100', 'rep-1'));
   payments.applyAppleTransaction(id, sandboxTx(id, 'smetapro.v2.credits.500', 'rep-2'));
-  // Тестовыми кредитами потрачено на вопросы — это не выручка «чата» и не его себестоимость в таблице.
+  // Тестовыми кредитами потрачено на вопросы — это не приход «чата» и не его расход в таблице.
   const costs = await import('../src/costs.js');
   for (let i = 0; i < 30; i += 1) {
     const paid = billing.chargeCall(id, 'chat', {}, '', { attested: true });
@@ -347,13 +348,13 @@ test('отчёт: тестовые покупки — подарок, не пр�
 
 test('сервер: номер установки строчными — та же установка, не новый аккаунт', async (t) => {
   const { spawn } = await import('node:child_process');
-  const PORT = 18_793;
+  const PORT = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'install-case-'));
   const child = spawn(process.execPath, ['src/index.js'], {
     env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, ATTEST_MODE: 'off', BILLING_ENABLED: '1', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '', APP_TOKEN: '' },
     stdio: 'pipe',
   });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const me = async (installId) => (await fetch(`http://127.0.0.1:${PORT}/v1/billing/me`, { headers: { 'X-Install-ID': installId } })).json();
   const id = 'A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D';
@@ -533,20 +534,22 @@ test('отбракованный кадр: кредиты за оплаченн�
   assert.equal(results.at(-1).reason, 'limit');
 });
 
-test('ATTEST_STRICT: бесплатная квота помощника и озвучки — только подлинному приложению', () => {
+test('ATTEST_STRICT: бесплатные вопросы — только подлинному приложению, общие на текст и голос', () => {
   const before = process.env.ATTEST_STRICT;
   process.env.ATTEST_STRICT = 'tts,helper';
   try {
     const id = '00000000-0000-4000-8000-00000000a771';
     billing.account(id, '', { attested: true });
     billing.compensate(id, 5, 'test-strict');
-    const fake = billing.chargeCall(id, 'tts', {}, '', { attested: false });
+    const fake = billing.chargeCall(id, 'helper', {}, '', { attested: false });
     assert.equal(fake.free, undefined);
     assert.equal(fake.credits, 1, 'неподлинному — за кредит');
-    const real = billing.chargeCall(id, 'tts', {}, '', { attested: true });
-    assert.equal(real.free, true, 'подлинному — из общей квоты помощника');
-    const helper = billing.chargeCall(id, 'assistant', {}, '', { attested: false });
-    assert.equal(helper.credits, 1, 'голосовой помощник — тоже квота helper');
+    assert.equal(billing.question(id, { attested: false }).left, 0, 'и остаток бесплатных у него — ноль');
+    const real = billing.chargeCall(id, 'helper', {}, '', { attested: true });
+    assert.equal(real.free, true, 'подлинному — из квоты дня');
+    assert.equal(billing.question(id).left, billing.HELPER_FREE_PER_DAY - 1);
+    const voice = billing.chargeCall(id, 'assistant', {}, '', { attested: false });
+    assert.equal(voice.credits, 1, 'вопрос голосом — та же квота');
   } finally {
     if (before === undefined) delete process.env.ATTEST_STRICT; else process.env.ATTEST_STRICT = before;
   }

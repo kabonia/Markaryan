@@ -8,6 +8,10 @@ import { config } from './config.js';
 import { ApiError } from './util.js';
 import * as worker from './house-worker.js';
 import * as billing from './billing.js';
+import { writeWhole } from './files.js';
+import { bell } from './long-wait.js';
+import { endings } from './endings.js';
+import { readAll } from './guard.js';
 
 export const PART_BYTES = 8 * 1024 * 1024;
 const MAX_SCAN_BYTES = Number(process.env.HOUSE_SCAN_MAX_MB || 600) * 1024 * 1024;
@@ -25,7 +29,16 @@ function load(id, installId) {
   if (meta.installId !== installId) throw new ApiError(404, 'Скан не найден.');
   return meta;
 }
-const save = (meta) => fs.writeFileSync(metaPath(meta.id), JSON.stringify(meta, null, 1));
+const finished = bell();
+function save(meta) {
+  writeWhole(metaPath(meta.id), JSON.stringify(meta, null, 1));
+  ended.note(meta);
+  if (meta.status === 'ready' || meta.status === 'failed') finished.ring(meta.id);
+}
+/** Готовые и неудачные макеты для «Что нового» (news.js). */
+const ended = endings(root, listMeta, (meta) => (meta.status === 'ready' ? { kind: 'house', title: '', status: 'done', at: meta.readyAt || meta.createdAt }
+  : meta.status === 'failed' ? { kind: 'house', title: '', status: 'failed', at: meta.finishedAt || meta.uploadedAt || meta.createdAt } : null));
+export const news = ended.since;
 
 function usedBytes() {
   let total = 0;
@@ -68,7 +81,7 @@ export function cleanup(now = Date.now()) {
     if (meta.status === 'ready' && age > 7 * DAY) fs.rmSync(path.join(dir(id), 'scan.zip'), { force: true });
     // Брошенная загрузка: через 3 дня — возврат и место освобождается (слот «в работе» тоже).
     if (meta.status === 'uploading' && age > 3 * DAY) { refundScan(meta, 'загрузка брошена'); fs.rmSync(dir(id), { recursive: true, force: true }); continue; }
-    if (meta.status === 'failed' && age > 14 * DAY) fs.rmSync(dir(id), { recursive: true, force: true });
+    if (meta.status === 'failed' && age > 14 * DAY) { fs.rmSync(dir(id), { recursive: true, force: true }); ended.drop(id); }
   }
 }
 
@@ -132,16 +145,10 @@ export async function putPart(req, id, index, installId) {
   if (meta.status !== 'uploading') throw new ApiError(409, 'Скан уже загружен.');
   if (!(index >= 0 && index < meta.parts)) throw new ApiError(400, 'Неверный номер части.');
   const expected = index === meta.parts - 1 ? meta.bytes - PART_BYTES * (meta.parts - 1) : PART_BYTES;
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > expected) throw new ApiError(413, 'Часть больше ожидаемой.');
-    chunks.push(chunk);
-  }
-  if (size !== expected) throw new ApiError(400, `Часть оборвалась: ${size} из ${expected} байт.`, { retryable: true });
+  const data = await readAll(req, expected, 'Часть больше ожидаемой.');
+  if (data.length !== expected) throw new ApiError(400, `Часть оборвалась: ${data.length} из ${expected} байт.`, { retryable: true });
   const file = path.join(dir(id), `part-${String(index).padStart(4, '0')}`);
-  fs.writeFileSync(`${file}.tmp`, Buffer.concat(chunks));
+  fs.writeFileSync(`${file}.tmp`, data);
   fs.renameSync(`${file}.tmp`, file);
   const fresh = load(id, installId);
   if (!fresh.received.includes(index)) fresh.received.push(index);
@@ -212,6 +219,12 @@ export async function complete(id, installId) {
 
 export const status = (id, installId) => view(load(id, installId));
 
+/** Дождаться макета (или неудачи) — не дольше `ms`: приложение спросит ещё раз. Удалили, пока ждали, — «не найден». */
+export async function wait(id, installId, ms = 240_000, signal) {
+  if (['queued', 'processing'].includes(load(id, installId).status)) await finished.wait(id, ms, signal);
+  return status(id, installId);
+}
+
 /** Сканы этой установки приложения (новые сверху), без тяжёлых полей. */
 export function list(installId) {
   let ids = [];
@@ -230,6 +243,17 @@ export function modelPath(id, installId) {
   return file;
 }
 
+/** «Удалить данные» установки (erase.js): все её сканы с пакетами и моделями. */
+export function forgetInstall(installId, { dry = false } = {}) {
+  const mine = listMeta().filter((meta) => meta.installId === installId);
+  for (const { id } of dry ? [] : mine) {
+    worker.cancel(id);
+    fs.rmSync(dir(id), { recursive: true, force: true });
+    ended.drop(id); finished.ring(id);
+  }
+  return mine.length;
+}
+
 /** Удаление скана владельцем: пакет, результат, модель. Идущую обработку не трогаем — сначала пусть закончится. */
 export function remove(id, installId) {
   const meta = load(id, installId);
@@ -237,6 +261,7 @@ export function remove(id, installId) {
   // Удалили до обработки (передумали, загрузка не идёт) — деньги назад; из очереди — тоже.
   if (cancellable(meta)) { worker.dequeue?.(id); refundScan(meta, 'удалён до обработки'); }
   fs.rmSync(dir(id), { recursive: true, force: true });
+  ended.drop(id); finished.ring(id);
   console.log(`[house] скан ${id} удалён владельцем`);
   return { id, deleted: true, refunded: Boolean(meta.refunded) };
 }

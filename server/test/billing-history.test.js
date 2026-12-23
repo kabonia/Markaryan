@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
 const { config } = await import('../src/config.js');
 config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'billing-history-'));
@@ -36,7 +37,8 @@ test('история: списание несёт что куплено и сс�
   assert.equal(balance, billing.account(me).credits);
   const p = byId(operations, pano.op);
   assert.equal(p.status, 'done');
-  assert.equal(p.title, 'Рендер 360°');
+  assert.equal(p.title, 'Фото 360°');
+  assert.equal(p.feature, 'photo360', 'что это за работа — для названия, как на кнопке');
   assert.equal(p.subject, 'live360');
   assert.equal(p.credits, billing.PRICES.imageEdit);
   assert.deepEqual(p.units, { resolution: '4K' });
@@ -115,6 +117,68 @@ test('история: помощник одной строкой за день, 
   assert.equal(billing.operations(me).operations.find((r) => r.id === photo.op).status, 'running');
 });
 
+test('история: вопросы текстом и голосом — одна строка за день; фраза не к Нике не считается', () => {
+  fresh();
+  const me = ID(8);
+  billing.account(me, '', { attested: true });
+  for (const kind of ['helper', 'assistant', 'assistant']) billing.settle(me, kind, {}, 0, 0, billing.chargeCall(me, kind, {}));
+  const aside = billing.chargeCall(me, 'assistant', {});
+  billing.settle(me, 'assistant', {}, 0, 0, aside);
+  assert.equal(billing.unanswered(me, aside.op), true);
+  assert.equal(billing.unanswered(me, aside.op), false, 'второй раз не возвращается');
+  assert.equal(billing.question(me).used, 3);
+  const rows = billing.operations(me, { now: Date.now() + 61_000 }).operations.filter((r) => r.type === 'spend');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].count, 3);
+  assert.equal(rows[0].title, 'Вопросы Нике');
+  // Строка — о всех вопросах дня: ключ последнего из них к ней не относится.
+  billing.settle(me, 'helper', {}, 0, 0, billing.chargeCall(me, 'helper', {}, '', { ref: 'k-9' }));
+  const day = billing.operations(me, { now: Date.now() + 61_000 }).operations.find((r) => r.type === 'spend');
+  assert.deepEqual([day.count, day.ref, day.feature], [4, undefined, undefined]);
+});
+
+test('история: голос — не операция; строкой остаётся только озвучка прежних версий, за которую платили', () => {
+  fresh();
+  const me = ID(10), day = (n, m = 0) => new Date(Date.parse('2026-11-10T10:00:00Z') + n * 86_400_000 + m * 60_000).toISOString();
+  // Журнал прежнего сервера: рендер, дальше неделя разговоров — каждая фраза своей строкой, две из них за кредит.
+  const lines = [{ at: day(0), type: 'charge', kind: 'imageEdit', credits: -2, balance: 50, op: 'frame' }, { at: day(0, 1), type: 'done', kind: 'imageEdit', op: 'frame' }];
+  for (let i = 0; i < 280; i += 1) lines.push({ at: day(1 + i % 7, i), type: 'free', kind: 'tts', credits: 0, op: `v${i}`, live: true });
+  for (const op of ['p1', 'p2']) lines.push({ at: day(3, 300), type: 'charge', kind: 'tts', credits: -1, balance: 49, op });
+  lines.push({ at: day(4, 300), type: 'free', kind: 'tts', credits: 0, op: 'lost' }, { at: day(4, 301), type: 'refund', kind: 'tts', credits: 0, op: 'lost' });
+  lines.sort((a, b) => a.at.localeCompare(b.at));
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  fs.writeFileSync(ledger(), `${lines.map((l) => JSON.stringify({ installId: me, ...l })).join('\n')}\n`);
+  const seen = [];
+  for (let before, page = 0; page < 9; page += 1) {
+    const answer = billing.operations(me, { limit: 1, before, now: Date.parse('2026-12-23T00:00:00Z') });
+    seen.push(...answer.operations);
+    if (!answer.next) break;
+    before = answer.next;
+  }
+  assert.deepEqual(seen.map((r) => [r.title, r.credits, r.status]), [['Голос Ники', 2, 'done'], ['Рендер', 2, 'done']], 'и прежние операции находятся за неделей разговоров');
+  // Сборки до 285 подписывают под голосом его цену: ноль, а не «1 кредит», который они берут без ответа сервера.
+  assert.equal(billing.me(me).prices.tts, 0);
+  assert.equal(billing.price('tts'), 0);
+});
+
+test('история: платная работа называется тем же словом, что на кнопке', () => {
+  fresh();
+  const me = ID(9);
+  billing.compensate(me, 100, 'support-9');
+  const row = (kind, options) => { const paid = billing.chargeCall(me, kind, {}, '', options); return byId(billing.operations(me).operations, paid.op); };
+  const plan = row('json', { feature: billing.TOOL_FEATURES.floor_plan, ref: 'k1' });
+  assert.deepEqual([plan.feature, plan.title], ['planPhoto', 'План по фото']);
+  assert.equal(row('json', { feature: billing.TOOL_FEATURES.design_proposal }).title, 'Дизайн комнаты');
+  assert.equal(row('vision', { feature: billing.TOOL_FEATURES.receipt }).title, 'Снять чек');
+  // Поиск цен внутри проверки сметы — та же работа; сам по себе — «Цены материалов».
+  assert.deepEqual(['quote:7f:1a', 'prices:7f:1a'].map((ref) => row('priceEstimate', { ref }).title), ['Проверить смету мастера', 'Цены материалов']);
+  assert.equal(row('imageEdit', { ref: 'photodesign:ab:0' }).title, 'Дизайн по фото');
+  assert.equal(row('imageEdit', { ref: 'render:x:1' }).title, 'Рендер');
+  // Неизвестное слово в журнал не попадает; старые записи без пометки — по виду.
+  const odd = row('vision', { feature: 'что-то своё' });
+  assert.deepEqual([odd.feature, odd.title], [undefined, 'Разбор фото']);
+});
+
 test('история: страницы по `before`, старые записи без номера, русские буквы на стыке кусков чтения', () => {
   fresh();
   const me = ID(5);
@@ -148,10 +212,10 @@ test('история: страницы по `before`, старые записи 
 });
 
 test('GET /v1/billing/history: ответ сервера', async (t) => {
-  const PORT = 18_791;
+  const PORT = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'billing-history-http-'));
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, BILLING_ENABLED: '1', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', OPENROUTER_API_KEY: '', APP_TOKEN: '' }, stdio: 'pipe' });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); });
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const headers = { 'X-Install-ID': '0123456789abcdef0123' };
   const answer = await fetch(`http://127.0.0.1:${PORT}/v1/billing/history?limit=5`, { headers });

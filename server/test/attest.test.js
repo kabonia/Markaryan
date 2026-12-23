@@ -138,3 +138,64 @@ test('переезд на другой аккаунт разработчика: 
     if (before === undefined) delete process.env.APP_ATTEST_APP_ID; else process.env.APP_ATTEST_APP_ID = before;
   }
 });
+
+test('счёт без подтверждения: по дням, телефонам и сборкам; мягкий режим никому не мешает, строгий — включается настройкой', () => {
+  attest.reset();
+  const saved = { mode: process.env.ATTEST_MODE, from: process.env.ATTEST_STRICT_FROM_BUILD };
+  const lines = [], log = console.log, warn = console.warn;
+  console.log = (x) => lines.push(x); console.warn = (x) => lines.push(x);
+  const DAY = 86_400_000, start = Date.parse('2026-12-01T10:00:00Z');
+  const phone = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  try {
+    delete process.env.ATTEST_MODE; delete process.env.ATTEST_STRICT_FROM_BUILD;
+    assert.equal(attest.mode(), 'soft', 'по умолчанию — мягкий режим');
+    for (let i = 0; i < 3; i += 1) assert.equal(attest.allow(phone(1), 'нет', { build: 101, now: start }), true);
+    assert.equal(attest.allow(phone(2), undefined, { now: start }), true);
+    assert.equal(lines.filter((l) => /без подтверждения/.test(l)).length, 2, 'в журнале — раз в сутки на сборку');
+    // Назавтра — итог дня одной строкой.
+    attest.allow(phone(1), 'нет', { build: 101, now: start + DAY });
+    const total = lines.find((l) => l.startsWith('[attest] 2026-12-01'));
+    assert.match(total, /запросов 4, без подтверждения 4 \(100,0 %\), телефонов без него 2 из 2; сборки: 101 — 3, неизвестная — 1\. До строгого режима: 0 из 7/);
+
+    // Строгий: старая сборка без подтверждения не проходит; с ATTEST_STRICT_FROM_BUILD — как раньше.
+    process.env.ATTEST_MODE = ' Strict ';
+    assert.equal(attest.mode(), 'strict');
+    assert.equal(attest.allow(phone(1), 'нет', { build: 101, now: start + DAY }), false);
+    process.env.ATTEST_STRICT_FROM_BUILD = '200';
+    assert.equal(attest.allow(phone(1), 'нет', { build: 101, now: start + DAY }), true);
+    assert.equal(attest.allow(phone(3), 'нет', { build: 240, now: start + DAY }), false);
+    // Опечатка не включает строгий режим и видна в журнале при запуске.
+    process.env.ATTEST_MODE = 'strikt';
+    assert.equal(attest.mode(), 'soft');
+    assert.match(attest.startupLine(), /режим soft.*ATTEST_MODE=strikt не понят/);
+  } finally {
+    console.log = log; console.warn = warn;
+    for (const [name, value] of [['ATTEST_MODE', saved.mode], ['ATTEST_STRICT_FROM_BUILD', saved.from]]) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
+});
+
+test('когда включать строгий режим: семь спокойных дней подряд', () => {
+  const now = Date.parse('2026-12-20T10:00:00Z');
+  const day = (n) => new Date(now - n * 86_400_000).toISOString().slice(0, 10);
+  const calm = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [day(i + 1), { ok: 990, missing: 5 }]));
+  assert.equal(attest.calmDays(calm, now), 8);
+  assert.match(attest.summary(day(1), calm, now), /Можно включать строгий режим: ATTEST_MODE=strict/);
+  assert.equal(attest.calmDays({ ...calm, [day(3)]: { ok: 900, missing: 100 } }, now), 2);
+  assert.equal(attest.calmDays({}, now), 0);
+});
+
+test('ключи, которыми полгода не пользовались, убираются; счёт хранится 60 дней', () => {
+  attest.reset();
+  const dirBefore = config.dataDir;
+  config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'attest-old-'));
+  const at = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+  fs.writeFileSync(path.join(config.dataDir, 'attest.json'), JSON.stringify({ keys: { a: { installId: 'x', createdAt: at(300) }, b: { installId: 'y', createdAt: at(300), lastAt: at(10) } }, stats: { '2020-01-01': { ok: 1, missing: 1 } } }));
+  try {
+    assert.equal(attest.cleanup(), 1);
+    attest.allow('00000000-0000-4000-8000-000000000009', 'нет');
+    attest.cleanup(Date.now() + 200 * 86_400_000);
+    const saved = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'attest.json'), 'utf8'));
+    assert.deepEqual(Object.keys(saved.keys), []);
+    assert.ok(!saved.stats['2020-01-01']);
+  } finally { config.dataDir = dirBefore; attest.reset(); }
+});

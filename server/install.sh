@@ -38,7 +38,7 @@ ok ".env готов"
 
 say "4/6 Запуск"
 mkdir -p data && chown -R 1000:1000 data   # the app runs as user "node" (uid 1000) inside the container
-if ss -ltn '( sport = :443 )' | grep -q LISTEN; then
+if grep -q LISTEN <<<"$(ss -ltn '( sport = :443 )')"; then
   # 443 уже занят старым сервером: запускаем только приложение и добавляем маршруты в существующий веб‑сервер.
   docker compose up -d --build ai
   if systemctl is-active --quiet nginx 2>/dev/null; then

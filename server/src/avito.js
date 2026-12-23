@@ -204,7 +204,7 @@ export async function publishOrder(installId, order) {
   if (!avitoConfig.autoPublish) throw new ApiError(409, 'Автопубликация на Avito выключена владельцем.');
   const orderId = String(order.orderId || '').slice(0, 80);
   if (!orderId) throw new ApiError(400, 'Нет номера заявки.');
-  const existing = db.orders[orderId];
+  const existing = Object.hasOwn(db.orders, orderId) ? db.orders[orderId] : null;
   if (existing?.vacancyId) {
     if (existing.installId !== installId) throw new ApiError(403, 'Заявка принадлежит другому устройству.');
     return { status: 'published', vacancyId: existing.vacancyId, url: existing.url, token: existing.token };
@@ -244,8 +244,18 @@ export async function publishOrder(installId, order) {
   return { status: 'published', vacancyId, url: db.orders[orderId].url, token, note: 'Вакансия отправлена на Avito и проходит модерацию.' };
 }
 
+/** «Удалить данные» установки (erase.js): её заявок здесь больше нет. Сами вакансии — на Avito, снимает их владелец кабинета. */
+export function forgetInstall(installId, { dry = false } = {}) {
+  const mine = Object.keys(db.orders).filter((id) => db.orders[id].installId === installId);
+  if (dry || (!mine.length && !Object.hasOwn(db.perInstall, installId))) return mine.length;
+  for (const id of mine) delete db.orders[id];
+  delete db.perInstall[installId];
+  save();
+  return mine.length;
+}
+
 function orderFor(orderId, token) {
-  const order = db.orders[String(orderId)];
+  const order = Object.hasOwn(db.orders, String(orderId)) ? db.orders[String(orderId)] : null;
   if (!order) throw new ApiError(404, 'Эта заявка не публиковалась на Avito.');
   const a = Buffer.from(String(token || '')), b = Buffer.from(order.token);
   if (a.length !== b.length || !timingSafeEqual(a, b)) throw new ApiError(403, 'Нет доступа к откликам этой заявки.');

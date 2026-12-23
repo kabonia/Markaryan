@@ -30,6 +30,9 @@ import * as billing from './billing.js';
 import * as pricing from './pricing.js';
 import { record, billSplit, owner } from './costs.js';
 import { mask } from './pii.js';
+import { namesIn, writeWhole } from './files.js';
+import { bell } from './long-wait.js';
+import { endings } from './endings.js';
 
 const AI_TIMEOUT = 420_000;
 const MAX_PAGES = 100;
@@ -1120,15 +1123,28 @@ export function planTotals(priced) {
 // ---------- jobs ----------
 
 const jobs = new Map();
+/** Счётчики расхода идущих смет и оценок: по ним смету можно остановить. */
+const meters = new Map();
+/** Сметы, данные которых человек удалил: идущая их больше не пишет. */
+const erased = new Set();
 const jobDir = () => path.join(config.dataDir, 'smeta-jobs');
 const jobFile = (id) => path.join(jobDir(), `${id}.json`);
 const save = (job) => {
+  if (erased.has(job.id)) return;
   fs.mkdirSync(jobDir(), { recursive: true });
   // Атомарно: задание, оборванное на середине записи, не теряется при перезапуске (resume читает этот файл).
   fs.writeFileSync(`${jobFile(job.id)}.tmp`, JSON.stringify(job));
   fs.renameSync(`${jobFile(job.id)}.tmp`, jobFile(job.id));
+  ended.note(job);
 };
-const waiters = new Map();
+const stored = () => namesIn(jobDir()).filter((name) => name.endsWith('.json')).flatMap((name) => {
+  try { const job = JSON.parse(fs.readFileSync(path.join(jobDir(), name), 'utf8')); return job?.id ? [job] : []; } catch { return []; }
+});
+/** Готовые и неудачные сметы для «Что нового»; оценка, которую не запускали (`credits` нет), — не новость. */
+const ended = endings(jobDir, stored, (job) => ((job.status === 'done' || job.status === 'failed') && job.credits !== undefined
+  ? { kind: 'estimate', title: job.title || '', status: job.status, at: job.updatedAt || job.createdAt } : null));
+export const news = ended.since;
+const ready = bell();
 /** Still working: a quote being counted or an estimate being made. */
 const busy = (status) => status === 'running' || status === 'quote';
 
@@ -1146,7 +1162,7 @@ function load(id) {
 
 function update(job, patch) {
   Object.assign(job, patch, { updatedAt: new Date().toISOString() });
-  if (!busy(job.status)) { save(job); for (const resolve of waiters.get(job.id) || []) resolve(); waiters.delete(job.id); }
+  if (!busy(job.status)) { save(job); ready.ring(job.id); }
 }
 
 /** Cleans the app's upload: documents with page pictures and text, the list of works, the city and options. */
@@ -1182,7 +1198,7 @@ function loadStages(key) {
     return Date.now() - Date.parse(saved.at) < 7 * 86_400_000 ? saved : null;
   } catch { return null; }
 }
-const saveStages = (key, data) => { fs.mkdirSync(stageDir(), { recursive: true }); fs.writeFileSync(path.join(stageDir(), `${key}.json`), JSON.stringify({ ...data, at: new Date().toISOString() })); };
+const saveStages = (key, data) => { fs.mkdirSync(stageDir(), { recursive: true }); writeWhole(path.join(stageDir(), `${key}.json`), { ...data, at: new Date().toISOString() }); };
 const dropStages = (key) => fs.rmSync(path.join(stageDir(), `${key}.json`), { force: true });
 
 // The documents of a quote wait for «Запустить» (memory, and a copy on disk for a restart): nothing is uploaded twice.
@@ -1190,11 +1206,12 @@ const inputDir = () => path.join(config.dataDir, 'smeta-inputs');
 const inputFile = (id) => path.join(inputDir(), `${id}.json`);
 const inputs = new Map();
 function keepInput(id, input) {
+  if (erased.has(id)) return;
   // In memory only until the copy is on disk: a quote nobody starts must not hold tens of MB of pictures.
   inputs.set(id, { input, at: Date.now() });
   try { fs.mkdirSync(inputDir(), { recursive: true }); } catch { /* memory is enough */ }
   fs.promises.writeFile(inputFile(id), JSON.stringify(input))
-    .then(() => { if (inputs.get(id)?.input === input) inputs.delete(id); })
+    .then(() => { if (erased.has(id)) dropInput(id); else if (inputs.get(id)?.input === input) inputs.delete(id); })
     .catch((error) => console.warn('[smeta] документы оценки не сохранились:', error.message));
 }
 function inputOf(id) {
@@ -1216,9 +1233,11 @@ export async function run(job, input) {
   const meter = newMeter(limited ? Math.max(0, job.budgetUsd - spent) : Infinity);
   meter.spent = spent;
   meter.ceiling = limited ? Math.max(0, job.budgetUsd * WIDEN_MAX - spent) : Infinity;
+  meters.set(job.id, meter);
   try {
     await withCost(meter, () => runJob(job, input, meter));
   } finally {
+    meters.delete(job.id);
     // Документы больше не нужны: смета готова или окончательно не удалась (до этого они переживают перезапуск сервера).
     dropInput(job.id);
     job.spentUsd = usd(spent + meter.total);
@@ -1236,7 +1255,7 @@ export async function run(job, input) {
       job.billedUsd = job.cost.usd;
     }
     save(job);
-    console.log(`[smeta] ${job.id} «${job.title || ''}» ${job.status}: $${job.cost.usd} за ${meter.calls} запросов ${JSON.stringify(job.cost.stages)}`);
+    console.log(`[smeta] ${job.id} ${job.status}: $${job.cost.usd} за ${meter.calls} запросов ${JSON.stringify(job.cost.stages)}`);
     // По журналу уточняется модель цены (pricing.SMETA_USD): оценка до запуска против факта, позиции, листы.
     const q = job.quote;
     // В журнал — всё потраченное сметой: запуск, оборванный перезапуском сервера, сюда не доходил.
@@ -1304,7 +1323,7 @@ async function runJob(job, input, meter) {
       widenBudget(meter, vor.works.length);
       stage('norms', 'Нормы расхода материалов и техника по каждой работе', 0.5);
       works = await norms(vor.works, input);
-      saveStages(key, { vor, works });
+      if (!erased.has(job.id)) { job.stageKey = key; saveStages(key, { vor, works }); }
     }
     const notes = [];
     const skipped = triage ? triage.pages.filter((p) => !p.useful).length : 0;
@@ -1349,7 +1368,7 @@ async function runJob(job, input, meter) {
     console.warn(`[smeta] ${job.id}: этапы, с ${JSON.stringify(timings)}`);
     update(job, { status: 'done', stage: 'done', stageTitle: 'Готово', progress: 1, result, timings });
     // Смета вышла дороже цены (много листов, сложные чертежи) — доплата из запаса, о котором известно до запуска
-    // (по оценке позиций — не выше потолка). По размеру задачи (новые сборки) — итог по факту с наценкой +100 %:
+    // (по оценке позиций — не выше потолка). По размеру задачи (новые сборки) — итог по факту:
     // дешевле оценки — разница возвращается.
     billing.settle(job.installId, 'smeta', job.units, meter.total, job.extraCredits || 0, { credits: job.credits || 0, pack: Boolean(job.pack), unmetered: Boolean(meter.unmetered), op: job.op, ref: job.id });
   } catch (error) {
@@ -1361,7 +1380,7 @@ async function runJob(job, input, meter) {
     update(job, { status: 'failed', error: broke
       ? 'ИИ на сервере временно без баланса, поэтому смета остановлена, а не выдана с пустыми строками. Всё уже посчитанное сохранено: запустите эту смету ещё раз с теми же файлами чуть позже — расчёт продолжится с того же места.'
       : error instanceof ApiError ? publicMessage(error) : 'Не удалось посчитать смету. Попробуйте ещё раз.' });
-    // Смету не сделать — кредиты (или единица пакета) возвращаются за вычетом того, что ИИ уже потратил (без наценки).
+    // Смету не сделать — кредиты (или единица пакета) возвращаются за вычетом того, что ИИ уже потратил.
     // Кончился наш баланс ИИ — всё целиком: посчитанное сохранено, повторный запуск продолжит с того же места (расход
     // этого запуска — наш, serverPays).
     if (broke) job.serverPays = true;
@@ -1399,6 +1418,7 @@ export function quote(body, installId) {
 async function runQuote(job, input) {
   const meter = newMeter(QUOTE_BUDGET_USD);
   meter.stage = 'triage';
+  meters.set(job.id, meter);
   try {
     const triage = await withCost(meter, () => triagePages(input, (p) => update(job, { progress: Math.round(p * 90) / 100 })));
     const saved = loadStages(inputKey(input));
@@ -1411,6 +1431,7 @@ async function runQuote(job, input) {
     update(job, { status: 'failed', error: isOutOfFunds(error) ? 'ИИ на сервере временно без баланса — посчитайте позиции чуть позже.' : error instanceof ApiError ? publicMessage(error) : 'Не удалось посчитать позиции. Попробуйте ещё раз.' });
     if (!(error instanceof ApiError) && !isOutOfFunds(error)) console.error('[smeta] quote', error);
   } finally {
+    meters.delete(job.id);
     job.triageCost = usd(meter.total);
     save(job);
     // Оценка бесплатна для человека: её расход — наш (в журнале отдельной строкой).
@@ -1455,13 +1476,11 @@ export function start(id, installId, { credits = 0, budgetUsd = Infinity, extraC
  * нужно запустить заново.
  */
 export function resume() {
-  let names = [];
-  try { names = fs.readdirSync(jobDir()).filter((f) => f.endsWith('.json')); } catch { return { resumed: 0, refunded: 0 }; }
+  const all = stored();
+  ended.build(all);
   let resumed = 0, refunded = 0;
-  for (const name of names) {
-    let job;
-    try { job = JSON.parse(fs.readFileSync(path.join(jobDir(), name), 'utf8')); } catch { continue; }
-    if (!job?.id || jobs.has(job.id)) continue;
+  for (const job of all) {
+    if (jobs.has(job.id)) continue;
     if (job.status === 'quote') {
       Object.assign(job, { status: 'failed', error: 'Сервер перезапускался, пока считались позиции. Посчитайте их ещё раз — это бесплатно.', updatedAt: new Date().toISOString() });
       save(job);
@@ -1497,16 +1516,38 @@ export function status(id, installId) {
 }
 
 /** Long poll: answers when the job ends (or its quote is ready) or after `ms` (the app asks again). */
-export async function wait(id, installId, ms = 240_000) {
+export async function wait(id, installId, ms = 240_000, signal) {
   const job = load(String(id));
   if (!job || job.installId !== installId) throw new ApiError(404, 'Смета не найдена.');
-  if (busy(job.status)) {
-    await new Promise((resolve) => {
-      const timer = setTimeout(resolve, ms);
-      waiters.set(job.id, [...(waiters.get(job.id) || []), () => { clearTimeout(timer); resolve(); }]);
-    });
-  }
+  if (busy(job.status)) await ready.wait(job.id, ms, signal);
+  if (erased.has(job.id)) throw new ApiError(404, 'Смета не найдена.');
   return view(job);
+}
+
+/** «Удалить данные» установки (erase.js): её сметы, документы и промежуточный разбор. Идущая останавливается. */
+export async function forgetInstall(installId, { dry = false } = {}) {
+  const mine = new Map([...jobs.values()].filter((job) => job.installId === installId).map((job) => [job.id, job]));
+  for (const name of namesIn(jobDir())) {
+    const id = name.replace(/\.json$/, '');
+    if (mine.has(id)) continue;
+    const text = await fs.promises.readFile(path.join(jobDir(), name), 'utf8').catch(() => '');
+    if (!text.includes(installId)) continue;
+    try { const job = JSON.parse(text); if (job.installId === installId) mine.set(id, job); } catch { mine.set(id, {}); } // оборванная запись
+  }
+  if (dry) return mine.size;
+  if (erased.size > 10_000) erased.clear();
+  for (const [id, job] of mine) {
+    erased.add(id);
+    const meter = meters.get(id);
+    if (meter) meter.budget = meter.ceiling = 0; // следующего обращения к ИИ не будет
+    if (job.stageKey) dropStages(job.stageKey);
+    jobs.delete(id);
+    dropInput(id);
+    for (const file of [jobFile(id), path.join(jobDir(), id)]) fs.rmSync(file, { force: true });
+    ended.drop(id);
+    ready.ring(id);
+  }
+  return mine.size;
 }
 
 // Old finished jobs are removed; documents of quotes nobody started — after QUOTE_HOURS (from memory — after 2 hours).
@@ -1516,7 +1557,7 @@ setInterval(() => {
       for (const file of fs.readdirSync(dir)) {
         const full = path.join(dir, file);
         if (busy(jobs.get(file.replace(/\.json$/, ''))?.status)) continue; // идущая смета: её файлы нужны до конца
-        if (Date.now() - fs.statSync(full).mtimeMs > ms) fs.rmSync(full, { force: true });
+        if (Date.now() - fs.statSync(full).mtimeMs > ms) { fs.rmSync(full, { force: true }); if (dir === jobDir()) ended.drop(file.replace(/\.json$/, '')); }
       }
     } catch { /* nothing kept */ }
   };

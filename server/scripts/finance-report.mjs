@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Финансовый отчёт за период: выручка, себестоимость и множитель (чистая выручка / себестоимость) по видам функций,
+// Финансовый отчёт за период: приход, расход и множитель (приход / расход) по видам функций,
 // подсказки для формулы v4 (НАКЛ — бесплатный расход к оплаченному, РАЗБРОС — 85-й перцентиль факта к оценке),
 // подарки и постоянные расходы. Сигнал: вид ниже цели при ≥ 20 вызовах — код выхода 2 (cron шлёт отчёт в чат).
 //   node scripts/finance-report.mjs [дней=7] [--json] [--target 3] [--fx 90] [--fixed 0]
@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PRODUCTS, PACKS, PRICES, netRub } from '../src/billing.js';
 import { owner } from '../src/costs.js';
+import { pricesStatus } from '../src/house.js';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback; };
@@ -32,7 +33,7 @@ function readLog(name, timeKey) {
     try { const r = JSON.parse(line); return Date.parse(r[timeKey]) >= since ? [r] : []; } catch { return []; }
   });
 }
-// Установки только с тестовыми покупками App Store (за всё время журнала): их расход — не выручка и не цена функций,
+// Установки только с тестовыми покупками App Store (за всё время журнала): их расход — не цена функций,
 // а отдельная статья (как подарки); в таблице видов их нет.
 const sandboxOnly = (() => {
   const file = path.join(dir, 'billing-ledger.log');
@@ -62,7 +63,7 @@ const quantile = (xs, q) => {
 const lifeCredits = (p) => (p.monthly ? p.credits * 12 : p.credits);
 /** Худший кредит: минимум чистых за кредит по товарам с кредитами в обоих каналах. */
 const worstCredit = Math.min(...PRODUCTS.filter((p) => p.credits > 0).flatMap((p) => ['appstore', 'yookassa'].map((s) => netRub(p, s) / lifeCredits(p))));
-/** Пакет: единицы по цене в кредитах (прайс без размера задачи) — чтобы оценить, сколько выручки приходится на единицу. */
+/** Пакет: единицы по цене в кредитах (прайс без размера задачи) — чтобы оценить, сколько прихода приходится на единицу. */
 const unitListCredits = (k) => (k === 'priceEstimateItem' ? PRICES.priceEstimate25 / 25 : PRICES[k] ?? 1);
 const listCredits = (p) => Object.entries(p.grants || {}).reduce((t, [k, n]) => t + n * unitListCredits(k), 0);
 
@@ -75,7 +76,7 @@ const soldCredits = creditSales.reduce((t, { p }) => t + lifeCredits(p), 0);
 const avgCredit = soldCredits > 0 ? soldNet / soldCredits : worstCredit;
 const packNet = packSales.reduce((t, { e }) => t + (Number(e.net) || 0), 0);
 const packList = packSales.reduce((t, { p }) => t + listCredits(p), 0);
-/** ₽ выручки на «кредит по прайсу» единицы пакета: по продажам периода, иначе — по сайту. */
+/** ₽ прихода на «кредит по прайсу» единицы пакета: по продажам периода, иначе — по сайту. */
 const packRubPerListCredit = packList > 0 ? packNet / packList
   : PACKS.reduce((t, p) => t + netRub(p, 'yookassa') / listCredits(p), 0) / Math.max(1, PACKS.length);
 
@@ -83,7 +84,7 @@ const packRubPerListCredit = packList > 0 ? packNet / packList
 const kinds = {};
 const K = (kind) => (kinds[kind] ||= { calls: 0, paidCalls: 0, zeroCalls: 0, failed: 0, usd: 0, paidUsd: 0, zeroUsd: 0, ratios: [], credits: 0, packUses: 0, packListCredits: 0, refunds: 0 });
 for (const r of costs) {
-  if (r.kind === 'overspend') continue; // справочная строка: себестоимость этого вызова уже в его собственной строке
+  if (r.kind === 'overspend') continue; // справочная строка: расход этого вызова уже в его собственной строке
   const k = K(r.kind || 'unknown');
   // Плюс расход за счёт сервера вне цены: прерванные кадры подстраховки, оценка провайдеров без цены.
   const usd = (Number(r.usd) || 0) + (Number(r.wasted) || 0) + (Number(r.unmeteredUsd) || 0);
@@ -157,6 +158,7 @@ const report = {
     fixedRub: round(fixedRub), multipleWithFixed: round(totalCost + fixedRub > 0 ? totalRevenue / (totalCost + fixedRub) : null),
   },
   alerts: rows.filter((r) => r.alert).map((r) => r.kind),
+  housePrices: pricesStatus(),
 };
 
 if (asJson) console.log(JSON.stringify(report, null, 2));
@@ -164,16 +166,18 @@ else {
   const f = (x) => (x === null || x === undefined ? '—' : String(x).replace('.', ','));
   console.log(`Финансы за ${days} дн. (курс расходов ${fx} ₽/$, цель ${target}×). Кредит: средний ${f(report.avgCredit)} ₽, худший ${f(report.worstCredit)} ₽.`);
   console.log(`Продажи: покупок ${report.sales.purchases}, чистыми ${f(report.sales.net)} ₽; возвратов денег ${report.sales.moneyRefunds}.`);
-  console.log(['вид'.padEnd(14), 'вызовов'.padStart(7), 'себест. ₽'.padStart(10), 'кредитов'.padStart(9), 'выручка ₽'.padStart(10), '×'.padStart(6), '× худш.'.padStart(8), 'НАКЛ'.padStart(6), 'РАЗБРОС'.padStart(8), ' пометки'].join(' '));
+  console.log(['вид'.padEnd(14), 'вызовов'.padStart(7), 'расход ₽'.padStart(10), 'кредитов'.padStart(9), 'приход ₽'.padStart(10), '×'.padStart(6), '× худш.'.padStart(8), 'НАКЛ'.padStart(6), 'РАЗБРОС'.padStart(8), ' пометки'].join(' '));
   for (const r of rows) {
     const notes = [r.alert ? `⚠ ниже ${target}×` : '', r.failed ? `сбоев ${r.failed}` : '', r.packUses ? `пакетом ${r.packUses}` : '', r.rejected ? `брак ${r.rejected}` : '', QUOTA_KINDS.has(r.kind) ? 'в т. ч. бесплатная квота' : '', r.calls < MIN_CALLS ? 'мало данных' : ''].filter(Boolean).join(', ');
     console.log([r.kind.padEnd(14), String(r.calls).padStart(7), f(r.costRub).padStart(10), String(r.credits).padStart(9), f(r.revenueRub).padStart(10), f(r.multiple).padStart(6), f(r.multipleWorst).padStart(8), f(r.overhead).padStart(6), f(r.spread).padStart(8), ` ${notes}`].join(' '));
   }
   const g = report.gifts.credits;
-  console.log(`Подарено кредитов: ${Object.entries(g).map(([t, n]) => `${GIFT_TYPES[t]} ${n}`).join(', ')} — себестоимость ≈ ${f(report.gifts.costRubEstimate)} ₽ (если их потратят).`);
+  console.log(`Подарено кредитов: ${Object.entries(g).map(([t, n]) => `${GIFT_TYPES[t]} ${n}`).join(', ')} — расход ≈ ${f(report.gifts.costRubEstimate)} ₽ (если их потратят).`);
   const sb = report.sandbox;
   if (sb.purchases || sb.costRub) console.log(`Тестовые покупки App Store: за период ${sb.purchases} на ${sb.installs} установках, кредитов ${sb.credits}; запас на ИИ ${f(sb.allowanceRub)} ₽, расход ИИ установок только с тестовыми покупками ${f(sb.costRub)} ₽ (в таблице выше его нет).`);
-  console.log(`Итого: себестоимость ${f(report.total.costRub)} ₽, выручка ${f(report.total.revenueRub)} ₽, × ${f(report.total.multiple)}; с постоянными (${f(report.total.fixedRub)} ₽) — × ${f(report.total.multipleWithFixed)}.`);
+  console.log(`Итого: расход ${f(report.total.costRub)} ₽, приход ${f(report.total.revenueRub)} ₽, × ${f(report.total.multiple)}; с постоянными (${f(report.total.fixedRub)} ₽) — × ${f(report.total.multipleWithFixed)}.`);
+  const hp = report.housePrices, age = hp.updatedAt ? Math.floor((now - Date.parse(hp.updatedAt)) / 86_400_000) : null;
+  console.log(`Цены для сметы дома: ${age === null ? 'не собирались' : `городов ${hp.cities}, последний сбор ${hp.updatedAt.slice(0, 10)}`}${age === null || age > 10 ? ' — ⚠ проверьте таймер artstroy-house-prices (HOUSE_PRICES_WEEKLY=1)' : ''}.`);
   if (report.alerts.length) console.log(`⚠ Ниже ${target}×: ${report.alerts.join(', ')}.`);
 }
 process.exitCode = report.alerts.length ? 2 : 0;

@@ -1,4 +1,4 @@
-// Цена по размеру задачи: наценка постоянная (+150 % функции, +100 % смета) — от кадра обычной комнаты до панорамы дома
+// Цена по размеру задачи: правило пересчёта одно — от кадра обычной комнаты до панорамы дома
 // в 4K, от вопроса до концепции на самой дорогой модели, от 5 до 40 позиций цен, от 12 до 400 фото для 3D; итог — по факту.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { freePort } from './with-server.js';
 
 const { config } = await import('../src/config.js');
 config.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pricing-'));
@@ -14,7 +15,7 @@ const billing = await import('../src/billing.js');
 const pricing = await import('../src/pricing.js');
 const ID = (n) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
 
-/** Наценка задачи: выручка (кредиты × 10 ₽) / себестоимость − 1. */
+/** Коэффициент пересчёта, который вышел у задачи. */
 const markupOf = (credits, usd) => (credits * pricing.NET_RUB_PER_CREDIT) / (usd * pricing.RUB_PER_USD) - 1;
 // Цены моделей за токен (OpenRouter, 04.12).
 const PRICE = {
@@ -110,7 +111,7 @@ test('сверка по факту: дешевле оценки — разниц
   // Дописать можно не больше запаса, о котором известно до вызова.
   const capped = billing.chargeCall(id, 'json', design);
   assert.equal(billing.settle(id, 'json', design, 5, capped.extraCredits, capped), capped.extraCredits);
-  // Смета: итог по факту с наценкой +100 %.
+  // Смета: итог по факту.
   const smeta = { pages: 2, v2: true, credits: billing.price('smeta', { pages: 2 }) };
   const job = billing.chargeCall(id, 'smeta', smeta);
   const settled = billing.settle(id, 'smeta', smeta, 0.5, job.extraCredits, job);
@@ -163,10 +164,10 @@ test('пакет: единица покрывает обычную задачу,
 });
 
 test('сервер: новая сборка видит таблицу цен по размеру задачи, старая — прежние цены', async (t) => {
-  const port = 18_871;
+  const port = await freePort();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pricing-server-'));
   const child = spawn(process.execPath, ['src/index.js'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, BILLING_ENABLED: '1', OPENROUTER_API_KEY: 'test', GIGACHAT_AUTH_KEY: '', YANDEX_API_KEY: '', NODE_ENV: 'test' }, stdio: 'pipe' });
-  t.after(() => child.kill());
+  t.after(() => child.kill('SIGKILL'));
   await new Promise((resolve) => child.stdout.once('data', resolve));
   const headers = (ua) => ({ 'X-Install-ID': '0123456789abcdef0123', ...(ua ? { 'User-Agent': ua } : {}) });
   const fresh = await (await fetch(`http://127.0.0.1:${port}/v1/billing/me`, { headers: headers('Markaryan/140 CFNetwork/3860.700.2 Darwin/25.6.0') })).json();
@@ -187,7 +188,7 @@ test('сервер: новая сборка видит таблицу цен п�
   assert.equal(xcode.pricing?.version, 3);
 });
 
-test('в минус не идём: провайдер без цены в ответе (Hermes) — кредиты по факту не возвращаются', () => {
+test('бюджет вызова: провайдер без цены в ответе (Hermes) — кредиты по факту не возвращаются', () => {
   const id = ID(4);
   billing.account(id, '', { attested: true });
   billing.compensate(id, 100, 'test-topup');
@@ -202,7 +203,7 @@ test('в минус не идём: провайдер без цены в отв�
   assert.ok(billing.settle(id, 'json', units, 0.05, again.extraCredits, again) < 0);
 });
 
-test('в минус не идём: проверка кадра по бюджету учитывает разрешение (4K у Nano Banana Pro ≈ $0,25, а не цена 2K)', async () => {
+test('бюджет вызова: проверка кадра по бюджету учитывает разрешение (4K у Nano Banana Pro ≈ $0,25, а не цена 2K)', async () => {
   const { engineCost } = await import('../src/providers/images.js');
   const pro = { vendor: 'openrouter', model: 'google/gemini-3-pro-image' };
   assert.ok(engineCost(pro, '4K') >= 0.25);
@@ -212,7 +213,7 @@ test('в минус не идём: проверка кадра по бюджет
   assert.ok(credits * billing.CREDIT_FLOOR_RUB >= engineCost(pro, '4K') * billing.RUB_PER_USD_COST);
 });
 
-test('в минус не идём: цены рынка останавливают поиск, когда бюджет задачи исчерпан (найденное остаётся)', async () => {
+test('бюджет вызова: цены рынка останавливают поиск, когда бюджет задачи исчерпан (найденное остаётся)', async () => {
   const { priceEstimate, setAsk } = await import('../src/estimate.js');
   const { newMeter, withCost, addCost } = await import('../src/util.js');
   let calls = 0;
@@ -234,14 +235,14 @@ test('в минус не идём: цены рынка останавливаю�
   } finally { setAsk(null); }
 });
 
-test('фото‑3D: по числу фото у всех сборок (старая цена на 400 фото была в минус)', () => {
+test('фото‑3D: по числу фото у всех сборок ', () => {
   for (const images of [12, 400]) {
     const credits = pricing.quote('photo3d', { images });
     assert.ok(credits * billing.CREDIT_FLOOR_RUB >= pricing.photo3dRub(images), images + ' фото: худший канал покрывает');
   }
 });
 
-test('360° и прогулки: 90 кадров стоят ровно себестоимость × 2,5 (дробь копится между кадрами), а не каждый кадр с округлением', () => {
+test('360° и прогулки: 90 кадров стоят ровно по точной цене (дробь копится между кадрами), а не каждый кадр с округлением', () => {
   const id = ID(9);
   billing.account(id, '', { attested: true });
   billing.compensate(id, 1000, 'test-topup');

@@ -4,16 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { ApiError, request } from './util.js';
+import { trimLog } from './files.js';
+import { limiter } from './guard.js';
 
 const env = process.env;
-const recent = new Map(); // ip -> timestamps, max 20 reports per hour per device network
+const recent = limiter({ max: 20, ms: 3_600_000 }); // с одного адреса
+const file = () => path.join(config.dataDir, 'reports.log');
 const clean = (value, max) => String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 
 export async function report(body, ip) {
-  const now = Date.now();
-  const list = (recent.get(ip) || []).filter((t) => now - t < 3_600_000);
-  if (list.length >= 20) throw new ApiError(429, 'Слишком много отчётов.');
-  list.push(now); recent.set(ip, list);
+  if (!recent.take(ip)) throw new ApiError(429, 'Слишком много отчётов.');
 
   const item = {
     at: new Date().toISOString(),
@@ -26,7 +26,7 @@ export async function report(body, ip) {
   };
   if (!item.error) throw new ApiError(400, 'Нет описания ошибки.');
   fs.mkdirSync(config.dataDir, { recursive: true });
-  fs.appendFileSync(path.join(config.dataDir, 'reports.log'), JSON.stringify(item) + '\n');
+  fs.appendFileSync(file(), JSON.stringify(item) + '\n');
 
   const token = env.TELEGRAM_BOT_TOKEN, chat = env.TELEGRAM_CHAT_ID;
   let telegram = false;
@@ -51,3 +51,6 @@ export async function report(body, ip) {
   }
   return { ok: true, telegram };
 }
+
+/** Журнал ошибок — не больше 20 МБ: старые строки уже никому не нужны. */
+export const cleanup = () => trimLog(file(), 20 * 1024 * 1024);

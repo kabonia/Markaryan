@@ -1,5 +1,8 @@
 # Подставьте свой домен. Файл кладётся в /etc/caddy/sites/, затем: systemctl reload caddy
 ai.example.ru {
 	encode gzip
-	reverse_proxy 127.0.0.1:3200
+	# Ответы по частям (ожидание сметы, ответ ИИ по словам, голос Ники) — сразу, без накопления.
+	reverse_proxy 127.0.0.1:3200 {
+		flush_interval -1
+	}
 }
