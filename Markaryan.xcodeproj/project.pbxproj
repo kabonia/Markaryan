@@ -191,6 +191,7 @@
 		C30DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C40DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg */; };
 		C386776015FABEEFF027B74F /* Markaryan/DemoRenders/demo-apt-0.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C486776015FABEEFF027B74F /* Markaryan/DemoRenders/demo-apt-0.jpg */; };
 		C32453CAC268339AFB6F5C49 /* Markaryan/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C42453CAC268339AFB6F5C49 /* Markaryan/Localizable.xcstrings */; };
+		9CB14E7F39205BD145B488D6 /* LiveActivity/Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5595565A867754DAE901E969 /* LiveActivity/Localizable.xcstrings */; };
 		C3F10BE84F2AF58D6788C051 /* Markaryan/InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C4F10BE84F2AF58D6788C051 /* Markaryan/InfoPlist.xcstrings */; };
 		C37C1E09B2D4F6A8C3E1D2B4 /* Markaryan/AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C47C1E09B2D4F6A8C3E1D2B4 /* Markaryan/AppShortcuts.xcstrings */; };
 		A1B2C3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B2A3D4E5F60708090A0B0C /* Markaryan/Views/PriceServerSettingsView.swift */; };
@@ -1005,6 +1006,7 @@
 		C40DEDA9DA34E05332375368 /* Markaryan/DemoRenders/demo-apt-1.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-1.jpg; sourceTree = "<group>"; };
 		C486776015FABEEFF027B74F /* Markaryan/DemoRenders/demo-apt-0.jpg */ = {isa = PBXFileReference; lastKnownFileType = file; path = Markaryan/DemoRenders/demo-apt-0.jpg; sourceTree = "<group>"; };
 		C42453CAC268339AFB6F5C49 /* Markaryan/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Markaryan/Localizable.xcstrings; sourceTree = "<group>"; };
+		5595565A867754DAE901E969 /* LiveActivity/Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = LiveActivity/Localizable.xcstrings; sourceTree = "<group>"; };
 		C4F10BE84F2AF58D6788C051 /* Markaryan/InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Markaryan/InfoPlist.xcstrings; sourceTree = "<group>"; };
 		C47C1E09B2D4F6A8C3E1D2B4 /* Markaryan/AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Markaryan/AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		E3B8A7C6D5F40123456789AB /* Markaryan/Views/AppTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AppTabs.swift; sourceTree = "<group>"; };
@@ -1043,6 +1045,7 @@
 				C21E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift */,
 				C25FA76087948EA682C44003 /* LiveActivity/QuickActionsWidget.swift */,
 				15F62CC430A81DDBA54C69EC /* LiveActivity/Info.plist */,
+				5595565A867754DAE901E969 /* LiveActivity/Localizable.xcstrings */,
 				14600005F965A4565541595B /* Markaryan/MarkaryanApp.swift */,
 				721F8A47068F76758275BAFC /* Markaryan/Core/Calculator.swift */,
 				A805F1CC193E56A6658A0914 /* Markaryan/Core/SurfaceShapes.swift */,
@@ -1653,6 +1656,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9CB14E7F39205BD145B488D6 /* LiveActivity/Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
