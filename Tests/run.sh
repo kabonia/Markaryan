@@ -9,6 +9,11 @@ PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swif
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" Tests/main.swift -o "$OUT/markaryan-calc-tests"
 "$OUT/markaryan-calc-tests"
 
+# Связки между разделами: код соберётся и без них, но заработает неверно (оплата дважды, «Отменить» без рендеров, две плашки).
+if command -v python3 >/dev/null 2>&1; then
+  python3 Tests/Wiring/check.py
+fi
+
 # Заставка: складной метр складывается в замкнутый дом, звенья не растягиваются, живая заставка — раз в день.
 swiftc -swift-version 5 -O "$CORE/FoldingRuler.swift" Tests/Splash/main.swift -o "$OUT/markaryan-splash-tests"
 "$OUT/markaryan-splash-tests"
@@ -83,7 +88,7 @@ swiftc -swift-version 5 -O "$CORE/AppPlaces.swift" Tests/AppPlaces/main.swift -o
 "$OUT/markaryan-places-tests"
 
 # Ссылки smetapro://… (Siri, виджеты) и ответы Siri: суммы «как говорят», бюджет, перерасход.
-swiftc -swift-version 5 -O "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o "$OUT/markaryan-deeplinks-tests"
+swiftc -swift-version 5 -O "$CORE/ResultAddress.swift" "$CORE/DeepLinks.swift" Tests/DeepLinks/main.swift -o "$OUT/markaryan-deeplinks-tests"
 "$OUT/markaryan-deeplinks-tests"
 
 # Ролик для клиента: сценарий, тайминги, субтитры и голос за кадром.
@@ -172,6 +177,26 @@ swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$
 # Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
 "$OUT/markaryan-data-deletion-tests"
+# Корзина отмены: удалённое уходит сразу и возвращается по «Отменить»; вышло время — оплаченное в «Оплаченных» (UndoTrash).
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" "$CORE/UndoTrash.swift" Tests/UndoTrash/main.swift -o "$OUT/markaryan-undo-trash-tests"
+"$OUT/markaryan-undo-trash-tests"
+# Сообщения об ошибках (вид, кнопки, слова, стопка — сами не исчезают) и плашка «Удалено · Отменить» (AppNotice, AppToast).
+swiftc -swift-version 5 -O "$CORE/AppNotice.swift" "$CORE/AppToast.swift" Tests/Notices/main.swift -o "$OUT/markaryan-notices-tests"
+"$OUT/markaryan-notices-tests"
+
+# Адрес результата: из номера задачи и уведомления, ссылка туда и обратно, полка готового переживает перезапуск.
+swiftc -swift-version 5 -O "$CORE/ResultAddress.swift" Tests/ResultAddress/main.swift -o "$OUT/markaryan-result-address-tests"
+"$OUT/markaryan-result-address-tests"
+
+# Оплаченный ответ ИИ не теряется: приложение закрыли, связь оборвалась, повтор — без второй оплаты; слова ожидания ИИ.
+swiftc -swift-version 5 -O "$CORE/AIWait.swift" "$CORE/PaidAnswers.swift" "$CORE/FrameKeys.swift" Tests/PaidAnswers/main.swift -o "$OUT/markaryan-paid-answers-tests"
+"$OUT/markaryan-paid-answers-tests"
+swiftc -swift-version 5 -O "$CORE/AIWait.swift" Tests/AIWait/main.swift -o "$OUT/markaryan-ai-wait-tests"
+"$OUT/markaryan-ai-wait-tests"
+
+# Место шара Ники и плашек: шар не стоит на закреплённых кнопках, «Удалено · Отменить» — над шаром.
+swiftc -swift-version 5 -O "$CORE/OrbPlacement.swift" Tests/OrbPlacement/main.swift -o "$OUT/markaryan-orb-placement-tests"
+"$OUT/markaryan-orb-placement-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"

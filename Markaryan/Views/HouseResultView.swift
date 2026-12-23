@@ -85,7 +85,7 @@ struct HouseWaitCard: View {
             Text("Собираем макет дома").maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
             MaketRuler(progress: max(0.04, scan.progress ?? 0))
             Text(verbatim: HouseScanCenter.stage(scan)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHero)
-            Text("Обычно 1–3 минуты. Можно уйти и свернуть приложение — пришлём уведомление, а макет появится здесь же.")
+            Text(verbatim: AIWait.houseOutside.text(tr: { $0.tr }).spoken)
                 .font(.subheadline).foregroundStyle(Theme.onHeroMuted).fixedSize(horizontal: false, vertical: true)
         }
         .maketHero()
@@ -378,7 +378,6 @@ struct HouseScansInline: View {
     @ObservedObject private var center = HouseScanCenter.shared
     @ObservedObject private var links = ObjectLinks.shared
     @State private var deleting: HouseScanRemote?
-    @State private var erasing: HouseScanStore.Pending?
     @State private var moving: HouseScanRemote?
     @State private var problem: String?
 
@@ -389,7 +388,7 @@ struct HouseScansInline: View {
         VStack(alignment: .leading, spacing: 10) {
             if !pages.isEmpty || !center.unsent.isEmpty {
                 if let title { SectionHeader(title) }
-                ForEach(center.unsent) { scan in HouseUnsentRow(scan: scan, sending: center.sending) { erasing = scan } failed: { problem = $0 } }
+                ForEach(center.unsent) { scan in HouseUnsentRow(scan: scan, sending: center.sending) { center.deleteUnsent(scan) } failed: { problem = $0 } }
                 ForEach(pages, id: \.scan.id) { page in row(page.scan) }
             }
         }
@@ -398,10 +397,6 @@ struct HouseScansInline: View {
             Button("Удалить", role: .destructive) { if let scan = deleting { Task { problem = await center.delete(scan) } } }
             Button("Отмена", role: .cancel) {}
         } message: { if deleting?.isReady == true { Text("Оплаченный макет останется в «Оплаченных».") } }
-        .confirmationDialog("Удалить неотправленный скан? Кадры сотрутся с iPhone.", isPresented: shown($erasing), titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { if let scan = erasing { center.deleteUnsent(scan) } }
-            Button("Отмена", role: .cancel) {}
-        }
         .alert("Не получилось", isPresented: shown($problem)) { Button("Понятно", role: .cancel) {} } message: { Text(verbatim: problem ?? "") }
         .sheet(item: $moving) { scan in
             NavigationStack {

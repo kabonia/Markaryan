@@ -41,20 +41,11 @@ import Combine
         segments.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 14, weight: .semibold),
                                          .foregroundColor: UIColor(Theme.ink)], for: .normal)
     }
-    /// Карточка процесса: «Что сейчас происходит» этого процесса (по номеру из ссылки). Кнопка в конце (&open=1) — сразу
-    /// к результату. Старая ссылка без номера или процесс, о котором ничего не известно, — экран, где его результат.
+    /// Карточка процесса в Dynamic Island: идёт — «Что сейчас происходит», готово — сразу результат (TaskCenter.openProcess).
     @MainActor private func openProcess(_ url: URL) {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let id = query.first { $0.name == "id" }?.value ?? ""
-        let nav = AppNavigator.shared, tasks = TaskCenter.shared
-        let here = tasks.items.contains { $0.id == id }
-        if here, query.contains(where: { $0.name == "open" && $0.value == "1" }) {
-            Task { if await nav.closeWindows() { tasks.open(id) } }
-        } else if here || LiveProgress.shared.snapshot(id) != nil {
-            nav.go(.process(id))
-        } else {
-            nav.go(url.lastPathComponent == "smeta" ? .estimate : .tab(.design))
-        }
+        TaskCenter.shared.openProcess(kind: url.lastPathComponent, id: query.first { $0.name == "id" }?.value,
+                                      open: query.contains { $0.name == "open" && $0.value == "1" })
     }
 
     var body: some Scene {
@@ -99,6 +90,8 @@ import Combine
                 Task { await AppIntegrity.refreshIfNeeded() }
                 DocEstimateCenter.shared.resumeAll()
                 HouseScanCenter.shared.resume()
+                // Сцена могла смениться (iPad, раскладной экран) — окно сообщений переезжает к ней.
+                NoticeWindow.shared.install()
             }
         }
         // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
@@ -338,9 +331,10 @@ struct RootView: View {
             // Прежний запрос «открой раздел Денег» хранился в настройках: застрявший открыл бы раздел сам.
             UserDefaults.standard.removeObject(forKey: "moneyHub.open")
             AssistantOverlay.shared.install()
+            // Сообщения и «Удалено · Отменить» — своим окном: видны и над студией, и над любым листом.
+            NoticeWindow.shared.install()
             TaskCenter.shared.openKind = { kind in nav.go(kind == "smeta" ? .estimate : .tab(.design)) }
         }
-        .overlay(alignment: .top) { HelperNoticeBanner().padding(.top, 4).animation(.spring(response: 0.4), value: helper.notice) }
         .overlay { HelperTourOverlay().animation(.easeInOut(duration: 0.2), value: helper.tourStep) }
         .modifier(AssistantPresentations())
         .fullScreenCover(isPresented: $store.showAR) { ARMeasureView() }
@@ -444,14 +438,13 @@ private struct LiftedTaskPill: View {
     }
 }
 
-/// Корневые «хозяева» (по одному на приложение): тост «Отменить», «Итог разговора» после звонка из приложения
+/// Корневые «хозяева» (по одному на приложение): «Итог разговора» после звонка из приложения
 /// и окно с итогом восстановления резервной копии объекта (.smetapro).
 private struct RootHosts: ViewModifier {
     @EnvironmentObject private var store: AppStore
 
     func body(content: Content) -> some View {
         content
-            .undoToastHost()
             .callSummaryHost()
             .alert("Резервная копия", isPresented: noticeShown) {
                 Button("Понятно") { store.backupNotice = nil }
@@ -479,6 +472,11 @@ private struct TaskPresentations: ViewModifier {
             .sheet(isPresented: Binding(get: { tasks.detailID != nil }, set: { if !$0 { tasks.detailID = nil } })) {
                 ProcessDetailView(startID: tasks.detailID)
             }
+            // Готовое прошлого запуска: удалённое — с плашки, остальное ждёт.
+            .task {
+                try? await Task.sleep(for: .seconds(1.5))
+                tasks.refreshReady()
+            }
             .fullScreenCover(item: $tasks.presented) { screen in
                 switch screen {
                 case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
@@ -505,105 +503,6 @@ private struct AssistantPresentations: ViewModifier {
     private var studioShown: Binding<StudioRequest?> {
         Binding(get: { studio },
                 set: { request in if request == nil { AssistantBus.shared.studioRequest = nil } })
-    }
-}
-
-// MARK: - «Отменить»: последнее действие можно вернуть
-
-/// Тост «Отменить» у нижнего края: одно последнее действие (удаление, быстрая отметка, копия объекта). 5 секунд,
-/// с VoiceOver — 10: тост объявляется голосом, и до кнопки нужно дойти. Новое действие заменяет прежний тост.
-@MainActor final class UndoCenter: ObservableObject {
-    static let shared = UndoCenter()
-
-    struct Item: Identifiable, Equatable {
-        let id = UUID()
-        let message: String
-        static func == (lhs: Item, rhs: Item) -> Bool { lhs.id == rhs.id }
-    }
-
-    @Published private(set) var current: Item?
-    private var undoAction: (() -> Void)?
-    private var timer: Task<Void, Never>?
-
-    /// Показать тост; `undo` выполнится, если человек нажмёт «Отменить» до того, как тост уйдёт.
-    func offer(_ message: String, undo: @escaping () -> Void) {
-        timer?.cancel()
-        let item = Item(message: message)
-        undoAction = undo
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = item }
-        UIAccessibility.post(notification: .announcement, argument: message.tr + ". " + "Можно отменить".tr)
-        let seconds: Double = UIAccessibility.isVoiceOverRunning ? 10 : 5
-        timer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
-            guard !Task.isCancelled else { return }
-            self?.dismiss(item.id)
-        }
-    }
-
-    /// «Отменить»: вернуть последнее действие и убрать тост.
-    func undoCurrent() {
-        guard current != nil, let action = undoAction else { return }
-        timer?.cancel()
-        undoAction = nil
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = nil }
-        Haptics.tap()
-        action()
-    }
-
-    /// Убрать тост (время вышло или смахнули вниз); действие остаётся в силе.
-    func dismiss(_ id: UUID? = nil) {
-        guard let shown = current, id == nil || shown.id == id else { return }
-        undoAction = nil
-        withAnimation(.easeOut(duration: 0.25)) { current = nil }
-    }
-}
-
-/// Тост «Отменить» над плавающей панелью вкладок (на широком экране — над системной полосой).
-private struct UndoToast: View {
-    @ObservedObject private var center = UndoCenter.shared
-    @ObservedObject private var bar = FloatingTabBarState.shared
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        if let item = center.current {
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.uturn.backward").font(.headline.weight(.bold)).foregroundStyle(Theme.sceneAccent)
-                    .accessibilityHidden(true)
-                Text(verbatim: item.message.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onScene)
-                    .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-                Button { center.undoCurrent() } label: {
-                    Text("Отменить").font(.headline.weight(.heavy)).foregroundStyle(Theme.sceneAccent)
-                        .padding(.horizontal, 14).frame(minHeight: 52)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PremiumPressStyle())
-                .accessibilityHint(Text("Возвращает последнее действие"))
-            }
-            .padding(.leading, 16).padding(.trailing, 4).padding(.vertical, 4)
-            .background(Theme.bar, in: MaketPlate())
-            .shadow(color: Theme.raisedShadow, radius: 12, x: 0, y: 6)
-            .frame(maxWidth: 520)
-            .padding(.horizontal, 16)
-            .padding(.bottom, bottom)
-            .gesture(DragGesture(minimumDistance: 12).onEnded { value in
-                if value.translation.height > 16 { center.dismiss() }
-            })
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .id(item.id)
-            .accessibilityElement(children: .contain)
-        }
-    }
-
-    private var bottom: CGFloat {
-        guard sizeClass != .regular else { return 90 }
-        return bar.isVisible ? FloatingTabBar.overlayInset + 8 : 12
-    }
-}
-
-extension View {
-    /// Тост «Отменить» поверх экрана (ставится один раз у корня приложения).
-    func undoToastHost() -> some View {
-        overlay(alignment: .bottom) { UndoToast() }
     }
 }
 

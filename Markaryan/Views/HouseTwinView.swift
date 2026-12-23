@@ -56,7 +56,8 @@ enum HouseSection: String, CaseIterable, Identifiable {
     }
 
     /// Раздел, где человек был в этом доме последним: «Открыть» с плашки рендера возвращает туда, а не в начало.
-    @MainActor static var last: [String: HouseSection] = [:]
+    @MainActor static func last(_ house: String) -> HouseSection? { UserDefaults.standard.string(forKey: "houseSection." + house).flatMap(HouseSection.init) }
+    @MainActor static func keep(_ section: HouseSection, house: String) { UserDefaults.standard.set(section.rawValue, forKey: "houseSection." + house) }
 }
 
 /// Дом по его размерам: макет собирается из обмера (или из комнат), окна можно убрать — тогда он пересобирается.
@@ -158,7 +159,7 @@ struct HouseOutsideView: View {
         self.page = page
         self.onEdited = onEdited
         _scene = StateObject(wrappedValue: TwinSceneController(twin: twin, look: look, stateKey: twin.shapeKey, keepsLook: true, houseKey: result?.key))
-        _section = State(initialValue: section ?? HouseSection.last[twin.shapeKey] ?? .sizes)
+        _section = State(initialValue: section ?? HouseSection.last(twin.shapeKey) ?? .sizes)
     }
 
     private var latitude: Double { twin.latitude ?? store.userRegion?.latitude ?? 55.75 }
@@ -184,14 +185,14 @@ struct HouseOutsideView: View {
         .fullScreenCover(item: $housePhotos) { cover in PhotoTourScreen(frames: cover.frames, map: nil, title: "Дом".tr) }
         .navigationDestination(isPresented: $estimating) { HouseEstimateDoor() }
         .overlay {
-            if let p = live360Progress { waiting(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, time: "Обычно несколько минут.") }
+            if let p = live360Progress { waiting(String(format: "Рисуем дом в 360°: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, wait: .house360) }
         }
         .overlay {
-            if let p = houseProgress { waiting(String(format: "Рисуем дом: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, time: "Обычно 1–2 минуты.") }
+            if let p = houseProgress { waiting(String(format: "Рисуем дом: %lld из %lld".tr, p.done, p.total), done: p.done, total: p.total, wait: .housePhotos) }
         }
         .onAppear { appeared() }
         .onChange(of: section) { _, now in
-            HouseSection.last[twin.shapeKey] = now
+            HouseSection.keep(now, house: twin.shapeKey)
             if now != .finish, scene.live360Current != nil { scene.exitLive360() }
             if now != .around { scene.movingObject = nil }
         }
@@ -428,14 +429,12 @@ struct HouseOutsideView: View {
     }
 
     /// Рисуем: сколько готово, сколько ждать, можно ли уйти.
-    private func waiting(_ title: String, done: Int, total: Int, time: String) -> some View {
+    private func waiting(_ title: String, done: Int, total: Int, wait: AIWait) -> some View {
         VStack(spacing: 14) {
             ProgressView(value: Double(done), total: Double(max(1, total))).environment(\.colorScheme, .dark).frame(width: 220)
             Text(title).font(.headline).foregroundStyle(Theme.onScene).monospacedDigit()
             VStack(spacing: 6) {
-                Text(time.tr)
-                Text("Экран можно спрятать — готовое останется у этого дома.")
-                Text("Не сворачивайте приложение: без него ИИ остановится и продолжит, когда вернётесь.")
+                ForEach(wait.text(tr: { $0.tr }).lines, id: \.self) { Text(verbatim: $0) }
             }
             .font(.subheadline).foregroundStyle(Theme.onScene.opacity(0.88)).multilineTextAlignment(.center).padding(.horizontal, 30)
             MinimizeTaskButton { dismiss() }

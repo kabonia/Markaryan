@@ -199,10 +199,12 @@ import SwiftUI
     }
 
     /// Ответ, который iOS привезла уже после перезапуска: экран его не ждёт. true — это был скан дома.
-    @discardableResult func landed(_ data: Data) -> Bool {
-        guard case .scan(let scan) = HouseScanBook.answer(data, status: 200), scan.status != "running" else { return false }
+    func landed(_ data: Data) {
+        guard case .scan(let scan) = HouseScanBook.answer(data, status: 200) else { return }
+        // О задаче прошлого запуска плашка не знает: без неё не будет ни уведомления, ни «Открыть».
+        TaskCenter.shared.resume(Self.task(scan.id), kind: "walk", title: "Макет дома".tr, symbol: "house.lodge.fill", stage: Self.stage(scan),
+                                 startedAt: Date(), progress: scan.progress ?? 0)
         take(scan)
-        return true
     }
 
     private func progress(_ scan: HouseScanRemote) {
@@ -319,9 +321,8 @@ import SwiftUI
         return nil
     }
 
-    /// Стереть неотправленный скан с iPhone.
+    /// Удалить неотправленный скан с iPhone: спросим и дадим «Отменить».
     func deleteUnsent(_ scan: HouseScanStore.Pending) {
-        try? FileManager.default.removeItem(at: scan.folder)
-        withAnimation(.snappy) { reloadUnsent() }
+        UndoCenter.shared.deleteHouseWalk(scan) { withAnimation(.snappy) { self.reloadUnsent() } }
     }
 }

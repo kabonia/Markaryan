@@ -523,7 +523,7 @@ struct AcceptanceView: View {
             .softCard(radius: 20)
             .contextMenu {
                 if !check.ok { Button { acceptance.toggleFixed(check.id) } label: { Label(check.fixed ? "Не исправлено" : "Исправлено", systemImage: "checkmark") } }
-                Button(role: .destructive) { acceptance.remove(check.id) } label: { Label("Удалить", systemImage: "trash") }
+                Button(role: .destructive) { store.deleteCheck(check.id) } label: { Label("Удалить", systemImage: "trash") }
             }
         }
     }
@@ -544,7 +544,7 @@ struct AcceptanceView: View {
                 .buttonStyle(PressScaleStyle(scale: 0.95))
                 .tapArea(6, .vertical)
             }
-            Button(role: .destructive) { Haptics.tap(); acceptance.remove(check.id) } label: {
+            Button(role: .destructive) { store.deleteCheck(check.id) } label: {
                 Image(systemName: "trash")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.danger)

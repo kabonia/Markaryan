@@ -1652,6 +1652,20 @@ struct CalculatorView: View {
                 store.track("calculator_\(kind.rawValue)")
             }
     }
+    /// Расчёт с ценами — текстом для отправки. Собираем по строкам: одной формулой Xcode это не осиливает.
+    private func pricedReport(_ prices: MarketEstimate, total: Double) -> String {
+        var lines: [String] = [snapshot?.reportText { $0.tr } ?? "", ""]
+        lines.append(String(format: "Цены · %@".tr, prices.city))
+        for item in prices.items {
+            let price: String = item.hasPrice ? CalculationEngine.money(item.total) : "нет цены".tr
+            var line = "• \(item.name): \(price)"
+            if let url = item.sources?.first?.url { line += " — " + url }
+            lines.append(line)
+        }
+        lines.append("Итого".tr + ": " + CalculationEngine.money(total))
+        return lines.joined(separator: "\n")
+    }
+
     /// Цены материалов из расчёта в городе пользователя — с ссылками на предложения.
     @ViewBuilder private func cityPricesCard(_ result: CalculationResult) -> some View {
         if let cityPrices {
@@ -1667,7 +1681,7 @@ struct CalculatorView: View {
                     }
                     PriceSourceLinks(sources: row.sources ?? [], hasPrice: row.hasPrice)
                 }
-                ShareLink(item: (snapshot?.reportText { $0.tr } ?? "") + "\n\n" + String(format: "Цены · %@".tr, cityPrices.city) + "\n" + cityPrices.items.map { "• \($0.name): \($0.hasPrice ? CalculationEngine.money($0.total) : "нет цены".tr)\($0.sources?.first.map { " — " + $0.url } ?? "")" }.joined(separator: "\n") + "\n" + "Итого".tr + ": " + CalculationEngine.money(total)) {
+                ShareLink(item: pricedReport(cityPrices, total: total)) {
                     SecondaryActionLabel(title: "Отправить расчёт с ценами", icon: "square.and.arrow.up")
                 }
                 .buttonStyle(PremiumPressStyle())

@@ -144,15 +144,6 @@ extension ImportedModels {
         meta.name = clean
         if let data = try? JSONEncoder().encode(meta) { try? data.write(to: directory(key).appendingPathComponent("meta.json"), options: .atomic) }
     }
-
-    /// Удалить с возможностью вернуть: папка модели уезжает во временную. nil — не вышло, модель на месте.
-    static func setAside(_ key: String) -> URL? {
-        let aside = FileManager.default.temporaryDirectory.appendingPathComponent("model-aside-" + UUID().uuidString, isDirectory: true)
-        guard (try? FileManager.default.moveItem(at: directory(key), to: aside)) != nil else { return nil }
-        remove(key)
-        return aside
-    }
-    static func putBack(_ key: String, from aside: URL) { try? FileManager.default.moveItem(at: aside, to: directory(key)) }
 }
 
 /// Своя модель — в комнату: в её дизайн, в настоящем размере и на свободное место.
@@ -281,7 +272,6 @@ struct PhotoScanHubView: View {
     @State private var unfinished: [PhotoScanStore.Unfinished] = []
     @State private var resuming: PhotoScanStore.Unfinished?
     @State private var deleting: PhotoScanStore.Unfinished?
-    @State private var removing: PhotoScanItem?
     @State private var capture: CaptureRequest?
     @State private var opened: PhotoScanItem?
     @State private var openedFile: ImportedModels.Meta?
@@ -321,10 +311,6 @@ struct PhotoScanHubView: View {
                 if let deleting { PhotoScanStore.deleteUnfinished(deleting.id) }
                 withAnimation { reload() }
             }
-            Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog("Удалить 3D‑модель?", isPresented: shown($removing), titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { if let removing { PhotoScanStore.delete(removing.id); withAnimation { reload() } } }
             Button("Отмена", role: .cancel) {}
         }
         .alert("Название модели", isPresented: shown($renaming)) {
@@ -502,12 +488,13 @@ struct PhotoScanHubView: View {
 
     private func remove(_ model: OwnModel) {
         switch model {
-        case .scanned(let item): removing = item
+        case .scanned(let item): UndoCenter.shared.deleteModel(item) { withAnimation { reload() } }
         case .file(let meta):
-            guard let aside = ImportedModels.setAside(meta.key) else { problem = "Не получилось удалить модель. Попробуйте ещё раз."; return }
+            guard let files = UndoTrash.put(files: [ImportedModels.directory(meta.key)]) else { problem = "Не получилось удалить модель. Попробуйте ещё раз."; return }
+            ImportedModels.remove(meta.key)
             withAnimation { reload() }
             Haptics.tap()
-            UndoCenter.shared.offer(String(format: "Удалили: %@".tr, meta.name)) { ImportedModels.putBack(meta.key, from: aside); withAnimation { reload() } }
+            UndoCenter.shared.deleted(.model, files: [files]) { withAnimation { reload() } }
         }
     }
 
@@ -1275,7 +1262,6 @@ struct PhotoModelView: View {
     @State private var title: String
     @State private var renaming = false
     @State private var newTitle = ""
-    @State private var confirmDelete = false
     @State private var photos: (url: URL, megabytes: Int)?
     /// «Собрать ещё раз» по кадрам съёмки (модель вышла плохой).
     @State private var rebuilding = false
@@ -1362,7 +1348,7 @@ struct PhotoModelView: View {
                     if FileManager.default.fileExists(atPath: PhotoScanStore.original(item.id).path) {
                         Button { confirmRestore = true } label: { Label("Вернуть исходную модель", systemImage: "arrow.uturn.backward") }
                     }
-                    Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить модель", systemImage: "trash") }
+                    Button(role: .destructive) { UndoCenter.shared.deleteModel(item, changed: onChange); dismiss() } label: { Label("Удалить модель", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
                 .accessibilityLabel("Ещё")
             }
@@ -1372,11 +1358,6 @@ struct PhotoModelView: View {
             TextField("Например, «Куча песка у ворот»", text: $newTitle)
             Button("Сохранить") { rename() }
             Button("Отмена", role: .cancel) {}
-        }
-        .confirmationDialog("Удалить 3D‑модель?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { PhotoScanStore.delete(item.id); onChange(); dismiss() }
-        } message: {
-            Text("Картинки этой модели останутся в «Фото и файлах».")
         }
         .confirmationDialog("Вернуть модель, какой она была до правки?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Вернуть исходную") { restoreOriginal() }

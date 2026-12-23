@@ -32,6 +32,8 @@ check(link("smetapro://feature?id=photoRoom") == .feature("photoRoom"), "feature
 check(link("smetapro://feature/../../etc") == nil || link("smetapro://feature/../../etc") == .feature(".."), "feature: путь не уходит")
 check(link("smetapro://feature/a%20b") == nil, "feature с пробелом")
 check(link("smetapro://process/smeta") == nil, "process — не наше")
+check(link("smetapro://result/estimate?id=7") == .result(ResultAddress(.estimate, id: "7")), "result — готовый результат")
+check(link("smetapro://result/hologram?id=7") == nil && link("smetapro://result") == nil, "result: незнакомое место")
 check(link("https://voice") == nil, "чужая схема")
 check(link("smetapro://") == nil, "пусто")
 check(link("smetapro://rocket") == nil, "неизвестная команда")
@@ -40,7 +42,7 @@ check(!DeepLink.isFeatureID("плитка"), "isFeatureID: только лати
 
 // 2. Каноническая ссылка разбирается обратно.
 let all: [DeepLink] = [.voice, .scan(.room), .scan(.house), .scan(.ar), .estimate, .demo, .project(nil), .project(id), .shopping,
-                       .feature("purchase"), .home, .design]
+                       .feature("purchase"), .home, .design, .result(ResultAddress(.payment, id: id.uuidString, object: id))]
 for l in all { check(DeepLink(url: l.url) == l, "туда-обратно \(l.url.absoluteString)") }
 check(DeepLink.voice.url.absoluteString == "smetapro://voice", "url voice")
 check(DeepLink.scan(.house).url.absoluteString == "smetapro://scan/house", "url scan/house")
