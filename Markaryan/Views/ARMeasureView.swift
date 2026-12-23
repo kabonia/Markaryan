@@ -463,6 +463,8 @@ struct ARMeasureView: View {
     @State private var result: RulerResult?
     /// Комната по углам: проверка перед сохранением — поверх камеры, «Назад» возвращает к углам.
     @State private var draft: FloorPlan?
+    /// Комната сохранена, рулетка закрывается: камеру больше не включаем.
+    @State private var leaving = false
     @State private var showSizes = false
     @State private var confirmClose = false
     /// Другой режим при отмеченных точках: сначала спросить.
@@ -503,7 +505,7 @@ struct ARMeasureView: View {
             RulerResultSheet(result: item, saveRoom: saveRoom, transfer: transfer, snapshot: takeSnapshot, again: startAgain)
         }
         .sheet(item: $snapshot) { shot in ActivityShareSheet(items: [BrandGraphics.watermarked(shot.image)]) }
-        .fullScreenCover(item: $draft) { plan in
+        .fullScreenCover(item: $draft, onDismiss: { if !leaving { model.resume() } }) { plan in
             RoomFinishView(plan: plan, retaking: retaking, back: { draft = nil }) { saved in open(saved) }
         }
         .confirmationDialog("Закрыть? Отмеченные точки не сохранятся.", isPresented: $confirmClose, titleVisibility: .visible) {
@@ -558,7 +560,12 @@ struct ARMeasureView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             TorchButton()
-            CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true }
+            if model.mode == .area, model.points.count >= 2 {
+                // Памятка нужна до первых углов; дальше на её месте — «Начать заново», с вопросом.
+                CircleGlassButton("arrow.counterclockwise", label: "Начать заново", tone: .dark) { confirmReset = true }
+            } else {
+                CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true }
+            }
         }
         .padding(.horizontal, 12)
     }
@@ -638,7 +645,7 @@ struct ARMeasureView: View {
                 CameraStripButton(symbol: "level.fill", title: "Уровень") { AppNavigator.shared.open(.bubbleLevel) }
             } else {
                 CameraStripButton(symbol: "arrow.uturn.backward", title: "Отменить", enabled: !model.points.isEmpty) { model.undo() }
-                    .accessibilityLabel(Text(model.mode == .area && model.surface == .floor ? "Отменить угол" : "Отменить точку"))
+                    .accessibilityLabel(Text((model.mode == .area && model.surface == .floor ? "Отменить угол" : "Отменить точку").tr))
             }
             if model.measured, model.mode == .distance || model.surface == .wall {
                 PrimaryButton(title: "Готово", icon: "checkmark") { finish() }
@@ -787,6 +794,8 @@ struct ARMeasureView: View {
         Task { @MainActor in
             // Лист результата должен закрыться раньше, чем откроется проверка.
             if !forRoom { try? await Task.sleep(for: .milliseconds(450)) }
+            // Пока проверяют комнату, камера не нужна; «Назад» её вернёт, углы останутся.
+            model.stop()
             draft = plan.measured(.camera, ceilingGuessed: true)
         }
         store.track("contour_done")
@@ -794,6 +803,7 @@ struct ARMeasureView: View {
 
     private func open(_ room: UUID) {
         store.track("contour_plan_saved")
+        leaving = true
         model.reset()
         dismiss()
         Task { @MainActor in

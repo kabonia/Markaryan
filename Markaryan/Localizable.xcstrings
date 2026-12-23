@@ -381948,6 +381948,52 @@
           }
         }
       }
+    },
+    "За комнату — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per room: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por habitación: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个房间：%@"
+          }
+        }
+      }
+    },
+    "Без ИИ скан бесплатный — план и размеры получатся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without AI the scan is free — you still get the plan and measurements."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin IA el escaneo es gratis: tendrás igualmente el plano y las medidas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不使用 AI 时扫描免费，同样会得到平面图和尺寸。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
