@@ -324586,6 +324586,121 @@
           }
         }
       }
+    },
+    "Увидите комнаты, работы и деньги чужого объекта и сможете вести его вместе с хозяином. Код — 8 букв и цифр, его присылает хозяин.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You will see the rooms, works and money of the project and can run it together with the owner. The code is 8 letters and digits; the owner sends it to you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verás las habitaciones, los trabajos y el dinero del proyecto y podrás llevarlo junto con el propietario. El código tiene 8 letras y cifras; te lo envía el propietario."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你可以查看该项目的房间、工作和资金，并与所有者一起管理。代码由 8 个字母和数字组成，由所有者发送给你。"
+          }
+        }
+      }
+    },
+    "Комнаты, работы, бюджет и траты. Правки одного видят все участники. Фото, рендеры и файлы смет у каждого остаются свои.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rooms, works, budget and expenses. Everyone sees each other’s changes. Photos, renders and estimate files stay with each person."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitaciones, trabajos, presupuesto y gastos. Todos ven los cambios de los demás. Las fotos, los renders y los archivos de presupuestos se quedan con cada uno."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间、工作、预算和支出。所有成员都能看到彼此的修改。照片、渲染图和估价文件各自保留。"
+          }
+        }
+      }
+    },
+    "замечание №%1$lld «%2$@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "issue No. %1$lld “%2$@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "observación n.º %1$lld «%2$@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问题 №%1$lld“%2$@”"
+          }
+        }
+      }
+    },
+    "Увидит и сможет менять всё, даже бюджет и траты. Фото, рендеры и файлы смет останутся у вас.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They will see and can change everything, even the budget and expenses. Photos, renders and estimate files stay with you."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verá y podrá cambiar todo, incluso el presupuesto y los gastos. Las fotos, los renders y los archivos de presupuestos se quedan contigo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对方可以查看和修改一切，包括预算和支出。照片、渲染图和估价文件保留在你这里。"
+          }
+        }
+      }
+    },
+    "Удалятся объекты, фото, сметы, кредиты на балансе и настройки на этом iPhone. Общие объекты закроются, ссылки перестанут открываться. Вернуть будет нельзя. Подписку отменяют в настройках App Store.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects, photos, estimates, credits on your balance and settings on this iPhone will be deleted. Shared projects will close and links will stop opening. This cannot be undone. Subscriptions are cancelled in App Store settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se eliminarán los proyectos, fotos, presupuestos, créditos del saldo y ajustes de este iPhone. Los proyectos compartidos se cerrarán y los enlaces dejarán de abrirse. No se puede deshacer. Las suscripciones se cancelan en los ajustes de App Store."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 iPhone 上的项目、照片、估价、余额中的点数和设置都将被删除。共享项目会关闭，链接将无法打开。此操作无法撤销。订阅请在 App Store 设置中取消。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
