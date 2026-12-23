@@ -196,12 +196,13 @@ extension AppStore {
     // MARK: Переснять
 
     /// «Переснять»: съёмка `scan`, которую камера сохранила новой комнатой, даёт размеры комнате `room`; второй комнаты не
-    /// остаётся, фото новой съёмки переходят к прежней, её старая 3D‑модель удаляется. Модель и детали новой съёмки, которые
-    /// ещё готовятся, лягут в комнату сами (`retakes`). false — одной из комнат уже нет.
+    /// остаётся, фото новой съёмки переходят к прежней. Модель и детали новой съёмки, которые ещё готовятся, лягут в комнату
+    /// сами (`retakes`). Старая 3D‑модель удаляется, когда «Отменить» уже не нажать. false — одной из комнат уже нет.
     @discardableResult
     func retakeRoom(_ room: FloorPlan.ID, with scan: FloorPlan.ID) -> Bool {
         guard room != scan, let before = floorPlans.first(where: { $0.id == room }), let fresh = floorPlans.first(where: { $0.id == scan }) else { return false }
-        let link = RoomRetake(fresh, over: before)
+        var link = RoomRetake(fresh, over: before)
+        link.photoWalls = Dictionary(projectPhotos.compactMap { photo in photo.roomID == room ? photo.wall.map { (photo.id, $0) } : nil }, uniquingKeysWith: { $1 })
         let after = link.applied(to: before)
         // Пересняли второй раз: дописывать прежнюю съёмку больше некуда.
         retakes = retakes.filter { $0.value.room != room }
@@ -221,8 +222,57 @@ extension AppStore {
             }
         }
         MaketMeasureLog.set(MaketMeasureLog.method(fresh), for: room)
-        DataDeletionCenter.purgeScan(of: before, keeping: after, projectName: objectName(activeProjectID))
+        let name = objectName(activeProjectID)
+        AfterUndo { [weak self] in DataDeletionCenter.purgeScan(of: before, keeping: self?.planInAnyObject(room), projectName: name) }
         return true
+    }
+
+    /// «Отменить» сразу после «Переснять»: прежние размеры, 3D‑модель, буквы стен у фото и обмер. Дизайн и рендеры, которые
+    /// пришли за эти секунды, остаются. false — отменять нечего.
+    @discardableResult
+    func undoRetake(_ room: FloorPlan.ID) -> Bool {
+        guard let (scan, link) = retakes.first(where: { $0.value.room == room }), let now = planInAnyObject(room) else { return false }
+        retakes[scan] = nil
+        var plan = link.before.keepingArrived(in: now, arrived: Set(now.proposals.map(\.id)))
+        // Уходили из приложения — старой модели уже нет.
+        if let file = plan.modelFilename, !UserDataPaths.exists(.roomScan, key: file) { plan.modelFilename = nil }
+        if let folder = plan.scan3D?.folder, !UserDataPaths.exists(.roomScan, key: folder) { plan.scan3D = nil }
+        plan.editedAt = Date()
+        updatePlanInAnyObject(plan)
+        if !link.photoWalls.isEmpty {
+            projectPhotos = projectPhotos.map { photo in
+                var kept = photo
+                if let wall = link.photoWalls[photo.id], photo.roomID == room { kept.wall = wall }
+                return kept
+            }
+        }
+        DataDeletionCenter.purgeScan(of: now, keeping: plan, projectName: objectName(activeProjectID))
+        return true
+    }
+}
+
+/// Дело, которое ждёт, пока на экране ещё может быть «Отменить»: полминуты или до ухода из приложения.
+@MainActor private final class AfterUndo {
+    private var run: (() -> Void)?
+    private var observer: NSObjectProtocol?
+
+    @discardableResult
+    init(_ run: @escaping () -> Void) {
+        self.run = run
+        observer = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            Task { @MainActor in self.fire() }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(30))
+            fire()
+        }
+    }
+
+    private func fire() {
+        guard let run else { return }
+        self.run = nil
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        run()
     }
 }
 
@@ -376,8 +426,8 @@ extension DataDeletionCenter {
     }
 
     /// Комнату пересняли: файлы прежней съёмки, которые новой не нужны.
-    static func purgeScan(of before: FloorPlan, keeping after: FloorPlan, projectName: String?) {
-        let kept = Set([after.modelFilename, after.scan3D?.folder].compactMap { $0 })
+    static func purgeScan(of before: FloorPlan, keeping after: FloorPlan?, projectName: String?) {
+        let kept = Set([after?.modelFilename, after?.scan3D?.folder].compactMap { $0 })
         let stale = [(key: before.modelFilename, title: before.name), (key: before.scan3D?.folder, title: "3D‑модель · " + before.name)]
         remove(stale.compactMap { item in item.key.flatMap { kept.contains($0) ? nil : DeletionTarget(kind: .roomScan, key: $0, title: item.title) } },
                projectName: projectName)

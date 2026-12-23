@@ -11,6 +11,9 @@ struct RoomRetake {
     let room: FloorPlan.ID
     /// Съёмка, какой её сохранила камера: в её координатах приходит дописанное.
     private(set) var scan: FloorPlan
+    /// Комната до съёмки и стены её фото (номер фото → номер стены) — для «Отменить».
+    let before: FloorPlan
+    var photoWalls: [UUID: Int] = [:]
     /// Как съёмку поставили на место прежней комнаты: четверть оборота, если камера начала с другой стены, и сдвиг.
     let turn: Double
     let shift: PlanPoint
@@ -28,6 +31,7 @@ struct RoomRetake {
         }
         let best = ways.min { $0.difference < $1.difference } ?? (0, still, 0)
         room = old.id
+        before = old
         self.scan = scan
         turn = best.turn
         shift = best.shift
