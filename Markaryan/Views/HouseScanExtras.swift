@@ -1,9 +1,6 @@
 import SwiftUI
-<<<<<<< HEAD
 import UIKit
 import AVFoundation
-=======
->>>>>>> look/core
 import simd
 
 /// Подсказки при обходе — текстом на экране. Голоса iPhone в приложении нет; включить подсказки вслух — только голосом Ники

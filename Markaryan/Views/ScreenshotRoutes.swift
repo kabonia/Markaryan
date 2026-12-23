@@ -110,7 +110,7 @@ enum ScreenshotRoute {
         } else if route == "design" {
             FloorPlansView()
         } else if route == "profile" {
-            ProfileTabView()
+            MaketProfileView()
         } else if route.hasPrefix("calc:"), let kind = CalculationKind(rawValue: String(route.dropFirst(5))) {
             CalculatorView(kind: kind)
         } else if route == "estimate" {
@@ -189,7 +189,7 @@ enum ScreenshotRoute {
             let _ = (WalkthroughView.startStop = WalkStop(rawValue: String(route.dropFirst(5))))
             WalkHouseView.any(DemoContent.villa())
         } else if route.hasPrefix("onboarding") {
-            OnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0, initialLive: route.contains("live")) {}
+            MaketOnboardingView(initialStep: Int(route.split(separator: ":").last ?? "0") ?? 0) {}
         } else if route == "renderwalk", let demo = DemoRenders.apartment {
             PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route.hasPrefix("liveactivity") {
@@ -287,11 +287,11 @@ enum ScreenshotRoute {
         } else if route == "photo-room" {
             NavigationStack { PhotoRoomView() }
         } else if route == "help" {
-            HelpCenterView()
+            SupportView()
         } else if route == "helpguide" {
             HelpGuideView(guide: HelpGuide.all[0])
         } else if route == "support" {
-            SupportView()
+            SupportComposeView(topic: "howto", feature: nil, sheet: false)
         } else if route == "purchase" {
             ShoppingListView(demo: ShoppingList.sample())
         } else if route == "region" {
