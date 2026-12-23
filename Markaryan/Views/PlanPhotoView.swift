@@ -20,7 +20,8 @@ struct PlanFromImageView: View {
     @State private var sheets: [PickedPhoto] = []
     @State private var plans: [FloorPlan] = []
     @State private var shown = 0
-    @State private var name = "Моя квартира".tr
+    /// Своё название; пусто — «Моя квартира», «Мой дом» — по типу объекта.
+    @State private var name = ""
     @State private var failure: SavedFailure?
     @State private var importing = false
     @State private var asked = false
@@ -165,10 +166,14 @@ struct PlanFromImageView: View {
         }
         .padding(16).softCard()
         VStack(alignment: .leading, spacing: 8) {
-            Text("Название квартиры").font(.subheadline).foregroundStyle(Theme.muted)
-            TextField("Название квартиры", text: $name).focused($typing).submitLabel(.done).font(.headline)
-                .padding(.horizontal, 12).frame(minHeight: 48).fieldSurface(12)
-            Text("Площадь не совпала с планом? Создайте квартиру и поправьте стены в «Размерах» комнаты.").font(.subheadline).foregroundStyle(Theme.muted)
+            // У одной комнаты название уже есть — с плана.
+            if plans.count > 1 {
+                Text("Название").font(.subheadline).foregroundStyle(Theme.muted)
+                TextField(store.objectKind.ownTitle.tr, text: $name).focused($typing).submitLabel(.done).font(.headline)
+                    .padding(.horizontal, 12).frame(minHeight: 48).fieldSurface(12)
+                    .accessibilityLabel(Text("Название"))
+            }
+            Text("Площадь не совпала с планом? Стены можно поправить потом — на вкладке «Размеры» комнаты.").font(.subheadline).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16).softCard()
@@ -210,7 +215,7 @@ struct PlanFromImageView: View {
 
     @ViewBuilder private var bar: some View {
         if !plans.isEmpty {
-            PrimaryButton(title: "Создать квартиру", icon: "checkmark") { create() }
+            PrimaryButton(title: plans.count > 1 ? store.objectKind.createTitle : "Создать комнату", icon: "checkmark") { create() }
         } else {
             AIGateBox(.planPhoto, verb: failure == nil ? "Прочитать план" : "Попробовать ещё раз", secondary: failure?.needsNewPhotos == true) { _ in await read() }
         }
@@ -302,17 +307,20 @@ struct PlanFromImageView: View {
         guard !created else { return }
         created = true
         typing = false
-        let clean = name.trimmingCharacters(in: .whitespaces), apartment = clean.isEmpty ? "Моя квартира".tr : clean
+        let clean = name.trimmingCharacters(in: .whitespaces), apartment = clean.isEmpty ? store.objectKind.ownTitle.tr : clean
+        // На плане одна комната — она сама по себе: не «квартира» из одной комнаты.
+        let alone = plans.count == 1
         let rooms = plans.map { plan -> FloorPlan in
             var plan = plan
-            plan.apartmentName = apartment
+            plan.apartmentID = alone ? nil : plan.apartmentID
+            plan.apartmentName = alone ? nil : apartment
             return plan.measured(.photo)
         }
         store.floorPlans.append(contentsOf: rooms)
         if let object { PlanImageDraft.clear(object) }
         store.track("plan_from_image")
         Haptics.success()
-        if let id = rooms.first?.apartmentID { store.apartmentToOpen = id }
+        if let id = rooms.first?.apartmentID { store.apartmentToOpen = id } else if let room = rooms.first { store.planToOpen = room.id }
         dismiss()
     }
 }

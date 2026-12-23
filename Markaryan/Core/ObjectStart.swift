@@ -36,4 +36,22 @@ extension ProjectKind {
         case .premises: "Здесь будет ваше помещение"
         }
     }
+
+    /// Как назвать все комнаты вместе, пока человек не вписал своё название. Русские ключи.
+    var ownTitle: String {
+        switch self {
+        case .apartment: "Моя квартира"
+        case .house: "Мой дом"
+        case .premises: "Моё помещение"
+        }
+    }
+
+    /// Кнопка «комнаты прочитаны — сохранить». Русские ключи.
+    var createTitle: String {
+        switch self {
+        case .apartment: "Создать квартиру"
+        case .house: "Создать дом"
+        case .premises: "Создать помещение"
+        }
+    }
 }
