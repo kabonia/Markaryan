@@ -400,6 +400,7 @@ enum ScreenshotRoute {
             NavigationStack { ShoppingListView(demo: ShoppingList.sample()) }
         } else if route == "shoppingEmpty" {
             NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
+        } else if route == "shops" || route.hasPrefix("shops-") { NavigationStack { ShopCompareView(demo: .make(route)) }
         } else if route == "barcode" {
             BarcodeScannerView { _ in }
         } else if route == "studio-apartment" {

@@ -32,12 +32,15 @@ enum ShopWords {
         return ShoppingText.number(value) + " " + CalculationEngine.currencySymbol
     }
 
-    /// «489 ₽ за мешок 25 кг», «98 ₽ за м».
-    static func each(_ value: Double, _ package: ShoppingPackage?, unit: String) -> String {
-        guard ShoppingText.isRussian else { return money(value) + " / " + (package?.label ?? t(unit == "уп" ? "упаковка" : unit)) }
-        guard let package else { return money(value) + " за " + (unit == "уп" ? "упаковку" : unit) }
-        return money(value) + " за " + package.kind.forms.accusative + " " + ShoppingText.number(package.size) + " " + package.unit
+    /// За что цена: «за мешок 25 кг», «за м», а размер упаковки неизвестен — «за упаковку».
+    static func per(_ package: ShoppingPackage?, unit: String) -> String {
+        guard ShoppingText.isRussian else { return "/ " + (package?.label ?? t(unit == "уп" ? "упаковка" : unit)) }
+        guard let package else { return "за " + (unit == "уп" ? "упаковку" : unit) }
+        return "за " + package.kind.forms.accusative + " " + ShoppingText.number(package.size) + " " + package.unit
     }
+
+    /// «489 ₽ за мешок 25 кг», «98 ₽ за м».
+    static func each(_ value: Double, _ package: ShoppingPackage?, unit: String) -> String { money(value) + " " + per(package, unit: unit) }
 
     static func each(_ offer: ShopOffer, _ need: ShopNeed) -> String { each(offer.each, offer.package, unit: need.unit) }
 
@@ -48,7 +51,7 @@ enum ShopWords {
     }
 
     /// «нужно 118 кг».
-    static func need(_ need: ShopNeed) -> String { t("нужно") + " " + ShoppingText.quantity(need.amount) + " " + t(need.unit) }
+    static func need(_ need: ShopNeed) -> String { String(format: t("нужно %@"), ShoppingText.quantity(need.amount) + " " + t(need.unit)) }
 
     /// Откуда цена и когда её видели: «с сайта, 22 декабря».
     static func source(_ price: ShopPrice) -> String {

@@ -145,10 +145,9 @@ struct ShopPricesNotFound: LocalizedError {
 
     // MARK: Итог
 
-    private func finish(_ answer: ShopSearchAnswer, _ ticket: ShopTicket, _ project: String, note: String? = nil) {
+    private func finish(_ answer: ShopSearchAnswer, _ ticket: ShopTicket, _ project: String) {
         let known = ShopDesk.current(project)?.shops.prices.map(\.shop) ?? []
-        let found = answer.found(for: ticket.asks, known: known, city: ticket.city)
-        store(found, ticket, project, note: note)
+        store(answer.found(for: ticket.asks, known: known, city: ticket.city), ticket, project, note: nil)
     }
 
     private func store(_ found: ShopSearchAnswer.Found, _ ticket: ShopTicket, _ project: String, note: String?) {
@@ -197,9 +196,19 @@ struct ShopPricesNotFound: LocalizedError {
         return String(format: "Цены нашлись: %@".tr, ShopWords.items(found.priced, of: found.asked))
     }
 
+    /// Ответ пришёл, а приложение было закрыто: найти, чей это поиск, и записать цены. Возвращает объект; nil — билета нет.
+    func receive(_ data: Data, key: String) -> UUID? {
+        let projects = UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix(Self.ticketPrefix) }.map { String($0.dropFirst(Self.ticketPrefix.count)) }
+        guard let project = projects.first(where: { Self.ticket($0)?.key($0) == key }), let ticket = Self.ticket(project),
+              let answer = try? JSONDecoder().decode(ShopSearchAnswer.self, from: data) else { return nil }
+        finish(answer, ticket, project)
+        return UUID(uuidString: project)
+    }
+
     // MARK: Билет на диске
 
-    private static func ticketKey(_ project: String) -> String { "shops.ticket." + project }
+    private static let ticketPrefix = "shops.ticket."
+    private static func ticketKey(_ project: String) -> String { ticketPrefix + project }
     private static func ticket(_ project: String) -> ShopTicket? {
         guard let ticket = UserDefaults.standard.data(forKey: ticketKey(project)).flatMap({ try? JSONDecoder().decode(ShopTicket.self, from: $0) }) else { return nil }
         // Неделю назад не вышло — это уже другой список и другие цены.
