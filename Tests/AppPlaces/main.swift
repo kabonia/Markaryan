@@ -53,7 +53,7 @@ MainActor.assumeIsolated {
     check(AppPlace.creditsHistory.stays(in: .credits) && !AppPlace.credits.stays(in: .objects), "внутри кредитов")
     // Каждое место: родная вкладка видна в панели, ключи не совпадают, шаг окна сам по себе — окно.
     let all: [AppPlace] = [
-        .room(a), .materialsRoom(a), .priceRoom(a), .drawingsRoom(a), .networksRoom(a), .wall(a, 0), .apartment(a), .house("h1"), .allRooms, .objectMap, .repairPath, .stage(1), .files, .file("renders/1.jpg"), .documents, .contracts, .contract(a), .example, .allFunctions,
+        .room(a), .materialsRoom(a), .priceRoom(a), .drawingsRoom(a), .networksRoom(a), .wall(a, 0), .apartment(a), .house("h1"), .allRooms, .objectMap, .clips(), .repairPath, .stage(1), .files, .file("renders/1.jpg"), .documents, .contracts, .contract(a), .example, .allFunctions,
         .scanRoom, .planPhoto, .roomBySize, .drawRoom, .outlineFloor, .roomByPhotos, .readyRoom, .importRoom, .houseOutside, .houseFromRooms,
         .ruler, .area, .bubbleLevel, .level, .parcel, .cameraAccess, .designPhoto, .tryFinish, .facade, .pictures, .materials, .furniture, .variants, .ideas, .studio,
         .studioRoom(a), .walk, .walkRoom(a), .movie, .clientVideo, .panorama, .item3D, .drawings, .networks, .openings, .cad, .spending,
