@@ -15,7 +15,7 @@ struct PaymentsView: View {
     }
 
     var body: some View {
-        page.sheet(item: $sheet) { window in
+        ZStack { page }.sheet(item: $sheet) { window in
             switch window {
             case .plan: PaymentPlanSheet(current: store.paymentStages, contractSum: store.paymentContractSum, estimate: store.budgetPlanned)
             case .stages: PaymentStagesSheet(stages: store.paymentStages)

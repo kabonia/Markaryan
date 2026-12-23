@@ -391838,6 +391838,29 @@
           }
         }
       }
+    },
+    "Чек прочитан": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receipt read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibo leído"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小票已识别"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

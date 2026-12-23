@@ -115,7 +115,8 @@ struct ShoppingListView: View {
     private var totals: ShoppingTotals { list.totals() }
 
     var body: some View {
-        page
+        // ZStack: вид страницы меняется (пусто — список), а окна, камера и `.task` держатся за неизменный корень — иначе закрылись бы.
+        ZStack { page }
             .assistantScreen("shopping", title: "Закупка".tr, tools: Self.assistantTools,
                              details: { assistantDetails }, snapshot: { voiceSnapshot() }, restore: { voiceRestore($0) },
                              handle: { action in voiceHandle(action) })
