@@ -319665,6 +319665,29 @@
         }
       }
     },
+    "Можно уйти с экрана — цены лягут в закупку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can leave this screen — prices will land in purchasing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes salir de la pantalla: los precios llegarán a compras."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以离开此页面——价格会自动记入采购。"
+          }
+        }
+      }
+    },
     "Обычно 1–3 минуты. Можно уйти с экрана или свернуть приложение — цены сами лягут в закупку.": {
       "extractionState": "manual",
       "localizations": {

@@ -301,7 +301,8 @@ struct ServerAIClient: AIEngine {
     /// «Сравнить магазины»: цены разных магазинов города на каждую позицию. Прежний сервер признака `shops` не знает и отвечает
     /// обычным поиском цен — его источники тоже подходят (`ShopSearchAnswer`). `prefer` — сайты, где цены этого списка уже есть.
     func shopPrices(city: String, items: [[String: Any]], prefer: [String], requestKey: String) async throws -> Data {
-        let body: [String: Any] = ["city": city, "items": items, "shops": true, "prefer": prefer, "requestKey": requestKey]
+        // `name` серверу не нужно: по нему приложение узнаёт этот поиск, когда ответ пришёл без экрана, — «Цены в магазинах: готово».
+        let body: [String: Any] = ["name": "shop_prices", "city": city, "items": items, "shops": true, "prefer": prefer, "requestKey": requestKey]
         return try JSONSerialization.data(withJSONObject: try await post("v1/ai/price-estimate", body, timeout: 280))
     }
 

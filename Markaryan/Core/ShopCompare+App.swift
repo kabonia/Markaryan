@@ -53,8 +53,6 @@ struct ShopPricesNotFound: LocalizedError {
 /// Поиск цен по городу. Живёт здесь, а не в экране: ушли с экрана — поиск идёт, а найденное само ложится в закупку.
 @MainActor final class ShopSearch: ObservableObject {
     static let shared = ShopSearch()
-    /// Открыть сравнение с плашки «готово» — ставит каркас приложения; nil — откроется вкладка «Деньги».
-    static var open: (@MainActor () -> Void)?
 
     struct Found: Equatable {
         /// У скольких позиций появилась цена, сколько искали и до скольких поиск не дошёл.
@@ -242,8 +240,9 @@ struct ShopPricesNotFound: LocalizedError {
             return
         }
         let id = Self.plate(project), stage = "Ищем цены".tr, expected = Self.expected(items)
+        // Куда ведёт «Открыть», видно по номеру: «shops-<объект>» (ResultAddress).
         TaskCenter.shared.start(id, kind: "smeta", title: "Цены в магазинах".tr, symbol: "bag", stage: stage, place: titles[project], startedAt: since,
-                                open: Self.open)
+                                open: nil)
         plates[project] = Task {
             while !Task.isCancelled {
                 // Сервер отвечает одним разом: ход — по времени, которое такой поиск обычно занимает.
