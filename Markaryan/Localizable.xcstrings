@@ -378298,7 +378298,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Find a craftsman"
+            "value": "Find a tradesman"
           }
         },
         "es": {
@@ -378436,7 +378436,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check the craftsman's estimate"
+            "value": "Check the tradesman's quote"
           }
         },
         "es": {
@@ -378448,7 +378448,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "核对师傅的报价"
+            "value": "检查师傅的报价"
           }
         }
       }

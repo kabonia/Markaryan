@@ -96,10 +96,45 @@ final class AssistantOverlayHost: UIHostingController<AnyView> {
 @MainActor final class NikaFrame: ObservableObject {
     static let shared = NikaFrame()
     @Published private(set) var rect: CGRect?
+    /// Плашка стоит внизу: на столько выше поднимается ход задач. 0 — Ника шаром или её подняли.
+    @Published private(set) var lift: CGFloat = 0
+    /// Стоит над закреплёнными кнопками: столько места под ней оставляет страница, чтобы последняя строка была видна.
+    @Published private(set) var pinned: CGFloat = 0
 
     func set(_ next: CGRect?) {
         let next = next?.integral
         if next != rect { rect = next }
+    }
+
+    func set(lift next: CGFloat, pinned over: CGFloat) {
+        let next = next.rounded(.up), over = over.rounded(.up)
+        if next != lift { lift = next }
+        if over != pinned { pinned = over }
+    }
+}
+
+/// Ход задач над вкладками встаёт выше плашки Ники, а не под неё.
+struct AboveNika: ViewModifier {
+    @ObservedObject private var nika = NikaFrame.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.bottom, nika.lift)
+            .animation(reduceMotion ? nil : NikaStageView.curve, value: nika.lift)
+    }
+}
+
+/// Запас над закреплёнными кнопками страницы: последняя строка выезжает из‑под плашки Ники.
+struct NikaPinnedRoom: View {
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        Color.clear
+            .frame(height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onReceive(NikaFrame.shared.$pinned.removeDuplicates()) { height = $0 }
     }
 }
 
@@ -593,15 +628,15 @@ struct AssistantOverlayRoot: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .onPreferenceChange(NikaOrbFrameKey.self) { rect in
+                MainActor.assumeIsolated { framed(rect, geo.size) }
+            }
         }
         .ignoresSafeArea()
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : NikaStageView.curve, value: size == .orb)
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showsOrb)
         .onPreferenceChange(HitRectsKey.self) { rects in
             MainActor.assumeIsolated { AssistantOverlay.shared.setHitRects(rects) }
-        }
-        .onPreferenceChange(NikaOrbFrameKey.self) { rect in
-            MainActor.assumeIsolated { framed(rect) }
         }
         .onChange(of: blocked, initial: true) { _, now in AssistantOverlay.shared.setAway(.system, now) }
         .onChange(of: camera) { _, now in AssistantOverlay.shared.setAway(.camera, now) }
@@ -632,14 +667,15 @@ struct AssistantOverlayRoot: View {
         return .asymmetric(insertion: .scale(scale: 0.3, anchor: anchor).combined(with: .opacity).animation(pop), removal: .opacity)
     }
 
-    /// Рамка Ники: касания, место «Отменить» и последняя строка страницы — выше плашки.
-    private func framed(_ rect: CGRect?) {
+    /// Рамка Ники: касания, место «Отменить» и хода задач; последняя строка страницы — выше плашки.
+    private func framed(_ rect: CGRect?, _ window: CGSize) {
         if size == .orb, rect != nil { orbFrame = rect }
         AssistantOverlay.shared.setOrbRect(rect)
         NikaFrame.shared.set(rect)
-        var top: CGFloat?
-        if size == .pill, tabsShown, let rect, let tabs = bar.barTop, rect.maxY > tabs - 60 { top = rect.minY }
-        FloatingTabBarState.shared.setNikaTop(top)
+        let field = field(window)
+        let covers = size == .pill ? rect.flatMap { NikaPlacement.covers($0, in: field) } : nil
+        NikaFrame.shared.set(lift: covers ?? 0, pinned: field.pinned.isEmpty ? 0 : covers ?? 0)
+        FloatingTabBarState.shared.setNikaTop(covers != nil && field.pinned.isEmpty ? rect?.minY : nil)
     }
 }
 

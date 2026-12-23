@@ -345,7 +345,7 @@ struct RootView: View {
         .modifier(WalkPresentations())
         .sheet(isPresented: $store.showRegionPicker) { RegionPickerView() }
         .sheet(isPresented: $helper.isOpen) { SupportAssistantView().presentationDragIndicator(.visible) }
-        .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact) }
+        .overlay(alignment: .bottomLeading) { LiftedTaskPill(compact: compact).modifier(AboveNika()) }
         .modifier(TaskPresentations())
         .modifier(AppearancePlaceSync())
         .onAppear {
@@ -359,6 +359,8 @@ struct RootView: View {
         }
         .overlay { HelperTourOverlay().animation(.easeInOut(duration: 0.2), value: helper.tourStep) }
         .modifier(AssistantPresentations())
+        // VoiceOver: двойное касание двумя пальцами — говорить с Никой или остановиться.
+        .accessibilityAction(.magicTap) { VoiceAssistantModel.shared.magicTap() }
         .fullScreenCover(isPresented: $store.showAR) { ARMeasureView() }
         .fullScreenCover(isPresented: $store.showRoomScan) { RoomScanView() }
         .fullScreenCover(isPresented: $store.showHouseScan) { HouseScanView() }

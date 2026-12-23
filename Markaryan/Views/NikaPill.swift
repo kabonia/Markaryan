@@ -54,6 +54,7 @@ struct NikaStageView: View {
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : Self.curve, value: size)
         .animation(reduceMotion ? nil : Self.curve, value: box)
         .animation(.easeInOut(duration: 0.2), value: model.stage.visible)
+        .accessibilityAction(.magicTap) { model.magicTap() }
         .onChange(of: size) { _, now in resized(now) }
         .onChange(of: pillHeight, initial: true) { _, now in room(now) }
     }

@@ -57,6 +57,15 @@ enum NikaPlacement {
         return CGRect(x: x, y: max(y, field.top + gap), width: width, height: height)
     }
 
+    /// Плашка внизу лежит на последних строках страницы: столько места экран оставляет под ней, от обычного её места до верха.
+    /// nil — подняли выше, стоит вверху или на своём месте в студии: ничего не закрывает.
+    static func covers(_ pill: CGRect, in field: Field) -> CGFloat? {
+        guard field.room == nil, !field.lowSheet else { return nil }
+        let rest = Self.pill(height: pill.height, in: field)
+        guard pill.maxY > rest.minY else { return nil }
+        return rest.maxY - min(pill.minY, rest.minY) + gap
+    }
+
     /// Панель звонка — внизу, поверх вкладок: ненадолго, пока говорят.
     static func panel(height: CGFloat, onLeft: Bool = false, in field: Field) -> CGRect {
         let width = min(field.size.width - panelMargin * 2, panelWidest)

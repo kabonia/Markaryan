@@ -282,7 +282,7 @@ enum AppGuide {
         p("tasks", .works, "Задачи", "Tasks", "", "дела и кто отвечает",
           "дела, список дел, задачи на сегодня, дела на сегодня, задачи на завтра, to do list, todo list, my tasks"),
         p("findMaster", .works, "Найти мастера", "Find a tradesman", "", "контакты и вызов",
-          "мастера, мастер, поиск мастера, найти бригаду, найти подрядчика, контакты, контакты мастеров, find a contractor, contractors, craftsmen, contacts"),
+          "мастера, мастер, поиск мастера, найти бригаду, найти подрядчика, контакты, контакты мастеров, find a contractor, contractor, contractors, craftsman, craftsmen, tradesmen, contacts"),
         p("newRemark", .works, "Снять замечание", "Photograph an issue", "Замечания", "сразу камера, потом комната и слова голосом",
           "добавить замечание, новое замечание, записать замечание, замечание с фото, сфотографировать замечание, сфотографировать дефект, сфотографировать брак, "
             + "добавить дефект, add an issue, new issue, photograph a defect"),
