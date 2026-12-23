@@ -1,5 +1,4 @@
 import SwiftUI
-import UserNotifications
 
 // MARK: - «Без объекта» → объект: живые данные приложения
 // Что переезжает и как складывается — LooseMove.swift (под тестами). Здесь — собрать оба места, записать результат и то,
@@ -111,8 +110,6 @@ extension AppStore {
         guard let from = workspaceSnapshot(loose), let to = workspaceSnapshot(transfer.object) else { return }
         let was = (loose: side(from), home: side(to))
         write(transfer.move.undone(loose: was.loose, home: was.home), was: was)
-        // График платежей снова не у объекта — и напоминания о нём тоже.
-        if transfer.move.movesPayments { PaymentReminders.sync(object: transfer.object, name: "", stages: [], amounts: []) }
         for link in transfer.links { ObjectLinks.shared.unlink(link.kind, id: link.id) }
         for id in transfer.requests { UserDefaults.standard.removeObject(forKey: "tenderObject." + id) }
         DataLedger.move(transfer.journal, to: loose)
@@ -157,19 +154,13 @@ extension AppStore {
         DataDeletionCenter.announce()
     }
 
-    /// Напоминание о закупке стоит под номером списка: списки сменились — ставим у обоих мест то, что теперь в списке.
+    /// Напоминание о закупке стоит под номером списка: списки сменились — ставим у обоих мест то, что теперь в списке. Списка
+    /// больше нет — снимаем.
     private static func syncShoppingReminders(_ places: [UUID]) {
-        let center = UNUserNotificationCenter.current()
         for place in places {
-            let id = "shopping-" + ShoppingListStore.fileName(for: place.uuidString)
-            center.removePendingNotificationRequests(withIdentifiers: [id])
-            guard let list = ShoppingListStore().load(place.uuidString), let date = list.reminder, date > Date() else { continue }
-            let content = UNMutableNotificationContent()
-            content.title = list.reminderTitle + (list.title.isEmpty ? "" : " · " + list.title)
-            content.body = list.reminderBody()
-            guard NotifyPrefs.configure(content, .deliveries, at: date) else { continue }
-            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-            center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            let key = place.uuidString
+            let list = ShoppingListStore().load(key) ?? ShoppingList(projectKey: key, title: "")
+            Task { await MoneyReminders.syncPurchase(list) }
         }
     }
 

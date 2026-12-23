@@ -440,11 +440,9 @@ extension AppStore {
         source.rooms = Dictionary(workspace.floorPlans.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first })
         let amounts = workspace.paymentAmounts
         source.payments = (workspace.paymentStages ?? []).enumerated().map { index, stage in
-            // Оплачено — есть трата по этому платежу (как `paymentPaid` у открытого объекта).
-            let paid = workspace.budgetItems.contains { $0.id == ProjectWorkspace.paymentBudgetID(stage) && $0.actual > 0 }
             return WaitingSource.Payment(id: stage.id, name: stage.payee.isEmpty ? stage.title.tr : stage.payee,
                                          amount: index < amounts.count && amounts[index] > 0 ? CalculationEngine.money(amounts[index]) : "",
-                                         due: stage.due, paid: paid)
+                                         due: stage.due, paid: workspace.paymentPaid(stage) != nil)
         }
         source.jobs = workspace.tasks.map(Self.waitingJob)
         // Запросы цен без объекта показываем только у открытого: иначе они считались бы у каждого.
@@ -480,10 +478,11 @@ extension AppStore {
 
     /// Мастера выбрали: сумма и имя — в смету объекта, человек — в команду. Запрос цен другого объекта записываем в него, а не
     /// в открытый; объекта уже нет — nil, никуда не пишем. `old` — кого заменили: его строка и место в команде переходят к
-    /// новому, если дел за ним ещё нет.
+    /// новому, если дел за ним ещё нет. В плане уже есть смета — экран сначала спрашивает
+    /// `budgetQuestion(bidTransfer(id:name:sum:))` и передаёт ответ в `answer`: иначе цена мастера прибавится к смете.
     @discardableResult
-    func recordWinner(_ bid: TenderBid, of tender: Tender, replacing old: TenderBid? = nil) -> WinnerRecord? {
-        withinObject(of: tender) { putWinner(bid, of: tender, replacing: old) }
+    func recordWinner(_ bid: TenderBid, of tender: Tender, replacing old: TenderBid? = nil, answer: BudgetAnswer? = nil) -> WinnerRecord? {
+        withinObject(of: tender) { putWinner(bid, of: tender, replacing: old, answer: answer) }
     }
 
     /// «Отменить» выбор: строка сметы и команда — как были. Оплаченное не трогаем.
@@ -508,14 +507,12 @@ extension AppStore {
         return objectName(object) == nil ? nil : SmetaIntentStore.within(object, store: self, change)
     }
 
-    private func putWinner(_ bid: TenderBid, of tender: Tender, replacing old: TenderBid?) -> WinnerRecord {
+    private func putWinner(_ bid: TenderBid, of tender: Tender, replacing old: TenderBid?, answer: BudgetAnswer?) -> WinnerRecord {
         let id = "tender-\(tender.id)"
         let before = budgetItems.first { $0.id == id }
-        // Строку могли переименовать: своё название остаётся, а с именем прежнего мастера — меняется.
-        let renamed = before.map { line in old.map { !line.title.contains($0.name) } ?? true } ?? false
-        var line = ProjectBudgetItem(id: id, title: renamed ? before?.title ?? "" : String(format: "Мастер: %@".tr, bid.name))
-        (line.planned, line.actual, line.included) = (bid.total, before?.actual ?? 0, before?.included ?? true)
-        if let index = budgetItems.firstIndex(where: { $0.id == id }) { budgetItems[index] = line } else { budgetItems.append(line) }
+        // Имя прежнего мастера в названии меняется, а своё название статьи остаётся.
+        changeMoney { $0.put(bidTransfer(id: "\(tender.id)", name: bid.name, sum: bid.total), answer: answer) }
+        let line = ledger.item(id) ?? ProjectBudgetItem(id: id, title: String(format: "Мастер: %@".tr, bid.name))
         var record = WinnerRecord(line: line, before: before)
         // В команду — только объекта, из которого спрашивали цены.
         let object = TenderCenter.shared.object(of: tender)

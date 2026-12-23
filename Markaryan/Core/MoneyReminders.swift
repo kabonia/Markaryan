@@ -111,11 +111,6 @@ enum MoneyReminders {
         return ids
     }
 
-    /// «Платежи» выключили в «Уведомлениях»: снять то, что уже поставлено.
-    static func cancelPayments() {
-        _ = inTurn { await remove(["payment-"]) }
-    }
-
     /// Объект удалили.
     static func forget(_ object: UUID) {
         _ = inTurn {
