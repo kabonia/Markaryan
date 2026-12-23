@@ -109,8 +109,6 @@ enum ScreenshotRoute {
             RootView().onAppear { HelperCenter.shared.startTour() }
         } else if route == "calcs" {
             CalculatorsView()
-        } else if route == "design" {
-            FloorPlansView()
         } else if route == "profile" {
             MaketProfileView()
         } else if route.hasPrefix("calc:"), let kind = CalculationKind(rawValue: String(route.dropFirst(5))) {
@@ -307,8 +305,6 @@ enum ScreenshotRoute {
         } else if route == "kp-sheet" { ProposalExportSheet(result: .pinesPreview, key: "demo")
         } else if route == "docs-nav" { NavigationStack { DocEstimateNewView() }
         } else if route == "estimate-nav" { NavigationStack { HouseEstimateParamsView() }
-        } else if route == "design-gallery" { NavigationStack { DesignGalleryDemoRoute() }
-        } else if route == "room-page" { NavigationStack { RoomPageDemoRoute() }
         } else if route == "room-materials" { if let plan = DemoContent.apartment().rooms.first { NavigationStack { RoomMaterialsView(plan: plan) } }
         } else if route == "design-request" { NavigationStack { DesignRequestSheet(suggested: .living, reason: nil, plan: DemoContent.apartment().rooms.first) { _, _, _ in } }
         } else if route == "scan-guide" { ScanGuideView(kind: .room, hasLiDAR: true, backTitle: "Новый проект", onClose: {}, onStart: {}, onManual: {})
@@ -570,14 +566,14 @@ struct StudioShotRoute: View {
         }
     }
 }
-/// Двухэтажная квартира из примера: последняя комната — на втором этаже (переключатель этажей и бледный этаж под планом).
+/// Двухэтажная квартира из примера: последняя комната — на втором этаже (переключатель этажей под макетом).
 struct FloorsDemoRoute: View {
     @EnvironmentObject private var store: AppStore
     @State private var apartmentID: UUID?
 
     var body: some View {
         Group {
-            if let apartmentID { ApartmentView(apartmentID: apartmentID) } else { ProgressView() }
+            if let apartmentID { NavigationStack { ApartmentPage(id: apartmentID) } } else { ProgressView() }
         }
         .onAppear {
             guard apartmentID == nil else { return }
@@ -941,9 +937,8 @@ private struct MaketA2Route: View {
                 switch route {
                 case "docs": NavigationStack { MaketObjectDocsView() }
                 case "renders": NavigationStack { MaketObjectRendersView() }
-                case "variants": NavigationStack { MaketObjectVariantsView() }
-                case "room": if let room = store.floorPlans.first { PlaceRoute(place: .room(room.id, .design)) }
                 case "flat": PlaceRoute(place: .objectMap)
+                case let room where room.hasPrefix("room") || room == "wall" || room == "variant" || room == "compare": RoomShot(route: room)
                 default: PlaceRoute(place: Self.places[route] ?? .tab(.money))
                 }
             }
@@ -975,6 +970,36 @@ private struct MaketA2Route: View {
             UserDefaults.standard.set("Елена", forKey: MaketUserName.key)
         }
         seeded = true
+    }
+}
+
+/// Комната из примера: `room` — «Дизайн», `room-dims`, `room-smeta`, `room-works`, `room-photos`; `wall` — «Стена А»; вариант целиком и сравнение.
+private struct RoomShot: View {
+    let route: String
+    @EnvironmentObject private var store: AppStore
+
+    private static let tabs: [String: RoomTab] = ["room-dims": .dims, "room-smeta": .estimate, "room-works": .works, "room-photos": .photos]
+
+    var body: some View {
+        if let room = store.floorPlans.first(where: { !$0.proposals.isEmpty }) ?? store.floorPlans.first {
+            switch route {
+            case "wall": PlaceRoute(place: .wall(room.id, 0))
+            case "variant": if let design = room.chosenProposal { NavigationStack { RoomVariantPage(planID: room.id, proposalID: design.id) } }
+            case "compare": NavigationStack { RoomComparePage(planID: room.id) }.onAppear { second(room) }
+            default: PlaceRoute(place: .room(room.id, Self.tabs[route] ?? .design))
+            }
+        }
+    }
+
+    /// Сравнивать нужно два варианта: второй — такой же комнатой без пары предметов.
+    private func second(_ room: FloorPlan) {
+        guard room.proposals.count == 1, var plan = store.floorPlans.first(where: { $0.id == room.id }), var other = plan.proposals.first else { return }
+        other.id = UUID()
+        other.createdAt = other.createdAt.addingTimeInterval(60)
+        other.style = "Лофт"
+        other.furniture = Array(other.furniture.dropLast(2))
+        plan.proposals.append(other)
+        store.savePlan(plan)
     }
 }
 
