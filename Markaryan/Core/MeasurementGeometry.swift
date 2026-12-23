@@ -16,6 +16,17 @@ enum MeasurementGeometry {
         }
         return abs(total)/2
     }
+    /// Линия от последнего угла к `point` пересекает уже пройденные стены. Замыкающая стена ещё не нарисована — её не считаем:
+    /// иначе в Г‑образной комнате правильный угол не поставить.
+    static func crosses(_ path: [SIMD3<Float>], to point: SIMD3<Float>) -> Bool {
+        guard path.count >= 3, let from = path.last else { return false }
+        func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>) -> Float { (b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x) }
+        for i in 0..<(path.count - 2) {
+            let a = path[i], b = path[i + 1]
+            if cross(a, b, from) * cross(a, b, point) < 0 && cross(from, point, a) * cross(from, point, b) < 0 { return true }
+        }
+        return false
+    }
     static func selfIntersects(_ poly: [SIMD3<Float>]) -> Bool {
         guard poly.count >= 4 else { return false }
         func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>) -> Float { (b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x) }

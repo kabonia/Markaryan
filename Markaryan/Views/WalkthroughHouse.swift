@@ -282,23 +282,25 @@ struct WalkFloorSwitch {
 /// «Лифт» справа сверху: номера этажей столбиком (верхний — наверху), текущий — изумрудный.
 struct WalkFloorPanel: View {
     let floors: WalkFloorSwitch
+    var tone: GlassTone = .light
+    private var ink: Color { tone == .light ? Theme.ink : Theme.onScene }
 
     var body: some View {
         VStack(spacing: 0) {
             // Подпись сверху: цифры ниже — этажи, а не счётчик.
-            Text("Этаж").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(Theme.muted)
+            Text("Этаж").maketFont(13, .bold, relativeTo: .footnote).foregroundStyle(ink)
                 .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(width: 36, height: 16)
+                .frame(minWidth: 36).frame(height: 18)
                 .accessibilityHidden(true)
             ForEach(Array(floors.levels.enumerated().reversed()), id: \.element) { index, level in
                 floorButton(index: index, level: level)
             }
-            Image(systemName: "stairs").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
+            Image(systemName: "stairs").font(.footnote.weight(.bold)).foregroundStyle(ink)
                 .frame(height: 16)
                 .accessibilityHidden(true)
         }
         .padding(.top, 6).padding(.bottom, 2)
-        .glassSurface(in: MaketPlate())
+        .glassSurface(in: MaketPlate(), tone: tone)
     }
 
     private func floorButton(index: Int, level: Int) -> some View {
@@ -308,7 +310,7 @@ struct WalkFloorPanel: View {
             floors.select(level)
         } label: {
             Text("\(index + 1)").maketFont(15, .heavy, relativeTo: .subheadline).monospacedDigit()
-                .foregroundStyle(on ? Theme.onAccent : Theme.ink)
+                .foregroundStyle(on ? Theme.onAccent : ink)
                 .frame(width: 36, height: 36)
                 .background { if on { Circle().fill(Theme.accentGradient) } }
                 .frame(width: 44, height: 44)   // кружок 36, касание — 44 pt

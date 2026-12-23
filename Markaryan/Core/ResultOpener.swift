@@ -80,7 +80,7 @@ import UIKit
         case .photos: return .files
         case .priceRequest: return .priceRequest(key)
         case .ticket: return .ticket(key)
-        case .houseScans: return address.id.map { .house($0) }
+        case .houseScans: return address.id.map { .house($0) } ?? .houseOutside
         case .process: return .process(key)
         case .section: return key == "smeta" ? .estimate : .tab(.design)
         case .answer: return answerPlace(key)
@@ -351,7 +351,7 @@ struct ResultScreen: View {
             guard video != nil || !frames.isEmpty else { return .gone }
             let title = PhotoTourStore.saved().first { $0.key == key }?.title
             return .film(video, CineWalkStore.track(key), frames, title ?? (address.place == .house ? "Дом" : "Прогулка").tr)
-        case .task, .houseScans: return .page
+        case .task: return .page
         default: return .gone
         }
     }
@@ -359,7 +359,7 @@ struct ResultScreen: View {
     @ViewBuilder private func content(_ loaded: Loaded) -> some View {
         switch loaded {
         case .file(let item): MyFileViewer(item: item)
-        case .picture(let image, let title): MaketImageViewer(image: image, title: title)
+        case .picture(let image, let title): RenderResultView(image: image, title: title)
         case .document(let url, let title): document(url, title)
         case .film(let video, let track, let frames, let title):
             if let video {
@@ -368,13 +368,9 @@ struct ResultScreen: View {
                 PhotoTourScreen(frames: frames, map: nil, title: title)
             }
         case .walk(let map, let title): WalkthroughView(map: map, bodies: nil, title: title)
-        case .page: page
+        case .page: ResultTaskEditor(id: id)
         case .gone: closable { ContentUnavailableView("Результат удалён", systemImage: "trash") }
         }
-    }
-
-    @ViewBuilder private var page: some View {
-        if address.place == .task { ResultTaskEditor(id: id) } else { HouseScansView() }
     }
 
     private func document(_ url: URL, _ title: String) -> some View {

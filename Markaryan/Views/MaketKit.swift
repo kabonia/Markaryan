@@ -125,28 +125,6 @@ struct MaketStatusPill: View {
 
 // MARK: Полоска пути из шести этапов
 
-/// Путь объекта линейкой: крупное деление — этап, жёлтая заливка — пройдено.
-struct MaketSegmentBar: View {
-    /// Сколько этапов пройдено целиком.
-    let done: Int
-    /// Доля текущего этапа 0…1.
-    var current: Double = 0
-    var count = 6
-    var height: CGFloat = 20
-
-    private var progress: Double {
-        guard count > 0 else { return 0 }
-        let part = min(max(current, 0), 1)
-        return min(1, (Double(done) + (done < count ? part : 0)) / Double(count))
-    }
-
-    var body: some View {
-        MaketRuler(progress: progress, marks: count, minor: 5, height: height)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(String(format: "Этап %lld из %lld".tr, min(done + 1, count), count)))
-    }
-}
-
 // MARK: Кнопки
 
 /// Кнопка экрана: главная — жёлтая, запасная — белая с графитовой линией. Одна главная на экран.
@@ -486,287 +464,6 @@ extension MaketStatus {
     }
 }
 
-/// Бетонный макет квартиры: 3D — изометрия со стенами-«срезом» (видно мебель-места и пол), 2D — план сверху.
-/// Ярлыки комнат со статусом; касание комнаты выделяет её. Поворот — ведите пальцем по 3D.
-struct MaketModelView: View {
-    let layout: MaketLayout
-    var rooms: [MaketRoomInfo] = []
-    var threeD = true
-    @Binding var selected: UUID?
-    /// Ярлыки над комнатами: свои (деньги, площадь) вместо статусов.
-    var captions: [UUID: String] = [:]
-    var showChips = true
-    var compactChips = false
-    /// Ярлыки только у этих комнат (карточка на главной); nil — у всех.
-    var chipIDs: Set<UUID>? = nil
-    /// false — макет только смотрят (карточка на главной): без касаний и поворота.
-    var interactive = true
-    /// Замечания на макете: красные номера с подписью.
-    var pins: [MaketPin] = []
-    /// Отступы, чтобы макет не прятался под шапку и шторку.
-    var insets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
-
-    @State private var turn: Double = 0
-    @GestureState private var dragTurn: Double = 0
-
-    private var angle: Double { turn + dragTurn }
-
-    var body: some View {
-        GeometryReader { proxy in
-            let frame = CGRect(x: insets.leading, y: insets.top,
-                               width: max(10, proxy.size.width - insets.leading - insets.trailing),
-                               height: max(10, proxy.size.height - insets.top - insets.bottom))
-            let projection = MaketProjection(layout: layout, threeD: threeD, angle: angle, frame: frame)
-            ZStack {
-                Canvas { context, _ in draw(context, projection) }
-                if showChips {
-                    ForEach(visibleChips(projection)) { room in
-                        chip(room, at: projection.point(room.label, z: 0))
-                    }
-                }
-                ForEach(pins) { pin in
-                    MaketPinView(pin: pin).position(projection.point(pin.point, z: 0))
-                }
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(coordinateSpace: .local) { location in
-                let hit = layout.rooms.last { projection.floorPath($0).contains(location) }
-                Haptics.selection()
-                withAnimation(.snappy) { selected = hit?.id == selected ? nil : hit?.id }
-            }
-            .gesture(rotate, including: threeD ? .all : .subviews)
-            .allowsHitTesting(interactive)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(threeD ? "Макет квартиры в 3D" : "План квартиры"))
-    }
-
-    /// Ярлыки без наложений: выбранная комната первой, затем крупные; ярлык, который налез бы на уже
-    /// поставленный, не показываем (а не сокращаем подпись).
-    private func visibleChips(_ projection: MaketProjection) -> [MaketLayout.Room] {
-        let candidates = layout.rooms.filter { (chipIDs?.contains($0.id) ?? true) || $0.id == selected }
-        let ordered = candidates.sorted { a, b in
-            if a.id == selected { return true }
-            if b.id == selected { return false }
-            return MaketLayout.area(a.outline) > MaketLayout.area(b.outline)
-        }
-        var taken: [CGRect] = []
-        var out: [MaketLayout.Room] = []
-        for room in ordered {
-            let name = captions[room.id] ?? rooms.first { $0.id == room.id }?.name ?? room.name.tr
-            let width = CGFloat(name.count) * (compactChips ? 7.8 : 8.8) + (compactChips ? 44 : 54)
-            let height: CGFloat = (compactChips ? 30 : 36) + (threeD ? 0 : 12)
-            let at = projection.point(room.label, z: 0)
-            let rect = CGRect(x: at.x - width / 2, y: at.y - (compactChips ? 22 : 30) - height, width: width, height: height + 14)
-                .insetBy(dx: -3, dy: -2)
-            if taken.contains(where: { $0.intersects(rect) }) { continue }
-            taken.append(rect)
-            out.append(room)
-        }
-        return out
-    }
-
-    private var rotate: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .updating($dragTurn) { value, state, _ in state = Double(value.translation.width) / 180 }
-            .onEnded { value in turn += Double(value.translation.width) / 180 }
-    }
-
-    private func draw(_ context: GraphicsContext, _ p: MaketProjection) {
-        // Тень под макетом.
-        if threeD, let bounds = p.footprint {
-            context.fill(Path(ellipseIn: bounds.insetBy(dx: -18, dy: -6).offsetBy(dx: 0, dy: 16)),
-                         with: .color(Theme.Model.shadow.opacity(0.5)))
-        }
-        // Полы.
-        for room in layout.rooms {
-            let path = p.floorPath(room)
-            let on = room.id == selected
-            context.fill(path, with: .color(on ? Theme.Model.floorSelected : Theme.Model.floor))
-            if !threeD {
-                context.stroke(path, with: .color(Theme.Model.cable.opacity(0.85)), lineWidth: 3.2)
-            }
-        }
-        guard threeD else {
-            drawDimensions(context, p)
-            return
-        }
-        // Стены: от дальних к ближним.
-        var faces: [(depth: Double, path: Path, lit: Bool, top: Path)] = []
-        for room in layout.rooms {
-            let h = min(room.height, 3) * 0.8
-            let pts = room.outline
-            for i in pts.indices {
-                let a = pts[i], b = pts[(i + 1) % pts.count]
-                var face = Path()
-                face.move(to: p.point(a, z: 0)); face.addLine(to: p.point(b, z: 0))
-                face.addLine(to: p.point(b, z: h)); face.addLine(to: p.point(a, z: h)); face.closeSubpath()
-                var top = Path()
-                top.move(to: p.point(a, z: h)); top.addLine(to: p.point(b, z: h))
-                let mid = PlanPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
-                let dir = p.rotated(b) - p.rotated(a)
-                faces.append((p.depth(mid), face, abs(dir.x) >= abs(dir.y), top))
-            }
-        }
-        for face in faces.sorted(by: { $0.depth < $1.depth }) {
-            context.fill(face.path, with: .color(face.lit ? Theme.Model.wallLit : Theme.Model.wallShade))
-            context.stroke(face.path, with: .color(Theme.Model.edge), lineWidth: 0.6)
-            context.stroke(face.top, with: .color(Theme.Model.wallTop), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
-            context.stroke(face.top, with: .color(Theme.Model.edge), lineWidth: 0.5)
-        }
-    }
-
-    /// Размеры плана (2D): общая ширина сверху и длина слева — тонкие линии с засечками и подписью в метрах.
-    private func drawDimensions(_ context: GraphicsContext, _ p: MaketProjection) {
-        let all = layout.rooms.flatMap(\.outline)
-        guard let minX = all.map(\.x).min(), let maxX = all.map(\.x).max(),
-              let minY = all.map(\.y).min(), let maxY = all.map(\.y).max(), maxX - minX > 0.5, maxY - minY > 0.5 else { return }
-        let a = p.point(PlanPoint(x: minX, y: minY), z: 0)
-        let b = p.point(PlanPoint(x: maxX, y: minY), z: 0)
-        let c = p.point(PlanPoint(x: minX, y: maxY), z: 0)
-        let color = Theme.Model.cable.opacity(0.7)
-        var top = Path()
-        top.move(to: CGPoint(x: a.x, y: a.y - 18)); top.addLine(to: CGPoint(x: b.x, y: b.y - 18))
-        top.move(to: CGPoint(x: a.x, y: a.y - 24)); top.addLine(to: CGPoint(x: a.x, y: a.y - 12))
-        top.move(to: CGPoint(x: b.x, y: b.y - 24)); top.addLine(to: CGPoint(x: b.x, y: b.y - 12))
-        context.stroke(top, with: .color(color), lineWidth: 1)
-        var left = Path()
-        left.move(to: CGPoint(x: a.x - 18, y: a.y)); left.addLine(to: CGPoint(x: c.x - 18, y: c.y))
-        left.move(to: CGPoint(x: a.x - 24, y: a.y)); left.addLine(to: CGPoint(x: a.x - 12, y: a.y))
-        left.move(to: CGPoint(x: c.x - 24, y: c.y)); left.addLine(to: CGPoint(x: c.x - 12, y: c.y))
-        context.stroke(left, with: .color(color), lineWidth: 1)
-        let width = Text(Units.length(maxX - minX, digits: 1)).font(.footnote.weight(.semibold)).foregroundColor(Theme.muted)
-        let depth = Text(Units.length(maxY - minY, digits: 1)).font(.footnote.weight(.semibold)).foregroundColor(Theme.muted)
-        let topMid = CGPoint(x: (a.x + b.x) / 2, y: a.y - 18)
-        context.fill(Path(roundedRect: CGRect(x: topMid.x - 30, y: topMid.y - 9, width: 60, height: 18), cornerRadius: 4), with: .color(Theme.background))
-        context.draw(width, at: topMid)
-        var rotated = context
-        let leftMid = CGPoint(x: a.x - 18, y: (a.y + c.y) / 2)
-        rotated.translateBy(x: leftMid.x, y: leftMid.y)
-        rotated.rotate(by: .degrees(-90))
-        rotated.fill(Path(roundedRect: CGRect(x: -30, y: -9, width: 60, height: 18), cornerRadius: 4), with: .color(Theme.background))
-        rotated.draw(depth, at: .zero)
-    }
-
-    @ViewBuilder private func chip(_ room: MaketLayout.Room, at point: CGPoint) -> some View {
-        let info = rooms.first { $0.id == room.id }
-        let on = selected == room.id
-        let dimmed = selected != nil && !on
-        let status = info?.status ?? .idle
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                if captions[room.id] == nil { MaketStatusDot(status: status, size: compactChips ? 18 : 22) }
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(captions[room.id] ?? info?.name ?? room.name.tr)
-                        .font((compactChips ? Font.footnote : Font.subheadline).weight(.heavy))
-                        .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.ink)
-                        .lineLimit(1)
-                    // На плане (2D) — площадь под названием, как на макете.
-                    if !threeD && captions[room.id] == nil {
-                        Text(Units.area(MaketLayout.area(room.outline), digits: 1))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.muted)
-                            .lineLimit(1)
-                    }
-                }
-            }
-            .padding(.leading, captions[room.id] == nil ? 5 : 12).padding(.trailing, 12)
-            .frame(minHeight: compactChips ? 28 : 34)
-            .background(on ? Theme.selectedChip : Color.white, in: MaketPlate(limit: 10))
-            .shadow(color: Theme.Model.shadow, radius: 6, x: 0, y: 3)
-            Rectangle().fill(Color.white).frame(width: 2, height: compactChips ? 10 : 16)
-            Circle().fill(status.fill).frame(width: 10, height: 10)
-                .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
-        }
-        .opacity(dimmed ? 0.62 : 1)
-        .fixedSize()
-        .position(x: point.x, y: point.y - (compactChips ? 22 : 30))
-        .onTapGesture {
-            Haptics.selection()
-            withAnimation(.snappy) { selected = on ? nil : room.id }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: (info?.name ?? room.name.tr) + (info.map { ", " + $0.statusTitle.tr } ?? "")))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-/// Проекция плана на экран: изометрия 3/4 сверху (3D) или вид сверху (2D), вписанная в рамку.
-struct MaketProjection {
-    let threeD: Bool
-    let angle: Double
-    let center: PlanPoint
-    private var scale: CGFloat = 1
-    private var offset: CGPoint = .zero
-    private(set) var footprint: CGRect?
-
-    init(layout: MaketLayout, threeD: Bool, angle: Double, frame: CGRect) {
-        self.threeD = threeD
-        self.angle = threeD ? angle : 0
-        let all = layout.rooms.flatMap(\.outline)
-        let xs = all.map(\.x), ys = all.map(\.y)
-        center = PlanPoint(x: ((xs.min() ?? 0) + (xs.max() ?? 1)) / 2, y: ((ys.min() ?? 0) + (ys.max() ?? 1)) / 2)
-        var raw: [CGPoint] = []
-        for room in layout.rooms {
-            let h = min(room.height, 3) * 0.8
-            for point in room.outline {
-                raw.append(project(point, z: 0))
-                if threeD { raw.append(project(point, z: h)) }
-            }
-        }
-        guard let minX = raw.map(\.x).min(), let maxX = raw.map(\.x).max(),
-              let minY = raw.map(\.y).min(), let maxY = raw.map(\.y).max() else { return }
-        let width = max(maxX - minX, 0.5), height = max(maxY - minY, 0.5)
-        // Место под ярлыки сверху.
-        let room = frame.inset(by: UIEdgeInsets(top: 44, left: 8, bottom: 8, right: 8))
-        scale = min(room.width / width, room.height / height, 120)
-        offset = CGPoint(x: room.midX - (minX + maxX) / 2 * scale, y: room.midY - (minY + maxY) / 2 * scale)
-        let floor = layout.rooms.flatMap(\.outline).map { point($0, z: 0) }
-        if let fx = floor.map(\.x).min(), let gx = floor.map(\.x).max(), let fy = floor.map(\.y).min(), let gy = floor.map(\.y).max() {
-            footprint = CGRect(x: fx, y: gy - (gy - fy) * 0.25, width: gx - fx, height: (gy - fy) * 0.25)
-        }
-    }
-
-    /// Точка плана, повёрнутая вокруг центра макета.
-    func rotated(_ p: PlanPoint) -> PlanPoint {
-        let dx = p.x - center.x, dy = p.y - center.y
-        let c = cos(angle), s = sin(angle)
-        return PlanPoint(x: dx * c - dy * s, y: dx * s + dy * c)
-    }
-
-    private func project(_ p: PlanPoint, z: Double) -> CGPoint {
-        let r = rotated(p)
-        if threeD {
-            let u = (r.x - r.y) * 0.866
-            // Изометрия ~40° сверху: высота стен видна, пол не сплющен в полоску.
-            let v = (r.x + r.y) * 0.58 - z * 0.95
-            return CGPoint(x: u, y: v)
-        }
-        return CGPoint(x: r.x, y: r.y)
-    }
-
-    func point(_ p: PlanPoint, z: Double) -> CGPoint {
-        let raw = project(p, z: z)
-        return CGPoint(x: raw.x * scale + offset.x, y: raw.y * scale + offset.y)
-    }
-
-    /// Глубина для порядка рисования: больше — ближе к зрителю.
-    func depth(_ p: PlanPoint) -> Double {
-        let r = rotated(p)
-        return r.x + r.y
-    }
-
-    func floorPath(_ room: MaketLayout.Room) -> Path {
-        var path = Path()
-        guard let first = room.outline.first else { return path }
-        path.move(to: point(first, z: 0))
-        for p in room.outline.dropFirst() { path.addLine(to: point(p, z: 0)) }
-        path.closeSubpath()
-        return path
-    }
-}
-
 // MARK: - Карточка-строка «Макет»
 
 /// Строка списка: ролик функции, заголовок, подпись и что-то справа.
@@ -852,6 +549,11 @@ enum MaketWalls {
     /// «Стена Б · 3,20 м» — одно имя стены для мастера, примерки и правки плана.
     static func title(_ index: Int, length: Double) -> String { title(index) + " · " + Units.length(length) }
 
+    /// Стена редактора («Стена А · 3,20 м»); перегородка внутри комнаты буквы не имеет.
+    static func title(_ wall: WallSide, names: WallNames) -> String {
+        names.side(wall.number).map { title($0, length: wall.length) } ?? "Перегородка".tr + " · " + Units.length(wall.length)
+    }
+
     /// Стороны контура: начало, конец, длина.
     static func sides(_ plan: FloorPlan) -> [(a: PlanPoint, b: PlanPoint, length: Double)] {
         let outline = plan.outline
@@ -868,6 +570,10 @@ extension MaketRoomInfo {
     static func tasks(of planID: UUID, plans: [FloorPlan], tasks: [ProjectTask]) -> [ProjectTask] {
         RoomTasks.tasks(of: planID, plans: plans, tasks: tasks)
     }
+}
+
+extension WallNames {
+    func title(_ wall: WallSide) -> String { MaketWalls.title(wall, names: self) }
 }
 
 /// Место шара Ники в ряду плавающих кнопок действий: пустое, 54 pt. Сам шар один — в окне помощника; пока его не

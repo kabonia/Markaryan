@@ -288,7 +288,7 @@ struct FloorPlansView: View {
                     startRow(icon: "scribble.variable", palette: .pink, title: "Нарисовать пальцем", lead: "Как на бумаге", subtitle: "комната, квартира или дом — стены выпрямятся, размеры впишете")
                 }
                 Divider().padding(.leading, 76)
-                NavigationLink { ManualRoomView() } label: {
+                NavigationLink { MaketManualRoomView() } label: {
                     startRow(icon: "square.dashed", palette: .orange, title: "Ввести размеры", lead: "3 числа", subtitle: "ширина, длина и высота потолка")
                 }
                 Divider().padding(.leading, 76)
@@ -331,7 +331,7 @@ struct FloorPlansView: View {
                 Button { store.showHouseScan = true } label: {
                     DesignTile(icon: "house.lodge.fill", title: "Макет дома снаружи", subtitle: "стены, окна, крыша и площади", badge: "Новое", palette: .blue, lead: "Обход")
                 }
-                NavigationLink { AIVisionStudioView(initialStyle: .object) } label: {
+                NavigationLink { FacadeView() } label: {
                     DesignTile(icon: "house.and.flag.fill", title: "Фасад и участок", subtitle: "дом, крыша и забор в новом виде", badge: nil, palette: .green, lead: "Снаружи")
                 }
                 NavigationLink { UserMaterialsView() } label: {

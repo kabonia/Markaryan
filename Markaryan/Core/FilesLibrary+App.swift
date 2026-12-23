@@ -172,7 +172,7 @@ import UIKit
     /// «Проверка сметы · ООО Ремонт»: в «Оплаченных» полок нет — вид пишем словом.
     static func archiveTitle(_ entry: FileEntry) -> String {
         if entry.data == .presentation { return "Презентация".tr + " · " + entry.title }
-        if entry.data == .marketEstimate { return "Смета по рынку".tr + " · " + entry.title }
+        if entry.data == .marketEstimate { return "Цена этого дизайна".tr + " · " + entry.title }
         guard entry.data == .savedResult, let kind = SavedResultKind(key: entry.key), entry.title != kind.title.tr else { return entry.title }
         return kind.title.tr + " · " + entry.title
     }
@@ -244,7 +244,7 @@ extension PhotoDate {
 extension ProjectPhoto {
     /// Картинка ИИ, сохранённая в объект: приложение подписывает её само — на языке, который тогда стоял.
     var madeByAI: Bool {
-        ["Визуализация", "Дизайн по фото", "Рендер HD", "Черновик", "Фасад и участок", "Примерка отделки"].contains {
+        ["Визуализация", "Дизайн по фото", "Рендер", "Картинка 3D", "Черновик", "Фасад и участок", "Примерка отделки"].contains {
             caption.hasPrefix($0) || caption.hasPrefix($0.tr)
         }
     }

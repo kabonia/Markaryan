@@ -318,6 +318,13 @@ final class TaskCenter: ObservableObject {
         if shelf.setAddress(items[index].id, address) { shelf.save(Self.shelfURL) }
     }
 
+    /// Результат задачи виден на странице самой вещи (дом с рендером): «Открыть» ведёт туда — и после перезапуска приложения. Звать
+    /// сразу после `LiveProgress.start`.
+    func lead(_ id: String, to address: ResultAddress) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].address = address
+    }
+
     /// Готовое удалили — плашка о нём не нужна. Прогулку и дом после перезапуска открыть нечем — честно ведём в раздел.
     func refreshReady() {
         for item in items where item.finished && !item.failed && openers[item.id] == nil {
@@ -667,15 +674,5 @@ struct StopTaskConfirmation: ViewModifier {
             Text((TaskCenter.resumes(task.id) ? "Запустите ещё раз — продолжим с того же места, второй раз не спишем."
                 : "Картинка, которую ИИ уже рисует, будет оплачена.").tr)
         }
-    }
-}
-
-/// «Спрятать этот экран»: экран задачи закрывается, а задача идёт дальше — её видно на плашке поверх приложения.
-struct MinimizeTaskButton: View {
-    var action: () -> Void
-    var body: some View {
-        Button { Haptics.tap(); action() } label: { MaketButtonFace(title: AIWait.hideScreen, icon: "chevron.down", wide: false) }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-            .padding(.top, 8)
     }
 }

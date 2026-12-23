@@ -26,6 +26,13 @@ struct UserMaterial: Codable, Identifiable, Hashable {
     /// Цена за м², если знаете (для расчёта сколько стоит).
     var pricePerM2: Double?
     var createdAt = Date()
+    /// Краска, а не плитка: считается банками.
+    var paint: Bool? = nil
+    /// Сколько м² в упаковке и сколько она стоит, если знаете.
+    var packM2: Double? = nil
+    var packPrice: Double? = nil
+    /// Отпечаток снимка: то же фото ещё раз ИИ не узнаёт заново.
+    var source: String? = nil
 
     var key: String { "user-\(id.uuidString)" }
     var sizeMeters: CGSize { CGSize(width: max(0.02, widthCM / 100), height: max(0.02, heightCM / 100)) }
@@ -117,6 +124,34 @@ enum UserMaterialFiles {
         items.insert(material, at: 0)
         UserMaterialFiles.save(items)
         return material
+    }
+
+    /// Исправить название, размер, цену; `image` — новое фото образца.
+    func update(_ material: UserMaterial, image: UIImage? = nil) {
+        guard let index = items.firstIndex(where: { $0.id == material.id }) else { return }
+        if let image, let data = Self.prepare(image)?.jpegData(compressionQuality: 0.88) { try? data.write(to: UserMaterialFiles.imageURL(material.id), options: .atomic) }
+        items[index] = material
+        UserMaterialFiles.save(items)
+    }
+
+    func found(_ source: String) -> UserMaterial? { items.first { $0.source == source } }
+
+    /// Вернуть удалённое («Отменить»): запись и её картинку.
+    func restore(_ material: UserMaterial, image: Data, at index: Int) {
+        try? image.write(to: UserMaterialFiles.imageURL(material.id), options: .atomic)
+        items.insert(material, at: min(max(0, index), items.count))
+        UserMaterialFiles.save(items)
+    }
+
+    /// Фото стен из прежнего отдельного хранилища (WallMaterials): список там жил, пока открыт экран, а снимок остался.
+    /// Переносим его сюда — человек впишет название и размер.
+    func adoptWallPhotos() {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("WallMaterials", isDirectory: true)
+        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil), !files.isEmpty else { return }
+        for file in files where file.pathExtension == "jpg" {
+            if let image = UIImage(contentsOfFile: file.path) { add(image: image, name: "", uses: [.wall], width: 30, height: 30, price: nil) }
+        }
+        try? FileManager.default.removeItem(at: folder)
     }
 
     func delete(_ id: UUID) {
