@@ -298,19 +298,19 @@ struct ServerAIClient: AIEngine {
         }
     }
 
+    /// «Сравнить магазины»: цены разных магазинов города на каждую позицию. Прежний сервер признака `shops` не знает и отвечает
+    /// обычным поиском цен — его источники тоже подходят (`ShopSearchAnswer`). `prefer` — сайты, где цены этого списка уже есть.
+    func shopPrices(city: String, items: [[String: Any]], prefer: [String], requestKey: String) async throws -> Data {
+        let body: [String: Any] = ["city": city, "items": items, "shops": true, "prefer": prefer, "requestKey": requestKey]
+        return try JSONSerialization.data(withJSONObject: try await post("v1/ai/price-estimate", body, timeout: 280))
+    }
+
     /// Market prices with sources for every material and work of a design project (the server searches the web).
     func priceEstimate(city: String, items: [MarketEstimateRequestItem], requestKey: String? = nil) async throws -> MarketEstimate {
         var body: [String: Any] = ["city": city, "items": items.map(\.dictionary)]
         if let requestKey { body["requestKey"] = requestKey }
         let json = try await post("v1/ai/price-estimate", body, timeout: 280)
         return try JSONDecoder().decode(MarketEstimate.self, from: JSONSerialization.data(withJSONObject: json))
-    }
-
-    /// «Сравнить магазины»: цены разных магазинов города на каждую позицию. Прежний сервер признака `shops` не знает и отвечает
-    /// обычным поиском цен — его источники тоже подходят (`ShopSearchAnswer`). `prefer` — сайты, где цены этого списка уже есть.
-    func shopPrices(city: String, items: [[String: Any]], prefer: [String], requestKey: String) async throws -> Data {
-        let body: [String: Any] = ["city": city, "items": items, "shops": true, "prefer": prefer, "requestKey": requestKey]
-        return try JSONSerialization.data(withJSONObject: try await post("v1/ai/price-estimate", body, timeout: 280))
     }
 
     /// Name of a long job for the «готово» notification; nil — a quick request that does not need the background session.
