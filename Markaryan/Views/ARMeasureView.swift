@@ -472,7 +472,11 @@ struct ARMeasureView: View {
     /// Снимок AR для «Отправить»: лист открывается по самому снимку — не пустым, если снимок ещё не дошёл до экрана.
     @State private var snapshot: SnapshotShare?
     private struct SnapshotShare: Identifiable { let id = UUID(); let image: UIImage }
-    private var cameraOn: Bool { model.supported && model.permission }
+    /// Для снимков экрана: полоса и крестик поверх ровного фона — в симуляторе камеры нет.
+    private let shot: [SIMD3<Float>]?
+    private var cameraOn: Bool { shot != nil || (model.supported && model.permission) }
+
+    init(shot: [SIMD3<Float>]? = nil) { self.shot = shot }
 
     /// Название — то же слово, что на плитке, с которой пришли.
     private var title: String {
@@ -484,7 +488,11 @@ struct ARMeasureView: View {
         ZStack {
             if cameraOn {
                 Color.black.ignoresSafeArea()
-                ARCameraView(model: model).ignoresSafeArea().hidesAssistantOrb()
+                if shot == nil {
+                    ARCameraView(model: model).ignoresSafeArea().hidesAssistantOrb()
+                } else {
+                    Theme.rgb(0x8C8A84).ignoresSafeArea().hidesAssistantOrb()
+                }
                 CameraReticle(ready: model.ready)
                 hud
             } else {
@@ -526,6 +534,11 @@ struct ARMeasureView: View {
         forRoom = start == .room
         retaking = forRoom ? RoomRetaking.shared.take() : nil
         if start != .length { model.mode = .area }
+        if let shot {
+            model.points = shot
+            model.ready = true
+            return
+        }
         model.checkExistingAccess()
     }
 
@@ -651,7 +664,8 @@ struct ARMeasureView: View {
                 PrimaryButton(title: "Готово", icon: "checkmark") { finish() }
                 CameraStripButton(symbol: "arrow.counterclockwise", title: "Ещё замер") { model.reset() }
             } else {
-                PrimaryButton(title: pointTitle, icon: "plus") { mark() }.disabled(!model.ready)
+                // Рядом ещё две кнопки: на узком экране слово важнее значка.
+                PrimaryButton(title: pointTitle, icon: model.mode == .area && model.surface == .floor ? nil : "plus") { mark() }.disabled(!model.ready)
                 if model.mode == .area, model.surface == .floor {
                     CameraStripButton(symbol: "checkmark", title: "Готово", enabled: model.measured) { finish() }
                 }

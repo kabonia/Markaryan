@@ -31,6 +31,13 @@ acceptance
 acceptance-check
 apartment-estimate
 ar-measure
+measure-floor
+measure-ruler
+measure-finish
+measure-retake
+measure-result-floor
+measure-result-wall
+measure-result-length
 asbuilt
 asbuilt-hub
 asbuilt-start
