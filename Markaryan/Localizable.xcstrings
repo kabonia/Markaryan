@@ -445382,6 +445382,52 @@
           }
         }
       }
+    },
+    "Сравним стены, двери, окна и высоту с планом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We compare walls, doors, windows and height with the plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparamos paredes, puertas, ventanas y altura con el plano."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将墙、门、窗和层高与平面图对比。"
+          }
+        }
+      }
+    },
+    "Покажем, где и на сколько разошлось.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We show what differs and by how much."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostramos qué difiere y cuánto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示哪里不同、差多少。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
