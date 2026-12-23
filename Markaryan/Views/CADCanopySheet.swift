@@ -39,9 +39,9 @@ struct CADCanopySheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                CADSheetHeader(title: "Навес с раскроем")
-                Text("Металлокаркас навеса: стойки, фермы и прогоны. Раскрой по хлыстам 6 м, масса металла, модель IFC и STEP для производства.")
-                    .maketFont(14, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
+                WindowHeader(title: "Раскрой для цеха")
+                Text("Стойки, фермы и прогоны навеса: сколько металла, как резать хлысты по 6 м, и модель для цеха (IFC, STEP).")
+                    .font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 ParamCard("Форма", icon: canopy.shape.icon, palette: .teal) {
                     OptionChips(CADCanopy.Shape.allCases.map { ($0.rawValue, $0.title) },
@@ -61,17 +61,13 @@ struct CADCanopySheet: View {
                     // Цена и задача — только для тех размеров, для которых посчитаны; поменяли размеры — «Посчитать цену».
                     if let quote = runner.quote {
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack(spacing: 12) {
-                                CADIconTile(icon: "ruler")
-                                Text(String(format: "Рам: %lld · площадь %@".tr, quote.summary.frames ?? 0, Units.area(quote.summary.area ?? 0)))
-                                    .maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(2)
-                                Spacer(minLength: 0)
-                            }
-                            Rectangle().fill(Theme.stroke).frame(height: 0.75)
+                            Text(String(format: "Рам: %lld · площадь %@".tr, quote.summary.frames ?? 0, Units.area(quote.summary.area ?? 0)))
+                                .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                            MWDivider()
                             CADPriceRow(credits: quote.credits)
                         }
-                        .padding(14)
-                        .panelCard(20)
+                        .padding(16)
+                        .softCard()
                     }
                     if let cutting = runner.job?.cutting { cuttingCard(cutting) }
                     CADJobControls(runner: runner)
@@ -80,17 +76,20 @@ struct CADCanopySheet: View {
                         focused = nil
                         let snapshot = canopy
                         quoted = snapshot
-                        Task { await runner.prepare(payload: snapshot.json(name: title), formats: ["ifc", "step", "csv"], title: title) }
+                        let object = ObjectSync.currentObject.flatMap(UUID.init(uuidString:))
+                        Task {
+                            await runner.prepare(payload: snapshot.json(name: title), formats: ["ifc", "step", "csv"], title: title, scope: .canopy, object: object)
+                        }
                     }
                     .disabled(runner.working || runner.loading)
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 22)
+            .padding(.horizontal, 20)
             .padding(.bottom, 24)
+            .readableWidth()
         }
         .scrollIndicators(.hidden)
-        .background { MeshBackground() }
+        .screenBackground()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onDisappear { runner.close() }
@@ -100,21 +99,21 @@ struct CADCanopySheet: View {
     private func cuttingCard(_ cutting: CADExport.Cutting) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Раскрой").maketFont(15, .heavy, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                Text("Раскрой").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
-                Text(String(format: "%@ кг".tr, CalculationEngine.format(cutting.kg))).maketFont(14, .bold, relativeTo: .subheadline).monospacedDigit().foregroundStyle(Theme.ink)
+                Text(String(format: "%@ кг".tr, CalculationEngine.format(cutting.kg))).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
             }
             ForEach(cutting.totals) { total in
                 HStack(alignment: .firstTextBaseline) {
-                    Text(total.profile).maketFont(14, .semibold, relativeTo: .subheadline).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(total.profile).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Spacer(minLength: 8)
                     Text(String(format: "%@ · хлыстов: %lld · отход %@ %%".tr, Units.run(total.meters), total.bars, CalculationEngine.format(total.wastePct)))
-                        .maketFont(13, .medium, relativeTo: .footnote).monospacedDigit().foregroundStyle(Theme.muted)
+                        .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
                 }
             }
         }
-        .padding(14)
-        .panelCard(20)
+        .padding(16)
+        .softCard()
     }
 
     private func profileField(_ title: String, _ keyPath: WritableKeyPath<CADCanopy, String>) -> some View {

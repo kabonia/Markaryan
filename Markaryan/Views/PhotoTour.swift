@@ -1247,34 +1247,7 @@ struct MyFileViewer: View {
     }
 }
 
-// MARK: - Ссылка для клиента: прогулка открывается в браузере без приложения (/w/<id>, 60 дней)
-
-enum WalkShareLink {
-    static func create(frames: [PhotoTourFrame], title: String, rooms: [String]) async throws -> URL {
-        guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Ссылки работают через сервер приложения.") }
-        var request = AIServerConfig.request(base, "v1/share/walk", method: "POST", timeout: 180)
-        let items: [[String: Any]] = frames.prefix(12).enumerated().compactMap { index, frame in
-            guard let data = shrink(frame.image).jpegData(compressionQuality: 0.82) else { return nil }
-            return ["image": data.base64EncodedString(), "room": rooms.indices.contains(index) ? rooms[index] : ""]
-        }
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["title": title, "lang": AppLanguage.code, "frames": items])
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200...299).contains(status), let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let link = json["url"] as? String, let url = URL(string: link) else { throw ClaudeError.from(data, status: status) }
-        return url
-    }
-
-    /// Для браузера хватает 1600 px по длинной стороне: страница грузится быстро и на мобильном интернете.
-    private static func shrink(_ image: UIImage, maxSide: CGFloat = 1600) -> UIImage {
-        let scale = min(1, maxSide / max(image.size.width, image.size.height))
-        guard scale < 1 else { return image }
-        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-    }
-}
+// MARK: - Сохранённая прогулка
 
 /// Карточка сохранённой прогулки в «Мои файлы»: обложка, название, дата, «Смотреть».
 struct SavedWalkCard: View {
