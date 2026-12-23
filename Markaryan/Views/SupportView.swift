@@ -397,12 +397,9 @@ struct SupportAssistantChat: View {
     var body: some View {
         HelperChatContent { callOperator() }
             .navigationTitle(Text("Ника · поддержка"))
-            .navigationBarTitleDisplayMode(.inline)
+            .windowBar(shown: showsDone) { dismiss() }
             .hidesFloatingTabBar()
             .toolbar {
-                if showsDone {
-                    ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) }
-                }
                 // «Позвать оператора» — подписанной кнопкой на виду над полем ввода (HelperChatContent), а не пунктом в «…»;
                 // здесь — только второстепенное, под подписанным «Ещё».
                 ToolbarItem(placement: .topBarTrailing) { menu }
@@ -532,7 +529,7 @@ struct SupportComposeView: View {
     var body: some View {
         if let sent {
             SupportTicketView(ticketID: sent)
-                .toolbar { if sheet { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) } } }
+                .windowBar(shown: sheet) { dismiss() }
         } else {
             form
         }

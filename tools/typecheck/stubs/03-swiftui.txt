@@ -666,6 +666,7 @@ extension View {
  nonisolated func toolbarBackground<S: ShapeStyle>(_ s: S, for b: ToolbarPlacement...) -> some View
  nonisolated func toolbarBackground(_ s: Visibility, for b: ToolbarPlacement...) -> some View
  nonisolated func toolbarColorScheme(_ s: ColorScheme?, for b: ToolbarPlacement...) -> some View
+ nonisolated func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> some View
  nonisolated func toolbarTitleDisplayMode(_ m: ToolbarTitleDisplayMode) -> some View
  nonisolated func toolbarTitleMenu<C: View>(@ViewBuilder content: () -> C) -> some View
  nonisolated func toolbarRole(_ m: ToolbarRole) -> some View

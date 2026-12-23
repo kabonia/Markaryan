@@ -842,6 +842,7 @@ struct MaketActionRowLabel: View {
                     .foregroundStyle(tone.detailInk)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    .wholeWords(detail.tr)
             }
             if let priceKind {
                 HubPriceCaption(kind: priceKind).padding(.top, 1)

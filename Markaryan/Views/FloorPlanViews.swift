@@ -363,7 +363,7 @@ struct PlanStat: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
-            Text(title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(title.tr.wordLines).minimumScaleFactor(0.85)
+            Text(title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2).minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(12).softCard(radius: 16)
     }

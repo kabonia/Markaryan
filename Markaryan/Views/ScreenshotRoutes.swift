@@ -36,8 +36,6 @@ enum ScreenshotRoute {
     /// внутренний — и на экране оставалась пустая белая страница со стрелкой.
     static func isWholeApp(_ route: String) -> Bool {
         if ["root", "tour", "nav-selftest"].contains(route) || frame[route] != nil { return true }
-        // Экраны «Денег» — с панелью вкладок, как в приложении; их окна — сами по себе.
-        if route.hasPrefix("money-") { return !MoneyDemoRoute.windows.contains(String(route.dropFirst("money-".count))) }
         let sample = "maket-a2-"
         guard route.hasPrefix(sample) else { return false }
         let name = String(route.dropFirst(sample.count))

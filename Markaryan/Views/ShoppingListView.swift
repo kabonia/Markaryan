@@ -1066,7 +1066,8 @@ private struct WhereToBuyQuerySheet: View {
             }
             .screenBackground(mesh: false)
             .navigationTitle("Где купить")
-            .windowBar { dismiss() }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) } }
         }
         .presentationDetents([.medium, .large])
     }

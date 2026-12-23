@@ -84,6 +84,17 @@ extension String {
     var wordLines: Int { contains { $0.isWhitespace || $0 == "-" || $0 == "‑" || $0 == "/" } ? 2 : 1 }
 }
 
+extension View {
+    /// Слова в узкой строке целиком, без переноса по слогам. Своего выключателя у SwiftUI нет: переносы он берёт из словаря
+    /// языка набора, поэтому называем язык с другим алфавитом — в нём этих слов нет. Китайский не трогаем: там от языка
+    /// зависит начертание. `spoken` — тот же текст: VoiceOver читает его на языке приложения.
+    func wholeWords(_ spoken: String) -> some View {
+        let code = AppLanguage.code
+        return typesettingLanguage(Locale.Language(identifier: code.hasPrefix("ru") ? "en" : "ru"), isEnabled: !code.hasPrefix("zh"))
+            .accessibilityLabel(Text(verbatim: spoken))
+    }
+}
+
 // MARK: - Форма плашек
 
 /// Форма кнопок, чипов, меток и плашек вида: скруглённый прямоугольник вместо капсул и кружков. Скругление 14, у низких
