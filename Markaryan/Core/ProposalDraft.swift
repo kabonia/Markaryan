@@ -153,8 +153,10 @@ enum ProposalDraftStore {
     static func issued(_ id: UUID, copy: Bool = false) -> String { (copy ? "copy-" : "issued-") + id.uuidString }
     static func isIssued(_ key: String) -> Bool { key.hasPrefix("issued-") || key.hasPrefix("copy-") }
 
+    /// Имя файла: буквы и цифры, остальное — дефисом. Номер сметы приходит с сервера — в путь он как есть не идёт.
     private static func file(_ key: String) -> URL {
-        ProposalRecord.folder.appendingPathComponent("Drafts", isDirectory: true).appendingPathComponent(DocDraftStore.name(key) + ".json")
+        let name = String(key.prefix(80).map { $0.isLetter || $0.isNumber ? $0 : "-" })
+        return ProposalRecord.folder.appendingPathComponent("Drafts", isDirectory: true).appendingPathComponent(name + ".json")
     }
 
     static func load(_ key: String) -> ProposalDraft? {

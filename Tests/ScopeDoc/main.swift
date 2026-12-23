@@ -278,7 +278,7 @@ for house in file.houses {
     var edits = workspace(small)
     check(house.own.count == 4 && edits.ownPrices.count == 4, "все четыре строки нашлись: \(edits.ownPrices)")
     compare(small.chosen(edits).result, house.owned[0], "дом 10 × 9")
-    // «Изменить» → другие размеры: цены, «не считаем» и своя строка переехали.
+    // «Изменить» → другие размеры, второй этаж и сваи: лента была 3.2, стала 3.3. Цены, «не считаем» и своя строка — на месте.
     check(edits.addOwn("Забор", sum: 90_000), "своя строка")
     let gone = small.sections.first { $0.title == "Инженерные системы" }!.items
     edits.scope.set(.excluded, gone.map { DocEstimateResult.scopeKey($0) })
@@ -288,7 +288,7 @@ for house in file.houses {
     check(big.chosen(moved).excluded.map(\.work.name) == gone.map(\.name), "«не считаем» — у тех же работ")
     var prices = SmetaWorkspace()
     prices.ownPrices = moved.ownPrices
-    compare(big.chosen(prices).result, house.owned[1], "дом 12 × 10 со своими ценами из прежней сметы")
+    compare(big.chosen(prices).result, house.owned[1], "дом 12 × 10 в два этажа со своими ценами из прежней сметы")
     edits.resetEstimate()
     check(small.chosen(edits).result == small, "«Вернуть как было»")
 }

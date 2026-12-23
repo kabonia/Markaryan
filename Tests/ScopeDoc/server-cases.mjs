@@ -99,9 +99,10 @@ const houses = [];
   const [house, { config }] = [await next('house.js'), await next('config.js')];
   const folder = path.join(config.dataDir, 'house-prices'), city = 'Тестоград', book = path.join(folder, `${house.slug(city)}.json`);
   fs.mkdirSync(folder, { recursive: true });
-  const own = { w_strip: 21000, gasblock: 7900.5, w_electric: 1450, m_pump: 35000 };
+  // Цены с «хвостом»: таких больше ни у кого в смете нет, по ним и видно, чья строка.
+  const own = { w_strip: 21111, gasblock: 7900.5, w_electric: 1451, m_pump: 35123 };
   for (const taxMode of ['none', 'vat_on_top', 'usn5']) {
-    const forms = [[10, 9], [12, 10]].map(([length, width]) => ({ length, width, floors: 1, walls: 'gasblock', foundation: 'strip', finish: 'rough', city, options: { taxMode, contingencyPct: 5 } }));
+    const forms = [[10, 9, 1], [12, 10, 2]].map(([length, width, floors]) => ({ length, width, floors, foundations: floors > 1 ? ['bored', 'strip'] : ['strip'], walls: 'gasblock', finish: 'rough', city, options: { taxMode, contingencyPct: 5 } }));
     fs.rmSync(book, { force: true });
     const plain = forms.map((f) => house.estimate(f));
     fs.writeFileSync(book, JSON.stringify({ city, items: Object.fromEntries(Object.entries(own).map(([code, p]) => [code, { low: p, typical: p, high: p }])) }));

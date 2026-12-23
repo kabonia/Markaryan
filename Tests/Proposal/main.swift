@@ -197,6 +197,7 @@ do {
     try? Data("не черновик".utf8).write(to: ProposalRecord.folder.appendingPathComponent("Drafts/job-1.json"))
     check(open(first).edits == ProposalEdits(), "испорченный файл — чистый лист, а не падение")
     check(ProposalDraftStore.save(clean, "../../x/y") && files("Drafts").contains("------x-y.json"), "имя сметы — не путь: \(files("Drafts"))")
+    check(ProposalDraftStore.save(clean, "Гостиная") && ProposalDraftStore.load("Квартира") == nil, "у сметы без номера вместо имени — название: разные не путаются")
 }
 
 print(failed == 0 ? "Proposal tests passed: \(passed)" : "Proposal: не прошло \(failed) из \(passed + failed)")
