@@ -385,7 +385,39 @@ struct SheetStack<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        if on { NavigationStack { content() } } else { content() }
+        if on { NavigationStack { content() }.environment(\.insideWindow, true) } else { content() }
+    }
+}
+
+private struct InsideWindowKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Экран стоит в окне поверх приложения: следующий шаг — переходом в нём же, а не вторым окном.
+    var insideWindow: Bool {
+        get { self[InsideWindowKey.self] }
+        set { self[InsideWindowKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Следующий шаг: с обычного экрана — окном, а внутри окна — переходом, «Назад» возвращает на шаг. `screen(true)` — уже
+    /// внутри окна: своего `NavigationStack` и «Закрыть» ему не нужно.
+    func nextStep<Screen: View>(isPresented: Binding<Bool>, @ViewBuilder screen: @escaping (Bool) -> Screen) -> some View {
+        modifier(NextStepModifier(isPresented: isPresented, screen: screen))
+    }
+}
+
+private struct NextStepModifier<Screen: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let screen: (Bool) -> Screen
+    @Environment(\.insideWindow) private var inside
+
+    func body(content: Content) -> some View {
+        if inside {
+            content.navigationDestination(isPresented: $isPresented) { screen(true) }
+        } else {
+            content.sheet(isPresented: $isPresented) { screen(false) }
+        }
     }
 }
 
