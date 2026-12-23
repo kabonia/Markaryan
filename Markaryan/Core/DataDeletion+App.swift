@@ -164,7 +164,7 @@ struct ProjectDeletionPreview: Identifiable {
 
     /// Задачи ИИ этой комнаты — по их номерам (`LiveProgress.start`).
     private static func tasks(of plan: FloorPlan, _ keys: (walks: [String], live360: [String])) -> Set<String> {
-        var ids: Set<String> = ["render-materials-" + plan.id.uuidString]
+        var ids: Set<String> = ["roomdesign-" + plan.id.uuidString, "render-materials-" + plan.id.uuidString]
         for proposal in plan.proposals { ids.formUnion(["render-" + proposal.id.uuidString, "design-pres-" + proposal.id.uuidString]) }
         for key in keys.walks { ids.insert("walk-" + key) }
         for key in keys.live360 { ids.formUnion(["live360-" + key, "street360-" + key]) }
