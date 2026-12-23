@@ -346,63 +346,6 @@ struct DrawingsPage: View {
 
 // MARK: Деньги
 
-/// «Сколько стоит ремонт»: один вопрос «Что считаем?» и четыре ответа, первым — подходящий объекту. Хозяин — смета.
-struct PriceQuestionPage: View {
-    @EnvironmentObject private var store: AppStore
-
-    private struct Answer: Identifiable {
-        let id: String
-        let symbol: String
-        let title: String
-        let detail: String
-        let place: AppPlace?
-        var priceKind: String? = nil
-    }
-
-    private var answers: [Answer] {
-        let flat = Answer(id: "flat", symbol: "sofa.fill", title: "Квартира или комната", detail: "отделка и мебель по вашим комнатам", place: nil)
-        let house = Answer(id: "house", symbol: "house.fill", title: "Дом", detail: "фундамент, коробка, кровля, инженерия", place: .houseEstimate)
-        let metal = Answer(id: "metal", symbol: "square.stack.3d.up.fill", title: "Навес, ангар, забор", detail: "металл, монтаж и доставка", place: .metalEstimate)
-        let docs = Answer(id: "docs", symbol: "doc.text.magnifyingglass", title: "По документам", detail: "чертежи, задание или готовая смета",
-                          place: .estimateDocs, priceKind: "smeta")
-        return store.objectKind == .house ? [house, flat, metal, docs] : [flat, house, metal, docs]
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Что считаем?").screenTitleStyle()
-                    Text(String(format: "Цены: %@ · материалы, работы и техника".tr, store.projectCity)).captionStyle()
-                }
-                MaketActionGroup {
-                    ForEach(answers) { answer in link(answer) }
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Сколько стоит ремонт")
-        .navigationBarTitleDisplayMode(.inline)
-        .helperScreen("Сколько стоит ремонт")
-    }
-
-    /// «Квартира или комната» — шаг этого же экрана, у остальных ответов есть своё место.
-    @ViewBuilder private func link(_ answer: Answer) -> some View {
-        if let place = answer.place {
-            PlaceLink(place: place) { row(answer) }.buttonStyle(PressScaleStyle(scale: 0.98))
-        } else {
-            NavigationLink { ApartmentEstimateHubView() } label: { row(answer) }.buttonStyle(PressScaleStyle(scale: 0.98))
-        }
-    }
-
-    private func row(_ answer: Answer) -> some View {
-        MaketActionRowLabel(symbol: answer.symbol, title: answer.title, detail: answer.detail, priceKind: answer.priceKind,
-                            separator: answer.id != answers.last?.id)
-    }
-}
-
 /// Сохранённый расчёт по номеру. Хозяин — смета.
 struct SavedCalculationPage: View {
     let id: UUID

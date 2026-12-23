@@ -90,7 +90,7 @@ struct PlaceScreen: View {
         case .estimateDocs: return AnyView(DocEstimateHubView())
         case .houseEstimate: return AnyView(HouseEstimateParamsView())
         case .metalEstimate: return AnyView(MetalEstimateParamsView())
-        case .price: return AnyView(PriceQuestionPage())
+        case .price: return AnyView(RepairPriceView())
         case .comparePrices: return AnyView(TendersListView())
         case .priceRequest(let id): return AnyView(TenderDetailView(tenderID: id))
         case .quoteCheck: return AnyView(QuoteCheckView())
