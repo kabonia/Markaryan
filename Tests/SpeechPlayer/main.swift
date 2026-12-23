@@ -137,6 +137,17 @@ t = play(2, [(0, { p, _, k in p.feed(whole, whole: true, talk: k) }), (0.3, { p,
 })])
 check(peak(1.2, 1.8) > 2 * peak(0.4, 0.55), "a new reply is never hushed")
 
+// Короткий звук — поверх речи или в тишине, речь его не замечает; второй обрывает первый; движок стоит — тишина.
+let beep = [Float](repeating: 0.05, count: 4_410)
+t = play(5, [(0, { p, _, k in p.feed(whole, talk: k); p.end(talk: k) }), (1, { p, _, _ in p.cue(beep) })])
+let plain = play(5, [(0, { p, _, k in p.feed(whole, talk: k); p.end(talk: k) })])
+let extra = zip(t.sound, plain.sound).filter { abs($0 - $1) > 0.01 }.count
+check(t.events == ["started", "finished true 3.1"] && abs(extra - beep.count) < 1_200, "a short sound over speech: \(t.events) \(extra)")
+t = play(1, [(0.2, { p, _, _ in p.cue(beep) }), (0.25, { p, _, _ in p.cue(beep) })])
+check(t.events.isEmpty && abs(t.sound.filter { $0 != 0 }.count - beep.count - 2_205) < 700, "short sounds in silence: \(t.sound.filter { $0 != 0 }.count)")
+t = play(1, [(0, { _, e, _ in e.stop() }), (0.2, { p, _, _ in p.cue(beep) })])
+check(t.sound.allSatisfy { $0 == 0 }, "no engine — no short sound")
+
 // Ничего не пришло и пришло не звуком.
 t = play(0.3, [(0, { p, _, k in p.end(talk: k) })])
 check(t.events == ["finished true 0.0"] && judge(t.sound).seconds == 0, "nothing came: \(t.events)")

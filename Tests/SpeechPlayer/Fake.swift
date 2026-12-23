@@ -111,7 +111,12 @@ final class AVAudioEngine {
     func start() { isRunning = true }
     /// Сменились наушники: движок встал сам, отданный звук пропал.
     func stop() { isRunning = false; players.forEach { $0.stop() } }
-    func render(_ count: Int) -> [Float] { isRunning ? players.first?.render(count) ?? [] : [Float](repeating: 0, count: count) }
+    func render(_ count: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: count)
+        guard isRunning else { return out }
+        for player in players { for (i, x) in player.render(count).enumerated() { out[i] += x } }
+        return out
+    }
 }
 /// Запасной путь: «файл» — те же кадры, только читаются целиком.
 final class AVAudioFile {

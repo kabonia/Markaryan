@@ -239,3 +239,30 @@ struct SpeechPlayout {
         return .finish
     }
 }
+
+// MARK: - Короткие звуки
+
+/// «Слушаю» — вверх, «пауза» — вниз, «ошибка» — два низких. Одинаковые для обоих голосов и на 8 дБ тише речи.
+enum SpeechCue {
+    /// Ступени: высота, Гц, и длина, с.
+    static let listen: [Float] = tones([(660, 0.06), (880, 0.06)])
+    static let pause: [Float] = tones([(880, 0.06), (660, 0.06)])
+    static let error: [Float] = tones([(330, 0.1), (262, 0.1)])
+
+    static func tones(_ steps: [(pitch: Double, seconds: Double)], rate: Double = 44_100) -> [Float] {
+        // Синус звучит на 3 дБ тише своей вершины.
+        let peak = pow(10, (VoiceLeveler.target - 8 + 3) / 20)
+        var out: [Float] = [], phase = 0.0
+        for step in steps {
+            let count = Int(step.seconds * rate), edge = 0.012 * rate
+            for i in 0..<count {
+                // Мягкие края: без щелчка в начале, в конце и между ступенями.
+                let near = min(Double(i), Double(count - 1 - i)) / edge
+                let soft = near >= 1 ? 1 : 0.5 - 0.5 * cos(.pi * near)
+                out.append(Float(sin(phase) * peak * soft))
+                phase += 2 * .pi * step.pitch / rate
+            }
+        }
+        return out
+    }
+}

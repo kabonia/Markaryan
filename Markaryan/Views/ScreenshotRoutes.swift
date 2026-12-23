@@ -363,6 +363,9 @@ enum ScreenshotRoute {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 }
             }
+        } else if route == "nika-settings" {
+            // «Голос Ники»: два голоса, темп, имя, что помнит и видит, согласие.
+            NavigationStack { NikaSettingsView() }
         } else if route == "voice-latency" {
             // Раздел «Скорость ответа» из настроек помощника — с примером замеров.
             let _ = VoiceAssistantModel.shared.showLatencySample()

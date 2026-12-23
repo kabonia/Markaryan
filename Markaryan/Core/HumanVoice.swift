@@ -97,6 +97,10 @@ import Combine
     private var warmed: Set<String> = []
     /// Зазвучала реплика — для замера «конец фразы → первый звук» (раз на реплику).
     var onFirstSound: (@MainActor () -> Void)?
+    /// Слуху: наушники вынули, речь уже остановлена; говорила ли она в этот миг.
+    var onUnplugged: (@MainActor (Bool) -> Void)?
+    /// Слух выключен, но его движок ещё доигрывает короткий звук. Говорить в нём уже нельзя: перед новой речью его гасят.
+    var callEnding: (@MainActor () -> Void)?
 
     private override init() {
         super.init()
@@ -108,6 +112,15 @@ import Combine
         })
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { HumanVoice.shared.soundReset() }
+        })
+        // Наушники вынули: из динамика при людях Ника не договаривает.
+        observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            guard raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+            // Отключили то, что звук не играло (микрофон на проводе), — речь ни при чём.
+            let before = note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+            if let before, before.outputs.allSatisfy({ $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver }) { return }
+            MainActor.assumeIsolated { HumanVoice.shared.unplugged() }
         })
     }
 
@@ -130,9 +143,34 @@ import Combine
     /// Ролик‑подсказка: голосом Ники, независимо от «Отвечать голосом».
     func narrate(_ text: String) async { await speak(text, mode: .narration) }
 
-    /// «Послушать» в настройках: звучит, даже если ответы голосом выключены, и всегда спрашивает сервер.
-    func preview() async {
-        await speak(String(format: "Привет! Я %@. Скажите, что сделать, — и я помогу.".tr, AssistantMemory.shared.name), mode: .preview)
+    /// «Послушать» в настройках — любой из двух голосов, выбранный при этом не меняется: звучит, даже если ответы голосом
+    /// выключены, и всегда спрашивает сервер. `voice` nil — голос, который выбран.
+    func preview(voice: String? = nil) async {
+        let voice = voice ?? Self.voiceSetting
+        let words = String(format: "Привет! Я %@. Скажите, что сделать, — и я помогу.".tr, AssistantMemory.shared.name(voice: voice))
+        await speak(words, mode: .preview, voice: voice)
+    }
+
+    /// Выбрать голос: «female» или «male». Сам по себе голос не меняется никогда — только кнопкой «Выбрать» в настройках и
+    /// ответом «да» на вопрос Ники.
+    static func choose(_ voice: String) {
+        let next = voice == "male" ? "male" : "female"
+        guard next != voiceSetting else { return }
+        // Имя помощника считается из голоса: шапки и подписи должны обновиться.
+        AssistantMemory.shared.objectWillChange.send()
+        UserDefaults.standard.set(next, forKey: voiceKey)
+    }
+
+    /// Короткий звук «слушаю», «пауза», «ошибка». Голосом Ники не считается: речь не прерывает, подписи не меняет. В разговоре
+    /// звучит в его движке, без него — в своём.
+    func cue(_ cue: NikaStage.Cue) {
+        guard call?.isRunning == true || openOutput() else { return }
+        switch cue {
+        case .listen: player.cue(SpeechCue.listen)
+        case .pause: player.cue(SpeechCue.pause)
+        case .error: player.cue(SpeechCue.error)
+        }
+        if !isSpeaking { closeOutput() }
     }
 
     /// Сервер помощника ответил: отказ «нет кредитов» снят (ответ помощника оплачен из той же квоты — значит, и озвучку,
@@ -177,7 +215,7 @@ import Combine
         }
     }
 
-    private func speak(_ text: String, mode: Mode) async {
+    private func speak(_ text: String, mode: Mode, voice: String? = nil) async {
         stop()
         let token = generation
         let pieces = SpeechChunker.pieces(text, language: AssistantRequest.deviceLanguage)
@@ -190,6 +228,7 @@ import Combine
         refreshNotice(now)
         // Сервер отказал или две реплики подряд не ответил, нет связи — только готовые фразы. «Послушать» — всегда сервер.
         var request = SpeechRequest()
+        if let voice { request.voice = voice }
         request.cacheOnly = mode == .offline || mode != .preview && (now < refusedUntil || now < serverPausedUntil)
         let fed = await sound(pieces, request, token: token)
         guard generation == token else { return }
@@ -413,13 +452,22 @@ import Combine
     /// Звонок поднимает свой движок (микрофон с эхоподавлением): до конца звонка речь звучит в нём. Звать до `engine.prepare()`.
     func join(_ engine: AVAudioEngine) {
         closing?.cancel()
+        callEnding = nil
         if let own { VoiceSession.shared.end(.speech, stopping: own) }
         call = engine
         player.attach(to: engine)
     }
 
+    /// Наушники вынули: замолчать и сказать слуху — разговор встаёт на паузу.
+    private func unplugged() {
+        let spoke = isSpeaking
+        stop()
+        onUnplugged?(spoke)
+    }
+
     /// Звонок остановил движок.
     func leave() {
+        callEnding = nil
         guard call != nil else { return }
         stop()
         call = nil
@@ -432,7 +480,17 @@ import Combine
     private func openOutput() -> Bool {
         closing?.cancel()
         closing = nil
-        if let call { return call.isRunning }
+        if let ending = callEnding {
+            // Разговор кончился, его движок только доигрывал «паузу»: новая речь — в своём, без микрофона.
+            call = nil
+            callEnding = nil
+            ending()
+        }
+        if let call {
+            // Движок встал, пока Ника думала, — поднимаем: речь звучит в нём.
+            if !call.isRunning { try? call.start() }
+            return call.isRunning
+        }
         do {
             try VoiceSession.shared.begin(.speech)
             let engine = own ?? makeOwn()
@@ -478,6 +536,7 @@ import Combine
         player.detach()
         own = nil
         call = nil
+        callEnding = nil
     }
 
     private func finishState() {
