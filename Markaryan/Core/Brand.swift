@@ -31,9 +31,10 @@ enum Brand {
 
     static var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         return "\(version) (\(build))"
     }
+    /// Номер сборки: по нему видно, что данные открыла новая версия (`StoreFiles.snapshot`).
+    static var build: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1" }
 
     /// Short signature for shared texts: only the app, no company contacts.
     static var shareFooter: String { "—\nПосчитано в приложении «\(name)»" }

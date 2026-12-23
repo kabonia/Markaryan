@@ -445244,6 +445244,52 @@
           }
         }
       }
+    },
+    "Часть данных не прочиталась": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some data couldn't be read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron leer algunos datos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分数据无法读取"
+          }
+        }
+      }
+    },
+    "Мы ничего не стёрли: файл отложен на этом iPhone. Напишите в поддержку — поможем его вернуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was erased: the file is kept on this iPhone. Write to support and we'll help you get it back."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se borró nada: el archivo sigue en este iPhone. Escríbenos a soporte y te ayudamos a recuperarlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有删除任何内容：文件仍保存在这部 iPhone 上。请联系客服，我们会帮您恢复。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

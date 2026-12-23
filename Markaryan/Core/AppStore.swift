@@ -1,7 +1,6 @@
 import SwiftUI
 import Combine
 import UIKit
-import CryptoKit
 import UserNotifications
 
 /// Резервная копия объекта — один файл «.smetapro» (JSON): объект целиком, его фото, сканы комнат и список покупок.
@@ -248,30 +247,68 @@ extension SmetaProBackup {
     }()
 
     init() {
-        favorites = Self.read("favorites") ?? []
-        calculations = Self.readList("calculations") ?? []
+        load()
+        if StoreFiles.hasClosed { waitForData() } else { begin() }
+    }
+
+    /// Данные есть, но сейчас не читаются: iPhone включили и ещё не разблокировали, а приложение подняла iOS. В памяти пусто —
+    /// ничего не сохраняем и не переносим (`StoreFiles.write` закрытое не трогает), а как только файлы откроются, читаем их снова.
+    private func waitForData() {
+        let center = NotificationCenter.default
+        for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.readAgain() }
+            }
+        }
+        // iPhone разблокирован, а файл всё равно не читается, — ждать нечего.
+        if UIApplication.shared.isProtectedDataAvailable { readAgain() }
+    }
+
+    private func readAgain() {
+        guard StoreFiles.hasClosed else { return }
+        load()
+        if StoreFiles.hasClosed, UIApplication.shared.isProtectedDataAvailable {
+            // Испорченный файл откладываем целиком и работаем дальше: остальные данные из‑за него не пропадают.
+            StoreFiles.setClosedAside()
+            load()
+            HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "storage.read", title: "Часть данных не прочиталась".tr,
+                                               text: "Мы ничего не стёрли: файл отложен на этом iPhone. Напишите в поддержку — поможем его вернуть.".tr,
+                                               buttons: [], at: Date()))
+        }
+        if !StoreFiles.hasClosed { begin() }
+    }
+
+    /// Прочитать данные. Отдельно от `init`: закрытые файлы читаются второй раз.
+    private func load() {
+        // Новая сборка поверх данных прежней: до любых переносов — копия того, что лежало.
+        StoreFiles.snapshot(build: Brand.build, domain: Bundle.main.bundleIdentifier, documents: UserDataPaths.documents)
+        // Присваивания ниже — чтение, а не правки: на диск их не возвращаем. Только то, что ещё лежит в настройках (прошлая запись
+        // в файл не удалась), записываем в файл снова.
+        defer { pendingSaves = StoreFiles.hasClosed ? [:] : pendingSaves.filter { UserDefaults.standard.object(forKey: $0.key) != nil } }
+        favorites = SavedObjects.value("favorites") ?? []
+        calculations = SavedObjects.list("calculations") ?? []
         // Рабочие места объектов — первыми: если они есть, поля открытого объекта (паспорт, дневник, этапы, бюджет, фото,
         // задачи, планировки) берутся из них, и отдельные файлы читать незачем — раньше их декодировали при запуске
         // на главном потоке и тут же затирали (планировки — дважды).
-        let savedWorkspaces: [ProjectWorkspace] = Self.readList("projectWorkspaces") ?? []
+        let savedWorkspaces = SavedObjects.all()
         if savedWorkspaces.isEmpty {
-            passport = Self.read("passport") ?? ObjectPassport()
-            checklistDone = Self.read("checklistDone") ?? []
-            diary = Self.readList("diary") ?? []
-            milestones = Self.readList("milestones") ?? ProjectMilestone.defaults
-            budgetItems = Self.readList("budgetItems") ?? ProjectBudgetItem.defaults
-            projectPhotos = Self.readList("projectPhotos") ?? []
-            projectTasks = Self.readList("projectTasks") ?? []
-            floorPlans = Self.readList("floorPlans") ?? []
+            passport = SavedObjects.value("passport") ?? ObjectPassport()
+            checklistDone = SavedObjects.value("checklistDone") ?? []
+            diary = SavedObjects.list("diary") ?? []
+            milestones = SavedObjects.list("milestones") ?? ProjectMilestone.defaults
+            budgetItems = SavedObjects.list("budgetItems") ?? ProjectBudgetItem.defaults
+            projectPhotos = SavedObjects.list("projectPhotos") ?? []
+            projectTasks = SavedObjects.list("projectTasks") ?? []
+            floorPlans = SavedObjects.list("floorPlans") ?? []
         }
-        lastInputs = Self.read("lastInputs") ?? [:]
+        lastInputs = SavedObjects.value("lastInputs") ?? [:]
         aiPreference = AIPreference(rawValue: UserDefaults.standard.string(forKey: "aiPreference") ?? "") ?? .auto
         claudeModel = ClaudeModel(rawValue: UserDefaults.standard.string(forKey: "claudeModel") ?? "") ?? .sonnet
         UserDefaults.standard.removeObject(forKey: AIModelChoice.designKey)
         UserDefaults.standard.removeObject(forKey: AIModelChoice.renderKey)
         hasClaudeKey = ClaudeClient.currentKey != nil
-        userRegion = Self.read("userRegion")
-        priceBook = Self.read("priceBook") ?? .default
+        userRegion = SavedObjects.value("userRegion")
+        priceBook = SavedObjects.value("priceBook") ?? .default
         // Prices saved by older versions came from the company price list: start from the base guide instead.
         if priceBook.coverage == nil { priceBook = .default }
         let savedServerURL = UserDefaults.standard.string(forKey: "priceServerURL")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -279,11 +316,17 @@ extension SmetaProBackup {
         priceAlert = UserDefaults.standard.string(forKey: "priceAlert")
         lastPriceSync = UserDefaults.standard.object(forKey: "lastPriceSync") as? Date
         HelperCenter.shared.store = self
+        guard !StoreFiles.hasClosed else {
+            // Показать нечего: одно пустое место в памяти; ни на диск, ни в настройки ничего не уходит.
+            let blank = ProjectWorkspace()
+            projectWorkspaces = [blank]
+            activeProjectID = blank.id
+            return
+        }
 
         if !savedWorkspaces.isEmpty {
             projectWorkspaces = savedWorkspaces
-            let savedID = UserDefaults.standard.string(forKey: "activeProjectID").flatMap(UUID.init(uuidString:))
-            let selected = savedWorkspaces.first(where: { $0.id == savedID }) ?? savedWorkspaces[0]
+            let selected = SavedObjects.active(savedWorkspaces, saved: UserDefaults.standard.string(forKey: "activeProjectID")) ?? savedWorkspaces[0]
             activeProjectID = selected.id
             restoreWorkspace(selected)
             UserDefaults.standard.set(selected.id.uuidString, forKey: "activeProjectID")
@@ -302,13 +345,16 @@ extension SmetaProBackup {
             projectWorkspaces = [first]
             activeProjectID = first.id
             UserDefaults.standard.set(first.id.uuidString, forKey: "activeProjectID")
-            if let data = try? JSONEncoder().encode(projectWorkspaces) {
-                StoreFiles.write(data, key: "projectWorkspaces")
-            }
+            _ = StoreFiles.write(value: projectWorkspaces, key: "projectWorkspaces")
         }
+    }
+
+    /// Данные прочитаны: переносы из прежних версий и всё, что следит за объектами.
+    private func begin() {
         migrateProjectKinds()
         migrateWorkspaceExtras()
         migrateAcceptance()
+        ParcelStore.adoptShared(in: self)
         exchangeSharedObject()
         // Ответы мастеров по ссылке забираем сразу, а не когда откроют экран ссылки.
         CrewInbox.shared.start(self)
@@ -335,63 +381,6 @@ extension SmetaProBackup {
         guard let url = Bundle.main.url(forResource: name, withExtension: "json"), let data = try? Data(contentsOf: url), let value = try? JSONDecoder().decode(T.self, from: data) else { return T() }
         return value
     }
-    private static func read<T: Decodable>(_ key: String) -> T? {
-        guard let data = StoreFiles.read(key) else { return nil }
-        do { return try JSONDecoder().decode(T.self, from: data) } catch {
-            // Не прочиталось (например, после обновления формата) — сохраняем копию, чтобы следующая запись
-            // не стёрла данные пользователя насовсем; их можно восстановить.
-            backup(data, key: key, reason: error)
-            return nil
-        }
-    }
-
-    /// Списки (комнаты, расчёты, фото…) читаются поштучно: одна испорченная запись не обнуляет весь список.
-    /// Пропущенное при чтении (и внутри объекта — комната, задача; LossyDecoding) — повод сохранить копию исходных данных.
-    private static func readList<E: Decodable>(_ key: String) -> [E]? {
-        guard let data = StoreFiles.read(key) else { return nil }
-        LossyDecoding.dropped = 0
-        if let all = try? JSONDecoder().decode([E].self, from: data) {
-            if LossyDecoding.dropped > 0 { backup(data, key: key, reason: nil) }
-            return all
-        }
-        guard let items = try? JSONDecoder().decode([LossyItem<E>].self, from: data) else {
-            backup(data, key: key, reason: nil)
-            return nil
-        }
-        backup(data, key: key, reason: nil)
-        return items.compactMap(\.value)
-    }
-
-    private struct LossyItem<E: Decodable>: Decodable {
-        let value: E?
-        init(from decoder: Decoder) throws { value = try? E(from: decoder) }
-    }
-
-    /// Копия сохранённых данных, которые не удалось прочитать: Application Support/Backups/<ключ>-<хеш>.json.
-    /// Те же данные — тот же файл (не копится при каждом запуске); по ключу хранятся 5 последних копий.
-    private static func backup(_ data: Data, key: String, reason: Error?) {
-        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
-        let folder = base.appendingPathComponent("Backups", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let hash = SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
-        let file = folder.appendingPathComponent("\(key)-\(hash).json")
-        if !FileManager.default.fileExists(atPath: file.path) {
-            try? data.write(to: file, options: [.atomic, .completeFileProtection])
-        }
-        pruneBackups(in: folder, key: key, keep: 5)
-        if let reason { print("[storage] \(key): не прочиталось (\(reason)); копия сохранена") }
-    }
-
-    /// Оставить `keep` самых новых копий ключа (и старые копии с временем в имени).
-    private static func pruneBackups(in folder: URL, key: String, keep: Int) {
-        let prefix = key + "-"
-        guard let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
-        let mine = files.filter { $0.lastPathComponent.hasPrefix(prefix) && $0.pathExtension == "json" }
-        guard mine.count > keep else { return }
-        func date(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
-        for url in mine.sorted(by: { date($0) > date($1) }).dropFirst(keep) { try? FileManager.default.removeItem(at: url) }
-    }
-
     /// Запомнить запись: JSON собирается и пишется позже и не на главном потоке (печать в паспорте не подтормаживает).
     private func scheduleSave<T: Encodable>(_ value: T, key: String) {
         pendingSaves[key] = Self.saveJob(value, key: key)
@@ -406,10 +395,7 @@ extension SmetaProBackup {
     /// Кодирование и запись одного ключа — без обращения к AppStore, поэтому выполняется на любой очереди.
     nonisolated private static func saveJob<T: Encodable>(_ value: T, key: String) -> () -> Bool {
         let box = HouseBuildBox(value: value)
-        return {
-            guard let data = try? JSONEncoder().encode(box.value) else { return false }
-            return StoreFiles.write(data, key: key)
-        }
+        return { StoreFiles.write(value: box.value, key: key) }
     }
 
     /// Записать всё отложенное. `wait` (по умолчанию — уход в фон, Siri, удаление объекта) — дождаться записи:
@@ -1382,26 +1368,8 @@ extension SmetaProBackup {
     private func migrateWorkspaceExtras() {
         var changed = false
         for index in projectWorkspaces.indices {
-            let id = projectWorkspaces[index].id
-            if projectWorkspaces[index].budgetLimit == nil {
-                let limit = ObjectBudget.limit(id)
-                if limit > 0 {
-                    projectWorkspaces[index].budgetLimit = limit
-                    changed = true
-                }
-            }
-            var works = projectWorkspaces[index].roomWorks ?? [:]
-            var found = false
-            for plan in projectWorkspaces[index].floorPlans where works[plan.id.uuidString] == nil {
-                if let legacy = Self.legacyRoomWorks(plan.id) {
-                    works[plan.id.uuidString] = legacy
-                    found = true
-                }
-            }
-            if found {
-                projectWorkspaces[index].roomWorks = works
-                changed = true
-            }
+            let limit = ObjectBudget.limit(projectWorkspaces[index].id)
+            if projectWorkspaces[index].adoptSettings(limit: limit, works: { Self.legacyRoomWorks($0) }) { changed = true }
         }
         guard changed else { return }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
@@ -2418,43 +2386,5 @@ extension AppStore {
             default: return stage
             }
         }
-    }
-}
-
-/// Данные приложения (объекты, комнаты, расчёты, задачи…) — файлами в Application Support/Store/<ключ>.json, а не
-/// в UserDefaults: там весь список загружался в память при каждом запуске и переписывался целиком при любой правке,
-/// а большой объект с планами мог не записаться вовсе. Файл пишется атомарно (обрыв не оставит половину), защищён до
-/// первой разблокировки и попадает в резервную копию iPhone. Старые данные из UserDefaults читаются, пока файла нет,
-/// и убираются оттуда при первой записи в файл.
-enum StoreFiles {
-    static var folder: URL? {
-        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let url = base.appendingPathComponent("Store", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
-    static func read(_ key: String) -> Data? {
-        // Есть и в UserDefaults, и файлом — значит, последняя запись в файл не удалась (удачная стирает эту копию): новее она.
-        if let newer = UserDefaults.standard.data(forKey: key) { return newer }
-        if let folder, let data = try? Data(contentsOf: folder.appendingPathComponent(key + ".json")) { return data }
-        return nil
-    }
-
-    @discardableResult
-    static func write(_ data: Data, key: String) -> Bool {
-        guard let folder else {
-            UserDefaults.standard.set(data, forKey: key)
-            return true
-        }
-        do {
-            try data.write(to: folder.appendingPathComponent(key + ".json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        } catch {
-            // Файл не записался (нет места) — как раньше, в UserDefaults: данные не теряются.
-            UserDefaults.standard.set(data, forKey: key)
-            return false
-        }
-        if UserDefaults.standard.object(forKey: key) != nil { UserDefaults.standard.removeObject(forKey: key) }
-        return true
     }
 }

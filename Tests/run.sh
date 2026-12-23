@@ -10,7 +10,7 @@ PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swif
 { echo 'import Foundation'; awk '/^struct PaymentStage: /,/^}/' "$CORE/CommercialProposal.swift"; } > "$OUT/MarkaryanPaymentStage.swift"
 OBJECT_FILES="$CORE/ProjectKind.swift $CORE/StudioPriceBook.swift $CORE/SurfaceShapes.swift $CORE/ObjectMoney.swift $CORE/ShopPrices.swift $CORE/ShoppingList.swift $CORE/ObjectPurchase.swift $CORE/MoneyLedger.swift $CORE/BudgetSources.swift $CORE/PaymentMoments.swift $CORE/ObjectWorks.swift $CORE/WorkContract.swift $CORE/AcceptanceMeasure.swift $CORE/RoomAcceptance.swift $CORE/RemarkFlow.swift $CORE/WorksPlan.swift $CORE/ObjectStages.swift $CORE/WorksWaiting.swift $CORE/WorksSync.swift $CORE/CrewLink.swift $OUT/MarkaryanProjectModels.swift $OUT/MarkaryanPaymentStage.swift"
 # Кредиты, «Оплаченные» и удаление: один набор на несколько блоков.
-CREDIT_FILES="$CORE/AIActionLog.swift $CORE/AIWork.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift"
+CREDIT_FILES="$CORE/StoreFiles.swift $CORE/AIActionLog.swift $CORE/AIWork.swift $CORE/CreditsHistory.swift $CORE/PaidArchive.swift $CORE/DataDeletion.swift"
 
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" Tests/main.swift -o "$OUT/markaryan-calc-tests"
 "$OUT/markaryan-calc-tests"
@@ -63,13 +63,13 @@ swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ProjectKind.swift" "$OUT/MaketMeas
 "$OUT/markaryan-measure-tests"
 # «План пальцем»: линия пальца → ровная комната, магниты, стены по размерам, пристройка, двери между комнатами, раздел линией.
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/PlanSketch.swift" Tests/PlanSketch/main.swift -o "$OUT/markaryan-plan-sketch-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/StoreFiles.swift" "$CORE/PlanSketch.swift" Tests/PlanSketch/main.swift -o "$OUT/markaryan-plan-sketch-tests"
 "$OUT/markaryan-plan-sketch-tests"
 # Страница комнаты: выбранный вариант дизайна (и у старых данных), следующий шаг и кнопки вкладок, стены и мебель макета,
 # сводка квартиры, трубы и провода в стене. Задача объекта и отметка правки комнаты — из ProjectModels.swift без экранной части.
 { echo 'import Foundation'; awk '/^enum ProjectTaskStatus/,/^}/; /^struct ProjectTask:/,/^}/; /^enum LossyDecoding/,/^}/; /^extension ProjectTask /,/^}/; /^enum PlanChange/,/^}/' "$CORE/ProjectModels.swift"; } > "$OUT/MarkaryanTaskModels.swift"
 # shellcheck disable=SC2086
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMaketFaces.swift" "$CORE/RoomRetake.swift" "$CORE/ApartmentSummary.swift" "$CORE/WallTiling.swift" "$CORE/FurnitureShop.swift" "$CORE/PaidArchive.swift" "$CORE/DesignArchive.swift" "$CORE/RoomTaste.swift" "$OUT/MarkaryanTaskModels.swift" Tests/Room/main.swift -o "$OUT/markaryan-room-tests"
+swiftc -swift-version 5 -O $PLAN_FILES "$CORE/AppPlaces.swift" "$CORE/RoomDesigns.swift" "$CORE/RoomSteps.swift" "$CORE/RoomWalls.swift" "$CORE/RoomMaketFaces.swift" "$CORE/RoomRetake.swift" "$CORE/ApartmentSummary.swift" "$CORE/WallTiling.swift" "$CORE/FurnitureShop.swift" "$CORE/StoreFiles.swift" "$CORE/PaidArchive.swift" "$CORE/DesignArchive.swift" "$CORE/RoomTaste.swift" "$OUT/MarkaryanTaskModels.swift" Tests/Room/main.swift -o "$OUT/markaryan-room-tests"
 "$OUT/markaryan-room-tests"
 # Комната у двоих: слияние объекта с двух телефонов (ProjectModels.swift без импортов экрана, график платежей — из
 # CommercialProposal.swift): оплаченный вариант дизайна и рендеры не пропадают, удалённый вариант не возвращается.
@@ -234,7 +234,7 @@ swiftc -swift-version 5 -O "$CORE/WowMath.swift" Tests/Wow/main.swift -o "$OUT/m
 swiftc -swift-version 5 -O "$CORE/BudgetActivityAttributes.swift" Tests/BudgetActivity/main.swift -o "$OUT/markaryan-budget-activity-tests"
 "$OUT/markaryan-budget-activity-tests"
 # История кредитов и архив «Оплаченные»: ответ сервера, статусы, фильтры, дни, итоги, «Открыть» → файл или архив.
-swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/AIWork.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/Credits/Stubs.swift Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/AIWork.swift" "$CORE/CreditsHistory.swift" "$CORE/StoreFiles.swift" "$CORE/PaidArchive.swift" Tests/Credits/Stubs.swift Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
 "$OUT/markaryan-credits-history-tests"
 # Кредиты: ответ нынешнего и прежнего сервера, цены функций словами, наборы и пакет сметы, «перед запуском ИИ», подарок,
 # согласие на платные вопросы Нике, запуск (потолок цены, ключ повтора, комната) и переводы всех этих слов.

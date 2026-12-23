@@ -24,8 +24,12 @@ enum ParcelStore {
     private static var shared: URL { HouseScanStore.root.appendingPathComponent("parcel.json") }
     static func url(_ object: UUID) -> URL { HouseScanStore.root.appendingPathComponent("parcel-" + object.uuidString + ".json") }
 
-    /// Участок прежних версий был один на все объекты — он остаётся у объекта, который открыт сейчас.
-    private static func adoptShared(_ object: UUID) {
+    /// Участок прежних версий был один на все объекты — он переезжает в дом: открытый сейчас, иначе последний из домов. Домов нет —
+    /// в открытый объект. Один раз при запуске, а не при первом взгляде: иначе участок достался бы тому, кого открыли первым.
+    @MainActor static func adoptShared(in store: AppStore) {
+        let houses = store.objects.filter { $0.passport.kind == .house }
+        let open = store.activeProjectID
+        guard let object = houses.first(where: { $0.id == open })?.id ?? houses.last?.id ?? open else { return }
         let fm = FileManager.default
         guard fm.fileExists(atPath: shared.path), !fm.fileExists(atPath: url(object).path) else { return }
         try? fm.moveItem(at: shared, to: url(object))
@@ -45,7 +49,6 @@ enum ParcelStore {
 
     static func load(_ id: UUID?) -> CadastralParcel? {
         let object = id ?? AppStore.looseWorkID
-        adoptShared(object)
         guard let data = try? Data(contentsOf: url(object)) else { return nil }
         return try? JSONDecoder().decode(CadastralParcel.self, from: data)
     }

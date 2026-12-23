@@ -202,8 +202,12 @@ struct ProjectWorkspace: Codable, Identifiable {
         deletedIDs = (try? values.decodeIfPresent([String: Date].self, forKey: .deletedIDs)) ?? nil
         paymentStages = LossyDecoding.list(values, .paymentStages)
         paymentContractSum = (try? values.decodeIfPresent(Double.self, forKey: .paymentContractSum)) ?? nil
-        works = (try? values.decodeIfPresent(ObjectWorks.self, forKey: .works)) ?? nil
-        money = (try? values.decodeIfPresent(ObjectMoney.self, forKey: .money)) ?? nil
+        works = LossyDecoding.book(values, .works, lists: ["schedule", "remarks", "reports", "acts", "checks", "scans", "links", "handovers", "contracts"]) {
+            (book: ObjectWorks) in
+            let plans = book.schedule.count + book.remarks.count + book.reports.count + book.acts.count
+            return plans + book.checks.count + book.scans.count + book.links.count + book.handovers.count + book.contracts.count
+        }
+        money = LossyDecoding.book(values, .money, lists: ["receipts", "spends"]) { (book: ObjectMoney) in book.receipts.count + book.spends.count }
         shopping = (try? values.decodeIfPresent(ShoppingList.self, forKey: .shopping)) ?? nil
     }
 
@@ -580,6 +584,25 @@ enum LossyDecoding {
 
     static func optional<T: Decodable, K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> T? {
         (try? container.decodeIfPresent(T.self, forKey: key)) ?? nil
+    }
+
+    /// Книга из нескольких списков («Работы», «Деньги») читает себя сама и испорченную запись пропускает молча: сверяем, сколько записей
+    /// лежало в списках и сколько прочиталось.
+    static func book<T: Decodable, K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K, lists: [String], read: (T) -> Int) -> T? {
+        guard container.contains(key), (try? container.decodeNil(forKey: key)) != true else { return nil }
+        guard let value = try? container.decode(T.self, forKey: key) else { dropped += 1; return nil }
+        if let raw = try? container.nestedContainer(keyedBy: Name.self, forKey: key) {
+            let stored = lists.reduce(0) { $0 + ((try? raw.nestedUnkeyedContainer(forKey: Name(stringValue: $1)))?.count ?? 0) }
+            dropped += max(0, stored - read(value))
+        }
+        return value
+    }
+
+    private struct Name: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
     }
 
     /// Словарь поштучно (работы комнат: id комнаты → значение): испорченная запись — пропуск, а не потеря всех.
