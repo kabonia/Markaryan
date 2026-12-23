@@ -62,6 +62,7 @@ func caseName(_ c: AssistantCommand) -> String {
     switch c {
     case .openTab: return "openTab"
     case .openFeature: return "openFeature"
+    case .openRoom: return "openRoom"
     case .openStudio: return "openStudio"
     case .studio(let s): return "studio." + caseName(s)
     case .scan: return "scan"
@@ -87,13 +88,20 @@ let allStudio: Set<String> = ["mode", "add", "deleteSelected", "duplicateSelecte
                               "recolorItem", "replaceItem", "addWall", "removeWall", "setWallLength", "setCeilingHeight", "addOpening", "removeOpening",
                               "listItems", "listDetails", "open", "viewPref", "units", "mirrorItem", "elevateItem", "renameRoom", "addRoom",
                               "deleteRoom", "searchCatalog", "aspect"]
-let allGlobal: Set<String> = ["openTab", "openFeature", "openStudio", "scan", "calculator", "openDemo", "budget", "spend", "task", "note", "objectKind",
+let allGlobal: Set<String> = ["openTab", "openFeature", "openRoom", "openStudio", "scan", "calculator", "openDemo", "budget", "spend", "task", "note", "objectKind",
                               "contact", "stores", "support", "tour", "cancel"]
 
 // MARK: Каталог: формат и полнота
 
 let globalTools = AssistantToolCatalog.global(context: context)
 let studioTools = AssistantToolCatalog.studio
+// Дела — только если приложение их умеет: иначе сервер вернул бы действие, которое некому сделать.
+var doing = context
+doing.deeds = true
+let deedTools = AssistantToolCatalog.global(context: doing).filter { tool in !globalTools.contains { $0.name == tool.name } }.map(\.name)
+check(Set(deedTools) == ["global.move", "global.mark", "global.remark", "global.buy"], "deeds: \(deedTools)")
+check(globalTools.first { $0.name == "global.task" }?.args.keys.sorted() == ["text"] && AssistantToolCatalog.global(context: doing).first { $0.name == "global.task" }?.args.keys.sorted() == ["text", "when", "who"],
+      "a due date and a person only when the app can keep them")
 let allTools = globalTools + studioTools
 check(Set(allTools.map(\.name)).count == allTools.count, "tool names are unique")
 check(globalTools.allSatisfy { $0.name.hasPrefix("global.") } && studioTools.allSatisfy { $0.name.hasPrefix("studio.") }, "tool name scopes")
@@ -112,7 +120,7 @@ for tool in allTools {
 /// Пример значения аргумента по его описанию: известные имена — осмысленные значения, перечисления — первое из списка.
 func sample(_ tool: AssistantTool, _ arg: String, _ text: String) -> AssistantValue {
     let strings: [String: String] = ["name": "диван", "room": "спальня", "project": "Дача", "color": "серый", "query": "дуб", "text": "Купить клей",
-                                     "item": "плитка", "id": "scan", "role": "foreman", "trade": "electrician", "near": "window", "toward": "окно",
+                                     "item": "плитка", "part": "estimate", "role": "foreman", "trade": "electrician", "near": "window", "toward": "окно",
                                      "direction": "left", "mode": "plan", "view": "top", "surface": "floor", "axis": "x"]
     let numbers: [String: Double] = ["at": 0.5, "hour": 18.5, "degrees": 45, "amount": 20000, "width": 0.9, "depth": 0.6, "height": 0.8,
                                      "meters": 2.7, "area": 20, "length": 4, "thickness": 50, "diameter": 12, "angle": 30, "volume": 2]
@@ -121,6 +129,8 @@ func sample(_ tool: AssistantTool, _ arg: String, _ text: String) -> AssistantVa
     if text.hasPrefix("int") { return .number(ints[arg] ?? 2) }
     if text.hasPrefix("number") { return .number(numbers[arg] ?? 1) }
     if tool.name == "studio.replaceItem", arg == "kind" { return .string("кресло") }
+    // «Открыть в разделе «Деньги»: Смета; …» — место из списка в описании.
+    if arg == "place" { return .string(tool.description.components(separatedBy: ": ").dropFirst().joined(separator: ": ").components(separatedBy: ";")[0]) }
     if let value = strings[arg] { return .string(value) }
     let tail = text.components(separatedBy: " — ").dropFirst().joined(separator: " — ")
     let first = tail.split(whereSeparator: { $0 == "," || $0 == " " || $0 == "(" }).first.map(String.init) ?? "x"
@@ -144,14 +154,32 @@ for tool in allTools {
         check("studio." + String(name.dropFirst("studio.".count)) == tool.name, "\(tool.name) → \(name)")
     } else {
         coveredGlobal.insert(name)
-        check("global." + name == tool.name, "\(tool.name) → \(name)")
+        check(tool.args["place"] != nil ? name == "openFeature" : "global." + name == tool.name, "\(tool.name) → \(name)")
     }
 }
 check(coveredStudio == allStudio, "every studio command has a tool: missing \(allStudio.subtracting(coveredStudio))")
 check(coveredGlobal == allGlobal, "every global command has a tool: missing \(allGlobal.subtracting(coveredGlobal))")
-check(globalTools.first { $0.name == "global.openFeature" }?.args["id"]?.contains("scan — Скан комнаты") == true, "feature ids are listed with names")
-let customFeatures = AssistantToolCatalog.global(context: AssistantContext(features: ["walk": "Прогулка"]))
-check(customFeatures.first { $0.name == "global.openFeature" }?.args["id"] == "string — id функции: walk — Прогулка", "features from the context")
+// Места приложения: каждое названо в инструменте своего раздела, и Ника откроет его по этому имени.
+let placeTools = globalTools.filter { $0.args["place"] != nil }
+check(placeTools.map(\.name) == ["global.openHome", "global.openDesign", "global.openMoney", "global.openWorks", "global.openMore"], "a tool per section")
+let listedPlaces = placeTools.flatMap { tool -> [String] in
+    let tail = tool.args["place"]!.components(separatedBy: "ещё: ").dropFirst().joined()
+    return (tool.description.components(separatedBy: ": ").dropFirst().joined(separator: ": ") + ";" + tail).components(separatedBy: ";")
+        .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+}
+check(Set(listedPlaces) == Set(AppGuide.places.filter { !AssistantToolCatalog.ownTools.contains($0.id) }.map(\.ru)) && Set(listedPlaces).count == listedPlaces.count,
+      "every place is listed once, nothing is lost")
+for name in listedPlaces { check(mapped("global.openHome", ["place": .string(name)]) == AppGuide.command(AppGuide.place(named: name)?.id ?? "?"), "«\(name)» opens by its name") }
+// Сервер режет описание до 400 знаков, аргумент — до 240: обрезанное Ника не увидит.
+for tool in allTools {
+    check(tool.description.count <= AssistantLimits.toolDescription, "\(tool.name): description is \(tool.description.count)")
+    for (arg, text) in tool.args { check(text.count <= AssistantLimits.toolArgument, "\(tool.name).\(arg): \(text.count)") }
+}
+let customFeatures = AssistantToolCatalog.global(context: AssistantContext(features: ["walk": "Paseo en vídeo", "tab.design": "Diseño"]))
+let customPlaces = customFeatures.filter { $0.args["place"] != nil }
+check(customPlaces.count == 1 && customPlaces[0].description == "Открыть в «Diseño»: Paseo en vídeo", "names come from the app's language: \(customPlaces)")
+check(AssistantActionMapper.command(AssistantAction("global.openDesign", args: ["place": .string("Paseo en vídeo")]), context: AssistantContext(features: ["walk": "Paseo en vídeo"]))
+      == .openFeature("walk"), "a place by its name in the app's language")
 
 // MARK: Действия: приведение аргументов
 
@@ -220,13 +248,17 @@ check(mapped("global.calculator", ["kind": .string("пицца")]) == nil, "unkn
 check(mapped("global.budget", ["amount": .string("1,5 млн")]) == .budget(1_500_000), "amount in words")
 check(mapped("global.budget", ["amount": .number(0)]) == nil, "zero budget")
 check(mapped("global.spend", ["amount": .number(5000), "item": .string("плитка")]) == .spend(5000, item: "Отделка"), "spend item → budget line")
-check(mapped("global.openTab", ["tab": .string("смета")]) == .openTab(.estimate), "tab in Russian")
+check(mapped("global.openTab", ["tab": .string("смета")]) == .openTab(.money) && mapped("global.openTab", ["tab": .string("money")]) == .openTab(.money), "tab in Russian")
 check(mapped("global.openTab", ["tab": .string("objects")]) == .openTab(.objects) && mapped("global.openTab", ["tab": .string("Объекты")]) == .openTab(.objects)
-      && mapped("global.openTab", ["tab": .string("объект")]) == .openTab(.project) && mapped("global.openTab", ["tab": .string("работы")]) == .openTab(.project),
-      "objects tab vs the site's jobs")
-check(mapped("global.openFeature", ["id": .string("Скан комнаты")]) == .openFeature("scan"), "feature by name")
-check(mapped("global.openFeature", ["id": .string("SCAN")]) == .openFeature("scan"), "feature id, any case")
+      && mapped("global.openTab", ["tab": .string("объект")]) == .openTab(.home) && mapped("global.openTab", ["tab": .string("работы")]) == .openTab(.works)
+      && mapped("global.openTab", ["tab": .string("Поиск")]) == .openTab(.search), "the list of projects vs the open one")
+check(mapped("global.openFeature", ["id": .string("Скан комнаты")]) == .scan(.room), "feature by name")
+check(mapped("global.openFeature", ["id": .string("DESIGN")]) == .openFeature("design"), "feature id, any case")
 check(mapped("global.openFeature", ["id": .string("телепорт")]) == nil, "unknown feature")
+check(mapped("global.openMoney", ["place": .string("чеки")]) == .openFeature("receipt") && mapped("open_works", ["place": .string("Приемка")]) == .openFeature("acceptance"), "place in any form")
+check(mapped("global.openMoney", ["place": .string("телепорт")]) == .openTab(.money) && mapped("global.openWorks") == .openTab(.works), "unknown place → its section")
+check(mapped("global.openRoom", ["room": .string("Кухня"), "part": .string("смета")]) == .openRoom("Кухня", part: .estimate)
+      && mapped("global.openRoom", ["room": .string("Спальня")]) == .openRoom("Спальня", part: nil) && mapped("global.openRoom") == nil, "room page")
 check(mapped("global.support", ["operator": .string("да")]) == .support(operator: true), "operator as text")
 check(mapped("global.support") == .support(operator: false), "support chat by default")
 check(mapped("global.contact", ["role": .string("прораб")]) == .contact(role: "foreman", trade: nil, message: false), "role in Russian")
@@ -324,10 +356,11 @@ check(SpeechChunker.clean("# Заголовок\n- первый пункт\n- в
 check(SpeechChunker.clean("Объём 2 м³ ≈ 4 мешка → хватит") == "Объём 2 куб. м около 4 мешка — хватит", "clean: cubic metres, ≈, arrow: «\(SpeechChunker.clean("Объём 2 м³ ≈ 4 мешка → хватит"))»")
 check(SpeechChunker.clean("Area 20 m² × 2") == "Area 20 square meters by 2", "clean in English: «\(SpeechChunker.clean("Area 20 m² × 2"))»")
 check(SpeechChunker.clean("Смотрите https://example.com/a?b=1 тут") == "Смотрите тут", "clean: URLs")
-check(SpeechChunker.sentences("Привет! Это первый ответ. Второе предложение здесь.") == ["Привет!", "Это первый ответ. Второе предложение здесь."], "short first chunk, then sentences together")
-check(SpeechChunker.sentences("Площадь 20 кв. м. Цена 5 тыс. руб. за метр.") == ["Площадь 20 кв. м.", "Цена 5 тыс. руб. за метр."], "abbreviations do not end sentences")
-check(SpeechChunker.sentences("Длина 2.5 метра. Ширина 3.") == ["Длина 2.5 метра.", "Ширина 3."], "decimal point is not a sentence end")
-check(SpeechChunker.sentences("😊 **").isEmpty && SpeechChunker.sentences("").isEmpty, "nothing to say")
+// Реплика — целиком одним куском: отдельные предложения модель каждый раз играет заново, голос прыгал посреди ответа.
+check(SpeechChunker.pieces("Привет! Это первый ответ. **Второе** предложение здесь 😊") == ["Привет! Это первый ответ. Второе предложение здесь"], "the reply is one piece")
+check(SpeechChunker.split("Площадь 20 кв. м. Цена 5 тыс. руб. за метр.") == ["Площадь 20 кв. м.", "Цена 5 тыс. руб. за метр."], "abbreviations do not end sentences")
+check(SpeechChunker.split("Длина 2.5 метра. Ширина 3.") == ["Длина 2.5 метра.", "Ширина 3."], "decimal point is not a sentence end")
+check(SpeechChunker.pieces("😊 **").isEmpty && SpeechChunker.pieces("").isEmpty, "nothing to say")
 // Язык приложения, а не буквы: английская фраза с русским названием комнаты читается по‑английски; футы и дюймы — словами.
 check(SpeechChunker.clean("Done: wall 2 in «Гостиная», 12 m².", language: "en") == "Done: wall 2 in “Гостиная”, 12 square meters.", "en with a Russian room name")
 check(SpeechChunker.clean("Wall 3: 12′ 0″. Ceiling: 8′ 10 ½″.", language: "en") == "Wall 3: 12 feet. Ceiling: 8 feet 10 and a half inches.", "feet and inches aloud")
@@ -335,7 +368,7 @@ check(SpeechChunker.clean("Painting: 200 sq ft, 5 ½″ gap", language: "en") ==
 check(SpeechChunker.clean("Sofa 1,80 × 0,90 m, 0,45 m to the wall, ₽54,900", language: "en") == "Sofa 1.80 by 0.90 m, 0.45 m to the wall, 54,900 rubles", "decimal comma in English")
 check(SpeechChunker.clean("Sofá «Luna» 1,80 m", language: "es") == "Sofá «Luna» 1,80 m", "Spanish keeps «» and the decimal comma")
 check(SpeechChunker.clean("Готово: «Гостиная», 2,5 м", language: "ru") == "Готово: «Гостиная», 2,5 м", "Russian unchanged")
-check(SpeechChunker.sentences("Opening “House in the Pines.” Next step.", language: "en") == ["Opening “House in the Pines.”", "Next step."], "closing curly quote stays with its sentence")
+check(SpeechChunker.split("Opening “House in the Pines.” Next step.") == ["Opening “House in the Pines.”", "Next step."], "closing curly quote stays with its sentence")
 // Футы и дюймы — словами на языке голоса: «1 inch», «2 фута 11 с половиной дюймов», «pies», «英尺».
 check(SpeechChunker.clean("Make wall 3 8′ 1″ long? Move 1′ 0 ½″, then ½″.", language: "en")
       == "Make wall 3 8 feet 1 inch long? Move 1 foot and a half inch, then half an inch.", "en: 1 inch, 1 foot, half an inch")
@@ -346,12 +379,13 @@ check(SpeechChunker.clean("Стена 3: 13′ 1 ½″, проём 2′ 11 ½″
 check(SpeechChunker.clean("¿Hacer la pared 3 de 8′ 1″ de largo? 12 m², 200 sq ft", language: "es")
       == "¿Hacer la pared 3 de 8 pies 1 pulgada de largo? 12 metros cuadrados, 200 pies cuadrados", "es: pies, pulgadas, metros cuadrados")
 check(SpeechChunker.clean("改为 8′ 1″，2′ 11 ½″，200 sq ft", language: "zh") == "改为 8英尺1英寸，2英尺11.5英寸，200平方英尺", "zh: 英尺 and 英寸")
-let words = Array(repeating: "слово", count: 120)
-let chunks = SpeechChunker.sentences(words.joined(separator: " "))
-check(chunks.first.map { $0.count <= SpeechChunker.firstLimit } == true && chunks.allSatisfy { $0.count <= SpeechChunker.limit }, "long text: chunk sizes \(chunks.map(\.count))")
-check(chunks.joined(separator: " ").split(separator: " ").map(String.init) == words, "long text: nothing lost")
-let commas = SpeechChunker.sentences("Сначала выровняйте стены штукатуркой по маякам, потом загрунтуйте их дважды, затем положите плитку на клей и дайте ей высохнуть сутки.")
-check(commas.count >= 2 && commas[0].count <= SpeechChunker.firstLimit && commas[0].hasSuffix(","), "a long first sentence is cut at a comma: \(commas)")
+let words = Array(repeating: "слово", count: 240)
+let parts = SpeechChunker.pieces(words.joined(separator: " "))
+check(parts.count == 3 && parts.allSatisfy { $0.count <= SpeechChunker.limit }, "without full stops: by words, within the server limit: \(parts.map(\.count))")
+check(parts.joined(separator: " ").split(separator: " ").map(String.init) == words, "long text: nothing lost")
+let advice = String(repeating: "Сначала выровняйте стены по маякам, потом загрунтуйте их и дайте высохнуть сутки. ", count: 14)
+let large = SpeechChunker.pieces(advice)
+check(large.count == 2 && large.allSatisfy { $0.count <= SpeechChunker.limit && $0.hasSuffix("сутки.") } && large[0].count > 560, "a very long reply: large parts, only at the end of a sentence: \(large.map(\.count))")
 
 // MARK: Словари для разбора
 
@@ -503,7 +537,9 @@ for (phrase, wish) in [("говори мужским голосом", AssistantS
     check(AssistantSpeech.voiceWish(phrase) == wish, "voice wish: \(phrase)")
 }
 for other in ["запиши заметку голосом", "мужской голос в ролике", "не говори мужским голосом", "голос", "верни голос", "поставь мужской туалет",
-              "смени пол в спальне", "поменяй плитку", "женский", "добавь задачу поменять голос диктора", "record a voice note", "", "不要男声"] {
+              "смени пол в спальне", "поменяй плитку", "женский", "добавь задачу поменять голос диктора", "record a voice note", "", "不要男声",
+              // Жалоба «голос другой» — не просьба переключить на мужской.
+              "голос другой", "а теперь голос другой", "ну другой голос"] {
     check(AssistantSpeech.voiceWish(other) == nil, "not voice wish: \(other)")
 }
 
@@ -542,7 +578,7 @@ let journalCommands: [(AssistantCommand, String?)] = [
     (.studio(.removeItem(name: "ковёр", room: nil)), "studio.removeItem"), (.studio(.undo), "studio.undo"),
     (.studio(.addWall(room: nil, axis: nil, at: nil)), "studio.addWall"), (.studio(.recolorItem(name: nil, color: "#8C8C8C")), "studio.recolorItem"),
     // Переходы, вид, вопросы и платное (у него строка в истории кредитов) — нет.
-    (.openTab(.estimate), nil), (.openStudio(project: nil, mode: nil), nil), (.calculator(kind: "tile", values: [:]), nil),
+    (.openTab(.money), nil), (.openStudio(project: nil, mode: nil), nil), (.calculator(kind: "tile", values: [:]), nil),
     (.studio(.mode(.plan)), nil), (.studio(.camera(.top)), nil), (.studio(.level(2)), nil), (.studio(.render), nil),
     (.studio(.cineTour), nil), (.studio(.walk), nil), (.studio(.selectItem(name: "диван", room: nil)), nil),
     (.studio(.listItems(room: nil)), nil), (.support(operator: false), nil), (.cancel, nil),
@@ -659,6 +695,7 @@ check(!AssistantPhraseEnd.isEnd("Открой", call: true, sinceChange: 1.3, qu
 check(!AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: false, sinceChange: 0.8, quiet: 0.8), "phrase end: chat, 0.8 s is not the end")
 check(AssistantPhraseEnd.isEnd("Сколько осталось заплатить", call: false, sinceChange: 2.0, quiet: 0.5), "phrase end: chat ends after 2 s")
 check(!AssistantSpeech.capabilities.contains("brief"), "capabilities: answers keep their full length (no «brief»), as with the first Nika")
+check(AssistantSpeech.capabilities.contains("places"), "capabilities: the app itself says where things are")
 
 // На какой экран смотрит помощник: закрыли лист — снова экран под ним («Смотрю на: Профиль» после закрытия профиля).
 var screensShown = AssistantScreenStack()
