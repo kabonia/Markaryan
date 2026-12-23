@@ -164,7 +164,7 @@ struct MaketOnboardingView: View {
     private func tile(_ item: FirstRun.Way) -> some View {
         let on = item == way
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return MaketTile(clip: "shelf-" + Self.clip(item), title: item.title, note: item.note(phone), credits: item.work == nil ? 0 : nil, tag: price(item)) {
+        return MaketTile(clip: Self.film(item), title: item.title, note: item.note(phone), credits: item.work == nil ? 0 : nil, tag: price(item)) {
             Haptics.selection()
             withAnimation(.snappy(duration: 0.2)) { picked = item }
         }
@@ -188,15 +188,15 @@ struct MaketOnboardingView: View {
         }
     }
 
-    private static func clip(_ way: FirstRun.Way) -> String {
+    private static func film(_ way: FirstRun.Way) -> String {
         switch way {
-        case .scanRoom: return "scan"
-        case .planPhoto: return "planfoto"
-        case .drawRoom: return "draw"
-        case .designPhoto: return "dphoto"
-        case .houseOutside: return "housescan"
-        case .facade: return "facade"
-        case .roomBySize: return "ruler"
+        case .scanRoom: return "shelf-scan"
+        case .planPhoto: return "shelf-planfoto"
+        case .drawRoom: return "shelf-draw"
+        case .designPhoto: return "shelf-dphoto"
+        case .houseOutside: return "shelf-housescan"
+        case .facade: return "shelf-facade"
+        case .roomBySize: return "shelf-ruler"
         }
     }
 

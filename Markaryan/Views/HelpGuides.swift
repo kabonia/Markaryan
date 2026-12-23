@@ -12,6 +12,8 @@ struct HelpGuide: Identifiable, Hashable {
     /// Функция витрины: её шаги, видео и «Попробовать».
     let featureID: String
 
+    /// Файл ролика целиком — для большой картинки.
+    var film: String { "shelf-" + clip }
     var item: ShowcaseItem? { ShowcaseItem.all.first { $0.id == featureID } }
 
     /// Видеоуроки: у каждого ролик свой. Чужой ролик под названием функции путал бы — таких уроков здесь нет.
@@ -80,7 +82,7 @@ struct HelpGuideView: View {
     private func page(_ item: ShowcaseItem) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketClipPicture(clip: "shelf-" + guide.clip)
+                MaketClipPicture(clip: guide.film)
                     .frame(height: 170).frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 Text(guide.title.tr).screenTitleStyle().fixedSize(horizontal: false, vertical: true)
