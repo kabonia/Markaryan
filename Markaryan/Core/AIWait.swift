@@ -13,7 +13,7 @@ enum AIWait: String, CaseIterable, Sendable {
     // Дизайн
     case photoDesign, facade, roomDesign, render, photo360, house360, walkVideo
     // Обмер
-    case planPhoto, roomSize, houseOutside, scanDetails
+    case planPhoto, roomSize, houseOutside, scanDetails, parcel
     // Деньги
     case smeta, quoteCheck, materialPrices, shopPrices, receipt, photoCount
     // Работы и материалы
@@ -23,7 +23,7 @@ enum AIWait: String, CaseIterable, Sendable {
 
     /// Где человек найдёт результат, если уйдёт с экрана.
     enum Place: Sendable {
-        case room, files, money, shopping, designs, walk, house
+        case room, files, money, shopping, designs, walk, house, parcel
         /// Результат есть, только пока открыт этот экран.
         case here
     }
@@ -46,6 +46,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .roomSize: return "Размеры по фото"
         case .houseOutside: return "Макет дома снаружи"
         case .scanDetails: return "Детали комнаты по скану"
+        case .parcel: return "Выписка на участок"
         case .smeta: return "Смета по документам"
         case .quoteCheck: return "Проверка сметы"
         case .materialPrices: return "Цены материалов"
@@ -61,7 +62,7 @@ enum AIWait: String, CaseIterable, Sendable {
     /// Сколько обычно длится, русский ключ. У прогулки и 360° время зависит от числа комнат — его считает экран (`expected`).
     private var usual: String {
         switch self {
-        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .photoDesign, .facade, .picture: return "Обычно до минуты."
+        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .parcel, .photoDesign, .facade, .picture: return "Обычно до минуты."
         case .planPhoto, .materialPrices: return "Обычно до минуты, иногда две."
         case .roomDesign, .render, .renderEdit, .roomLook, .quoteCheck, .presentation, .housePhotos: return "Обычно 1–2 минуты."
         case .houseOutside, .shopPrices: return "Обычно 1–3 минуты."
@@ -80,13 +81,14 @@ enum AIWait: String, CaseIterable, Sendable {
         case .walkVideo, .photo360: return .walk
         case .house360, .housePhotos, .houseOutside: return .house
         case .receipt, .defects, .ownMaterial: return .here
+        case .parcel: return .parcel
         }
     }
 
     /// Считает сервер, а ответ заберёт сам iPhone: приложение можно свернуть. Картинки рисуются кадр за кадром — им оно нужно.
     var worksInBackground: Bool {
         switch self {
-        case .roomDesign, .planPhoto, .roomSize, .quoteCheck, .materialPrices, .shopPrices, .receipt, .photoCount, .defects, .smeta, .houseOutside: return true
+        case .roomDesign, .planPhoto, .roomSize, .quoteCheck, .materialPrices, .shopPrices, .receipt, .photoCount, .defects, .smeta, .houseOutside, .parcel: return true
         default: return false
         }
     }
@@ -124,6 +126,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .designs: return "Можно уйти с экрана — картинка появится в «Дизайне по фото»."
         case .walk: return "Экран можно спрятать — готовое останется в этой прогулке."
         case .house: return "Экран можно спрятать — готовое останется у этого дома."
+        case .parcel: return "Можно уйти с экрана — прочитанное появится в «Участке»."
         case .here: return "Побудьте на этом экране — результат появится здесь."
         }
     }
@@ -146,7 +149,7 @@ enum AIWait: String, CaseIterable, Sendable {
     /// Сколько секунд обычно длится: по ним идёт линейка на карточке ожидания, пока сервер молчит.
     var typical: TimeInterval {
         switch self {
-        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .photoDesign, .facade, .picture: return 40
+        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .parcel, .photoDesign, .facade, .picture: return 40
         case .planPhoto, .materialPrices: return 60
         case .roomDesign, .render, .renderEdit, .roomLook, .quoteCheck, .presentation, .housePhotos: return 100
         case .houseOutside, .shopPrices: return 120
@@ -182,6 +185,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .planPhoto: return "planfoto"
         case .roomSize: return "photomeasure"
         case .scanDetails: return "scan"
+        case .parcel: return "facadesite"
         case .smeta: return "smeta"
         case .quoteCheck: return "quotecheck"
         case .materialPrices, .ownMaterial: return "mats"
@@ -205,6 +209,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case "receipt": self = .receipt
         case "count_result": self = .photoCount
         case "defects": self = .defects
+        case "land_plot": self = .parcel
         case "shop_prices": self = .shopPrices
         default:
             guard path.hasSuffix("/price-estimate") else { return nil }

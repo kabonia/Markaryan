@@ -113,6 +113,14 @@ if case .ready(let c, _) = mirror.solve() { check(c[0].x > c[1].x, "зеркал
 let kept = try! JSONDecoder().decode(ParcelSides.self, from: JSONEncoder().encode(changing))
 check(kept == changing, "стороны сохраняются")
 
+// С карты — в стороны и обратно.
+let fromMap = ParcelPlan(corners: [ParcelPoint(0, 0), ParcelPoint(25, 2), ParcelPoint(27, 41), ParcelPoint(-1, 38)])
+if case .ready(let c, let gap) = ParcelSides(fromMap)!.solve() {
+    near(GeoMath.area(c.map(\.v)), fromMap.area, "стороны с карты дают ту же форму", 5)
+    check(gap < 0.2 && GeoMath.signedArea(c.map(\.v)) > 0, "и обход в ту же сторону")
+} else { fatalError("FAIL: стороны с карты") }
+check(ParcelSides(ParcelPlan(corners: corner.map(ParcelPoint.init)))!.diagonals.isEmpty, "у «Г» диагонали не угадываем")
+
 // MARK: 4. Контур: ошибки, карта, поворот
 
 func points(_ list: [(Double, Double)]) -> [ParcelPoint] { list.map { ParcelPoint($0.0, $0.1) } }
@@ -137,6 +145,24 @@ moved = ParcelShape.replaced(onMap, by: moved)
 let was = GeoMath.geo(onMap.buildings[0].center, origin: onMap.anchor!), now = GeoMath.geo(moved.buildings[0].center, origin: moved.anchor!)
 near(was[0], now[0], "дом на земле — широта", 1e-7)
 near(was[1], now[1], "дом на земле — долгота", 1e-7)
+// Поправили сторону рулеткой: участок на карте остался на месте и так же повёрнут.
+var tape = ParcelSides(onMap)!
+tape.sides[0] += 0.4
+if case .ready(let c, _) = tape.solve() {
+    var plain = ParcelPlan(corners: c, way: .sides)
+    plain.entered = tape
+    let same = ParcelShape.replaced(onMap, by: plain)
+    check(same.anchor != nil && same.buildings.count == 1 && same.entered == tape, "место на карте не потерялось")
+    let away = zip(same.outline, onMap.outline).map { GeoMath.length(GeoMath.local([$0.0], origin: origin)[0], GeoMath.local([$0.1], origin: origin)[0]) }.max() ?? 99
+    check(away < 1, "углы там же: \(away)")
+} else { fatalError("FAIL: сторона рулеткой") }
+var other = ParcelPlan(corners: points([(0, 0), (90, 0), (90, 5), (0, 5)]), way: .sides)
+other = ParcelShape.replaced(onMap, by: other)
+check(other.anchor == nil, "другая форма — ставит человек")
+var streets = flat
+streets.buildings = []
+streets.setSide(1, .street)
+check(ParcelShape.replaced(streets, by: ParcelPlan(corners: flat.corners, way: .sides)).side(1) == .street, "отметка «улица» пережила правку")
 inFlat.x = 500
 check(ParcelShape.held(inFlat, in: flat).x == 30, "дом не уезжает с чертежа")
 

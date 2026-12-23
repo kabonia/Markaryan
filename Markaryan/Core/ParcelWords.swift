@@ -77,6 +77,19 @@ struct ParcelWords {
     /// «Забор: 104 м».
     func fence(_ plan: ParcelPlan) -> String { text("Забор: %@", length(plan.perimeter.rounded())) }
 
+    /// «Дом 12×10».
+    func name(_ building: ParcelBuilding) -> String { tr(building.kind.title) + " " + Self.size(building) }
+
+    /// Что сказать о постройке одной строкой: первая беда или «до ближайшей границы 3,4 м».
+    func status(_ building: ParcelBuilding, in plan: ParcelPlan) -> (text: String, ok: Bool) {
+        let troubles = self.troubles(building, in: plan)
+        if let first = troubles.first {
+            return (troubles.count > 1 ? first + " " + text("и ещё %@", String(troubles.count - 1)) : first, false)
+        }
+        guard let near = ParcelRules.gaps(building, in: plan).map(\.distance).min() else { return ("", true) }
+        return (text("До ближайшей границы %@ — можно", length(near)), true)
+    }
+
     /// «По выписке 612 м², на карте 598 м² — сходится»; nil — площади в выписке нет.
     func areas(_ plan: ParcelPlan, document: Double?) -> (text: String, ok: Bool)? {
         guard let document, document > 0, plan.area > 0 else { return nil }

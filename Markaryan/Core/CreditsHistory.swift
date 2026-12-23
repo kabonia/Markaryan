@@ -235,7 +235,7 @@ enum CreditHistory {
         case .roomDesign, .ownMaterial: return "pink"
         case .question, .photoQuestion, .photo360: return "teal"
         case .walkVideo, .defects: return "orange"
-        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails: return "green"
+        case .house360, .houseOutside, .planPhoto, .roomSize, .scanDetails, .parcel: return "green"
         case nil: break
         }
         switch op.kind {
@@ -254,8 +254,8 @@ enum CreditHistory {
         guard op.isSpend, op.state != .failed else { return .none }
         if op.subject != nil { return .file(section: "walks", window: 20 * 60) }
         switch op.work {
-        // Рисунок плана — комната на «Доме», чек и проверенная смета — в «Деньгах», замечания — в «Работах».
-        case .planPhoto: return .tab(0)
+        // Рисунок плана — комната на «Доме», выписка — в «Участке» там же, чек и проверенная смета — в «Деньгах», замечания — в «Работах».
+        case .planPhoto, .parcel: return .tab(0)
         case .receipt, .quoteCheck, .materialPrices: return .tab(1)
         case .defects: return .tab(3)
         case .question, .photoQuestion: return .helper

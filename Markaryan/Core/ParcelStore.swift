@@ -37,6 +37,12 @@ enum ParcelStore {
         NotificationCenter.default.post(name: changed, object: object)
     }
 
+    /// Убрать участок, но оставить прочитанную выписку: пока видно «Отменить», оплаченное чтение не пропадает.
+    static func hide(_ object: UUID) {
+        try? FileManager.default.removeItem(at: url(object))
+        NotificationCenter.default.post(name: changed, object: object)
+    }
+
     static func load(_ id: UUID?) -> CadastralParcel? {
         let object = id ?? AppStore.looseWorkID
         adoptShared(object)
@@ -90,7 +96,15 @@ enum ParcelStore {
     /// Страницы пишутся на диск: второе касание не начнёт второе чтение.
     @Published private(set) var starting = false
 
+    /// Экран «Участка» открыт: итог чтения и так на виду, сообщать отдельно не нужно.
+    private var watching: [UUID: Int] = [:]
+
     private init() {}
+
+    func watch(_ object: UUID, _ on: Bool) { watching[object] = max(0, watching[object, default: 0] + (on ? 1 : -1)) }
+    private func isWatched(_ object: UUID) -> Bool { watching[object, default: 0] > 0 }
+
+    func isReading(_ object: UUID) -> Bool { if case .reading = states[object] { return true } else { return false } }
 
     nonisolated private static func folder(_ object: UUID) -> URL {
         HouseScanStore.root.appendingPathComponent("parcel-read-" + object.uuidString, isDirectory: true)
@@ -182,7 +196,7 @@ enum ParcelStore {
         var client = ServerAIClient(base: base)
         let key = "parcel:" + job.key + (job.attempt == 0 ? "" : ":r" + String(job.attempt))
         client.requestKey = key
-        let launch = AILaunch(AIWork(rawValue: "parcel") ?? .photoQuestion, price: job.credits.map { .credits($0) }, place: AIPlace(title: "Участок".tr, objectID: object), key: key)
+        let launch = AILaunch(.parcel, price: job.credits.map { .credits($0) }, place: AIPlace(title: "Участок".tr, objectID: object), key: key)
         do {
             let data = try await launch.run {
                 try await client.structured(system: ParcelExtract.system, turns: turns, toolName: "land_plot", toolDescription: "Сведения об участке из выписки ЕГРН",
@@ -196,10 +210,16 @@ enum ParcelStore {
             Self.keep(kept, object)
             for page in kept.pages { try? FileManager.default.removeItem(at: Self.folder(object).appendingPathComponent(page)) }
             withAnimation(.snappy) { states[object] = .ready(found) }
-            Haptics.success()
+            tell(object)
         } catch {
             guard var kept = Self.job(object) else { states[object] = nil; return }
             var failure = SavedFailure(error)
+            // Стало дороже, чем на кнопке: ничего не списано, новая цена — в словах; «Повторить» — согласие на неё.
+            if let asked = error as? AIPayNeeded {
+                kept.credits = asked.price
+                Self.keep(kept, object)
+                BillingCenter.shared.setBalance(asked.balance)
+            }
             if let refunded = SavedFailure.unread(error) {
                 kept.attempt += 1
                 Self.keep(kept, object)
@@ -207,8 +227,19 @@ enum ParcelStore {
                 if refunded { failure.text += " " + "Кредиты вернули.".tr }
             }
             withAnimation(.snappy) { states[object] = .failed(failure) }
-            HelperCenter.shared.noted(failure.told(error), action: "Выписка участка")
+            let action = AIWork.parcel.title
+            if isWatched(object) { HelperCenter.shared.noted(failure.told(error), action: action) } else { HelperCenter.shared.failed(failure.told(error), action: action) }
         }
+    }
+
+    /// Прочитали: экран открыт — всё видно и так, ушли — сказать и дать открыть.
+    private func tell(_ object: UUID) {
+        Haptics.success()
+        guard !isWatched(object) else { return }
+        if UIApplication.shared.applicationState != .active {
+            BackgroundAI.notify(id: "parcel-" + object.uuidString, title: "Выписка прочитана", body: "Откройте «Участок» и проверьте цифры.")
+        }
+        UndoCenter.shared.saved("Выписка прочитана", button: "Проверить") { AppNavigator.shared.go(.parcel) }
     }
 
     /// Проверили и записали или отказались: страницы и черновик больше не нужны.

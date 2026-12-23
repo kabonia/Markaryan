@@ -43,6 +43,19 @@ extension ParcelSides {
         corners = corners.filter { $0.key < count }
     }
 
+    /// Стороны участка, отмеченного на карте: чтобы поправить одну цифру рулеткой, а не вводить всё. nil — сторон слишком много.
+    init?(_ plan: ParcelPlan) {
+        let polygon = plan.polygon, n = polygon.count
+        guard Self.limit.contains(n) else { return nil }
+        self.init(sides: plan.sideLengths.map { ($0 * 10).rounded() / 10 })
+        let area = GeoMath.signedArea(polygon)
+        mirrored = area > 0
+        // Диагонали называют форму однозначно только у выпуклого участка: у «Г» их человек впишет сам.
+        let convex = polygon.indices.allSatisfy { Self.turn(polygon[($0 + n - 1) % n], polygon[$0], polygon[($0 + 1) % n]) * area > 0 }
+        guard convex, n > 3 else { return }
+        diagonals = (2..<(n - 1)).map { ParcelDiagonal(from: 0, to: $0, length: (GeoMath.length(polygon[0], polygon[$0]) * 10).rounded() / 10) }
+    }
+
     /// Не соседние углы — между ними диагональ, а не сторона.
     func isDiagonal(_ a: Int, _ b: Int) -> Bool {
         let n = sides.count, d = abs(a - b)
@@ -355,18 +368,38 @@ enum ParcelShape {
         return out
     }
 
+    /// Прежние границы стояли на карте, а новые — без места (стороны, выписка МСК): поставить туда же. Стороны — ещё и
+    /// повернуть, как стояли; вышло совсем не то — пусть человек поставит сам.
+    private static func anchored(_ new: ParcelPlan, like old: ParcelPlan) -> ParcelPlan {
+        guard new.anchor == nil, let from = old.anchor, old.corners.count >= 3 else { return new }
+        let middle = GeoMath.middle(old.polygon), geo = GeoMath.geo(middle, origin: from)
+        let point = GeoPoint(lat: geo[0], lon: geo[1])
+        // Местная система выписки и так смотрит на север.
+        if new.way == .document { return placed(new, at: point, turned: 0) }
+        guard new.corners.count == old.corners.count else { return new }
+        let a = centered(new.polygon), b = old.polygon.map { $0 - middle }
+        var cross = 0.0, dot = 0.0
+        for i in a.indices {
+            cross += a[i].x * b[i].y - a[i].y * b[i].x
+            dot += (a[i] * b[i]).sum()
+        }
+        let out = placed(new, at: point, turned: atan2(cross, dot) * 180 / .pi)
+        let miss = out.polygon.indices.map { GeoMath.length(out.polygon[$0], b[$0]) }.max() ?? 0
+        return miss <= max(3, old.perimeter * 0.08) ? out : new
+    }
+
     /// Новые границы вместо прежних: постройки остаются там же относительно середины участка.
     static func replaced(_ old: ParcelPlan?, by new: ParcelPlan) -> ParcelPlan {
-        guard let old, !old.buildings.isEmpty || old.maxCoverage != nil else { return new }
-        var out = new
+        guard let old else { return new }
+        var out = anchored(new, like: old)
         out.maxCoverage = old.maxCoverage
         if old.corners.count == new.corners.count { out.sides = old.sides }
         // Обе привязаны к карте — постройка остаётся на своём месте на земле, а не на чертеже.
         let shift: SIMD2<Double>
-        if let from = old.anchor, let to = new.anchor, let point = GeoMath.local([[from.lat, from.lon]], origin: to).first, GeoMath.length(point, SIMD2(0, 0)) < 500 {
+        if let from = old.anchor, let to = out.anchor, let point = GeoMath.local([[from.lat, from.lon]], origin: to).first, GeoMath.length(point, SIMD2(0, 0)) < 500 {
             shift = point
         } else {
-            shift = GeoMath.middle(new.polygon) - GeoMath.middle(old.polygon)
+            shift = GeoMath.middle(out.polygon) - GeoMath.middle(old.polygon)
         }
         out.buildings = old.buildings.map { var moved = $0; moved.center = $0.center + shift; return moved }
         return out
@@ -431,37 +464,74 @@ enum ParcelShape {
         var best: ParcelBuilding?, score = -Double.infinity
         var angles: [Double] = []
         for direction in directions(plan).prefix(4) { angles += [direction, direction + 90] }
-        for (order, angle) in angles.enumerated() {
+        func consider(_ point: SIMD2<Double>, _ angle: Double, _ order: Int) -> Bool {
+            guard GeoMath.contains(point, polygon) else { return false }
             var tried = building
             tried.angle = normal(angle)
+            tried.center = point
+            let footprint = tried.footprint
+            guard GeoMath.inside(footprint, polygon) else { return false }
+            let spare = ParcelRules.gaps(footprint, tried.kind, in: plan).map { $0.distance - $0.need }.min() ?? 0
+            guard spare >= -0.001 else { return false }
+            var apart = 0.0
+            for (index, other) in others.enumerated() {
+                let d = GeoMath.distance(between: footprint, and: blocks[index])
+                if d < 1 { return true }
+                // Чего не хватает до советуемого расстояния — штраф, но не запрет.
+                if let need = ParcelRules.between(tried.kind, other.kind), d < need { apart += (need - d) / need }
+            }
+            // Запас до двух метров важен, больше — уже нет; дальше — ближе к середине и вдоль длинной стороны.
+            let away = GeoMath.length(tried.center, GeoMath.middle(polygon)) / max(1, right - left)
+            let value = min(spare, 2) - apart * 4 - away * 0.2 - Double(order) * 0.01
+            if value > score { score = value; best = tried }
+            return true
+        }
+        for (order, angle) in angles.enumerated() {
+            // Дом встаёт впритык — сетка такое место пропустит: сперва углы и середина разрешённой полосы.
+            var fits: [SIMD2<Double>] = []
+            for point in tightSpots(building, angle: angle, in: plan) where consider(point, angle, order) { fits.append(point) }
+            if !fits.isEmpty { _ = consider(fits.reduce(SIMD2(0, 0), +) / Double(fits.count), angle, order) }
             var y = bottom
             while y <= top {
-                defer { y += step }
                 var x = left
                 while x <= right {
-                    defer { x += step }
-                    tried.x = x; tried.y = y
-                    guard GeoMath.contains(tried.center, polygon) else { continue }
-                    let footprint = tried.footprint
-                    guard GeoMath.inside(footprint, polygon) else { continue }
-                    let spare = ParcelRules.gaps(footprint, tried.kind, in: plan).map { $0.distance - $0.need }.min() ?? 0
-                    guard spare >= 0 else { continue }
-                    var apart = 0.0, touches = false
-                    for (index, other) in others.enumerated() {
-                        let d = GeoMath.distance(between: footprint, and: blocks[index])
-                        if d < 1 { touches = true; break }
-                        // Чего не хватает до советуемого расстояния — штраф, но не запрет.
-                        if let need = ParcelRules.between(tried.kind, other.kind), d < need { apart += (need - d) / need }
-                    }
-                    if touches { continue }
-                    // Запас до двух метров важен, больше — уже нет; дальше — ближе к середине и вдоль длинной стороны.
-                    let away = GeoMath.length(tried.center, GeoMath.middle(polygon)) / max(1, right - left)
-                    let value = min(spare, 2) - apart * 4 - away * 0.2 - Double(order) * 0.01
-                    if value > score { score = value; best = tried }
+                    _ = consider(SIMD2(x, y), angle, order)
+                    x += step
                 }
+                y += step
             }
         }
         return best
+    }
+
+    /// Где может стоять середина постройки, прижатой сразу к двум границам: пересечения линий, отодвинутых внутрь на отступ.
+    private static func tightSpots(_ building: ParcelBuilding, angle: Double, in plan: ParcelPlan) -> [SIMD2<Double>] {
+        let polygon = plan.polygon, ccw = GeoMath.signedArea(polygon) > 0
+        var turned = building
+        turned.angle = normal(angle)
+        turned.center = SIMD2(0, 0)
+        let own = turned.footprint
+        // Прямая: внутрь направлено `inside`, середина не ближе `reach` вдоль него.
+        var lines: [(inside: SIMD2<Double>, reach: Double)] = []
+        for i in polygon.indices {
+            let a = polygon[i], d = polygon[(i + 1) % polygon.count] - a
+            let long = max(GeoMath.length(a, a + d), 1e-9)
+            let inside = (ccw ? SIMD2(-d.y, d.x) : SIMD2(d.y, -d.x)) / long
+            let half = own.map { -($0 * inside).sum() }.max() ?? 0
+            lines.append((inside, (a * inside).sum() + half + ParcelRules.setback(building.kind, to: plan.side(i))))
+        }
+        // У участка со многими углами хватит сетки: пар слишком много, а тесных мест — нет.
+        guard lines.count <= 16 else { return [] }
+        var spots: [SIMD2<Double>] = []
+        for i in lines.indices {
+            for j in lines.indices where j > i {
+                let a = lines[i], b = lines[j]
+                let cross = a.inside.x * b.inside.y - a.inside.y * b.inside.x
+                guard abs(cross) > 0.05 else { continue }
+                spots.append(SIMD2((a.reach * b.inside.y - b.reach * a.inside.y) / cross, (a.inside.x * b.reach - b.inside.x * a.reach) / cross))
+            }
+        }
+        return spots
     }
 
     /// Поместится ли дом таких размеров хоть где‑нибудь.

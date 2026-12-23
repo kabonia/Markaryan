@@ -402,6 +402,20 @@
 		C16D0093A5F32018D740FFF6 /* Markaryan/Views/HouseResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26D0093A5F32018D740FFF6 /* Markaryan/Views/HouseResultView.swift */; };
 		C1FCC766976396FE19114BFE /* Markaryan/Core/HouseResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FCC766976396FE19114BFE /* Markaryan/Core/HouseResult.swift */; };
 		C14445E8A97392E32225B791 /* Markaryan/Views/ParcelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24445E8A97392E32225B791 /* Markaryan/Views/ParcelView.swift */; };
+		C1714F86AFAC695FA382455A /* Markaryan/Views/ParcelDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2714F86AFAC695FA382455A /* Markaryan/Views/ParcelDemo.swift */; };
+		C10635D5E2BE4AC3040ECE1E /* Markaryan/Views/ParcelSend.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20635D5E2BE4AC3040ECE1E /* Markaryan/Views/ParcelSend.swift */; };
+		C19EEFA0E8EA31B4924E439F /* Markaryan/Views/ParcelExtractView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29EEFA0E8EA31B4924E439F /* Markaryan/Views/ParcelExtractView.swift */; };
+		C1F518AFACB29B3F670270CC /* Markaryan/Views/ParcelBuildingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F518AFACB29B3F670270CC /* Markaryan/Views/ParcelBuildingSheet.swift */; };
+		C1D90521277D54126A5D9613 /* Markaryan/Views/ParcelFactsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D90521277D54126A5D9613 /* Markaryan/Views/ParcelFactsView.swift */; };
+		C133936FF06809835A7F1C9C /* Markaryan/Views/ParcelSidesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C233936FF06809835A7F1C9C /* Markaryan/Views/ParcelSidesView.swift */; };
+		C1B9C45277B998793D33FCCF /* Markaryan/Views/ParcelMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B9C45277B998793D33FCCF /* Markaryan/Views/ParcelMapView.swift */; };
+		C12EA490FBA82127521C53DF /* Markaryan/Views/ParcelCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22EA490FBA82127521C53DF /* Markaryan/Views/ParcelCanvas.swift */; };
+		C1280D6A3DA6178F89B75D3D /* Markaryan/Core/ParcelHouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2280D6A3DA6178F89B75D3D /* Markaryan/Core/ParcelHouse.swift */; };
+		C100908661287E6CCDD1247D /* Markaryan/Core/ParcelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C200908661287E6CCDD1247D /* Markaryan/Core/ParcelStore.swift */; };
+		C19E4DEDE12E6D38D847806E /* Markaryan/Core/ParcelWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29E4DEDE12E6D38D847806E /* Markaryan/Core/ParcelWords.swift */; };
+		C138619AE3462DE698BFB807 /* Markaryan/Core/ParcelDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C238619AE3462DE698BFB807 /* Markaryan/Core/ParcelDrawing.swift */; };
+		C1EDBFA8FDA6001506B0B8B3 /* Markaryan/Core/ParcelDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2EDBFA8FDA6001506B0B8B3 /* Markaryan/Core/ParcelDocument.swift */; };
+		C1D08D341FA89629EC32A537 /* Markaryan/Core/ParcelShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D08D341FA89629EC32A537 /* Markaryan/Core/ParcelShape.swift */; };
 		C1DD3BDCBA4B61F5CF252236 /* Markaryan/Core/Parcel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DD3BDCBA4B61F5CF252236 /* Markaryan/Core/Parcel.swift */; };
 		C177C554BD376CBE4EC387E9 /* Markaryan/Views/HouseScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C277C554BD376CBE4EC387E9 /* Markaryan/Views/HouseScanView.swift */; };
 		C112EC0FB3EC389D4C536C9E /* Markaryan/Core/HouseScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C212EC0FB3EC389D4C536C9E /* Markaryan/Core/HouseScan.swift */; };
@@ -935,6 +949,20 @@
 		C26D0093A5F32018D740FFF6 /* Markaryan/Views/HouseResultView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HouseResultView.swift; sourceTree = "<group>"; };
 		C2FCC766976396FE19114BFE /* Markaryan/Core/HouseResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/HouseResult.swift; sourceTree = "<group>"; };
 		C24445E8A97392E32225B791 /* Markaryan/Views/ParcelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ParcelView.swift; sourceTree = "<group>"; };
+		C2714F86AFAC695FA382455A /* Markaryan/Views/ParcelDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ParcelDemo.swift; sourceTree = "<group>"; };
+		C20635D5E2BE4AC3040ECE1E /* Markaryan/Views/ParcelSend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ParcelSend.swift; sourceTree = "<group>"; };
+		C29EEFA0E8EA31B4924E439F /* Markaryan/Views/ParcelExtractView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ParcelExtractView.swift; sourceTree = "<group>"; };
+		C2F518AFACB29B3F670270CC /* Markaryan/Views/ParcelBuildingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ParcelBuildingSheet.swift; sourceTree = "<group>"; };
+		C2D90521277D54126A5D9613 /* Markaryan/Views/ParcelFactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ParcelFactsView.swift; sourceTree = "<group>"; };
+		C233936FF06809835A7F1C9C /* Markaryan/Views/ParcelSidesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ParcelSidesView.swift; sourceTree = "<group>"; };
+		C2B9C45277B998793D33FCCF /* Markaryan/Views/ParcelMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ParcelMapView.swift; sourceTree = "<group>"; };
+		C22EA490FBA82127521C53DF /* Markaryan/Views/ParcelCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ParcelCanvas.swift; sourceTree = "<group>"; };
+		C2280D6A3DA6178F89B75D3D /* Markaryan/Core/ParcelHouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ParcelHouse.swift; sourceTree = "<group>"; };
+		C200908661287E6CCDD1247D /* Markaryan/Core/ParcelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ParcelStore.swift; sourceTree = "<group>"; };
+		C29E4DEDE12E6D38D847806E /* Markaryan/Core/ParcelWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ParcelWords.swift; sourceTree = "<group>"; };
+		C238619AE3462DE698BFB807 /* Markaryan/Core/ParcelDrawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ParcelDrawing.swift; sourceTree = "<group>"; };
+		C2EDBFA8FDA6001506B0B8B3 /* Markaryan/Core/ParcelDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ParcelDocument.swift; sourceTree = "<group>"; };
+		C2D08D341FA89629EC32A537 /* Markaryan/Core/ParcelShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ParcelShape.swift; sourceTree = "<group>"; };
 		C2DD3BDCBA4B61F5CF252236 /* Markaryan/Core/Parcel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Parcel.swift; sourceTree = "<group>"; };
 		C277C554BD376CBE4EC387E9 /* Markaryan/Views/HouseScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HouseScanView.swift; sourceTree = "<group>"; };
 		C212EC0FB3EC389D4C536C9E /* Markaryan/Core/HouseScan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/HouseScan.swift; sourceTree = "<group>"; };
@@ -1542,6 +1570,20 @@
 				C26D0093A5F32018D740FFF6 /* Markaryan/Views/HouseResultView.swift */,
 				C2FCC766976396FE19114BFE /* Markaryan/Core/HouseResult.swift */,
 				C24445E8A97392E32225B791 /* Markaryan/Views/ParcelView.swift */,
+				C2714F86AFAC695FA382455A /* Markaryan/Views/ParcelDemo.swift */,
+				C20635D5E2BE4AC3040ECE1E /* Markaryan/Views/ParcelSend.swift */,
+				C29EEFA0E8EA31B4924E439F /* Markaryan/Views/ParcelExtractView.swift */,
+				C2F518AFACB29B3F670270CC /* Markaryan/Views/ParcelBuildingSheet.swift */,
+				C2D90521277D54126A5D9613 /* Markaryan/Views/ParcelFactsView.swift */,
+				C233936FF06809835A7F1C9C /* Markaryan/Views/ParcelSidesView.swift */,
+				C2B9C45277B998793D33FCCF /* Markaryan/Views/ParcelMapView.swift */,
+				C22EA490FBA82127521C53DF /* Markaryan/Views/ParcelCanvas.swift */,
+				C2280D6A3DA6178F89B75D3D /* Markaryan/Core/ParcelHouse.swift */,
+				C200908661287E6CCDD1247D /* Markaryan/Core/ParcelStore.swift */,
+				C29E4DEDE12E6D38D847806E /* Markaryan/Core/ParcelWords.swift */,
+				C238619AE3462DE698BFB807 /* Markaryan/Core/ParcelDrawing.swift */,
+				C2EDBFA8FDA6001506B0B8B3 /* Markaryan/Core/ParcelDocument.swift */,
+				C2D08D341FA89629EC32A537 /* Markaryan/Core/ParcelShape.swift */,
 				C2DD3BDCBA4B61F5CF252236 /* Markaryan/Core/Parcel.swift */,
 				C277C554BD376CBE4EC387E9 /* Markaryan/Views/HouseScanView.swift */,
 				C212EC0FB3EC389D4C536C9E /* Markaryan/Core/HouseScan.swift */,
@@ -2532,6 +2574,20 @@
 				C16D0093A5F32018D740FFF6 /* Markaryan/Views/HouseResultView.swift in Sources */,
 				C1FCC766976396FE19114BFE /* Markaryan/Core/HouseResult.swift in Sources */,
 				C14445E8A97392E32225B791 /* Markaryan/Views/ParcelView.swift in Sources */,
+				C1714F86AFAC695FA382455A /* Markaryan/Views/ParcelDemo.swift in Sources */,
+				C10635D5E2BE4AC3040ECE1E /* Markaryan/Views/ParcelSend.swift in Sources */,
+				C19EEFA0E8EA31B4924E439F /* Markaryan/Views/ParcelExtractView.swift in Sources */,
+				C1F518AFACB29B3F670270CC /* Markaryan/Views/ParcelBuildingSheet.swift in Sources */,
+				C1D90521277D54126A5D9613 /* Markaryan/Views/ParcelFactsView.swift in Sources */,
+				C133936FF06809835A7F1C9C /* Markaryan/Views/ParcelSidesView.swift in Sources */,
+				C1B9C45277B998793D33FCCF /* Markaryan/Views/ParcelMapView.swift in Sources */,
+				C12EA490FBA82127521C53DF /* Markaryan/Views/ParcelCanvas.swift in Sources */,
+				C1280D6A3DA6178F89B75D3D /* Markaryan/Core/ParcelHouse.swift in Sources */,
+				C100908661287E6CCDD1247D /* Markaryan/Core/ParcelStore.swift in Sources */,
+				C19E4DEDE12E6D38D847806E /* Markaryan/Core/ParcelWords.swift in Sources */,
+				C138619AE3462DE698BFB807 /* Markaryan/Core/ParcelDrawing.swift in Sources */,
+				C1EDBFA8FDA6001506B0B8B3 /* Markaryan/Core/ParcelDocument.swift in Sources */,
+				C1D08D341FA89629EC32A537 /* Markaryan/Core/ParcelShape.swift in Sources */,
 				C1DD3BDCBA4B61F5CF252236 /* Markaryan/Core/Parcel.swift in Sources */,
 				C177C554BD376CBE4EC387E9 /* Markaryan/Views/HouseScanView.swift in Sources */,
 				C112EC0FB3EC389D4C536C9E /* Markaryan/Core/HouseScan.swift in Sources */,
