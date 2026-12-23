@@ -1234,7 +1234,7 @@ struct StudioEstimateLinesList: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(StudioMoney.full(line.total)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
                 if editable != nil {
-                    Text("своя цена ›").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent).lineLimit(1)
+                    Text("своя цена ›").maketFont(13, .semibold, relativeTo: .footnote).maketWordLink().lineLimit(1)
                 }
             }
         }
@@ -1368,7 +1368,7 @@ struct EstimatePriceSettingsCard: View {
         }
         if let compare {
             Button { Haptics.tap(); compare() } label: {
-                Text("Сравнить три варианта ↓").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent)
+                Text("Сравнить три варианта ↓").maketFont(13, .semibold, relativeTo: .footnote).maketWordLink()
                     .frame(minHeight: 32, alignment: .leading)
                     .contentShape(Rectangle())
                     .tapArea(6, .vertical)
