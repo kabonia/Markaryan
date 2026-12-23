@@ -74,6 +74,15 @@ check("Макет дома, досчитанный без приложения",
 
 check("Готовый файл сметы", "DocEstimateCenter.shared.landed(" in waiting, "смета, досчитанная без приложения, не ложится на место")
 
+# --- Деньги ----------------------------------------------------------------------------------------------------------
+
+works = "AppStore+Works.swift"
+winner = body(works, r"func putWinner\(") or ""
+check("Цена выбранного мастера", "bidTransfer(" in winner and "answer: answer" in winner and "budgetItems.append" not in winner and "budgetItems[" not in winner,
+      "putWinner пишет статью мимо книги трат — цена мастера молча прибавится к смете")
+check("Оплаченный платёж в «Ждут вас»", "waitingPayments" in (body(works, r"func waiting\(in \w+: ProjectWorkspace") or ""),
+      "waiting(in:) узнаёт оплату по одной статье «payment-…» — оплаченный из другой статьи висел бы просроченным")
+
 # --- «Отменить» возвращает всё ----------------------------------------------------------------------------------------
 
 delete_plan = body("AppStore.swift", r"func deletePlan\(_ \w+: FloorPlan\)") or ""

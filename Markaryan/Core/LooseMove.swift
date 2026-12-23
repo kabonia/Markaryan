@@ -433,7 +433,7 @@ extension LooseMove {
             rooms = plans.count
             roomPhotos = object.projectPhotos.filter { inRoom($0.roomID) }.count
             photos = object.projectPhotos.count - roomPhotos
-            roomTasks = object.tasks.filter { inRoom(LooseMove.room(of: $0).flatMap { UUID(uuidString: $0) }) }.count
+            roomTasks = object.tasks.filter { inRoom($0.roomID) }.count
             tasks = object.tasks.count - roomTasks
             diary = object.diary.count
             if let book = object.works {

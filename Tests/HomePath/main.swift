@@ -277,6 +277,22 @@ source.offers = [WaitingSource.Offers(id: "t1", title: "Плитка", count: 3,
 same(urgent().map(\.open), [.payment(source.payments[0].id), .remark(fixed.id), .report(source.works.reports[0].id), .priceRequest("t1")],
      "платёж → замечание исправлено → отчёт → цены мастеров")
 same(urgent()[1].kicker, "Ждёт вас", "что держит других людей — «Ждёт вас»")
+
+// Платёж оплатили из статьи «Отделка», а не «Оплата по договору»: он всё равно оплачен и в «Ждут вас» не висит.
+var paying = ProjectWorkspace()
+var advance = PaymentStage(title: "Аванс", percent: 40), rest = PaymentStage(title: "Остаток", percent: 60)
+(advance.due, rest.due) = (day(-3), day(-1))
+paying.paymentStages = [advance, rest]
+paying.paymentContractSum = 100_000
+paying.budgetItems = [ProjectBudgetItem(id: "budget-6", title: "Отделка")]
+var purse = MoneyLedger(items: paying.budgetItems, money: ObjectMoney())
+purse.add(SpendRecord(itemID: "budget-6", amount: 40_000, date: day(-3), what: "Аванс", stageID: advance.id))
+(paying.budgetItems, paying.money) = (purse.items, purse.money)
+source = WaitingSource()
+source.payments = paying.waitingPayments
+same(source.payments.map(\.paid), [true, false], "оплачено — по трате, а не по статье")
+same(source.payments.map(\.amount), [CalculationEngine.money(40_000), CalculationEngine.money(60_000)], "суммы — доли договора")
+same(urgent().map(\.open), [.payment(rest.id)], "ждёт только неоплаченный")
 source = WaitingSource()
 source.purchase = WaitingSource.Purchase(left: 2, reminder: day(0))
 same(urgent().map(\.open), [.shopping], "напоминание о закупке")

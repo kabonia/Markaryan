@@ -32,3 +32,16 @@ extension AppPlace {
         }
     }
 }
+
+extension ProjectWorkspace {
+    /// Платежи для «Ждут вас». Оплачен — есть трата по этому платежу, в какую бы статью она ни легла: иначе оплаченный так и
+    /// висел бы «просрочен».
+    var waitingPayments: [WaitingSource.Payment] {
+        let amounts = paymentAmounts
+        return (paymentStages ?? []).enumerated().map { index, stage in
+            let sum = index < amounts.count ? amounts[index] : 0
+            return WaitingSource.Payment(id: stage.id, name: stage.payee.isEmpty ? stage.title.tr : stage.payee,
+                                         amount: sum > 0 ? CalculationEngine.money(sum) : "", due: stage.due, paid: paymentPaid(stage) != nil)
+        }
+    }
+}

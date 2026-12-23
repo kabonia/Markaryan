@@ -438,12 +438,7 @@ extension AppStore {
         var source = WaitingSource()
         source.works = workspace.works ?? ObjectWorks()
         source.rooms = Dictionary(workspace.floorPlans.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first })
-        let amounts = workspace.paymentAmounts
-        source.payments = (workspace.paymentStages ?? []).enumerated().map { index, stage in
-            return WaitingSource.Payment(id: stage.id, name: stage.payee.isEmpty ? stage.title.tr : stage.payee,
-                                         amount: index < amounts.count && amounts[index] > 0 ? CalculationEngine.money(amounts[index]) : "",
-                                         due: stage.due, paid: workspace.paymentPaid(stage) != nil)
-        }
+        source.payments = workspace.waitingPayments
         source.jobs = workspace.tasks.map(Self.waitingJob)
         // Запросы цен без объекта показываем только у открытого: иначе они считались бы у каждого.
         source.offers = TenderCenter.shared.offers(for: workspace.id == Self.looseWorkID ? nil : workspace.id, loose: workspace.id == activeProjectID)
