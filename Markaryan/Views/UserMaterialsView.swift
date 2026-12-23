@@ -100,7 +100,7 @@ struct UserMaterialEditor: View {
                             Text("Плитка, обои, ламинат, ткань — снимите прямо, при ровном свете, без бликов; в кадре — только материал. Подойдёт и картинка с сайта магазина.")
                                 .font(.footnote).foregroundStyle(Theme.muted)
                         }
-                        HStack(spacing: 10) {
+                        MaketButtonRow {
                             PhotosPicker(selection: $picked, matching: .images) { SecondaryActionLabel(title: image == nil ? "Из фото" : "Другое фото", icon: "photo") }
                             Button { showCamera = true } label: { SecondaryActionLabel(title: "Камера", icon: "camera") }
                                 .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
@@ -201,7 +201,7 @@ struct UserMaterialsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 StepsBar(steps: ["Добавьте образец", "Выберите в «Отделке»", "Смотрите в 3D"], current: store.items.isEmpty ? 0 : 1,
                          hint: store.items.isEmpty ? "сфотографируйте плитку, обои или ламинат" : "откройте комнату → «Отделка» или «Мебель» — ваши материалы там")
-                PrimaryButton(title: "Добавить материал: фото или камера", icon: "plus.circle.fill") { adding = true }
+                PrimaryButton(title: "Добавить материал", icon: "plus.circle.fill") { adding = true }
                 if store.items.isEmpty {
                     HStack(spacing: 10) {
                         ForEach(Array(Self.emptyTiles.enumerated()), id: \.offset) { index, item in

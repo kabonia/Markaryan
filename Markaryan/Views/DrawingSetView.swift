@@ -369,7 +369,7 @@ struct DrawingSetView: View {
         return VStack(alignment: .leading, spacing: 8) {
             panelStatus
             VStack(spacing: 8) {
-                HStack(spacing: 10) {
+                MaketButtonRow {
                     MaketButton(title: "Выгрузить PDF", icon: "arrow.down.doc", fill: true) { share(.pdf) }
                     MaketButton(title: "Печать", icon: "printer", primary: false) { printSheets() }
                 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Дизайн‑система вида «Площадка»: ровный бетонный фон, белые карточки с короткой тенью, графитовые плашки и один
 // сигнальный жёлтый для действия и выбранного. Цвета и скругления — в `Theme` (Core/Brand.swift). Имена деталей прежние
@@ -55,10 +56,25 @@ extension Font {
 extension View {
     /// Крупный заголовок экрана: 34, самый жирный и плотный, цвет ink.
     func screenTitleStyle() -> some View { font(.screenTitle).tracking(-1.1).foregroundStyle(Theme.ink) }
+    /// Название листа снизу: 27, одной строкой — лист уже экрана, а справа от названия крестик. Длинное сжимается до 0,8;
+    /// на самом крупном шрифте — две строки.
+    func windowTitleStyle() -> some View { modifier(MaketWindowTitle()) }
     /// Заголовок раздела: 22, самый жирный и плотный, цвет ink.
     func sectionTitleStyle() -> some View { font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink) }
     /// Подпись под заголовком или в карточке: 15, цвет muted.
     func captionStyle() -> some View { font(.subheadline).foregroundStyle(Theme.muted) }
+}
+
+/// Название листа — см. `windowTitleStyle()`.
+private struct MaketWindowTitle: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        content
+            .maketFont(27, .black, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
+            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.8)
+            .accessibilityAddTraits(.isHeader)
+    }
 }
 
 // MARK: - Форма плашек
@@ -77,6 +93,26 @@ struct MaketPlate: InsettableShape {
     }
 
     func inset(by amount: CGFloat) -> MaketPlate {
+        var copy = self
+        copy.inset += amount
+        return copy
+    }
+}
+
+/// Форма кнопок шапки — одна на всё приложение: значок стоит в круге, слово («Ещё», «Отправить») — в капсуле той же высоты.
+/// Свой тип, а не `Circle` и `Capsule`: те в `glassSurface` и `glassPanel` нарочно становятся плашками (`MaketShapes`).
+struct MaketRound: InsettableShape {
+    /// Высота и наименьшая ширина кнопки шапки — как у системных кнопок iOS 26.
+    static let side: CGFloat = 44
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let box = rect.insetBy(dx: inset, dy: inset)
+        guard box.width > 0, box.height > 0 else { return Path() }
+        return Path(roundedRect: box, cornerRadius: min(box.width, box.height) / 2, style: .circular)
+    }
+
+    func inset(by amount: CGFloat) -> MaketRound {
         var copy = self
         copy.inset += amount
         return copy
@@ -918,6 +954,16 @@ struct MaketChoicePlate: View {
 }
 
 extension View {
+    /// Кнопка шапки со словом: капсула 44 рядом с кругами «назад» и «закрыть». Шрифт — снаружи.
+    func maketHeaderPill(tone: GlassTone = .light) -> some View {
+        foregroundStyle(tone == .light ? Theme.ink : Theme.onScene)
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(minWidth: MaketRound.side, minHeight: MaketRound.side)
+            .glassSurface(in: MaketRound(), tone: tone)
+            .contentShape(Rectangle())
+    }
+
     /// Вид выбора для своих кнопок: жёлтая заливка и чёрный текст у выбранного, карточка у остальных.
     func maketChoice(_ selected: Bool, limit: CGFloat = 12) -> some View {
         foregroundStyle(selected ? Theme.onAccent : Theme.ink)
@@ -934,16 +980,17 @@ extension View {
     func quietPlate() -> some View { quietPlate(in: MaketPlate()) }
 }
 
-/// Квадратная кнопка со значком 48 pt: назад, закрыть, поиск, настройки (прежнее имя — от круглой стеклянной).
+/// Круглая кнопка со значком 44 pt: назад, закрыть, «?», настройки. Такой же круг ставит в шапку сама iOS 26 — свои кнопки
+/// рядом с системными выглядят одной семьёй, и на iOS 17–18 вид тот же.
 /// `label` — подпись для VoiceOver (русский ключ). `tone: .dark` — над камерой, `.photo` — над фото.
 struct CircleGlassButton: View {
     let symbol: String
     let label: String
-    var size: CGFloat = 48
+    var size: CGFloat = 44
     var tone: GlassTone = .light
     let action: () -> Void
 
-    init(_ symbol: String, label: String, size: CGFloat = 48, tone: GlassTone = .light, action: @escaping () -> Void) {
+    init(_ symbol: String, label: String, size: CGFloat = 44, tone: GlassTone = .light, action: @escaping () -> Void) {
         self.symbol = symbol
         self.label = label
         self.size = size
@@ -957,9 +1004,9 @@ struct CircleGlassButton: View {
                 .font(.system(size: size * 0.4, weight: .bold))
                 .foregroundStyle(tone == .light ? Theme.ink : Theme.onScene)
                 .frame(width: size, height: size)
-                .glassSurface(in: MaketPlate(), tone: tone)
+                .glassSurface(in: MaketRound(), tone: tone)
                 .contentShape(Rectangle())
-                .tapArea(max(0, (44 - size) / 2)) // кнопка меньше 44 pt — цель касания всё равно 44 pt
+                .tapArea(max(0, (48 - size) / 2)) // цель касания — 48 pt: в перчатках круг 44 мал
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
         .accessibilityLabel(Text(label.tr))
@@ -991,8 +1038,12 @@ struct GlassToolbar<Content: View>: View {
 /// светлой линией), опасная — белая с красной надписью. Недоступная — тихая заливка и серая надпись, без прозрачности.
 enum MaketButtonKind { case primary, second, danger }
 
-/// Лицо кнопки «Площадки»: `wide` — во всю ширину, 60 pt и надпись 19; иначе — кнопка в строке, 56 pt и надпись 18.
+/// Лицо кнопки «Площадки»: `wide` — во всю ширину, 60 pt и надпись 18; иначе — кнопка в строке, 56 pt и надпись 17.
 /// Нужна для `NavigationLink`, `ShareLink` и `Menu`; обычные кнопки — `PrimaryButton` и `MaketButton`.
+///
+/// Подпись — одной строкой. `lineLimit(2)` вместе с `minimumScaleFactor` этого не даёт: SwiftUI сначала переносит слово и только
+/// потом сжимает. Поэтому варианты перебираем сами: 18, чуть мельче, 0,85, то же без значка; две строки — последнее средство
+/// для самого крупного шрифта и имён, которых мы не знаем заранее.
 struct MaketButtonFace: View {
     /// Русский ключ.
     let title: String
@@ -1000,20 +1051,119 @@ struct MaketButtonFace: View {
     var kind: MaketButtonKind = .primary
     var wide = true
 
-    @Environment(\.isEnabled) private var isEnabled
+    /// Внутри `MaketButtonRow` все кнопки одной высоты, а надпись 17.
+    @Environment(\.maketButtonRow) private var inRow
+
+    private var fills: Bool { wide || inRow }
+    private var size: CGFloat { wide && !inRow ? 18 : 17 }
 
     var body: some View {
-        HStack(spacing: 9) {
-            if let icon { Image(systemName: icon).font(.headline.weight(.bold)).accessibilityHidden(true) }
-            Text(title.tr)
-                .maketFont(wide ? 19 : 18, .heavy)
-                .tracking(-0.2)
-                .lineLimit(wide ? 2 : 1).minimumScaleFactor(0.75)
-                .multilineTextAlignment(.center)
+        label
+            .padding(.horizontal, fills ? 12 : 18)
+            .maketButtonPlate(kind, wide: fills)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    @ViewBuilder private var label: some View {
+        if fills {
+            ViewThatFits(in: .horizontal) {
+                line(1)
+                line(0.92)
+                line(0.85)
+                if icon != nil { line(0.85, bare: true) }
+                wrapped
+            }
+        } else {
+            line(1).minimumScaleFactor(0.75)
         }
-        .padding(.horizontal, wide ? 16 : 20)
-        .maketButtonPlate(kind, wide: wide)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private func line(_ scale: CGFloat, bare: Bool = false) -> some View {
+        HStack(spacing: 7) {
+            if let icon, !bare {
+                Image(systemName: icon).maketFont(size * scale, .bold).accessibilityHidden(true)
+            }
+            words(scale).lineLimit(1)
+        }
+    }
+
+    private var wrapped: some View {
+        words(0.85).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.vertical, 6)
+    }
+
+    private func words(_ scale: CGFloat) -> some View {
+        Text(title.tr).maketFont(size * scale, .heavy).tracking(-0.2)
+    }
+}
+
+private struct MaketButtonRowKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Кнопка стоит в `MaketButtonRow` — ставит сам ряд.
+    fileprivate(set) var maketButtonRow: Bool {
+        get { self[MaketButtonRowKey.self] }
+        set { self[MaketButtonRowKey.self] = newValue }
+    }
+}
+
+/// Кнопки рядом: ширина — по длине подписи, а не поровну; не помещаются (узкий экран, крупный шрифт) — столбиком.
+/// `MaketButtonRow { MaketButton(title: "Открыть в 3D", …) { … }; MaketButton(title: "Прогулка", primary: false) { … } }`
+struct MaketButtonRow<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        MaketButtonRowLayout(spacing: spacing) { content() }
+            .environment(\.maketButtonRow, true)
+    }
+}
+
+/// Раскладка ряда кнопок; сколько кому — `ButtonRow.widths`.
+private struct MaketButtonRowLayout: Layout {
+    let spacing: CGFloat
+
+    private func widths(_ available: CGFloat?, _ subviews: Subviews) -> [CGFloat]? {
+        let ideal: [CGFloat] = subviews.map { $0.sizeThatFits(.unspecified).width }
+        return ButtonRow.widths(ideal: ideal, available: available ?? .infinity, spacing: spacing)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        if let row = widths(proposal.width, subviews) {
+            let total = row.reduce(0, +) + spacing * CGFloat(row.count - 1)
+            return CGSize(width: total, height: rowHeight(row, subviews))
+        }
+        let width = proposal.width ?? 0
+        let heights: [CGFloat] = subviews.map { height($0, width) }
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(heights.count - 1))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        if let row = widths(bounds.width, subviews) {
+            var x = bounds.minX
+            for (index, view) in subviews.enumerated() {
+                view.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: row[index], height: bounds.height))
+                x += row[index] + spacing
+            }
+            return
+        }
+        var y = bounds.minY
+        for view in subviews {
+            let side = height(view, bounds.width)
+            view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: side))
+            y += side + spacing
+        }
+    }
+
+    private func height(_ view: LayoutSubview, _ width: CGFloat) -> CGFloat {
+        view.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+    }
+
+    private func rowHeight(_ row: [CGFloat], _ subviews: Subviews) -> CGFloat {
+        var tallest: CGFloat = 0
+        for (index, view) in subviews.enumerated() { tallest = max(tallest, height(view, row[index])) }
+        return tallest
     }
 }
 
@@ -1091,6 +1241,56 @@ private struct MaketPinnedModifier<Bar: View>: ViewModifier {
     }
 }
 
+// MARK: - Лист по содержимому
+
+/// Содержимое листа, который открывается ровно по своей высоте: пустоты под последней строкой нет. Выросло («Ещё способы»,
+/// крупный шрифт) — лист подрастает сам; выше экрана — во весь рост с прокруткой. Для окон без следующих страниц внутри.
+/// `guess` — высота первого кадра, пока содержимое не измерено.
+struct MaketFitSheet<Content: View>: View {
+    var guess: CGFloat = 480
+    @ViewBuilder let content: () -> Content
+    @State private var height: CGFloat?
+    @State private var screen: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content()
+                .frame(maxWidth: .infinity)
+                .background { ruler }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .screenBackground()
+        .presentationDetents(detents)
+        .onAppear { screen = Self.screenHeight }
+    }
+
+    private var detents: Set<PresentationDetent> {
+        let wanted = height ?? guess
+        return SheetFit.isFull(wanted, screen: screen) ? [.large] : [.height(wanted)]
+    }
+
+    private var ruler: some View {
+        GeometryReader { box in
+            Color.clear
+                .onAppear { measured(box.size) }
+                .onChange(of: box.size) { _, size in measured(size) }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func measured(_ size: CGSize) {
+        guard let fresh = SheetFit.height(content: size, now: height) else { return }
+        height = fresh
+    }
+
+    private static var screenHeight: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap { $0.windows }.first { $0.isKeyWindow }
+        return window?.bounds.height ?? 0
+    }
+}
+
 // MARK: - Подписи, метки, статусы
 
 /// Заголовок раздела: 22, самый жирный; справа — короткая сводка `note` («комнат: 4») или ссылка «Все способы ›».
@@ -1150,11 +1350,30 @@ struct MaketLink: View {
                 if chevron { Image(systemName: "chevron.right").font(.caption.weight(.heavy)).accessibilityHidden(true) }
             }
             .font(.subheadline.weight(.bold))
-            .foregroundStyle(Theme.accent)
+            .maketWordLink(dotted: !chevron)
             .tapArea(12)
         }
         .buttonStyle(.plain)
     }
+}
+
+/// Слово, которое нажимается: вечером оно жёлтое, а днём цвет действия — графит, и слово не отличить от текста рядом. Поэтому
+/// днём под ним точки; со стрелкой точки не нужны. Для слова с плашкой есть `.buttonStyle(.quiet)`.
+private struct MaketWordLinkModifier: ViewModifier {
+    let dotted: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(isEnabled ? Theme.accent : Theme.muted)
+            .underline(dotted && scheme == .light && isEnabled, pattern: .dot, color: Theme.muted)
+    }
+}
+
+extension View {
+    /// Вид слова‑ссылки: `Text("Все функции").font(…).maketWordLink()`. Нажатие и отступ касания — снаружи.
+    func maketWordLink(dotted: Bool = true) -> some View { modifier(MaketWordLinkModifier(dotted: dotted)) }
 }
 
 /// Подпись над заголовком (онбординг, листы): обычными буквами, полужирно, на тихой жёлтой подложке.

@@ -408,7 +408,7 @@ struct WorkScheduleMaketView: View {
                 } else {
                     summary(items).maketAppear(1)
                     moved(items).maketAppear(2)
-                    HStack(spacing: 8) {
+                    MaketButtonRow {
                         MaketButton(title: "Работа", icon: "plus", primary: false) { creating = true }
                         MaketButton(title: "Собрать из сметы", icon: "doc.text", primary: false) { fromEstimate() }
                     }
