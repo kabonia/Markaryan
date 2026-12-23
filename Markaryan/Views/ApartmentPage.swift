@@ -61,7 +61,7 @@ private struct ApartmentPageBody: View {
                 if summary.floors.count > 1, let floor { floors(summary, now: floor.level) }
                 if let room = summary.rooms.first(where: { $0.id == selected }) { picked(room) }
                 numbers(summary)
-                views(floor)
+                WholeViewButtons(rooms: apartment.rooms, gold: false)
                 rooms(summary)
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
@@ -78,8 +78,11 @@ private struct ApartmentPageBody: View {
 
     // MARK: Шапка
 
+    /// Здесь все комнаты объекта: страница зовётся «Вся квартира» («Весь дом»), имя объекта — строкой ниже.
+    private var isWhole: Bool { apartment.rooms.count >= store.floorPlans.count }
+
     private func topBar(_ summary: ApartmentSummary) -> some View {
-        MaketTopBar(title: apartment.name.tr + " · " + Units.area(summary.area, digits: 0), subtitle: store.projectDisplayName,
+        MaketTopBar(title: (isWhole ? store.objectKind.wholeTitle.tr : apartment.name.tr) + " · " + Units.area(summary.area, digits: 0), subtitle: store.projectDisplayName,
                     back: { dismiss() }, titleAction: { choosing = true }) {
             Button { open(.networks) } label: { Label("Электрика и трубы", systemImage: "bolt.horizontal") }
             Button { open(.drawings) } label: { Label("Чертежи", systemImage: "doc.text") }
@@ -87,9 +90,10 @@ private struct ApartmentPageBody: View {
             Button { open(.allRooms) } label: { Label("Объединить или перенести комнаты", systemImage: "square.grid.2x2") }
             if apartment.isGrouped {
                 Divider()
-                Button { naming = true } label: { Label("Переименовать", systemImage: "pencil") }
+                // Своё название видно, только пока в объекте есть и другие комнаты; у всего объекта имя меняют в «Моих объектах».
+                if !isWhole { Button { naming = true } label: { Label("Переименовать", systemImage: "pencil") } }
                 Button { question = .split } label: { Label("Разделить на комнаты", systemImage: "square.split.2x2") }
-                Button(role: .destructive) { question = .delete } label: { Label("Удалить квартиру", systemImage: "trash") }
+                Button(role: .destructive) { question = .delete } label: { Label("Удалить со всеми комнатами", systemImage: "trash") }
             }
         }
     }
@@ -116,7 +120,7 @@ private struct ApartmentPageBody: View {
         let insets = EdgeInsets(top: 12, leading: threeD ? 4 : 30, bottom: 12, trailing: 4)
         return ZStack(alignment: .topTrailing) {
             MaketModelView(layout: layout, rooms: threeD ? MaketRoomInfo.all(plans: apartment.rooms, tasks: store.projectTasks, works: store.objectWorks) : [],
-                           threeD: threeD, selected: $selected, showChips: threeD, insets: insets)
+                           threeD: threeD, selected: $selected, numbers: numbers, showChips: threeD, insets: insets)
                 .overlay { if !threeD { ApartmentNumbers(layout: layout, numbers: numbers, selected: selected, insets: insets) } }
             MaketSegments(selection: $threeD, items: [(false, "2D", nil), (true, "3D", nil)])
         }
@@ -159,15 +163,6 @@ private struct ApartmentPageBody: View {
         ])
     }
 
-    /// Одна квартира — студия и прогулка по ней, весь объект — их выбирает каркас (квартира с дизайном или последняя комната).
-    private func views(_ floor: ApartmentSummary.Floor?) -> some View {
-        let first = floor?.rooms.first?.id
-        return MaketButtonRow {
-            MaketButton(title: "Открыть в 3D", icon: "cube", primary: false, fill: true) { open(apartment.isGrouped ? first.map { .studioRoom($0) } ?? .studio : .studio) }
-            MaketButton(title: "Прогулка", icon: "figure.walk", primary: false, fill: true) { open(apartment.isGrouped ? first.map { .walkRoom($0) } ?? .walk : .walk) }
-        }
-    }
-
     // MARK: Комнаты
 
     @ViewBuilder private func rooms(_ summary: ApartmentSummary) -> some View {
@@ -203,7 +198,7 @@ private struct ApartmentPageBody: View {
 
     private var title: String {
         switch question {
-        case .split: return "Разделить квартиру на отдельные комнаты?".tr
+        case .split: return "Разделить на отдельные комнаты?".tr
         case .delete, nil: return String(format: "Удалить «%@» со всеми комнатами?".tr, apartment.name.tr)
         }
     }
@@ -218,6 +213,45 @@ private struct ApartmentPageBody: View {
 
     private func note(_ question: Question) -> some View {
         Text(question == .split ? "Размеры, дизайн и работы комнат останутся. Общего плана не будет." : "Размеры, дизайн и рендеры комнат удалятся. Оплаченное останется в «Оплаченных».")
+    }
+}
+
+/// «Открыть в 3D» и «Прогулка» для всех комнат сразу. Комнаты стоят одной квартирой — открывается она вся. Сняты по одной и
+/// вместе не собраны — сначала спросим, какую: иначе под «Всей квартирой» молча открылась бы последняя комната.
+struct WholeViewButtons: View {
+    let rooms: [FloorPlan]
+    let gold: Bool
+    @Environment(\.openPlace) private var open
+    @State private var asking: Way?
+
+    private enum Way: Identifiable {
+        case studio, walk
+        var id: Self { self }
+        func place(_ room: UUID) -> AppPlace { self == .studio ? .studioRoom(room) : .walkRoom(room) }
+    }
+
+    /// Любая комната, по которой откроется всё; nil — комнаты друг с другом не соединены.
+    private var joined: UUID? {
+        guard let first = rooms.first else { return nil }
+        let together = rooms.allSatisfy { $0.apartmentID == first.apartmentID }
+        return rooms.count == 1 || first.apartmentID != nil && together ? first.id : nil
+    }
+
+    var body: some View {
+        MaketButtonRow {
+            MaketButton(title: "Открыть в 3D", icon: "cube", primary: gold, fill: true) { press(.studio) }
+            MaketButton(title: "Прогулка", icon: "figure.walk", primary: false, fill: true) { press(.walk) }
+        }
+        .sheet(item: $asking) { way in
+            RoomChoiceSheet(title: "Какую комнату открыть?", current: nil, recent: true) { choice in
+                asking = nil
+                if case .room(let id) = choice { open(way.place(id)) }
+            }
+        }
+    }
+
+    private func press(_ way: Way) {
+        if let joined { open(way.place(joined)) } else { asking = way }
     }
 }
 

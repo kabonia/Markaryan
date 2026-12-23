@@ -117,7 +117,7 @@ private struct DesignRooms: View {
                            insets: EdgeInsets(top: 48, leading: 14, bottom: 14, trailing: 14))
                 .frame(maxWidth: .infinity).background(Theme.panelRaised)
         } actions: {
-            views(gold: true, .studio, .walk)
+            WholeViewButtons(rooms: store.floorPlans, gold: true)
         }
     }
 

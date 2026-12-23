@@ -13,6 +13,8 @@ struct MaketModelView: View {
     @Binding var selected: UUID?
     /// Ярлыки над комнатами: свои (деньги, площадь) вместо статусов.
     var captions: [UUID: String] = [:]
+    /// Номера комнат на ярлыках — те же, что в списке под макетом; без них — значок состояния.
+    var numbers: [UUID: Int] = [:]
     var showChips = true
     var compactChips = false
     /// Ярлыки только у этих комнат (карточка на главной); nil — у всех.
@@ -182,6 +184,21 @@ struct MaketModelView: View {
         rotated.draw(depth, at: .zero)
     }
 
+    /// «Не начато» значком не отмечаем: пустой серый кружок ничего не говорит.
+    private func hasMark(_ id: UUID, _ status: MaketStatus) -> Bool { numbers[id] != nil || captions[id] == nil && status != .idle }
+
+    /// Перед названием — номер комнаты (цвет кружка — её состояние) или значок состояния.
+    @ViewBuilder private func chipMark(_ id: UUID, _ status: MaketStatus) -> some View {
+        if let number = numbers[id] {
+            Text(verbatim: "\(number)").maketFont(13, .heavy, relativeTo: .footnote, digits: true)
+                .foregroundStyle(status == .idle ? Theme.onScene : status.onFill)
+                .frame(width: 24, height: 24).background(status == .idle ? Theme.photoTag : status.fill, in: Circle())
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        } else if hasMark(id, status) {
+            MaketStatusDot(status: status, size: compactChips ? 18 : 22)
+        }
+    }
+
     @ViewBuilder private func chip(_ room: MaketLayout.Room, at point: CGPoint) -> some View {
         let info = rooms.first { $0.id == room.id }
         let on = selected == room.id
@@ -189,7 +206,7 @@ struct MaketModelView: View {
         let status = info?.status ?? .idle
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                if captions[room.id] == nil { MaketStatusDot(status: status, size: compactChips ? 18 : 22) }
+                chipMark(room.id, status)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(captions[room.id] ?? info?.name ?? room.name.tr)
                         .font((compactChips ? Font.footnote : Font.subheadline).weight(.heavy))
@@ -204,7 +221,7 @@ struct MaketModelView: View {
                     }
                 }
             }
-            .padding(.leading, captions[room.id] == nil ? 5 : 12).padding(.trailing, 12)
+            .padding(.leading, hasMark(room.id, status) ? 5 : 12).padding(.trailing, 12)
             .frame(minHeight: compactChips ? 28 : 34)
             .background(on ? Theme.selectedChip : Color.white, in: MaketPlate(limit: 10))
             .shadow(color: Theme.Model.shadow, radius: 6, x: 0, y: 3)
