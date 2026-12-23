@@ -142,11 +142,11 @@ import Combine
     }
 
     /// Сказать вслух и дождаться конца речи (или `stop()`). Пустой текст — ничего. Когда «Отвечать голосом» выключено, только
-    /// показывает текст (`caption`). `emotion` больше ничего не меняет: у Ники одна манера.
-    func say(_ text: String, emotion: String? = nil) async { await speak(text, mode: .conversation) }
+    /// показывает текст (`caption`). Манера у Ники одна, настроения у фразы нет.
+    func say(_ text: String) async { await speak(text, mode: .conversation) }
 
     /// Без связи (сервер помощника не ответил): без ожидания сервера — звучат готовые фразы тем же голосом, остальное — текстом.
-    func sayOffline(_ text: String, emotion: String? = nil) async { await speak(text, mode: .offline) }
+    func sayOffline(_ text: String) async { await speak(text, mode: .offline) }
 
     /// «Секунду…», пока сервер думает: та же фраза тем же голосом, но это не ответ.
     func fill(_ text: String) async { await speak(text, mode: .conversation, filler: true) }

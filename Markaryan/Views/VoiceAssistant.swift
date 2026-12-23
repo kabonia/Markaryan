@@ -603,6 +603,7 @@ import os
     }
 
     private func obey(_ wish: NikaWish, turn mine: Int) async {
+        ear.answered()
         transcript = ""
         send(.wish(wish))
         switch wish {
@@ -634,6 +635,7 @@ import os
     // MARK: Голос Ники: сменить — только после «да»
 
     private func askVoice(_ wish: AssistantSpeech.VoiceWish, said: String, turn mine: Int) async {
+        ear.answered()
         let next: String
         switch wish {
         case .male: next = "male"
@@ -806,6 +808,7 @@ import os
     /// Выбрали, о какой вещи речь, — дальше обычным путём: перед деньгами всё равно спросит.
     private func choose(_ option: NikaBook.Option, turn mine: Int) async {
         guard let waiting = held else { return }
+        ear.answered()
         dropHeld()
         send(.answered(true))
         journalSaid = waiting.said
@@ -817,6 +820,7 @@ import os
     /// «Да»: делаем отложенное. Слова помощника уже готовы — они о сделанном.
     private func confirm(said: String, turn mine: Int) async {
         guard let waiting = held else { return }
+        ear.answered()
         dropHeld()
         send(.answered(true))
         note(user: said)
@@ -842,6 +846,7 @@ import os
     /// «Нет»: ничего не трогаем. Кнопкой — молча, голосом — двумя словами.
     private func decline(said: String, aloud: Bool, turn mine: Int) async {
         guard let waiting = held else { return }
+        ear.answered()
         dropHeld()
         waiting.refused?()
         send(.answered(false))
@@ -2090,6 +2095,7 @@ import os
 
     /// «Отмени», «верни как было» — без сервера, весь разговор: называет, что вернула.
     private func undoSpoken(said: String, turn mine: Int) async {
+        ear.answered()
         guard let words = await revertLast(said: said) else {
             replied(mine)
             return
