@@ -61,6 +61,39 @@ struct MoneyLedger: Equatable {
         return SpendBook.rounded(items[i].actual - before)
     }
 
+    /// Убрать из статьи сумму записи (самой записи в списке уже нет).
+    private mutating func withdraw(_ record: SpendRecord) {
+        trimRefunds(record.itemID, SpendBook.rounded(record.amount + shift(record.itemID, by: -record.amount)))
+    }
+
+    /// Покупку убрали или уменьшили, а возврат по ней остался: вычитать его больше не из чего — запись возврата становится
+    /// меньше, как и при самой записи. Иначе эта разница всплыла бы строкой «Внесено раньше одной суммой».
+    private mutating func trimRefunds(_ itemID: String, _ excess: Double) {
+        var excess = excess
+        let refunds = money.spends.indices.filter { money.spends[$0].itemID == itemID && money.spends[$0].amount < 0 }
+        for i in refunds.sorted(by: { SpendBook.newer(money.spends[$0], money.spends[$1]) }) where excess >= 0.01 {
+            let part = min(excess, -money.spends[i].amount)
+            money.spends[i].amount = SpendBook.rounded(money.spends[i].amount + part)
+            excess = SpendBook.rounded(excess - part)
+        }
+    }
+
+    /// Новая сумма записи `at` — и статьи вместе с ней. Возврат вычитается, сколько есть; обычная трата — ровно как вписали.
+    private mutating func resize(_ at: Int, to amount: Double) {
+        let old = money.spends[at], target = SpendBook.rounded(amount)
+        let asked = SpendBook.rounded(target - old.amount), applied = shift(old.itemID, by: asked)
+        money.spends[at].amount = target < 0 ? SpendBook.rounded(old.amount + applied) : target
+        if target >= 0 { trimRefunds(old.itemID, SpendBook.rounded(applied - asked)) }
+    }
+
+    /// Записи, от которых ничего не осталось; их чеки — «не записаны».
+    private mutating func dropEmpty() {
+        let empty = money.spends.filter { abs($0.amount) < SpendBook.noise }
+        guard !empty.isEmpty else { return }
+        money.spends.removeAll { abs($0.amount) < SpendBook.noise }
+        for id in Set(empty.compactMap(\.receiptID)) { money.relink(id) }
+    }
+
     private static func isMoney(_ amount: Double) -> Bool { amount.isFinite && abs(amount) >= SpendBook.noise && abs(amount) < SpendBook.limit }
 
     /// Записать трату. Возвращает запись с суммой, которая вошла на деле; nil — статьи нет или суммы не вышло.
@@ -68,31 +101,34 @@ struct MoneyLedger: Equatable {
     mutating func add(_ record: SpendRecord) -> SpendRecord? {
         guard Self.isMoney(record.amount), index(record.itemID) != nil else { return nil }
         var saved = record
+        // Номер уже занят (эту запись раньше правили или переносили) — это другая трата.
+        if spend(saved.id) != nil { saved.id = UUID() }
+        saved.carried = 0
         saved.amount = shift(record.itemID, by: SpendBook.rounded(record.amount))
         guard Self.isMoney(saved.amount) else { return nil }
         money.spends.append(saved)
-        linkReceipt(saved.receiptID)
+        if let id = saved.receiptID { money.relink(id) }
         return saved
     }
 
     /// Поправить запись: сумму, дату, на что, кому, статью.
     @discardableResult
     mutating func update(_ record: SpendRecord) -> Bool {
-        guard let at = money.spends.firstIndex(where: { $0.id == record.id }), Self.isMoney(record.amount), index(record.itemID) != nil else { return false }
+        guard let at = money.spends.firstIndex(where: { $0.id == record.id }), Self.isMoney(record.amount), let target = item(record.itemID) else { return false }
         let old = money.spends[at]
-        var saved = record
-        saved.amount = SpendBook.rounded(record.amount)
-        let applied: Double
-        if old.itemID == record.itemID {
-            applied = old.amount + shift(record.itemID, by: saved.amount - old.amount)
-        } else {
-            shift(old.itemID, by: -old.amount)
-            applied = shift(record.itemID, by: saved.amount)
+        // Возврат больше нуля вычитать не из чего.
+        guard record.amount > 0 || target.actual - (old.itemID == target.id ? old.amount : 0) >= SpendBook.noise else { return false }
+        money.spends[at] = record
+        money.spends[at].amount = old.amount
+        // Экран собирает запись сам и не знает, сколько в ней старых денег. В другой статье они уже новые.
+        money.spends[at].carried = old.itemID == record.itemID ? old.carried : 0
+        if old.itemID != record.itemID {
+            money.spends[at].amount = 0
+            withdraw(old)
         }
-        // Возврат больше потраченного в статье — вычитаем, сколько есть; обычная трата — ровно как вписали.
-        if saved.amount < 0 { saved.amount = SpendBook.rounded(applied) }
-        money.spends[at] = saved
-        linkReceipt(saved.receiptID)
+        resize(at, to: record.amount)
+        dropEmpty()
+        for id in Set([old.receiptID, record.receiptID].compactMap { $0 }) { money.relink(id) }
         return true
     }
 
@@ -100,16 +136,20 @@ struct MoneyLedger: Equatable {
     mutating func remove(_ id: UUID) {
         guard let at = money.spends.firstIndex(where: { $0.id == id }) else { return }
         let old = money.spends.remove(at: at)
-        shift(old.itemID, by: -old.amount)
-        linkReceipt(old.receiptID)
+        withdraw(old)
+        dropEmpty()
+        if let id = old.receiptID { money.relink(id) }
     }
 
     /// Сохранить правку строки статьи. Чек прежней версии, старый платёж и «внесено раньше» становятся обычной записью.
     @discardableResult
     mutating func save(_ line: SpendLine, as record: SpendRecord) -> Bool {
+        let before = self
         var edited = record
         edited.id = adopt(line)
-        return update(edited)
+        if update(edited) { return true }
+        self = before
+        return false
     }
 
     /// Удалить строку статьи вместе с её суммой.
@@ -121,29 +161,31 @@ struct MoneyLedger: Equatable {
         guard Self.isMoney(record.amount), record.amount > 0, index(record.itemID) != nil else { return false }
         let left = max(0, lines(record.itemID).last { $0.origin == .rest }?.record.amount ?? 0)
         var saved = record
+        if spend(saved.id) != nil { saved.id = UUID() }
         saved.amount = SpendBook.rounded(record.amount)
+        saved.carried = min(saved.amount, left)
         if saved.amount > left { shift(record.itemID, by: saved.amount - left) }
         money.spends.append(saved)
+        if let id = saved.receiptID { money.relink(id) }
         return true
     }
 
-    /// Строка без своей записи получает запись; сумма статьи не меняется — эти деньги в ней уже есть. Возвращает номер записи.
+    /// Строка без своей записи получает запись; сумма статьи не меняется — эти деньги в ней уже есть. Возвращает номер записи:
+    /// он собран из самой строки, поэтому двое, разобравшие одну и ту же строку, получат одну запись, а не две.
     private mutating func adopt(_ line: SpendLine) -> UUID {
         guard line.origin != .record else { return line.record.id }
         var record = line.record
-        // У чека номер записи — номер чека: двое, поправившие один чек, получат одну запись, а не две.
-        if line.origin != .oldReceipt { record.id = UUID() }
-        guard spend(record.id) == nil else { return record.id }
+        record.carried = record.amount
+        if line.origin != .oldReceipt { record.id = SpendBook.number("rest", record.itemID, "\(record.amount)") }
+        if line.origin == .oldPayment, record.what.isEmpty { record.what = item(record.itemID)?.title ?? "" }
+        if spend(record.id) != nil {
+            // Чек уже записан; а «внесено раньше» с той же суммой могло набраться снова.
+            guard line.origin != .oldReceipt else { return record.id }
+            record.id = UUID()
+        }
         money.spends.append(record)
+        if let id = record.receiptID { money.relink(id) }
         return record.id
-    }
-
-    /// Чек помнит статью, куда записан (самую крупную часть), — по ней его прочитает и прежняя версия.
-    private mutating func linkReceipt(_ id: UUID?) {
-        guard let id, let at = money.receipts.firstIndex(where: { $0.id == id }) else { return }
-        let parts = money.spends.filter { $0.receiptID == id }
-        money.receipts[at].budgetItemID = parts.max { abs($0.amount) < abs($1.amount) }?.itemID
-        if let stage = parts.compactMap(\.stageID).first { money.receipts[at].stageID = stage }
     }
 
     // MARK: Статьи
@@ -155,12 +197,14 @@ struct MoneyLedger: Equatable {
         guard !clean.isEmpty else { return nil }
         let plan = planned.isFinite && planned < SpendBook.limit ? max(0, planned.rounded()) : 0
         let key = ShoppingClassifier.normalized(clean)
-        if let i = items.firstIndex(where: { ShoppingClassifier.normalized($0.title) == key }) {
+        if let i = items.firstIndex(where: { !$0.id.hasPrefix(SpendBook.paymentPrefix) && ShoppingClassifier.normalized($0.title) == key }) {
             items[i].included = true
             if plan > 0 { items[i].planned = plan }
             return items[i].id
         }
-        let item = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: clean, planned: plan)
+        // Номер — из названия: «Прочие расходы», заведённые голосом на двух iPhone, — одна статья, а не две одинаковых.
+        let same = "budget-" + SpendBook.number("item", key).uuidString
+        let item = ProjectBudgetItem(id: index(same) == nil ? same : "budget-\(UUID().uuidString)", title: clean, planned: plan)
         items.append(item)
         return item.id
     }
@@ -176,11 +220,14 @@ struct MoneyLedger: Equatable {
     }
 
     /// Удалить статью. `target` — перенести всё потраченное в другую статью; nil — удалить вместе с тратами (чеки останутся
-    /// в «Чеках» незаписанными).
-    mutating func removeItem(_ id: String, moveTo target: String? = nil) {
-        guard let i = index(id) else { return }
+    /// в «Чеках» незаписанными). Оплату по договору удаление статьи не отменяет: её часть уходит в статью «Оплата по договору: …»,
+    /// а отметку снимают в платеже. false — ничего не удалили: статьи нет или переносить некуда.
+    @discardableResult
+    mutating func removeItem(_ id: String, moveTo target: String? = nil) -> Bool {
+        guard let i = index(id) else { return false }
         let receipts = money.receipts.filter { $0.budgetItemID == id }.map(\.id)
-        if let target, target != id, index(target) != nil {
+        if let target {
+            guard target != id, index(target) != nil, !target.hasPrefix(SpendBook.paymentPrefix) else { return false }
             // Старый платёж в новой статье остаётся платежом: без записи с номером этапа он стал бы «не оплачен».
             for line in lines(id) where line.origin == .oldPayment { _ = adopt(line) }
             for at in money.spends.indices where money.spends[at].itemID == id { money.spends[at].itemID = target }
@@ -189,12 +236,26 @@ struct MoneyLedger: Equatable {
                 if !id.hasPrefix(SpendBook.paymentPrefix) { money.receipts[at].budgetItemID = target }
             }
             shift(target, by: items[i].actual)
-            if id.hasPrefix(SpendBook.paymentPrefix) { for receipt in receipts { linkReceipt(receipt) } }
+            if id.hasPrefix(SpendBook.paymentPrefix) { for receipt in receipts { money.relink(receipt) } }
         } else {
+            if !id.hasPrefix(SpendBook.paymentPrefix) { keepPayments(id) }
             money.spends.removeAll { $0.itemID == id }
-            for receipt in receipts { linkReceipt(receipt) }
+            for receipt in receipts { money.relink(receipt) }
         }
         items.removeAll { $0.id == id }
+        return true
+    }
+
+    /// Части оплат по договору из удаляемой статьи — в свои статьи «Оплата по договору: …».
+    private mutating func keepPayments(_ id: String) {
+        for at in money.spends.indices where money.spends[at].itemID == id {
+            guard let stage = money.spends[at].stageID else { continue }
+            let own = Self.paymentItemID(stage), title = money.spends[at].what
+            if index(own) == nil { items.append(ProjectBudgetItem(id: own, title: title.isEmpty ? "Оплата по договору" : title)) }
+            money.spends[at].itemID = own
+            money.spends[at].carried = 0
+            shift(own, by: money.spends[at].amount)
+        }
     }
 
     // MARK: Покупки
@@ -206,33 +267,40 @@ struct MoneyLedger: Equatable {
         var what = ""
     }
 
-    /// Записать покупку, разложенную по статьям, под одним номером. nil — записывать нечего.
+    /// Записать покупку, разложенную по статьям, под одним номером. nil — записывать нечего. `number` — номер, который уже есть
+    /// у покупки (`PurchaseDraft.id`): записи с ним получают номера от него же, одинаковые на любом iPhone.
     @discardableResult
-    mutating func addPurchase(_ parts: [Part], template: SpendRecord) -> UUID? {
+    mutating func addPurchase(_ parts: [Part], template: SpendRecord, number: UUID? = nil) -> UUID? {
         let real = parts.filter { Self.isMoney($0.amount) && index($0.itemID) != nil }
         guard !real.isEmpty else { return nil }
-        let group = real.count > 1 ? UUID() : nil
-        var number: UUID?
+        let group = number ?? (real.count > 1 ? UUID() : nil), split = real.map(\.itemID).sorted().joined(separator: " ")
+        var out: UUID?
         for part in real {
             var record = template
-            record.id = UUID()
+            record.id = number.map { SpendBook.number("part", $0.uuidString, split, part.itemID) } ?? UUID()
             record.itemID = part.itemID
             record.amount = part.amount
             record.groupID = group
             if !part.what.isEmpty { record.what = part.what }
-            if let saved = add(record) { number = number ?? saved.purchaseID }
+            if let saved = add(record) { out = out ?? saved.purchaseID }
         }
-        return number
+        return out
     }
 
     /// Записать купленное из списка закупки. `total` — точная сумма (вписали или с чека), nil — по ценам списка.
-    /// `what` — подпись части: «Плиточный клей, затирка и ещё 3».
+    /// `what` — подпись части: «Плиточный клей, затирка и ещё 3». Второй раз ту же покупку не прибавляет.
     @discardableResult
     mutating func record(_ draft: PurchaseDraft, total: Double? = nil, receipt: ReceiptRecord? = nil, date: Date = Date(),
                          what: ([String]) -> String) -> UUID? {
-        let weights = draft.parts.map(\.amount)
-        let amounts = (receipt?.total ?? total).map { SpendBook.split($0, weights: weights) } ?? weights
-        let parts = zip(draft.parts, amounts).compactMap { part, amount -> Part? in
+        if let known = purchase(draft.id) {
+            // «Записать» нажали дважды, или эту покупку уже записал второй участник: чек к ней приложим.
+            if let receipt, known.receiptID == nil { attach(receipt.id, to: known.id) }
+            return known.id
+        }
+        let exact = receipt?.total ?? total, weights = draft.parts.map(\.amount)
+        // Чек возврата покупкой не бывает.
+        if let exact, exact <= 0 { return nil }
+        let parts = zip(draft.parts, exact.map { SpendBook.split($0, weights: weights) } ?? weights).compactMap { part, amount -> Part? in
             guard Self.isMoney(amount), let id = addItem(part.article) else { return nil }
             return Part(itemID: id, amount: amount, what: what(part.names))
         }
@@ -240,7 +308,7 @@ struct MoneyLedger: Equatable {
         let typed = receipt == nil && total.map { abs($0 - draft.total) >= 1 } == true
         let shop = receipt.map(\.storeName).flatMap { $0.isEmpty ? nil : $0 } ?? draft.shop
         return addPurchase(parts, template: SpendRecord(itemID: "", amount: 0, date: receipt?.date ?? date, payee: shop, receiptID: receipt?.id,
-                                                        source: typed ? .manual : .shopping, createdAt: date))
+                                                        source: typed ? .manual : .shopping, createdAt: date), number: draft.id)
     }
 
     /// Покупка записана по ценам списка: чека нет и сумму руками не правили.
@@ -249,30 +317,31 @@ struct MoneyLedger: Equatable {
         return !records.isEmpty && records.allSatisfy { $0.source == .shopping && $0.receiptID == nil }
     }
 
-    /// Изменить покупку на разницу в этой статье: поправили цену товара, вернули его в магазин или отметили по ошибке.
+    /// Изменить покупку на разницу в этой статье: поправили цену товара, вернули его в магазин или отметили по ошибке. В статье
+    /// столько нет (товар потом записали в другую) — остальное вычитается из прочих частей той же покупки.
     mutating func adjust(_ purchase: UUID, article: String, by delta: Double) {
-        let at = money.spends.indices.filter { money.spends[$0].purchaseID == purchase }
-        guard let i = at.first(where: { item(money.spends[$0].itemID)?.title == article }) ?? at.max(by: { money.spends[$0].amount < money.spends[$1].amount })
-        else { return }
-        resize(i, to: max(0, money.spends[i].amount + delta))
+        let at = money.spends.indices.filter { money.spends[$0].purchaseID == purchase && money.spends[$0].amount > 0 }
+        let order = at.filter { item(money.spends[$0].itemID)?.title == article }
+            + at.filter { item(money.spends[$0].itemID)?.title != article }.sorted { money.spends[$0].amount > money.spends[$1].amount }
+        var rest = delta
+        for i in order where abs(rest) >= 0.01 {
+            let old = money.spends[i].amount
+            resize(i, to: max(0, old + rest))
+            rest = SpendBook.rounded(rest - (money.spends[i].amount - old))
+        }
         dropEmpty()
+    }
+
+    /// Поправки к покупкам: что в списке закупки поменялось после записи.
+    mutating func apply(_ corrections: [ShoppingList.Correction]) {
+        for one in corrections { adjust(one.purchase, article: article(for: one.name, stage: one.stage) ?? "", by: one.delta) }
     }
 
     /// Цены в списке закупки поправили — записанное по этим ценам меняется следом; купленное по чеку уже точное.
     mutating func followPrices(_ list: inout ShoppingList) {
-        for drift in list.priceDrift() where isPlanned(drift.purchase) {
-            adjust(drift.purchase, article: article(for: drift.name, stage: drift.stage) ?? "", by: drift.delta)
-        }
+        apply(list.priceDrift().filter { isPlanned($0.purchase) })
         list.settlePrices()
     }
-
-    private mutating func resize(_ at: Int, to amount: Double) {
-        let old = money.spends[at]
-        money.spends[at].amount = SpendBook.rounded(old.amount + shift(old.itemID, by: SpendBook.rounded(amount) - old.amount))
-    }
-
-    /// Части, от которых ничего не осталось.
-    private mutating func dropEmpty() { money.spends.removeAll { abs($0.amount) < SpendBook.noise } }
 
     // MARK: Чеки
 
@@ -290,22 +359,53 @@ struct MoneyLedger: Equatable {
         case keep
     }
 
-    /// Сохранить чек и записать его сумму. Возвращает номер покупки; nil — чек сохранён без записи.
+    /// Чек с QR получает номер от самого чека: снятый двумя людьми, он остаётся одним. Такой уже лежит — это он и есть.
+    func numbered(_ receipt: ReceiptRecord) -> ReceiptRecord {
+        guard let number = receipt.fiscalID else { return receipt }
+        var out = receipt
+        out.id = money.receipts.first { $0.fiscalID == number }?.id ?? number
+        return out
+    }
+
+    /// Сохранить чек и записать его сумму. Возвращает номер покупки; nil — чек сохранён без записи. Тот же чек второй раз
+    /// ничего не прибавляет; лежал незаписанным — записывается.
     @discardableResult
     mutating func save(_ receipt: ReceiptRecord, to target: ReceiptTarget, what: ([String]) -> String = { $0.joined(separator: ", ") }) -> UUID? {
-        var saved = receipt
-        saved.budgetItemID = nil
-        if case .payment(let stage, _) = target { saved.stageID = stage.id }
-        money.receipts.append(saved)
+        var saved = numbered(receipt)
+        if let at = money.receipts.firstIndex(where: { $0.id == saved.id }) {
+            // Лежал незаписанным, сняли ещё раз: новое фото и подпись, если их не было.
+            if !money.spends.contains(where: { $0.receiptID == saved.id }) {
+                if let photo = saved.photoID { money.receipts[at].photoID = photo }
+                if money.receipts[at].storeName.isEmpty { money.receipts[at].storeName = saved.storeName }
+                if money.receipts[at].what.isEmpty { money.receipts[at].what = saved.what }
+            }
+        } else {
+            saved.budgetItemID = nil
+            saved.listed = true
+            money.receipts.append(saved)
+        }
+        return file(saved.id, to: target, what: what)
+    }
+
+    /// Записать чек, который уже лежит в «Чеках» без записи. Записан — вернётся его покупка.
+    @discardableResult
+    mutating func file(_ id: UUID, to target: ReceiptTarget, what: ([String]) -> String = { $0.joined(separator: ", ") }) -> UUID? {
+        guard let at = money.receipts.firstIndex(where: { $0.id == id }) else { return nil }
+        if let known = money.spends.first(where: { $0.receiptID == id }) { return known.purchaseID }
+        let saved = money.receipts[at]
+        // Чек прежней версии: его сумма уже в статье.
+        guard saved.listed == true || saved.budgetItemID == nil else { return nil }
+        if case .payment(let stage, _) = target { money.receipts[at].stageID = stage.id }
         switch target {
-        case .item(let id):
-            return add(SpendRecord(itemID: id, amount: saved.total, date: saved.date ?? saved.createdAt, what: saved.what, payee: saved.storeName,
-                                   receiptID: saved.id, source: .receipt, createdAt: saved.createdAt))?.purchaseID
+        case .item(let item):
+            // Номер записи — номер чека: двое, снявшие один чек, получат одну запись.
+            return add(SpendRecord(id: saved.id, itemID: item, amount: saved.total, date: saved.date ?? saved.createdAt, what: saved.what,
+                                   payee: saved.storeName, receiptID: saved.id, source: .receipt, createdAt: saved.createdAt))?.purchaseID
         case .shopping(let draft):
             return record(draft, receipt: saved, date: saved.createdAt, what: what)
-        case .purchase(let id):
-            attach(saved.id, to: id)
-            return purchase(id) == nil ? nil : id
+        case .purchase(let number):
+            attach(saved.id, to: number)
+            return purchase(number) == nil ? nil : number
         case .payment(let stage, let title):
             if paid(stage) == nil { return pay(stage, amount: saved.total, title: title, date: saved.date ?? saved.createdAt, receiptID: saved.id) }
             adoptOldPayment(stage)
@@ -317,23 +417,27 @@ struct MoneyLedger: Equatable {
         }
     }
 
-    /// Приложить чек к записанной покупке: точная сумма заменяет плановую. У платежа сумма остаётся — её назвал договор.
+    /// Приложить чек к записанной покупке: точная сумма заменяет плановую, прежний чек этой покупки становится «не записан».
+    /// У платежа сумма остаётся — её назвал договор, а вторая квитанция ложится рядом с первой (`stageID`).
     mutating func attach(_ receiptID: UUID, to purchase: UUID) {
-        guard let receipt = receipt(receiptID) else { return }
+        guard let new = receipt(receiptID) else { return }
         let at = money.spends.indices.filter { money.spends[$0].purchaseID == purchase }
         guard let first = at.first else { return }
-        let isPayment = money.spends[first].stageID != nil
-        if !isPayment, receipt.total > 0 {
-            for (i, amount) in zip(at, SpendBook.split(receipt.total, weights: at.map { money.spends[$0].amount })) { resize(i, to: amount) }
+        let before = Set(at.compactMap { money.spends[$0].receiptID }.filter { receipt($0) != nil }).subtracting([receiptID])
+        if let stage = money.spends[first].stageID {
+            if let i = money.receipts.firstIndex(where: { $0.id == receiptID }) { money.receipts[i].stageID = stage }
+            guard before.isEmpty else { return money.relink(receiptID) }
+        } else if new.total > 0 {
+            for (i, amount) in zip(at, SpendBook.split(new.total, weights: at.map { money.spends[$0].amount })) { resize(i, to: amount) }
         }
         for i in at {
             money.spends[i].receiptID = receiptID
-            if money.spends[i].payee.isEmpty { money.spends[i].payee = receipt.storeName }
-            if money.spends[i].what.isEmpty { money.spends[i].what = receipt.what }
-            if !isPayment, let date = receipt.date { money.spends[i].date = date }
+            if money.spends[i].payee.isEmpty { money.spends[i].payee = new.storeName }
+            if money.spends[i].what.isEmpty { money.spends[i].what = new.what }
+            if money.spends[i].stageID == nil, let date = new.date { money.spends[i].date = date }
         }
         dropEmpty()
-        linkReceipt(receiptID)
+        for id in before.union([receiptID]) { money.relink(id) }
     }
 
     /// «Оплатил» в закупке, а чек этой покупки уже записан: список только отмечаем, второй раз не предлагаем.
@@ -346,7 +450,7 @@ struct MoneyLedger: Equatable {
     mutating func removeReceipt(_ id: UUID, keepSpend: Bool) {
         guard let receipt = receipt(id) else { return }
         let linked = money.spends.filter { $0.receiptID == id }
-        if linked.isEmpty, let itemID = receipt.budgetItemID, index(itemID) != nil, !itemID.hasPrefix(SpendBook.paymentPrefix) {
+        if linked.isEmpty, receipt.listed != true, let itemID = receipt.budgetItemID, index(itemID) != nil, !itemID.hasPrefix(SpendBook.paymentPrefix) {
             // Чек прежней версии: его сумма уже в статье.
             if keepSpend {
                 var record = SpendRecord(oldReceipt: receipt, itemID: itemID)
@@ -354,7 +458,7 @@ struct MoneyLedger: Equatable {
                 record.source = .manual
                 money.spends.append(record)
             } else {
-                shift(itemID, by: -receipt.total)
+                withdraw(SpendRecord(oldReceipt: receipt, itemID: itemID))
             }
         }
         for record in linked {
@@ -390,7 +494,7 @@ struct MoneyLedger: Equatable {
             for part in parts.sorted(by: { abs($0.amount) > abs($1.amount) }) where !ids.contains(part.itemID) { ids.append(part.itemID) }
             return (parts.reduce(0) { $0 + $1.amount }, ids)
         }
-        guard let id = receipt.budgetItemID, index(id) != nil else { return (0, []) }
+        guard receipt.listed != true, let id = receipt.budgetItemID, index(id) != nil else { return (0, []) }
         return (receipt.total, [id])
     }
 
@@ -410,12 +514,15 @@ struct MoneyLedger: Equatable {
 
     /// Оплата, отмеченная в прежней версии, становится записью с номером этапа.
     private mutating func adoptOldPayment(_ stage: PaymentStage) {
-        for line in lines(Self.paymentItemID(stage.id)) where line.origin == .oldPayment { _ = adopt(line) }
+        for line in lines(Self.paymentItemID(stage.id)) where line.origin == .oldPayment {
+            let id = adopt(line)
+            for at in money.spends.indices where money.spends[at].id == id && money.spends[at].payee.isEmpty { money.spends[at].payee = stage.payee }
+        }
     }
 
     /// За какие статьи платёж; выбранных нет — своя статья «Оплата по договору: …», как раньше.
     private mutating func parts(_ stage: PaymentStage, amount: Double, title: String) -> [Part] {
-        let chosen = (stage.itemIDs ?? []).compactMap { item($0) }
+        let chosen = (stage.itemIDs ?? []).compactMap { item($0) }.filter { !$0.id.hasPrefix(SpendBook.paymentPrefix) }
         guard !chosen.isEmpty else {
             let id = Self.paymentItemID(stage.id)
             if index(id) == nil { items.append(ProjectBudgetItem(id: id, title: title)) }
@@ -459,7 +566,7 @@ struct MoneyLedger: Equatable {
         for record in money.spends where record.stageID == stage.id { remove(record.id) }
         dropPaymentItem(stage)
         for id in receipts {
-            linkReceipt(id)
+            money.relink(id)
             if let at = money.receipts.firstIndex(where: { $0.id == id }) { money.receipts[at].stageID = stage.id }
         }
     }
@@ -518,7 +625,7 @@ struct MoneyLedger: Equatable {
             let was = before.item(id), became = after.item(id)
             guard was != became || before.money.spends != after.money.spends else { continue }
             let rest = base(self, id) - base(after, id) + base(before, id)
-            let actual = max(0, SpendBook.rounded(rest + out.money.spends.reduce(0) { $1.itemID == id ? $0 + $1.amount : $0 }))
+            let actual = max(0, SpendBook.rounded(rest + out.money.spends.reduce(0) { $1.itemID == id ? $0 + $1.amount - $1.carried : $0 }))
             if let was, became == nil, out.index(id) == nil {
                 let position = before.index(id) ?? out.items.count
                 out.items.insert(was, at: min(position, out.items.count))
@@ -569,26 +676,30 @@ struct PaymentLine: Identifiable, Equatable {
     var now: Double { isPaid ? held : full - held }
     /// Ещё есть что платить.
     var isOpen: Bool { !isPaid || held > 0 }
+    /// К какому дню платить. Удержанный остаток отдают, когда исправят замечания: дата этапа прошла вместе с оплатой, и
+    /// «Платёж просрочен» на следующий день после неё был бы неправдой.
+    var due: Date? { isPaid ? nil : stage.due }
 
-    func isOverdue(_ today: Date = Date(), calendar: Calendar = .current) -> Bool {
-        isOpen && (daysLeft(today, calendar: calendar) ?? 0) < 0
-    }
+    func isOverdue(_ today: Date = Date(), calendar: Calendar = .current) -> Bool { (daysLeft(today, calendar: calendar) ?? 0) < 0 }
 
     /// Сколько дней до оплаты; меньше нуля — просрочен, nil — даты нет.
     func daysLeft(_ today: Date = Date(), calendar: Calendar = .current) -> Int? {
-        stage.due.flatMap { calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: $0)).day }
+        due.flatMap { calendar.dateComponents([.day], from: calendar.startOfDay(for: today), to: calendar.startOfDay(for: $0)).day }
     }
 
     /// Когда платить — для слов «Платёж в пятницу».
     enum When: Equatable {
         case noDate, overdue, today, tomorrow
+        /// Удержанное — после исправления замечаний.
+        case held
         /// На этой неделе: день недели, 1 — воскресенье.
         case weekday(Int)
         case later(Date)
     }
 
     func when(_ today: Date = Date(), calendar: Calendar = .current) -> When {
-        guard let due = stage.due, let days = daysLeft(today, calendar: calendar) else { return .noDate }
+        guard !isPaid else { return .held }
+        guard let due, let days = daysLeft(today, calendar: calendar) else { return .noDate }
         switch days {
         case ..<0: return .overdue
         case 0: return .today
@@ -598,10 +709,13 @@ struct PaymentLine: Identifiable, Equatable {
         }
     }
 
+    /// Сколько этапов оплачено — плитка «Платежи»; nil — графика нет.
+    static func progress(_ lines: [PaymentLine]) -> (paid: Int, total: Int)? { lines.isEmpty ? nil : (lines.filter(\.isPaid).count, lines.count) }
+
     /// Ближайшие сверху: по дате, без даты — по порядку договора.
     static func upcoming(_ lines: [PaymentLine]) -> [PaymentLine] {
         lines.filter(\.isOpen).sorted { a, b in
-            let x = a.stage.due ?? .distantFuture, y = b.stage.due ?? .distantFuture
+            let x = a.due ?? .distantFuture, y = b.due ?? .distantFuture
             return x != y ? x < y : a.number < b.number
         }
     }
@@ -617,27 +731,38 @@ struct PaymentLine: Identifiable, Equatable {
     }
 }
 
-// MARK: - Ближайшее дело «Денег»
+// MARK: - Верх вкладки «Деньги»
 
-/// Одна жёлтая кнопка вкладки — что сделать с деньгами сейчас.
+/// Что на верхней карточке вкладки.
+enum MoneyTop: Equatable {
+    /// «Потрачено 412 000 ₽ из 1 200 000 ₽».
+    case spent
+    /// Трат ещё нет, а ремонт посчитан: «Ремонт обойдётся от … до …».
+    case estimate
+    /// Пока пусто: «Посчитайте ремонт за 2 минуты».
+    case empty
+
+    /// `cap` — «Мой бюджет» или план по статьям; `isEstimated` — есть смета или комнаты, по которым она считается сама;
+    /// `hasRecords` — есть чеки, платежи или список закупки.
+    static func of(spent: Double, cap: Double, isEstimated: Bool, hasRecords: Bool) -> MoneyTop {
+        if spent > 0 { return .spent }
+        if isEstimated { return .estimate }
+        return cap > 0 || hasRecords ? .spent : .empty
+    }
+}
+
+/// Одна жёлтая кнопка вкладки — что сделать с деньгами сейчас. Посчитать ремонт и купить материалы зовёт «Дальше» на «Доме».
 enum MoneyNext: Equatable {
+    /// Платёж просрочен или в ближайшие три дня.
     case payment(PaymentLine)
     /// Куплено, но в «Потрачено» ещё нет.
     case recordPurchase(PurchaseDraft)
-    /// Ремонт ещё не посчитан.
-    case estimate
-    /// Пора купить к этапу.
-    case buy(ShoppingStage, count: Int, total: Double)
+    /// Срочного нет — снять чек, сразу камера.
+    case scanReceipt
 
-    /// Сначала просроченный и близкий платёж (две недели), потом незаписанные покупки и смета, дальше — всё остальное.
-    static func of(payment: PaymentLine?, unrecorded: PurchaseDraft?, planned: Double, list: ShoppingList?, today: Date = Date(),
-                   calendar: Calendar = .current) -> MoneyNext? {
-        if let payment, let days = payment.daysLeft(today, calendar: calendar), days <= 14 { return .payment(payment) }
-        if let unrecorded { return .recordPurchase(unrecorded) }
-        if planned <= 0 { return .estimate }
-        if let payment { return .payment(payment) }
-        guard let list, let stage = list.currentStage, let group = list.queue().first(where: { $0.id == "now" }) else { return nil }
-        return .buy(stage, count: group.items.count, total: group.planned)
+    static func of(payment: PaymentLine?, unrecorded: PurchaseDraft?, today: Date = Date(), calendar: Calendar = .current) -> MoneyNext {
+        if let payment, let days = payment.daysLeft(today, calendar: calendar), days <= 3 { return .payment(payment) }
+        return unrecorded.map { .recordPurchase($0) } ?? .scanReceipt
     }
 }
 

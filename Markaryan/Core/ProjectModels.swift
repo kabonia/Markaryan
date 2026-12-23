@@ -779,13 +779,11 @@ extension ProjectWorkspace {
             return m
         }
         // Траты и чеки складываются по записям, сумма статьи считается заново: обе траты на месте, ни одна не задвоена.
-        let settled = SpendMerge(local: local.moneySide, remote: remote.moneySide, stamps: stamps, deleted: deleted).settled(items)
+        let settled = SpendMerge(local: local.moneySide, remote: remote.moneySide, stamps: stamps, deleted: deleted).settled(items, now: now)
         out.budgetItems = settled.items
         out.money = settled.money.isEmpty ? nil : settled.money
-        for id in settled.revived {
-            stamps[SyncKey.budget + id] = now
-            deleted[SyncKey.budget + id] = nil
-        }
+        stamps = settled.stamps
+        deleted = settled.deleted
         out.diary = list(SyncKey.diary, local.diary, remote.diary, key: { $0.id.uuidString }) { _, r in r }.sorted { $0.date > $1.date }
         out.milestones = list(SyncKey.milestone, local.milestones, remote.milestones, key: { $0.id }) { l, r in
             var m = r

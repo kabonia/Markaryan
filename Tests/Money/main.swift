@@ -105,7 +105,7 @@ do {
     // Список закупки прежней версии: записанное считалось только суммой.
     let old = Data(#"{"name":"Плиточный клей","unit":"кг","quantity":150,"status":"bought","boughtCount":6,"plannedPrice":600,"spentRecorded":3600}"#.utf8)
     var item = try! decoder.decode(ShoppingItem.self, from: old)
-    check(item.recordedCount == nil && item.purchaseID == nil, "позиция прежней версии")
+    check(item.recorded.isEmpty && item.purchaseID == nil, "позиция прежней версии")
     near(item.unrecordedSpend, 0, "записанное раньше второй раз не предлагаем")
     item.boughtCount = 11
     near(item.unrecordedSpend, 3_000, "докупили пять мешков")
@@ -422,13 +422,74 @@ do {
     // Товар отметили по ошибке: вычитаем его из покупки.
     let glueID = list.items[0].id
     list.setStatus(.needed, of: glueID, now: t0)
-    let back = list.unrecord(glueID, now: t0)!
-    ledger.adjust(back.purchase, article: ledger.article(for: back.name, stage: back.stage)!, by: -back.amount)
+    ledger.apply(list.unrecord(glueID, now: t0))
     near(total(ledger), 9_780 - 6_500, "вернули клей")
-    check(list.unrecord(glueID, now: t0) == nil, "второй раз вычитать нечего")
+    check(list.unrecord(glueID, now: t0).isEmpty, "второй раз вычитать нечего")
     list.setStatus(.bought, of: glueID, now: t0)
     near(draft(list, nil, ledger)?.total ?? 0, 6_500, "купили снова — снова предложим записать")
     consistent(ledger, "вернули товар")
+}
+
+// Номер покупки собран из списка: «Записать» дважды — покупка одна.
+do {
+    var ledger = apartment(), list = shopping()
+    let paid = list.checkoutCart(now: t0)
+    let purchase = draft(list, paid, ledger)!, again = draft(list, nil, ledger)!
+    check(purchase == again && purchase.id == again.id, "тот же черновик — тот же номер")
+    same(ledger.record(purchase, date: t0, what: joined), purchase.id, "номер покупки известен заранее")
+    let once = ledger
+    check(ledger.record(again, total: 5, date: t0, what: joined) == purchase.id && ledger == once, "второе касание ничего не прибавило")
+    ledger.save(ReceiptRecord(photoID: nil, total: 9_400, date: t0), to: .shopping(purchase))
+    check(total(ledger) == 9_400 && ledger.money.spends.count == 2, "чек к уже записанной покупке уточнил сумму")
+    check(ledger.save(ReceiptRecord(photoID: nil, total: -500, date: t0), to: .shopping(draft(shopping(), nil, ledger) ?? PurchaseDraft(parts: [.init(article: "Отделка", amount: 1, names: [])], itemIDs: []))) == nil
+          && total(ledger) == 9_400, "чек возврата покупкой не становится")
+    // В другой день те же товары — другая покупка.
+    var next = shopping()
+    check(draft(next, next.checkoutCart(now: t0 + day), ledger)!.id != purchase.id, "другой день — другой номер")
+    consistent(ledger, "номер покупки")
+}
+
+// Докупили: у товара две покупки, и правка цены не трогает ту, что по чеку.
+do {
+    var ledger = apartment()
+    var list = ShoppingList(projectKey: "p", title: "", now: t0)
+    let glue = list.addCustom(name: "Плиточный клей", unit: "шт", count: 6, price: 600, now: t0)!
+    list.setStatus(.bought, of: glue, now: t0)
+    let scanned = ledger.save(ReceiptRecord(photoID: nil, total: 3_600, date: t0), to: .shopping(draft(list, nil, ledger)!), what: joined)
+    list.markSpendRecorded([glue], purchase: scanned, now: t0)
+    list.addCustom(name: "Плиточный клей", unit: "шт", count: 2, now: t0 + day)
+    list.setStatus(.bought, of: glue, now: t0 + day)
+    let more = draft(list, nil, ledger)!
+    near(more.total, 1_200, "записать — только новое")
+    list.markSpendRecorded([glue], purchase: ledger.record(more, date: t0 + day, what: joined), now: t0 + day)
+    check(list.item(glue)!.purchaseID == more.id && list.item(glue)!.recordedCount == 2, "последняя покупка — два мешка")
+    list.items[0].actualPrice = 650
+    ledger.followPrices(&list)
+    near(total(ledger), 3_600 + 1_300, "цену поправили — изменилась только покупка без чека")
+    check(list.priceDrift().isEmpty, "разница учтена")
+    list.items[0].actualPrice = nil
+    list.items[0].plannedPrice = nil
+    ledger.followPrices(&list)
+    near(total(ledger), 4_900, "цену стёрли — это «неизвестно», а не «бесплатно»")
+    let before = ledger
+    list.setStatus(.needed, of: glue, now: t0 + 2 * day)
+    ledger.apply(list.unrecord(glue, now: t0 + 2 * day))
+    check(total(ledger) == 0 && ledger.money.spends.isEmpty, "вернули товар — ушли обе покупки: \(total(before)) → \(total(ledger))")
+    consistent(ledger, "докупили и вернули")
+    // Товар записан в другую статью, а вычитаем больше, чем там есть, — остальное из других частей покупки.
+    var other = apartment()
+    let split = other.addPurchase([.init(itemID: "budget-4", amount: 1_000), .init(itemID: "budget-1", amount: 500)], template: SpendRecord(itemID: "", amount: 0, date: t0, source: .shopping))!
+    other.adjust(split, article: "Черновые работы", by: -700)
+    check(spent(other, "Черновые работы") == 0 && spent(other, "Отделка") == 800, "вычли из двух частей")
+}
+
+// Куплено без единой цены: сразу после «Оплатил» — предложить чек, а карточкой «0 ₽» потом не висеть.
+do {
+    var list = ShoppingList(projectKey: "p", title: "", now: t0)
+    list.addCustom(name: "Крестики", unit: "уп", count: 2, now: t0)
+    list.setStatus(.inCart, of: list.items[0].id, now: t0)
+    let paid = list.checkoutCart(now: t0)
+    check(draft(list, paid, apartment())?.unpriced == 1 && draft(list, nil, apartment()) == nil, "без цены")
 }
 
 // Вписали сумму руками: она точная, цены списка её не меняют.
@@ -476,6 +537,15 @@ do {
     near(draft(copy, nil, ledger)?.total ?? 0, 2_400, "после перезапуска — то же")
 }
 
+func contractStage(_ title: String, _ percent: Double, hold: Double = 0, items: [String]? = nil, due: Date? = nil) -> PaymentStage {
+    var stage = PaymentStage(title: title, condition: "после приёмки — по акту", percent: percent)
+    stage.hold = hold
+    stage.itemIDs = items
+    stage.payee = "Олег"
+    stage.due = due
+    return stage
+}
+
 // MARK: 10. Чеки: удалить с суммой и без.
 
 do {
@@ -521,16 +591,104 @@ do {
     near(total(ledger), 4_000, "чек возврата вычитает")
 }
 
-// MARK: 11. Платежи: как раньше, по статьям, с удержанием, поправка, отмена, квитанция.
-
-func contractStage(_ title: String, _ percent: Double, hold: Double = 0, items: [String]? = nil, due: Date? = nil) -> PaymentStage {
-    var stage = PaymentStage(title: title, condition: "после приёмки — по акту", percent: percent)
-    stage.hold = hold
-    stage.itemIDs = items
-    stage.payee = "Олег"
-    stage.due = due
-    return stage
+// Чек заменили, приложили второй, сняли тот же ещё раз: ни лишних строк, ни лишних вычетов.
+do {
+    var ledger = apartment()
+    let finish = id(ledger, "Отделка")
+    let first = ReceiptRecord(photoID: nil, total: 2_000, date: t0), second = ReceiptRecord(photoID: nil, total: 2_100, date: t0)
+    let number = ledger.save(first, to: .item(finish))!
+    ledger.save(second, to: .purchase(number))
+    same(ledger.lines(finish).map(\.origin), [.record], "чек заменили — строка одна")
+    near(total(ledger), 2_100, "сумма — нового чека")
+    near(ledger.recorded(ledger.receipt(first.id)!).amount, 0, "прежний чек не записан")
+    ledger.removeReceipt(first.id, keepSpend: false)
+    near(total(ledger), 2_100, "и его удаление ничего не вычитает")
+    consistent(ledger, "замена чека")
+    // Двойное касание.
+    check(ledger.save(second, to: .item(finish)) == number && total(ledger) == 2_100 && ledger.money.receipts.count == 1, "тот же чек второй раз не прибавляется")
+    // Один бумажный чек — один номер, на каком бы iPhone его ни сняли.
+    func paper(_ total: Double = 500) -> ReceiptRecord { ReceiptRecord(photoID: UUID(), total: total, date: t0, fn: "9999", fd: "17", fp: "3") }
+    let scan = ledger.save(paper(), to: .item(finish))
+    check(scan != nil && ledger.save(paper(), to: .item(finish)) == scan && total(ledger) == 2_600, "тот же QR второй раз")
+    check(ledger.receipt(paper().fiscalID!) != nil && paper().fiscalID != ReceiptRecord(photoID: nil, total: 500, date: t0, fn: "9999", fd: "18", fp: "3").fiscalID, "номер — из кода чека")
+    // Трату удалили, чек остался — его можно записать снова.
+    ledger.remove(scan!)
+    check(total(ledger) == 2_100 && ledger.recorded(ledger.receipt(paper().fiscalID!)!).amount == 0, "трату удалили — чек не записан")
+    ledger.file(paper().fiscalID!, to: .item(id(ledger, "Электрика")))
+    check(spent(ledger, "Электрика") == 500, "записали лежавший чек")
+    ledger.remove(paper().fiscalID!)
+    let photo = paper()
+    ledger.save(photo, to: .item(finish))
+    check(total(ledger) == 2_600 && ledger.money.receipts.count == 2 && ledger.receipt(photo.fiscalID!)!.photoID == photo.photoID, "сняли ещё раз — тот же чек с новым фото")
+    consistent(ledger, "тот же чек")
+    // Чек прежней версии: сумма уже в статье.
+    ledger.items[4].actual += 700
+    let old = ReceiptRecord(photoID: nil, total: 700, date: t0, budgetItemID: finish)
+    ledger.money.receipts.append(old)
+    check(ledger.file(old.id, to: .item(finish)) == nil && total(ledger) == 3_300, "старый чек второй раз не записать")
+    // Правка траты: чек сменили — у прежнего записи нет.
+    var record = ledger.money.spends.first { $0.receiptID == second.id }!
+    record.receiptID = nil
+    ledger.update(record)
+    check(ledger.recorded(ledger.receipt(second.id)!).amount == 0 && ledger.lines(finish).count == 3, "чек открепили")
+    consistent(ledger, "чеки после правок")
 }
+
+// Возврат остался без покупки: ни минуса, ни выдуманной строки «внесено раньше».
+do {
+    var ledger = apartment()
+    let finish = id(ledger, "Отделка"), rough = id(ledger, "Черновые работы")
+    let buy = ledger.add(SpendRecord(itemID: finish, amount: 1_000, date: t0))!
+    let back = ReceiptRecord(photoID: nil, total: -300, date: t0 + day)
+    ledger.save(back, to: .item(finish))
+    var less = buy
+    less.amount = 200
+    ledger.update(less)
+    check(total(ledger) == 0 && ledger.lines(finish).map(\.record.amount) == [-200, 200], "покупку уменьшили — возврат не больше неё: \(ledger.lines(finish).map(\.record.amount))")
+    ledger.remove(buy.id)
+    check(ledger.lines(finish).isEmpty && total(ledger) == 0, "покупку удалили — и возврата нет")
+    near(ledger.recorded(ledger.receipt(back.id)!).amount, 0, "чек возврата остался незаписанным")
+    ledger.add(SpendRecord(itemID: rough, amount: 500, date: t0))
+    var moved = ledger.add(SpendRecord(itemID: rough, amount: -100, date: t0))!
+    moved.itemID = finish
+    check(!ledger.update(moved) && spent(ledger, "Черновые работы") == 400, "возврат в пустую статью не перенести")
+    var broken = ledger.lines(rough)[0].record
+    broken.amount = 0
+    let same0 = ledger
+    check(!ledger.save(ledger.lines(rough)[0], as: broken) && ledger == same0, "не сумма — ничего не поменялось")
+    consistent(ledger, "возвраты")
+}
+
+// Удалить статью: оплата по договору остаётся, неверная «куда» ничего не удаляет.
+do {
+    var ledger = apartment()
+    let finish = id(ledger, "Отделка"), rough = id(ledger, "Черновые работы")
+    let stage = contractStage("После плитки", 30, items: [finish, rough])
+    ledger.pay(stage, amount: 90_000, title: "Оплата по договору: После плитки", date: t0)
+    ledger.add(SpendRecord(itemID: finish, amount: 7_000, date: t0))
+    let before = ledger
+    check(!ledger.removeItem(finish, moveTo: "нет такой") && !ledger.removeItem(finish, moveTo: finish) && ledger == before, "переносить некуда — ничего не удалили")
+    check(ledger.removeItem(finish), "удалили статью")
+    near(ledger.paid(stage) ?? 0, 90_000, "этап по‑прежнему оплачен")
+    near(total(ledger), 90_000, "ушли только обычные траты")
+    same(ledger.items.last?.title, "Оплата по договору: После плитки", "часть платежа — в своей статье")
+    check(!ledger.removeItem(rough, moveTo: MoneyLedger.paymentItemID(stage.id)), "в статью платежа не переносим")
+    check(ledger.undoing(from: before, to: ledger) == before, "отменяется целиком")
+    consistent(ledger, "удалили статью с платежом")
+    ledger.unpay(stage)
+    check(total(ledger) == 0 && !ledger.items.contains { $0.id.hasPrefix("payment-") }, "сняли отметку — ничего не осталось")
+}
+
+// Одну статью заводят оба: «Прочие расходы» голосом.
+do {
+    var one = apartment(), two = apartment()
+    same(one.addItem(PurchaseArticle.other), two.addItem(" прочие расходы "), "номер статьи — из названия")
+    let first = one.items.last!.id
+    one.updateItem(first, title: "Такси")
+    check(one.addItem(PurchaseArticle.other) != first && Set(one.items.map(\.id)).count == one.items.count, "номер занят — другой")
+}
+
+// MARK: 11. Платежи: как раньше, по статьям, с удержанием, поправка, отмена, квитанция.
 
 do {
     // Статей не выбрали — своя статья «Оплата по договору», как в прежних версиях.
@@ -626,6 +784,31 @@ do {
     check(ledger.money.receipts[0].stageID == stage.id && ledger.money.receipts[0].budgetItemID == nil && total(ledger) == 0, "сняли отметку — квитанция у этапа")
 }
 
+do {
+    // Две квитанции к платежу, разложенному по статьям: удаление любой сумму не трогает.
+    var ledger = apartment()
+    let finish = id(ledger, "Отделка")
+    let stage = contractStage("После плитки", 30, items: [finish])
+    let first = ReceiptRecord(photoID: UUID(), total: 90_000, date: t0), second = ReceiptRecord(photoID: UUID(), total: 90_150, date: t0)
+    ledger.save(first, to: .payment(stage, title: "Этап"))
+    ledger.save(second, to: .payment(stage, title: "Этап"))
+    same(ledger.lines(finish).map(\.origin), [.record], "строка одна — сам платёж")
+    check(ledger.money.spends[0].receiptID == first.id && ledger.money.receipts.allSatisfy { $0.stageID == stage.id }, "первая у записи, обе — у платежа")
+    for paper in [first, second] {
+        var less = ledger
+        less.removeReceipt(paper.id, keepSpend: false)
+        check(less.paid(stage) == 90_000 && total(less) == 90_000 && less.money.receipts.count == 1, "удалили квитанцию — платёж цел")
+        consistent(less, "квитанцию удалили")
+    }
+    // Квитанция прежней версии и платёж, отмеченный в ней же.
+    var old = apartment()
+    let plain = contractStage("Аванс", 30)
+    old.items.append(ProjectBudgetItem(id: MoneyLedger.paymentItemID(plain.id), title: "Оплата по договору: Аванс", actual: 81_000))
+    old.pay(plain, amount: 9_000, title: "Оплата по договору: Аванс", date: t0)
+    check(old.lines(MoneyLedger.paymentItemID(plain.id)).allSatisfy { $0.record.what == "Оплата по договору: Аванс" && $0.record.payee == "Олег" }, "старая оплата подписана")
+    near(old.paid(plain) ?? 0, 90_000, "и посчитана вместе с доплатой")
+}
+
 // Платежи списком: ближайший, просроченный, удержание, сколько по графику к сегодняшнему дню.
 do {
     var ledger = apartment()
@@ -641,7 +824,7 @@ do {
     ledger.pay(stages[1], amount: 270_000, title: "", date: t0)
     lines = ledger.payments(stages, contract: 1_000_000)
     check(lines[1].isPaid && lines[1].isOpen && lines[1].now == 30_000, "оплачен, но удержание ещё впереди")
-    same(PaymentLine.upcoming(lines).first?.now, 30_000, "удержанный остаток — в ближайших")
+    same(PaymentLine.upcoming(lines).map(\.now), [250_000, 30_000, 150_000], "удержанный остаток — после платежей с датой")
     ledger.pay(stages[1], amount: 30_000, title: "", date: t0)
     lines = ledger.payments(stages, contract: 1_000_000)
     check(!lines[1].isOpen, "отдали всё")
@@ -655,18 +838,30 @@ do {
     check(when(nil) == .noDate && when(t0 - day) == .overdue && when(t0) == .today && when(t0 + day) == .tomorrow, "просрочен, сегодня, завтра")
     same(when(t0 + 5 * day), .weekday(utc.component(.weekday, from: t0 + 5 * day)), "на этой неделе — днём недели")
     same(when(t0 + 7 * day), .later(t0 + 7 * day), "дальше — датой")
-    func next(_ due: Date?, draft: PurchaseDraft? = nil, planned: Double = 500_000, list: ShoppingList? = nil, payment: Bool = true) -> MoneyNext? {
-        MoneyNext.of(payment: payment ? line(due) : nil, unrecorded: draft, planned: planned, list: list, today: t0, calendar: utc)
+    func next(_ due: Date?, draft: PurchaseDraft? = nil, payment: Bool = true) -> MoneyNext {
+        MoneyNext.of(payment: payment ? line(due) : nil, unrecorded: draft, today: t0, calendar: utc)
     }
     let bought = PurchaseDraft(parts: [.init(article: "Отделка", amount: 900, names: ["Клей"])], itemIDs: [UUID()])
-    if case .payment? = next(t0 + 3 * day, draft: bought) {} else { check(false, "близкий платёж — первым") }
-    same(next(t0 + 40 * day, draft: bought), .recordPurchase(bought), "далёкий платёж подождёт — сначала записать покупку")
-    same(next(t0 + 40 * day, planned: 0), .estimate, "ремонт не посчитан")
-    if case .payment? = next(t0 + 40 * day) {} else { check(false, "потом — далёкий платёж") }
-    if case .payment? = next(nil) {} else { check(false, "и платёж без даты") }
-    let list = ShoppingList(projectKey: "p", title: "", items: [ShoppingItem(key: "k", name: "Штукатурка", unit: "шт", quantity: 3, stage: .rough, section: .dryMixes, plannedPrice: 500)])
-    same(next(nil, list: list, payment: false), .buy(.rough, count: 1, total: 1_500), "платить нечего — пора купить")
-    check(next(nil, payment: false) == nil, "дел нет — карточки нет")
+    for days in [-30.0, 0, 3] { if case .payment = next(t0 + days * day, draft: bought) {} else { check(false, "просрочен или ближайшие три дня — первым: \(days)") } }
+    same(next(t0 + 4 * day, draft: bought), .recordPurchase(bought), "через четыре дня — сначала записать покупку")
+    same(next(nil, draft: bought), .recordPurchase(bought), "платёж без даты не срочный")
+    same(next(t0 + 4 * day), .scanReceipt, "срочного нет — снять чек")
+    same(next(nil, payment: false), .scanReceipt, "ни платежей, ни покупок — снять чек")
+    // Удержанный остаток: дата этапа прошла вместе с оплатой — он не просрочен и делом «сегодня» не становится.
+    var held = contractStage("Плитка", 25, hold: 10, due: t0 - 5 * day)
+    held.payee = ""
+    let rest = PaymentLine(stage: held, number: 1, full: 100_000, paid: 90_000)
+    check(rest.isOpen && rest.now == 10_000 && !rest.isOverdue(t0, calendar: utc) && rest.when(t0, calendar: utc) == .held, "остаток ждёт исправления замечаний")
+    same(MoneyNext.of(payment: rest, unrecorded: nil, today: t0, calendar: utc), .scanReceipt, "и жёлтой кнопкой не зовёт")
+    same(PaymentLine.upcoming([rest, line(t0 + 40 * day)]).map(\.isPaid), [false, true], "в списке — после платежей с датой")
+    check(PaymentLine.progress([]) == nil && PaymentLine.progress([rest, line(nil)])! == (1, 2), "оплачено 1 из 2")
+
+    // Верхняя карточка.
+    func top(_ spent: Double, cap: Double = 0, estimated: Bool = false, records: Bool = false) -> MoneyTop {
+        MoneyTop.of(spent: spent, cap: cap, isEstimated: estimated, hasRecords: records)
+    }
+    check(top(0) == .empty && top(0, estimated: true) == .estimate && top(0, cap: 100, estimated: true) == .estimate, "пусто; трат нет, а смета есть")
+    check(top(5, estimated: true) == .spent && top(0, cap: 100) == .spent && top(0, records: true) == .spent, "потрачено; бюджет, чеки или платежи без трат")
 }
 
 // Подпись чека: магазин и что купили — и у трат по нему, если там не своё.
@@ -833,7 +1028,7 @@ struct Person {
 
     var side: SpendMerge.Side { SpendMerge.Side(items: ledger.items, money: ledger.money, stamps: stamps, deleted: deleted) }
 
-    func merged(with remote: Person) -> Person {
+    func merged(with remote: Person, now: Date = t0 + 1_000 * day) -> Person {
         var out = self
         out.stamps.merge(remote.stamps) { max($0, $1) }
         out.deleted.merge(remote.deleted) { max($0, $1) }
@@ -845,9 +1040,10 @@ struct Person {
             items.append((stamps[SpendMerge.itemKey + item.id] ?? .distantPast) > (remote.stamps[SpendMerge.itemKey + item.id] ?? .distantPast) ? mine ?? item : item)
         }
         items += ledger.items.filter { remote.ledger.item($0.id) == nil && alive($0.id) }
-        let result = SpendMerge(local: side, remote: remote.side, stamps: out.stamps, deleted: out.deleted).settled(items)
+        let result = SpendMerge(local: side, remote: remote.side, stamps: out.stamps, deleted: out.deleted).settled(items, now: now)
         out.ledger = MoneyLedger(items: result.items, money: result.money)
-        for id in result.revived { out.stamps[SpendMerge.itemKey + id] = t0 + 1_000 * day; out.deleted[SpendMerge.itemKey + id] = nil }
+        out.stamps = result.stamps
+        out.deleted = result.deleted
         return out
     }
 }

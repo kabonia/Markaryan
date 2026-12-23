@@ -130,12 +130,18 @@ do {
     let purchase = UUID()
     var marked = list
     marked.markSpendRecorded(spend[0].itemIDs, purchase: purchase, now: t0)
-    let back = marked.unrecord(glue.id, now: t0)
-    check(back?.purchase == purchase && back?.amount == 3300 && marked.item(glue.id)!.purchaseID == nil, "вернуть товар: \(String(describing: back))")
+    check(marked.item(glue.id)!.purchaseID == nil, "решили не записывать — вторая отметка ничего не меняет")
+    marked = list
+    marked.items[marked.items.firstIndex { $0.id == glue.id }!].recorded = []
+    marked.items[marked.items.firstIndex { $0.id == glue.id }!].spentRecorded = 0
+    marked.markSpendRecorded(spend[0].itemIDs, purchase: purchase, now: t0)
+    check(marked.item(glue.id)!.purchaseID == purchase && marked.item(glue.id)!.recordedCount == 6, "записан покупкой")
+    let kept = marked, back = marked.unrecord(glue.id, now: t0)
+    check(back.map(\.purchase) == [purchase] && back.map(\.delta) == [-3300] && marked.item(glue.id)!.purchaseID == nil, "вернуть товар: \(back)")
     near(marked.unrecordedSpend().first?.amount ?? 0, 3300, "снова не записан")
-    marked.restoreMarks([glue.id], from: list, now: t0)
+    marked.restoreMarks([glue.id], from: kept, now: t0)
     check(marked.unrecordedSpend().isEmpty && marked.item(glue.id)!.recordedCount == 6, "отметки вернулись")
-    check(marked.unrecord(gloves.id, now: t0) == nil, "незаписанный товар")
+    check(marked.unrecord(gloves.id, now: t0).isEmpty, "незаписанный товар")
 }
 list.toggleCart(gloves.id, now: t0)
 check(list.item(gloves.id)!.status == .inCart, "в корзину")

@@ -54,11 +54,22 @@ enum SpendBook {
 
     static func rounded(_ value: Double) -> Double { (value * 100).rounded() / 100 }
 
+    /// Номер из слов: от одних и тех же слов на любом iPhone он один. Двое записали одно и то же — при слиянии запись одна.
+    static func number(_ words: String...) -> UUID {
+        let bytes = Array(words.joined(separator: "\u{1F}").utf8)
+        // FNV‑1a по байтам вперёд и назад: `hashValue` у каждого запуска свой.
+        func hash<S: Sequence>(_ list: S) -> UInt64 where S.Element == UInt8 { list.reduce(0xCBF2_9CE4_8422_2325) { ($0 ^ UInt64($1)) &* 0x0100_0000_01B3 } }
+        var out = [hash(bytes), hash(bytes.reversed())].flatMap { word in (0..<8).map { UInt8(truncatingIfNeeded: word >> UInt64(56 - $0 * 8)) } }
+        out[6] = out[6] & 0x0F | 0x80
+        out[8] = out[8] & 0x3F | 0x80
+        return UUID(uuid: (out[0], out[1], out[2], out[3], out[4], out[5], out[6], out[7], out[8], out[9], out[10], out[11], out[12], out[13], out[14], out[15]))
+    }
+
     /// Траты статьи, новые первыми: записи, чеки прежних версий и в конце — внесённое раньше одной суммой.
     static func lines(itemID: String, actual: Double, money: ObjectMoney) -> [SpendLine] {
         let spends = money.linkedSpends
         let linked = Set(spends.compactMap(\.receiptID))
-        let old = money.receipts.filter { $0.budgetItemID == itemID && !linked.contains($0.id) }
+        let old = money.receipts.filter { $0.budgetItemID == itemID && $0.listed != true && !linked.contains($0.id) }
         let isPayment = itemID.hasPrefix(paymentPrefix)
         var out = spends.filter { $0.itemID == itemID }.map { SpendLine(id: $0.id.uuidString, origin: .record, record: $0) }
         // Квитанция к платежу сумму не прибавляла: её показывает сама строка платежа.
@@ -162,6 +173,16 @@ extension ObjectMoney {
             out.receiptID = nil
             return out
         }
+    }
+
+    /// Подпись чека следует за его записями: статья самой крупной части и этап платежа. Записей нет — в «Потрачено» его нет.
+    /// Статью по этой подписи покажет и прежняя версия.
+    mutating func relink(_ id: UUID) {
+        guard let at = receipts.firstIndex(where: { $0.id == id }) else { return }
+        let parts = spends.filter { $0.receiptID == id }
+        receipts[at].budgetItemID = parts.max { abs($0.amount) < abs($1.amount) }?.itemID
+        receipts[at].listed = true
+        if let stage = parts.compactMap(\.stageID).first { receipts[at].stageID = stage }
     }
 
     /// Похоже, этот чек уже сняли: без QR‑кода номера нет — сверяем сумму, день и магазин.
@@ -368,6 +389,8 @@ struct PurchaseDraft: Identifiable, Equatable {
         var names: [String]
     }
 
+    /// Номер покупки в «Потрачено» (`SpendRecord.purchaseID`). Собран из товаров списка и дня покупки: у двоих, открывших один
+    /// список, он один — вторая «Записать» ту же покупку не удвоит.
     var id = UUID()
     var parts: [Part]
     /// Товары списка, которые войдут в покупку.
@@ -384,14 +407,16 @@ struct PurchaseDraft: Identifiable, Equatable {
 
 extension ShoppingList {
     /// Купленное, но не записанное: `ids` — только эти товары («Оплатил»), nil — всё пропущенное. `article` подбирает статью
-    /// объекта (`MoneyLedger.article(for:stage:)`). nil — записывать нечего.
+    /// объекта (`MoneyLedger.article(for:stage:)`). nil — записывать нечего; пропущенное без единой цены тоже не предлагаем:
+    /// сразу после «Оплатил» его сумму ещё даст чек, а карточка «Куплено, но не записано · 0 ₽» висела бы вечно.
     func purchase(_ ids: [UUID]? = nil, article: (ShoppingItem) -> String) -> PurchaseDraft? {
         var draft = PurchaseDraft(parts: [], itemIDs: [])
-        var shops = Set<String>()
+        var shops = Set<String>(), marks: [String] = []
         for item in items where item.unrecordedCount > 1e-9 && (ids?.contains(item.id) ?? true) {
             let amount = item.unrecordedSpend.rounded()
             let title = article(item)
             draft.itemIDs.append(item.id)
+            marks.append(String(format: "%@ %.0f %.3f %.3f", item.key, item.boughtAt?.timeIntervalSinceReferenceDate ?? 0, item.unrecordedCount, item.boughtCount))
             if amount < 1 { draft.unpriced += 1 }
             shops.insert((item.storeName ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
             if let index = draft.parts.firstIndex(where: { $0.article == title }) {
@@ -402,14 +427,17 @@ extension ShoppingList {
             }
         }
         if shops.count == 1 { draft.shop = shops.first ?? "" }
-        return draft.itemIDs.isEmpty ? nil : draft
+        draft.id = SpendBook.number("purchase", marks.sorted().joined(separator: "\n"))
+        return draft.itemIDs.isEmpty || (ids == nil && draft.total < 1) ? nil : draft
     }
 }
+
 
 // MARK: - Совместный доступ: слияние трат и сумм статей
 
 /// Двое записали траты одновременно: раньше у статьи побеждала более поздняя сумма и чужая трата пропадала. Теперь списки
 /// складываются по записям, а сумма статьи считается заново: внесённое раньше одной суммой плюс все траты.
+/// Одно и то же дело, сделанное обоими сразу, остаётся одним: оплата этапа, покупка из списка закупки, один бумажный чек.
 struct SpendMerge {
     struct Side {
         var items: [ProjectBudgetItem]
@@ -420,11 +448,31 @@ struct SpendMerge {
 
         func item(_ id: String) -> ProjectBudgetItem? { items.first { $0.id == id } }
 
+        /// Когда участник менял или удалял эту запись; nil — он о ней не знает.
+        func time(_ key: String) -> Date? { [stamps[key], deleted[key]].compactMap { $0 }.max() }
+
         /// Участник видел эту трату и не удалял: отметка у него есть, даже если самого списка его версия не хранит.
         func knows(_ spend: SpendRecord) -> Bool {
-            let key = SpendMerge.spendKey + spend.id.uuidString
+            let key = SpendMerge.key(spend)
             guard let seen = stamps[key] else { return false }
             return deleted[key].map { seen > $0 } ?? true
+        }
+    }
+
+    /// Что вышло: статьи с верными суммами, «Деньги» и отметки — у выбранного из двух одинаковых дел они свои.
+    struct Settled {
+        var items: [ProjectBudgetItem]
+        var money = ObjectMoney()
+        var stamps: [String: Date]
+        var deleted: [String: Date]
+
+        fileprivate mutating func bury(_ spend: SpendRecord, _ now: Date) {
+            stamps[SpendMerge.key(spend)] = nil
+            deleted[SpendMerge.key(spend)] = now
+        }
+        fileprivate mutating func touch(_ key: String, _ now: Date) {
+            stamps[key] = now
+            deleted[key] = nil
         }
     }
 
@@ -432,6 +480,7 @@ struct SpendMerge {
     /// `baseKey` — внесённое раньше одной суммой. Без двух последних трата одного затирала бы план, вписанный другим.
     static let spendKey = "spend:", receiptKey = "receipt:", itemKey = "budget:", articleKey = "article:", baseKey = "base:"
     static let bookKey = "moneyBook"
+    static func key(_ spend: SpendRecord) -> String { spendKey + spend.id.uuidString }
 
     var local: Side
     var remote: Side
@@ -439,9 +488,10 @@ struct SpendMerge {
     var stamps: [String: Date]
     var deleted: [String: Date]
 
-    /// Сумма статьи без её трат: внесённое раньше одной суммой и чеки прежних версий.
+    /// Сумма статьи без её трат: внесённое раньше одной суммой и чеки прежних версий. Трата, выделенная из этой суммы,
+    /// её не уменьшает (`carried`): двое разбирают её сразу, и никто не затирает другого.
     static func base(_ item: ProjectBudgetItem, spends: [SpendRecord]) -> Double {
-        SpendBook.rounded(item.actual - spends.reduce(0) { $1.itemID == item.id ? $0 + $1.amount : $0 })
+        SpendBook.rounded(item.actual - spends.reduce(0) { $1.itemID == item.id ? $0 + $1.amount - $1.carried : $0 })
     }
 
     /// Отметки после правки: что изменилось в статьях, тратах и чеках (зовёт `ProjectWorkspace.recordChanges`).
@@ -480,32 +530,124 @@ struct SpendMerge {
         return l == r ? nil : (l ?? .distantPast) > (r ?? .distantPast)
     }
 
+    // MARK: Траты
+
     /// Объединённый список: у каждой записи — более поздняя правка, удалённое не возвращается.
     func spends() -> [SpendRecord] {
         var mine: [UUID: SpendRecord] = [:]
         for spend in local.money.spends { mine[spend.id] = spend }
         var seen = Set<UUID>()
         var out: [SpendRecord] = []
-        for spend in remote.money.spends {
-            let key = Self.spendKey + spend.id.uuidString
-            guard seen.insert(spend.id).inserted, alive(key) else { continue }
-            out.append(localIsNewer(key) == true ? mine[spend.id] ?? spend : spend)
+        for spend in remote.money.spends where seen.insert(spend.id).inserted && alive(Self.key(spend)) {
+            out.append(mine[spend.id].map { joined($0, spend) } ?? spend)
         }
-        for spend in local.money.spends where seen.insert(spend.id).inserted && alive(Self.spendKey + spend.id.uuidString) { out.append(spend) }
+        for spend in local.money.spends where seen.insert(spend.id).inserted && alive(Self.key(spend)) { out.append(spend) }
         return out
     }
 
-    /// Внесённое раньше одной суммой у участника. Соавтор на старой версии списка трат не хранит, но отметку траты видел —
-    /// значит, сумма статьи у него уже с ней.
-    private func base(_ side: Side, other: Side, itemID: String) -> Double? {
-        guard let item = side.item(itemID) else { return nil }
-        let own = Set(side.money.spends.map(\.id))
-        let unlisted = other.money.spends.filter { !own.contains($0.id) && side.knows($0) }
-        return Self.base(item, spends: side.money.spends + unlisted)
+    /// Одна запись с двух iPhone — более поздняя.
+    private func joined(_ mine: SpendRecord, _ theirs: SpendRecord) -> SpendRecord {
+        localIsNewer(Self.key(theirs)) == true ? keepReceipt(mine, from: theirs, side: local) : keepReceipt(theirs, from: mine, side: remote)
     }
 
-    private func base(_ itemID: String) -> Double {
-        switch (base(local, other: remote, itemID: itemID), base(remote, other: local, itemID: itemID)) {
+    /// Позже правил тот, кто о приложенном чеке ещё не знал (`side`): чек и точная сумма остаются, иначе чек стал бы «не записан».
+    private func keepReceipt(_ last: SpendRecord, from earlier: SpendRecord, side: Side) -> SpendRecord {
+        guard last.receiptID == nil, let id = earlier.receiptID, side.time(Self.receiptKey + id.uuidString) == nil,
+              !side.money.receipts.contains(where: { $0.id == id }), alive(Self.receiptKey + id.uuidString) else { return last }
+        var out = last
+        out.receiptID = id
+        if out.payee.isEmpty { out.payee = earlier.payee }
+        // Сумму платежа называет договор, а не квитанция.
+        guard out.stageID == nil else { return out }
+        out.amount = earlier.amount
+        out.date = earlier.date
+        out.source = earlier.source
+        return out
+    }
+
+    /// Оба сделали одно и то же, не зная друг о друге. У кого позже — того и записи; остальные уходят, а не прибавляются.
+    private func pickSide(_ mine: [SpendRecord], _ theirs: [SpendRecord], _ l: Date, _ r: Date) -> Bool {
+        if l != r { return l > r }
+        let a = mine.reduce(0) { $0 + $1.amount }, b = theirs.reduce(0) { $0 + $1.amount }
+        return a != b ? a > b : (mine.map(\.id.uuidString).min() ?? "") > (theirs.map(\.id.uuidString).min() ?? "")
+    }
+
+    /// Платёж по договору меняли оба: отметили оплату, доплатили удержанное, сняли отметку, выбрали статьи. Это одна оплата —
+    /// побеждает более поздняя правка целиком, иначе в «Потрачено» было бы два платежа вместо одного.
+    private func settlePayments(_ list: [SpendRecord], _ out: inout Settled, _ now: Date) -> [SpendRecord] {
+        var list = list
+        for stage in Set((local.money.spends + remote.money.spends).compactMap(\.stageID)) {
+            let mine = local.money.spends.filter { $0.stageID == stage }, theirs = remote.money.spends.filter { $0.stageID == stage }
+            var l: Date?, r: Date?
+            for key in Set((mine + theirs).map(Self.key)) {
+                let a = local.time(key), b = remote.time(key)
+                if let a, a > b ?? .distantPast { l = max(l ?? a, a) }
+                if let b, b > a ?? .distantPast { r = max(r ?? b, b) }
+            }
+            guard let l, let r else { continue }
+            let isMine = pickSide(mine, theirs, l, r)
+            let kept = isMine ? mine : theirs, other = isMine ? theirs : mine, ids = Set(kept.map(\.id))
+            for spend in other where !ids.contains(spend.id) { out.bury(spend, now) }
+            for spend in kept where !alive(Self.key(spend)) { out.touch(Self.key(spend), now) }
+            list.removeAll { $0.stageID == stage }
+            list += kept.map { spend in other.first { $0.id == spend.id }.map { keepReceipt(spend, from: $0, side: isMine ? local : remote) } ?? spend }
+        }
+        return list
+    }
+
+    /// Ту же покупку из закупки записали оба, не зная друг о друге, и разложили по‑разному: остаётся более поздняя.
+    private func dropTwins(_ list: [SpendRecord], _ out: inout Settled, _ now: Date) -> [SpendRecord] {
+        var pairs: [UUID: (mine: [SpendRecord], theirs: [SpendRecord])] = [:]
+        for spend in list {
+            guard let number = spend.groupID else { continue }
+            if isNew(spend, to: remote) { pairs[number, default: ([], [])].mine.append(spend) }
+            if isNew(spend, to: local) { pairs[number, default: ([], [])].theirs.append(spend) }
+        }
+        return without(pairs.values.flatMap { loser($0.mine, $0.theirs) }, list, &out, now)
+    }
+
+    /// Один бумажный чек — одна покупка. Приложили его к уже записанной (или к платежу), а второй в это время записал его
+    /// отдельно — отдельная запись уходит; отдельно записали оба — остаётся более поздняя.
+    private func dropSameReceipt(_ list: [SpendRecord], _ out: inout Settled, _ now: Date) -> [SpendRecord] {
+        var byReceipt: [UUID: [SpendRecord]] = [:]
+        for spend in list { if let id = spend.receiptID { byReceipt[id, default: []].append(spend) } }
+        var gone: [SpendRecord] = []
+        for parts in byReceipt.values where Set(parts.map(\.purchaseID)).count > 1 {
+            let mine = parts.filter { $0.stageID == nil && isNew($0, to: remote) }, theirs = parts.filter { $0.stageID == nil && isNew($0, to: local) }
+            gone += mine.count + theirs.count < parts.count ? mine + theirs : loser(mine, theirs)
+        }
+        return without(gone, list, &out, now)
+    }
+
+    /// Запись одного участника, о которой второй ещё не знает.
+    private func isNew(_ spend: SpendRecord, to side: Side) -> Bool {
+        side.time(Self.key(spend)) == nil && !side.money.spends.contains { $0.id == spend.id }
+    }
+
+    private func loser(_ mine: [SpendRecord], _ theirs: [SpendRecord]) -> [SpendRecord] {
+        guard !mine.isEmpty, !theirs.isEmpty else { return [] }
+        func last(_ side: Side, _ list: [SpendRecord]) -> Date { list.map { side.stamps[Self.key($0)] ?? $0.createdAt }.max() ?? .distantPast }
+        return pickSide(mine, theirs, last(local, mine), last(remote, theirs)) ? theirs : mine
+    }
+
+    private func without(_ gone: [SpendRecord], _ list: [SpendRecord], _ out: inout Settled, _ now: Date) -> [SpendRecord] {
+        for spend in gone { out.bury(spend, now) }
+        let ids = Set(gone.map(\.id))
+        return ids.isEmpty ? list : list.filter { !ids.contains($0.id) }
+    }
+
+    // MARK: Статьи
+
+    /// Траты, которые уже сидят в суммах статей участника. Соавтор на старой версии списка не хранит, но отметку траты видел —
+    /// значит, сумма статьи у него уже с ней.
+    private func counted(_ side: Side, other: Side) -> [SpendRecord] {
+        let own = Set(side.money.spends.map(\.id))
+        return side.money.spends + other.money.spends.filter { !own.contains($0.id) && side.knows($0) }
+    }
+
+    /// Внесённое раньше одной суммой: у обоих одно и то же, пока его не поправили, — тогда более поздняя правка.
+    private func base(_ itemID: String, _ mine: [SpendRecord], _ theirs: [SpendRecord]) -> Double {
+        switch (local.item(itemID).map { Self.base($0, spends: mine) }, remote.item(itemID).map { Self.base($0, spends: theirs) }) {
         case let (l?, r?):
             guard let mine = localIsNewer(Self.baseKey + itemID) ?? localIsNewer(Self.itemKey + itemID) else { return max(l, r) }
             return mine ? l : r
@@ -516,12 +658,14 @@ struct SpendMerge {
     }
 
     /// Статьи после слияния списков (`items`) — с верными суммами, и «Деньги». Статья, которую один удалил, а другой в это
-    /// время записал в неё трату, возвращается с этой тратой (`revived` — их номера): деньги не пропадают.
-    func settled(_ items: [ProjectBudgetItem]) -> (items: [ProjectBudgetItem], money: ObjectMoney, revived: [String]) {
-        var spends = self.spends()
-        var out = items
-        var revived: [String] = []
-        for id in spends.map(\.itemID) where !out.contains(where: { $0.id == id }) {
+    /// время записал в неё трату, возвращается с этой тратой: деньги не пропадают.
+    func settled(_ items: [ProjectBudgetItem], now: Date = Date()) -> Settled {
+        var out = Settled(items: items, stamps: stamps, deleted: deleted)
+        var spends = settlePayments(self.spends(), &out, now)
+        spends = dropTwins(spends, &out, now)
+        spends = dropSameReceipt(spends, &out, now)
+        var revived = Set<String>()
+        for id in spends.map(\.itemID) where !out.items.contains(where: { $0.id == id }) {
             // Кто удалил статью, зная о трате, — удалил и её (старая версия надгробий тратам не ставит).
             let gone = Set(spends.filter { spend in
                 spend.itemID == id && [local, remote].contains { side in
@@ -530,28 +674,53 @@ struct SpendMerge {
             }.map(\.id))
             spends.removeAll { gone.contains($0.id) }
             guard spends.contains(where: { $0.itemID == id }) else { continue }
-            var item = remote.item(id) ?? local.item(id) ?? ProjectBudgetItem(id: id, title: PurchaseArticle.other)
-            item.actual = 0
-            out.append(item)
-            revived.append(id)
+            out.items.append(remote.item(id) ?? local.item(id) ?? ProjectBudgetItem(id: id, title: PurchaseArticle.other))
+            out.touch(Self.itemKey + id, now)
+            revived.insert(id)
+            // Внесённое раньше ушло вместе со статьёй — брать из него больше нечего.
+            for at in spends.indices where spends[at].itemID == id { spends[at].carried = 0 }
         }
-        for index in out.indices {
-            let id = out[index].id
+        let mineCounted = counted(local, other: remote), theirsCounted = counted(remote, other: local)
+        for index in out.items.indices {
+            let id = out.items[index].id
             if let l = local.item(id), let r = remote.item(id), let mine = localIsNewer(Self.articleKey + id) {
-                out[index] = mine ? l : r
+                out.items[index] = mine ? l : r
             }
-            let listed = spends.reduce(0) { $1.itemID == id ? $0 + $1.amount : $0 }
-            out[index].actual = max(0, SpendBook.rounded((revived.contains(id) ? 0 : base(id)) + listed))
+            let listed = spends.reduce(0) { $1.itemID == id ? $0 + $1.amount - $1.carried : $0 }
+            out.items[index].actual = max(0, SpendBook.rounded((revived.contains(id) ? 0 : base(id, mineCounted, theirsCounted)) + listed))
         }
-        // Соавтор на старой версии не видит оплату, разложенную по статьям, и отметил платёж ещё раз — это те же деньги.
-        out.removeAll { item in
-            guard item.id.hasPrefix(SpendBook.paymentPrefix), !spends.contains(where: { $0.itemID == item.id }),
-                  let stage = UUID(uuidString: String(item.id.dropFirst(SpendBook.paymentPrefix.count))) else { return false }
-            let paid = spends.reduce(0) { $1.stageID == stage ? $0 + $1.amount : $0 }
-            return paid > 0 && abs(paid - item.actual) < 1
-        }
-        return (out, ObjectMoney(receipts: receipts(), spends: spends), revived)
+        settleOldPayments(&spends, &out, now)
+        out.money = ObjectMoney(receipts: receipts(), spends: spends)
+        let linked = Set(spends.compactMap(\.receiptID))
+        for receipt in out.money.receipts where receipt.listed == true || linked.contains(receipt.id) { out.money.relink(receipt.id) }
+        return out
     }
+
+    /// Соавтор на старой версии не видит оплату, разложенную по статьям, и отмечает платёж ещё раз — это те же деньги.
+    /// Отметил больше (доплатил удержанное) — прибавляется только разница.
+    private func settleOldPayments(_ spends: inout [SpendRecord], _ out: inout Settled, _ now: Date) {
+        for index in out.items.indices.reversed() {
+            let item = out.items[index]
+            guard item.id.hasPrefix(SpendBook.paymentPrefix), let stage = UUID(uuidString: String(item.id.dropFirst(SpendBook.paymentPrefix.count))) else { continue }
+            let own = spends.reduce(0) { $1.itemID == item.id ? $0 + $1.amount : $0 }
+            let paid = SpendBook.rounded(spends.reduce(0) { $1.stageID == stage ? $0 + $1.amount : $0 })
+            if paid > 0, item.actual - own >= SpendBook.noise {
+                let more = SpendBook.rounded(item.actual - paid)
+                let rest = SpendRecord(id: SpendBook.number("old payment", item.id, "\(paid)", "\(more)"), itemID: item.id, amount: more, date: nil,
+                                       what: item.title, stageID: stage, source: .payment, createdAt: now)
+                let isMore = more >= 1 && !spends.contains { $0.id == rest.id }
+                out.items[index].actual = SpendBook.rounded(isMore ? own + more : own)
+                if isMore {
+                    spends.append(rest)
+                    out.touch(Self.key(rest), now)
+                }
+            }
+            // Своей статьи платежу больше не нужно: деньги — в статьях, которые выбрал человек.
+            if out.items[index].actual < SpendBook.noise, item.planned == 0, !spends.contains(where: { $0.itemID == item.id }) { out.items.remove(at: index) }
+        }
+    }
+
+    // MARK: Чеки
 
     /// Чеки двух участников. У каждого чека своя отметка; у записанных на старой версии её нет — для них, как раньше, решает
     /// более поздняя правка всего списка (`bookKey`): удалённый там чек не возвращается.
@@ -569,8 +738,13 @@ struct SpendMerge {
         var out: [ReceiptRecord] = []
         for receipt in remote.money.receipts where seen.insert(receipt.id).inserted {
             guard keep(receipt.id, winner: mine[receipt.id] != nil || bookRemote >= bookLocal) else { continue }
+            guard let own = mine[receipt.id] else { out.append(receipt); continue }
             let l = stamp(local, receipt.id) ?? bookLocal, r = stamp(remote, receipt.id) ?? bookRemote
-            out.append(l > r ? mine[receipt.id] ?? receipt : receipt)
+            var last = l > r ? own : receipt
+            // Сумма уже в списке трат — это не отменяется; фото у каждого iPhone своё.
+            if own.listed == true || receipt.listed == true { last.listed = true }
+            last.photoID = own.photoID ?? last.photoID
+            out.append(last)
         }
         for receipt in local.money.receipts where seen.insert(receipt.id).inserted {
             if keep(receipt.id, winner: bookLocal >= bookRemote) { out.append(receipt) }

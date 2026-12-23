@@ -64,9 +64,13 @@ struct SpendRecord: Codable, Identifiable, Equatable {
     var groupID: UUID?
     var source: Source
     var createdAt: Date
+    /// Сколько из суммы взято из внесённого раньше: эти деньги в статье уже были, второй раз их не прибавляем. Двое могут
+    /// разобрать одну старую сумму одновременно — итог всё равно сойдётся (SpendMerge).
+    var carried: Double
 
     init(id: UUID = UUID(), itemID: String, amount: Double, date: Date? = Date(), what: String = "", payee: String = "",
-         receiptID: UUID? = nil, stageID: UUID? = nil, groupID: UUID? = nil, source: Source = .manual, createdAt: Date = Date()) {
+         receiptID: UUID? = nil, stageID: UUID? = nil, groupID: UUID? = nil, source: Source = .manual, createdAt: Date = Date(),
+         carried: Double = 0) {
         self.id = id
         self.itemID = itemID
         self.amount = amount
@@ -78,12 +82,13 @@ struct SpendRecord: Codable, Identifiable, Equatable {
         self.groupID = groupID
         self.source = source
         self.createdAt = createdAt
+        self.carried = carried
     }
 
-    /// Чек, записанный до появления списка трат: в статье он виден такой же строкой.
+    /// Чек, записанный до появления списка трат: в статье он виден такой же строкой, а его сумма в ней уже есть.
     init(oldReceipt receipt: ReceiptRecord, itemID: String) {
         self.init(id: receipt.id, itemID: itemID, amount: receipt.total, date: receipt.date ?? receipt.createdAt, what: receipt.what,
-                  payee: receipt.storeName, receiptID: receipt.id, source: .receipt, createdAt: receipt.createdAt)
+                  payee: receipt.storeName, receiptID: receipt.id, source: .receipt, createdAt: receipt.createdAt, carried: receipt.total)
     }
 
     // Поле за полем: новая версия добавит поля — эта прочитает то, что знает, и не потеряет запись.
@@ -100,10 +105,11 @@ struct SpendRecord: Codable, Identifiable, Equatable {
         groupID = (try? c.decodeIfPresent(UUID.self, forKey: .groupID)) ?? nil
         source = (try? c.decodeIfPresent(Source.self, forKey: .source)) ?? .manual
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? date ?? Date()
+        carried = (try? c.decodeIfPresent(Double.self, forKey: .carried)) ?? 0
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, itemID, amount, date, what, payee, receiptID, stageID, groupID, source, createdAt
+        case id, itemID, amount, date, what, payee, receiptID, stageID, groupID, source, createdAt, carried
     }
 
     /// Номер покупки: общий у разложенной по статьям, свой у одиночной записи.
@@ -131,12 +137,18 @@ struct ReceiptRecord: Codable, Identifiable, Equatable {
     /// К какому платежу по договору приложен (`PaymentStage.id`) — «квитанция».
     var stageID: UUID?
     var createdAt = Date()
+    /// Сумма чека живёт в списке трат: записи нет — значит, и в «Потрачено» её нет, а `budgetItemID` — только подпись статьи.
+    /// nil — чек прежней версии: его сумма уже в статье, записи у неё нет.
+    var listed: Bool?
 
     init(id: UUID = UUID(), photoID: UUID?, total: Double, date: Date?, storeName: String = "", what: String = "",
          fn: String = "", fd: String = "", fp: String = "", budgetItemID: String? = nil, stageID: UUID? = nil) {
         self.id = id; self.photoID = photoID; self.total = total; self.date = date; self.storeName = storeName; self.what = what
         self.fn = fn; self.fd = fd; self.fp = fp; self.budgetItemID = budgetItemID; self.stageID = stageID
     }
+
+    /// Номер бумажного чека по его QR: двое сняли один и тот же чек — запись останется одна. nil — кода не было.
+    var fiscalID: UUID? { fd.isEmpty ? nil : SpendBook.number("receipt", fn, fd, fp) }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -152,10 +164,11 @@ struct ReceiptRecord: Codable, Identifiable, Equatable {
         budgetItemID = try? c.decodeIfPresent(String.self, forKey: .budgetItemID)
         stageID = try? c.decodeIfPresent(UUID.self, forKey: .stageID)
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
+        listed = (try? c.decodeIfPresent(Bool.self, forKey: .listed)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, photoID, total, date, storeName, what, fn, fd, fp, budgetItemID, stageID, createdAt
+        case id, photoID, total, date, storeName, what, fn, fd, fp, budgetItemID, stageID, createdAt, listed
     }
 }
 

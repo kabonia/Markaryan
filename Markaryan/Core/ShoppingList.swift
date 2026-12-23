@@ -514,6 +514,18 @@ struct ShoppingMergeReport: Equatable, Sendable {
 
 // MARK: - Позиция
 
+/// Товар записан в «Потрачено»: сколько единиц, на какую сумму и какой покупкой. Докупили — прибавляется ещё одна запись.
+struct ShoppingRecorded: Codable, Equatable, Sendable {
+    /// Номер покупки (`SpendRecord.purchaseID`); nil — решили не записывать или записала прежняя версия: эту сумму не двигаем.
+    var purchase: UUID?
+    /// Сколько единиц покупки; 0 — запись сняли (товар вернули или отменили).
+    var count: Double
+    /// По каким ценам списка записано, ₽.
+    var amount: Double
+    /// Когда записали или поправили — по этому времени сходятся записи двух человек.
+    var at: Date
+}
+
 struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     var id: UUID
     /// Ключ слияния (`ShoppingClassifier.matchKey`): одинаковое из разных комнат и расчётов — одна позиция.
@@ -539,13 +551,11 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     /// Цена за единицу покупки (мешок, коробку, штуку): план — из сметы или вручную, факт — что заплатили.
     var plannedPrice: Double?
     var actualPrice: Double?
-    /// Сколько из потраченного уже записано в траты объекта, ₽.
+    /// Сколько из потраченного уже записано в траты объекта, ₽. Прежняя версия считала только по этой сумме.
     var spentRecorded: Double
-    /// Сколько купленного уже в «Потрачено», в единицах покупки. По количеству, а не по сумме: чек знает точную сумму, и
-    /// цена, вписанная потом, не прибавит покупку второй раз. nil — список прежней версии: считаем по `spentRecorded`.
-    var recordedCount: Double?
-    /// Под каким номером покупка записана в «Потрачено» (`SpendRecord.purchaseID`); nil — не записана или записана раньше.
-    var purchaseID: UUID?
+    /// Чем записан в «Потрачено». По количеству, а не по сумме: чек знает точную сумму, и цена, вписанная потом, не прибавит
+    /// покупку второй раз. Пусто — не записан или список прежней версии (тогда — `spentRecorded`).
+    var recorded: [ShoppingRecorded]
     /// Штрихкоды товара, которые привязали к позиции.
     var barcodes: [String]
     var note: String
@@ -561,16 +571,17 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     var article: String?
     /// Запас уже в количестве источника — общий запас списка не прибавляется (nil — старые позиции и свои).
     var reserveIncluded: Bool?
-    /// Когда поправили «что нужно» и когда — отметки покупки: по ним список сливается с правками соавтора (внизу файла).
-    /// nil — не трогали: собрано из расчётов само или прежней версией.
+    /// Когда поправили «что нужно», когда — отметку «куплено» и когда — цену по факту: по ним список сливается с правками
+    /// соавтора (внизу файла). nil — не трогали: собрано из расчётов само или прежней версией.
     var needAt: Date? = nil
     var markAt: Date? = nil
+    var priceAt: Date? = nil
 
     init(id: UUID = UUID(), key: String, name: String, unit: String, quantity: Double, contributions: [String: Double] = [:],
          package: ShoppingPackage? = nil, fixedPacks: Int? = nil, packLabel: String? = nil, manualCount: Double? = nil,
          stage: ShoppingStage, section: ShoppingStoreSection, status: ShoppingStatus = .needed, boughtCount: Double = 0,
-         plannedPrice: Double? = nil, actualPrice: Double? = nil, spentRecorded: Double = 0, recordedCount: Double? = nil,
-         purchaseID: UUID? = nil, barcodes: [String] = [],
+         plannedPrice: Double? = nil, actualPrice: Double? = nil, spentRecorded: Double = 0, recorded: [ShoppingRecorded] = [],
+         barcodes: [String] = [],
          note: String = "", norm: String? = nil, custom: Bool = false, addedAt: Date = Date(), boughtAt: Date? = nil,
          storeName: String? = nil, productURL: String? = nil, article: String? = nil, reserveIncluded: Bool? = nil) {
         self.id = id
@@ -590,8 +601,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         self.plannedPrice = plannedPrice
         self.actualPrice = actualPrice
         self.spentRecorded = spentRecorded
-        self.recordedCount = recordedCount
-        self.purchaseID = purchaseID
+        self.recorded = recorded
         self.barcodes = barcodes
         self.note = note
         self.norm = norm
@@ -635,8 +645,8 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, key, name, unit, quantity, contributions, package, fixedPacks, packLabel, manualCount, stage, section, status
-        case boughtCount, plannedPrice, actualPrice, spentRecorded, recordedCount, purchaseID, barcodes, note, norm, custom, addedAt, boughtAt
-        case storeName, productURL, article, reserveIncluded, needAt, markAt
+        case boughtCount, plannedPrice, actualPrice, spentRecorded, recorded, barcodes, note, norm, custom, addedAt, boughtAt
+        case storeName, productURL, article, reserveIncluded, needAt, markAt, priceAt
     }
 
     /// Чтение с запасом на будущее: чего нет в файле — по умолчанию, незнакомый этап или статус не ломают список.
@@ -663,8 +673,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         self.plannedPrice = optional(.plannedPrice, Double.self)
         self.actualPrice = optional(.actualPrice, Double.self)
         self.spentRecorded = value(.spentRecorded, 0.0)
-        self.recordedCount = optional(.recordedCount, Double.self)
-        self.purchaseID = optional(.purchaseID, UUID.self)
+        self.recorded = value(.recorded, [ShoppingTolerant<ShoppingRecorded>]()).compactMap(\.value)
         self.barcodes = value(.barcodes, [String]())
         self.note = value(.note, "")
         self.norm = optional(.norm, String.self)
@@ -677,6 +686,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
         self.reserveIncluded = optional(.reserveIncluded, Bool.self)
         self.needAt = optional(.needAt, Date.self)
         self.markAt = optional(.markAt, Date.self)
+        self.priceAt = optional(.priceAt, Date.self)
     }
 
     /// Ключ для памяти штрихкодов: название и единица, без источника.
@@ -806,7 +816,7 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
 
     /// Сколько купленного уже записано в «Потрачено», в единицах покупки.
     private var countedRecorded: Double {
-        if let recordedCount { return recordedCount }
+        if !recorded.isEmpty { return recorded.reduce(0) { $0 + $1.count } }
         guard spentRecorded > 0 else { return 0 }
         guard let price = effectivePrice, price > 0 else { return boughtCount }
         return spentRecorded / price
@@ -818,8 +828,35 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
     /// Ещё не записано в траты объекта.
     var unrecordedSpend: Double { (effectivePrice ?? 0) * unrecordedCount }
 
-    /// Сколько стоит записанное по нынешней цене: разошлось с `spentRecorded` — цену поправили после записи.
-    var recordedValue: Double { (effectivePrice ?? 0) * (recordedCount ?? 0) }
+    private var lastPurchase: ShoppingRecorded? { recorded.last { $0.purchase != nil && $0.count > 1e-9 } }
+    /// Последняя покупка, которой товар записан в «Потрачено»; nil — не записан, решили не записывать или записала прежняя версия.
+    var purchaseID: UUID? { lastPurchase?.purchase }
+    /// Сколько единиц в этой покупке.
+    var recordedCount: Double? { lastPurchase?.count }
+
+    /// Записи с суммой, вписанной прежней версией: её покупки номера не имеют.
+    fileprivate var allRecorded: [ShoppingRecorded] {
+        guard recorded.isEmpty, spentRecorded > 0 else { return recorded }
+        return [ShoppingRecorded(purchase: nil, count: countedRecorded, amount: spentRecorded, at: .distantPast)]
+    }
+
+    /// Всё купленное и ещё не записанное — записано покупкой `purchase` (nil — решили не записывать).
+    fileprivate mutating func record(_ purchase: UUID?, at now: Date) {
+        let count = unrecordedCount, amount = unrecordedSpend
+        guard count > 1e-9 else { return }
+        var list = allRecorded
+        if let i = list.firstIndex(where: { $0.purchase == purchase }) {
+            list[i] = ShoppingRecorded(purchase: purchase, count: list[i].count + count, amount: list[i].amount + amount, at: now)
+        } else {
+            list.append(ShoppingRecorded(purchase: purchase, count: count, amount: amount, at: now))
+        }
+        setRecorded(list)
+    }
+
+    fileprivate mutating func setRecorded(_ list: [ShoppingRecorded]) {
+        recorded = list
+        spentRecorded = list.reduce(0) { $0 + $1.amount }
+    }
 }
 
 // MARK: - Группы и итоги
@@ -827,7 +864,8 @@ struct ShoppingItem: Codable, Identifiable, Equatable, Sendable {
 enum ShoppingGrouping: String, CaseIterable, Identifiable, Sendable {
     case stage, section
     var id: String { rawValue }
-    var title: String { self == .stage ? "По этапам" : "По отделам" }
+    /// «Этап» — только у пути ремонта; здесь — черновые, электрика, чистовые…
+    var title: String { self == .stage ? "По видам работ" : "По отделам" }
 }
 
 struct ShoppingGroup: Identifiable, Equatable, Sendable {
@@ -1118,6 +1156,19 @@ struct ShoppingList: Codable, Equatable, Sendable {
         updatedAt = now
     }
 
+    /// Сохранить карточку товара: `was` — каким он был, когда её открыли. Пока человек вписывал цену, соавтор мог отметить
+    /// «куплено» или записать покупку — меняется только то, что поправили в карточке.
+    mutating func update(_ item: ShoppingItem, was: ShoppingItem, now: Date = Date()) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else {
+            // Соавтор успел убрать товар, а его правят — значит, нужен.
+            items.append(item)
+            updatedAt = now
+            return
+        }
+        items[index] = items[index].edited(item, was: was)
+        updatedAt = now
+    }
+
     mutating func remove(_ id: UUID, now: Date = Date()) {
         dismiss(items.filter { $0.id == id })
         items.removeAll { $0.id == id }
@@ -1296,54 +1347,71 @@ struct ShoppingList: Codable, Equatable, Sendable {
     /// Траты записаны в бюджет (или их решили не записывать): больше не предлагаем. `purchase` — номер покупки в
     /// «Потрачено»; nil — не записывали.
     mutating func markSpendRecorded(_ ids: [UUID], purchase: UUID? = nil, now: Date = Date()) {
-        for index in items.indices where ids.contains(items[index].id) {
-            items[index].spentRecorded = items[index].spent
-            items[index].recordedCount = items[index].boughtCount
-            items[index].purchaseID = purchase
-        }
+        for index in items.indices where ids.contains(items[index].id) { items[index].record(purchase, at: now) }
         updatedAt = now
     }
 
-    /// Цену поправили после записи: у какой покупки, за какой товар и на сколько разошлось.
-    struct PriceDrift: Equatable {
+    /// Поправка к записанной покупке: у какой, за какой товар и на сколько изменить сумму.
+    struct Correction: Equatable {
         var purchase: UUID
         var name: String
         var stage: ShoppingStage
         var delta: Double
     }
 
-    func priceDrift() -> [PriceDrift] {
-        items.compactMap { item in
-            guard let purchase = item.purchaseID, item.recordedCount != nil, abs(item.recordedValue - item.spentRecorded) >= 0.5 else { return nil }
-            return PriceDrift(purchase: purchase, name: item.name, stage: item.stage, delta: item.recordedValue - item.spentRecorded)
+    /// Цену поправили после записи: на сколько разошлось с каждой покупкой. Цену стёрли — «неизвестно», а не «бесплатно».
+    func priceDrift() -> [Correction] {
+        items.flatMap { item -> [Correction] in
+            guard let price = item.effectivePrice else { return [] }
+            return item.recorded.compactMap { part in
+                guard let purchase = part.purchase, part.count > 1e-9, abs(price * part.count - part.amount) >= 0.5 else { return nil }
+                return Correction(purchase: purchase, name: item.name, stage: item.stage, delta: price * part.count - part.amount)
+            }
         }
     }
 
     /// Разница учтена (или покупка записана по чеку, и менять нечего).
-    mutating func settlePrices() {
-        for index in items.indices where items[index].recordedCount != nil { items[index].spentRecorded = items[index].recordedValue }
+    mutating func settlePrices(now: Date = Date()) {
+        for index in items.indices where !items[index].recorded.isEmpty {
+            guard let price = items[index].effectivePrice else { continue }
+            items[index].setRecorded(items[index].recorded.map { part in
+                guard part.purchase != nil, part.count > 1e-9, abs(price * part.count - part.amount) >= 0.5 else { return part }
+                return ShoppingRecorded(purchase: part.purchase, count: part.count, amount: price * part.count, at: now)
+            })
+        }
     }
 
-    /// «Отменить» после записи: у этих товаров — прежние отметки «записано».
-    mutating func restoreMarks(_ ids: [UUID], from old: ShoppingList, now: Date = Date()) {
+    /// «Отменить» после записи: у этих товаров — прежние записи (`bought` — и прежняя отметка «куплено»). Записи, сделанной
+    /// отменённым действием, больше нет и у соавтора.
+    mutating func restoreMarks(_ ids: [UUID], from old: ShoppingList, bought: Bool = false, now: Date = Date()) {
         for index in items.indices where ids.contains(items[index].id) {
             guard let was = old.item(items[index].id) else { continue }
-            items[index].spentRecorded = was.spentRecorded
-            items[index].recordedCount = was.recordedCount
-            items[index].purchaseID = was.purchaseID
+            let current = items[index].allRecorded, before = was.allRecorded
+            items[index].setRecorded(before.map { part in
+                current.contains(part) ? part : ShoppingRecorded(purchase: part.purchase, count: part.count, amount: part.amount, at: now)
+            } + current.filter { part in !before.contains { $0.purchase == part.purchase } }.map {
+                ShoppingRecorded(purchase: $0.purchase, count: 0, amount: 0, at: now)
+            })
+            if bought {
+                items[index].status = was.status
+                items[index].boughtCount = was.boughtCount
+                items[index].boughtAt = was.boughtAt
+            }
         }
         updatedAt = now
     }
 
-    /// «Не куплено» у товара, который уже в «Потрачено»: сколько вычесть и из какой покупки. Товар снова «не записан».
-    mutating func unrecord(_ id: UUID, now: Date = Date()) -> (purchase: UUID, name: String, stage: ShoppingStage, amount: Double)? {
-        guard let index = items.firstIndex(where: { $0.id == id }), let purchase = items[index].purchaseID else { return nil }
-        let item = items[index]
-        items[index].spentRecorded = 0
-        items[index].recordedCount = nil
-        items[index].purchaseID = nil
+    /// «Не куплено» у товара, который уже в «Потрачено»: что вычесть и из каких покупок. Товар снова не записан; что решили не
+    /// записывать или записала прежняя версия — так и остаётся.
+    mutating func unrecord(_ id: UUID, now: Date = Date()) -> [Correction] {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return [] }
+        let item = items[index], gone = item.recorded.filter { $0.purchase != nil && $0.count > 1e-9 }
+        guard !gone.isEmpty else { return [] }
+        items[index].setRecorded(item.recorded.map { gone.contains($0) ? ShoppingRecorded(purchase: $0.purchase, count: 0, amount: 0, at: now) : $0 })
         updatedAt = now
-        return item.spentRecorded >= 0.5 ? (purchase, item.name, item.stage, item.spentRecorded) : nil
+        return gone.compactMap { part in
+            part.purchase.flatMap { part.amount >= 0.5 ? Correction(purchase: $0, name: item.name, stage: item.stage, delta: -part.amount) : nil }
+        }
     }
 
     // MARK: Штрихкоды
@@ -2154,7 +2222,8 @@ final class ShoppingListStore {
         }
     }
 
-    /// Список изменили на этом iPhone — отправить соавторам. `object` — ключ объекта.
+    /// Список изменили на этом iPhone — отправить соавторам. `object` — ключ объекта. Открытому списку — тоже повод взять
+    /// `newer(than:)`: материалы могли добавить из другой вкладки.
     static let changed = Notification.Name("shopping.changed")
     /// Пришли правки соавтора — открытый список перечитать. `object` — ключ объекта.
     static let received = Notification.Name("shopping.received")
@@ -2185,6 +2254,15 @@ final class ShoppingListStore {
         guard (try? write(next)) != nil else { return false }
         NotificationCenter.default.post(name: Self.received, object: projectKey)
         return true
+    }
+
+    /// Список на диске, если его поменяли мимо этого экрана: пришли правки соавтора, материалы добавили из комнаты или
+    /// калькулятора. Экран, открытый в другой вкладке, иначе сохранил бы свою старую копию и стёр добавленное. nil — на экране то же.
+    func newer(than list: ShoppingList) -> ShoppingList? {
+        guard let saved = current(list.projectKey), saved.items.map(\.plain) != list.items.map(\.plain)
+                || saved.reservePercent != list.reservePercent || saved.reminder != list.reminder || saved.requests != list.requests
+                || saved.sources != list.sources || saved.dismissedSuggestions != list.dismissedSuggestions else { return nil }
+        return saved
     }
 
     private func write(_ list: ShoppingList) throws {
@@ -2267,37 +2345,72 @@ struct ShoppingProgress: Equatable, Sendable {
 // MARK: - Общий список: закупка едет соавтору вместе с объектом
 //
 // Муж и жена открыли один объект, а списки у них были разные: одно и то же можно купить дважды. Теперь список уходит и
-// приходит с объектом (`ProjectWorkspace.shopping`). У позиции две отметки правки — «что нужно» и «куплено»: один поправил
-// количество, другой в это время купил — остаётся и то и другое.
+// приходит с объектом (`ProjectWorkspace.shopping`). У позиции три отметки правки — «что нужно», «куплено» и цена по факту:
+// один поправил количество, другой в это время купил — остаётся и то и другое. Записи в «Потрачено» складываются по
+// номерам покупок.
 
 extension ShoppingItem {
-    /// Та же позиция с отметками покупки от `other`.
+    /// Та же позиция с отметкой «куплено» от `other`.
     fileprivate func marked(like other: ShoppingItem) -> ShoppingItem {
         var out = self
         out.status = other.status
         out.boughtCount = other.boughtCount
         out.boughtAt = other.boughtAt
-        out.actualPrice = other.actualPrice
-        out.spentRecorded = other.spentRecorded
-        out.recordedCount = other.recordedCount
-        out.purchaseID = other.purchaseID
         out.markAt = other.markAt
         return out
     }
 
-    /// Поставить время тому, что изменилось с прошлого сохранения (`old`).
+    /// Та же позиция с ценой по факту от `other`.
+    fileprivate func priced(like other: ShoppingItem) -> ShoppingItem {
+        var out = self
+        out.actualPrice = other.actualPrice
+        out.priceAt = other.priceAt
+        return out
+    }
+
+    /// То, что решает человек до покупки: без отметки, цены по факту и записей в «Потрачено».
+    fileprivate func need(like other: ShoppingItem) -> ShoppingItem {
+        var out = marked(like: other).priced(like: other)
+        out.recorded = other.recorded
+        out.spentRecorded = other.spentRecorded
+        out.needAt = other.needAt
+        return out
+    }
+
+    private func isSameMark(_ other: ShoppingItem) -> Bool {
+        status == other.status && boughtCount == other.boughtCount && boughtAt == other.boughtAt
+    }
+
+    /// Эта позиция с правками карточки: `next` — что сохранили, `was` — что открыли.
+    fileprivate func edited(_ next: ShoppingItem, was: ShoppingItem) -> ShoppingItem {
+        var out = next.need(like: was) == was ? self : next.need(like: self)
+        if !next.isSameMark(was) { out = out.marked(like: next) }
+        if next.actualPrice != was.actualPrice { out = out.priced(like: next) }
+        return out
+    }
+
+    /// Без отметок времени — для сравнения с тем, что на экране.
+    fileprivate var plain: ShoppingItem {
+        var out = self
+        out.needAt = nil
+        out.markAt = nil
+        out.priceAt = nil
+        return out
+    }
+
+    /// Поставить время тому, что изменилось с прошлого сохранения (`old`). У записей в «Потрачено» время своё.
     fileprivate mutating func stamp(from old: ShoppingItem, now: Date) {
-        var need = marked(like: old)
-        need.needAt = old.needAt
-        var mark = old.marked(like: self)
-        mark.markAt = old.markAt
-        needAt = need == old ? old.needAt : now
-        markAt = mark == old ? old.markAt : now
+        let isSameNeed = need(like: old) == old, isBoughtSame = isSameMark(old), isPriceSame = actualPrice == old.actualPrice
+        needAt = isSameNeed ? old.needAt : now
+        markAt = isBoughtSame ? old.markAt : now
+        priceAt = isPriceSame ? old.priceAt : now
     }
 
     /// Собранное из расчётов само — «никогда»: у соавтора та же позиция, и его правка важнее.
     fileprivate var needDate: Date { needAt ?? (custom ? addedAt : .distantPast) }
     fileprivate var markDate: Date { markAt ?? boughtAt ?? .distantPast }
+    /// Когда позицию трогали последний раз — чтобы не убрать её вместе с удалением, сделанным раньше.
+    fileprivate var touchedAt: Date { max(needDate, markDate, priceAt ?? .distantPast) }
 
     private var progressRank: Int { status == .bought ? 2 : (status == .inCart ? 1 : 0) }
 
@@ -2306,12 +2419,33 @@ extension ShoppingItem {
         let need = mine.needDate > theirs.needDate ? mine : theirs
         let sameTime = mine.markDate == theirs.markDate
         let mark = (sameTime ? mine.progressRank > theirs.progressRank : mine.markDate > theirs.markDate) ? mine : theirs
-        var out = need.marked(like: mark)
+        let myPrice = mine.priceAt ?? .distantPast, theirPrice = theirs.priceAt ?? .distantPast
+        // Отметок нет — цену прежней версии знает кто‑то один.
+        let price = myPrice == theirPrice ? (theirs.actualPrice == nil ? mine : theirs) : (myPrice > theirPrice ? mine : theirs)
+        var out = need.marked(like: mark).priced(like: price)
         out.id = theirs.id
+        if mine.recorded.isEmpty && theirs.recorded.isEmpty {
+            out.spentRecorded = max(mine.spentRecorded, theirs.spentRecorded)
+        } else {
+            out.setRecorded(merged(mine.allRecorded, theirs.allRecorded))
+        }
         // Один купил всё, что было нужно, а другой увеличил количество — «докупить».
         let wasEnough = mark.buyCount(reserve: reserve) <= mark.boughtCount + 1e-9
         if out.status == .bought, wasEnough, out.buyCount(reserve: reserve) > out.boughtCount + 1e-9 { out.status = .needed }
         return out
+    }
+
+    /// Записи в «Потрачено» двух человек: у каждой покупки — более поздняя.
+    private static func merged(_ mine: [ShoppingRecorded], _ theirs: [ShoppingRecorded]) -> [ShoppingRecorded] {
+        var out = theirs
+        for part in mine {
+            if let i = out.firstIndex(where: { $0.purchase == part.purchase }) {
+                if part.at > out[i].at { out[i] = part }
+            } else {
+                out.append(part)
+            }
+        }
+        return out.sorted { $0.at != $1.at ? $0.at < $1.at : ($0.purchase?.uuidString ?? "") < ($1.purchase?.uuidString ?? "") }
     }
 }
 
@@ -2368,7 +2502,7 @@ extension ShoppingList {
         items += local.items.filter { !used.contains($0.id) }
         out.items = items.filter { item in
             guard let gone = out.removed[item.key] else { return true }
-            return max(item.needDate, item.markDate) > gone
+            return item.touchedAt > gone
         }
         let known = Set(remote.sources.map(\.key))
         out.sources = (remote.sources + local.sources.filter { !known.contains($0.key) }).filter { source in
