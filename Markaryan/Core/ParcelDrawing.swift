@@ -111,7 +111,10 @@ enum ParcelDrawing {
             let footprint = building.footprint
             items.append(.polygon(footprint.map(frame.screen), .building(building.kind, bad: bad, selected: selected)))
             let shown = selected || options.allGaps
+            // На листе — все расстояния дома, а у бани и сарая только ближнее: иначе чертёж тонет в линиях.
+            let nearestSide = gaps.min { $0.distance < $1.distance }?.side
             for gap in gaps where gap.distance > 0.05 && inside && (shown || !gap.ok) {
+                if options.allGaps, !selected, building.kind != .house, gap.ok, gap.side != nearestSide { continue }
                 let a = polygon[gap.side], b = polygon[(gap.side + 1) % polygon.count]
                 let (from, to) = nearest(footprint, a, b)
                 // Ближняя точка — угол участка: это расстояние уже показала соседняя сторона.
@@ -126,8 +129,11 @@ enum ParcelDrawing {
                 let fits = long > Double(label.count) * options.line * 0.56 + 6 || (abs(q.y - p.y) > options.line * 1.3)
                 var at = CGPoint(x: (p.x + q.x) / 2, y: (p.y + q.y) / 2)
                 if !fits, long > 0 {
-                    at.x += -(q.y - p.y) / long * options.line
-                    at.y += (q.x - p.x) / long * options.line
+                    // Рядом с линией и внутрь от границы: снаружи стоит длина самой стороны.
+                    let wide = Double(label.count) * options.line * 0.56 + 8
+                    let ux = (p.x - q.x) / long, uy = (p.y - q.y) / long
+                    let inward = (abs(ux) * wide + abs(uy) * options.line) / 2 + 4
+                    at = CGPoint(x: q.x + ux * inward + uy * options.line, y: q.y + uy * inward - ux * options.line)
                 }
                 labels.append(.text(label, at, angle: 0, .gap(bad: !gap.ok)))
             }

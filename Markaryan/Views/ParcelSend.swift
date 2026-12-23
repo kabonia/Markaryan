@@ -128,7 +128,7 @@ struct ParcelPaper: View {
         let size = CGSize(width: Self.size.width - 64, height: plan.buildings.count > 4 ? 420 : 470)
         let frame = ParcelFrame(plan.polygon, width: size.width, height: size.height, margin: 48)
         let ruler = ParcelDrawing.ruler(frame, width: size.width)
-        return ParcelPicture(plan: plan, options: .init(line: 12, allGaps: plan.buildings.count <= 3, corners: true), margin: 48, ink: .paper)
+        return ParcelPicture(plan: plan, options: .init(line: 12, allGaps: true, corners: true), margin: 48, ink: .paper)
             .frame(width: size.width, height: size.height)
             .overlay(alignment: .topTrailing) { if plan.anchor != nil { ParcelNorth(ink: .paper) } }
             .overlay(alignment: .bottomLeading) { scale(ruler) }
