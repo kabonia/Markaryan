@@ -20,6 +20,8 @@
 		C1BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift */; };
 		C1DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift */; };
 		C122561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift in Sources */ = {isa = PBXBuildFile; fileRef = C222561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift */; };
+		C100BF8A680CEDE7B5B1AC2D /* Markaryan/Core/CrewInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = C200BF8A680CEDE7B5B1AC2D /* Markaryan/Core/CrewInbox.swift */; };
+		C1AEEEB898B95847801A4F21 /* Markaryan/Core/CrewLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2AEEEB898B95847801A4F21 /* Markaryan/Core/CrewLink.swift */; };
 		C1B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift */; };
 		C1511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift */; };
 		C15431A49CBA4A53FB3103BA /* Markaryan/Core/RoomAcceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25431A49CBA4A53FB3103BA /* Markaryan/Core/RoomAcceptance.swift */; };
@@ -27,6 +29,7 @@
 		C18F8943CA8A4CF5CBACE97F /* Markaryan/Core/ObjectSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28F8943CA8A4CF5CBACE97F /* Markaryan/Core/ObjectSync.swift */; };
 		C1BCBC6ADB523171D712451D /* Markaryan/Core/ObjectStages.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BCBC6ADB523171D712451D /* Markaryan/Core/ObjectStages.swift */; };
 		C1D0F41A17A79D117EBBFE20 /* Markaryan/Core/AppStore+Works.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D0F41A17A79D117EBBFE20 /* Markaryan/Core/AppStore+Works.swift */; };
+		C1F29D04C40501307C7AED66 /* Markaryan/Core/AppStore+Crew.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F29D04C40501307C7AED66 /* Markaryan/Core/AppStore+Crew.swift */; };
 		FECA7A94A533A4C52E3E481D /* Markaryan/Core/LiveActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E73BD16A1A543A6364B2868 /* Markaryan/Core/LiveActivityViews.swift */; };
 		C5B4244AFB596A845E8B0FA6 /* Markaryan/Core/BudgetActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA8B1D2BA0518907D732B1 /* Markaryan/Core/BudgetActivityAttributes.swift */; };
 		C5B4244AFB596A845E8BB1E5 /* Markaryan/Core/BudgetActivityViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BA8B1D2BA0518907D7B1E5 /* Markaryan/Core/BudgetActivityViews.swift */; };
@@ -279,6 +282,7 @@
 		C135F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C235F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift */; };
 		C188080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C288080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift */; };
 		C10C2BAF21A4072F3D11624C /* Markaryan/Views/ContactsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20C2BAF21A4072F3D11624C /* Markaryan/Views/ContactsViews.swift */; };
+		C10BB9ABF453968F6D523C0C /* Markaryan/Views/CrewLinkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20BB9ABF453968F6D523C0C /* Markaryan/Views/CrewLinkView.swift */; };
 		C146428574AD6C0B1E67DAA2 /* Markaryan/Core/Craftsmen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C246428574AD6C0B1E67DAA2 /* Markaryan/Core/Craftsmen.swift */; };
 		C1BED584ED9912A951E5222C /* Markaryan/Views/FurnitureShopViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BED584ED9912A951E5222C /* Markaryan/Views/FurnitureShopViews.swift */; };
 		C19F580832A5C49661578A92 /* Markaryan/Core/FurnitureShop.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29F580832A5C49661578A92 /* Markaryan/Core/FurnitureShop.swift */; };
@@ -525,6 +529,8 @@
 		C2BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectAccess.swift; sourceTree = "<group>"; };
 		C2DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BarcodeSession.swift; sourceTree = "<group>"; };
 		C222561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WorksWaiting.swift; sourceTree = "<group>"; };
+		C200BF8A680CEDE7B5B1AC2D /* Markaryan/Core/CrewInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CrewInbox.swift; sourceTree = "<group>"; };
+		C2AEEEB898B95847801A4F21 /* Markaryan/Core/CrewLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/CrewLink.swift; sourceTree = "<group>"; };
 		C2B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WorksSync.swift; sourceTree = "<group>"; };
 		C2511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/WorksPlan.swift; sourceTree = "<group>"; };
 		C25431A49CBA4A53FB3103BA /* Markaryan/Core/RoomAcceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/RoomAcceptance.swift; sourceTree = "<group>"; };
@@ -532,6 +538,7 @@
 		C28F8943CA8A4CF5CBACE97F /* Markaryan/Core/ObjectSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectSync.swift; sourceTree = "<group>"; };
 		C2BCBC6ADB523171D712451D /* Markaryan/Core/ObjectStages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ObjectStages.swift; sourceTree = "<group>"; };
 		C2D0F41A17A79D117EBBFE20 /* Markaryan/Core/AppStore+Works.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/AppStore+Works.swift"; sourceTree = "<group>"; };
+		C2F29D04C40501307C7AED66 /* Markaryan/Core/AppStore+Crew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/AppStore+Crew.swift"; sourceTree = "<group>"; };
 		CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/LiveProgress.swift; sourceTree = "<group>"; };
 		D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/ProcessLiveActivity.swift; sourceTree = "<group>"; };
 		C21E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivity/BudgetLiveActivity.swift; sourceTree = "<group>"; };
@@ -665,6 +672,7 @@
 		C235F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NearbyStoresView.swift; sourceTree = "<group>"; };
 		C288080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CallMasterSheet.swift; sourceTree = "<group>"; };
 		C20C2BAF21A4072F3D11624C /* Markaryan/Views/ContactsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ContactsViews.swift; sourceTree = "<group>"; };
+		C20BB9ABF453968F6D523C0C /* Markaryan/Views/CrewLinkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CrewLinkView.swift; sourceTree = "<group>"; };
 		C246428574AD6C0B1E67DAA2 /* Markaryan/Core/Craftsmen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Craftsmen.swift; sourceTree = "<group>"; };
 		C2BED584ED9912A951E5222C /* Markaryan/Views/FurnitureShopViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureShopViews.swift; sourceTree = "<group>"; };
 		C29F580832A5C49661578A92 /* Markaryan/Core/FurnitureShop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/FurnitureShop.swift; sourceTree = "<group>"; };
@@ -1043,6 +1051,8 @@
 				C2BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift */,
 				C2DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift */,
 				C222561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift */,
+				C200BF8A680CEDE7B5B1AC2D /* Markaryan/Core/CrewInbox.swift */,
+				C2AEEEB898B95847801A4F21 /* Markaryan/Core/CrewLink.swift */,
 				C2B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift */,
 				C2511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift */,
 				C25431A49CBA4A53FB3103BA /* Markaryan/Core/RoomAcceptance.swift */,
@@ -1050,6 +1060,7 @@
 				C28F8943CA8A4CF5CBACE97F /* Markaryan/Core/ObjectSync.swift */,
 				C2BCBC6ADB523171D712451D /* Markaryan/Core/ObjectStages.swift */,
 				C2D0F41A17A79D117EBBFE20 /* Markaryan/Core/AppStore+Works.swift */,
+				C2F29D04C40501307C7AED66 /* Markaryan/Core/AppStore+Crew.swift */,
 				CEC2FF6B17903687F28E47B5 /* Markaryan/Core/LiveProgress.swift */,
 				D3EB714F4C30337037914429 /* LiveActivity/ProcessLiveActivity.swift */,
 				C21E93BFA253A5BA6E7285FF /* LiveActivity/BudgetLiveActivity.swift */,
@@ -1130,6 +1141,7 @@
 				C235F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift */,
 				C288080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift */,
 				C20C2BAF21A4072F3D11624C /* Markaryan/Views/ContactsViews.swift */,
+				C20BB9ABF453968F6D523C0C /* Markaryan/Views/CrewLinkView.swift */,
 				C246428574AD6C0B1E67DAA2 /* Markaryan/Core/Craftsmen.swift */,
 				C2BED584ED9912A951E5222C /* Markaryan/Views/FurnitureShopViews.swift */,
 				C29F580832A5C49661578A92 /* Markaryan/Core/FurnitureShop.swift */,
@@ -1834,6 +1846,8 @@
 				C1BA7731869E3AC3553299C4 /* Markaryan/Core/ObjectAccess.swift in Sources */,
 				C1DDCB4B3209FBA51056158E /* Markaryan/Core/BarcodeSession.swift in Sources */,
 				C122561D3CEA4AD494F0B82F /* Markaryan/Core/WorksWaiting.swift in Sources */,
+				C100BF8A680CEDE7B5B1AC2D /* Markaryan/Core/CrewInbox.swift in Sources */,
+				C1AEEEB898B95847801A4F21 /* Markaryan/Core/CrewLink.swift in Sources */,
 				C1B3AF0A532469B28769C6AC /* Markaryan/Core/WorksSync.swift in Sources */,
 				C1511FAFB8FE72F1D2EF9E42 /* Markaryan/Core/WorksPlan.swift in Sources */,
 				C15431A49CBA4A53FB3103BA /* Markaryan/Core/RoomAcceptance.swift in Sources */,
@@ -1841,6 +1855,7 @@
 				C18F8943CA8A4CF5CBACE97F /* Markaryan/Core/ObjectSync.swift in Sources */,
 				C1BCBC6ADB523171D712451D /* Markaryan/Core/ObjectStages.swift in Sources */,
 				C1D0F41A17A79D117EBBFE20 /* Markaryan/Core/AppStore+Works.swift in Sources */,
+				C1F29D04C40501307C7AED66 /* Markaryan/Core/AppStore+Crew.swift in Sources */,
 				F5BC80A7DB67FE1DC058BF64 /* Markaryan/Core/LiveProgress.swift in Sources */,
 				62CE50039C12941EF4975E4F /* Markaryan/MarkaryanApp.swift in Sources */,
 				1C266A10FE91061E3480EABA /* Markaryan/Core/Calculator.swift in Sources */,
@@ -1966,6 +1981,7 @@
 				C135F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift in Sources */,
 				C188080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift in Sources */,
 				C10C2BAF21A4072F3D11624C /* Markaryan/Views/ContactsViews.swift in Sources */,
+				C10BB9ABF453968F6D523C0C /* Markaryan/Views/CrewLinkView.swift in Sources */,
 				C146428574AD6C0B1E67DAA2 /* Markaryan/Core/Craftsmen.swift in Sources */,
 				C1BED584ED9912A951E5222C /* Markaryan/Views/FurnitureShopViews.swift in Sources */,
 				C19F580832A5C49661578A92 /* Markaryan/Core/FurnitureShop.swift in Sources */,
