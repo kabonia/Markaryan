@@ -83,8 +83,8 @@ enum AIWait: String, CaseIterable, Sendable {
         case .shopPrices: return .shopping
         case .walkVideo, .photo360: return .walk
         case .house360, .housePhotos, .houseOutside: return .house
-        case .planPhoto: return .kept
-        case .receipt, .defects, .ownMaterial: return .here
+        case .planPhoto, .defects: return .kept
+        case .receipt, .ownMaterial: return .here
         case .parcel: return .parcel
         }
     }

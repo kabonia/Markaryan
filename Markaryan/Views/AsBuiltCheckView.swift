@@ -190,7 +190,7 @@ struct AsBuiltCheckView: View {
 
     @ViewBuilder
     private func result(_ report: AsBuiltReport, proxy: ScrollViewProxy) -> some View {
-        AsBuiltSummaryCard(report: report, isSample: isSample)
+        AsBuiltSummaryCard(names: WallNames(design), report: report, isSample: isSample)
         if !isSample, recorded != asBuilt?.id {
             Text(report.issues.isEmpty ? "Всё по плану: запишем это в приёмку комнаты.".tr : String(format: "Не по плану: %lld. Запишем одним замечанием с картой.".tr, report.issues.count))
                 .captionStyle()
@@ -214,7 +214,7 @@ struct AsBuiltCheckView: View {
         ForEach(AsBuiltGroup.allCases) { group in
             let items = report.findings(in: group)
             if !items.isEmpty {
-                AsBuiltGroupCard(group: group, findings: items, selected: selected) { finding in
+                AsBuiltGroupCard(names: WallNames(design), group: group, findings: items, selected: selected) { finding in
                     Haptics.selection()
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                         selected = selected == finding.id ? nil : finding.id
@@ -244,7 +244,8 @@ struct AsBuiltCheckView: View {
 
     /// Что не по плану — одно замечание этой комнаты с картой; сошлось — отметка «по плану».
     private func record(_ report: AsBuiltReport, scan: UUID) {
-        let lines = report.issues.map { AsBuiltText.title($0) + ": " + AsBuiltText.value($0) }
+        let names = WallNames(design)
+        let lines = report.issues.map { AsBuiltText.title($0, names) + ": " + AsBuiltText.value($0) }
         let map = AsBuiltActPDF.mapImage(design: design, report: report)
         let remark = store.addPlanCheck(lines, compared: report.findings.count, photo: map, in: place, scan: scan)
         recorded = scan
@@ -313,6 +314,7 @@ struct AsBuiltCheckView: View {
 // MARK: - Итог
 
 private struct AsBuiltSummaryCard: View {
+    let names: WallNames
     let report: AsBuiltReport
     let isSample: Bool
 
@@ -357,7 +359,7 @@ private struct AsBuiltSummaryCard: View {
                     ForEach(report.worst) { finding in
                         HStack(spacing: 8) {
                             Circle().fill(AsBuiltPalette.status(finding.status)).frame(width: 8, height: 8)
-                            Text(verbatim: AsBuiltText.title(finding)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(verbatim: AsBuiltText.title(finding, names)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             Spacer()
                             Text(verbatim: AsBuiltText.value(finding)).font(.subheadline.monospacedDigit().weight(.semibold))
                                 .foregroundStyle(AsBuiltPalette.status(finding.status))
@@ -385,6 +387,7 @@ private struct AsBuiltSummaryCard: View {
 // MARK: - Список
 
 private struct AsBuiltGroupCard: View {
+    let names: WallNames
     let group: AsBuiltGroup
     let findings: [AsBuiltFinding]
     let selected: String?
@@ -416,7 +419,7 @@ private struct AsBuiltGroupCard: View {
                 .font(.subheadline)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: AsBuiltText.title(finding)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(verbatim: AsBuiltText.title(finding, names)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 let detail = AsBuiltText.detail(finding)
                 if !detail.isEmpty {
                     Text(verbatim: detail).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -771,10 +774,11 @@ enum AsBuiltText {
         return (rounded > 0 ? "+" : "−") + text
     }
 
-    static func title(_ f: AsBuiltFinding) -> String {
+    /// `names` — стены зовём буквами, как на чертеже этой комнаты.
+    static func title(_ f: AsBuiltFinding, _ names: WallNames) -> String {
         switch f.kind {
-        case .wall: return String(format: "Стена %d".tr, f.number)
-        case .wallMissing: return String(format: "Стена %d".tr, f.number) + " — " + "нет в скане".tr
+        case .wall: return names.name(f.number)
+        case .wallMissing: return names.name(f.number) + " — " + "нет в скане".tr
         case .wallExtra: return String(format: "Лишняя стена %d".tr, f.number)
         case .corner:
             if let other = f.wall { return String(format: "Угол стен %d и %d".tr, f.number, other) }

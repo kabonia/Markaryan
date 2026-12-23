@@ -1264,7 +1264,6 @@ struct PhotoModelView: View {
     @State private var rebuilding = false
     @State private var editing = false
     @State private var confirmRestore = false
-    @State private var linking = false
     @State private var modelLink: SharedLink?
     @State private var linkGoods: ModelGoods?
     /// Готовим файл другого формата (GLB собирается в фоне).
@@ -1578,7 +1577,7 @@ struct PhotoModelView: View {
     /// На виду — три дела; остальное строками в «Ещё».
     private var actions: some View {
         VStack(spacing: 10) {
-            PrimaryButton(title: linking ? "Загружаем модель…" : "Отправить ссылку", icon: "link") { Task { await shareLink() } }.disabled(linking)
+            PrimaryButton(title: "Отправить ссылку", icon: "link") { shareLink() }
             HStack(spacing: 10) {
                 MaketButton(title: "Примерить у себя", icon: nil, primary: false, fill: true) { arURL = PhotoScanStore.model(item.id) }
                 MaketButton(title: "Править", icon: nil, primary: false, fill: true) { editing = true }
@@ -1741,7 +1740,7 @@ struct PhotoModelView: View {
     }
 
     /// Ссылка на модель: вертится в любом браузере; ход отправки, повтор и «Отправить» — в окне ModelLinkSheet.
-    private func shareLink() async {
+    private func shareLink() {
         note = nil
         linkGoods = ModelGoods(title: title, kind: item.area ? .house : .item, model: PhotoScanStore.model(item.id), poster: controller.view?.snapshot())
     }

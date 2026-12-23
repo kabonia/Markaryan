@@ -96,13 +96,14 @@ enum AsBuiltActPDF {
                 y += 20
             }
             header()
+            let names = WallNames(design)
             for group in AsBuiltGroup.allCases {
                 let items = report.findings(in: group)
                 guard !items.isEmpty else { continue }
                 ensure(18)
                 y += draw(group.title.tr, at: CGPoint(x: margin + 4, y: y + 2), width: width, font: .systemFont(ofSize: 9.5, weight: .bold), color: .black) + 4
                 for f in items {
-                    let cells = [AsBuiltText.title(f), AsBuiltText.value(f), AsBuiltText.detail(f), f.status.title.tr]
+                    let cells = [AsBuiltText.title(f, names), AsBuiltText.value(f), AsBuiltText.detail(f), f.status.title.tr]
                     let fonts: [UIFont] = [.systemFont(ofSize: 8.5, weight: .medium), .monospacedDigitSystemFont(ofSize: 8.5, weight: .semibold),
                                            .systemFont(ofSize: 8), .systemFont(ofSize: 8.5, weight: .semibold)]
                     var rowHeight: CGFloat = 12

@@ -37,6 +37,7 @@ enum AccountArchive {
                 return [objects] + (prices ? [String(format: "«%@»: ваши цены таблицей".tr, AccountArchive.prices.tr)] : [])
             case .reads:
                 return [String(format: "«%@»: в PDF".tr, name(.estimates)),
+                        String(format: "«%@»: в PDF".tr, name(.acts)),
                         String(format: "«%1$@», «%2$@», «%3$@», «%4$@»: обычные файлы".tr, name(.photos), name(.videos), name(.renders), name(.walks))]
             case .stays:
                 return ["Сметы и расчёты, чтобы править их дальше".tr, "Найденные цены и «Дом из комнат»".tr, "Кредиты, память Ники и настройки".tr]

@@ -191,11 +191,10 @@ enum SendItem {
         switch link {
         case .walk:
             let pack = try await walk()
-            return try await WalkShareLink.create(frames: pack.frames, title: name, rooms: pack.rooms)
+            return try await WalkShareLink.create(frames: pack.frames, title: name, rooms: pack.rooms, drawn: pack.drawn)
         case .model:
-            let model = try await ObjectModelFile.write(plans, name: name, format: .model)
-            try Task.checkCancellation()
-            return try await ModelShare.upload(model: model, title: name, poster: plans.lazy.compactMap { RoomLookStore.load($0.id) }.first)
+            // Снимок сделаем с самой модели: рендер вместо неё сбивает. Страница знает, что это комната или квартира.
+            return try await ModelShare.upload(ModelGoods(title: name, plans: plans))
         case .page:
             let page = SendLink.page(for: kit)
             // Имя исполнителя и «подрядчику» — чтобы «Кто видит объект» сказал, что в ссылке видно.

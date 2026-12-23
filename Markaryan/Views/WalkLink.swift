@@ -62,14 +62,17 @@ enum WalkShareLink {
         }
     }
 
-    static func create(frames: [PhotoTourFrame], title: String, rooms: [String]) async throws -> URL {
+    /// `drawn: false` — виды из 3D, а не прогулка по дизайну: страница так и напишет.
+    static func create(frames: [PhotoTourFrame], title: String, rooms: [String], drawn: Bool = true) async throws -> URL {
         guard let base = AIServerConfig.baseURL else { throw ClaudeError.api("Ссылки работают через сервер приложения.") }
         var request = AIServerConfig.request(base, "v1/share/walk", method: "POST", timeout: 180)
         let items: [[String: Any]] = frames.prefix(limit).enumerated().compactMap { index, frame in
             guard let data = shrink(frame.image).jpegData(compressionQuality: 0.82) else { return nil }
             return ["image": data.base64EncodedString(), "room": rooms.indices.contains(index) ? rooms[index] : ""]
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["title": title, "lang": AppLanguage.code, "frames": items])
+        var body: [String: Any] = ["title": title, "lang": AppLanguage.code, "frames": items, "drawn": drawn]
+        if let first = frames.first?.image, let cover = cover(first) { body["cover"] = cover }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: request) } catch let error as URLError {
             if error.code == .cancelled { throw CancellationError() }
@@ -79,6 +82,15 @@ enum WalkShareLink {
         guard (200...299).contains(status), let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let link = json["url"] as? String, let url = URL(string: link) else { throw ClaudeError.from(data, status: status) }
         return url
+    }
+
+    /// Картинка для превью в мессенджере: большие кадры он не показывает (до 600 КБ).
+    private static func cover(_ image: UIImage) -> String? {
+        let small = shrink(image, maxSide: 1200)
+        for quality in [0.75, 0.55, 0.35] {
+            if let data = small.jpegData(compressionQuality: quality), data.count <= 600_000 { return data.base64EncodedString() }
+        }
+        return nil
     }
 
     /// Для браузера хватает 1600 px по длинной стороне: страница грузится быстро и на мобильном интернете.
@@ -189,7 +201,7 @@ struct WalkLinkSheet: View {
             }
             busy = "Отправляем кадры…".tr
             do {
-                let url = try await WalkShareLink.create(frames: pack.frames, title: title, rooms: pack.rooms)
+                let url = try await WalkShareLink.create(frames: pack.frames, title: title, rooms: pack.rooms, drawn: pack.drawn)
                 guard !Task.isCancelled else { return }
                 link = url
                 UIPasteboard.general.url = url
