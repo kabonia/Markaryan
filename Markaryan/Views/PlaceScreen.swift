@@ -41,7 +41,7 @@ struct PlaceScreen: View {
         case .stage(let number): return AnyView(StageScreenView(stage: MaketStage(rawValue: number - 1) ?? .obmer))
         case .files: return AnyView(FilesView())
         case .file(let key): return AnyView(FilesView(.mine, open: key).id(key))
-        case .documents: return AnyView(MaketObjectDocsView())
+        case .documents: return AnyView(DocumentsView())
         case .contracts: return AnyView(ContractsPlace(id: nil))
         case .contract(let id): return AnyView(ContractsPlace(id: id).id(id))
         case .passport: return AnyView(PassportPage())
@@ -166,13 +166,11 @@ struct PlaceScreen: View {
         case .newObject: return AnyView(NewObjectPage())
         case .joinByCode: return AnyView(MaketJoinByCodeSheet())
         case .addRoom: return AnyView(AddRoomSheet())
-        case .send, .cad: return AnyView(ExportSendSheet(planID: nil, embedded: true))
-        case .sendRoom(let id): return AnyView(ExportSendSheet(planID: id, embedded: true))
+        case .send: return AnyView(ExportSendSheet(planID: nil, embedded: true))
+        case .cad: return AnyView(ExportSendSheet(planID: nil, cad: true, embedded: true))
+        case .sendRoom(let id): return AnyView(ExportSendSheet(planID: id, place: .room, embedded: true))
         case .sendTo(let member): return AnyView(ExportSendSheet(planID: nil, member: member, embedded: true))
-        // Незнакомое имя файла («report» придёт с разделом «Чертежи») — обычное окно «Отправить».
-        case .sendFile(let name):
-            let one = ExportSendSheet.Format(rawValue: name).map { Set([$0]) }
-            return AnyView(ExportSendSheet(planID: nil, formats: one, embedded: true))
+        case .sendFile(let name): return AnyView(ExportSendSheet(planID: nil, place: SendFormat(rawValue: name).map(SendPlace.document) ?? .object, embedded: true))
         case .profile: return AnyView(MaketProfileView())
         case .credits: return AnyView(BillingView())
         case .creditsHistory: return AnyView(CreditsHistoryView(filter: .all))

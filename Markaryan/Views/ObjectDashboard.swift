@@ -60,7 +60,6 @@ struct ObjectDashboard: View {
             ObjectTeamCard()
             ObjectVoiceCard()
             ObjectLinkedItems()
-            ObjectToolsSection()
             ObjectShareCard()
             ObjectBackupCard()
             journalSection

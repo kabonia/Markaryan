@@ -61,7 +61,7 @@ enum ScreenshotRoute {
     /// Every route, tabs included, opens one screen directly.
     static var tab: Int? { nil }
 
-    /// eng-plan, eng-panel, eng-lint, eng-spec → вкладка экрана «Инженерные сети».
+    /// eng-plan, eng-panel, eng-lint, eng-spec → вкладка экрана «Электрика и трубы».
     static func engineeringTab(_ route: String) -> EngineeringTab {
         switch route {
         case "eng-panel": return .panel
@@ -111,10 +111,10 @@ enum ScreenshotRoute {
             // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
         } else if route.hasPrefix("eng-") {
-            // «Инженерные сети» на примере «Дом в соснах» (первый этаж): план со слоями, щиток, проверка, материалы.
+            // «Электрика и трубы» на примере «Дом в соснах» (первый этаж): план, щиток, проверка, материалы, «Стены» (eng-walls).
             NavigationStack {
-                EngineeringScreen(demo: DemoContent.apartment().rooms, demoKind: .house, startTab: engineeringTab(route),
-                                  startExpanded: route != "eng-plan")
+                EngineeringScreen(demo: DemoContent.apartment().rooms, demoKind: .house, focus: route == "eng-walls" ? EngineeringFocus(noDrill: true) : nil, startTab: engineeringTab(route),
+                                  startExpanded: route != "eng-plan" && route != "eng-walls")
             }
         } else if route.hasPrefix("maket-onboarding") {
             MaketOnboardingView(initialStep: Int(route.split { $0 == ":" || $0 == "-" }.last ?? "0") ?? 0) {}
@@ -995,6 +995,7 @@ struct MaketA2Route: View {
         "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
         "features": .allFunctions, "example": .example, "archive": .archive, "loose": .library(AppStore.looseWorkID),
         "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
+        "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,
     ]
     let route: String
     @EnvironmentObject private var store: AppStore
@@ -1006,7 +1007,7 @@ struct MaketA2Route: View {
                 Theme.background.ignoresSafeArea()
             } else {
                 switch route {
-                case "docs": NavigationStack { MaketObjectDocsView() }
+                case "docs": NavigationStack { DocumentsView() }
                 case "renders": NavigationStack { FilesView(.pictures) }
                 case "flat": PlaceRoute(place: .objectMap)
                 case let room where room.hasPrefix("room") || room == "wall" || room == "variant" || room == "compare": RoomShot(route: room)

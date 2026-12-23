@@ -906,8 +906,6 @@ private struct WorkHubLinks: View {
                 }
             }
             .buttonStyle(PremiumCardPressStyle())
-            // Закупка объекта, комплект PDF, тендеры подрядчиков и ссылка для подрядчика.
-            ObjectToolsSection()
             ObjectLinkedItems()
         }
     }

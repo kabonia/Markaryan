@@ -179,47 +179,6 @@ struct OpeningsPage: View {
     var body: some View { OpeningsListView(plans: store.floorPlans, embedded: true) }
 }
 
-/// «Чертежи» открытого объекта: квартира одним комплектом или последняя комната. Хозяин — чертежи.
-struct DrawingsPage: View {
-    /// Комплект одной комнаты; nil — всего объекта.
-    var roomID: UUID?
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.openPlace) private var open
-    @State private var request: DrawingRequest?
-    @State private var ready = false
-
-    var body: some View {
-        Group {
-            if let request {
-                DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering,
-                               embedded: true)
-            } else if ready {
-                MaketEmptyState(clip: "draw", title: "Сначала нужна комната", text: "Чертежи соберутся сами по размерам комнаты.",
-                                button: "Добавить комнату", icon: "plus", page: true) { open(.addRoom) }
-                    .navigationTitle("Чертежи")
-            } else {
-                Color.clear.screenBackground()
-            }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .hidesFloatingTabBar(request != nil)
-        .onAppear(perform: load)
-        .onChange(of: store.floorPlans.count) { load() }
-    }
-
-    private func load() {
-        if request == nil || store.floorPlans.isEmpty { request = roomID == nil ? DrawingRequest.forObject(store) : ofRoom }
-        ready = true
-    }
-
-    private var ofRoom: DrawingRequest? {
-        guard let plan = store.floorPlans.first(where: { $0.id == roomID }) else { return nil }
-        let name = [store.projectDisplayName, plan.name].filter { !$0.isEmpty }.joined(separator: ". ")
-        return DrawingRequest(source: .room(plan, plan.proposals.last), name: name, address: store.passport.address,
-                              engineering: DrawingExport.engineering(store))
-    }
-}
-
 // MARK: Деньги
 
 /// Сохранённый расчёт по номеру. Хозяин — смета.

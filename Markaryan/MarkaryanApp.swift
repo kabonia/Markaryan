@@ -117,7 +117,7 @@ import Combine
             }
         }
         // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
-        WindowGroup("Инженерные сети", id: EngineeringWindow.id, for: UUID.self) { $objectID in
+        WindowGroup("Электрика и трубы", id: EngineeringWindow.id, for: UUID.self) { $objectID in
             EngineeringWindowGate(start: start, objectID: objectID)
                 .tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
