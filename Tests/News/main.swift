@@ -73,7 +73,8 @@ object.works = works
 ledger = NewsLedger()
 same(ledger.fresh(WorksNews.current(object, name: nil), silently: false).count, 0, "первый раз — молча")
 object.works?.handovers = [Handover(id: id(21), worker: "Олег", at: t0), Handover(id: id(11), isTask: true, worker: "Олег", at: t0)]
-var remark = Remark(id: id(31), number: 2, title: "Скол")
+var remark = Remark(number: 2, title: "Скол")
+remark.id = id(31)
 remark.status = .fixed; remark.fixedAt = t0
 object.works?.remarks = [remark]
 var report = DailyReport(date: t0, author: "Олег", authorID: id(70))
