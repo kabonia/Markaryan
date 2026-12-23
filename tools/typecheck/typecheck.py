@@ -14,6 +14,10 @@ UserNotifications RealityKit QuickLook PDFKit ActivityKit StoreKit CryptoKit Cor
 Security RoomPlan Network ContactsUI Contacts AppIntents Accelerate VisionKit Vision QuickLookThumbnailing QuartzCore MessageUI
 ImagePlayground DeviceCheck CoreText CoreMotion CoreML CoreGraphics simd MetalKit CoreVideo CoreMedia SafariServices MediaPlayer'''.split()
 SLOW = 'unable to type-check this expression in reasonable time'
+SLOW_LIMIT = 15          # секунд на выражение у нового компилятора
+FRESH = (6, 4)           # с этой версии типы в длинных выражениях подбираются быстрее, чем в Xcode 26 (Swift 6.2)
+RARE = 40                # имя встречается не больше чем в стольких файлах — значит, говорит само за себя
+DEEP_GROUP = 1_000_000   # байт кода на один процесс при --deep: больше — дольше ждать повтора, если в группе ошибка типов
 
 
 # ---- Заглушки: короткая запись (stubs/*.txt) → .swiftinterface -------------------------------------------------------
@@ -81,6 +85,8 @@ class Stubs:
         cut = text.index('{')
         head, inner, kind = text[:cut].rstrip(), text[cut + 1:text.rindex('}')], TYPE.match(text)[2]
         members = self.split(inner)
+        optional = [m[9:] for m in members if m.startswith('optional ')] if kind == 'protocol' else []
+        members = [m[9:] if m.startswith('optional ') else m for m in members]
         is_open = kind == 'class' and 'final ' not in head
         if kind == 'class': members = self.add_inits(head, members)
         raw = re.search(r'enum \w+: (U?Int\d*)\b', head)
@@ -91,7 +97,10 @@ class Stubs:
         body = '\n'.join(self.member(m, kind, ind + 2) for m in members)
         if is_open:
             body = re.sub(r'(?m)^(%s(?:@\w+ )*)public ((?:nonisolated )?(?:class )?(?:func|var))' % (' ' * (ind + 2)), r'\1open \2', body)
-        return ' ' * ind + title + ' {\n' + body + '\n' + ' ' * ind + '}'
+        text = ' ' * ind + title + ' {\n' + body + '\n' + ' ' * ind + '}'
+        if optional:  # как у Apple: метод делегата можно не писать — даём готовую реализацию
+            text += '\nextension ' + re.search(r'protocol (\w+)', head)[1] + ' {\n' + '\n'.join('  ' + self.public(m) for m in optional) + '\n}'
+        return text
 
     def render(self, files):
         out = []
@@ -118,9 +127,15 @@ def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, errors='replace', **kw)
 
 
+def plugins():
+    """Макросы Swift (@TaskLocal, @Observable) — библиотеки рядом с компилятором; сам frontend их не ищет."""
+    host = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(shutil.which(SWIFTC) or SWIFTC))), 'lib/swift/host')
+    return ['-in-process-plugin-server-path', os.path.join(host, 'libSwiftInProcPluginServer.so'), '-plugin-path', os.path.join(host, 'plugins')]
+
+
 def compiler():
     try: info = run([SWIFTC, '--version'])
-    except FileNotFoundError: stop(f'Нет компилятора «{SWIFTC}». Где взять — tools/typecheck/README.md; путь задаёт переменная SWIFTC.')
+    except OSError: stop(f'Нет компилятора «{SWIFTC}». Где взять — tools/typecheck/README.md; путь задают переменные SWIFTC и, для --heavy, SWIFTC_OLD.')
     version = next((l for l in info.stdout.split('\n') if 'Swift version' in l), '').strip()
     target = (re.search(r'Target: (\S+)', info.stdout + info.stderr) or [0, ''])[1]
     if 'linux' not in target: stop(f'Проверка рассчитана на Linux, а компилятор — для «{target}». На Mac собирайте в Xcode.')
@@ -160,16 +175,32 @@ def build_stubs(cache, version, target):
 
 # ---- Код приложения --------------------------------------------------------------------------------------------------
 
+def optional_call():
+    """Вызов необязательного метода делегата: `d.renderer?(r, updateAtTime: t)`. У замыканий подписей аргументов не бывает —
+    по подписи и узнаём; методы с одним параметром без подписи берём по именам из заглушек."""
+    names = set()
+    for f in os.listdir(os.path.join(HERE, 'stubs')):
+        names.update(re.findall(r'optional func (\w+)\(_ \w+: [^,()]*\)', open(os.path.join(HERE, 'stubs', f), encoding='utf-8').read()))
+    labelled = r'\?\((?:[^()\[\]\n]|\([^()\n]*\)|\[[^\[\]\n]*\])*?,\s*\w+:'
+    return re.compile(rf'(\.\w+(?={labelled})|\.(?:{"|".join(sorted(names))})(?=\?\())\?')
+
+
+OPTIONAL_CALL = optional_call()
+
+
 def prepare(text):
     """То, чего нет в Swift для Linux (@objc, #selector, мост к NS/CF), убираем, номера строк не меняем."""
     text = re.sub(r'@objc(\([^)]*\))?[ \t]+', '', text)
-    text = re.sub(r'#selector\(((?:[^()]|\([^()]*\))*)\)', 'Selector("x")', text)
+    text = re.sub(r'#selector\([gs]etter:[^()]*\)', 'Selector("x")', text)
+    text = re.sub(r'#selector\(((?:[^()]|\([^()]*\))*)\)', r'Selector(checking: \1)', text)
     text = re.sub(r'\bdynamic (?=var|func)', '', text)
     text = re.sub(r'(?m)^(\s*#(?:if|elseif) .*)$', lambda m: m[1].replace('os(iOS)', 'true'), text)
-    text = re.sub(r'@TaskLocal ', '', text)
-    text = re.sub(r'(?m)^#Preview.*?^\}\n', lambda m: '\n' * m[0].count('\n'), text, flags=re.S)
+    text = OPTIONAL_CALL.sub(r'\1', text)
+    # Предпросмотр — обычное построение вида: ошибка внутри него ломает и сборку в Xcode.
+    text = text.replace('@Previewable ', '')
+    text = re.sub(r'(?m)^#Preview(?:\([^\n]*\))? *\{', lambda m: f'@MainActor @ViewBuilder private func _preview{m.start()}() -> some View {{', text)
     text = re.sub(r'(?m)^import (?:struct |class |func )?(\w+)\.\w+', r'import \1', text)
-    text = re.sub(r'\bas (CF\w+|NS(?:String|Number|Array|Dictionary|Data|URL|Error|Date|Set|Value|AttributedString))\b', r'as! \1', text)
+    text = re.sub(r'\bas (CF\w+|CI\w+Option|NS(?:String|Number|Array|Dictionary|Data|URL|Error|Date|Set|Value|AttributedString))\b', r'as! \1', text)
     text = re.sub(r'(?<=CFString\)) as String|(?<=\{ \$0) as String', ' as! String', text)
     if 'import StoreKit' in text: text = re.sub(r'(?<![\w.])(?:StoreKit\.)?Transaction\b(?!Id)', 'StoreKitTransaction', text)
     return 'import AppleKit; ' + text
@@ -191,37 +222,126 @@ def targets():
     return result, sorted(lost), sorted(gone)
 
 
-def changed_files(base):
-    git = lambda *a: run(['git', '-C', ROOT, '-c', 'core.quotepath=off', *a])
+def outer_names(rows, numbers):
+    """Пары (имя, его тип): что изменили эти строки и видят другие файлы — без private и без переменных внутри тел.
+    Поле структуры, init и case — это ещё и имя типа: у него стал другим init или полный switch."""
+    names, above, open_ = set(), [], []  # above — строка, внутри которой стоит эта: ближайшая сверху с меньшим отступом
+    for i, row in enumerate(rows):
+        depth, plain = len(row) - len(row.lstrip()), row.strip() and not row.lstrip().startswith(('//', '#'))
+        while plain and open_ and open_[-1][0] >= depth: open_.pop()
+        above.append(next((j for d, j in reversed(open_) if d < depth), None))
+        if plain: open_.append((depth, i))
+    for n in numbers:
+        while n + 1 < len(rows) and re.match(r'\s*@\w+(\([^)]*\))?\s*$', rows[n]): n += 1  # пометка с новой строки — к следующему объявлению
+        while (up := above[n]) is not None and rows[up].count('(') > rows[up].count(')'): n = up  # параметр с новой строки — это всё ещё func
+        row = rows[n].split('//')[0]
+        owner = re.search(r'\b(?:struct|class|enum|extension|protocol|actor) +(?!(?:func|var|let|subscript)\b)([\w.]+)', rows[up]) if up is not None else None
+        if up is not None and not owner: continue
+        hidden, holder = re.search(r'\b(?:file)?private\b(?!\()', row), owner and owner[0].split()[0]
+        owner = owner[1].split('.')[-1] if owner else ''
+        inline = re.match(r'[^{]*\b(?:func|init|var|let)\b[^{]*\{', row)  # тело в той же строке — дальше имена местные
+        for word, name in re.findall(r'\b(func|var|let|case|struct|enum|class(?! +(?:func|var)\b)|protocol|typealias|init)\b *(\w*)', row[:inline and inline.end()]):
+            stored = holder == 'struct' and word in ('var', 'let') and 'static' not in row and not re.match(r'[^=]*\{', row)
+            if owner and (stored or word in ('init', 'case')): names.add((owner, ''))
+            if word == 'case': names.update((n, owner) for n in re.findall(r'(?:\bcase\b|,) *([a-z]\w*)', row))
+            elif not hidden and (len(name) > 2 or word == 'func'): names.add((name, owner))
+            if word in ('struct', 'enum', 'class', 'protocol'): holder, owner = word, name  # тип в одну строку — дальше его члены
+    return {(n, o) for n, o in names if n not in ('', 'body', 'makeBody', 'makeUIView', 'updateUIView', 'makeCoordinator')}  # их зовёт только SwiftUI
+
+
+def changed_files(base, exact=False):
+    git = lambda *a: run(['git', '-C', ROOT, '-c', 'core.quotepath=off', '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.noprefix=false', *a])
     fork = git('merge-base', 'HEAD', base)
     if fork.returncode: stop(f'Не нашёл «{base}» в git: {fork.stderr.strip()}')
-    names = git('diff', '--name-only', fork.stdout.strip()).stdout + git('ls-files', '--others', '--exclude-standard').stdout
+    fork = fork.stdout.strip()
+    names = git('diff', '--name-only', fork).stdout + git('ls-files', '--others', '--exclude-standard').stdout
     changed = {f for f in names.split('\n') if f.endswith('.swift')}
-    diff = git('diff', '-U0', fork.stdout.strip(), '--', '*.swift').stdout
-    return changed, set(re.findall(r'(?m)^[+-].*?\b(?:func|var|let|case|struct|enum|class|protocol|typealias) +(\w{4,})', diff))
+    diff = git('diff', '-U0', *(['--no-renames'] if exact else []), fork, '--', '*.swift').stdout
+    if not exact:
+        return changed, {(n, '') for n in re.findall(r'(?m)^[+-].*?\b(?:func|var|let|case|struct|enum|class|protocol|typealias) +(\w{4,})', diff)}
+    names = set()
+    for part in re.split(r'(?m)^diff --git ', diff)[1:]:
+        path = (re.search(r'(?m)^(?:\+\+\+ b|--- a)/((?:Markaryan|LiveActivity)/.*)$', part) or [0, ''])[1]
+        if not path: continue  # проверки на Python и Swift вне приложения
+        here = os.path.join(ROOT, path)
+        for sign, text in (('-', git('show', f'{fork}:{path}').stdout), ('+', open(here, encoding='utf-8').read() if os.path.exists(here) else '')):
+            spans = re.findall(r'(?m)^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@', part)
+            spans = [(int(s[0]), int(s[1] or 1)) if sign == '-' else (int(s[2]), int(s[3] or 1)) for s in spans]
+            names |= outer_names(text.split('\n'), [n - 1 for start, count in spans for n in range(start, start + count)])
+    return changed, names
 
 
-def check(target, files, primary, work, stubs, triple, jobs, debug, limit):
-    order = sorted(primary, key=lambda f: -os.path.getsize(os.path.join(work, f)))
-    parts = [[] for _ in range(min(jobs, len(order)))]
-    weight = [0] * len(parts)
-    for f in order:
-        i = weight.index(min(weight)); parts[i].append(f); weight[i] += os.path.getsize(os.path.join(work, f))
+def touched(texts, names):
+    """Файлы, где встречаются эти имена. Частое имя (title, kind) само ничего не значит — в файле должен быть назван и его тип."""
+    words = {f: set(re.findall(r'\w+', t)) for f, t in texts.items()}
+    often = collections.Counter(w for s in words.values() for w in s)
+    return {f for f, s in words.items() if any(n in s and (not owner or owner in s or often[n] <= RARE) for n, owner in names)}
 
-    def one(part):
+
+def merge(results):
+    """Пары (ошибки, файлы не до конца) — в одну."""
+    results = list(results)
+    return set().union(*(r[0] for r in results)), set().union(*(r[1] for r in results))
+
+
+class Compiler:
+    """Проверка группы файлов одним процессом: только типы или до SIL — стадии, где Xcode находит ошибки уже после типов
+    (замыкание параметра сохранили, переменная не заполнена, нет return, наложение доступа)."""
+
+    def __init__(self, work, stubs, triple, debug, old, heavy):
+        # Предел старого компилятора — число попыток, а не время: от машины не зависит, отказ будет и в Xcode.
+        limit = '-solver-scope-threshold=1000000' if old else f'-solver-expression-time-threshold={SLOW_LIMIT}'
+        slow = '-suppress-warnings' if heavy is None else f'-warn-long-expression-type-checking={round(heavy * 1000)}'
+        self.work, self.long = work, collections.Counter()  # (файл, строка) → миллисекунды
+        self.tail = ['-parse-as-library', '-swift-version', '5', '-I', stubs, '-target', triple, limit, slow, *plugins()] + (['-D', 'DEBUG'] if debug else [])
+
+    def size(self, f): return os.path.getsize(os.path.join(self.work, f))
+
+    def split(self, primary, count):
+        """Группы, равные по объёму кода."""
+        parts = [[] for _ in range(max(1, min(count, len(primary))))]
+        weight = [0] * len(parts)
+        for f in sorted(primary, key=lambda f: -self.size(f)):
+            i = weight.index(min(weight)); parts[i].append(f); weight[i] += self.size(f)
+        return parts
+
+    def run(self, target, files, part, deep=False):
         chosen, args = set(part), []
         for f in files: args += ['-primary-file', f] if f in chosen else [f]
-        cmd = [SWIFTC, '-frontend', '-typecheck', *args, '-parse-as-library', '-swift-version', '5', '-module-name', target, '-I', stubs,
-               '-suppress-warnings', '-target', triple, f'-solver-expression-time-threshold={limit}'] + (['-D', 'DEBUG'] if debug else [])
-        r = run(cmd, cwd=work)
+        stage = ['-emit-sil', '-Onone'] + ['-o', '/dev/null'] * len(chosen) if deep else ['-typecheck']
+        r = run([SWIFTC, '-frontend', *stage, *args, '-module-name', target, *self.tail], cwd=self.work)
         text = r.stdout + r.stderr
         found = set(re.findall(r'(?m)^((?:Markaryan|LiveActivity)/[^:\n]+):(\d+):(\d+): error: (.*)$', text))
+        for f, line, ms in re.findall(r'(?m)^((?:Markaryan|LiveActivity)/[^:\n]+):(\d+):\d+: warning: expression took (\d+)ms', text):
+            self.long[f, int(line)] = max(self.long[f, int(line)], int(ms))
         # Упал или остановлен без единой ошибки — это не «чисто».
         if r.returncode and (r.returncode < 0 or r.returncode > 1 or not found):
             raise RuntimeError(f'{target}: компилятор завершился с кодом {r.returncode}\n' + text[-1500:])
         return found
-    with ThreadPoolExecutor(max(1, len(parts))) as pool:
-        return set().union(*pool.map(one, parts))
+
+    def deep(self, target, files, part):
+        """Ошибка типов хотя бы в одном файле группы — и SIL не наступает для всех. Такие файлы откладываем, остальные
+        собираем заново. Возвращает ошибки и файлы, не дошедшие до конца."""
+        try: found = self.run(target, files, part, deep=True)
+        except RuntimeError:
+            if len(part) == 1: raise
+            return merge(self.deep(target, files, half) for half in self.split(part, 2))  # ищем файл, на котором он падает
+        if not found: return found, set()
+        suspects = sorted({f for f, *_ in found})
+        types = self.run(target, files, suspects)
+        broken = {f for f, *_ in types}
+        if not broken: return found, set()
+        rest = [f for f in part if f not in broken]
+        if not rest or len(rest) == len(part): return types, set(part)  # ошибка в чужом файле, от которого зависит вся группа
+        more, short = self.deep(target, files, rest)
+        return types | more, short | (broken & set(part))
+
+
+def check(compiler, target, files, primary, jobs, deep):
+    count = max(jobs, sum(map(compiler.size, primary)) // DEEP_GROUP + 1) if deep else jobs
+    with ThreadPoolExecutor(jobs) as pool:
+        return merge(pool.map(lambda part: compiler.deep(target, files, part) if deep else (compiler.run(target, files, part), set()),
+                              compiler.split(primary, count)))
 
 
 def load_known():
@@ -235,23 +355,35 @@ def load_known():
 
 
 def main():
+    global ROOT, SWIFTC
     ap = argparse.ArgumentParser(prog='run.sh', description='Проверка типов приложения на Linux с заглушками Apple.')
     ap.add_argument('--changed', metavar='ВЕТКА', help='быстро: только файлы, изменённые против ветки, и те, что зовут изменённое')
+    ap.add_argument('--deep', action='store_true', help='до SIL: и те ошибки, которые Xcode находит уже после типов (дольше обычной проверки)')
+    ap.add_argument('--heavy', metavar='СЕКУНД', type=float, nargs='?', const=2.0,
+                    help='старым компилятором, как в Xcode 26: выражение ему не по силам — ошибка, дольше СЕКУНД (по умолчанию 2) — предупреждение')
+    ap.add_argument('--old', metavar='ПУТЬ', default=os.environ.get('SWIFTC_OLD'), help='старый swiftc для --heavy; иначе — переменная SWIFTC_OLD')
     ap.add_argument('--release', action='store_true', help='без DEBUG, как в TestFlight')
+    ap.add_argument('--root', metavar='ПАПКА', default=ROOT, help='проверить другую копию репозитория (заглушки и known.txt — отсюда)')
     ap.add_argument('--all', action='store_true', help='показать и известные пробелы заглушек')
     ap.add_argument('--update-known', action='store_true', help='записать нынешние сообщения в known.txt (сначала прочитайте README)')
     ap.add_argument('--jobs', type=int, default=os.cpu_count(), help='сколько процессов (по умолчанию — по числу ядер)')
     opt = ap.parse_args()
-    if opt.update_known and (opt.changed or opt.release): ap.error('--update-known — только с полным прогоном')
+    ROOT, heavy = os.path.abspath(opt.root), opt.heavy is not None
+    if opt.update_known and (opt.changed or opt.release or opt.deep or heavy): ap.error('--update-known — только с полным обычным прогоном')
+    if heavy:
+        SWIFTC = opt.old or stop('Для --heavy нужен старый компилятор: переменная SWIFTC_OLD или ключ --old. Где взять — tools/typecheck/README.md.')
     started = time.time()
     version, triple = compiler()
+    number = (re.search(r'Swift version (\d+(?:\.\d+)+)', version) or [0, '0'])[1]
+    old = tuple(map(int, number.split('.'))) < FRESH
+    if heavy and not old: stop(f'Для --heavy нужен компилятор старше {FRESH[0]}.{FRESH[1]}, а это Swift {number}: ему эти выражения по силам.')
     cache = os.path.join(os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'), 'markaryan-typecheck')
     os.makedirs(cache, exist_ok=True)
     stubs = build_stubs(cache, version, triple)
     sets, lost, gone = targets()
     bad = [f'{f}: нет в проекте Xcode — в сборку не попадёт' for f in lost] + [f'{f}: есть в проекте Xcode, а файла нет' for f in gone]
     work = tempfile.mkdtemp(prefix='src-', dir=cache)
-    found, checked = [], 0
+    found, short, checked = [], set(), 0
     try:
         texts = {}
         for f in sorted({f for files in sets.values() for f in files} - set(gone)):
@@ -260,21 +392,24 @@ def main():
             with open(os.path.join(work, f), 'w', encoding='utf-8') as out: out.write(prepare(texts[f]))
         pick = None
         if opt.changed:
-            changed, names = changed_files(opt.changed)
-            word = re.compile(r'\w+')
-            pick = {f for f, t in texts.items() if f in changed or names & set(word.findall(t))} if changed else set()
+            changed, names = changed_files(opt.changed, exact=opt.deep or heavy)  # долгим проверкам лишние файлы дороги
+            pick = changed | touched(texts, names) if changed else set()
+        swift = Compiler(work, stubs, triple, not opt.release, old, opt.heavy)
         for target, files in sets.items():
             files = [f for f in files if f in texts]
             primary = [f for f in files if pick is None or f in pick]
             checked += len(primary)
-            if primary: found += [(target, *e) for e in check(target, files, primary, work, stubs, triple, opt.jobs, not opt.release, 15)]
+            if not primary: continue
+            errors, unfinished = check(swift, target, files, primary, opt.jobs, opt.deep)
+            found += [(target, *e) for e in errors]
+            short |= unfinished
     except RuntimeError as e:
         print(e); return 2
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
-    slow = [e for e in found if SLOW in e[4]]
-    real = [e for e in found if SLOW not in e[4]]
+    slow = [e for e in found if SLOW in e[4] and not old]
+    real = [e for e in found if e not in slow]
     counts = collections.Counter((t, f, m) for t, f, _, _, m in found)
     if opt.update_known:
         with open(KNOWN, 'w', encoding='utf-8') as out:
@@ -290,8 +425,12 @@ def main():
     # Зависит от машины, поэтому на код выхода не влияет.
     for f, line in sorted({(e[1], e[2]) for e in slow if opt.all or counts[e[0], e[1], e[4]] > known[e[0], e[1], e[4]]}):
         print(f'предупреждение: {f}:{line}: выражение разбирается слишком долго, Xcode может отказаться — разбейте его')
+    for (f, line), ms in swift.long.most_common():
+        print(f'предупреждение: {f}:{line}: выражение разбирается {ms / 1000:.1f} с, Xcode может отказаться — разбейте его')
+    if short: print(f'до конца не проверены ({len(short)}), сначала — ошибки типов: ' + ', '.join(sorted(short)))
     new = [e for e in real if counts[e[0], e[1], e[4]] > known[e[0], e[1], e[4]]]
-    print(f'{"Ошибки есть" if new or bad else "Чисто"}: файлов {checked}, {time.time() - started:.0f} с', file=sys.stderr)
+    how = (', до SIL' if opt.deep else '') + (f', Swift {number}' if heavy else '')
+    print(f'{"Ошибки есть" if new or bad else "Чисто"}: файлов {checked}{how}, {time.time() - started:.0f} с', file=sys.stderr)
     return 1 if new or bad else 0
 
 

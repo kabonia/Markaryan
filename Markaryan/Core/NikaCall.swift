@@ -194,7 +194,7 @@ extension NikaCall {
     /// Число, ради которого спросили: «Потрачено 412 000 рублей из 1 200 000» → «412 000 ₽», «из 1 200 000 ₽». Чисел с единицей
     /// больше двух — какое из них главное, не гадаем: nil.
     static func figure(_ said: String, tr: (String) -> String) -> (title: String, detail: String)? {
-        let number = #"\d(?:[\d  \u{202F}.,]*\d)?"#, unit = #"₽|руб(?:\.|лей|ля|ль)?|€|\$|₸|元|м²|кв\. ?м|%"#
+        let number = #"\d(?:[\d \u00A0\u202F.,]*\d)?"#, unit = #"₽|руб(?:\.|лей|ля|ль)?|€|\$|₸|元|м²|кв\. ?м|%"#
         guard let search = try? NSRegularExpression(pattern: "(\(number))(?: |\u{00A0})?(\(unit))"),
               let whole = try? NSRegularExpression(pattern: "^,? ?(?:из|of|de|共) (\(number))") else { return nil }
         let text = said as NSString
@@ -239,7 +239,9 @@ extension AppGuide {
     static func opened(_ command: AssistantCommand, male: Bool, tr: (String) -> String) -> String? {
         func text(_ ru: String) -> String { opened(ru, male: male, tr: tr) }
         switch command {
-        case .openTab(let tab): return text(name(tab).ru)
+        case .openTab(let tab):
+            let own = shown(tab, tr)
+            return own == name(tab).ru ? text(own) : tr(male ? "Открыл: %@" : "Открыла: %@").replacingOccurrences(of: "%@", with: own)
         case .openFeature(let id): return place(id).map { text($0.ru) }
         case .openRoom(let room, _): return tr("Вот: %@").replacingOccurrences(of: "%@", with: AssistantVocabulary.roomTitle(room) ?? room)
         case .openStudio: return tr("Вот студия")

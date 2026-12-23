@@ -188,10 +188,10 @@ extension DocEstimateResult {
         if let unpriced {
             // Позиции без цены — только среди оставшихся.
             let hasLines = r.sections.contains { $0.title == Self.logisticsTitle }
-            let left = r.sections.flatMap(\.items).filter { $0.price?.missing == true }.count
-                + r.materials.filter { $0.price?.missing == true }.count
-                + (hasLines ? 0 : r.machines.filter { $0.price?.missing == true }.count)
-            r.unpriced = min(unpriced, left)
+            let positions = r.sections.flatMap(\.items).filter { $0.price?.missing == true }.count
+            let purchases = r.materials.filter { $0.price?.missing == true }.count
+            let rented = hasLines ? 0 : r.machines.filter { $0.price?.missing == true }.count
+            r.unpriced = min(unpriced, positions + purchases + rented)
         }
 
         // Опции и «не надо» — списками по порядку сметы.

@@ -286,7 +286,8 @@ for state in states {
     for male in [false, true] {
         let shown = NikaCall.line(state, name: "Ника", male: male, meanwhile: .speaking)
         for words in [shown.title, shown.detail] where words.count > 1 { for language in ["en", "es", "zh-Hans"] { check(catalog[language]?[words] != nil, "«\(words)» has no \(language) translation") } }
-        check(shown.title.count <= 22 && shown.detail.count <= 26, "fits the pill: «\(shown.title)» · «\(shown.detail)»")
+        // Крупная строка сжимается до 0,8 — «Сначала закончите здесь» встаёт целиком.
+        check(shown.title.count <= 23 && shown.detail.count <= 26, "fits the pill: «\(shown.title)» · «\(shown.detail)»")
     }
 }
 
