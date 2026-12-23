@@ -384547,6 +384547,167 @@
           }
         }
       }
+    },
+    "У комнат нет размеров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rooms have no dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las habitaciones no tienen medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间还没有尺寸"
+          }
+        }
+      }
+    },
+    "Обмерьте комнату или впишите размеры — и сумма появится здесь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measure a room or enter its dimensions — the total will show up here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mida una habitación o escriba sus medidas y el total aparecerá aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测量房间或填写尺寸，总价就会显示在这里。"
+          }
+        }
+      }
+    },
+    "Мастера дороже или дешевле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contractors charge more or less"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los maestros cobran más o menos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅收费更高或更低"
+          }
+        }
+      }
+    },
+    "Все цены работ станут вашими — с этой поправкой. Например, ваши мастера берут на 15 % дороже обычного.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All labor prices will become yours, with this adjustment. For example, your contractors charge 15% more than usual."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los precios de mano de obra pasarán a ser suyos, con este ajuste. Por ejemplo, sus maestros cobran un 15 % más de lo habitual."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有人工价格都会按此调整并变为您的价格。例如，您的师傅比平常贵 15%。"
+          }
+        }
+      }
+    },
+    "Вы поменяли документы или настройки. Посчитайте ещё раз — это бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You changed the documents or settings. Calculate again — it’s free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ha cambiado los documentos o los ajustes. Calcule de nuevo: es gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您更改了文件或设置。请重新计算，免费。"
+          }
+        }
+      }
+    },
+    "Её удалили или она на другом iPhone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was deleted or it’s on another iPhone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se eliminó o está en otro iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它已被删除，或在另一部 iPhone 上。"
+          }
+        }
+      }
+    },
+    "У комнат нет размеров — обмерьте их или выберите «По площади»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rooms have no dimensions — measure them or choose “By area”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las habitaciones no tienen medidas: mídalas o elija «Por superficie»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间还没有尺寸——请测量，或选择“按面积”"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -70,7 +70,12 @@ struct RepairQuoteView: View {
     @State private var loaded = false
     @FocusState private var typing: Bool
 
-    private var current: Scope { store.floorPlans.isEmpty ? .area : (scope ?? .whole) }
+    private var current: Scope {
+        guard !store.floorPlans.isEmpty else { return .area }
+        // Комнату успели удалить — снова считаем всё.
+        if case .room(let id) = scope, !store.floorPlans.contains(where: { $0.id == id }) { return .whole }
+        return scope ?? .whole
+    }
     private var quote: RepairQuote? { quotes.first { $0.tier == tier } }
     private var problem: String? { current == .area ? input.place.problem(input.area) : nil }
 
@@ -251,9 +256,16 @@ struct RepairQuoteView: View {
                 PrimaryButton(title: "Открыть смету", icon: "doc.text") { open(.savedEstimate(kept.id)) }
             } else {
                 PrimaryButton(title: store.inObject ? "Сохранить в объект" : "Сохранить", icon: "square.and.arrow.down") { save() }
-                    .maketDisabled(problem ?? (quote == nil ? "Считаем…".tr : nil), dims: false)
+                    .maketDisabled(problem ?? blocked, dims: false)
             }
         }
+    }
+
+    /// Суммы нет: ещё считаем или у комнат нет размеров.
+    private var blocked: String? {
+        guard quote?.isEmpty != false else { return nil }
+        let sized = rooms.isEmpty || quote == nil
+        return (sized ? "Считаем…" : "У комнат нет размеров — обмерьте их или выберите «По площади»").tr
     }
 
     private func save() {

@@ -106,7 +106,7 @@ struct PriceSourcesView: View {
 }
 
 /// «Прайс работ»: цены за работу без материалов по этапам ремонта — обычная, города или ваша. Правка строки, своя работа,
-/// «+10 % ко всем», поправка бригады, таблица (Excel, Numbers).
+/// «+10 % ко всем», поправка мастеров, таблица (Excel, Numbers).
 struct WorksPriceListView: View {
     @EnvironmentObject private var store: AppStore
     @State private var search = ""
@@ -179,7 +179,7 @@ struct WorksPriceListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { crewSheet = true } label: { Label("Бригада дороже или дешевле", systemImage: "person.2") }
+                    Button { crewSheet = true } label: { Label("Мастера дороже или дешевле", systemImage: "person.2") }
                     Divider()
                     Button { importing = true } label: { Label("Загрузить таблицу", systemImage: "square.and.arrow.down") }
                     Button { exportCSV() } label: { Label("Отправить таблицей", systemImage: "square.and.arrow.up") }
@@ -234,7 +234,7 @@ struct WorksPriceListView: View {
         Haptics.success()
         let percent = Int(((k - 1) * 100).rounded())
         let text = percent > 0 ? String(format: "Цены подняты на %lld %%".tr, percent) : "Цены работ изменены".tr
-        UndoCenter.shared.deleted(text) {
+        UndoCenter.shared.offer(text) {
             WorkPriceOverrides.all = old
             store.objectWillChange.send()
             reload()
@@ -397,11 +397,7 @@ struct WorkRateEditor: View {
                         }
                         if rate.custom == true {
                             Button("Удалить свою работу", role: .destructive) {
-                                WorksPriceBook.customRates = WorksPriceBook.customRates.filter { $0.id != rate.id }
-                                store.setWorkPrice(WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil), objectOnly: true)
-                                store.setWorkPrice(WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil))
-                                changed()
-                                dismiss()
+                                removeOwn()
                             }
                         }
                     }
@@ -415,6 +411,27 @@ struct WorkRateEditor: View {
             .onAppear { load(); focused = true }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// Своя работа уходит вместе с ценой — и возвращается с ней по «Отменить».
+    private func removeOwn() {
+        let store = self.store, changed = self.changed
+        let rates = WorksPriceBook.customRates, prices = WorkPriceOverrides.all, objectPrices = store.objectPriceSettings.overrides
+        let empty = WorkPriceOverride(code: rate.id, title: rate.title, unit: rate.unit, labor: nil, material: nil)
+        WorksPriceBook.customRates = rates.filter { $0.id != rate.id }
+        store.setWorkPrice(empty, objectOnly: true)
+        store.setWorkPrice(empty)
+        changed()
+        dismiss()
+        UndoCenter.shared.deleted("Работа удалена".tr) {
+            WorksPriceBook.customRates = rates
+            WorkPriceOverrides.all = prices
+            var settings = store.objectPriceSettings
+            settings.overrides = objectPrices
+            store.objectPriceSettings = settings
+            store.objectWillChange.send()
+            changed()
+        }
     }
 
     private func save() {
@@ -434,7 +451,7 @@ struct WorkRateEditor: View {
     }
 }
 
-/// «Бригада дороже или дешевле»: одна поправка на все цены.
+/// «Мастера дороже или дешевле»: одна поправка на все цены.
 struct CrewFactorSheet: View {
     let apply: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -453,13 +470,13 @@ struct CrewFactorSheet: View {
                 Section {
                     Text(Self.words(value)).font(.title2.weight(.heavy)).monospacedDigit().frame(maxWidth: .infinity)
                     Slider(value: $value, in: 0.5...2, step: 0.05).tint(Theme.fill)
-                        .accessibilityLabel(Text("Бригада дороже или дешевле"))
+                        .accessibilityLabel(Text("Мастера дороже или дешевле"))
                         .accessibilityValue(Text(Self.words(value)))
                 } footer: {
-                    Text("Все цены работ станут вашими — с этой поправкой. Например, бригада берёт на 15 % дороже обычного.")
+                    Text("Все цены работ станут вашими — с этой поправкой. Например, ваши мастера берут на 15 % дороже обычного.")
                 }
             }
-            .navigationTitle("Бригада дороже или дешевле").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Мастера дороже или дешевле").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Применить") { apply(value); dismiss() }.disabled(abs(value - 1) < 0.001) }
