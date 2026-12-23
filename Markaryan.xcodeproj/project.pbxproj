@@ -1115,7 +1115,7 @@
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
 		C2635CE6C6656F9931A6C318 /* Markaryan/Views/HelpGuides.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HelpGuides.swift; sourceTree = "<group>"; };
 		C237B1F3319814E930E0B024 /* Markaryan/Core/OnboardingGoal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/OnboardingGoal.swift; sourceTree = "<group>"; };
-		C2A2A6951BEA313C928F9D0B /* Markaryan/Core/ServerAccount+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ServerAccount+App.swift; sourceTree = "<group>"; };
+		C2A2A6951BEA313C928F9D0B /* Markaryan/Core/ServerAccount+App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Markaryan/Core/ServerAccount+App.swift"; sourceTree = "<group>"; };
 		C2844ACCA39CE981E3E63668 /* Markaryan/Core/ServerAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ServerAccount.swift; sourceTree = "<group>"; };
 		C247B0D0F107873DBB71B4BF /* Markaryan/Views/EngineComparisonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/EngineComparisonView.swift; sourceTree = "<group>"; };
 		C2C2FA55B616D254AB4C1072 /* Markaryan/Views/SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SettingsViews.swift; sourceTree = "<group>"; };
