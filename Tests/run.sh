@@ -24,6 +24,10 @@ fi
 swiftc -swift-version 5 -O "$CORE/FoldingRuler.swift" Tests/Splash/main.swift -o "$OUT/markaryan-splash-tests"
 "$OUT/markaryan-splash-tests"
 
+# Строительный уровень: режим сам и без дрожания, углы и нужный уклон, что поднять, сглаживание, настройка в два положения.
+swiftc -swift-version 5 -O "$CORE/LevelMath.swift" Tests/Level/main.swift -o "$OUT/markaryan-level-tests"
+"$OUT/markaryan-level-tests"
+
 # Поверхности любой формы: свод, полукруг, купол, конус, шатёр, волна, контур; арочный навес и листы по дуге.
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" "$CORE/SurfaceShapes.swift" Tests/SurfaceShapes/main.swift -o "$OUT/markaryan-surface-tests"
 "$OUT/markaryan-surface-tests"

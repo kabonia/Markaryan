@@ -133,6 +133,7 @@ struct PlaceScreen: View {
         case .comparePlan: return AnyView(AsBuiltCheckHubView())
         // Ровность стен — пока внутри проверки по нормам: рейка и камера стоят там рядом.
         case .level: return AnyView(AcceptanceView())
+        case .bubbleLevel: return AnyView(LevelPage())
         case .checklists: return AnyView(ChecklistView())
         case .reports: return AnyView(DailyReportsView())
         case .report(let id): return AnyView(DailyReportView(reportID: id))

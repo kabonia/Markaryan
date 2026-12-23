@@ -186,7 +186,8 @@ let MKLaunchOptionsDirectionsModeDriving: String
 class MKLocalSearch: NSObject { class Request: NSObject { init(completion: MKLocalSearchCompletion); init(); var naturalLanguageQuery: String?; var region: MKCoordinateRegion; var resultTypes: ResultType }; struct ResultType: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let address: ResultType; static let pointOfInterest: ResultType }; class Response: NSObject { var mapItems: [MKMapItem] { get } }; init(request: Request); func start() async throws -> Response; func start(completionHandler: @escaping (Response?, Error?) -> Void); func cancel() }
 struct CMAcceleration { var x: Double; var y: Double; var z: Double }
 class CMAttitude: NSObject { var roll: Double { get }; var pitch: Double { get }; var yaw: Double { get } }
-class CMDeviceMotion: NSObject { var gravity: CMAcceleration { get }; var attitude: CMAttitude { get } }
+struct CMRotationRate { var x: Double; var y: Double; var z: Double }
+class CMDeviceMotion: NSObject { var timestamp: TimeInterval { get }; var gravity: CMAcceleration { get }; var rotationRate: CMRotationRate { get }; var attitude: CMAttitude { get } }
 class CMMotionManager: NSObject { var isDeviceMotionAvailable: Bool { get }; var isDeviceMotionActive: Bool { get }; var deviceMotionUpdateInterval: TimeInterval; func startDeviceMotionUpdates(to: OperationQueue, withHandler: @escaping (CMDeviceMotion?, Error?) -> Void); func startDeviceMotionUpdates(); func stopDeviceMotionUpdates(); var deviceMotion: CMDeviceMotion? { get } }
 class AVCaptureInput: NSObject { }
 class AVCaptureOutput: NSObject { }

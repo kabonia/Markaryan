@@ -98,6 +98,12 @@ banners = [p for p, t in SOURCES.items() for _ in re.findall(r"HelperNoticeBanne
 check("Окно сообщений", banners == ["Markaryan/Core/NoticeWindow.swift"] and "NoticeWindow.shared.install()" in SOURCES["Markaryan/MarkaryanApp.swift"],
       f"сообщения должны жить только в своём окне, а стоят в: {', '.join(banners) or 'нигде'}")
 
+# --- «Уровень» --------------------------------------------------------------------------------------------------------
+
+check("Экран «Уровень»", "case .bubbleLevel: return AnyView(LevelPage())" in SOURCES["Markaryan/Views/PlaceScreen.swift"]
+      and "case .bubbleLevel: return .ruler" not in SOURCES["Markaryan/Views/AppNavigator.swift"],
+      "место .bubbleLevel открывает рулетку, а не уровень", when=bool(anywhere(r"struct LevelPage")))
+
 # --- «Ссылка мастеру» -------------------------------------------------------------------------------------------------
 
 crew = bool(anywhere(r"class CrewInbox"))

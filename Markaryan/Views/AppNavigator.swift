@@ -394,10 +394,5 @@ import UIKit
 
 private extension AppPlace {
     /// Экраны новых функций приезжают отдельно: пока экрана нет, место открывает ближайший готовый. Приехал — строку убрать.
-    var ready: AppPlace {
-        switch self {
-        case .bubbleLevel: return .ruler
-        default: return self
-        }
-    }
+    var ready: AppPlace { self }
 }
