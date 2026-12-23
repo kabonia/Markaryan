@@ -6,7 +6,7 @@ import SwiftUI
 import UserNotifications
 
 // MARK: - «Настройки», «Уведомления», «Разрешения»
-// Что присылать и когда со звуком — Core/NotifyPrefs.swift, что просим у iPhone и зачем — `PhoneAccess` (Core/DataFacts.swift).
+// Что присылать и когда со звуком — Core/NotifyPrefs.swift, «Без подробностей» и фон — NotifyExtras.swift, что просим у iPhone и зачем — `PhoneAccess` (Core/DataFacts.swift).
 
 /// Страница приложения в «Настройках» iPhone.
 @MainActor func openPhoneSettings() {
@@ -110,7 +110,6 @@ private struct TextSizeHint: View {
 // MARK: - Уведомления
 
 struct MaketNotificationsView: View {
-    @EnvironmentObject private var store: AppStore
     @State private var states: [NotifyKind: Bool] = [:]
     @State private var quiet = NotifyPrefs.quiet
     @State private var allowed: UNAuthorizationStatus = .authorized
@@ -126,6 +125,7 @@ struct MaketNotificationsView: View {
                 }
                 .opacity(allowed == .denied ? 0.65 : 1)
                 quietCard
+                NotifyExtras()
             }
             .padding(16)
             .readableWidth(720)
@@ -137,7 +137,7 @@ struct MaketNotificationsView: View {
         .helperScreen("Уведомления")
         .task { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in Task { await reload() } }
-        .onChange(of: quiet) { _, value in NotifyPrefs.quiet = value; resync() }
+        .onChange(of: quiet) { _, value in NotifyPrefs.quiet = value; Haptics.selection() }
     }
 
     private var denied: some View {
@@ -183,30 +183,19 @@ struct MaketNotificationsView: View {
         .padding(14).softCard(radius: 22)
     }
 
+    /// Напоминания пересоберутся сами (`NotifyPrefs.changed`); включили вид, а iPhone ещё не спрашивал — спросит.
     private func set(_ kind: NotifyKind, _ on: Bool) {
         states[kind] = on
         NotifyPrefs.set(kind, on)
         Haptics.selection()
-        switch kind {
-        case .tasks: store.syncReminders()
-        case .payments, .deliveries: store.syncMoneyReminders()
-        default: break
-        }
-    }
-
-    /// Поставленные раньше напоминания помнят прежний звук и прежнее «включено» — пересобрать.
-    private func resync() {
-        store.syncReminders()
-        store.syncMoneyReminders()
     }
 
     private func reload() async { allowed = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
 
     private func ask() {
         Task {
-            let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+            if await NotifyPermission.ask() { Haptics.success() }
             await reload()
-            if granted { Haptics.success(); resync() }
         }
     }
 }
@@ -344,7 +333,7 @@ struct MaketPermissionsView: View {
         // Только «добавлять снимки»: ко всей фототеке доступа не просим.
         case .photos: PHPhotoLibrary.requestAuthorization(for: .addOnly) { _ in done() }
         case .speech: SFSpeechRecognizer.requestAuthorization { _ in done() }
-        case .notifications: UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in done() }
+        case .notifications: Task { await NotifyPermission.ask(); await reload() }
         case .location: break
         }
     }

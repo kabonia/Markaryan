@@ -557,6 +557,13 @@
 		C1CF3BDADEB9B537A72AF992 /* Markaryan/Views/PaidArchiveViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CF3BDADEB9B537A72AF992 /* Markaryan/Views/PaidArchiveViewer.swift */; };
 		C1A6CB32D0C324FF016C6E03 /* Markaryan/Views/CreditsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A6CB32D0C324FF016C6E03 /* Markaryan/Views/CreditsView.swift */; };
 		C110A62433C237A3733968F0 /* Markaryan/Views/AIGateBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = C210A62433C237A3733968F0 /* Markaryan/Views/AIGateBox.swift */; };
+		C16A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift */; };
+		C15147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift */; };
+		C1D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift */; };
+		C18F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift */; };
+		C14D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift */; };
+		C18F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift */; };
+		C1F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift */; };
 		C1ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift */; };
 		C16EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift */; };
 		C1ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift */; };
@@ -1115,6 +1122,13 @@
 		C2CF3BDADEB9B537A72AF992 /* Markaryan/Views/PaidArchiveViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PaidArchiveViewer.swift; sourceTree = "<group>"; };
 		C2A6CB32D0C324FF016C6E03 /* Markaryan/Views/CreditsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CreditsView.swift; sourceTree = "<group>"; };
 		C210A62433C237A3733968F0 /* Markaryan/Views/AIGateBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/AIGateBox.swift; sourceTree = "<group>"; };
+		C26A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NotifyExtras.swift; sourceTree = "<group>"; };
+		C25147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReminderCenter.swift; sourceTree = "<group>"; };
+		C2D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BackgroundRefresh.swift; sourceTree = "<group>"; };
+		C28F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NewsCenter.swift; sourceTree = "<group>"; };
+		C24D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReminderPlan.swift; sourceTree = "<group>"; };
+		C28F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaTips.swift; sourceTree = "<group>"; };
+		C2F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NewsRules.swift; sourceTree = "<group>"; };
 		C2ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NikaDoor.swift; sourceTree = "<group>"; };
 		C26EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaPlacement.swift; sourceTree = "<group>"; };
 		C2ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaStage.swift; sourceTree = "<group>"; };
@@ -1751,6 +1765,13 @@
 				C2CF3BDADEB9B537A72AF992 /* Markaryan/Views/PaidArchiveViewer.swift */,
 				C2A6CB32D0C324FF016C6E03 /* Markaryan/Views/CreditsView.swift */,
 				C210A62433C237A3733968F0 /* Markaryan/Views/AIGateBox.swift */,
+				C26A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift */,
+				C25147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift */,
+				C2D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift */,
+				C28F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift */,
+				C24D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift */,
+				C28F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift */,
+				C2F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift */,
 				C2ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift */,
 				C26EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift */,
 				C2ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift */,
@@ -2765,6 +2786,13 @@
 				C1CF3BDADEB9B537A72AF992 /* Markaryan/Views/PaidArchiveViewer.swift in Sources */,
 				C1A6CB32D0C324FF016C6E03 /* Markaryan/Views/CreditsView.swift in Sources */,
 				C110A62433C237A3733968F0 /* Markaryan/Views/AIGateBox.swift in Sources */,
+				C16A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift in Sources */,
+				C15147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift in Sources */,
+				C1D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift in Sources */,
+				C18F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift in Sources */,
+				C14D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift in Sources */,
+				C18F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift in Sources */,
+				C1F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift in Sources */,
 				C1ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift in Sources */,
 				C16EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift in Sources */,
 				C1ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift in Sources */,

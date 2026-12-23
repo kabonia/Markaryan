@@ -12,7 +12,7 @@ BASE_IMPORTS = 'Swift _Concurrency _StringProcessing Foundation FoundationNetwor
 FRAMEWORKS = '''SwiftUI UIKit SceneKit PhotosUI Combine AVFoundation CoreImage Photos ImageIO ARKit UniformTypeIdentifiers Metal
 UserNotifications RealityKit QuickLook PDFKit ActivityKit StoreKit CryptoKit CoreLocation ModelIO WidgetKit MapKit AVKit os Speech
 Security RoomPlan Network ContactsUI Contacts AppIntents Accelerate VisionKit Vision QuickLookThumbnailing QuartzCore MessageUI
-ImagePlayground DeviceCheck CoreText CoreMotion CoreML CoreGraphics simd MetalKit CoreVideo CoreMedia SafariServices MediaPlayer'''.split()
+ImagePlayground DeviceCheck CoreText CoreMotion CoreML CoreGraphics simd MetalKit CoreVideo CoreMedia SafariServices MediaPlayer BackgroundTasks'''.split()
 SLOW = 'unable to type-check this expression in reasonable time'
 SLOW_LIMIT = 15          # секунд на выражение у нового компилятора
 FRESH = (6, 4)           # с этой версии типы в длинных выражениях подбираются быстрее, чем в Xcode 26 (Swift 6.2)

@@ -531,6 +531,20 @@ final class DocEstimateCenter: ObservableObject {
         apply(status)
     }
 
+    /// iPhone разбудил приложение: спросить о сметах, которые считаются, — ответ могли отложить, а смета уже готова.
+    func catchUp() async {
+        guard let base = AIServerConfig.marketURL else { return }
+        for job in running where job.error == nil {
+            guard !Task.isCancelled,
+                  let answer = try? await URLSession.shared.data(for: Self.request(base, "v1/ai/smeta/\(job.id)", timeout: 10)),
+                  let status = try? Self.decode(answer.0, answer.1) else { continue }
+            if status.status == "running" { apply(status) } else if running.contains(where: { $0.id == job.id && $0.error == nil }) {
+                showTask(job)
+                apply(status)
+            }
+        }
+    }
+
     /// Ответ на «Запустить» потерялся: спрашиваем сервер по номеру. Смета считается или готова — следим за ней;
     /// не запущена — забываем (ничего не списано); сервер её не знает — тоже забываем; нет связи — спросим в следующий раз.
     private func recoverStarts() {
@@ -814,15 +828,17 @@ final class DocEstimateCenter: ObservableObject {
             var failingSince: Date? = nil
             var pause: Double = 5
             while !Task.isCancelled {
-                var wait = Self.request(base, "v1/ai/smeta/\(id)/wait", timeout: 300)
+                var wait = Self.request(base, "v1/ai/smeta/\(id)/wait", timeout: 900)
                 wait.httpMethod = "POST"
                 wait.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                wait.httpBody = Data("{}".utf8)
+                // Один запрос до конца: новый из свёрнутого приложения iOS отложила бы. Прежний сервер ответит через 4 минуты.
+                wait.httpBody = Data(#"{"until":"end"}"#.utf8)
                 do {
                     let (data, response) = try await BackgroundAI.shared.send(wait, title: "Смета по документам")
                     // Сервер не знает эту смету (удалена, устарела) — дальше ждать нечего.
-                    if response.statusCode == 404 || response.statusCode == 410 {
-                        await self?.fail(id, AIErrorText.server(data, status: response.statusCode)); break
+                    let code = WaitAnswer.status(data, http: response.statusCode)
+                    if code == 404 || code == 410 {
+                        await self?.fail(id, AIErrorText.server(data, status: code)); break
                     }
                     let status = try Self.decode(data, response)
                     failingSince = nil; pause = 5
@@ -927,7 +943,7 @@ final class DocEstimateCenter: ObservableObject {
     }
 
     nonisolated private static func decode(_ data: Data, _ response: URLResponse) throws -> DocJobStatus {
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let code = WaitAnswer.status(data, http: (response as? HTTPURLResponse)?.statusCode ?? 0)
         guard (200...299).contains(code) else {
             let text = AIErrorText.server(data, status: code)
             throw code == 402 ? DocEstimateError.credits(text) : DocEstimateError.server(text)
