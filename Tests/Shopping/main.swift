@@ -32,6 +32,8 @@ check(ShoppingPackage.infer(name: "Плиточный клей", unit: "кг", q
 check(ShoppingPackage.infer(name: "Пескобетон М300", unit: "кг", quantity: 600)?.size == 40, "пескобетон — мешки 40 кг")
 check(ShoppingPackage.infer(name: "Керамогранит 600×600", unit: "м²", quantity: 5)?.kind == .box, "плитка — коробки")
 check(ShoppingPackage.infer(name: "Обои флизелиновые", unit: "м²", quantity: 30)?.kind == .roll, "обои — рулоны")
+check(UnitWords.after(5, "коробка") == "коробок" && UnitWords.after(2.5, "рулон") == "рулона" && UnitWords.after(21, "точка") == "точка", "единицы после числа склоняются")
+check(UnitWords.after(5, "м²") == "м²" && UnitWords.after(3, "шт") == "шт", "сокращения не склоняются")
 check(ShoppingPackage.infer(name: "Краска интерьерная", unit: "л", quantity: 11)?.size == 9, "краска — ведро 9 л")
 check(ShoppingPackage.infer(name: "Кирпич", unit: "шт", quantity: 500) == nil, "кирпич — без упаковки")
 
