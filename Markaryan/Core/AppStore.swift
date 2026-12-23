@@ -942,10 +942,6 @@ extension SmetaProBackup {
     /// не показывать «ваш город». Адрес объекта (улица, дом) сюда не попадает никогда: он уходил бы в публичные
     /// страницы тендеров и в запросы цен.
     var projectCity: String { projectCityOrNil ?? Brand.city }
-    var projectProgress: Double {
-        milestones.isEmpty ? 0 : Double(milestones.filter(\.completed).count) / Double(milestones.count)
-    }
-    var nextMilestone: ProjectMilestone? { milestones.first { !$0.completed } }
     var budgetPlanned: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.planned } }
     var budgetActual: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.actual } }
 

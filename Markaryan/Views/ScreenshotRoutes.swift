@@ -942,7 +942,7 @@ struct MaketA2Route: View {
         "home": .tab(.home), "design": .tab(.design), "money": .tab(.money), "works": .tab(.works), "search": .tab(.search),
         "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
         "features": .allFunctions, "example": .example, "archive": .archive, "loose": .library(AppStore.looseWorkID),
-        "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
+        "found": .tab(.search), "nothing": .tab(.search), "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
         "documents": .documents, "send": .send, "send-cad": .cad, "drawings": .drawings, "networks": .networks,
     ]
     let route: String
@@ -966,7 +966,25 @@ struct MaketA2Route: View {
         .onAppear {
             guard !seeded else { return }
             Self.seed(store)
+            prepare()
             seeded = true
+        }
+    }
+
+    /// Чего не видно на самом примере: второй объект, архив, сделанное без объекта, найденное по слову.
+    private func prepare() {
+        switch route {
+        case "objects": store.addObject(name: "Дача", kind: .house)
+        case "archive": MaketObjectArchive.shared.archive(store.addObject(name: "Дача", kind: .house))
+        case "loose":
+            let home = store.activeProjectID, rooms = store.floorPlans.prefix(2)
+            store.workWithoutObject()
+            store.floorPlans = rooms.map { room in var copy = room; copy.id = UUID(); copy.apartmentID = nil; return copy }
+            store.projectTasks = [ProjectTask(title: "Купить клей для плитки")]
+            if let home { store.selectProject(home) }
+        case "found": AppSearchView.startQuery = "плитка"
+        case "nothing": AppSearchView.startQuery = "ъъъ"
+        default: break
         }
     }
 

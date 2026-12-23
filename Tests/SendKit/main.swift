@@ -47,14 +47,14 @@ func kit(_ recipient: SendRecipient) -> String { ContractorKit.text(object, audi
 check(masters.allSatisfy { !kit($0).contains("₽") && kit($0).contains("Кухня") }, "Not a single sum in a master's file")
 check(kit(.me).contains("1234567 ₽") && [.client, .contractor].allSatisfy { !kit($0).contains("1234567") && !kit($0).contains("987 654") && kit($0).contains("30000 ₽") },
       "The owner keeps the budget; the client and the contractor see only the payments of the contract")
-var report = ObjectReport.Input(name: "Квартира на Лесной", address: "ул. Лесная, 1", area: "54", stage: "Отделка", progress: 0.405)
+var report = ObjectReport.Input(name: "Квартира на Лесной", address: "ул. Лесная, 1", area: "54", ready: "Этап 5 из 6 · Ремонт · работ сделано 40 %")
 report.stages = [(title: "Демонтаж", done: true), (title: "Отделка", done: false)]
 report.budget = object.budget
 report.last = (date: "12 дек.", text: "Плитку выбрали")
 func told(_ recipient: SendRecipient) -> String { ObjectReport.text(report, money: recipient.money, format: { "\(Int($0)) ₽" }) }
 check(SendRecipient.allCases.allSatisfy { ($0 == .me) == told($0).contains("₽") }, "The report as a message: sums only for myself")
 check(told(.me).contains("Отделка: 1234567 ₽ / 456789 ₽") && told(.me).contains("Итого: 1234567 ₽ / 456789 ₽"), "My report keeps the budget")
-check(told(.master).hasPrefix("Отчёт по объекту «Квартира на Лесной»\nАдрес: ул. Лесная, 1\nПлощадь: 54 м²\nЭтап: Отделка · готово 41 %\n\nЭтапы:\n✓ Демонтаж\n○ Отделка")
+check(told(.master).hasPrefix("Отчёт по объекту «Квартира на Лесной»\nАдрес: ул. Лесная, 1\nПлощадь: 54 м²\nЭтап 5 из 6 · Ремонт · работ сделано 40 %\n\nЭтапы:\n✓ Демонтаж\n○ Отделка")
       && told(.master).contains("Последняя запись, 12 дек.: Плитку выбрали"), "The report says what is ready: \(told(.master))")
 
 // MARK: Что отмечено сразу

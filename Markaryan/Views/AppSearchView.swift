@@ -15,10 +15,17 @@ struct AppSearchView: View {
     @AppStorage(AppSearchRecents.key) private var recentRaw = ""
     @Environment(\.openPlace) private var open
     @FocusState private var focused: Bool
-    @State private var query = ""
+    @State private var query = AppSearchView.startQuery
     @State private var filter: SearchBoard.Block?
     /// Запись из архивного объекта: сначала спросить.
     @State private var archived: SearchTarget?
+
+    /// Запрос для снимка «нашлось»; в жизни поле пустое.
+    #if DEBUG
+    static var startQuery = ""
+    #else
+    private static let startQuery = ""
+    #endif
 
     private var topic: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var searching: Bool { focused || !topic.isEmpty || voice.listening }
@@ -44,7 +51,11 @@ struct AppSearchView: View {
         .maketStatusBarPlate()
         .helperScreen("Поиск")
         .animation(.snappy(duration: 0.25), value: searching)
-        .onAppear { finder.load(store); files.load(store) }
+        .onAppear {
+            finder.load(store)
+            files.load(store)
+            if !query.isEmpty { finder.search(query) }
+        }
         .onDisappear { voice.stop() }
         .onChange(of: query) { _, new in
             finder.search(new)
