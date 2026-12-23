@@ -666,13 +666,14 @@ struct SpendMerge {
         spends = dropSameReceipt(spends, &out, now)
         var revived = Set<String>()
         for id in spends.map(\.itemID) where !out.items.contains(where: { $0.id == id }) {
-            // Кто удалил статью, зная о трате, — удалил и её (старая версия надгробий тратам не ставит).
-            let gone = Set(spends.filter { spend in
+            // Кто удалил статью, зная о трате в ней, — удалил и её (старая версия надгробий тратам не ставит).
+            let gone = spends.filter { spend in
                 spend.itemID == id && [local, remote].contains { side in
                     side.item(id) == nil && side.deleted[Self.itemKey + id] != nil && side.knows(spend)
+                        && !side.money.spends.contains { $0.id == spend.id && $0.itemID != id }
                 }
-            }.map(\.id))
-            spends.removeAll { gone.contains($0.id) }
+            }
+            spends = without(gone, spends, &out, now)
             guard spends.contains(where: { $0.itemID == id }) else { continue }
             out.items.append(remote.item(id) ?? local.item(id) ?? ProjectBudgetItem(id: id, title: PurchaseArticle.other))
             out.touch(Self.itemKey + id, now)
@@ -700,23 +701,28 @@ struct SpendMerge {
     /// Отметил больше (доплатил удержанное) — прибавляется только разница.
     private func settleOldPayments(_ spends: inout [SpendRecord], _ out: inout Settled, _ now: Date) {
         for index in out.items.indices.reversed() {
-            let item = out.items[index]
-            guard item.id.hasPrefix(SpendBook.paymentPrefix), let stage = UUID(uuidString: String(item.id.dropFirst(SpendBook.paymentPrefix.count))) else { continue }
-            let own = spends.reduce(0) { $1.itemID == item.id ? $0 + $1.amount : $0 }
-            let paid = SpendBook.rounded(spends.reduce(0) { $1.stageID == stage ? $0 + $1.amount : $0 })
-            if paid > 0, item.actual - own >= SpendBook.noise {
-                let more = SpendBook.rounded(item.actual - paid)
-                let rest = SpendRecord(id: SpendBook.number("old payment", item.id, "\(paid)", "\(more)"), itemID: item.id, amount: more, date: nil,
-                                       what: item.title, stageID: stage, source: .payment, createdAt: now)
-                let isMore = more >= 1 && !spends.contains { $0.id == rest.id }
-                out.items[index].actual = SpendBook.rounded(isMore ? own + more : own)
-                if isMore {
+            let id = out.items[index].id
+            guard id.hasPrefix(SpendBook.paymentPrefix), let stage = UUID(uuidString: String(id.dropFirst(SpendBook.paymentPrefix.count))) else { continue }
+            let records = spends.filter { $0.stageID == stage }
+            if !records.isEmpty {
+                let paid = SpendBook.rounded(records.reduce(0) { $0 + $1.amount })
+                let known = records.compactMap { spend in [local, remote].compactMap { $0.time(Self.key(spend)) }.max() }.max() ?? .distantPast
+                let own = spends.reduce(0) { $1.itemID == id ? $0 + $1.amount : $0 }
+                let more = [local, remote].map { side -> Double in
+                    guard let item = side.item(id), !side.money.spends.contains(where: { $0.stageID == stage }),
+                          (side.stamps[Self.itemKey + id] ?? .distantPast) > known else { return 0 }
+                    return SpendBook.rounded(item.actual - paid)
+                }.max() ?? 0
+                if more >= 1 {
+                    let rest = SpendRecord(id: SpendBook.number("old payment", id, "\(paid)", "\(more)"), itemID: id, amount: more, date: nil,
+                                           what: out.items[index].title, stageID: stage, source: .payment, createdAt: now)
                     spends.append(rest)
                     out.touch(Self.key(rest), now)
                 }
+                out.items[index].actual = SpendBook.rounded(own + (more >= 1 ? more : 0))
             }
             // Своей статьи платежу больше не нужно: деньги — в статьях, которые выбрал человек.
-            if out.items[index].actual < SpendBook.noise, item.planned == 0, !spends.contains(where: { $0.itemID == item.id }) { out.items.remove(at: index) }
+            if out.items[index].actual < SpendBook.noise, out.items[index].planned == 0, !spends.contains(where: { $0.itemID == id }) { out.items.remove(at: index) }
         }
     }
 

@@ -10,7 +10,7 @@ let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 /// Счётчик сообщений о списке.
 final class Heard: @unchecked Sendable { var count = 0 }
 extension ShoppingItem {
-    func touchedLater(than date: Date) -> Bool { max(needAt ?? .distantPast, markAt ?? .distantPast) > date }
+    func touchedLater(than date: Date) -> Bool { max(needAt ?? .distantPast, markAt ?? .distantPast, priceAt ?? .distantPast) > date }
 }
 
 // 1. Единицы и округление.
@@ -340,6 +340,124 @@ do {
     NotificationCenter.default.removeObserver(token)
 }
 
+// 8б⁰. Цена, записи в «Потрачено» и отметка «куплено» — каждая со своим временем.
+do {
+    let key = UUID().uuidString
+    func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
+    let base: ShoppingList = {
+        var list = ShoppingList(projectKey: key, title: "", now: at(0))
+        list.addCustom(name: "Плиточный клей", unit: "шт", count: 6, price: 600, now: at(0))
+        list.setStatus(.bought, of: list.items[0].id, now: at(1))
+        return list
+    }()
+    let glue = base.items[0].id, one = UUID(), two = UUID()
+    /// Правка так, как она сохраняется в файл.
+    func edited(_ list: ShoppingList, _ minutes: Double, _ change: (inout ShoppingList) -> Void) -> ShoppingList {
+        var out = list
+        change(&out)
+        out.stampChanges(from: list, now: at(minutes))
+        return out
+    }
+    func both(_ a: ShoppingList, _ b: ShoppingList) -> ShoppingItem {
+        let x = ShoppingList.merged(local: a, remote: b, now: at(100))!, y = ShoppingList.merged(local: b, remote: a, now: at(100))!
+        check(x.items == y.items, "с обеих сторон одно и то же: \(x.items) ≠ \(y.items)")
+        return x.item(glue)!
+    }
+    // Он записал покупку, она позже вписала цену — остаётся и то и другое, второй раз записать не предложат.
+    var his = edited(base, 10) { $0.markSpendRecorded([glue], purchase: one, now: at(10)) }
+    var her = edited(base, 11) { $0.items[0].actualPrice = 650 }
+    var item = both(his, her)
+    check(item.purchaseID == one && item.actualPrice == 650 && item.unrecordedCount == 0, "запись и цена на месте")
+    // Каждый записал своей покупкой (докупал): обе записи, суммы складываются.
+    his = edited(base, 10) { $0.items[0].manualCount = 8; $0.setStatus(.bought, of: glue, now: at(10)); $0.markSpendRecorded([glue], purchase: one, now: at(10)) }
+    her = edited(his, 12) { $0.items[0].manualCount = 10; $0.setStatus(.bought, of: glue, now: at(12)); $0.markSpendRecorded([glue], purchase: two, now: at(12)) }
+    item = both(edited(his, 13) { $0.items[0].note = "серый" }, her)
+    check(item.recorded.map(\.count) == [8, 2] && item.spentRecorded == 6000 && item.purchaseID == two && item.note == "серый", "две покупки: \(item.recorded)")
+    // Запись сняли («Отменить»), а у второго она ещё есть — не возвращается.
+    let recorded = edited(base, 10) { $0.markSpendRecorded([glue], purchase: one, now: at(10)) }
+    let undone = edited(recorded, 20) { $0.restoreMarks([glue], from: base, now: at(20)) }
+    item = both(undone, recorded)
+    check(item.purchaseID == nil && item.unrecordedCount == 6, "отменённая запись не вернулась")
+    // Товар вернули: отметка и запись сняты, у второго — тоже.
+    let back = edited(recorded, 30) { $0.setStatus(.needed, of: glue, now: at(30)); check($0.unrecord(glue, now: at(30)).map(\.delta) == [-3600], "сколько вычесть") }
+    item = both(back, recorded)
+    check(item.status == .needed && item.purchaseID == nil && item.spentRecorded == 0, "не куплено у обоих")
+    var again = back
+    again.restoreMarks([glue], from: recorded, bought: true, now: at(31))
+    check(again.item(glue)!.isBought && again.item(glue)!.boughtCount == 6 && again.item(glue)!.purchaseID == one, "«Отменить» вернуло и «куплено», и запись")
+    // Прежняя версия записывала одной суммой, без номера покупки.
+    var old = base
+    old.items[0].spentRecorded = 3600
+    item = both(old, base)
+    check(item.spentRecorded == 3600 && item.unrecordedCount == 0, "записанное прежней версией второй раз не предложат")
+    let more = edited(old, 40) { $0.items[0].manualCount = 7; $0.setStatus(.bought, of: glue, now: at(40)); $0.markSpendRecorded([glue], purchase: two, now: at(40)) }
+    check(more.items[0].recorded.map(\.count) == [6, 1] && more.items[0].recordedCount == 1 && more.items[0].spentRecorded == 4200, "докупили к записанному прежней версией")
+    let copy = try! JSONDecoder().decode(ShoppingList.self, from: JSONEncoder().encode(more))
+    check(copy == more, "записи сохраняются в файл")
+
+    // Карточку товара сохранили, а соавтор за это время отметил покупку: меняется только вписанное.
+    var open = base
+    open.setStatus(.needed, of: glue, now: at(50))
+    let card = open.item(glue)!
+    var next = card
+    next.plannedPrice = 700
+    open.setStatus(.bought, of: glue, now: at(51))
+    open.markSpendRecorded([glue], purchase: one, now: at(51))
+    open.update(next, was: card, now: at(52))
+    check(open.item(glue)!.isBought && open.item(glue)!.purchaseID == one && open.item(glue)!.plannedPrice == 700, "«куплено» и запись не стёрлись")
+    var bought = open.item(glue)!
+    let shown = bought
+    bought.status = .needed
+    bought.boughtCount = 0
+    open.update(bought, was: shown, now: at(53))
+    check(open.item(glue)!.status == .needed && open.item(glue)!.plannedPrice == 700, "отметку сняли в карточке")
+    open.items = []
+    open.update(next, was: card, now: at(54))
+    check(open.items.map(\.id) == [glue], "товар убрали, а его правят — остаётся")
+}
+
+// 8б⁰¹. Список открыт в одной вкладке, материалы добавили из другой: старая копия экрана их не стирает.
+do {
+    let io = ShoppingListStore(directory: dir.appendingPathComponent("tabs")), key = "t1"
+    func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
+    var first = ShoppingList(projectKey: key, title: "Квартира", now: at(0))
+    first.addCustom(name: "Клей", unit: "шт", count: 2, price: 500, now: at(0))
+    try! io.save(first, now: at(0))
+    // Первый экран — тот же, что создал список; второй добавил краску; первый об этом не знает и отмечает клей.
+    var second = io.load(key)!
+    second.addCustom(name: "Краска", unit: "л", count: 9, now: at(1))
+    second.reminder = at(900)
+    try! io.save(second, now: at(1))
+    check(io.newer(than: first)?.items.count == 2 && io.newer(than: second) == nil, "экран узнаёт, что список поменялся")
+    let heard = Heard()
+    let token = NotificationCenter.default.addObserver(forName: ShoppingListStore.received, object: nil, queue: nil) { _ in heard.count += 1 }
+    first.setStatus(.bought, of: first.items[0].id, now: at(2))
+    try! io.save(first, now: at(2))
+    var saved = io.load(key)!
+    check(saved.items.map(\.name).sorted() == ["Клей", "Краска"] && saved.items.first { $0.name == "Клей" }!.isBought, "и краска на месте, и отметка")
+    check(saved.reminder == at(900) && saved.removed.isEmpty && heard.count == 1, "напоминание цело, открытый экран перечитает список")
+    // Старая копия убрала клей — уходит только он.
+    first.remove(first.items[0].id, now: at(3))
+    try! io.save(first, now: at(3))
+    saved = io.load(key)!
+    check(saved.items.map(\.name) == ["Краска"] && saved.removed.count == 1, "убрали одно — осталось другое: \(saved.items.map(\.name))")
+    // Экран, который перечитал список, сохраняет как обычно.
+    var fresh = saved
+    fresh.items[0].note = "белая"
+    try! io.save(fresh, now: at(4))
+    fresh.items[0].note = "матовая"
+    try! io.save(fresh, now: at(5))
+    check(io.load(key)!.items[0].note == "матовая" && heard.count == 2, "своя вторая правка — не чужая")
+    // Копия объекта: список другого объекта под той же меткой не путается.
+    var other = saved
+    other.projectKey = "t2"
+    try! io.save(other, now: at(6))
+    other.items = []
+    try! io.save(other, now: at(7))
+    check(io.load("t2")!.isEmpty && !io.load(key)!.isEmpty, "у копии свой список")
+    NotificationCenter.default.removeObserver(token)
+}
+
 // 8б¹. Список по очереди: в корзине, сейчас, позже, куплено.
 do {
     func item(_ name: String, _ stage: ShoppingStage, _ status: ShoppingStatus = .needed) -> ShoppingItem {
@@ -387,7 +505,17 @@ do {
             let who = Int.random(in: 0...1, using: &random), now = t0.addingTimeInterval(clock)
             var list = lists[who] ?? ShoppingList(projectKey: key, title: "Квартира", now: now)
             let some = list.items.randomElement(using: &random)
-            switch Int.random(in: 0...9, using: &random) {
+            switch Int.random(in: 0...12, using: &random) {
+            case 10:
+                guard var item = some else { break }
+                item.actualPrice = Double(Int(clock) * 10)
+                list.update(item, now: now)
+                last[item.key] = (clock, true)
+            case 11:
+                list.markSpendRecorded(list.items.filter(\.isBought).map(\.id), purchase: UUID(), now: now)
+            case 12:
+                guard let some else { break }
+                _ = list.unrecord(some.id, now: now)
             case 0, 1:
                 let lines = names.prefix(5).map { ShoppingSourceLine(name: $0, quantity: 10, unit: "шт") }
                 list.merge(Array(lines), from: ShoppingImportSource(key: "bath", title: "Ванная"), automatic: true, now: now)
@@ -423,6 +551,7 @@ do {
         check(Set(one.map(\.id)).count == one.count && Set(one.map(\.key)).count == one.count, "\(seed): позиции не задвоились")
         check(one.sorted { $0.key < $1.key } == two.sorted { $0.key < $1.key }, "\(seed): списки сошлись")
         for item in one {
+            check(Set(item.recorded.map(\.purchase)).count == item.recorded.count && abs(item.recorded.reduce(0) { $0 + $1.amount } - item.spentRecorded) < 0.01, "\(seed): записи не задвоились (\(item.name))")
             if let state = last[item.key] { check(state.alive || item.touchedLater(than: t0.addingTimeInterval(state.time)), "\(seed): убранное последним ушло (\(item.name))") }
             if let mark = marks[item.key], item.markAt == t0.addingTimeInterval(mark.time) {
                 check(item.status == mark.status || (mark.status == .bought && item.status == .needed && item.boughtCount > 0), "\(seed): последняя отметка на месте (\(item.name))")

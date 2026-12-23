@@ -445,7 +445,8 @@ do {
           && total(ledger) == 9_400, "чек возврата покупкой не становится")
     // В другой день те же товары — другая покупка.
     var next = shopping()
-    check(draft(next, next.checkoutCart(now: t0 + day), ledger)!.id != purchase.id, "другой день — другой номер")
+    let tomorrow = next.checkoutCart(now: t0 + day)
+    check(draft(next, tomorrow, ledger)!.id != purchase.id, "другой день — другой номер")
     consistent(ledger, "номер покупки")
 }
 
@@ -1151,6 +1152,147 @@ do {
     check(total(both.ledger) == 150_000 && both.ledger.paid(stage) == 50_000, "платёж не удвоился")
 }
 
+// Оба сделали одно и то же, не зная друг о друге: деньги одни.
+do {
+    let start = apartment()
+    let finish = id(start, "Отделка"), rough = id(start, "Черновые работы")
+    func pair(_ start: MoneyLedger) -> (Person, Person) { (Person(ledger: start), Person(ledger: start)) }
+    /// Слияние с обеих сторон и ещё раз после обмена: сумма одна и та же.
+    func agree(_ a: Person, _ b: Person, _ name: String, _ sum: Double) -> Person {
+        let one = a.merged(with: b), two = b.merged(with: a)
+        for (side, person) in [("a", one), ("b", two), ("ещё раз", one.merged(with: two)), ("и ещё", two.merged(with: one)), ("со старым", one.merged(with: b))] {
+            near(total(person.ledger), sum, "\(name) (\(side))")
+            consistent(person.ledger, "\(name) (\(side))")
+        }
+        return one
+    }
+
+    // Платёж отметили оба: и своей статьёй, и по статьям, и на разные суммы — остаётся более поздний.
+    for items in [nil, [finish], [finish, rough]] as [[String]?] {
+        let stage = contractStage("Плитка", 30, hold: 10, items: items)
+        var (a, b) = pair(start)
+        a.edit(t0) { $0.pay(stage, amount: 90_000, title: "Этап", date: t0) }
+        b.edit(t0 + 60) { $0.pay(stage, amount: 81_000, title: "Этап", date: t0) }
+        var both = agree(a, b, "платёж отметили оба", 81_000)
+        near(both.ledger.paid(stage) ?? 0, 81_000, "оплачен один раз")
+        // Доплатил удержанное один, а второй об этом ещё не знает.
+        b = b.merged(with: both)
+        both.edit(t0 + 90) { $0.pay(stage, amount: 9_000, title: "Этап", date: t0 + day) }
+        b.edit(t0 + 91) { $0.add(SpendRecord(itemID: rough, amount: 100, date: t0)) }
+        near(agree(both, b, "доплатили удержанное", 90_100).ledger.paid(stage) ?? 0, 90_000, "обе оплаты этапа на месте")
+        // Один снял отметку, другой раньше поправил сумму.
+        var c = both, d = both
+        c.edit(t0 + 100) { $0.setPaid(stage, total: 80_000, title: "Этап", date: t0) }
+        d.edit(t0 + 110) { $0.unpay(stage) }
+        check(agree(c, d, "сняли отметку позже", 0).ledger.paid(stage) == nil, "этап не оплачен")
+        // И наоборот: поправили позже — платёж есть.
+        c.edit(t0 + 120) { $0.setPaid(stage, total: 70_000, title: "Этап", date: t0) }
+        near(agree(c, d, "поправили позже", 70_000).ledger.paid(stage) ?? 0, 70_000, "поправка новее")
+    }
+
+    // Одну покупку из общего списка записали оба: сумма по списку, у второго — точная с чека.
+    for name in ["Плиточный клей", "всё"] {
+        var list = shopping()
+        if name != "всё" { list.items.removeAll { $0.name != name } }
+        list.checkoutCart(now: t0)
+        var (a, b) = pair(start)
+        a.edit(t0) { $0.record(draft(list, nil, $0)!, date: t0, what: joined) }
+        b.edit(t0 + 60) { $0.save(ReceiptRecord(photoID: nil, total: 6_900, date: t0), to: .shopping(draft(list, nil, $0)!), what: joined) }
+        let both = agree(a, b, "покупку записали оба: \(name)", 6_900)
+        same(both.ledger.money.receipts.count, 1, "и чек на месте")
+    }
+    // Разложили по‑разному: один поправил статью раньше, чем узнал о записи второго.
+    do {
+        var list = shopping()
+        list.checkoutCart(now: t0)
+        var (a, b) = pair(start)
+        a.edit(t0) { $0.record(draft(list, nil, $0)!, date: t0, what: joined) }
+        var other = draft(list, nil, start)!
+        other.parts = [PurchaseDraft.Part(article: "Отделка", amount: 9_000, names: ["всё"])]
+        b.edit(t0 + 60) { $0.record(other, date: t0, what: joined) }
+        same(agree(a, b, "разложили по‑разному", 9_000).ledger.money.spends.count, 1, "остаётся более поздняя раскладка")
+    }
+
+    // Один бумажный чек сняли оба — и в разные статьи.
+    func paper() -> ReceiptRecord { ReceiptRecord(photoID: UUID(), total: 500, date: t0, storeName: "Леруа", fn: "9999", fd: "17", fp: "3") }
+    do {
+        var (a, b) = pair(start)
+        a.edit(t0) { $0.save(paper(), to: .item(finish)) }
+        b.edit(t0 + 60) { $0.save(paper(), to: .item(rough)) }
+        let both = agree(a, b, "один чек сняли оба", 500)
+        check(both.ledger.money.receipts.count == 1 && spent(both.ledger, "Черновые работы") == 500, "чек один, статья — более поздняя")
+        // Один приложил его к записанной покупке, второй записал отдельно: отдельная запись лишняя.
+        var before = start
+        let known = before.add(SpendRecord(itemID: finish, amount: 480, date: t0, what: "крестики"))!
+        (a, b) = pair(before)
+        a.edit(t0) { $0.save(paper(), to: .purchase(known.id)) }
+        b.edit(t0 + 60) { $0.save(paper(), to: .item(rough)) }
+        check(agree(a, b, "приложили и записали", 500).ledger.money.spends.map(\.id) == [known.id], "осталась покупка с чеком")
+    }
+
+    // Внесённое раньше разобрали оба: одну и ту же строку и разные траты из неё.
+    do {
+        var old = start
+        old.items[4].actual = 100_000
+        var (a, b) = pair(old)
+        for (i, at) in [t0, t0 + 60].enumerated() {
+            let change: (inout MoneyLedger) -> Void = { let line = $0.lines(finish).last!; var r = line.record; r.what = "мастеру \(i)"; r.date = t0; $0.save(line, as: r) }
+            if i == 0 { a.edit(at, change) } else { b.edit(at, change) }
+        }
+        same(agree(a, b, "подписали одну старую сумму", 100_000).ledger.money.spends.map(\.what), ["мастеру 1"], "запись одна")
+        (a, b) = pair(old)
+        a.edit(t0) { $0.carve(SpendRecord(itemID: finish, amount: 60_000, date: t0, what: "мастеру")) }
+        b.edit(t0 + 60) { $0.carve(SpendRecord(itemID: finish, amount: 25_000, date: t0, what: "плитка")) }
+        let both = agree(a, b, "выделили разные траты", 100_000)
+        near(both.ledger.lines(finish).last!.record.amount, 15_000, "остаток — без обеих")
+        // Вместе выделили больше, чем было: сумма статьи — по тратам, выдуманной поправки нет.
+        a.edit(t0 + 70) { $0.carve(SpendRecord(itemID: finish, amount: 40_000, date: t0, what: "ещё")) }
+        near(total(a.ledger), 100_000, "у одного сошлось")
+        let much = a.merged(with: b)
+        consistent(much.ledger, "разобрали больше, чем было")
+    }
+
+    // Один приложил чек, другой в это же время подписал трату: и чек, и подпись на месте.
+    do {
+        var before = start
+        let spend = before.add(SpendRecord(itemID: finish, amount: 5_000, date: t0, what: "клей"))!
+        var (a, b) = pair(before)
+        let receipt = ReceiptRecord(photoID: nil, total: 5_200, date: t0)
+        a.edit(t0) { $0.save(receipt, to: .purchase(spend.id)) }
+        b.edit(t0 + 60) { var s = $0.spend(spend.id)!; s.what = "клей и затирка"; $0.update(s) }
+        var both = agree(a, b, "чек и подпись", 5_200)
+        check(both.ledger.money.spends[0].what == "клей и затирка" && both.ledger.money.spends[0].receiptID == receipt.id, "ничего не потеряли")
+        both.edit(t0 + 90) { $0.removeReceipt(receipt.id, keepSpend: false) }
+        near(agree(both, b, "чек убрали с суммой", 0).ledger.money.spends.count == 0 ? 0 : 1, 0, "траты больше нет")
+    }
+
+    // «Прочие расходы» голосом завели оба — статья одна.
+    do {
+        var (a, b) = pair(start)
+        for (i, amount) in [300.0, 200].enumerated() {
+            let change: (inout MoneyLedger) -> Void = { let item = $0.addItem(PurchaseArticle.other)!; $0.add(SpendRecord(itemID: item, amount: amount, date: t0)) }
+            if i == 0 { a.edit(t0, change) } else { b.edit(t0 + 1, change) }
+        }
+        same(agree(a, b, "прочие расходы", 500).ledger.items.filter { $0.title == PurchaseArticle.other }.count, 1, "одна статья")
+    }
+
+    // Старая версия у соавтора: платёж по статьям она не видит и отмечает заново; доплату считает к своей сумме.
+    do {
+        let stage = contractStage("Плитка", 30, hold: 10, items: [finish])
+        var a = Person(ledger: start)
+        a.edit(t0) { $0.pay(stage, amount: 90_000, title: "Этап", date: t0) }
+        var b = Person(ledger: start).merged(with: a)
+        b.ledger.money.spends = []
+        let own = MoneyLedger.paymentItemID(stage.id)
+        b.ledger.items.append(ProjectBudgetItem(id: own, title: "Оплата по договору: Плитка", actual: 100_000))
+        b.stamps[SpendMerge.itemKey + own] = t0 + 9
+        let both = a.merged(with: b)
+        check(total(both.ledger) == 100_000 && both.ledger.paid(stage) == 100_000, "отметил всю сумму — прибавились только недостающие 10 000: \(total(both.ledger))")
+        near(total(both.merged(with: b).ledger), 100_000, "и второй раз не прибавятся")
+        consistent(both.ledger, "доплата из старой версии")
+    }
+}
+
 // Двое долго правят каждый своё: с обеих сторон получается одно и то же, внесённое раньше цело.
 for seed in 1...(Int(ProcessInfo.processInfo.environment["MONEY_SEEDS"] ?? "") ?? 5) {
     var dice = Seeded(state: UInt64(seed) &* 0xD134_2543_DE82_EF95)
@@ -1185,6 +1327,62 @@ for seed in 1...(Int(ProcessInfo.processInfo.environment["MONEY_SEEDS"] ?? "") ?
         same(Set(one.ledger.money.spends.map { "\($0.id) \($0.amount) \($0.itemID)" }), Set(two.ledger.money.spends.map { "\($0.id) \($0.amount) \($0.itemID)" }), "\(seed).\(round): те же траты")
         consistent(one.ledger, "\(seed).\(round): слияние")
         // Обмен: иногда сошёлся только один, второй догонит в следующий раз.
+        a = one
+        if random(3) > 0 { b = two }
+    }
+}
+
+// То же со всем, что бывает: чеки, платежи, старые суммы, удалённые статьи. У обоих выходит одно и то же, строки сходятся с
+// суммами, платёж и чек не задваиваются.
+for seed in 1...(Int(ProcessInfo.processInfo.environment["MONEY_SEEDS"] ?? "") ?? 6) {
+    var dice = Seeded(state: UInt64(seed) &* 0xA076_1D64_78BD_642F)
+    func random(_ n: Int) -> Int { Int.random(in: 0..<n, using: &dice) }
+    var start = apartment()
+    for index in start.items.indices { start.items[index].actual = Double(random(4) * 10_000); start.items[index].planned = Double(random(3) * 50_000) }
+    let stages = (0..<3).map { contractStage("Этап \($0)", 25, hold: 10, items: $0 == 0 ? nil : [start.items[$0].id, start.items[4].id]) }
+    start.items.append(ProjectBudgetItem(id: MoneyLedger.paymentItemID(stages[0].id), title: "Оплата по договору: Этап 0", actual: 20_000))
+    var a = Person(ledger: start), b = Person(ledger: start)
+    for round in 0..<8 {
+        for step in 0..<10 {
+            let at = t0 + Double(100 * (round + 1) + step)
+            let change: (inout MoneyLedger) -> Void = { ledger in
+                // Платёж правят в самом платеже, а не строкой статьи — как на экране.
+                let open = ledger.items.filter { !$0.id.hasPrefix("payment-") }, spends = ledger.money.spends.filter { $0.stageID == nil }
+                let item = open[random(open.count)].id, stage = stages[random(3)], amount = Double(random(20_000) + 1)
+                let lines = ledger.lines(item).filter { $0.record.stageID == nil }
+                switch random(13) {
+                case 0, 1: ledger.add(SpendRecord(itemID: item, amount: amount, date: at))
+                case 2: if var r = spends.randomElement(using: &dice) { r.amount = amount; r.itemID = item; ledger.update(r) }
+                case 3: if let line = lines.randomElement(using: &dice) { ledger.delete(line) }
+                case 4: if let line = lines.last { var r = line.record; r.what = "старое"; ledger.save(line, as: r) }
+                case 5: ledger.carve(SpendRecord(itemID: item, amount: amount, date: at))
+                case 6: ledger.save(ReceiptRecord(photoID: nil, total: Double(1_000 + random(3)), date: at, fn: "1", fd: "\(random(4))", fp: "2"), to: .item(item))
+                case 7: if let receipt = ledger.money.receipts.randomElement(using: &dice) { ledger.removeReceipt(receipt.id, keepSpend: random(2) == 0) }
+                case 8: if ledger.paid(stage) == nil { ledger.pay(stage, amount: amount, title: stage.title, date: at) } else { ledger.setPaid(stage, total: amount, title: stage.title, date: at) }
+                case 9: ledger.unpay(stage)
+                case 10: ledger.save(ReceiptRecord(photoID: nil, total: amount, date: at), to: .payment(stage, title: stage.title))
+                case 11: if open.count > 5 { ledger.removeItem(item, moveTo: random(2) == 0 ? nil : open[0].id) } else { ledger.addItem("Своя \(random(3))") }
+                default: ledger.updateItem(item, planned: Double(random(100) * 1_000))
+                }
+            }
+            if random(2) == 0 { a.edit(at, change) } else { b.edit(at, change) }
+        }
+        let now = t0 + Double(100 * (round + 1) + 50)
+        // Один отправил, второй слил и отправил обратно — как на сервере.
+        let two = b.merged(with: a, now: now), one = a.merged(with: two, now: now)
+        func facts(_ person: Person) -> Set<String> {
+            Set(person.ledger.money.spends.map { "\($0.id) \($0.amount) \($0.itemID) \($0.receiptID?.uuidString ?? "")" } + person.ledger.items.map { "\($0.id) \($0.actual) \($0.planned)" }
+                + person.ledger.money.receipts.map { "\($0.id) \($0.total) \($0.budgetItemID ?? "")" })
+        }
+        consistent(one.ledger, "\(seed).\(round): у одного")
+        consistent(two.ledger, "\(seed).\(round): у другого")
+        same(facts(one).symmetricDifference(facts(two)), [], "\(seed).\(round): у обоих одно и то же")
+        for stage in stages {
+            let paid = one.ledger.payments(of: stage).reduce(0) { $0 + $1.total }
+            check(paid <= 20_001, "\(seed).\(round): платёж не задвоился — \(paid)")
+        }
+        let papers = one.ledger.money.spends.filter { $0.stageID == nil }.compactMap(\.receiptID)
+        check(Set(papers).count == papers.count, "\(seed).\(round): один чек — одна запись")
         a = one
         if random(3) > 0 { b = two }
     }

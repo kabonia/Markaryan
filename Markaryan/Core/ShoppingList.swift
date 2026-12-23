@@ -922,6 +922,12 @@ enum ShoppingScanResult: Equatable, Sendable {
 
 // MARK: - Список
 
+/// Какой копией файла был этот список, когда его открыли. В файл не пишется и в сравнение не входит.
+struct ShoppingListOrigin: Equatable, Sendable {
+    var id: UUID?
+    static func == (a: ShoppingListOrigin, b: ShoppingListOrigin) -> Bool { true }
+}
+
 struct ShoppingList: Codable, Equatable, Sendable {
     /// Объект (id проекта) — список свой у каждого объекта.
     var projectKey: String
@@ -945,6 +951,8 @@ struct ShoppingList: Codable, Equatable, Sendable {
     var removed: [String: Date] = [:]
     /// Когда меняли запас списка.
     var reserveAt: Date? = nil
+    /// Откуда список: по этой метке хранилище накладывает правки экрана, открытого давно, на то, что добавили позже.
+    var origin = ShoppingListOrigin()
 
     init(projectKey: String, title: String, items: [ShoppingItem] = [], reservePercent: Double = 0, now: Date = Date()) {
         self.projectKey = projectKey
@@ -956,6 +964,7 @@ struct ShoppingList: Codable, Equatable, Sendable {
         self.dismissedSuggestions = []
         self.updatedAt = now
         self.requests = []
+        self.origin.id = UUID()
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2211,6 +2220,13 @@ final class ShoppingListStore {
 
     /// Список объекта; нет файла — nil. Испорченный файл откладывается в копию (не затирается следующим сохранением).
     func load(_ projectKey: String) -> ShoppingList? {
+        guard var list = decoded(projectKey) else { return nil }
+        list.origin.id = UUID()
+        Self.remember(opened: list.origin.id, list)
+        return list
+    }
+
+    private func decoded(_ projectKey: String) -> ShoppingList? {
         let file = url(for: projectKey)
         guard let data = try? Data(contentsOf: file) else { return nil }
         do {
@@ -2230,11 +2246,24 @@ final class ShoppingListStore {
 
     /// Сохранить правки этого iPhone: изменившееся получает время, убранное запоминается — по ним список сольётся с правками
     /// соавтора. Ничего не изменилось — файл не трогаем.
+    ///
+    /// Список открыт в одной вкладке, а материалы добавили из комнаты в другой: на экране — старая копия. Её правки
+    /// накладываются на то, что лежит в файле; раньше она записывалась целиком, и добавленное пропадало.
     func save(_ list: ShoppingList, now: Date = Date()) throws {
-        let old = current(list.projectKey)
         var next = list
-        if let old {
-            next.stampChanges(from: old, now: now)
+        defer { Self.remember(opened: list.origin.id, next) }
+        if let old = current(list.projectKey) {
+            let seen = Self.opened(list.origin.id, list.projectKey)
+            next.stampChanges(from: seen ?? old, now: now)
+            if let seen, !seen.sameContent(as: old), var joined = ShoppingList.merged(local: next, remote: old, now: now) {
+                joined.reminder = next.reminder == seen.reminder ? old.reminder : next.reminder
+                guard !joined.sameContent(as: old) else { return }
+                try write(joined)
+                NotificationCenter.default.post(name: Self.changed, object: list.projectKey)
+                // На экране ещё старая копия — перечитает.
+                NotificationCenter.default.post(name: Self.received, object: list.projectKey)
+                return
+            }
             guard !next.sameContent(as: old) else { return }
         }
         try write(next)
@@ -2256,13 +2285,11 @@ final class ShoppingListStore {
         return true
     }
 
-    /// Список на диске, если его поменяли мимо этого экрана: пришли правки соавтора, материалы добавили из комнаты или
-    /// калькулятора. Экран, открытый в другой вкладке, иначе сохранил бы свою старую копию и стёр добавленное. nil — на экране то же.
+    /// Свежий список, если файл поменялся мимо этого экрана (пришли правки соавтора, материалы добавили из комнаты); nil — на
+    /// экране то же самое. Звать, когда экран снова показали.
     func newer(than list: ShoppingList) -> ShoppingList? {
-        guard let saved = current(list.projectKey), saved.items.map(\.plain) != list.items.map(\.plain)
-                || saved.reservePercent != list.reservePercent || saved.reminder != list.reminder || saved.requests != list.requests
-                || saved.sources != list.sources || saved.dismissedSuggestions != list.dismissedSuggestions else { return nil }
-        return saved
+        guard let saved = current(list.projectKey), let seen = Self.opened(list.origin.id, list.projectKey), !seen.sameContent(as: saved) else { return nil }
+        return load(list.projectKey)
     }
 
     private func write(_ list: ShoppingList) throws {
@@ -2309,9 +2336,29 @@ final class ShoppingListStore {
         let known = Self.cache[path]
         Self.cacheLock.unlock()
         if let known, known.stamp == stamp { return known.list }
-        guard let list = load(projectKey) else { return nil }
+        guard let list = decoded(projectKey) else { return nil }
         remember(list, at: path)
         return list
+    }
+
+    /// Что видели открытые экраны: метка списка → каким он был при открытии или при последнем сохранении оттуда.
+    private static var openedLists: [(id: UUID, list: ShoppingList)] = []
+
+    private static func opened(_ id: UUID?, _ projectKey: String) -> ShoppingList? {
+        guard let id else { return nil }
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return openedLists.first { $0.id == id && $0.list.projectKey == projectKey }?.list
+    }
+
+    private static func remember(opened id: UUID?, _ list: ShoppingList) {
+        guard let id else { return }
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        openedLists.removeAll { $0.id == id }
+        openedLists.append((id, list))
+        // Столько экранов сразу не бывает; без метки список сохраняется, как раньше, поверх файла.
+        if openedLists.count > 60 { openedLists.removeFirst(openedLists.count - 60) }
     }
 
     private func remember(_ list: ShoppingList, at path: String) {
@@ -2386,15 +2433,6 @@ extension ShoppingItem {
         var out = next.need(like: was) == was ? self : next.need(like: self)
         if !next.isSameMark(was) { out = out.marked(like: next) }
         if next.actualPrice != was.actualPrice { out = out.priced(like: next) }
-        return out
-    }
-
-    /// Без отметок времени — для сравнения с тем, что на экране.
-    fileprivate var plain: ShoppingItem {
-        var out = self
-        out.needAt = nil
-        out.markAt = nil
-        out.priceAt = nil
         return out
     }
 
