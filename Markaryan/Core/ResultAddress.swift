@@ -168,7 +168,8 @@ struct ResultAddress: Codable, Hashable, Sendable {
         if let link, let url = URL(string: link), let address = ResultAddress(url: url) { return address }
         func rest(_ prefix: String) -> String? { id.hasPrefix(prefix) ? String(id.dropFirst(prefix.count)) : nil }
         if let task = rest("ready-") { return of(task: task) ?? ResultAddress(.process, id: task) }
-        if let key = rest("task-") ?? rest("maket.nikaHint.") { return uuid(key).map { ResultAddress(.task, id: $0) } }
+        // «<36 знаков задачи>-hour» — второе напоминание о том же приезде.
+        if let key = rest("task-") ?? rest("maket.nikaHint.") { return uuid(String(key.prefix(36))).map { ResultAddress(.task, id: $0) } }
         if let key = rest("payment-"), key.count >= 73 {
             // «<36 знаков объекта>-<36 знаков этапа>-eve»
             let object = UUID(uuidString: String(key.prefix(36)))
