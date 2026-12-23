@@ -159,7 +159,7 @@ struct MaketCapabilitiesView: View {
         // «Работы → Все разделы»: график, отчёты мастера, замечания, приёмка и акты, задачи, команда
         case .works: return [WorksRoute.schedule, .reports, .remarks, .acceptance, .tasks, .team].count
         // «Деньги»: смета, траты, закупка, платежи — и чеки
-        case .money: return MoneyHubSection.allCases.count + 1
+        case .money: return 5
         // «Экспорт и отправка»: смета, таблица, чертежи, DXF, 3D‑модель, акт
         case .export: return ExportSendSheet.Format.allCases.count
         }

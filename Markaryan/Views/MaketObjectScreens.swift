@@ -270,7 +270,7 @@ struct MaketObjectDocsView: View {
                     docRow(symbol: "signature", title: "Договор с мастером".tr, note: "сроки, цена и платежи по этапам".tr) { open(.contracts) }
                     Divider().overlay(Theme.hairline).padding(.leading, 62)
                     docRow(symbol: "banknote", title: "Платежи по договору".tr, note: "этапы, суммы и сроки".tr) {
-                        MoneyHubSection.payments.open(in: store)
+                        AppNavigator.shared.open(.payments)
                     }
                     Divider().overlay(Theme.hairline).padding(.leading, 62)
                     docRow(symbol: "checkmark.shield", title: "Акт приёмки".tr, note: "проверка по нормам и подпись".tr, price: price("acceptance")) {

@@ -728,7 +728,7 @@ struct EngineeringScreen: View {
         flash("Электрика и сантехника по точкам — в смете".tr)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.8))
-            MoneyHubSection.estimate.open(in: store)
+            AppNavigator.shared.open(.estimate)
         }
     }
 

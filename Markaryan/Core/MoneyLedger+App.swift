@@ -643,6 +643,15 @@ extension PaymentLine {
     }
 }
 
+extension PaymentStage {
+    /// «30 % · до начала работ — на закупку материалов».
+    var termsText: String {
+        let share = CalculationEngine.format(percent) + " %"
+        let terms = condition.trimmingCharacters(in: .whitespacesAndNewlines)
+        return terms.isEmpty ? share : share + " · " + terms.tr
+    }
+}
+
 extension MoneyNext {
     /// Мелкая строка, крупная строка и кнопка карточки.
     var texts: (caption: String, title: String, button: String) {

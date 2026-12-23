@@ -139,6 +139,8 @@ struct ReceiptScreen: View {
     private let list: Binding<ShoppingList>?
     /// Приложить к уже записанной трате: её сумма станет точной.
     private let attach: UUID?
+    /// «Готово» закрывает и окно, из которого пришли; nil — просто назад.
+    private let onDone: (() -> Void)?
 
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var job = ReceiptJob.shared
@@ -173,11 +175,12 @@ struct ReceiptScreen: View {
         let list: ShoppingList?
     }
 
-    init(payment: PaymentStage? = nil, purchase: PurchaseDraft? = nil, list: Binding<ShoppingList>? = nil, attach: UUID? = nil) {
+    init(payment: PaymentStage? = nil, purchase: PurchaseDraft? = nil, list: Binding<ShoppingList>? = nil, attach: UUID? = nil, onDone: (() -> Void)? = nil) {
         self.payment = payment
         self.purchase = purchase
         self.list = list
         self.attach = attach
+        self.onDone = onDone
     }
 
     var body: some View {
@@ -192,7 +195,7 @@ struct ReceiptScreen: View {
     @ViewBuilder private var page: some View {
         if let saved {
             MoneyPage(title) { done(saved) }
-                .maketPinned { PrimaryButton(title: "Готово", icon: "checkmark") { dismiss() } }
+                .maketPinned { PrimaryButton(title: "Готово", icon: "checkmark") { if let onDone { onDone() } else { dismiss() } } }
         } else {
             switch step {
             case .start: MoneyPage(title) { start }

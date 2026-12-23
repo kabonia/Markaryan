@@ -49,7 +49,7 @@ enum ScreenshotRoute {
         "maket-objects": .objects, "objects-sheet": .objects, "add-room": .addRoom, "price-question": .price, "acceptance": .acceptance,
         "smeta-object": .estimate, "smeta-parts": .estimateNetworks, "smeta-docs": .estimateDocs, "smeta-house": .houseEstimate, "smeta-metal": .metalEstimate,
         "smeta-proposal": .proposal, "smeta-calcs": .calculators, "smeta-tiles": .calculator("tiles"), "smeta-prices": .priceSources, "smeta-pricelist": .priceList,
-        "maket-profile": .profile, "repair-path": .repairPath, "passport": .passport,
+        "maket-profile": .profile, "maket-spending": .spending, "maket-receipts": .receipts, "maket-pay": .payments, "maket-shopping": .shopping, "repair-path": .repairPath, "passport": .passport,
     ]
 
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
@@ -91,7 +91,7 @@ enum ScreenshotRoute {
         } else if route == "maket-measure" {
             MeasureHubView()
         } else if route == "maket-payments" {
-            PaymentsMaketView()
+            PaymentsView()
         } else if route == "maket-smeta" {
             SmetaView()
         } else if route == "maket-team" {
@@ -322,7 +322,7 @@ enum ScreenshotRoute {
         } else if route == "quote-check" {
             NavigationStack { QuoteCheckView() }
         } else if route == "receipt-scan" {
-            NavigationStack { ReceiptScanView() }
+            NavigationStack { ReceiptScreen() }
         } else if route == "photo-room" {
             NavigationStack { PhotoRoomView() }
         } else if route == "help" {
@@ -332,7 +332,7 @@ enum ScreenshotRoute {
         } else if route == "support" {
             SupportView()
         } else if route == "purchase" {
-            ShoppingListView(demo: ShoppingList.sample())
+            NavigationStack { ShoppingListView(demo: ShoppingList.sample()) }
         } else if route == "region" {
             RegionPickerView()
         } else if route == "calcs-nav" { NavigationStack { CalculatorsView() }
@@ -415,7 +415,7 @@ enum ScreenshotRoute {
             NavigationStack { ShoppingListView(demo: ShoppingList(projectKey: "demo-empty", title: "")) }
         } else if route == "shops" || route.hasPrefix("shops-") { NavigationStack { ShopCompareView(demo: .make(route)) }
         } else if route == "barcode" {
-            BarcodeScannerView { _ in }
+            BarcodeScannerView(items: []) { _, _ in } onLink: { _, _, _ in } onNew: { _, _, _ in }
         } else if route == "studio-apartment" {
             StudioDemoRoute(state: "apartment")
         } else if route == "studio-apartment-whole" {

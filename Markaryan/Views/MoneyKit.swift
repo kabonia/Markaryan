@@ -4,7 +4,7 @@ import SwiftUI
 // Счёт и слова — Core (MoneyLedger+App.swift, PaymentMoments.swift): здесь только вид.
 
 /// Страница «Денег»: шапка не уезжает с прокруткой — «Назад» и «Ещё» всегда под рукой. Главную кнопку экран ставит снаружи,
-/// `.maketPinned`. `title` — русский ключ, `subtitle` — уже переведённая строка.
+/// `.maketPinned`. `title` — русский ключ (или уже переведённое «Платёж 2»), `subtitle` — уже переведённая строка.
 struct MoneyPage<Menu: View, Content: View>: View {
     private let title: String
     private let subtitle: String

@@ -526,7 +526,7 @@ struct HomeView: View {
                 NavigationLink { QuoteCheckView() } label: {
                     HomeToolRow(icon: "checkmark.shield.fill", title: "Проверка сметы", text: "Фото сметы подрядчика → где завышено, переплата и что забыли.", accent: Theme.sky, badge: "Новое", palette: .violet)
                 }
-                NavigationLink { ReceiptScanView() } label: {
+                PlaceLink(place: .scanReceipt) {
                     HomeToolRow(icon: "receipt.fill", title: "Чек → в бюджет", text: "Фото чека — сумма сама в траты объекта, перерасход виден сразу.", accent: Color.orange, badge: "Новое", palette: .orange)
                 }
                 // Кино‑рендер отдельной строкой: в карусели его не находили. Открывает витрину — пример видео, кадры, шаги и цена.
@@ -1018,7 +1018,7 @@ struct ObjectPassportView: View {
             Section("Заметка") { TextEditor(text: $store.passport.notes).frame(minHeight: 110) }
             Section("Рабочие инструменты") {
                 NavigationLink { ChecklistView() } label: { Label("Чек‑листы контроля", systemImage: "checklist") }
-                NavigationLink { ProjectBudgetTrackerView() } label: { Label("Бюджет по этапам", systemImage: "rublesign.circle") }
+                PlaceLink(place: .spending) { Label("Бюджет по этапам", systemImage: "rublesign.circle") }
                 NavigationLink { ConstructionDiaryView() } label: { Label("Журнал решений", systemImage: "book.closed") }
             }
             Section {
@@ -1375,7 +1375,7 @@ struct ProjectHubView: View {
             NavigationLink { ProjectTasksView() } label: {
                 ProjectHubRow(icon: "checklist", title: "Задачи команды", subtitle: store.projectTasks.isEmpty ? "Поставьте задачу и укажите ответственного" : "Открыто: \(store.projectTasks.filter { $0.status != .done }.count) · готово: \(store.projectTasks.filter { $0.status == .done }.count)")
             }.buttonStyle(PremiumCardPressStyle())
-            NavigationLink { ProjectBudgetTrackerView() } label: { ProjectHubRow(icon: "chart.line.uptrend.xyaxis", title: "Бюджет объекта", subtitle: "План, факт и остаток по каждому этапу") }.buttonStyle(PremiumCardPressStyle())
+            PlaceLink(place: .spending) { ProjectHubRow(icon: "chart.line.uptrend.xyaxis", title: "Бюджет объекта", subtitle: "План, факт и остаток по каждому этапу") }.buttonStyle(PremiumCardPressStyle())
             NavigationLink { ProjectPhotoDiaryView() } label: { ProjectHubRow(icon: "photo.stack", title: "Фото‑дневник", subtitle: store.projectPhotos.isEmpty ? "Фиксируйте этапы и скрытые работы" : "Фото на объекте: \(store.projectPhotos.count)") }.buttonStyle(PremiumCardPressStyle())
             NavigationLink { ObjectPassportView() } label: { ProjectHubRow(icon: "house.and.flag", title: "Данные объекта", subtitle: "Название, район, площадь и текущий этап") }.buttonStyle(PremiumCardPressStyle())
             NavigationLink { ConstructionDiaryView() } label: { ProjectHubRow(icon: "text.book.closed", title: "Журнал решений", subtitle: store.diary.isEmpty ? "Договорённости, даты, комментарии" : "Записей: \(store.diary.count)") }.buttonStyle(PremiumCardPressStyle())
@@ -1408,104 +1408,6 @@ struct ProjectPlanView: View {
                 Button { Haptics.tap(); withAnimation(.snappy) { milestone.completed.toggle() } } label: { HStack(spacing: 14) { Image(systemName: milestone.completed ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(milestone.completed ? Theme.orange : Theme.muted); VStack(alignment: .leading, spacing: 4) { Text(milestone.title.tr).foregroundStyle(Theme.ink); Text(milestone.subtitle.tr).font(.footnote).foregroundStyle(Theme.muted) }; Spacer() }.contentShape(Rectangle()) }.buttonStyle(.plain)
             } }
         }.navigationTitle("План стройки").helperScreen("План стройки")
-    }
-}
-
-struct ProjectBudgetTrackerView: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var newTitle = ""
-    private var remaining: Double { store.budgetPlanned - store.budgetActual }
-    var body: some View {
-        MaketList {
-            Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack { Text("План"); Spacer(); Text(CalculationEngine.money(store.budgetPlanned)).monospacedDigit() }
-                    HStack { Text("Потрачено"); Spacer(); Text(CalculationEngine.money(store.budgetActual)).monospacedDigit().foregroundStyle(Theme.orange) }
-                    if store.budgetPlanned > 0 { MaketRuler(progress: store.budgetActual / store.budgetPlanned, over: remaining < 0, height: 14) }
-                    HStack {
-                        Text(remaining < 0 ? "Перерасход" : "Остаток").fontWeight(.semibold)
-                        Spacer()
-                        Text(CalculationEngine.money(abs(remaining))).fontWeight(.bold).monospacedDigit().foregroundStyle(remaining < 0 ? Theme.danger : Theme.ink)
-                    }
-                }.font(.subheadline)
-            }
-            Section("Этапы") {
-                ForEach(store.budgetItems) { item in budgetRow(item) }
-                    .onDelete { offsets in delete(offsets.compactMap { store.budgetItems.indices.contains($0) ? store.budgetItems[$0].id : nil }) }
-                HStack {
-                    TextField("Новая статья, например «Забор»", text: $newTitle)
-                    Button { addItem() } label: { Image(systemName: "plus.circle.fill").accessibilityLabel("Добавить").font(.title3).tapArea(10) }.disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
-            }
-            Section {
-                Text("Совет: в смете нажмите «В бюджет объекта» — плановые суммы заполнятся автоматически.").font(.footnote).foregroundStyle(Theme.muted)
-                Text((shared ? "Совместный доступ включён: бюджет, включая фактические суммы, видят участники объекта."
-                             : "Суммы бюджета хранятся на этом iPhone.").tr)
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            }
-        }.navigationTitle("Бюджет").helperScreen("Бюджет")
-        .scrollDismissesKeyboard(.interactively)
-    }
-
-    private var shared: Bool { store.activeProjectID.flatMap { ObjectSync.code($0) } != nil }
-    /// Встроенные статьи переводим, названия пользователя показываем как есть.
-    private static let builtInTitles = Set(ProjectKind.allCases.flatMap(\.budgetTitles))
-    private func displayTitle(_ item: ProjectBudgetItem) -> String {
-        Self.builtInTitles.contains(item.title) ? item.title.tr : item.title
-    }
-
-    /// Строка статьи читает и пишет данные по id: после удаления или синхронизации старый индекс не уронит приложение.
-    private func budgetRow(_ item: ProjectBudgetItem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle(isOn: binding(item.id, \.included, fallback: false)) { Text(displayTitle(item)) }
-            if item.included {
-                HStack {
-                    budgetField(String(format: "План, %@".tr, CalculationEngine.currencySymbol), id: item.id, keyPath: \.planned)
-                    budgetField(String(format: "Факт, %@".tr, CalculationEngine.currencySymbol), id: item.id, keyPath: \.actual)
-                }
-                if item.actual > item.planned && item.planned > 0 {
-                    Text("Перерасход \(CalculationEngine.money(item.actual - item.planned))").font(.footnote).foregroundStyle(Theme.danger)
-                }
-            }
-        }
-    }
-
-    private func binding<Value>(_ id: String, _ keyPath: WritableKeyPath<ProjectBudgetItem, Value>, fallback: Value) -> Binding<Value> {
-        Binding(
-            get: { store.budgetItems.first(where: { $0.id == id })?[keyPath: keyPath] ?? fallback },
-            set: { value in
-                guard let index = store.budgetItems.firstIndex(where: { $0.id == id }) else { return }
-                store.budgetItems[index][keyPath: keyPath] = value
-            })
-    }
-
-    private func addItem() {
-        let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
-        store.budgetItems.append(ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: title))
-        newTitle = ""
-        Haptics.success()
-    }
-
-    /// Удалить статьи вместе с их тратами; «Отменить» вернёт всё на свои места.
-    private func delete(_ ids: [String]) {
-        store.changeMoney(undo: "Статья удалена") { book in for id in ids { book.removeItem(id) } }
-    }
-
-    /// Целые рубли: разделители групп («12,500», «12.500» в английском и испанском) — не дробная часть; не больше 12 цифр.
-    /// Whole rubles only: avoids the broken decimal-comma editing of the previous version.
-    private func budgetField(_ title: String, id: String, keyPath: WritableKeyPath<ProjectBudgetItem, Double>) -> some View {
-        TextField(title, text: Binding(
-            get: {
-                guard let value = store.budgetItems.first(where: { $0.id == id })?[keyPath: keyPath] else { return "" }
-                return value == 0 ? "" : CalculationEngine.format(value.rounded())
-            },
-            set: { text in
-                guard let index = store.budgetItems.firstIndex(where: { $0.id == id }) else { return }
-                store.budgetItems[index][keyPath: keyPath] = Double(String(text.filter { $0.isASCII && $0.isNumber }.prefix(12))) ?? 0
-            }))
-            .keyboardType(.numberPad)
-            .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

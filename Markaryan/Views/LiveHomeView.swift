@@ -394,11 +394,11 @@ struct LiveHomeView: View {
             ], startIndex: 4).maketAppear(4)
             MaketGlassShelf(title: "Смета и покупки", status: money, tone: .sky, items: [
                 MaketGlassFunction(id: "smeta", icon: "smeta", title: "Смета", note: "по комнатам") {
-                    if blank { showPinesEstimate = true } else { MoneyHubSection.estimate.open(in: store) }
+                    if blank { showPinesEstimate = true } else { AppNavigator.shared.open(.estimate) }
                 },
                 MaketGlassFunction(id: "cart", icon: "cart", title: "Закупка", note: toBuy > 0 ? String(format: "позиций: %lld".tr, toBuy) : "список",
-                                   badge: toBuy) { MoneyHubSection.shopping.open(in: store) },
-                MaketGlassFunction(id: "pay", icon: "pay", title: "Оплаты", note: "платежи") { MoneyHubSection.payments.open(in: store) },
+                                   badge: toBuy) { AppNavigator.shared.open(.shopping) },
+                MaketGlassFunction(id: "pay", icon: "pay", title: "Оплаты", note: "платежи") { AppNavigator.shared.open(.payments) },
                 MaketGlassFunction(id: "receipt", icon: "receipt", title: "Чеки", note: "в бюджет") { open("receipt") }
             ], startIndex: 8).maketAppear(5)
             MaketGlassShelf(title: "Ремонт", status: work, tone: .sand, items: [

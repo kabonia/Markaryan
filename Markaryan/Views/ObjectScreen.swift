@@ -75,7 +75,7 @@ struct MaketStageAction {
                     MaketStageAction(title: "3D‑студия", icon: "cube") { studio() })
         case .smeta:
             return (MaketStageAction(title: "Экспорт и отправка", icon: "square.and.arrow.up") { push(.export) },
-                    MaketStageAction(title: "Все позиции", icon: "list.bullet.rectangle") { MoneyHubSection.estimate.open(in: store) })
+                    MaketStageAction(title: "Все позиции", icon: "list.bullet.rectangle") { AppNavigator.shared.open(.estimate) })
         case .zakupka:
             return (MaketStageAction(title: "Список покупок", icon: "cart") { push(.shopping) },
                     MaketStageAction(title: "Чек в траты", icon: "receipt") { open("receipt") })
@@ -531,7 +531,7 @@ struct ObjectScreenView: View {
         }
         let buyDetail = toBuy.first?.name ?? "закупка".tr
         return VStack(alignment: .leading, spacing: 12) {
-            paneHeader("Деньги", link: "Подробно") { MoneyHubSection.spending.open(in: store) }
+            paneHeader("Деньги", link: "Подробно") { AppNavigator.shared.open(.spending) }
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("Потрачено").font(.subheadline).foregroundStyle(Theme.muted)
@@ -558,7 +558,7 @@ struct ObjectScreenView: View {
                     .frame(height: 8)
                 }
                 HStack(spacing: 10) {
-                    Button { MoneyHubSection.payments.open(in: store) } label: {
+                    Button { AppNavigator.shared.open(.payments) } label: {
                         miniCard(payCaption, payValue, payDetail)
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.97))

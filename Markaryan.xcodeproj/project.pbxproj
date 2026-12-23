@@ -260,9 +260,7 @@
 		C1285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift */; };
 		C17A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift */; };
 		C16FA92D7319BB0527C16D32 /* Markaryan/Views/MaketMeasure.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26FA92D7319BB0527C16D32 /* Markaryan/Views/MaketMeasure.swift */; };
-		C1DCC1B85B3597D3A465F72B /* Markaryan/Views/MoneyMaket.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DCC1B85B3597D3A465F72B /* Markaryan/Views/MoneyMaket.swift */; };
 		C1B367F15D0CCB06B938B182 /* Markaryan/Views/MaketWorksScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B367F15D0CCB06B938B182 /* Markaryan/Views/MaketWorksScreens.swift */; };
-		C19AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift */; };
 		C10286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift */; };
 		C124C90115501ADFCDDDAED6 /* Markaryan/Views/WorksAcceptance.swift in Sources */ = {isa = PBXBuildFile; fileRef = C224C90115501ADFCDDDAED6 /* Markaryan/Views/WorksAcceptance.swift */; };
 		C1DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift */; };
@@ -304,7 +302,6 @@
 		C1325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift */; };
 		C17C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift */; };
 		C13727FA934E02D140A3CD1A /* Markaryan/Core/ScanPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C23727FA934E02D140A3CD1A /* Markaryan/Core/ScanPairing.swift */; };
-		C1599F5DC3A530AF9509C45A /* Markaryan/Views/PaymentStagesCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2599F5DC3A530AF9509C45A /* Markaryan/Views/PaymentStagesCard.swift */; };
 		C1704079A8217E66006A9BD5 /* Markaryan/Views/WorkScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2704079A8217E66006A9BD5 /* Markaryan/Views/WorkScheduleView.swift */; };
 		C135F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C235F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift */; };
 		C188080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C288080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift */; };
@@ -537,6 +534,10 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C1632D75F75473DBF45B6D57 /* Markaryan/Views/ShoppingSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2632D75F75473DBF45B6D57 /* Markaryan/Views/ShoppingSheets.swift */; };
+		C19ACE536300CFF66EF3CCAB /* Markaryan/Views/PaymentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29ACE536300CFF66EF3CCAB /* Markaryan/Views/PaymentView.swift */; };
+		C19A9A2C0ADBBD244282AC04 /* Markaryan/Views/PaymentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29A9A2C0ADBBD244282AC04 /* Markaryan/Views/PaymentsView.swift */; };
+		F10F0B59C529BFA3365877BF /* Markaryan/Views/SourcePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20F0B59C529BFA3365877BF /* Markaryan/Views/SourcePicker.swift */; };
 		C1CA569048B59643ED72863F /* Markaryan/Views/ReceiptScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CA569048B59643ED72863F /* Markaryan/Views/ReceiptScreen.swift */; };
 		C1A89EF56375F1AC41D027A1 /* Markaryan/Views/ReceiptsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A89EF56375F1AC41D027A1 /* Markaryan/Views/ReceiptsView.swift */; };
 		C16B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift */; };
@@ -812,9 +813,7 @@
 		C2285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketTools.swift; sourceTree = "<group>"; };
 		C27A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketWallMaterial.swift; sourceTree = "<group>"; };
 		C26FA92D7319BB0527C16D32 /* Markaryan/Views/MaketMeasure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketMeasure.swift; sourceTree = "<group>"; };
-		C2DCC1B85B3597D3A465F72B /* Markaryan/Views/MoneyMaket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MoneyMaket.swift; sourceTree = "<group>"; };
 		C2B367F15D0CCB06B938B182 /* Markaryan/Views/MaketWorksScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketWorksScreens.swift; sourceTree = "<group>"; };
-		C29AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketMoneyScreens.swift; sourceTree = "<group>"; };
 		C20286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/MaketMoneyWorkKit.swift; sourceTree = "<group>"; };
 		C224C90115501ADFCDDDAED6 /* Markaryan/Views/WorksAcceptance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WorksAcceptance.swift; sourceTree = "<group>"; };
 		C2DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WorksTab.swift; sourceTree = "<group>"; };
@@ -856,7 +855,6 @@
 		C2325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/PlanFeatures.swift; sourceTree = "<group>"; };
 		C27C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ScanDetailsClient.swift; sourceTree = "<group>"; };
 		C23727FA934E02D140A3CD1A /* Markaryan/Core/ScanPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ScanPairing.swift; sourceTree = "<group>"; };
-		C2599F5DC3A530AF9509C45A /* Markaryan/Views/PaymentStagesCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PaymentStagesCard.swift; sourceTree = "<group>"; };
 		C2704079A8217E66006A9BD5 /* Markaryan/Views/WorkScheduleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/WorkScheduleView.swift; sourceTree = "<group>"; };
 		C235F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NearbyStoresView.swift; sourceTree = "<group>"; };
 		C288080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CallMasterSheet.swift; sourceTree = "<group>"; };
@@ -1089,6 +1087,10 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C2632D75F75473DBF45B6D57 /* Markaryan/Views/ShoppingSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ShoppingSheets.swift; sourceTree = "<group>"; };
+		C29ACE536300CFF66EF3CCAB /* Markaryan/Views/PaymentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PaymentView.swift; sourceTree = "<group>"; };
+		C29A9A2C0ADBBD244282AC04 /* Markaryan/Views/PaymentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PaymentsView.swift; sourceTree = "<group>"; };
+		F20F0B59C529BFA3365877BF /* Markaryan/Views/SourcePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SourcePicker.swift; sourceTree = "<group>"; };
 		C2CA569048B59643ED72863F /* Markaryan/Views/ReceiptScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ReceiptScreen.swift; sourceTree = "<group>"; };
 		C2A89EF56375F1AC41D027A1 /* Markaryan/Views/ReceiptsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ReceiptsView.swift; sourceTree = "<group>"; };
 		C26B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/SpendSheets.swift; sourceTree = "<group>"; };
@@ -1435,9 +1437,7 @@
 				C2285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift */,
 				C27A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift */,
 				C26FA92D7319BB0527C16D32 /* Markaryan/Views/MaketMeasure.swift */,
-				C2DCC1B85B3597D3A465F72B /* Markaryan/Views/MoneyMaket.swift */,
 				C2B367F15D0CCB06B938B182 /* Markaryan/Views/MaketWorksScreens.swift */,
-				C29AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift */,
 				C20286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift */,
 				C224C90115501ADFCDDDAED6 /* Markaryan/Views/WorksAcceptance.swift */,
 				C2DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift */,
@@ -1479,7 +1479,6 @@
 				C2325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift */,
 				C27C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift */,
 				C23727FA934E02D140A3CD1A /* Markaryan/Core/ScanPairing.swift */,
-				C2599F5DC3A530AF9509C45A /* Markaryan/Views/PaymentStagesCard.swift */,
 				C2704079A8217E66006A9BD5 /* Markaryan/Views/WorkScheduleView.swift */,
 				C235F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift */,
 				C288080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift */,
@@ -1716,6 +1715,10 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C2632D75F75473DBF45B6D57 /* Markaryan/Views/ShoppingSheets.swift */,
+				C29ACE536300CFF66EF3CCAB /* Markaryan/Views/PaymentView.swift */,
+				C29A9A2C0ADBBD244282AC04 /* Markaryan/Views/PaymentsView.swift */,
+				F20F0B59C529BFA3365877BF /* Markaryan/Views/SourcePicker.swift */,
 				C2CA569048B59643ED72863F /* Markaryan/Views/ReceiptScreen.swift */,
 				C2A89EF56375F1AC41D027A1 /* Markaryan/Views/ReceiptsView.swift */,
 				C26B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift */,
@@ -2444,9 +2447,7 @@
 				C1285B6ECC0474CFACAD1419 /* Markaryan/Views/MaketTools.swift in Sources */,
 				C17A08E11AEEC8D3B94DCFFF /* Markaryan/Views/MaketWallMaterial.swift in Sources */,
 				C16FA92D7319BB0527C16D32 /* Markaryan/Views/MaketMeasure.swift in Sources */,
-				C1DCC1B85B3597D3A465F72B /* Markaryan/Views/MoneyMaket.swift in Sources */,
 				C1B367F15D0CCB06B938B182 /* Markaryan/Views/MaketWorksScreens.swift in Sources */,
-				C19AE35035B376D691C2A7B7 /* Markaryan/Views/MaketMoneyScreens.swift in Sources */,
 				C10286D3E6D4A4C94C5027D5 /* Markaryan/Views/MaketMoneyWorkKit.swift in Sources */,
 				C124C90115501ADFCDDDAED6 /* Markaryan/Views/WorksAcceptance.swift in Sources */,
 				C1DE914025A65530AE3B4D19 /* Markaryan/Views/WorksTab.swift in Sources */,
@@ -2488,7 +2489,6 @@
 				C1325435D20438BA99FE5D5A /* Markaryan/Core/PlanFeatures.swift in Sources */,
 				C17C6991F6B730166006DEDC /* Markaryan/Core/ScanDetailsClient.swift in Sources */,
 				C13727FA934E02D140A3CD1A /* Markaryan/Core/ScanPairing.swift in Sources */,
-				C1599F5DC3A530AF9509C45A /* Markaryan/Views/PaymentStagesCard.swift in Sources */,
 				C1704079A8217E66006A9BD5 /* Markaryan/Views/WorkScheduleView.swift in Sources */,
 				C135F924BD10624FF6285E08 /* Markaryan/Views/NearbyStoresView.swift in Sources */,
 				C188080151EB97CC6E20228B /* Markaryan/Views/CallMasterSheet.swift in Sources */,
@@ -2724,6 +2724,10 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C1632D75F75473DBF45B6D57 /* Markaryan/Views/ShoppingSheets.swift in Sources */,
+				C19ACE536300CFF66EF3CCAB /* Markaryan/Views/PaymentView.swift in Sources */,
+				C19A9A2C0ADBBD244282AC04 /* Markaryan/Views/PaymentsView.swift in Sources */,
+				F10F0B59C529BFA3365877BF /* Markaryan/Views/SourcePicker.swift in Sources */,
 				C1CA569048B59643ED72863F /* Markaryan/Views/ReceiptScreen.swift in Sources */,
 				C1A89EF56375F1AC41D027A1 /* Markaryan/Views/ReceiptsView.swift in Sources */,
 				C16B3B2934A9646693138F5D /* Markaryan/Views/SpendSheets.swift in Sources */,
