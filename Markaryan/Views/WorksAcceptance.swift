@@ -11,10 +11,14 @@ struct ProjectPhotoByID: View {
     @EnvironmentObject private var store: AppStore
     let id: UUID?
     var maxPixel: CGFloat = 900
+    /// О чём снимок: «замечание №3 «Скол плитки»» — для «Попросить прислать», когда снимок на другом iPhone.
+    var about = ""
 
     var body: some View {
         if let id, let photo = store.projectPhotos.first(where: { $0.id == id }) {
             LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: maxPixel)
+        } else if id != nil {
+            MissingPhotoView(about: about)
         } else {
             ZStack {
                 Theme.panelRaised
@@ -428,7 +432,7 @@ struct RemarkDetailView: View {
             ZStack(alignment: .leading) {
                 ProjectPhotoByID(id: remark.afterPhoto ?? remark.beforePhoto, maxPixel: 1400)
                     .frame(width: width, height: proxy.size.height).clipped()
-                ProjectPhotoByID(id: remark.beforePhoto, maxPixel: 1400)
+                ProjectPhotoByID(id: remark.beforePhoto, maxPixel: 1400, about: String(format: "замечание №%1$lld «%2$@»".tr, remark.number, remark.title))
                     .frame(width: width, height: proxy.size.height).clipped()
                     .mask(alignment: .leading) { Rectangle().frame(width: remark.afterPhoto == nil ? width : width * split) }
                 if remark.afterPhoto != nil {

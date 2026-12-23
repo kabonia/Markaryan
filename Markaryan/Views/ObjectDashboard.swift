@@ -919,7 +919,15 @@ struct ObjectShareCard: View {
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard()
         .task(id: store.activeProjectID) { if ObjectSync.code(id) != nil { try? await ObjectSync.sync(id, store: store) } }
         .confirmationDialog("Выключить совместный доступ?", isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button("Выключить", role: .destructive) { Task { await ObjectSync.leave(id); message = "Совместный доступ выключен".tr; Haptics.success() } }
+            Button("Выключить", role: .destructive) {
+                Task {
+                    switch await ObjectSync.leave(id) {
+                    case .done: message = "Совместный доступ выключен".tr; Haptics.success()
+                    case .wait: message = "Закроем, когда появится связь".tr; Haptics.warning()
+                    case .refused: message = ObjectAccessCenter.shared.refused; Haptics.warning()
+                    }
+                }
+            }
             Button("Отмена", role: .cancel) {}
         } message: {
             Text("Участники перестанут получать изменения. Ваши данные останутся на этом iPhone.")

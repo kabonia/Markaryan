@@ -58,8 +58,8 @@ struct ProjectDeletionPreview: Identifiable {
         // «Что делал ИИ»: строки этого объекта.
         AIActionLog.shared.forget(project: workspace.id)
 
-        // Общий доступ: удалённый объект не должен оставаться у участников и на сервере.
-        if let code = ObjectSync.code(workspace.id) { Task { await ObjectSync.leave(code: code) } }
+        // Общий доступ: код и ссылки удалённого объекта закрываются; нет связи — закроются, когда появится.
+        ObjectSync.closeDeleted(workspace.id, name: name)
 
         // Настройки объекта и его комнат, закупки, фото приёмки.
         removeAcceptancePhotos(workspace.id)
