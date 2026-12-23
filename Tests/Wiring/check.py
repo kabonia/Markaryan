@@ -108,7 +108,8 @@ touch = body("BackgroundAI.swift", r"didReceive response: UNNotificationResponse
 check("«Позвонить» в уведомлении", before(touch, "TaskReminders.callURL(", "DeepLinkCenter"),
       "кнопка «Позвонить» должна сработать раньше, чем откроется экран", when=bool(anywhere(r"func callURL\(")))
 
-banners = [p for p, t in SOURCES.items() for _ in re.findall(r"HelperNoticeBanner\(\)", t)]
+# NoticesShots.swift — показ для снимков экрана (только DEBUG): живых сообщений он не показывает.
+banners = [p for p, t in SOURCES.items() if not p.endswith("NoticesShots.swift") for _ in re.findall(r"HelperNoticeBanner\(\)", t)]
 check("Окно сообщений", banners == ["Markaryan/Core/NoticeWindow.swift"] and "NoticeWindow.shared.install()" in SOURCES["Markaryan/MarkaryanApp.swift"],
       f"сообщения должны жить только в своём окне, а стоят в: {', '.join(banners) or 'нигде'}")
 
@@ -158,6 +159,35 @@ request = body("ServerAIClient.swift", r"static func request\(_ \w+: URL") or ""
 check("Чья это ссылка", "X-Object-ID" in request, "ссылка не помнит свой объект — её нельзя закрыть в «Кто видит объект»")
 check("Удалили объект — доступ закрыт", bool(anywhere(r"ObjectSync\.closeDeleted\(")), "код и ссылки удалённого объекта остаются открытыми")
 check("Удалили аккаунт — доступ закрыт", bool(anywhere(r"ObjectSync\.farewell\(")), "общие объекты и ссылки остаются открытыми")
+
+# --- Уведомления ------------------------------------------------------------------------------------------------------
+
+news = bool(anywhere(r"class NewsCenter"))
+info = open(os.path.join(ROOT, "Markaryan/Info.plist"), encoding="utf-8").read()
+check("Напоминания и новости", "NewsCenter.shared.start(self)" in SOURCES["Markaryan/Core/AppStore.swift"],
+      "AppStore.init не запускает NewsCenter — напоминания не переставляются после правок", when=news)
+check("Фоновое обновление", "BackgroundRefresh.register()" in SOURCES["Markaryan/Core/BackgroundAI.swift"]
+      and "BGTaskSchedulerPermittedIdentifiers" in info and "<string>fetch</string>" in info,
+      "iPhone не разбудит приложение: нет регистрации или разрешения в Info.plist (без номера задачи приложение ещё и упадёт)", when=news)
+check("Номер фонового обновления", (re.search(r'static let identifier = "([^"]+)"', next((t for p, t in SOURCES.items() if p.endswith("BackgroundRefresh.swift")), "")) or [0, "?"])[1] in info,
+      "номер задачи в коде и в Info.plist разный", when=news)
+check("Напоминания ставит одно место", not [p for p in anywhere(r"UNCalendarNotificationTrigger\(") if not p.endswith("ReminderCenter.swift")
+                                             # Прежний экран закупки: раздел «Деньги» заменяет его на `MoneyReminders.syncPurchase`.
+                                             and not p.endswith("ShoppingListView.swift")],
+      "экран ставит напоминание сам: пересборка о нём не знает, и придёт два", when=news)
+check("«Без подробностей» и честное примечание", bool(anywhere(r"(?<!struct )\bNotifyExtras\(\)")),
+      "экран «Уведомления» без карточки NotifyExtras()", when=news and bool(anywhere(r"struct NotifyAskBar")))
+
+# --- «Участок» --------------------------------------------------------------------------------------------------------
+
+plot = bool(anywhere(r"enum ParcelHouse"))
+check("Экран «Участок»", "case .parcel: return AnyView(ParcelView(" in SOURCES["Markaryan/Views/PlaceScreen.swift"],
+      "место .parcel открывает не участок", when=plot)
+check("Снятый дом на участке", bool(anywhere(r"ParcelHouse\.measured = ")),
+      "при запуске не поставлен ParcelHouse.measured — снятый с улицы дом на участок не предложат (fix/new-parcel.md)",
+      when=plot and bool(anywhere(r"class HouseScanCenter")))
+check("Прочитанная выписка", '"land_plot": return .parcel' in SOURCES["Markaryan/Core/ResultOpener.swift"],
+      "оплаченный ответ о выписке не открывает «Участок»", when=plot)
 
 print("\n".join("✗ " + f for f in failed) if failed else f"Связки на месте: {passed}, ждут своей функции: {skipped}")
 sys.exit(1 if failed else 0)

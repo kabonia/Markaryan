@@ -2223,8 +2223,7 @@ struct Room3DView: View {
     @State private var controller = Room3DController()
     @State private var shareFile: SharedFile?
     @State private var mode: Room3DViewMode = .interior
-    @State private var linkFile: LinkItem?
-    struct LinkItem: Identifiable { let id = UUID(); let url: URL }
+    @State private var linkGoods: ModelGoods?
     /// Подсказка о видах и жестах — один раз, при первом открытии 3D‑просмотра.
     @AppStorage("coach.room3d") private var coachSeen = false
     @State private var coachShown = false
@@ -2271,7 +2270,7 @@ struct Room3DView: View {
         .navigationTitle(proposal?.title ?? plan.name).helperScreen(proposal?.title ?? plan.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-        .sheet(item: $linkFile) { link in ActivityShareSheet(items: [link.url]) }
+        .modelLink($linkGoods) { store.track("room_link_shared") }
         .task {
             // Первая сцена — не на главном потоке: экран выезжает сразу (с заставкой), анимация перехода не замирает.
             guard scene == nil else { return }
@@ -2311,7 +2310,7 @@ struct Room3DView: View {
             // Варианты по разделам: «кому отправить» видно до выбора формата. Бесплатно.
             Menu {
                 Section("Заказчику — без приложения") {
-                    Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
+                    Button { shareModelLink() } label: { Label("Ссылка: откроется в браузере", systemImage: "link") }
                 }
                 Section("Файл для программ · бесплатно") {
                     Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
@@ -2357,19 +2356,9 @@ struct Room3DView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Ссылка на модель комнаты: заказчик откроет её в AR на своём iPhone.
-    private func shareModelLink() async {
-        guard !exporting else { return }
-        exporting = true
-        defer { exporting = false }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("room-\(UUID().uuidString).usdz")
-        guard await Self.writeModel(plan: plan, proposal: proposal, ext: "usdz", to: file) else { return }
-        defer { try? FileManager.default.removeItem(at: file) }
-        if let url = try? await ModelShare.upload(model: file, title: proposal?.title ?? plan.name, poster: controller.snapshot()) {
-            Haptics.success()
-            linkFile = LinkItem(url: url)
-            store.track("room_link_shared")
-        }
+    /// Ссылка на модель комнаты: заказчик покрутит её в браузере и поставит в комнату через камеру.
+    private func shareModelLink() {
+        linkGoods = ModelGoods(title: (proposal?.title ?? plan.name).tr, plan: plan, proposal: proposal)
     }
 
     /// Выгрузить модель комнаты с мебелью (вид «сверху», без потолка) в файл для других программ.
@@ -2475,62 +2464,6 @@ private struct PlaygroundButtonImpl: View {
     }
 }
 #endif
-
-/// Finished photorealistic render: view, share, keep in the project photo diary.
-struct RenderResultView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    let image: UIImage
-    let title: String
-    /// «Готово за 42 с» под заголовком; nil — строки нет.
-    var done: String? = nil
-    @State private var shareFile: SharedFile?
-    @State private var saved = false
-
-    private var shown: UIImage { image }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                Image(uiImage: shown).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-                    .overlay(alignment: .topLeading) { HeroTag(title: "Фотореализм").padding(12) }
-                    .shadow(color: Theme.raisedShadowTight, radius: 4, y: 2)
-                    .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
-                    .appearStagger(index: 0)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title.tr).screenTitleStyle().lineLimit(2).minimumScaleFactor(0.7)
-                    Text("Фото создано ИИ по 3D‑макету").captionStyle()
-                    if let done { PerfDoneLabel(text: done) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .appearStagger(index: 1)
-                PrimaryButton(title: "Поделиться", icon: "square.and.arrow.up") { share() }
-                    .appearStagger(index: 2)
-                Button {
-                    if (try? store.addProjectPhoto(shown, caption: "Визуализация: \(title)")) != nil { saved = true; Haptics.success() }
-                } label: { SecondaryActionLabel(title: saved ? "Сохранено в фото‑дневник" : "В фото‑дневник проекта", icon: saved ? "checkmark" : "folder.badge.plus") }
-                .buttonStyle(PremiumPressStyle()).disabled(saved)
-                .symbolEffect(.bounce, value: saved)
-                .appearStagger(index: 3)
-                InfoNote(text: "Фото создано ИИ по 3D‑макету. Материалы и детали — художественные; размеры и расстановка соответствуют плану.")
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground()
-        .navigationTitle("Фотореализм").helperScreen("Фотореализм")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } } }
-        .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-    }
-
-    private func share() {
-        guard let data = BrandGraphics.watermarked(shown).jpegData(compressionQuality: 0.92) else { return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Визуализация-\(Brand.name)-\(Int(Date().timeIntervalSince1970)).jpg")
-        if (try? data.write(to: url, options: .atomic)) != nil { shareFile = SharedFile(url: url) }
-    }
-}
 
 // MARK: - Типы окон и дверей в 3D
 

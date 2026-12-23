@@ -2,11 +2,11 @@ import SwiftUI
 
 // MARK: - Вкладка «Дом»: мой объект
 // Пусто — с чего начать; есть хоть что‑то — макет и ход ремонта, одно дело, комнаты и две полки.
-// Каркас: собрано из готовых деталей, доводит раздел «Дом».
+// Что показать, считают Core/RepairPath (этап и срок), Core/NextStep («Дальше»), Core/RoomWorkState и Core/AppCatalog (полки).
 
 struct HomeRootView: View {
     @EnvironmentObject private var store: AppStore
-    @ObservedObject private var network = MaketNetwork.shared
+    @ObservedObject private var network = AppNetwork.shared
     @Environment(\.openPlace) private var open
     @State private var unsentScans = 0
     /// «Ваши объекты теперь здесь» — один раз и только тем, у кого объекты уже были: вкладки «Объекты» больше нет.
@@ -29,6 +29,8 @@ struct HomeRootView: View {
         // Потянули вниз — цены, возможности ИИ и остаток кредитов сразу; что обновилось, говорит плашка.
         .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
         .task { await countScans() }
+        // Этап «Закупка», «Дальше» и «пуст ли объект» знают о покупках только отсюда: список лежит файлом.
+        .task(id: store.activeProjectID) { await PurchaseFacts.shared.refresh(store) }
         .onAppear {
             guard !hintSeen else { return }
             hintSeen = true
@@ -51,6 +53,8 @@ struct HomeRootView: View {
             }
         }
         if let alert = store.priceAlert { PriceAlertBanner(text: alert) { store.priceAlert = nil } }
+        // «Это квартира или дом?» — один раз, когда по адресу и скану не понять.
+        ObjectKindAskChip()
     }
 
     private func countScans() async {
@@ -77,43 +81,63 @@ private struct HomeStart: View {
     @Environment(\.openPlace) private var open
     @ObservedObject private var billing = BillingCenter.shared
 
-    private let pair = [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)]
+    private var ways: [FirstRun.Way] {
+        FirstRun.ways(store.objectKind == .house ? .house : .apartment, phone: .this)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             TabWords(tab: .home)
-            LazyVGrid(columns: pair, spacing: 14) { ways }
+            TilePairs(items: ways) { way in tile(way) }
+            if let gift = CreditGift.line(billing.me) {
+                Label { Text(verbatim: gift) } icon: { Image(systemName: "gift.fill") }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                    .padding(.horizontal, 2)
+            }
             MaketActionGroup {
                 MaketActionRow(symbol: "square.dashed", title: "Другие способы", detail: "по размерам, готовая комната",
                                separator: true, clip: "template") { open(.addRoom) }
                 MaketActionRow(symbol: "checkmark.shield", title: "Проверить смету мастера", detail: "где завышено и что забыли",
-                               separator: true, clip: "quotecheck") { open(.quoteCheck) }
+                               value: checkPrice, valueKind: .assistant, separator: true, clip: "quotecheck") { open(.quoteCheck) }
                 MaketActionRow(symbol: "person.badge.plus", title: "Меня пригласили или есть копия", detail: "по коду или из файла",
                                clip: "team") { open(.joinByCode) }
             }
-            HowItWorksCard { open(Self.howTo[min($0, Self.howTo.count - 1)]) }
+            HowItWorksCard()
         }
     }
 
-    /// Четыре способа — по типу объекта. «Дом снаружи» снимает только iPhone Pro: на обычном вместо него рисунок.
-    @ViewBuilder private var ways: some View {
-        let house = store.objectKind == .house
-        MaketTile(clip: "tile-scan", title: "Скан комнаты", note: RoomWay.scanRoom.note, credits: 0) { open(.scanRoom) }
-        MaketTile(clip: "tile-plan", title: "План по фото", note: "ИИ сделает 3D", credits: MaketPrice.credits(.planPhoto) ?? 0) { open(.planPhoto) }
-        if house, RoomWay.scans {
-            MaketTile(clip: "shelf-housescan", title: "Дом снаружи", note: "обойдите дом с камерой") { open(.houseOutside) }
-        } else {
-            MaketTile(clip: "tile-draw", title: "Нарисовать комнату", note: "пальцем на плане", credits: 0) { open(.drawRoom) }
-        }
-        if house {
-            MaketTile(clip: "shelf-facade", title: "Фасад дома", note: "дом и участок после стройки") { open(.facade) }
-        } else {
-            MaketTile(clip: "tile-design", title: "Дизайн по фото", note: "ИИ подберёт стиль", credits: MaketPrice.credits(.photoDesign) ?? 0) { open(.designPhoto) }
+    private func tile(_ way: FirstRun.Way) -> some View {
+        let price = way.work.map { billing.price($0) } ?? .free
+        return MaketTile(clip: Self.clip(way), title: way.title, note: way.note(.this), credits: price == .free ? 0 : price.credits,
+                         tag: Self.tag(price), fills: true) { open(AppPlace(way)) }
+    }
+
+    /// Цена не круглая («от 18 кредитов») или из пакета — своими словами.
+    private static func tag(_ price: AIPrice) -> String? {
+        switch price {
+        case .pack, .credits(_, .from), .credits(_, .upTo): return price.text
+        default: return nil
         }
     }
 
-    /// Сюжеты ролика «Как это работает» по порядку — и что открыть касанием.
-    static let howTo: [AppPlace] = [.scanRoom, .planPhoto, .drawRoom, .designPhoto, .studio, .walk, .houseOutside, .drawings]
+    /// Большой ролик плитки, а у кого его нет — ролик полки из каталога.
+    private static func clip(_ way: FirstRun.Way) -> String {
+        switch way {
+        case .scanRoom: return "tile-scan"
+        case .planPhoto: return "tile-plan"
+        case .drawRoom: return "tile-draw"
+        case .designPhoto: return "tile-design"
+        case .houseOutside, .facade, .roomBySize: return "shelf-" + (AppCatalog.function(AppPlace(way))?.clip ?? "scan")
+        }
+    }
+
+    private var checkPrice: String? {
+        let price = billing.price(.quoteCheck)
+        switch price {
+        case .credits, .pack: return price.text
+        case .free, .loading, .failed, .atLaunch: return nil
+        }
+    }
 }
 
 // MARK: - Объект, в котором что‑то есть
@@ -122,30 +146,39 @@ private struct HomeObject: View {
     @EnvironmentObject private var store: AppStore
     @ObservedObject private var links = ObjectLinks.shared
     @ObservedObject private var smeta = DocEstimateCenter.shared
+    /// Цена «Плана по фото» на полке приходит с сервера.
+    @ObservedObject private var billing = BillingCenter.shared
     @Environment(\.openPlace) private var open
 
     var body: some View {
         let path = MaketPath.active(store)
-        let infos = MaketRoomInfo.all(plans: store.floorPlans, tasks: store.projectTasks)
+        let states = RoomWorkState.all(plans: store.floorPlans, tasks: store.projectTasks, works: store.objectWorks)
         VStack(alignment: .leading, spacing: 14) {
-            hero(path, rooms: infos)
-            HomeNextCard(step: .next(store, path: path))
-            HomeRooms(rooms: infos).padding(.top, 8)
-            // Снятые дома: список и ход обработки; пока их нет — ничего не показывает.
-            HouseScansInline()
-            MaketGlassShelf(title: "Всё об объекте", items: about).padding(.top, 8)
-            MaketGlassShelf(title: "Измерить", items: measure).padding(.top, 8)
+            HomeHero(readiness: path.readiness)
+            HomeNextCard(choice: NextStep.active(store),
+                         pipes: HiddenWorksHint.shows(path: path, plans: store.floorPlans, photos: store.projectPhotos, states: states))
+            HomeRooms(states: states).padding(.top, 8)
+            MaketGlassShelf(title: "Всё об объекте", items: .shelf(AppCatalog.objectShelf, open: open)).padding(.top, 8)
+            MaketGlassShelf(title: "Измерить", items: .shelf(measure, open: open)).padding(.top, 8)
         }
     }
 
-    // MARK: Тёмная карточка: макет — «Вся квартира», линейка — «Путь ремонта»
+    private var measure: [AppPlace] { AppCatalog.measureShelf(store.objectKind, pro: RoomScanView.lidarAvailable) }
+}
 
-    private func hero(_ path: MaketPath, rooms: [MaketRoomInfo]) -> some View {
+/// Тёмная карточка: макет — «Вся квартира», под ним этап и линейка — «Путь ремонта».
+private struct HomeHero: View {
+    let readiness: ObjectReadiness
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var open
+
+    var body: some View {
+        let empty = store.floorPlans.isEmpty
         VStack(spacing: 0) {
-            Button { Haptics.tap(); open(store.floorPlans.isEmpty ? .addRoom : .objectMap) } label: { model(rooms) }
+            Button { Haptics.tap(); open(empty ? .addRoom : .objectMap) } label: { model }
                 .buttonStyle(PressScaleStyle(scale: 0.99))
-                .accessibilityLabel(Text(verbatim: store.objectKind.wholeTitle.tr))
-            Button { Haptics.tap(); open(.repairPath) } label: { stage(path) }
+                .accessibilityLabel(Text(verbatim: (empty ? "Добавить комнату" : store.objectKind.wholeTitle).tr))
+            Button { Haptics.tap(); open(.repairPath) } label: { stage }
                 .buttonStyle(PressScaleStyle(scale: 0.99))
                 .accessibilityHint(Text("Путь ремонта"))
         }
@@ -153,227 +186,249 @@ private struct HomeObject: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 
-    private func model(_ rooms: [MaketRoomInfo]) -> some View {
-        let layout = MaketLayout(plans: store.floorPlans)
-        return ZStack {
-            if layout.isEmpty {
-                Image("SiteApartment").resizable().scaledToFill()
-            } else {
-                MaketModelView(layout: layout, rooms: rooms, threeD: true, selected: .constant(nil), showChips: false, interactive: false,
-                               insets: EdgeInsets(top: 14, leading: 12, bottom: 14, trailing: 12))
-            }
-        }
-        .frame(height: 190)
-        .frame(maxWidth: .infinity)
-        .clipped()
-        .overlay(alignment: .topTrailing) { MaketTag(store.objectKind.wholeTitle, kind: .photo).padding(12) }
-        .contentShape(Rectangle())
+    @ViewBuilder private var model: some View {
+        let layout = MaketLayout.cached(store.floorPlans)
+        if layout.isEmpty { future } else { rooms(layout) }
     }
 
-    private func stage(_ path: MaketPath) -> some View {
-        let all = MaketStage.allCases.count
-        let now = path.current.map { path.progress($0) } ?? 0
-        let title = path.current.map { String(format: "Этап %lld из %lld · %@".tr, $0.number, all, $0.title.tr) } ?? "Все этапы пройдены".tr
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: title).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                // Доля — только на самом ремонте: у обмера и сметы проценты ничего не говорят.
-                if path.current == .remont, path.tasks > 0 {
-                    Text(verbatim: String(format: "Готово: %lld %%".tr, Int((now * 100).rounded())))
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onHeroMuted)
-                }
+    private func rooms(_ layout: MaketLayout) -> some View {
+        MaketModelView(layout: layout, threeD: true, selected: .constant(nil), showChips: false, interactive: false,
+                       insets: EdgeInsets(top: 12, leading: 10, bottom: 12, trailing: 10))
+            .frame(height: 206)
+            .frame(maxWidth: .infinity)
+            .clipped()
+            .overlay(alignment: .topTrailing) { MaketTag(store.objectKind.wholeTitle, kind: .photo).padding(12) }
+            .contentShape(Rectangle())
+    }
+
+    /// Комнат нет, а смета или дом уже есть: картинка заставки и что здесь будет.
+    private var future: some View {
+        Color.clear
+            .frame(height: 190)
+            .frame(maxWidth: .infinity)
+            .overlay { Image("SiteApartment").resizable().scaledToFill() }
+            .clipped()
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [Color.clear, Theme.photoTag], startPoint: .top, endPoint: .bottom).frame(height: 90)
             }
-            MaketRuler(progress: (Double(path.doneCount) + now) / Double(all))
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: store.objectKind.futureTitle.tr).font(.headline.weight(.heavy))
+                    Text("Здесь появится ваш макет").font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(Theme.onScene)
+                .padding(14)
+            }
+            .overlay(alignment: .topTrailing) { MaketTag("Добавить комнату", kind: .photo, icon: "plus").padding(12) }
+            .contentShape(Rectangle())
+    }
+
+    private var stage: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) { title; Spacer(minLength: 0); note }
+                VStack(alignment: .leading, spacing: 2) { title; note }
+            }
+            MaketRuler(progress: readiness.ruler).accessibilityHidden(true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
-    // MARK: Полки
-
-    private var about: [MaketGlassFunction] {
-        [.place(.files, "photo", "Фото и файлы", open: open),
-         .place(.documents, "docs", "Документы", open: open),
-         .place(.passport, "passport", "Паспорт объекта", open: open),
-         .place(.send, "send", "Отправить", open: open)]
+    private var title: some View {
+        Text(verbatim: readiness.title).maketFont(21, .black, relativeTo: .title3).tracking(-0.5).foregroundStyle(Theme.onHero)
+            .lineLimit(2).multilineTextAlignment(.leading)
     }
 
-    /// Чего на этом iPhone нет, на полку не ставим: без датчика глубины вместо предмета и дома — размеры и план.
-    private var measure: [MaketGlassFunction] {
-        let pro = RoomWay.scans
-        let third: MaketGlassFunction = store.objectKind == .house && pro
-            ? .place(.houseOutside, "housescan", "Дом снаружи", open: open)
-            : .place(.planPhoto, "planfoto", "План по фото", open: open)
-        let fourth: MaketGlassFunction = pro
-            ? .place(.item3D, "photo3d", "Предмет в 3D", open: open)
-            : .place(.roomBySize, "photomeasure", "По размерам", open: open)
-        return [.place(.scanRoom, "scan", "Скан комнаты", open: open), .place(.ruler, "ruler", "Рулетка", open: open), third, fourth]
+    /// Срок или «работ сделано 40 %»; сказать нечего — ничего.
+    @ViewBuilder private var note: some View {
+        if let note = readiness.note() {
+            Text(verbatim: note).font(.subheadline.weight(.semibold))
+                .foregroundStyle(readiness.isLate() ? Theme.sceneDanger : Theme.onHeroMuted)
+                .lineLimit(1)
+        }
     }
 }
 
 // MARK: - «Дальше»: одно дело
 
-struct HomeNextStep {
-    /// Уже переведённые строки; `button` — русский ключ.
-    var kicker = "Дальше".tr
-    let title: String
-    let button: String
-    let place: AppPlace
-    var late = false
-    /// Номер этапа: под делом — ссылка «Уже сделано или не нужно».
-    var stage: Int?
-
-    /// Задача, срок которой прошёл или наступает в ближайшие три дня; иначе — дело текущего этапа.
-    @MainActor static func next(_ store: AppStore, path: MaketPath) -> HomeNextStep {
-        let today = Calendar.current.startOfDay(for: .now)
-        let soon = Calendar.current.date(byAdding: .day, value: 3, to: today) ?? today
-        if let task = nearest(store.projectTasks), let due = task.dueDate, due <= soon {
-            let late = due < today
-            let day = due.formatted(.dateTime.day().month(.abbreviated))
-            return HomeNextStep(kicker: (late ? "Просрочено" : "Дальше").tr + " · " + day, title: task.title, button: "Открыть",
-                                place: .task(task.id), late: late)
-        }
-        guard let stage = path.current else {
-            return HomeNextStep(title: "Все этапы пройдены".tr, button: "Открыть", place: .repairPath)
-        }
-        let deal = self.deal(stage, store)
-        return HomeNextStep(title: deal.title.tr, button: deal.button, place: deal.place, stage: stage.number)
-    }
-
-    /// Ближайшая задача со сроком: сначала ещё не начатые — то, что уже идёт, видно в «Работах».
-    private static func nearest(_ tasks: [ProjectTask]) -> ProjectTask? {
-        let dated = tasks.filter { $0.status != .done && $0.dueDate != nil }
-        let planned = dated.filter { $0.status != .inProgress }
-        return (planned.isEmpty ? dated : planned).min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
-    }
-
-    @MainActor private static func deal(_ stage: MaketStage, _ store: AppStore) -> (title: String, button: String, place: AppPlace) {
-        switch stage {
-        case .obmer: return ("Добавить первую комнату", "Добавить", .addRoom)
-        case .dizain: return ("Сделать дизайн", "Открыть", .roomDesign)
-        case .smeta: return ("Посчитать смету", "Посчитать", .estimate)
-        case .zakupka: return ("Купить материалы", "Открыть", .shopping)
-        case .remont:
-            let planned = !store.objectWorks.schedule.isEmpty
-            return planned ? ("Вести график работ", "Открыть", .schedule) : ("Составить график работ", "Начать", .schedule)
-        case .priemka: return ("Принять работы", "Проверить", .acceptance)
-        }
-    }
-}
-
 private struct HomeNextCard: View {
-    let step: HomeNextStep
+    let choice: NextStep.Choice
+    /// Стены ещё открыты, а труб и проводов на снимках нет.
+    let pipes: Bool
     @Environment(\.openPlace) private var open
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var step: NextStep { choice.step }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: step.kicker).font(.subheadline.weight(.semibold))
-                        .foregroundStyle(step.late ? Theme.danger : Theme.muted)
-                    Text(verbatim: step.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                MaketButton(title: step.button, primary: true) { open(step.place) }
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Button { Haptics.tap(); open(step.open) } label: { deal }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+                    .accessibilityElement(children: .combine)
+                links
             }
-            if let stage = step.stage {
-                MaketLink("Уже сделано или не нужно", chevron: false) { open(.stage(stage)) }
+            .padding(16)
+            .softCard()
+            if pipes {
+                MaketActionGroup {
+                    MaketActionRow(symbol: "camera", title: HiddenWorksHint.text, detail: "Скрытые работы", clip: "photo") { open(.files) }
+                }
             }
         }
-        .padding(16)
-        .softCard()
+    }
+
+    /// Карточка целиком ведёт туда же, куда жёлтая кнопка: в перчатке по кнопке можно и не попасть.
+    private var deal: some View {
+        let layout = typeSize > .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: step.kicker).font(.footnote.weight(.bold)).foregroundStyle(step.isLate ? Theme.danger : Theme.muted)
+                Text(verbatim: step.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
+                if !step.detail.isEmpty {
+                    Text(verbatim: step.detail).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            MaketButtonFace(title: step.button, kind: .primary, wide: false).fixedSize()
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private var links: some View {
+        if let stage = step.stage {
+            MaketLink("Уже сделано или не нужно", chevron: false) { open(.stage(stage.number)) }
+        } else if choice.more > 0 {
+            MaketLink(String(format: "ещё срочного: %lld".tr, choice.more)) { open(.tab(.works)) }
+        }
     }
 }
 
 // MARK: - Комнаты
 
 private struct HomeRooms: View {
-    let rooms: [MaketRoomInfo]
+    let states: [UUID: RoomWorkState]
     @EnvironmentObject private var store: AppStore
+    @ObservedObject private var links = ObjectLinks.shared
     @Environment(\.openPlace) private var open
 
-    private let pair = [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)]
+    /// Комната, снятый снаружи дом или «Добавить комнату» — всё одной сеткой.
+    private enum Tile: Identifiable {
+        case room(FloorPlan), house(ObjectLinks.Link), add
+        var id: String {
+            switch self {
+            case .room(let plan): return plan.id.uuidString
+            case .house(let link): return link.id
+            case .add: return "add"
+            }
+        }
+    }
 
-    /// Где идёт работа — первыми, остальные — в порядке обмера.
-    private var shown: [MaketRoomInfo] {
-        let busy = rooms.filter { $0.status == .progress }
-        return Array((busy + rooms.filter { $0.status != .progress }).prefix(5))
+    private var houses: [ObjectLinks.Link] {
+        store.activeProjectID.map { links.items(in: $0, kind: .houseScan) } ?? []
+    }
+
+    /// Не больше пяти: первыми — где идёт работа; снятый дом виден всегда. Последняя — «Добавить комнату».
+    private var tiles: [Tile] {
+        let house = houses.prefix(1).map { Tile.house($0) }
+        let rooms = RoomWorkState.ordered(store.floorPlans, states: states).prefix(5 - house.count).map { Tile.room($0) }
+        return rooms + house + [.add]
     }
 
     var body: some View {
-        if rooms.isEmpty {
+        if store.floorPlans.isEmpty, houses.isEmpty {
             MaketActionGroup {
                 MaketActionRow(symbol: "plus", title: "Добавить комнату", detail: "камерой, по фото плана или размерами", clip: "blank") { open(.addRoom) }
             }
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader("Комнаты", actionTitle: String(format: "Все · %lld".tr, rooms.count)) { open(.allRooms) }
-                LazyVGrid(columns: pair, spacing: 14) {
-                    ForEach(shown) { room in tile(room) }
-                    MaketAddTile(title: "Добавить комнату") { open(.addRoom) }
-                }
+                SectionHeader("Комнаты", actionTitle: String(format: "Все · %lld".tr, store.floorPlans.count + houses.count)) { open(.allRooms) }
+                rooms
             }
         }
     }
 
-    private func tile(_ room: MaketRoomInfo) -> some View {
-        Button { Haptics.tap(); open(.room(room.id)) } label: {
+    private var rooms: some View {
+        let steps = store.roomSteps()
+        return TilePairs(items: tiles) { tile in face(tile, steps: steps) }
+    }
+
+    @ViewBuilder private func face(_ tile: Tile, steps: [UUID: RoomStep]) -> some View {
+        switch tile {
+        case .room(let plan):
+            HomeRoomTile(title: plan.name.tr, line: line(plan, step: steps[plan.id]), state: states[plan.id] ?? .notStarted) {
+                MaketRoomPicture(planID: plan.id)
+            } action: { open(.room(plan.id)) }
+        case .house(let link):
+            HomeRoomTile(title: "Дом снаружи".tr, line: link.subtitle ?? link.title.tr, state: .notStarted) {
+                MaketClipPicture(clip: "shelf-housescan")
+            } action: { open(.house(link.itemID)) }
+        case .add:
+            MaketAddTile(title: "Добавить комнату", fills: true) { open(.addRoom) }
+        }
+    }
+
+    /// «18,4 м² · дальше: смета» — тот же следующий шаг, что на странице комнаты.
+    private func line(_ plan: FloorPlan, step: RoomStep?) -> String {
+        let area = Units.area(plan.area, digits: 1)
+        return step.map { area + " · " + $0.short.tr } ?? area
+    }
+}
+
+/// Плитка комнаты: картинка, имя и строка «18,4 м² · дальше: смета»; точка — работа идёт (жёлтая), сделана или принята (зелёная).
+private struct HomeRoomTile<Picture: View>: View {
+    let title: String
+    let line: String
+    let state: RoomWorkState
+    let picture: Picture
+    let action: () -> Void
+
+    init(title: String, line: String, state: RoomWorkState, @ViewBuilder picture: () -> Picture, action: @escaping () -> Void) {
+        self.title = title
+        self.line = line
+        self.state = state
+        self.picture = picture()
+        self.action = action
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        Button { Haptics.tap(); action() } label: {
             VStack(alignment: .leading, spacing: 0) {
-                MaketRoomPicture(planID: room.id).frame(height: 104)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: room.name).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(verbatim: line(room)).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                }
-                .padding(.horizontal, 13).padding(.top, 10).padding(.bottom, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                picture.frame(height: 104).frame(maxWidth: .infinity).clipped()
+                words
             }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(shape)
             .softCard(radius: 16)
-            .contentShape(Rectangle())
+            .contentShape(shape)
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(PressScaleStyle())
     }
 
-    private func line(_ room: MaketRoomInfo) -> String {
-        let area = Units.area(room.area, digits: 1)
-        if room.status == .done || room.status == .progress { return area + " · " + room.statusTitle.tr }
-        let designs = store.floorPlans.first { $0.id == room.id }?.proposals.count ?? 0
-        return designs > 0 ? area + " · " + "дизайн готов".tr : area
-    }
-}
-
-/// Картинка комнаты во всю ширину места: рендер, иначе снимок её 3D‑модели, иначе спокойный значок.
-struct MaketRoomPicture: View {
-    let planID: UUID
-    @EnvironmentObject private var store: AppStore
-    @State private var image: UIImage?
-
-    var body: some View {
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "square.split.bottomrightquarter").font(.title.weight(.medium)).foregroundStyle(Theme.faint)
-                }
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.85)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let dot { Circle().fill(dot).frame(width: 8, height: 8).accessibilityLabel(Text(state.title.tr)) }
+                Text(verbatim: line).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2)
             }
-            .background(Theme.panelRaised)
-            .clipped()
-            .accessibilityHidden(true)
-            .task(id: planID) { await load() }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 13).padding(.top, 10).padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func load() async {
-        if let look = RoomLookStore.load(planID) { image = look; return }
-        guard let plan = store.floorPlans.first(where: { $0.id == planID }) else { return }
-        if let known = ObjectModelSnapshot.cached(plan) { image = known; return }
-        image = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
+    private var dot: Color? {
+        switch state {
+        case .notStarted: return nil
+        case .inProgress: return Theme.fill
+        case .done, .accepted: return Theme.success
+        }
     }
 }
 

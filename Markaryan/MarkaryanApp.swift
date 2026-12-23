@@ -26,6 +26,8 @@ import Combine
         // Сводка лидара (неровности, высоты) — в единицах, выбранных в приложении («м / ft»).
         FeatureText.imperial = { Units.imperial }
         PlanEditor.translate = { $0.tr }
+        // «Участок»: дом, снятый с улицы, предлагаем готовой постройкой.
+        ParcelHouse.measured = { object in HouseScanCenter.shared.latest(in: object).flatMap { HouseScanCenter.result($0.scan) } }
         Self.applyAppearance()
         QAPerf.mark("app_init_done")
     }
@@ -95,6 +97,9 @@ import Combine
                 QuickActions.install()
             }
             if phase == .active {
+                // Вернулись из «Настроек» с доступом к камере — туда, откуда ушли.
+                MaketCamera.resume()
+                store.adoptMeasureMethods()
                 Task { await store.refreshPriceBook(silent: true) }
                 Task { await SupportCenter.shared.refresh() }
                 // Мастера прислали цены — видно в «Ждут вас», даже если сравнение никто не открывал.
@@ -108,12 +113,13 @@ import Combine
                 DocEstimateCenter.shared.resumeAll()
                 // Оплаченные файлы для программ, которых не дождались на экране, — в телефон.
                 Task { await CADJobCollector.refresh() }
+                HouseScanCenter.shared.resume()
                 // Сцена могла смениться (iPad, раскладной экран) — окно сообщений переезжает к ней.
                 NoticeWindow.shared.install()
             }
         }
-        // «Инженерные сети» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
-        WindowGroup("Инженерные сети", id: EngineeringWindow.id, for: UUID.self) { $objectID in
+        // «Электрика и трубы» отдельным окном на iPad: схема объекта рядом с главным окном (Split View, Stage Manager).
+        WindowGroup("Электрика и трубы", id: EngineeringWindow.id, for: UUID.self) { $objectID in
             EngineeringWindowGate(start: start, objectID: objectID)
                 .tint(Theme.accent).foregroundStyle(Theme.ink).appearanceRoot()
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -175,9 +181,7 @@ private struct MainAppView: View {
     private static let gate = UUID()
 
     /// В объектах уже что‑то есть: приложением пользовались, а отметки нет (данные приехали из копии iCloud).
-    private var used: Bool {
-        !store.calculations.isEmpty || store.projectWorkspaces.contains { !$0.floorPlans.isEmpty || !$0.tasks.isEmpty || !$0.projectPhotos.isEmpty }
-    }
+    private var used: Bool { !store.calculations.isEmpty || !store.projectWorkspaces.allSatisfy(\.isBlank) }
     private var onboarding: Bool { FirstRun.shows(done: onboardingCompleted, used: used) }
 
     private func finishOnboarding() {
@@ -467,7 +471,7 @@ struct RootView: View {
         .callSummaryHost() // «Итог разговора» после звонка из приложения
         .modifier(PlanSaveWhereHost())
         .sheet(item: $store.arTransfer) { transfer in
-            NavigationStack { CalculatorView(kind: transfer.kind, initialValues: [transfer.key: String(format: "%.2f", transfer.value)], measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
+            NavigationStack { CalculatorView(kind: transfer.kind, initialValues: transfer.extra.merging([transfer.key: transfer.value]) { _, main in main }.mapValues { String(format: "%.2f", $0) }, measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
                     .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { store.arTransfer = nil } } } }
         }
     }
@@ -494,9 +498,7 @@ private struct WalkPresentations: ViewModifier {
                 if let plan = walk.plan { WalkthroughView(plan: plan) } else { WalkHouseView.any(walk.apartment) }
             }
             .sheet(item: $nav.note) { kind in
-                LauncherNoteSheet(kind: kind, onScan: { nav.open(.scanRoom) }, onContinue: { nav.watchDemo(kind) })
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
+                LauncherNoteSheet(kind: kind, onOpen: { nav.open($0) }, onContinue: { nav.watchDemo(kind) })
             }
     }
 }
@@ -541,24 +543,31 @@ private struct OldWays: ViewModifier {
     }
 }
 
-/// TaskPill над плавающей панелью; когда панель спрятана — у нижнего края. С той стороны, где шар Ники, оставлено
-/// ему место — плашка не уходит под шар.
+/// Плашка задачи над вкладками, а на экране с закреплённой кнопкой — над ней. С той стороны, где шар Ники, оставлено ему
+/// место — плашка не уходит под шар.
 private struct LiftedTaskPill: View {
     let compact: Bool
     @ObservedObject private var bar = FloatingTabBarState.shared
+    @ObservedObject private var overlay = AssistantOverlay.shared
     @AppStorage(NikaFloatingOrb.onLeftKey) private var orbOnLeft = false
 
     var body: some View {
-        TaskPill()
-            .padding(.leading, orbOnLeft ? 84 : 12)
-            .padding(.trailing, orbOnLeft ? 12 : (compact ? 84 : 100))
-            .padding(.bottom, bottom)
-            .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.isVisible)
+        GeometryReader { geo in
+            TaskPill()
+                .frame(maxWidth: 520)
+                .padding(.leading, orbOnLeft ? 84 : 12)
+                .padding(.trailing, orbOnLeft ? 12 : (compact ? 84 : 100))
+                .padding(.bottom, bottom(geo))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: orbOnLeft ? .bottomTrailing : .bottomLeading)
+                .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.isVisible)
+        }
     }
 
-    private var bottom: CGFloat {
-        guard compact else { return 90 }
-        return bar.isVisible ? FloatingTabBar.overlayInset + 8 : 12
+    private func bottom(_ geo: GeometryProxy) -> CGFloat {
+        let base: CGFloat = !compact ? 90 : bar.isVisible ? FloatingTabBar.overlayInset + 8 : 12
+        // Под листом плашки не видно — его кнопки её не двигают.
+        guard !overlay.rootPresents else { return base }
+        return OrbPlacement.bottom(base: base, over: overlay.orbAvoid.map(\.minY), inset: geo.safeAreaInsets.top, height: geo.size.height)
     }
 }
 
@@ -586,8 +595,7 @@ private struct TaskPresentations: ViewModifier {
                 case .walk(let map, let bodies, let title): WalkthroughView(map: map, bodies: bodies, title: title)
                 case .house(let twin, let look):
                     NavigationStack {
-                        HouseTwinView(twin: twin, look: look, initialTab: .model) {}
-                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { tasks.presented = nil } } }
+                        HouseOutsideView(twin: twin, look: look)
                     }
                 }
             }

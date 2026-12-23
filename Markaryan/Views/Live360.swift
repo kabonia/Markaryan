@@ -903,6 +903,53 @@ struct Live360Cube {
                                 outsidePlates: outsidePlates, run: run, nonce: nonce, report: report)
     }
 
+    private static func kind(_ recipe: RenderRecipe) -> String {
+        switch recipe.feature {
+        case .street360: return "street360"
+        case .house360: return "house360"
+        default: return "live360"
+        }
+    }
+
+    /// Точка, оборванная на полпути (кончились кредиты, пропала связь, «Стоп»), дорисовывается с прежней меткой запуска:
+    /// уже оплаченные грани сервер отдаёт из кэша, а не рисует и не списывает второй раз. Метка живёт, пока куб не сохранён.
+    private static func pendingID(_ point: Live360Point, key: String, recipe: RenderRecipe) -> String {
+        "\(kind(recipe)):\(key):" + (recipe.feature == .windowPlate ? "plate" : point.id)
+    }
+
+    /// Запрос одной грани точки — один и тот же сейчас и для «свернули приложение» (`enlist`).
+    private static func faceRequest(_ point: Live360Point, face k: Int, sketch: SketchPasses, key: String, recipe: RenderRecipe,
+                                    composeOutside: Bool, outsidePlates: [UIImage]?, run: RenderRun?, nonce: String?) -> LockedRenderRequest {
+        var recipe = recipe
+        let kind = kind(recipe), pendingID = pendingID(point, key: key, recipe: recipe)
+        // Метка — у каждой грани своя: повтор после искажённой грани рисует заново только её, хорошие отдаёт кэш.
+        let launch = nonce.map { $0.isEmpty ? "" : Live360Pending.nonce("\(pendingID):f\(k)", fresh: $0) } ?? ""
+        let item = (recipe.feature == .windowPlate ? "plate" : point.id) + (launch.isEmpty ? "" : "-" + launch)
+        recipe.fov = faceFOV
+        recipe.aspect = "1:1"
+        recipe.resolution = "2K"
+        var request = LockedRenderRequest(sketch: sketch, recipe: recipe, facts: point.facts)
+        request.products = point.products
+        // Вид за окном — только грани, где через стекло правда видно улицу (не потолку, полу и глухим стенам).
+        request.outsidePlate = sketch.outsideShare > 0.002 ? outsidePlates.flatMap { $0.indices.contains(k) ? $0[k] : nil } : nil
+        request.requestKey = "\(kind):\(key):\(item)-f\(k)"
+        request.composeOutside = composeOutside
+        request.run = run
+        request.timeBudget = faceBudget
+        return request
+    }
+
+    /// Шесть граней точки — запросами на диск: свернут приложение, их отправит сама iOS (Core/FrameCourier.swift).
+    static func enlist(_ point: Live360Point, sketches: Live360Sketches, key: String, title: String, job: RenderJobState, app: AppStore,
+                       recipe: RenderRecipe, composeOutside: Bool, outsidePlates: [UIImage]?, nonce: String) async {
+        for k in 0..<6 {
+            guard !Task.isCancelled, let sketch = sketches.take(k) else { return }
+            await GeometryLockedRender.enlist(faceRequest(point, face: k, sketch: sketch, key: key, recipe: recipe, composeOutside: composeOutside,
+                                                          outsidePlates: outsidePlates, run: nil, nonce: nonce),
+                                              title: title, job: job, store: app)
+        }
+    }
+
     /// Шесть граней ИИ по эскизам точки → куб. Грани рисуются параллельно; каждая — со своим ключом запроса
     /// («<вид>:<ключ>:<точка>[-<запуск>]-f<k>»: повтор после обрыва внутри запуска — тот же кадр, бесплатно; `nonce` —
     /// метка запуска, который начал человек: перерисовка не получает из кэша сервера прежний, отвергнутый кадр).
@@ -912,24 +959,7 @@ struct Live360Cube {
     static func render(_ point: Live360Point, sketches: Live360Sketches, key: String, job: RenderJobState, app: AppStore, recipe: RenderRecipe,
                        composeOutside: Bool, outsidePlates: [UIImage]? = nil, run: RenderRun? = nil, nonce: String? = nil,
                        report: @escaping (RenderStep?) -> Void) async throws -> Live360Cube {
-        let kind: String
-        switch recipe.feature {
-        case .street360: kind = "street360"
-        case .house360: kind = "house360"
-        default: kind = "live360"
-        }
-        // Точка, оборванная на полпути (кончились кредиты, пропала связь, «Стоп»), дорисовывается с прежней меткой запуска:
-        // уже оплаченные грани сервер отдаёт из кэша, а не рисует и не списывает второй раз. Метка живёт, пока куб не сохранён.
-        let pendingID = "\(kind):\(key):" + (recipe.feature == .windowPlate ? "plate" : point.id)
-        // Метка — у каждой грани своя: повтор после искажённой грани рисует заново только её, хорошие отдаёт кэш.
-        func item(_ k: Int) -> String {
-            let launch = nonce.map { $0.isEmpty ? "" : Live360Pending.nonce("\(pendingID):f\(k)", fresh: $0) }
-            return (recipe.feature == .windowPlate ? "plate" : point.id) + (launch.map { $0.isEmpty ? "" : "-" + $0 } ?? "")
-        }
-        var faceRecipe = recipe
-        faceRecipe.fov = faceFOV
-        faceRecipe.aspect = "1:1"
-        faceRecipe.resolution = "2K"
+        let pendingID = pendingID(point, key: key, recipe: recipe)
         // Ход точки — по самой медленной грани (этапы граней на плашке ведёт сам конвейер по ключу запроса).
         let progress = Live360FaceProgress(report: report)
         // Первая ошибка граней — причина, если ни одна грань не нарисована.
@@ -939,15 +969,8 @@ struct Live360Cube {
             for k in 0..<6 {
                 // Эскиз грани забирается из точки: дальше его держит только задача грани (и отпускает после проверки).
                 guard let sketch = sketches.take(k) else { throw ClaudeError.api("Не удалось снять 3D для рендера.".tr) }
-                var request = LockedRenderRequest(sketch: sketch, recipe: faceRecipe, facts: point.facts)
-                request.products = point.products
-                // Вид за окном — только грани, где через стекло правда видно улицу (не потолку, полу и глухим стенам).
-                request.outsidePlate = sketch.outsideShare > 0.002 ? outsidePlates.flatMap { $0.indices.contains(k) ? $0[k] : nil } : nil
-                request.requestKey = "\(kind):\(key):\(item(k))-f\(k)"
-                request.composeOutside = composeOutside
-                request.run = run
-                request.timeBudget = faceBudget
-                let sent = request
+                let sent = faceRequest(point, face: k, sketch: sketch, key: key, recipe: recipe, composeOutside: composeOutside,
+                                       outsidePlates: outsidePlates, run: run, nonce: nonce)
                 group.addTask { @MainActor in
                     do {
                         let result = try await GeometryLockedRender.render(sent, job: job, store: app) { step in progress.step(k, step) }
@@ -1264,7 +1287,7 @@ enum Live360Pending {
         let defaults = UserDefaults.standard
         let now = Date().timeIntervalSince1970
         if let saved = defaults.dictionary(forKey: slot(id)), let value = saved["nonce"] as? String, !value.isEmpty,
-           let at = saved["at"] as? Double, now - at < life { return value }
+           let at = saved["at"] as? Double, now - at < life || FrameCourier.shared.isAnswered(launch: value) { return value }
         defaults.set(["nonce": fresh, "at": now], forKey: slot(id))
         return fresh
     }

@@ -11,6 +11,7 @@
    - `python3 icons.py` — `GlassIcons` и `Icon3D`;
    - `python3 onboarding.py`, затем `node onboarding.js` — картинки знакомства поверх макета `SiteApartment`;
    - `python3 appicon.py папка` — значок приложения: дневной, тёмный, одноцветный.
+   - `python3 styles.py` — одна комната в десяти стилях (`DemoRenders/style-*.jpg`), из готового снимка и образцов отделки.
 4. `python3 check.py лента.png 14 shelf-pay shelf-cal` — готовый ролик подряд по кадрам. Смотреть каждый: руки живые, без мелькания, без пятен на фоне.
 
 **Как устроено.** `engine.py` — чтение, запись и цвет (OKLab); `clip.py` — баланс белого и области, которые движутся вместе с предметом; `style.py` — маски и краски;

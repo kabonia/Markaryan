@@ -150,20 +150,9 @@ extension AppStore {
     private func settle(_ move: LooseMove, from old: UUID, to new: UUID) {
         // Паспорта и подписанные бумаги лежат в папке объекта — едут за своими договорами.
         for contract in workspaceSnapshot(new)?.works?.contracts ?? [] { ContractFiles(object: old).hand(contract.id, to: ContractFiles(object: new)) }
-        if move.movesPayments { syncAllPaymentReminders() }
-        if move.parts.contains(.money) { Self.syncShoppingReminders([old, new]) }
+        rebuildReminders()
         Task { await PurchaseFacts.shared.refresh(self) }
         DataDeletionCenter.announce()
-    }
-
-    /// Напоминание о закупке стоит под номером списка: списки сменились — ставим у обоих мест то, что теперь в списке. Списка
-    /// больше нет — снимаем.
-    private static func syncShoppingReminders(_ places: [UUID]) {
-        for place in places {
-            let key = place.uuidString
-            let list = ShoppingListStore().load(key) ?? ShoppingList(projectKey: key, title: "")
-            Task { await MoneyReminders.syncPurchase(list) }
-        }
     }
 
     // MARK: Проверки приёмки прежних версий

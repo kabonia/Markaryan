@@ -27,6 +27,11 @@ extension AppStore {
         floorPlans.first { $0.id == planID }.map { quote(quoteRooms([$0]), whole: false) }
     }
 
+    /// Та же сумма комнаты, но с другим вариантом дизайна, — «Сравнить варианты» и страница варианта.
+    func roomQuote(_ planID: UUID, design: DesignProposal) -> RepairQuote? {
+        floorPlans.first { $0.id == planID }.map { quote([RepairQuote.room($0, design: design, works: roomWorks(for: $0.id))], whole: false) }
+    }
+
     private func quote(_ rooms: [RepairQuote.Room], whole: Bool = true) -> RepairQuote {
         let settings = objectPriceSettings
         return RepairQuote.make(rooms, options: studioEstimateOptions(RepairQuote.turnkey(settings, tier: settings.tier ?? .standard)), whole: whole)
@@ -46,7 +51,7 @@ extension AppStore {
             hasher.combine(plan.editedAt)
             hasher.combine(plan.netFloorArea)
             hasher.combine(roomWorks(for: plan.id))
-            if let design = plan.proposals.last {
+            if let design = plan.chosenProposal {
                 hasher.combine(design.id)
                 hasher.combine(design.roomKind)
                 hasher.combine([design.floor, design.walls, design.ceiling])

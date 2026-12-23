@@ -26,7 +26,7 @@ import simd
         }
         var hint: String {
             switch self {
-            case .look: return "Крутите одним пальцем, приближайте двумя. Выберите инструмент внизу."
+            case .look: return "Крутите одним пальцем, приближайте двумя. Чтобы убрать лишнее, нажмите «Стереть»."
             case .erase: return "Ведите пальцем по лишнему — оно исчезнет. Чтобы повернуть модель, нажмите «Смотреть»."
             case .patch: return "Проведите по краю дыры — она затянется, с цветом краёв."
             case .cut: return "Двигайте ползунок — всё ниже жёлтой плоскости уйдёт: стол, земля, подставка."
@@ -51,8 +51,8 @@ import simd
 
     init(url: URL) {
         mesh = EditableMesh(url: url)
-        // Светлая «студия»: модель на мягком сером фоне, как остальные 3D‑экраны.
-        scene.background.contents = UIColor(red: 0.925, green: 0.933, blue: 0.953, alpha: 1)
+        // Фон — страница приложения: днём бетон, вечером графит (`MeshEditorSceneView`).
+        scene.background.contents = UIColor.clear
         if let mesh {
             content = mesh.node()
             scene.rootNode.addChildNode(content)
@@ -215,7 +215,7 @@ struct MeshEditorSceneView: UIViewRepresentable {
         view.scene = model.scene
         view.autoenablesDefaultLighting = true
         view.antialiasingMode = .multisampling4X
-        view.backgroundColor = UIColor(red: 0.925, green: 0.933, blue: 0.953, alpha: 1)
+        view.backgroundColor = UIColor(Theme.background)
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.inertiaEnabled = true
         if let mesh = model.mesh {
@@ -260,7 +260,8 @@ struct MeshEditorView: View {
     let title: String
     var onSaved: () -> Void = {}
     @StateObject private var model: MeshEditorModel
-    @State private var tool: MeshEditorModel.Tool = .erase
+    /// Открывается на «Смотреть»: движение пальцем поворачивает модель, а не стирает её. Ластик человек включает сам.
+    @State private var tool: MeshEditorModel.Tool = .look
     @State private var brush = 0.45
     @State private var cut = 0.0
     @State private var confirmDiscard = false
@@ -282,15 +283,15 @@ struct MeshEditorView: View {
             if model.mesh != nil {
                 MeshEditorSceneView(model: model, tool: tool, pixels: pixels).ignoresSafeArea()
             } else {
-                VStack(spacing: 12) {
-                    GradientIconTile("cube.transparent", palette: .slate, size: 64)
-                    Text("Модель не открылась для правки.").font(.headline).foregroundStyle(Theme.ink)
-                }
+                MaketEmptyState(symbol: "cube.transparent", title: "Модель не открылась",
+                                text: "Файл повреждён или стёрт. Закройте и снимите предмет ещё раз.", button: "Закрыть", page: true) { dismiss() }
             }
-            VStack(spacing: 0) {
-                topBar
-                Spacer()
-                panel
+            if model.mesh != nil {
+                VStack(spacing: 0) {
+                    topBar
+                    Spacer()
+                    panel
+                }
             }
         }
         .statusBarHidden()
@@ -332,11 +333,11 @@ struct MeshEditorView: View {
         VStack(alignment: .leading, spacing: 12) {
             Group {
                 if let failed {
-                    Label(failed.tr, systemImage: "exclamationmark.triangle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
+                    Label(failed.tr, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                 } else if let notice = model.notice {
-                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
+                    Label(notice.tr, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
                 } else {
-                    Text(tool.hint.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(tool.hint.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .transition(.opacity)
@@ -359,18 +360,22 @@ struct MeshEditorView: View {
                 Button { model.applyCut(cut); cut = 0 } label: { chip("Срезать всё ниже плоскости", icon: "scissors") }
                     .buttonStyle(.pressScale)
                     .disabled(cut <= 0).opacity(cut <= 0 ? 0.65 : 1)
+                    .accessibilityHint(Text("Сначала поднимите ползунок"))
             case .look:
                 EmptyView()
             }
             HStack(spacing: 8) {
-                ForEach(Array(MeshEditorModel.Tool.allCases.enumerated()), id: \.element.id) { index, item in
+                ForEach(MeshEditorModel.Tool.allCases) { item in
                     Button { tool = item; model.notice = nil; Haptics.selection() } label: {
                         VStack(spacing: 6) {
-                            GradientIconTile(item.icon, palette: IconPalette.cycle(index), size: 38, selected: tool == item)
-                            Text(item.title.tr).font(.footnote.weight(.semibold)).foregroundStyle(tool == item ? Theme.accent : Theme.ink)
-                                .lineLimit(1).minimumScaleFactor(0.7)
+                            Image(systemName: item.icon).font(.system(size: 20, weight: .semibold)).frame(height: 24)
+                            Text(item.title.tr).font(.footnote.weight(.bold))
+                                .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.85)
                         }
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .foregroundStyle(tool == item ? Theme.onAccent : Theme.ink)
+                        .padding(.horizontal, 4)
+                        .frame(maxWidth: .infinity, minHeight: 62)
+                        .background { MaketChoicePlate(selected: tool == item) }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressScale)
@@ -386,15 +391,16 @@ struct MeshEditorView: View {
             }
         }
         .padding(16)
-        .glassCard(radius: 28)
+        .glassCard(radius: 22)
         .padding(.horizontal, 10).padding(.bottom, 10)
         .readableWidth(620)
     }
 
     private func chip(_ text: String, icon: String) -> some View {
-        Label(text.tr, systemImage: icon).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, minHeight: 40)
+        Label(text.tr, systemImage: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 

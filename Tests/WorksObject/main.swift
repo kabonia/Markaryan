@@ -125,6 +125,11 @@ check(ask.sent.count == 80 && ask.left.count == 20 && ask.left.first?.name == "�
 for index in 0..<30 { ask.lines[index].on = false }
 check(ask.sent.count == 70 && ask.left.isEmpty && ask.sent.first?.name == "Работа 31", "сняли галочки — вошло всё нужное")
 check(TenderDraft(title: "", city: nil, lines: []).sent.isEmpty, "пустая смета")
+var tiling = ContractOption(key: "a", title: "Плитка на пол", place: "Санузел", quantity: 28, unit: "м²", labor: 56_000)
+check(tiling.priceLine.name == "Плитка на пол · Санузел" && tiling.priceLine.quantity == 28 && tiling.priceLine.market == 2_000, "работа из сметы — строкой запроса, рынок за единицу")
+tiling.quantity = nil
+tiling.place = ""
+check(tiling.priceLine.name == "Плитка на пол" && tiling.priceLine.market == nil && TenderDraft(title: "", city: nil, lines: [tiling.priceLine]).empty == 1, "без объёма мастеру нечего считать")
 let came = ["2026-12-17T10:00:00.000Z", "2026-12-17T12:00:00.000Z"]
 check(TenderNews.seen(came, upTo: nil) == 0 && TenderNews.seen(came, upTo: TenderNews.mark(came)) == 2 && TenderNews.mark([]) == nil, "посмотрел — нового нет")
 check(TenderNews.seen([came[0], "2026-12-18T09:00:00.000Z"], upTo: TenderNews.mark(came)) == 1, "мастер поменял цену — это снова новость")

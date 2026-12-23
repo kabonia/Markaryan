@@ -238,6 +238,8 @@ var count = PhotoCountRecord(createdAt: may, editedAt: may, object: object, dete
                              parts: [.init(photo: "a.jpg", marks: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], counted: true), .init(photo: "b.jpg")])
 check(count.total == 3 && count.waiting == 1 && !count.isDraft, "total and waiting")
 check(count.headline(text) == "3 шт. · не посчитано снимков: 1" && count.title(text) == "Арматура", "list line: \(count.headline(text))")
+let told = count.report(text)
+check(told.hasPrefix("Арматура\nКоличество: 3 шт., снимков: 2") && told.contains("Диаметр 12 мм") && told.contains("не посчитано снимков: 1"), "count in words: \(told)")
 check(near(count.totalLength, 18) && abs(count.massKg - 15.98) < 0.01 && count.cost == nil, "12 mm × 18 m of rebar: \(count.massKg)")
 count.sizes.price = "70 000"
 check(abs((count.cost ?? 0) - 1118.8) < 0.5, "cost per tonne: \(count.cost ?? 0)")

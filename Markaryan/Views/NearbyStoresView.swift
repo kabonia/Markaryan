@@ -28,7 +28,7 @@ struct NearbyStoresButton: View {
             SecondaryActionLabel(title: title, icon: "mappin.and.ellipse")
         }
         .buttonStyle(PremiumPressStyle())
-        .sheet(isPresented: $open) { NearbyStoresSheet(query: query, shareText: shareText) }
+        .nextStep(isPresented: $open) { inside in NearbyStoresSheet(query: query, shareText: shareText, embedded: inside) }
     }
 }
 
@@ -38,16 +38,20 @@ struct NearbyStoresSheet: View {
     var shareText: String? = nil
     @Environment(\.dismiss) private var dismiss
 
-    init(query: String, shareText: String? = nil) {
+    /// Шаг внутри другого окна: стек и «Назад» — его.
+    private var embedded = false
+
+    init(query: String, shareText: String? = nil, embedded: Bool = false) {
         self.query = query
         self.shareText = shareText
+        self.embedded = embedded
     }
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             NearbyStoresView(query: query, shareText: shareText)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
+                    if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
                 }
         }
         .tint(Theme.accent)

@@ -66,6 +66,13 @@ let window = CGRect(x: 0, y: 0, width: 390, height: 844)
 let low = CGRect(x: 20, y: 740, width: 350, height: 56), middle = CGRect(x: 20, y: 400, width: 350, height: 56), top = CGRect(x: 20, y: 90, width: 350, height: 56)
 check(OrbPlacement.pinned([top, middle, low], window: window, bottomInset: 34) == [low], "only the ones at the bottom")
 
+// Плашка задачи и «Отменить» — над вкладками, закреплённой кнопкой и друг над другом (окно 844, системное поле сверху 47, экран 763).
+check(OrbPlacement.bottom(base: 12, over: [], inset: 47, height: 763) == 12, "nothing below — near the edge")
+check(OrbPlacement.bottom(base: 12, over: [740], inset: 47, height: 763) == 78, "above the pinned button")
+check(OrbPlacement.bottom(base: 90, over: [790], inset: 47, height: 763) == 90, "already above it")
+check(OrbPlacement.bottom(base: 12, over: [740, 660], inset: 47, height: 763) == 158, "above the highest one")
+check(OrbPlacement.bottom(base: 12, over: [90], inset: 47, height: 763) == 12, "a button sliding away at the top is not the bottom")
+
 // Плашка «Удалено · Отменить».
 let orb = OrbPlacement.frame(rest())
 let base: CGFloat = 66

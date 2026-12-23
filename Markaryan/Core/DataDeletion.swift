@@ -40,7 +40,7 @@ enum UserDataKind: String, Codable, CaseIterable, Sendable {
     case houseScan
     /// Проверка сметы, счёт и размеры по фото, цены материалов: SavedResults/<вид>/<id>/; ключ — «вид/id».
     case savedResult
-    /// «Смета по рынку» дизайна: market-estimates/<концепция>.json.
+    /// «Цена этого дизайна» дизайна: market-estimates/<концепция>.json.
     case marketEstimate
 
     /// Вид в архиве «Оплаченные» — как у операции в истории кредитов; nil — бесплатное, просто удаляется.
@@ -218,7 +218,11 @@ enum UserDataPaths {
                 .appendingPathComponent(MyFileKey.name(key))]
         case .studioRender: return [b.appendingPathComponent("StudioRenders/\(key)", isDirectory: !key.contains("/"))]
         case .presentation: return [b.appendingPathComponent("MarkaryanPresentations/\(key)", isDirectory: true)]
-        case .roomLook: return [b.appendingPathComponent("RoomLooks/\(key).jpg"), b.appendingPathComponent("RoomLooks/\(key).base.jpg")]
+        case .roomLook:
+            // Вместе с ней — пробы стилей этой комнаты: «<комната>-style-<стиль>.jpg».
+            let folder = b.appendingPathComponent("RoomLooks", isDirectory: true)
+            let styles = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasPrefix(key + "-style-") }.sorted()
+            return [folder.appendingPathComponent("\(key).jpg"), folder.appendingPathComponent("\(key).base.jpg")] + styles.map { folder.appendingPathComponent($0) }
         case .roomScan: return [b.appendingPathComponent("MarkaryanRoomScans/\(key)")]
         case .projectPhoto: return [b.appendingPathComponent("MarkaryanProjectPhotos/\(key)")]
         case .objectPicture: return [b.appendingPathComponent("ObjectPictures/\(key).jpg")]
@@ -531,7 +535,7 @@ enum DataDeletion {
         for id in f.proposalIDs {
             add(.studioRender, id.uuidString, "Рендеры · " + name)
             add(.presentation, id.uuidString, "Презентация · " + name)
-            add(.marketEstimate, id.uuidString, "Смета по рынку · " + name)
+            add(.marketEstimate, id.uuidString, "Цена этого дизайна · " + name)
         }
         for file in f.roomScanFiles { add(.roomScan, file, name) }
         for file in f.photoFiles { add(.projectPhoto, file, name) }
@@ -617,7 +621,7 @@ enum DataDeletion {
         for proposal in proposals {
             targets.append(DeletionTarget(kind: .studioRender, key: proposal.uuidString, title: "Рендеры · " + name))
             targets.append(DeletionTarget(kind: .presentation, key: proposal.uuidString, title: "Презентация · " + name))
-            targets.append(DeletionTarget(kind: .marketEstimate, key: proposal.uuidString, title: "Смета по рынку · " + name))
+            targets.append(DeletionTarget(kind: .marketEstimate, key: proposal.uuidString, title: "Цена этого дизайна · " + name))
         }
         let prices = SavedResultKind.prices.key(id)
         targets.append(DeletionTarget(kind: .savedResult, key: prices, title: title(.savedResult, key: prices, name: name)))

@@ -135,9 +135,12 @@ struct FurnitureShopSheet: View {
             }
             .navigationTitle("Подобрать товар")
             .navigationBarTitleDisplayMode(.inline)
+            .maketPinned {
+                PrimaryButton(title: "Сохранить", icon: "checkmark") { save(applySize: false) }
+                    .maketDisabled(draft.hasProduct || photo != nil ? nil : "Вставьте ссылку, название или фото товара.", dims: false)
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Сохранить") { save(applySize: false) }.disabled(!draft.hasProduct && photo == nil) }
             }
             .onAppear(perform: load)
             .onChange(of: pickerItem) { _, value in loadPhoto(value) }
@@ -262,18 +265,25 @@ struct FurnitureShopSheet: View {
                 .labelStyle(.iconOnly)
                 .tint(Theme.accent)
             }
-            TextField("Название товара", text: $draft.title)
-            TextField("Магазин", text: $draft.store)
-            HStack(spacing: 6) {
-                TextField("Цена", text: $draft.price).keyboardType(.decimalPad)
-                Text(CalculationEngine.currencySymbol).foregroundStyle(Theme.muted)
+            labeled("Название") { TextField("Диван Осло", text: $draft.title) }
+            labeled("Магазин") { TextField("Где продаётся", text: $draft.store) }
+            labeled("Цена") {
+                HStack(spacing: 6) {
+                    TextField("0", text: $draft.price).keyboardType(.decimalPad)
+                    Text(CalculationEngine.currencySymbol).foregroundStyle(Theme.muted)
+                }
             }
-            TextField("Заметка: цвет, артикул, доставка", text: $draft.note)
+            labeled("Заметка") { TextField("Цвет, артикул, доставка", text: $draft.note) }
         } header: {
             Text("Я выбрал товар")
         } footer: {
-            Text("В приложении магазина: «Поделиться» → «Копировать ссылку», затем вставьте её сюда.")
+            Text("В приложении магазина нажмите «Поделиться», потом «Копировать ссылку» и вставьте её сюда.")
         }
+    }
+
+    /// Подпись поля слева — остаётся на месте, когда поле заполнено.
+    private func labeled<Field: View>(_ title: String, @ViewBuilder _ field: () -> Field) -> some View {
+        LabeledContent { field().multilineTextAlignment(.trailing).foregroundStyle(Theme.ink) } label: { Text(title.tr).foregroundStyle(Theme.muted) }
     }
 
     private func pasted(_ text: String) {
@@ -300,13 +310,10 @@ struct FurnitureShopSheet: View {
 
     private var sizeSection: some View {
         Section {
-            HStack(spacing: 6) {
-                sizeField("Ш", spoken: "Ширина", text: $draft.width)
-                Text("×").foregroundStyle(Theme.muted).accessibilityHidden(true)
-                sizeField("Г", spoken: "Глубина", text: $draft.depth)
-                Text("×").foregroundStyle(Theme.muted).accessibilityHidden(true)
-                sizeField("В", spoken: "Высота", text: $draft.height)
-                Text("см").foregroundStyle(Theme.muted)
+            HStack(spacing: 10) {
+                sizeField("Ширина", text: $draft.width)
+                sizeField("Глубина", text: $draft.depth)
+                sizeField("Высота", text: $draft.height)
             }
             if let fit {
                 FurnitureFitRow(fit: fit)
@@ -318,15 +325,19 @@ struct FurnitureShopSheet: View {
         }
     }
 
-    private func sizeField(_ short: String, spoken: String, text: Binding<String>) -> some View {
-        TextField(short.tr, text: text)
-            .keyboardType(.decimalPad)
-            .multilineTextAlignment(.center)
-            .monospacedDigit()
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .fieldSurface(10)
-            .accessibilityLabel(Text(spoken.tr + ", " + "см".tr))
+    /// Подпись над полем видна всегда: ширину с глубиной не перепутать и после ввода.
+    private func sizeField(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 4) {
+                TextField("0", text: text).keyboardType(.decimalPad).font(.headline).monospacedDigit()
+                Text("см").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 10).frame(minHeight: 48).fieldSurface(12)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(title.tr + ", " + "см".tr))
     }
 
     /// Проверка места — через полсекунды после ввода (расстановка проверяется целиком).
@@ -374,17 +385,13 @@ struct FurnitureShopSheet: View {
 
     private var actionSection: some View {
         Section {
-            Button { save(applySize: false) } label: {
-                Label("Сохранить выбор", systemImage: "checkmark.circle.fill")
-            }
-            .disabled(!draft.hasProduct && photo == nil)
             Button { requestApplySize() } label: {
                 Label("Подставить размеры в план", systemImage: "arrow.up.left.and.arrow.down.right")
             }
             .disabled(!draft.hasSize)
             if let url = draft.link ?? item.product?.url.flatMap({ URL(string: $0) }) {
                 Button { openURL(url) } label: { Label("Открыть товар", systemImage: "safari") }
-                ShareLink(item: url) { Label("Поделиться ссылкой", systemImage: "square.and.arrow.up") }
+                ShareLink(item: url) { Label("Отправить ссылку", systemImage: "paperplane") }
             }
             if item.product != nil {
                 Button(role: .destructive) { askRemove = true } label: { Label("Убрать выбор", systemImage: "trash") }
@@ -561,7 +568,7 @@ struct FurnitureShoppingListView: View {
     private let persist: Bool
     private let update: ((UUID, Int, DesignFurniture) -> Void)?
     @State private var editing: Target?
-    @State private var budgetDone = false
+    @State private var question: BudgetQuestion?
 
     private struct Target: Identifiable {
         let id = UUID()
@@ -618,7 +625,7 @@ struct FurnitureShoppingListView: View {
         .overlay {
             if rooms.isEmpty {
                 MaketEmptyState(clip: "studio", title: "Мебели пока нет",
-                                text: "Добавьте мебель в студии — здесь появится список к покупке.")
+                                text: "Расставьте её в 3D — здесь соберётся список к покупке.")
                     .padding(20)
             }
         }
@@ -666,7 +673,7 @@ struct FurnitureShoppingListView: View {
         HStack(spacing: 10) {
             Button { Haptics.tap(); editing = Target(room: room, item: index) } label: {
                 HStack(spacing: 12) {
-                    GradientIconTile(ProStudioView.icon(item.kind, name: item.name), palette: item.product == nil ? .slate : .green, size: 40)
+                    GradientIconTile(ProStudioView.icon(item.kind, name: item.name), palette: .slate, size: 44)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
@@ -681,8 +688,8 @@ struct FurnitureShoppingListView: View {
                     }
                     Spacer(minLength: 6)
                     if item.product == nil {
-                        Text("Подобрать").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
+                        Text("Подобрать").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accentDeep)
+                            .padding(.horizontal, 12).frame(minHeight: 36)
                             .background(Theme.accentTint, in: MaketPlate())
                     }
                 }
@@ -703,24 +710,25 @@ struct FurnitureShoppingListView: View {
     private var actions: some View {
         Section {
             if persist {
-                Button { toBudget() } label: {
-                    Label((budgetDone ? "Обновить в бюджете" : "Добавить в бюджет").tr, systemImage: "chart.pie")
-                }
-                .disabled(total <= 0)
+                let button = store.budgetButton(transfer)
+                Button { toBudget() } label: { Label(button.text, systemImage: button.isDone ? "checkmark" : "chart.pie") }
+                    .disabled(total <= 0 || button.isDone)
+                    .confirmationDialog(Text(verbatim: question?.title ?? ""), isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question) { ask in
+                        Button(ask.button(.add)) { put(.add) }
+                        Button(ask.button(.replace)) { put(.replace) }
+                    }
                 NavigationLink {
                     ShoppingListView(importing: .estimate(key: key, title: title, lines: shoppingLines))
                 } label: {
-                    Label("В список покупок", systemImage: "cart.badge.plus")
+                    Label("В закупку", systemImage: "cart.badge.plus")
                 }
             }
             ShareLink(item: shareText) {
-                Label("Отправить список", systemImage: "square.and.arrow.up")
+                Label("Отправить список", systemImage: "paperplane")
             }
         } footer: {
             if persist {
-                if budgetDone {
-                    Text(String(format: "В бюджете объекта — строка «%@»: %@".tr, title, CalculationEngine.money(total.rounded())))
-                } else if !store.inObject {
+                if !store.inObject {
                     Text("Сейчас без объекта — бюджет и задачи попадут в «Без объекта». Выберите объект на главной.")
                 }
             }
@@ -751,19 +759,18 @@ struct FurnitureShoppingListView: View {
 
     // MARK: Бюджет, покупки, отправка
 
-    /// Одна строка бюджета объекта; повторное нажатие обновляет сумму, а не дублирует.
+    /// Мебель каждой комнаты заменяет в плане мебель сметы; повтор обновляет сумму, а не прибавляет.
+    private var transfer: BudgetTransfer {
+        let sums = rooms.map { room in (room: room.id, sum: room.furniture.reduce(0) { $0 + ($1.product?.price ?? 0) }) }
+        return store.furnitureTransfer(key: key, rooms: sums)
+    }
+
     private func toBudget() {
-        let id = key
-        let planned = total.rounded()
-        if let index = store.budgetItems.firstIndex(where: { $0.id == id }) {
-            store.budgetItems[index].planned = planned
-            store.budgetItems[index].included = true
-        } else {
-            var line = ProjectBudgetItem(id: id, title: title)
-            line.planned = planned
-            store.budgetItems.append(line)
-        }
-        budgetDone = true
+        if let ask = store.budgetQuestion(transfer) { question = ask } else { put(nil) }
+    }
+
+    private func put(_ answer: BudgetAnswer?) {
+        store.putToBudget(transfer, answer: answer)
         Haptics.success()
     }
 
@@ -797,5 +804,44 @@ struct FurnitureShoppingListView: View {
             lines.append(String(format: "Итого: %@".tr, CalculationEngine.money(total)))
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+// MARK: - Место «Мебель»
+
+/// «Мебель»: каталог в 3D и список к покупке по дизайну комнат.
+struct FurniturePage: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.openPlace) private var open
+
+    private var rooms: [FurnitureShopRoom] {
+        store.floorPlans.compactMap { plan in
+            guard let design = plan.proposals.last, !design.furniture.isEmpty else { return nil }
+            return FurnitureShopRoom(id: plan.id, name: plan.name, kind: design.roomKind, plan: plan, furniture: design.furniture)
+        }
+    }
+
+    var body: some View {
+        content
+            .maketPinned { PrimaryButton(title: "Каталог в 3D", icon: "sofa") { open(.studio) } }
+            .navigationTitle("Мебель")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private var content: some View {
+        if rooms.isEmpty {
+            MaketEmptyState(clip: "studio", title: "Расставьте мебель в 3D",
+                            text: "Выберите предметы в каталоге — здесь соберётся список к покупке со ссылками и суммой.", page: true)
+        } else {
+            FurnitureShoppingListView(rooms: rooms) { roomID, index, item in save(roomID, index, item) }
+        }
+    }
+
+    /// Выбранный товар — в последний вариант дизайна комнаты.
+    private func save(_ roomID: UUID, _ index: Int, _ item: DesignFurniture) {
+        guard let room = store.floorPlans.firstIndex(where: { $0.id == roomID }),
+              let last = store.floorPlans[room].proposals.indices.last,
+              store.floorPlans[room].proposals[last].furniture.indices.contains(index) else { return }
+        store.floorPlans[room].proposals[last].furniture[index] = item
     }
 }

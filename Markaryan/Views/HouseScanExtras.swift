@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import AVFoundation
 import simd
 
 /// Подсказки при обходе — текстом на экране. Голоса iPhone в приложении нет; понадобятся подсказки вслух — только голосом Ники
@@ -8,6 +10,31 @@ import simd
     func say(_ hint: HouseScanHint) {}
     func speak(_ phrase: String) {}
     func stop() {}
+}
+
+/// Подсказки съёмки рукой: человек смотрит на стены и под ноги, а не в экран. Новое предупреждение — толчок, «можно
+/// заканчивать» — двойной. То же самое ещё раз — не раньше чем через четыре секунды, любые два — не чаще раза в секунду.
+@MainActor final class ScanBuzz: ObservableObject {
+    private var last = ""
+    private var at = Date.distantPast
+
+    /// Звать, когда подсказка на экране сменилась. `warning` — что‑то не так, `done` — можно заканчивать.
+    func feel(_ text: String, warning: Bool, done: Bool = false) {
+        guard warning || done else { return }
+        let now = Date(), gap = now.timeIntervalSince(at)
+        guard gap > (text == last ? 4 : 1) else { return }
+        last = text
+        at = now
+        if done { double() } else { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
+    }
+
+    private func double() {
+        Haptics.success()
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            Haptics.success()
+        }
+    }
 }
 
 /// Мини‑карта сверху: точки стен, куда смотрела камера (контур дома проявляется по ходу), путь и где вы сейчас.
@@ -30,7 +57,7 @@ struct HouseScanMiniMap: View {
             }
             for p in wallPoints {
                 let c = point(p)
-                context.fill(Path(ellipseIn: CGRect(x: c.x - 1.3, y: c.y - 1.3, width: 2.6, height: 2.6)), with: .color(Theme.mint.opacity(0.9)))
+                context.fill(Path(ellipseIn: CGRect(x: c.x - 1.3, y: c.y - 1.3, width: 2.6, height: 2.6)), with: .color(Theme.fill.opacity(0.9)))
             }
             if track.count > 1 {
                 var path = Path()
@@ -46,8 +73,8 @@ struct HouseScanMiniMap: View {
                 arrow.addLine(to: CGPoint(x: c.x + 5 * sin(a + 2.5), y: c.y - 5 * cos(a + 2.5)))
                 arrow.addLine(to: CGPoint(x: c.x + 5 * sin(a - 2.5), y: c.y - 5 * cos(a - 2.5)))
                 arrow.closeSubpath()
-                context.fill(Path(ellipseIn: CGRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)), with: .color(Theme.mint.opacity(0.3)))
-                context.fill(arrow, with: .color(Theme.mint))
+                context.fill(Path(ellipseIn: CGRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)), with: .color(Theme.fill.opacity(0.3)))
+                context.fill(arrow, with: .color(Theme.fill))
                 context.stroke(arrow, with: .color(.white), lineWidth: 1)
             }
         }
@@ -56,7 +83,7 @@ struct HouseScanMiniMap: View {
     }
 }
 
-/// Расстояние до стены: зелёный — 3–6 м (лидар точнее всего), жёлтый — ближе или дальше.
+/// Расстояние до стены: зелёный — 3–6 м (так точнее всего), жёлтый — ближе или дальше, и сказано, куда идти.
 struct HouseScanDistanceChip: View {
     let meters: Float?
 
@@ -65,12 +92,14 @@ struct HouseScanDistanceChip: View {
             let good = meters >= 3 && meters <= 6
             HStack(spacing: 5) {
                 Image(systemName: "arrow.left.and.right").font(.caption2.weight(.bold))
-                Text(Units.length(Double(meters), digits: 1)).font(.footnote.weight(.bold).monospacedDigit())
+                Text(Units.length(Double(meters), digits: 1) + (good ? "" : " · " + (meters < 3 ? "отойдите" : "подойдите").tr))
+                    .font(.subheadline.weight(.bold).monospacedDigit())
             }
-            .foregroundStyle(good ? Theme.onStatus : Theme.onAccent)
-            .padding(.horizontal, 9).padding(.vertical, 5)
-            .background(good ? Theme.success : Theme.fill, in: MaketPlate())
-            .accessibilityLabel("До стены")
+            .foregroundStyle(good ? Theme.onScene : Theme.onAccent)
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .background(good ? Theme.Day.success : Theme.fill, in: MaketPlate())
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("До стены")
         }
     }
 }
@@ -103,7 +132,7 @@ struct RoomScanMiniMap: View {
                 path.move(to: point(room.outline[0]))
                 for p in room.outline.dropFirst() { path.addLine(to: point(p)) }
                 path.closeSubpath()
-                context.fill(path, with: .color(Theme.mint.opacity(0.22)))
+                context.fill(path, with: .color(Theme.fill.opacity(0.22)))
                 context.stroke(path, with: .color(.white), lineWidth: 2)
                 let c = room.outline.reduce(SIMD2<Float>(0, 0), +) / Float(room.outline.count)
                 context.draw(Text("\(room.number)").font(.caption2.weight(.bold)).foregroundColor(.white), at: point(c))
@@ -116,8 +145,8 @@ struct RoomScanMiniMap: View {
                 arrow.addLine(to: CGPoint(x: c.x + 5 * sin(a + 2.5), y: c.y - 5 * cos(a + 2.5)))
                 arrow.addLine(to: CGPoint(x: c.x + 5 * sin(a - 2.5), y: c.y - 5 * cos(a - 2.5)))
                 arrow.closeSubpath()
-                context.fill(Path(ellipseIn: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18)), with: .color(Theme.mint.opacity(0.3)))
-                context.fill(arrow, with: .color(Theme.mint))
+                context.fill(Path(ellipseIn: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18)), with: .color(Theme.fill.opacity(0.3)))
+                context.fill(arrow, with: .color(Theme.fill))
                 context.stroke(arrow, with: .color(.white), lineWidth: 1)
             }
         }
