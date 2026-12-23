@@ -417,7 +417,8 @@ struct CILive360V2Check: View {
                 let other = CubeStitch.face(of: d)
                 guard other != face, let uv = CubeStitch.project(d, face: other, fov: 90) else { continue }
                 let outside = CubeStitch.bilinear(cube[other], u: uv.u, v: uv.v)
-                sum += (abs(inside.x - outside.x) + abs(inside.y - outside.y) + abs(inside.z - outside.z)) / 3 / 255
+                let dx = abs(inside.x - outside.x), dy = abs(inside.y - outside.y), dz = abs(inside.z - outside.z)
+                sum += (dx + dy + dz) / 3 / 255
                 count += 1
             }
         }
