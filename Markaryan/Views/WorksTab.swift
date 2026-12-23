@@ -126,10 +126,13 @@ struct WorksTabView: View {
         }
     }
 
-    private func addPhoto(_ image: UIImage) {
+    private func addPhoto(_ photo: PickedPhoto) {
         do {
-            try store.addProjectPhoto(image, caption: "")
+            try store.addProjectPhoto(photo.image, caption: "", roomID: nil, wall: nil, hidden: nil, takenAt: photo.takenAt)
             Haptics.success()
+            // Снимок другого дня встаёт в свой день, а не в «Сегодня»: говорим, где он.
+            guard let taken = photo.takenAt, !Calendar.current.isDate(taken, inSameDayAs: day) else { return }
+            UndoCenter.shared.saved(String(format: "Фото сохранено: снято %@".tr, taken.mwShort), button: "Открыть") { AppNavigator.shared.open(.files) }
         } catch { HelperCenter.shared.failed(error) }
     }
 

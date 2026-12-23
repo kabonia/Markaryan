@@ -498,17 +498,23 @@ struct DocEstimateNewView: View {
 
     /// «Сделать смету»: списывается оценка (итог — по факту, не больше потолка), смета считается в фоне.
     private func confirm() async {
-        guard let quoteID else { return }
+        guard let quoteID, let agreed = quote?.agreed else { return }
         busy = true; error = nil; needsTopUp = false
         defer { busy = false }
         do {
             try await DocEstimateCenter.shared.confirm(quoteID, title: title.trimmingCharacters(in: .whitespaces), options: options,
-                                                       hasDocs: !docs.isEmpty)
+                                                       hasDocs: !docs.isEmpty, agreed: agreed)
             ProposalProfileStore.shared.profile.taxMode = tax
             keeper.launched()
             Haptics.success()
             Task { await billing.refresh() }
             withAnimation(.snappy) { launched = quoteID }
+        } catch let need as AIPayNeeded {
+            // Цена стала выше показанной: ничего не списано. На экране — новая, согласие — вторым нажатием «Сделать смету».
+            withAnimation(.snappy) { quote?.reprice(need.price) }
+            billing.setBalance(need.balance)
+            self.error = need.localizedDescription
+            Haptics.warning()
         } catch let failure as DocEstimateError {
             self.error = failure.localizedDescription
             if failure.needsTopUp {

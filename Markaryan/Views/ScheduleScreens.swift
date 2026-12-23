@@ -669,8 +669,8 @@ struct WorkItemDetailView: View {
         let calendar = Calendar.current, start = calendar.startOfDay(for: item.start), caption = Self.caption(item)
         let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: item.end)) ?? item.end
         return store.projectPhotos.filter { photo in
-            photo.createdAt >= start && photo.createdAt < end || !item.title.isEmpty && photo.caption == caption
-        }.sorted { $0.createdAt > $1.createdAt }.map(\.id)
+            photo.date >= start && photo.date < end || !item.title.isEmpty && photo.caption == caption
+        }.sorted { $0.date > $1.date }.map(\.id)
     }
 
     @ViewBuilder private func photos(_ item: WorkItem) -> some View {
@@ -682,9 +682,9 @@ struct WorkItemDetailView: View {
 
     private static func caption(_ item: WorkItem) -> String { item.title + (item.place.isEmpty ? "" : " · " + item.place) }
 
-    private func addPhoto(_ image: UIImage, item: WorkItem) {
+    private func addPhoto(_ photo: PickedPhoto, item: WorkItem) {
         do {
-            try store.addProjectPhoto(image, caption: Self.caption(item))
+            try store.addProjectPhoto(photo.image, caption: Self.caption(item), roomID: nil, wall: nil, hidden: nil, takenAt: photo.takenAt)
             Haptics.success()
         } catch { HelperCenter.shared.failed(error) }
     }

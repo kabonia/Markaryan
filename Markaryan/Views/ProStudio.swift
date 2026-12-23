@@ -2902,7 +2902,7 @@ extension ProStudioView {
         } else if let layout = exportApartment {
             picked = .layout(layout, title)
         } else if let plan = plans.first {
-            picked = .room(plan, plan.proposals.first)
+            picked = .room(plan, plan.chosenProposal)
         }
         guard let source = picked else { return }
         store.track("drawings_open")
@@ -2917,7 +2917,7 @@ extension ProStudioView {
         shareFilesAsync("Готовим чертежи…") {
             if let layout { return [try await DrawingsPDF.renderAsync(apartment: layout, name: title, projectName: title, engineering: engineering)] }
             guard let plan else { return [] }
-            return [try await DrawingsPDF.renderAsync(plan: plan, proposal: plan.proposals.first, projectName: title, engineering: engineering)]
+            return [try await DrawingsPDF.renderAsync(plan: plan, proposal: plan.chosenProposal, projectName: title, engineering: engineering)]
         }
     }
 
@@ -2926,7 +2926,7 @@ extension ProStudioView {
         shareFilesAsync("Готовим файл для AutoCAD…") {
             if let layout { return [try await PlanDXF.fileAsync(apartment: layout, name: title)] }
             guard let plan else { return [] }
-            return [try await PlanDXF.fileAsync(plan: plan, proposal: plan.proposals.first, room: RoomKind.detect(plan: plan, proposal: plan.proposals.first))]
+            return [try await PlanDXF.fileAsync(plan: plan, proposal: plan.chosenProposal, room: RoomKind.detect(plan: plan, proposal: plan.chosenProposal))]
         }
     }
 

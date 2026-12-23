@@ -333,6 +333,17 @@ struct DocEstimateQuote: Decodable, Hashable {
         if let pack = try? c.decode(Pack.self, forKey: .pack) { packCredits = pack.credits ?? 0 }
         resume = (try? c.decode(Bool.self, forKey: .resume)) ?? false
     }
+
+    /// На сколько кредитов человек соглашается кнопкой «Сделать смету»: «Из пакета» — 0, из пакета с доплатой — доплата, иначе «около N».
+    /// Итог по факту сервер держит сам — «не больше M».
+    var agreed: Int { packCredits ?? credits }
+
+    /// Пока человек смотрел на цену, она стала другой (пакет потратила соседняя смета): на экране — новая, спрашиваем ещё раз.
+    mutating func reprice(_ price: Int) {
+        packCredits = nil
+        credits = price
+        maxCredits = max(maxCredits, price)
+    }
 }
 
 /// What the person attaches: a PDF (pages rendered to pictures + its text layer), photos of sheets or a text file.
@@ -725,7 +736,8 @@ final class DocEstimateCenter: ObservableObject {
     /// «Запустить»: сервер списывает оценку (итог — по факту, не больше потолка) и считает смету по уже отсортированным листам.
     /// Номер задания запоминаем до запроса: если ответ потеряется, смета найдётся по номеру (`recoverStarts`), а повтор
     /// «Запустить» с тем же номером сервер второй раз не списывает — он просто вернёт состояние уже запущенной сметы.
-    func confirm(_ id: String, title: String, options: DocEstimateResult.Options, hasDocs: Bool = true) async throws {
+    /// `agreed` — цена с экрана (`DocEstimateQuote.agreed`): дороже сервер не спишет, а спросит — `AIPayNeeded`, ничего не списано.
+    func confirm(_ id: String, title: String, options: DocEstimateResult.Options, hasDocs: Bool = true, agreed: Int) async throws {
         guard let base = AIServerConfig.marketURL else { throw DocEstimateError.noServer }
         // Запуск отдаёт ИИ то, что ушло при оценке: документы или только описание. Согласие могли отозвать после расчёта цены.
         guard await AIConsent.require(hasDocs ? .document : .text) else { throw AIConsentDeclined() }
@@ -735,7 +747,7 @@ final class DocEstimateCenter: ObservableObject {
         var request = Self.request(base, "v1/ai/smeta/\(id)/start", timeout: 60)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data("{}".utf8)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["maxCredits": agreed])
         // Обрыв связи — ошибка уходит наверх, номер остаётся в памяти.
         let (data, response) = try await URLSession.shared.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -744,6 +756,7 @@ final class DocEstimateCenter: ObservableObject {
         if (400...499).contains(code) { forgetStart(id) }
         // Как обрыв связи: экран оставляет оценку, повтор «Запустить» — с тем же номером.
         if code >= 500 { throw URLError(.badServerResponse) }
+        if let need = AIPayNeeded(data, status: code) { throw need }
         let status = try Self.decode(data, response)
         forgetStart(id)
         if status.status == "failed" { throw DocEstimateError.server(AIErrorText.localized(status.error ?? "Не удалось посчитать смету. Попробуйте ещё раз.", status: 500)) }

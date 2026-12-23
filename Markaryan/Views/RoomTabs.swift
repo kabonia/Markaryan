@@ -16,7 +16,7 @@ struct RoomDimsTab: View {
         numbers
         RoomTapeRow(report: MeasureReport(plan)) { open(.wall(plan.id, $0)) }
         MaketActionGroup {
-            MaketActionRow(symbol: "pencil.and.ruler", title: "Поправить размеры", detail: "двигайте стены на плане", separator: true) {
+            MaketActionRow(symbol: "pencil.and.ruler", title: "Подвинуть стены", detail: "пальцем, прямо на плане", separator: true) {
                 AppNavigator.shared.studio(plan.id, mode: .plan)
             }
             MaketActionRow(symbol: "ruler", title: "Измерить рулеткой", detail: "камерой, бесплатно", separator: true) { open(.ruler) }

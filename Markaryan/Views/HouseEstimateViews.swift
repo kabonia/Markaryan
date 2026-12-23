@@ -386,12 +386,20 @@ struct HouseEstimateParamsView: View {
     private func confirmAI() async {
         guard let pending = aiQuote, !sendingAI else { return }
         sendingAI = true
+        error = nil
         defer { sendingAI = false }
         do {
-            try await DocEstimateCenter.shared.confirm(pending.id, title: aiTitle, options: aiOptions)
+            try await DocEstimateCenter.shared.confirm(pending.id, title: aiTitle, options: aiOptions, agreed: pending.quote.agreed)
             aiQuote = nil
             aiSent = true
             Haptics.success()
+        } catch let need as AIPayNeeded {
+            // Цена стала выше показанной: ничего не списано — тот же вопрос ещё раз, уже с новой ценой.
+            aiQuote?.quote.reprice(need.price)
+            BillingCenter.shared.setBalance(need.balance)
+            self.error = need.errorDescription
+            Haptics.warning()
+            showQuote = true
         } catch {
             needsTopUp = (error as? DocEstimateError)?.needsTopUp == true
             if needsTopUp { Task { await BillingCenter.shared.refresh() } }

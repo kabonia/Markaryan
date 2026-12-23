@@ -301,12 +301,12 @@ struct DailyReportEditor: View {
         .onChange(of: shot) { _, image in
             guard let image else { return }
             shot = nil
-            keep(image)
+            keep(PickedPhoto(image: image, takenAt: Date()))
         }
         .onChange(of: picks) { _, items in
             guard !items.isEmpty else { return }
             picks = []
-            Task { for item in items { if let image = await PickedPhoto.image(item) { keep(image) } } }
+            Task { for item in items { if let photo = await PickedPhoto.load(item) { keep(photo) } } }
         }
     }
 
@@ -412,9 +412,10 @@ struct DailyReportEditor: View {
             }
     }
 
-    private func keep(_ image: UIImage) {
+    private func keep(_ photo: PickedPhoto) {
         do {
-            let id = try store.addProjectPhoto(image, caption: String(format: "Отчёт за %@".tr, WorksWaiting.day(report.date)), roomID: nil, wall: nil, hidden: nil)
+            let id = try store.addProjectPhoto(photo.image, caption: String(format: "Отчёт за %@".tr, WorksWaiting.day(report.date)), roomID: nil, wall: nil, hidden: nil,
+                                               takenAt: photo.takenAt)
             report.photos.append(id)
         } catch { HelperCenter.shared.failed(error) }
     }

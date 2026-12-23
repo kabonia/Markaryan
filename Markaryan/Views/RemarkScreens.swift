@@ -326,7 +326,9 @@ struct RemarkEditor: View {
     @State private var draft = RemarkDraft()
     @State private var start = RemarkDraft()
     @State private var ready = false
-    @State private var photo: UIImage?
+    @State private var photo: PickedPhoto?
+    /// Только что снято камерой: дата съёмки — сейчас.
+    @State private var shot: UIImage?
     @State private var camera = false
     @State private var adding = false
     /// Что было написано до диктовки: распознанное дописываем к нему.
@@ -362,7 +364,12 @@ struct RemarkEditor: View {
             .holdsScreen(changed)
             .interactiveDismissDisabled(changed)
         }
-        .fullScreenCover(isPresented: $camera) { CameraCaptureView(image: $photo).ignoresSafeArea() }
+        .fullScreenCover(isPresented: $camera) { CameraCaptureView(image: $shot).ignoresSafeArea() }
+        .onChange(of: shot) { _, image in
+            guard let image else { return }
+            shot = nil
+            photo = PickedPhoto(image: image, takenAt: Date())
+        }
         .sheet(isPresented: $adding) {
             TeamMemberEditor(member: ObjectTeamMember(name: ""), isNew: true) { member in assign(member) }
         }
@@ -395,7 +402,7 @@ struct RemarkEditor: View {
         PhotoPickMenu(pick: { photo = $0 }) {
             ZStack {
                 if let photo {
-                    Image(uiImage: photo).resizable().scaledToFill()
+                    Image(uiImage: photo.image).resizable().scaledToFill()
                 } else if draft.photo != nil {
                     ProjectPhotoByID(id: draft.photo, maxPixel: 1200)
                 } else {
@@ -548,7 +555,7 @@ struct RemarkEditor: View {
         var saved = draft
         if let photo {
             do {
-                saved.photo = try store.addProjectPhoto(photo, caption: draft.cleanTitle, roomID: draft.roomID, wall: nil, hidden: nil)
+                saved.photo = try store.addProjectPhoto(photo.image, caption: draft.cleanTitle, roomID: draft.roomID, wall: nil, hidden: nil, takenAt: photo.takenAt)
             } catch {
                 HelperCenter.shared.failed(error)
                 return
@@ -652,12 +659,15 @@ struct RemarkDetailView: View {
         .photosPicker(isPresented: $closeLibrary, selection: $item, matching: .images)
         .onChange(of: item) { _, picked in
             guard let picked else { return }
-            Task { closePhoto = await PickedPhoto.image(picked); item = nil }
+            Task {
+                if let photo = await PickedPhoto.load(picked) { close(photo: photo) }
+                item = nil
+            }
         }
         .onChange(of: closePhoto) { _, image in
             guard let image else { return }
             closePhoto = nil
-            close(photo: image)
+            close(photo: PickedPhoto(image: image, takenAt: Date()))
         }
     }
 
@@ -705,8 +715,8 @@ struct RemarkDetailView: View {
     }
 
     private func addBefore(_ remark: Remark) -> some View {
-        PhotoPickMenu(pick: { image in
-            guard let id = keep(image, remark, words: "было") else { return }
+        PhotoPickMenu(pick: { photo in
+            guard let id = keep(photo, remark, words: "было") else { return }
             var draft = RemarkDraft(remark)
             draft.photo = id
             store.editRemark(remarkID, with: draft)
@@ -732,8 +742,8 @@ struct RemarkDetailView: View {
                 TextField("Что сделал мастер — со слов или из сообщения", text: $note, axis: .vertical)
                     .font(.body).lineLimit(1...4).padding(14).frame(minHeight: 52).fieldSurface()
                 MaketButtonRow {
-                    PhotoPickMenu(pick: { image in
-                        guard let id = keep(image, remark, words: "стало") else { return }
+                    PhotoPickMenu(pick: { photo in
+                        guard let id = keep(photo, remark, words: "стало") else { return }
                         fixed(photo: id)
                     }) { MaketButtonFace(title: "Фото «стало»", icon: "camera", kind: .second, wide: false) }
                     if !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -752,9 +762,10 @@ struct RemarkDetailView: View {
         Haptics.success()
     }
 
-    private func keep(_ image: UIImage, _ remark: Remark, words: String) -> UUID? {
+    private func keep(_ photo: PickedPhoto, _ remark: Remark, words: String) -> UUID? {
         do {
-            return try store.addProjectPhoto(image, caption: String(format: "Замечание %lld".tr, remark.number) + " — " + words.tr, roomID: remark.roomID, wall: nil, hidden: nil)
+            return try store.addProjectPhoto(photo.image, caption: String(format: "Замечание %lld".tr, remark.number) + " — " + words.tr, roomID: remark.roomID,
+                                             wall: nil, hidden: nil, takenAt: photo.takenAt)
         } catch {
             HelperCenter.shared.failed(error)
             return nil
@@ -824,13 +835,13 @@ struct RemarkDetailView: View {
         Button("Отмена", role: .cancel) {}
     }
 
-    private func close(photo: UIImage) {
+    private func close(photo: PickedPhoto) {
         guard let remark, let id = keep(photo, remark, words: "стало") else { return }
         store.changeRemark(remarkID) { $0.fix(photo: id) }
         accept(was: remark)
     }
 
-    private func giveBack(_ remark: Remark, step: RemarkStep, note: String, photo: UIImage?) {
+    private func giveBack(_ remark: Remark, step: RemarkStep, note: String, photo: PickedPhoto?) {
         let shot = photo.flatMap { keep($0, remark, words: "не принято") }
         store.changeRemark(remarkID) { $0.giveBack(note: note, photo: shot) }
         if step == .giveBack { RemarkSender.send([remarkID], store: store) } else { Haptics.success() }
@@ -874,9 +885,9 @@ private struct RemarkReturnSheet: View {
     @Environment(\.dismiss) private var dismiss
     let remark: Remark
     let step: RemarkStep
-    let done: (String, UIImage?) -> Void
+    let done: (String, PickedPhoto?) -> Void
     @State private var text = ""
-    @State private var photo: UIImage?
+    @State private var photo: PickedPhoto?
 
     private var clean: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -889,7 +900,7 @@ private struct RemarkReturnSheet: View {
                     .lineLimit(2...5).padding(14).fieldSurface()
                 PhotoPickMenu(pick: { photo = $0 }) {
                     if let photo {
-                        Image(uiImage: photo).resizable().scaledToFill().frame(height: 160).frame(maxWidth: .infinity)
+                        Image(uiImage: photo.image).resizable().scaledToFill().frame(height: 160).frame(maxWidth: .infinity)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                     } else {
                         MaketButtonFace(title: "Добавить фото", icon: "camera", kind: .second)
@@ -1159,11 +1170,11 @@ private struct WorksPhotoViewer: ViewModifier {
 }
 
 extension PickedPhoto {
-    /// Выбранное из галереи; не открылось — скажем об этом.
-    @MainActor static func image(_ item: PhotosPickerItem) async -> UIImage? {
+    /// Выбранное из галереи — с датой съёмки, если она в снимке есть; не открылось — скажем об этом.
+    @MainActor static func load(_ item: PhotosPickerItem) async -> PickedPhoto? {
         do {
             guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { throw ProjectPhotoError.encoding }
-            return image
+            return PickedPhoto(image: image, takenAt: PhotoDate.of(data))
         } catch {
             HelperCenter.shared.failed(error)
             return nil
@@ -1173,14 +1184,14 @@ extension PickedPhoto {
 
 /// Кнопка своего вида с меню «Снять · Из галереи»: выбор снимка — общий (`SourcePicker.swift`), с подсказкой, если камера выключена.
 struct PhotoPickMenu<Label: View>: View {
-    var pick: (UIImage) -> Void
+    var pick: (PickedPhoto) -> Void
     @ViewBuilder var label: () -> Label
     @State private var source: PhotoSource?
 
     var body: some View {
         Menu { PhotoSourceItems(source: $source) } label: { label() }
             .photoSource($source) { photos in
-                if let first = photos.first { pick(first.image) }
+                if let first = photos.first { pick(first) }
             }
     }
 }

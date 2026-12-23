@@ -487,6 +487,7 @@ struct AcceptanceChecks: View {
         /// Чей снимок: «Весь дом» есть у каждого объекта, карточка и «Повторить» — только в своём.
         var object: UUID?
         var photo: UIImage
+        var takenAt: Date?
         /// nil — ответ пришёл без приложения: повторять нечего.
         var launch: AILaunch?
         var phase: Phase
@@ -501,11 +502,11 @@ struct AcceptanceChecks: View {
     var busy: Bool { job?.phase == .finding }
     func clear() { if !busy { job = nil } }
 
-    func start(_ photo: UIImage, in place: AcceptancePlace, price: AIPrice, store: AppStore) {
+    func start(_ photo: PickedPhoto, in place: AcceptancePlace, price: AIPrice, store: AppStore) {
         guard !busy else { return }
         let title = store.inObject ? place.name : ""
         let launch = AILaunch(.defects, price: price, place: AIPlace(title: title, planID: place.roomID, objectID: store.activeProjectID))
-        run(Job(place: place.id, object: store.activeProjectID, photo: photo, launch: launch, phase: .finding), launch, place, store)
+        run(Job(place: place.id, object: store.activeProjectID, photo: photo.image, takenAt: photo.takenAt, launch: launch, phase: .finding), launch, place, store)
     }
 
     /// Тот же снимок и тот же запуск: если ответ уже оплачен, второй раз кредиты не спишутся.
@@ -524,7 +525,7 @@ struct AcceptanceChecks: View {
                 let reading = try await launch.run { try await DefectFinder.find(next.photo, room: place.name) }
                 // Пока искали, открыли другой объект — в чужой не пишем, снимок остаётся: повторить бесплатно.
                 guard store.activeProjectID == object else { job?.phase = .failed("Открыт другой объект. Вернитесь в прежний и повторите."); return }
-                let count = record(reading, photo: next.photo, in: place, store: store)
+                let count = record(reading, photo: next.photo, takenAt: next.takenAt, in: place, store: store)
                 Haptics.success()
                 guard !isShown, count > 0 else { return }
                 UndoCenter.shared.saved(String(format: "Записали в замечания: %lld".tr, count), button: "Открыть") { AppNavigator.shared.open(.remarks) }
@@ -538,9 +539,9 @@ struct AcceptanceChecks: View {
 
     /// Найденное — замечаниями, снимок — с номерами дефектов. Возвращает, сколько записали.
     @discardableResult
-    private func record(_ reading: DefectReading, photo: UIImage?, in place: AcceptancePlace, store: AppStore) -> Int {
+    private func record(_ reading: DefectReading, photo: UIImage?, takenAt: Date? = nil, in place: AcceptancePlace, store: AppStore) -> Int {
         let shot = reading.defects.isEmpty ? photo : photo.map { DefectFinder.marked($0, reading.defects) }
-        let count = store.addDefects(reading, photo: shot, in: place).count
+        let count = store.addDefects(reading, photo: shot, takenAt: takenAt, in: place).count
         job?.phase = count == 0 ? .clean : .found(count)
         return count
     }
@@ -653,13 +654,19 @@ private struct DefectPhotoSheet: View {
         .photosPicker(isPresented: $library, selection: $item, matching: .images)
         .onChange(of: item) { _, picked in
             guard let picked else { return }
-            Task { shot = await PickedPhoto.image(picked); item = nil }
+            Task {
+                if let photo = await PickedPhoto.load(picked) { find(photo, gate.price) }
+                item = nil
+            }
         }
         .onChange(of: shot) { _, image in
-            guard let image else { return }
-            DefectSearch.shared.start(image, in: place, price: gate.price, store: store)
-            dismiss()
+            if let image { find(PickedPhoto(image: image, takenAt: Date()), gate.price) }
         }
+    }
+
+    private func find(_ photo: PickedPhoto, _ price: AIPrice) {
+        DefectSearch.shared.start(photo, in: place, price: price, store: store)
+        dismiss()
     }
 
     @ViewBuilder private func buttons(_ gate: AIGate) -> some View {

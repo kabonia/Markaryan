@@ -1384,6 +1384,10 @@ private enum AssistantRules {
         case .ask?: return done(.ask(w.text), 0.3)
         case nil: break
         }
+        // «Подвинь стены», «сдвинь стену в кухне» — стену ведут пальцем на плане: туда же, куда «Размеры» → «Подвинуть стены».
+        if movesWalls(w) {
+            return done(state.studioActive ? .studio(.mode(.plan)) : .openStudio(project: AssistantRules.room(w, ctx, exclude: []), mode: .plan), 0.9)
+        }
         // Предмет по названию: убрать, выбрать, сдвинуть, повернуть, размер, цвет, замена.
         if let item = itemCommand(w, ctx) {
             switch item {
@@ -2366,6 +2370,14 @@ extension AssistantRules {
             k -= 1
         }
         return false
+    }
+
+    /// Двигают сами стены: «подвинь стены», «эту стену сдвинь», «move the walls». «Подвинь к стене», «шкаф к стене» — о предмете.
+    static func movesWalls(_ w: AssistantWords) -> Bool {
+        func first(_ stems: [String]) -> Int? { w.t.firstIndex { word in stems.contains { word.hasPrefix($0) } } }
+        guard let verb = first(moveVerbs), let wall = first(["стен", "перегородк", "wall", "partition"]),
+              wall == 0 || !towardWords.contains(w.t[wall - 1]) else { return false }
+        return w.t[(min(verb, wall) + 1)..<max(verb, wall)].allSatisfy { pronounWords.contains($0) || ["все", "all", "обе", "both"].contains($0) }
     }
 
     /// Размер, сказанный голосом, в метрах: «20 см», «1,2 м», «1200 мм»; число без единиц больше `bare` — сантиметры.

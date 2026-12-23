@@ -89,10 +89,10 @@ extension AppStore {
         return added.sorted { $0.number < $1.number }
     }
 
-    /// Ответ поиска дефектов по фото. `photo` — снимок с номерами дефектов.
+    /// Ответ поиска дефектов по фото. `photo` — снимок с номерами дефектов, `takenAt` — когда снят.
     @discardableResult
-    func addDefects(_ reading: DefectReading, photo: UIImage?, in place: AcceptancePlace) -> [Remark] {
-        let photoID = keepCheckPhoto(photo, place: place), worker = self.worker(at: place)
+    func addDefects(_ reading: DefectReading, photo: UIImage?, takenAt: Date? = nil, in place: AcceptancePlace) -> [Remark] {
+        let photoID = keepCheckPhoto(photo, takenAt: takenAt, place: place), worker = self.worker(at: place)
         var added: [Remark] = []
         updateWorks { added = $0.record(reading, in: place, photo: photoID, worker: worker) }
         return added
@@ -139,8 +139,8 @@ extension AppStore {
     /// «Осмотрел сам, замечаний нет».
     func lookedAround(_ place: AcceptancePlace) { updateWorks { $0.record(.looked(room: place.name), in: place) } }
 
-    private func keepCheckPhoto(_ image: UIImage?, place: AcceptancePlace) -> UUID? {
-        image.flatMap { try? addProjectPhoto($0, caption: String(format: "Приёмка: %@".tr, place.name), roomID: place.roomID, wall: nil, hidden: nil) }
+    private func keepCheckPhoto(_ image: UIImage?, takenAt: Date? = nil, place: AcceptancePlace) -> UUID? {
+        image.flatMap { try? addProjectPhoto($0, caption: String(format: "Приёмка: %@".tr, place.name), roomID: place.roomID, wall: nil, hidden: nil, takenAt: takenAt) }
     }
 
     // MARK: Замечания

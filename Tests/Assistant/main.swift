@@ -930,6 +930,13 @@ one("подвинь кровать к стене", studio(.moveItem(name: "кр�
 one("передвинь шкаф в угол", studio(.moveItem(name: "шкаф", direction: nil, meters: nil, toward: "угол")))
 one("move the sofa to the window", studio(.moveItem(name: "sofa", direction: nil, meters: nil, toward: "окно")), englishOpen)
 one("передвинь диван", studio(.selectItem(name: "диван", room: nil)))
+// «Подвинь стены» — план в студии: стену ведут пальцем («Размеры» → «Подвинуть стены»). «К стене» — по‑прежнему о предмете.
+for s in ["подвинь стены", "подвинуть стены", "сдвинь эту стену", "стену сдвинь", "move the walls"] {
+    one(s, studio(.mode(.plan)))
+    expect(s, [.openStudio(project: nil, mode: .plan)])
+}
+expect("подвинь стены на кухне", [.openStudio(project: "Кухня", mode: .plan)], AssistantContext(roomNames: ["Кухня", "Спальня"]))
+one("подвинь к стене", studio(.moveItem(name: nil, direction: nil, meters: nil, toward: "стена")))
 one("поверни кровать", studio(.rotateItem(name: "кровать", degrees: 90)))
 one("поверни кресло на 45 против часовой", studio(.rotateItem(name: "кресло", degrees: -45)))
 let withTable = AssistantContext(studioOpen: true, studioMode: .plan, items: [AssistantItem(name: "Обеденный стол", kind: "table", width: 1.2, depth: 0.8, height: 0.75),

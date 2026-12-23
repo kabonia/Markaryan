@@ -953,7 +953,7 @@ struct StudioEstimatePanel: View {
 
     /// Смета дизайна как документ для КП: разделы по видам работ, строки по комнатам.
     private var proposalResult: DocEstimateResult {
-        estimate.proposal(title: studio.title, city: store.projectCity,
+        estimate.proposal(title: studio.title, city: store.priceCity.city,
                           rooms: studio.rooms.map { (plan: $0.plan, proposal: $0.proposal?.placed(in: $0.plan)) })
     }
 

@@ -545,7 +545,7 @@ extension NikaTongues {
             ("calculadora", "calculators"), ("calculadoras", "calculators"), ("creditos", "credits"), ("saldo", "credits"), ("suscripcion", "credits"), ("ajustes", "settings"), ("configuracion", "settings"),
             ("ayuda", "help"), ("mis proyectos", "tab.objects"), ("proyectos", "tab.objects"), ("dinero", "tab.money"), ("obra", "tab.works"), ("obras", "tab.works"), ("trabajos", "tab.works"), ("diseno", "tab.design"),
             ("busqueda", "tab.search"), ("inicio", "tab.home"), ("perfil", "tab.profile"), ("tiendas", "stores"), ("electricidad", "engineering"), ("tuberias", "engineering"), ("nivel", "bubbleLevel"),
-            ("estudio", "studio"), ("mis renders", "pictures"), ("renders", "pictures"), ("ciudad", "city"), ("notificaciones", "notifications"), ("fotos", "files"), ("archivos", "files"), ("soporte", "support"),
+            ("estudio", "studio"), ("mover paredes", "studio"), ("mover las paredes", "studio"), ("mis renders", "pictures"), ("renders", "pictures"), ("ciudad", "city"), ("notificaciones", "notifications"), ("fotos", "files"), ("archivos", "files"), ("soporte", "support"),
             ("video del recorrido", "walk"), ("video del paseo", "walk"),
         ]
 
@@ -859,7 +859,7 @@ extension NikaTongues {
             ("团队", "team"), ("进度", "schedule"), ("日程", "schedule"), ("进度表", "schedule"), ("日报", "reports"), ("日志", "diary"), ("日记", "diary"), ("文件", "documents"), ("合同", "contracts"), ("图纸", "drawings"),
             ("计算器", "calculators"), ("积分", "credits"), ("余额", "credits"), ("订阅", "credits"), ("设置", "settings"), ("帮助", "help"), ("我的项目", "tab.objects"), ("项目列表", "tab.objects"), ("资金", "tab.money"),
             ("设计", "tab.design"), ("搜索", "tab.search"), ("首页", "tab.home"), ("主页", "tab.home"), ("个人资料", "tab.profile"), ("附近商店", "stores"), ("电路", "engineering"), ("水管", "engineering"),
-            ("水平仪", "bubbleLevel"), ("工作室", "studio"), ("效果图", "pictures"), ("渲染图", "pictures"), ("城市", "city"), ("通知", "notifications"), ("照片", "files"), ("客服", "support"),
+            ("水平仪", "bubbleLevel"), ("工作室", "studio"), ("移动墙体", "studio"), ("移动墙", "studio"), ("效果图", "pictures"), ("渲染图", "pictures"), ("城市", "city"), ("通知", "notifications"), ("照片", "files"), ("客服", "support"),
             ("妮卡的声音", "nikaSettings"), ("nika的声音", "nikaSettings"), ("漫游视频", "walk"),
         ]
 

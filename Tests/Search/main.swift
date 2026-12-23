@@ -17,7 +17,7 @@ let first: [(String, AppSpot)] = [
     ("смета", .estimate), ("смету", .estimate), ("проверить смету", .quoteCheck), ("смету мастера", .quoteCheck), ("оплатить мастеру", .payments),
     ("платёж", .payments), ("платеж", .payments), ("чек", .receipts), ("бюджет", .spending), ("рулетка", .ruler), ("линейка", .ruler), ("замер", .scanRoom),
     ("без лидара", .roomBySize), ("план по фото", .planPhoto), ("нарисовать", .drawRoom), ("ввести размеры", .roomBySize), ("сколько квадратов", .area),
-    ("ровность стен", .level), ("дизайн по фото", .designPhoto), ("диван", .furniture), ("прогулка", .walk), ("360", .walk), ("3д студия", .studio),
+    ("ровность стен", .level), ("дизайн по фото", .designPhoto), ("диван", .furniture), ("прогулка", .walk), ("360", .walk), ("3д студия", .studio), ("подвинуть стены", .studio), ("поправить размеры", .studio),
     ("электрика", .networks), ("где сверлить", .networks), ("окно", .openings), ("dxf", .cad), ("график работ", .schedule), ("дефект", .remarks),
     ("трещина", .remarks), ("отчёт мастера", .reports), ("прораб", .team), ("договор", .contracts), ("договор подряда", .contracts), ("бумаги", .documents), ("отправить мастеру pdf", .send), ("экспорт", .send),
     ("новый объект", .newObject), ("новая квартира", .newObject), ("архив", .archive), ("другая квартира", .objects), ("объект", .objects), ("вся квартира", .objectMap), ("квартира целиком", .objectMap), ("мои сканы", .allRooms),
