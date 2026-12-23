@@ -287,6 +287,8 @@ private struct HouseScanWalkView: View {
     private var intro: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                // Снятое ждёт отправки — это первое, за чем сюда пришли.
+                if !center.unsent.isEmpty { HouseScansInline() }
                 MaketClipPicture(clip: "clip-house").frame(height: 190).frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .accessibilityHidden(true)
@@ -306,7 +308,7 @@ private struct HouseScanWalkView: View {
                     }
                 }
                 if showUses { uses }
-                HouseScansInline()
+                if center.unsent.isEmpty { HouseScansInline() }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
@@ -371,6 +373,7 @@ private struct HouseScanWalkView: View {
     private var otherWays: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if !center.unsent.isEmpty { HouseScansInline() }
                 MaketEmptyState(clip: "housescan", title: serverOff ? "Сейчас не работает у нас" : "Нужен iPhone Pro",
                                 text: serverOff ? "Дело не в вашем iPhone. Попробуйте позже — или посчитайте дом без съёмки."
                                                 : "Дом снаружи снимает датчик глубины — он есть в iPhone Pro, начиная с 12 Pro. На этом iPhone дом можно собрать иначе.")
@@ -379,7 +382,7 @@ private struct HouseScanWalkView: View {
                     MaketActionRow(symbol: "rublesign.circle", title: "Смета дома", detail: "впишите размеры — посчитаем бесплатно", separator: true, clip: "smeta") { leave(.houseEstimate) }
                     MaketActionRow(symbol: "photo", title: "Фасад дома", detail: "новый фасад по одному фото", clip: "facade") { leave(.facade) }
                 }
-                HouseScansInline()
+                if center.unsent.isEmpty { HouseScansInline() }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
