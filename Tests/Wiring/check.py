@@ -171,12 +171,12 @@ check("Фоновое обновление", "BackgroundRefresh.register()" in S
       "iPhone не разбудит приложение: нет регистрации или разрешения в Info.plist (без номера задачи приложение ещё и упадёт)", when=news)
 check("Номер фонового обновления", (re.search(r'static let identifier = "([^"]+)"', next((t for p, t in SOURCES.items() if p.endswith("BackgroundRefresh.swift")), "")) or [0, "?"])[1] in info,
       "номер задачи в коде и в Info.plist разный", when=news)
-check("Напоминания ставит одно место", not [p for p in anywhere(r"UNCalendarNotificationTrigger\(") if not p.endswith("ReminderCenter.swift")
-                                             # Прежний экран закупки: раздел «Деньги» заменяет его на `MoneyReminders.syncPurchase`.
-                                             and not p.endswith("ShoppingListView.swift")],
+check("Напоминания ставит одно место", not [p for p in anywhere(r"UNCalendarNotificationTrigger\(") if not p.endswith("ReminderCenter.swift")],
       "экран ставит напоминание сам: пересборка о нём не знает, и придёт два", when=news)
 check("«Без подробностей» и честное примечание", bool(anywhere(r"(?<!struct )\bNotifyExtras\(\)")),
-      "экран «Уведомления» без карточки NotifyExtras()", when=news and bool(anywhere(r"struct NotifyAskBar")))
+      "экран «Уведомления» без карточки NotifyExtras()", when=news)
+check("Разрешение на уведомления", not [p for p in anywhere(r"UNUserNotificationCenter\.current\(\)\.requestAuthorization") if not p.endswith("NotifyPrefs.swift")],
+      "экран спрашивает iPhone сам — звать NotifyPermission.ask(): она помнит «тихое» разрешение и пересобирает напоминания", when=news)
 
 # --- «Участок» --------------------------------------------------------------------------------------------------------
 

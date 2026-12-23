@@ -155,6 +155,7 @@ import UserNotifications
         let work = Task { () -> NewsFeed.Answer in
             async let crew: Void = Self.crew()
             async let results: Void = DocEstimateCenter.shared.catchUp()
+            async let houses: Void = HouseScanCenter.shared.catchUp()
             async let objects: Void = Self.exchange(shared, store)
             var answer = asks ? await Self.ask(since) : NewsFeed.Answer.old
             if answer == .old {
@@ -163,7 +164,7 @@ import UserNotifications
                 // Прежний сервер «отвечает» старым способом: заново отсчитывать шесть часов незачем.
                 answer = .old
             }
-            _ = await (crew, results, objects)
+            _ = await (crew, results, houses, objects)
             return answer
         }
         let timer = Task {
@@ -245,7 +246,7 @@ import UserNotifications
     /// Мастер молчит, оператор не ответил, смета считается — проверяем чаще.
     var isWaiting: Bool {
         guard let store else { return false }
-        if !DocEstimateCenter.shared.running.isEmpty { return true }
+        if !DocEstimateCenter.shared.running.isEmpty || HouseScanCenter.shared.isWaiting { return true }
         if ledger.asked { return true }
         if TenderCenter.shared.tenders.contains(where: { $0.stoppedAt == nil && $0.closed != true && $0.winner == nil }) { return true }
         return store.projectWorkspaces.contains { workspace in

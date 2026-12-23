@@ -114,7 +114,8 @@ struct MaketNotificationsView: View {
     @State private var quiet = NotifyPrefs.quiet
     @State private var allowed: UNAuthorizationStatus = .authorized
 
-    private var asked: Bool { allowed != .notDetermined }
+    /// «Тихое» разрешение — без звука и без вопроса: настоящего ответа человек ещё не давал.
+    private var asked: Bool { allowed != .notDetermined && (allowed != .provisional || NotifyPermission.isAnswered) }
 
     var body: some View {
         ScrollView {
@@ -310,7 +311,8 @@ struct MaketPermissionsView: View {
         default: fresh[.location] = .some(nil)
         }
         switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
-        case .authorized, .provisional, .ephemeral: fresh[.notifications] = true
+        case .authorized, .ephemeral: fresh[.notifications] = true
+        case .provisional: fresh[.notifications] = NotifyPermission.isAnswered ? true : .some(nil)
         case .denied: fresh[.notifications] = false
         default: fresh[.notifications] = .some(nil)
         }
