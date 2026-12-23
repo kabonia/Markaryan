@@ -962,7 +962,7 @@ enum AssistantToolCatalog {
         AssistantTool("studio.listItems", "Назвать, что стоит в комнате", args: ["room": room]),
         AssistantTool("studio.listDetails", "Назвать, что нашёл скан: короба, ниши, радиаторы…", args: ["room": room]),
         // Что значат слова — в описании: аргумент длиннее 240 знаков сервер обрежет, и конец списка Ника не увидит.
-        AssistantTool("studio.open", "Открыть в студии лист, настройки, отправку, снимок. settings — вид и привязки, sheet-furniture — каталог, share-plan — картинка, walk — прогулка, window — вид из окна, networks — электрика и трубы, measure — рулетка",
+        AssistantTool("studio.open", "Открыть в студии лист, вид, отправку, снимок. sheet-furniture — каталог, share-plan — картинка, networks — трубы",
                       args: ["what": "string — estimate, settings, sheet-furniture, sheet-rooms, sheet-walls, sheet-finish, sheet-search, sheet-close, share, drawings, dxf, share-plan, fit, ai-design, draft, hd, walk, window, 360, networks, measure, camera-eye, object-size"]),
         AssistantTool("studio.viewPref", "Лист «Вид»: включить или выключить",
                       args: ["pref": "string — snapWalls (привязка к стенам), snapObjects, snapGrid, lockWalls (закрепить стены), hideFurniture, dimsInside (размеры внутри), dimsOutside",
