@@ -34,7 +34,7 @@ func make(_ deed: NikaDeed, on book: inout NikaBook, person: NikaBook.Person? = 
 
 var book = start
 let added = make(.task("Позвонить в УК", when: when("завтра в 9 утра"), who: nil), on: &book)
-check(added?.title == "Задача на завтра, 9:00: Позвонить в УК" && book.tasks.count == 4 && book.tasks[0].dueDate == when("завтра в 9 утра").due(calendar), "a task with a time: \(added?.title ?? "nil")")
+check(added?.title == "Напомню завтра в 9:00: Позвонить в УК" && book.tasks.count == 4 && book.tasks[0].dueDate == when("завтра в 9 утра").due(calendar), "a task with a time: \(added?.title ?? "nil")")
 check(book.revert(added!.undo) && book.tasks == start.tasks && !book.revert(added!.undo), "undone once, not twice")
 let plain = make(.task("Купить валик", when: nil, who: "Сергею"), on: &book, person: .init(name: "Сергей, плитка", phone: "+79990000000"))
 check(plain?.title == "Задача: Купить валик" && book.tasks[0].assignee == "Сергей, плитка" && book.tasks[0].assigneePhone == "+79990000000" && plain?.detail == "Сергей, плитка", "a task for a person")
@@ -62,6 +62,29 @@ if case .ask(let question, let options) = book.ready(.move(NikaMark(name: nil, k
     let picked = NikaBook.pick("первая", from: options)!
     check(make(picked.deed, on: &book)?.title == "Новый срок — завтра: Купить клей", "the chosen one moves")
 } else { check(false, "a choice of tasks") }
+
+// Срок без часа и час, который переезжает вместе с днём.
+do {
+    var book = NikaBook()
+    check(make(.task("Позвонить плиточнику", when: when("завтра"), who: nil), on: &book)?.title == "Напомню завтра: Позвонить плиточнику" && book.tasks[0].timed == nil, "tomorrow without an hour: the reminder comes that morning")
+    check(make(.task("Встретить плитку", when: when("в пятницу"), who: nil), on: &book)?.title == "Задача на 25.12: Встретить плитку", "a far day is reminded the day before — so it is a task")
+    _ = make(.task("Встретить мастера", when: when("завтра в 9 утра"), who: nil), on: &book)
+    check(book.tasks[0].timed == true && book.tasks[0].remindAt == when("завтра в 9 утра").due(calendar), "the hour is kept")
+    let moved = make(.move(NikaMark(name: "встретить мастера", kind: .task), to: when("в пятницу")), on: &book)
+    check(book.tasks[0].dueDate == when("25 декабря в 9 утра").due(calendar) && book.tasks[0].remindAt == book.tasks[0].dueDate, "a new day, the same hour: \(moved?.title ?? "nil")")
+    check(book.revert(moved!.undo) && book.tasks[0].clock == when("завтра в 9 утра").due(calendar), "and back")
+}
+
+// Удержанный остаток — вторая оплата того же этапа: отмена возвращает только её.
+do {
+    let id = UUID()
+    var book = NikaBook()
+    book.payments = [.init(id: id, title: "Плитка", amount: 10_000, before: 90_000)]
+    let rest = make(.mark(NikaMark(name: "плитка", kind: .payment)), on: &book)
+    check(book.payments[0].paid == 100_000 && rest?.detail == "10000 ₽", "the held part is paid")
+    let saved = try! JSONDecoder().decode(NikaUndo.self, from: JSONEncoder().encode(rest!.undo))
+    check(book.revert(saved) && book.payments[0].paid == nil && book.payments[0].before == 90_000, "only the last payment comes back")
+}
 
 // MARK: Оплаты — только после вопроса с суммой, и ни копейки дважды
 

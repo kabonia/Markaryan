@@ -272,7 +272,7 @@ let risks: [AssistantRisk] = [.spend(1, item: nil), .budget(1), .wallLength(numb
 for language in languages {
     let tr = translate(language)
     for risk in risks { check(language == "ru" || catalog[language]?[risk.yes] != nil, "\(language): «\(risk.yes)» on the button") }
-    for button in [NikaCall.Button.no("Не надо"), .undo, .show, .topUp, .turnOnAI, .again, .write, .allowMic] {
+    for button in [NikaCall.Button.no("Не надо"), .undo, .show, .topUp, .turnOnAI, .again, .write, .allowMic, .read] {
         let title = button.title(tr)
         check(!title.isEmpty && title.count <= 14 && (language == "ru" || !title.unicodeScalars.contains { (0x400...0x52F).contains($0.value) }), "\(language): the button \(button): «\(title)»")
     }
@@ -281,7 +281,7 @@ for language in languages {
 check(NikaCall.resumes(lastAt: now, now: now.addingTimeInterval(14 * 60)) && !NikaCall.resumes(lastAt: now, now: now.addingTimeInterval(16 * 60)) && !NikaCall.resumes(lastAt: nil), "the same talk for 15 minutes")
 let states: [NikaCall.State] = [.connecting, .listening, .hearing, .thinking, .slow(failed: false), .slow(failed: true), .speaking, .paused(.rest), .paused(.muted), .paused(.phoneCall),
                                 .paused(.headphones), .paused(.typing), .busy, .notForMe, .unclear(again: false), .unclear(again: true), .offline, .aiOff, .credits(need: nil, have: 0), .credits(need: "4", have: 1),
-                                .price("?", button: "!"), .erase("?"), .failed("?"), .micDenied, .micBusy, .done("?", undo: true), .confirm("?", yes: "Записать"), .choice("?", ["?"])]
+                                .price("?", button: "!"), .erase("?"), .failed("?"), .micDenied, .micBusy, .done("?", undo: true), .silent("голос не ответил"), .silent("голос выключен"), .confirm("?", yes: "Записать"), .choice("?", ["?"])]
 for state in states {
     for male in [false, true] {
         let shown = NikaCall.line(state, name: "Ника", male: male, meanwhile: .speaking)
@@ -289,6 +289,13 @@ for state in states {
         check(shown.title.count <= 22 && shown.detail.count <= 26, "fits the pill: «\(shown.title)» · «\(shown.detail)»")
     }
 }
+
+let ru: (String) -> String = { $0 }
+func figure(_ said: String) -> String? { NikaCall.figure(said, tr: ru).map { $0.detail.isEmpty ? $0.title : $0.title + " · " + $0.detail } }
+check(figure("Потрачено 412 000 рублей из 1 200 000.") == "412 000 ₽ · из 1 200 000 ₽" && figure("Осталось заплатить 80 000 ₽.") == "80 000 ₽", "a number: \(figure("Потрачено 412 000 рублей из 1 200 000.") ?? "nil")")
+check(figure("Площадь — 18,4 м², готово 40%.") == nil && figure("Готово 40%.") == "40%" && figure("В кухне три окна.") == nil && figure("На плитку 20 000 ₽, на клей 5 000 ₽, на свет 7 000 ₽.") == nil, "no guessing")
+check(NikaCall.split("Напомню завтра в 9:00: Позвонить плиточнику") == ("Напомню завтра в 9:00", "Позвонить плиточнику") && NikaCall.split("Диван у окна") == ("Диван у окна", ""), "the result and what it is about")
+check(AppGuide.opening("Приёмка", tr: ru) == "Открываю приёмку" && AppGuide.opening("Проверить смету мастера", tr: ru) == "Открываю «Проверить смету мастера»" && AppGuide.opening("Приёмка", tr: translate("en")) == "Opening: Final walkthrough", "opening: \(AppGuide.opening("Приёмка", tr: translate("en")))")
 
 func opened(_ command: AssistantCommand, male: Bool = false, _ language: String = "ru") -> String? { AppGuide.opened(command, male: male, tr: translate(language)) }
 func did(_ id: String) -> String { AppGuide.opened(AppGuide.place(id)?.ru ?? "", male: false) { $0 } }

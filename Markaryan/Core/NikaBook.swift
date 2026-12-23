@@ -6,8 +6,17 @@ import Foundation
 
 struct NikaBook {
     struct Room: Equatable { var id: UUID; var name: String }
-    /// Этап графика платежей: `amount` — сколько положено, `paid` — сколько уже отмечено.
-    struct Payment: Equatable { var id: UUID; var title: String; var amount = 0.0; var paid: Double? = nil; var due: Date? = nil }
+    /// Этап графика платежей: `amount` — сколько платить сейчас (у удержанного остатка — он), `paid` — сколько заплачено, когда платить
+    /// больше нечего; `before` — сколько заплачено раньше по ещё открытому этапу.
+    struct Payment: Equatable {
+        var id: UUID
+        var title: String
+        var amount = 0.0
+        var paid: Double? = nil
+        var due: Date? = nil
+        var before = 0.0
+        var total: Double { paid ?? before }
+    }
     /// Кому поручить: имя и связь — из команды объекта.
     struct Person: Equatable { var name: String; var phone: String? = nil; var telegram: String? = nil }
 
@@ -16,6 +25,8 @@ struct NikaBook {
     var list = ShoppingList(projectKey: "", title: "")
     var payments: [Payment] = []
     var rooms: [Room] = []
+    /// Заготовка замечания: мастер, который там работал, и срок — как в форме замечания (`store.remarkDraft`).
+    var draft: (Room?) -> RemarkDraft = { RemarkDraft(roomID: $0?.id, room: $0?.name ?? "") }
 
     /// Слова на языке приложения.
     struct Words {
@@ -104,9 +115,11 @@ struct NikaBook {
         case .task(let title, let when, let who):
             let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty else { return nil }
-            let task = ProjectTask(title: clean, assignee: person?.name ?? who.map(NikaPeople.title) ?? "", dueDate: when?.due(words.calendar), assigneePhone: person?.phone, assigneeTelegram: person?.telegram)
+            var task = ProjectTask(title: clean, assignee: person?.name ?? who.map(NikaPeople.title) ?? "", dueDate: when?.due(words.calendar), createdAt: words.now, assigneePhone: person?.phone, assigneeTelegram: person?.telegram)
+            // Назвали час — он важен и в сроке, и в напоминании.
+            if let moment = when?.moment(words.calendar) { task = task.reminding(at: moment, timed: true) }
             tasks.insert(task, at: 0)
-            let said = when.map { String(format: words.tr("Задача на %@: %@"), NikaDeed.when($0, now: words.now, calendar: words.calendar, tr: words.tr, date: words.date), clean) }
+            let said = when.map { String(format: words.tr(Self.reminds(task, words) ? "Напомню %@: %@" : "Задача на %@: %@"), NikaDeed.when($0, now: words.now, calendar: words.calendar, tr: words.tr, date: words.date), clean) }
             return Done(title: said ?? String(format: words.tr("Задача: %@"), clean), detail: task.assignee.isEmpty ? nil : task.assignee, undo: NikaUndo([.task(task.id)]))
         case .move(let mark, let when):
             let date = when.due(words.calendar), said = NikaDeed.when(when, now: words.now, calendar: words.calendar, tr: words.tr, date: words.date)
@@ -117,8 +130,14 @@ struct NikaBook {
                 return Done(title: String(format: words.tr("Новый срок — %@: %@"), said, words.tr(payments[i].title)), undo: NikaUndo([.due(payments[i].id, before, when.day)]))
             }
             guard let i = tasks.firstIndex(where: { $0.id == mark.id }), tasks[i].dueDate != date else { return nil }
-            let before = tasks[i]
+            let before = tasks[i], clock = before.clock.map { words.calendar.dateComponents([.hour, .minute], from: $0) }
             tasks[i].dueDate = date
+            if let moment = when.moment(words.calendar) {
+                tasks[i] = tasks[i].reminding(at: moment, timed: true)
+            } else if let clock, let moment = words.calendar.date(byAdding: .minute, value: (clock.hour ?? 0) * 60 + (clock.minute ?? 0), to: when.day) {
+                // «Перенеси на пятницу»: час приезда остаётся прежним.
+                tasks[i].dueDate = moment
+            }
             return Done(title: String(format: words.tr("Новый срок — %@: %@"), said, before.title), undo: NikaUndo([.oldTask(before, tasks[i])]))
         case .mark(let mark):
             switch mark.kind {
@@ -140,14 +159,18 @@ struct NikaBook {
                 return Done(title: String(format: words.tr("Куплено: %@"), words.tr(before.name)), detail: after.effectivePrice == nil ? words.tr("Укажите цену — запишем в траты") : nil, undo: NikaUndo([.oldItem(before, after)]))
             case .payment:
                 guard let i = payments.firstIndex(where: { $0.id == mark.id }), payments[i].paid == nil, let amount = mark.amount ?? (payments[i].amount > 0 ? payments[i].amount : nil), amount > 0, amount < 1e12 else { return nil }
-                payments[i].paid = amount
-                return Done(title: String(format: words.tr("Оплачено: %@"), words.tr(payments[i].title)), detail: words.money(amount), undo: NikaUndo([.paid(payments[i].id, amount)]))
+                let earlier = payments[i].before
+                payments[i].paid = earlier + amount
+                payments[i].before = 0
+                return Done(title: String(format: words.tr("Оплачено: %@"), words.tr(payments[i].title)), detail: words.money(amount), undo: NikaUndo([.paid(payments[i].id, amount)], earlier: earlier > 0 ? [payments[i].id: earlier] : nil))
             case nil: return nil
             }
         case .remark(let text, let name):
             let room = name.flatMap { name in AssistantNames.best(name, in: rooms.map(\.name)).first.map { rooms[$0] } }
-            let remark = Remark(number: works.nextRemarkNumber, title: text, roomID: room?.id, place: room == nil ? name ?? "" : "")
-            works.remarks.append(remark)
+            var form = draft(room)
+            form.title = text
+            if room == nil { form.place = name ?? "" }
+            let remark = works.add(form, at: words.now)
             return Done(title: String(format: words.tr("Замечание %lld: %@"), remark.number, text), detail: room?.name ?? name, undo: NikaUndo([.remark(remark.id)]))
         case .buy(let wanted):
             var steps: [NikaUndo.Step] = [], said: [String] = []
@@ -160,6 +183,13 @@ struct NikaBook {
             return steps.isEmpty ? nil : Done(title: String(format: words.tr("В списке: %@"), said.joined(separator: ", ")), undo: NikaUndo(steps))
         case .reach: return nil
         }
+    }
+
+    /// Напоминание и правда придёт в этот день, а не накануне: тогда честно «Напомню завтра в 9:00».
+    private static func reminds(_ task: ProjectTask, _ words: Words) -> Bool {
+        guard let due = task.dueDate else { return false }
+        let moments = TaskMoments.list(due: due, remindAt: task.remindAt, timed: task.timed == true, since: words.now, now: words.now, calendar: words.calendar)
+        return moments.first.map { words.calendar.isDate($0.date, inSameDayAs: due) } ?? false
     }
 
     // MARK: Вернуть
@@ -185,8 +215,11 @@ struct NikaBook {
                 guard book.list.item(before.id) == after else { return false }
                 book.list.update(before)
             case .paid(let id, let amount):
-                guard let i = book.payments.firstIndex(where: { $0.id == id }), let paid = book.payments[i].paid, abs(paid - amount) < 0.01 else { return false }
+                // `amount` — эта оплата; раньше заплаченное по этапу остаётся.
+                let was = undo.earlier?[id] ?? 0
+                guard let i = book.payments.firstIndex(where: { $0.id == id }), abs(book.payments[i].total - was - amount) < 0.01 else { return false }
                 book.payments[i].paid = nil
+                book.payments[i].before = was
             case .due(let id, let before, let after):
                 guard let i = book.payments.firstIndex(where: { $0.id == id }), book.payments[i].due == after else { return false }
                 book.payments[i].due = before
@@ -212,5 +245,10 @@ struct NikaUndo: Codable, Equatable {
     }
 
     var steps: [Step]
-    init(_ steps: [Step]) { self.steps = steps }
+    /// Сколько по этапу заплатили до этой отметки (удержанный остаток отдают отдельно).
+    var earlier: [UUID: Double]?
+    init(_ steps: [Step], earlier: [UUID: Double]? = nil) {
+        self.steps = steps
+        self.earlier = earlier
+    }
 }

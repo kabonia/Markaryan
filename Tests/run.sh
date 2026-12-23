@@ -120,13 +120,17 @@ swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands
 "$OUT/markaryan-nikatongues-tests"
 "$OUT/markaryan-nikadeed-tests"
 
-# …и как оно меняет задачи, замечания, закупку и оплаты и как это вернуть. ProjectTask — из самого приложения: в его файле экраны.
-{ echo "import Foundation"; sed -n -e '/^enum ProjectTaskStatus/,/^}/p' -e '/^struct ProjectTask:/,/^}/p' "$CORE/ProjectModels.swift"; } > "$OUT/ProjectTask.swift"
-swiftc -swift-version 5 -O $PLAN_FILES "$CORE/ShoppingList.swift" "$CORE/ObjectWorks.swift" "$OUT/ProjectTask.swift" "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/NikaBook.swift" Tests/NikaBook/main.swift -o "$OUT/markaryan-nikabook-tests"
+# …и как оно меняет задачи, замечания, закупку и оплаты и как это вернуть.
+swiftc -swift-version 5 $PLAN_FILES $OBJECT_FILES "$CORE/TaskMoments.swift" Tests/Works/Stubs.swift "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/NikaBook.swift" Tests/NikaBook/main.swift -o "$OUT/markaryan-nikabook-tests"
+"$OUT/markaryan-nikabook-tests"
 "$OUT/markaryan-nikabook-tests"
 
 # Просьбы к самой Нике: «сверни», «закройся», «не слушай», «назад» — на телефоне, без перехода на другой экран.
 swiftc -swift-version 5 -O "$CORE/NikaWish.swift" Tests/NikaWish/main.swift -o "$OUT/markaryan-nikawish-tests"
+
+# Какого размера Ника, слушает ли и что показывает: таблица переходов, 20 000 случайных разговоров, место плашки на семи экранах.
+swiftc -swift-version 5 -O "$CORE/AppGuide.swift" $NIKA "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$CORE/NikaWish.swift" "$CORE/NikaCall.swift" "$CORE/NikaStage.swift" "$CORE/NikaPlacement.swift" Tests/NikaStage/main.swift -o "$OUT/markaryan-nikastage-tests"
+"$OUT/markaryan-nikastage-tests"
 "$OUT/markaryan-nikawish-tests"
 
 # Приёмка по LiDAR: повторный скан готовой комнаты против проекта (AsBuiltCheck).

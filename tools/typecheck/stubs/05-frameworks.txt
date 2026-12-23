@@ -22,8 +22,6 @@ enum AVAudioEngineManualRenderingStatus: Int { case error = -1, success, insuffi
 enum AVAudioPlayerNodeCompletionCallbackType: Int { case dataConsumed, dataRendered, dataPlayedBack }
 class AVAudioPlayerNode: AVAudioNode { init(); func scheduleBuffer(_ b: AVAudioPCMBuffer, completionCallbackType: AVAudioPlayerNodeCompletionCallbackType, completionHandler: (@Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void)? = nil); func play(); func pause(); func stop(); var isPlaying: Bool { get }; var volume: Float }
 typealias AVAudioPacketCount = UInt32
-struct _AsyncLines: AsyncSequence { typealias Element = String; struct AsyncIterator: AsyncIteratorProtocol { typealias Element = String; mutating func next() async throws -> String? }; func makeAsyncIterator() -> AsyncIterator }
-extension URLSession { struct AsyncBytes: AsyncSequence, Sendable { typealias Element = UInt8; struct AsyncIterator: AsyncIteratorProtocol { typealias Element = UInt8; mutating func next() async throws -> UInt8? }; func makeAsyncIterator() -> AsyncIterator; var lines: _AsyncLines { get } }; func bytes(for: URLRequest) async throws -> (AsyncBytes, URLResponse) }
 typealias NSErrorPointer = UnsafeMutablePointer<NSError?>?
 typealias AudioFormatID = UInt32
 let kAudioFormatMPEGLayer3: AudioFormatID

@@ -669,9 +669,9 @@ extension AppGuide {
     /// страницы комнаты, а у объекта — его раздел: «покажи смету дачи». Ничего не открывает: это делает тот, кто спросил, — Ника через
     /// `NikaDoor`, остальные через `openRoom`.
     @MainActor static func roomPlace(_ name: String, part: AssistantRoomPart?, in store: AppStore) -> (place: AppPlace?, trouble: String?) {
-        let rooms = store.floorPlans.map { $0.name.tr }, archive = MaketObjectArchive.shared
+        let rooms = store.floorPlans.map { $0.name.tr }
         // Объект из архива по имени не открываем: правки в нём не видно ни на одном экране.
-        let objects = store.objects.filter { $0.id == store.activeProjectID || !archive.contains($0.id) }
+        let objects = store.listedObjects
         let object: AppPlace = part.flatMap { destination(place($0)) } ?? .tab(.home)
         func room(_ index: Int) -> (AppPlace?, String?) { (.room(store.floorPlans[index].id, part.flatMap { RoomTab(rawValue: $0.rawValue) }), nil) }
         switch named(name, rooms: rooms, objects: objects.map(\.displayName), open: objects.firstIndex { $0.id == store.activeProjectID }) {

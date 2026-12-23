@@ -248,6 +248,7 @@ extension NikaDeed {
     static func when(_ when: NikaWhen, now: Date, calendar: Calendar, tr: (String) -> String, date: (Date) -> String) -> String {
         let today = calendar.startOfDay(for: now), tomorrow = calendar.date(byAdding: .day, value: 1, to: today)
         let day = when.day == today ? tr("сегодня") : when.day == tomorrow ? tr("завтра") : date(when.day)
-        return when.minutes.map { String(format: "%@, %d:%02d", day, $0 / 60, $0 % 60) } ?? day
+        guard let minutes = when.minutes else { return day }
+        return String(format: tr("%@ в %@"), day, String(format: "%d:%02d", minutes / 60, minutes % 60))
     }
 }

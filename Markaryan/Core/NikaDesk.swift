@@ -34,8 +34,17 @@ import UIKit
         var after = before
         guard let done = after.make(deed, person: person(deed, store: store), words) else { return nil }
         write(after, over: before, store: store)
+        askAboutReminders(deed)
         store.track("nika_" + name(deed))
         return Done(title: done.title, detail: done.detail, place: deed.place, undo: done.undo)
+    }
+
+    /// Поставили срок — тут и спросить про уведомления (телефон спросит один раз).
+    private static func askAboutReminders(_ deed: NikaDeed) {
+        switch deed {
+        case .task(_, .some, _), .move, .remark: TaskReminders.askIfNeeded()
+        default: break
+        }
     }
 
     /// Вернуть как было. false — уже поменяли, удалили или замечание ушло мастеру.
@@ -115,18 +124,22 @@ import UIKit
     private static func listKey(_ store: AppStore) -> String { (store.activeProjectID ?? AppStore.looseWorkID).uuidString }
 
     private static func book(_ store: AppStore) -> NikaBook {
-        let stages = store.paymentStages, amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
         // Список собирается так же, как на экране «Закупка»: посчитанное в объекте — уже в нём.
         var list = ShoppingListStore().load(listKey(store)) ?? ShoppingList(projectKey: listKey(store), title: store.projectDisplayName)
         list.dropMissingRooms(existing: Set(store.floorPlans.map(\.id)))
         for payload in ShoppingImportPayload.project(store: store) { list.merge(payload.lines, from: payload.source, automatic: true) }
         var payments: [NikaBook.Payment] = []
-        for (i, stage) in stages.enumerated() {
-            let amount = i < amounts.count ? amounts[i] : 0
-            payments.append(NikaBook.Payment(id: stage.id, title: stage.title, amount: amount, paid: store.paymentPaid(stage), due: stage.due))
+        for line in store.paymentLines {
+            let paid = line.isPaid ? line.paid : nil
+            payments.append(NikaBook.Payment(id: line.id, title: line.stage.title, amount: line.now, paid: line.isOpen ? nil : paid, due: line.stage.due, before: line.isOpen ? line.paid : 0))
         }
         let rooms = store.floorPlans.map { NikaBook.Room(id: $0.id, name: $0.name.tr) }
-        return NikaBook(tasks: store.projectTasks, works: store.objectWorks, list: list, payments: payments, rooms: rooms)
+        var book = NikaBook(tasks: store.projectTasks, works: store.objectWorks, list: list, payments: payments, rooms: rooms)
+        book.draft = { room in
+            guard let room else { return store.remarkDraft() }
+            return store.remarkDraft(in: store.acceptancePlace(room.id))
+        }
+        return book
     }
 
     /// Записать только то, что поменялось, и теми же функциями, что у экранов.
@@ -135,9 +148,14 @@ import UIKit
         if after.works != before.works { store.updateWorks { $0 = after.works } }
         if after.list != before.list { try? ShoppingListStore().save(after.list) }
         for (new, old) in zip(after.payments, before.payments) {
-            guard new != old, let stage = store.paymentStages.first(where: { $0.id == new.id }) else { continue }
-            if new.due != old.due { store.setPaymentStages(store.paymentStages.map { var one = $0; if one.id == new.id { one.due = new.due }; return one }) }
-            if new.paid != old.paid { if let paid = new.paid { store.markPaymentPaid(stage, amount: paid) } else { store.unmarkPaymentPaid(stage) } }
+            guard new != old, let line = store.paymentLines.first(where: { $0.id == new.id }) else { continue }
+            if new.due != old.due { store.updatePayment(new.id) { $0.due = new.due } }
+            if new.total > old.total {
+                // «Отменить» — у самой Ники, второе внизу экрана ни к чему.
+                store.payPayment(line, amount: new.total - old.total, offer: false)
+            } else if new.total < old.total {
+                if new.total > 0 { store.markPaymentPaid(line.stage, amount: new.total) } else { store.unmarkPaymentPaid(line.stage) }
+            }
         }
     }
 

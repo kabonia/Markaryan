@@ -52,6 +52,8 @@ enum NikaCall {
         /// Не вышло: причина в трёх‑четырёх словах.
         case failed(String)
         case micDenied, micBusy
+        /// Голос не прозвучал или выключен: слова ответа — в чате, `why` — почему.
+        case silent(String)
     }
 
     enum Button: Equatable, Sendable {
@@ -61,7 +63,7 @@ enum NikaCall {
         case pick(Int, String)
         /// «Не надо»; у вопроса о кредите за ответ — «Не сейчас».
         case no(String)
-        case undo, show, topUp, turnOnAI, again, write, allowMic
+        case undo, show, topUp, turnOnAI, again, write, allowMic, read
 
         /// Слово на кнопке — на языке приложения.
         func title(_ tr: (String) -> String) -> String {
@@ -75,6 +77,7 @@ enum NikaCall {
             case .again: return tr("Повторить")
             case .write: return tr("Написать")
             case .allowMic: return tr("Разрешить")
+            case .read: return tr("Открыть чат")
             }
         }
     }
@@ -159,6 +162,7 @@ enum NikaCall {
         case .failed(let reason): return Line(title: "Не получилось", detail: reason, buttons: [.again])
         case .micDenied: return Line(title: "Микрофон закрыт", buttons: [.allowMic, .write])
         case .micBusy: return Line(title: "Микрофон занят", detail: "идёт звонок", buttons: [.write])
+        case .silent(let why): return Line(title: "Ответ — в чате", detail: why, buttons: [.read])
         }
     }
 
@@ -174,9 +178,50 @@ enum NikaCall {
     }
 }
 
+// MARK: - Итог в три‑четыре слова
+
+extension NikaCall {
+    /// «Напомню завтра в 9:00: Позвонить плиточнику» → крупно срок, мелко дело. Без двоеточия — всё крупно.
+    static func split(_ text: String) -> (title: String, detail: String) {
+        for mark in [": ", "："] {
+            guard let at = text.range(of: mark) else { continue }
+            let title = String(text[..<at.lowerBound]), detail = String(text[at.upperBound...])
+            if !title.isEmpty, !detail.isEmpty { return (title, detail) }
+        }
+        return (text, "")
+    }
+
+    /// Число, ради которого спросили: «Потрачено 412 000 рублей из 1 200 000» → «412 000 ₽», «из 1 200 000 ₽». Чисел с единицей
+    /// больше двух — какое из них главное, не гадаем: nil.
+    static func figure(_ said: String, tr: (String) -> String) -> (title: String, detail: String)? {
+        let number = #"\d(?:[\d  \u{202F}.,]*\d)?"#, unit = #"₽|руб(?:\.|лей|ля|ль)?|€|\$|₸|元|м²|кв\. ?м|%"#
+        guard let search = try? NSRegularExpression(pattern: "(\(number))(?: |\u{00A0})?(\(unit))"),
+              let whole = try? NSRegularExpression(pattern: "^,? ?(?:из|of|de|共) (\(number))") else { return nil }
+        let text = said as NSString
+        let hits = search.matches(in: said, range: NSRange(location: 0, length: text.length))
+        guard let first = hits.first, hits.count <= 2 else { return nil }
+        func short(_ unit: String) -> String { unit.hasPrefix("руб") ? "₽" : unit.hasPrefix("кв") ? "м²" : unit }
+        let sign = short(text.substring(with: first.range(at: 2)))
+        func value(_ range: NSRange, _ sign: String) -> String { text.substring(with: range) + (sign == "%" ? "%" : " " + sign) }
+        let title = value(first.range(at: 1), sign), tail = text.substring(from: NSMaxRange(first.range))
+        if let of = whole.firstMatch(in: tail, range: NSRange(location: 0, length: (tail as NSString).length)) {
+            let total = (tail as NSString).substring(with: of.range(at: 1))
+            return (title, tr("из %@").replacingOccurrences(of: "%@", with: sign == "%" ? total + "%" : total + " " + sign))
+        }
+        return hits.count == 1 ? (title, "") : nil
+    }
+}
+
 // MARK: - «Открыла приёмку»
 
 extension AppGuide {
+    /// Экран ещё едет: «Открываю приёмку».
+    static func opening(_ ru: String, tr: (String) -> String) -> String {
+        let shown = tr(ru)
+        guard shown == ru else { return tr("Открываю: %@").replacingOccurrences(of: "%@", with: shown) }
+        return "Открываю" + opened(ru, male: true) { $0 }.dropFirst("Открыл".count)
+    }
+
     /// «Открыла приёмку», «Открыл «Проверить смету мастера»» — имя места (русский ключ) словами.
     static func opened(_ ru: String, male: Bool, tr: (String) -> String) -> String {
         let shown = tr(ru)

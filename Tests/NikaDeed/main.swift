@@ -72,7 +72,7 @@ date("12月25日付定金", "25.12", "付定金")
 date("下周五买油漆", "1.1.2027", "买油漆")
 check(NikaWhen(day: day(12, 25), minutes: 9 * 60).due(calendar) == calendar.date(byAdding: .hour, value: 9, to: day(12, 25)) && NikaWhen(day: day(12, 25), minutes: nil).moment(calendar) == nil, "a day and its time")
 func words(_ phrase: String) -> String { NikaWhen.find(in: phrase, now: now, calendar: calendar).map { NikaDeed.when($0.when, now: now, calendar: calendar, tr: { $0 }) { _ in "25 декабря" } } ?? "—" }
-check(words("завтра в 9 утра") == "завтра, 9:00" && words("сегодня") == "сегодня" && words("в пятницу") == "25 декабря", "a date in words")
+check(words("завтра в 9 утра") == "завтра в 9:00" && words("сегодня") == "сегодня" && words("в пятницу") == "25 декабря", "a date in words")
 
 // MARK: Человек по имени
 
