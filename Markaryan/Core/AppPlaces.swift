@@ -43,6 +43,8 @@ enum AppPlace: Hashable, Sendable {
     case materialsRoom(UUID), priceRoom(UUID), drawingsRoom(UUID), networksRoom(UUID)
     case room(UUID, RoomTab? = nil), wall(UUID, Int), apartment(UUID), house(String), allRooms, objectMap, repairPath, stage(Int)
     case files, file(String), documents, contracts, contract(UUID), passport, diary, parcel, example, allFunctions
+    /// «Смотреть все ролики»: с чего начать — id примера (`AppFunction.showcase`); страница, поэтому «Назад» из функции ведёт на тот же ролик.
+    case clips(String? = nil)
     // Измерить и добавить комнату. `bubbleLevel` — «Уровень» (горизонт), `level` в «Работах» — «Ровность стен».
     case scanRoom, planPhoto, roomBySize, drawRoom, outlineFloor, roomByPhotos, readyRoom, importRoom
     case houseOutside, houseFromRooms, ruler, area, bubbleLevel, item3D, cameraAccess
@@ -94,7 +96,7 @@ extension AppPlace {
              .crewLink, .whoSees, .tasks, .task, .findMaster, .contact, .checklists: return (.works, .page)
         case .materialsRoom, .priceRoom, .drawingsRoom, .networksRoom: return (.home, .page)
         case .room, .wall, .apartment, .house, .allRooms, .objectMap, .repairPath, .stage, .files, .file, .documents, .contracts,
-             .contract, .passport, .diary, .parcel, .example, .allFunctions, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos,
+             .contract, .passport, .diary, .parcel, .example, .allFunctions, .clips, .planPhoto, .roomBySize, .drawRoom, .roomByPhotos,
              .readyRoom, .importRoom, .houseFromRooms, .bubbleLevel, .item3D, .cameraAccess, .object, .nika, .roomDesign, .designPrice, .roomMaterials, .wholeFlat, .feature: return (.home, .page)
         }
     }
@@ -139,6 +141,7 @@ extension AppPlace {
     var key: String {
         switch self {
         case .room(let id, _): return "room-" + id.uuidString
+        case .clips: return "clips"
         default: return String(describing: self)
         }
     }

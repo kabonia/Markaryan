@@ -15,7 +15,7 @@ struct PlaceScreen: View {
         guard let place = page.place else { return AnyView(EmptyView()) }
         if place.shape == .cover { return AnyView(CoverDoor(place: place)) }
         return objectScreen(place) ?? designScreen(place) ?? moneyScreen(place) ?? worksScreen(place) ?? windowScreen(place)
-            ?? AnyView(AllFeaturesView())
+            ?? AnyView(AllFunctionsView())
     }
 
     // MARK: Объект, комнаты, обмер
@@ -46,8 +46,9 @@ struct PlaceScreen: View {
         case .passport: return AnyView(PassportPage())
         case .diary: return AnyView(ConstructionDiaryView())
         case .parcel: return AnyView(ParcelView(embedded: true))
-        case .example: return AnyView(MaketDemoObjectView())
-        case .allFunctions: return AnyView(AllFeaturesView())
+        case .example: return AnyView(DemoObjectView())
+        case .allFunctions: return AnyView(AllFunctionsView())
+        case .clips(let start): return AnyView(LiveShowcaseView(start: start))
         case .planPhoto, .importRoom: return AnyView(PlanFromImageView())
         case .roomBySize: return AnyView(MaketManualRoomView())
         case .drawRoom: return AnyView(PlanSketchView())
@@ -158,6 +159,7 @@ struct PlaceScreen: View {
     private func windowScreen(_ place: AppPlace) -> AnyView? {
         switch place {
         case .objects: return AnyView(ObjectsSheet())
+        case .library(AppStore.looseWorkID): return AnyView(LooseWorkPage())
         case .library(let id): return AnyView(MaketPlanLibraryView(workspaceID: id))
         case .archive: return AnyView(MaketObjectArchiveView())
         case .newObject: return AnyView(NewObjectPage())

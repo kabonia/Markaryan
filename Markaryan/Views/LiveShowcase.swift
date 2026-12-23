@@ -131,8 +131,8 @@ enum ShowcaseStep: String, CaseIterable, Identifiable, Hashable {
 }
 
 struct ShowcaseItem: Identifiable, Hashable {
-    /// `pines` — реалистичный рендер демо‑проекта «Дом в соснах» (вшит в приложение).
-    enum Visual: Hashable { case video(String), photo(String), beforeAfter, pano, house3D, studio3D, pines }
+    /// `clip` — ролик полки из каталога: чужой дом в соснах вместо самой функции не показываем.
+    enum Visual: Hashable { case video(String), photo(String), beforeAfter, pano, house3D, studio3D, clip(String) }
     enum Filter: String, CaseIterable, Identifiable {
         case all, repair, house, smeta, check
         var id: String { rawValue }
@@ -169,7 +169,8 @@ struct ShowcaseItem: Identifiable, Hashable {
         case .beforeAfter: return "finish-demo-after.jpg"
         case .pano: return "pano-thumb.jpg"
         case .studio3D: return "studio-select.jpg"
-        case .house3D, .pines: return ShowcaseMedia.assetPrefix + "DemoPinesHero"
+        case .house3D: return ShowcaseMedia.assetPrefix + "DemoPinesHero"
+        case .clip(let name): return ShowcaseMedia.assetPrefix + "shelf-" + name
         }
     }
 
@@ -179,7 +180,7 @@ struct ShowcaseItem: Identifiable, Hashable {
         case .video(let file): return [file + ".jpg", file + ".mp4"]
         case .photo(let file): return [file + ".jpg"]
         case .pano: return ["pano-living.jpg"]
-        case .beforeAfter, .studio3D, .house3D, .pines: return []
+        case .beforeAfter, .studio3D, .house3D, .clip: return []
         }
     }
 
@@ -192,29 +193,29 @@ struct ShowcaseItem: Identifiable, Hashable {
         ShowcaseItem(id: "photoRoom", step: .measure, name: "Размеры по фото", title: "Нет iPhone Pro? Размеры по фото",
                      why: "Комната по нескольким фото — дальше материалы, цены и визуализация", visual: .photo("scan-room"), filter: .repair,
                      tryTitle: "Снять комнату", howto: "v-scan-room",
-                     steps: ["Снимите комнату с углов", "ИИ найдёт стены и проёмы", "Поправьте размер одной стены"]),
+                     steps: ["Снимите комнату с углов", "ИИ прикинет длину, ширину и высоту", "Поправьте цифры — и комната готова"]),
         ShowcaseItem(id: "house", step: .measure, name: "Макет дома снаружи", title: "Дом в 3D — с размерами стен и крыши",
                      why: "Площади фасадов и кровли для сметы — без рулетки и лестниц", visual: .house3D, filter: .house,
                      tryTitle: "Обойти дом", howto: "v-house-walk",
                      steps: ["Обойдите дом в 4–8 м от стен", "Второй круг — крыша и фронтоны", "Через 2 минуты — 3D‑макет и площади"]),
-        ShowcaseItem(id: "ar", step: .measure, name: "AR‑рулетка", title: "Длины и площади — камерой",
+        ShowcaseItem(id: "ar", step: .measure, name: "Рулетка", title: "Длина и площадь пола — камерой",
                      why: "Измерить комнату, проём или участок без рулетки", visual: .photo("tape"), filter: .repair,
                      tryTitle: "Открыть рулетку", howto: "v-scan-room",
                      steps: ["Поведите телефоном по полу", "Ставьте точки «+»", "Размер — сразу в калькулятор"], tag: "бесплатно"),
-        ShowcaseItem(id: "photoScan", step: .measure, name: "Скан предметов и участка", title: "3D‑копия предмета, кучи или двора",
+        ShowcaseItem(id: "photoScan", step: .measure, name: "Предмет в 3D", title: "3D‑копия предмета, кучи или двора",
                      why: "Объём кучи песка и цена вывоза, замеры двора пальцем, мебель и техника в 3D", visual: .photo("gravel"), filter: .house,
                      tryTitle: "Снять в 3D", howto: "v-house-walk",
                      steps: ["Обойдите предмет со всех сторон", "Модель соберётся на iPhone", "Замеры пальцем, объём и вывоз"], tag: "бесплатно"),
-        ShowcaseItem(id: "parcel", step: .measure, name: "Участок по ЕГРН", title: "Можно ли строить дом",
-                     why: "Площадь, категория земли и вид использования — из выписки", visual: .pines, filter: .house,
+        ShowcaseItem(id: "parcel", step: .measure, name: "Участок", title: "Можно ли строить дом",
+                     why: "Площадь, категория земли и вид использования — из выписки", visual: .clip("facadesite"), filter: .house,
                      tryTitle: "Проверить участок", howto: "v-blueprints",
-                     steps: ["Загрузите выписку ЕГРН", "Проверим категорию и вид использования", "Площадь и границы — в проект"]),
-        ShowcaseItem(id: "apartment", step: .measure, name: "Квартира целиком", title: "Все комнаты — одним планом",
+                     steps: ["Впишите данные из выписки ЕГРН", "Проверим категорию и вид использования", "Скажем, можно ли строить дом"]),
+        ShowcaseItem(id: "apartment", step: .measure, name: "Вся квартира", title: "Все комнаты — одним планом",
                      why: "Общий план с площадями и чертежи на всю квартиру", visual: .photo("apartment-plan"), filter: .repair,
                      tryTitle: "Мои планы", howto: "v-scan-room",
                      steps: ["Сканируйте комнаты по очереди", "Они встанут на свои места", "План PDF и DXF на всю квартиру"]),
         ShowcaseItem(id: "houseRooms", step: .measure, name: "Дом из комнат", title: "Сканы комнат — в один дом",
-                     why: "Комнаты встают по стенам и дверям, этажи — друг над другом, снаружи — фасад и крыша", visual: .pines, filter: .house,
+                     why: "Комнаты встают по стенам и дверям, этажи — друг над другом, снаружи — фасад и крыша", visual: .clip("house"), filter: .house,
                      tryTitle: "Собрать дом", howto: "v-house-walk",
                      steps: ["Отсканируйте комнаты", "Соберите дом — автоматически или пальцем", "Фасад и крыша — в студии весь дом"]),
         // 2. Дизайн
@@ -230,30 +231,30 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "Двигать мебель пальцем, менять пол и стены, мерить — и сразу рендер этого вида", visual: .studio3D, filter: .repair,
                      tryTitle: "Открыть 3D‑студию", howto: "v-design-photo",
                      steps: ["Вся квартира в 3D по вашему скану", "Мебель, стены, отделка, свет и замер", "Рендер этого вида — одной кнопкой"], tag: "новое"),
-        ShowcaseItem(id: "live360", step: .design, name: "Фото 360°", title: "Ходите по рендеру, как по своей квартире",
+        ShowcaseItem(id: "live360", step: .design, name: "Прогулка", title: "Ходите по рендеру, как по своей квартире",
                      why: "Проверить планировку и свет до покупки мебели. Ведите пальцем — смотрите вокруг", visual: .pano, filter: .repair,
                      tryTitle: "Открыть прогулку", howto: "v-scan-room",
                      steps: ["Отсканируйте комнаты iPhone Pro", "Выберите дизайн комнаты", "ИИ рисует 360° точно по 3D — гуляйте"], tag: "новое"),
-        ShowcaseItem(id: "walk", step: .design, name: "Видеоролик прогулки", title: "Ваш будущий ремонт — как в кино",
+        ShowcaseItem(id: "walk", step: .design, name: "Видеоролик", title: "Ваш будущий ремонт — как в кино",
                      why: "Ролик по дому с новым дизайном — для семьи, Reels и объявления", visual: .video("demo-walk"), filter: .repair,
                      tryTitle: "Открыть видеоролик", howto: "v-scan-room",
                      steps: ["Скан и дизайн всех комнат", "Камера пролетит через двери", "Видео 4K — в галерею и соцсети"]),
-        ShowcaseItem(id: "reel", step: .design, name: "Видео для клиента", title: "Ролик для Reels — в один тап",
-                     why: "Рендеры, прогулка, голос за кадром, субтитры и смета — клиенту в мессенджер", visual: .pines, filter: .repair,
+        ShowcaseItem(id: "reel", step: .design, name: "Видео для заказчика", title: "Ролик для Reels — в один тап",
+                     why: "Рендеры, прогулка, голос за кадром, субтитры и смета — клиенту в мессенджер", visual: .clip("voice"), filter: .repair,
                      tryTitle: "Создать видео", howto: "v-house-walk",
-                     steps: ["Выберите кадры и формат", "Голос и субтитры — сами", "Готовое видео — клиенту и в соцсети"]),
-        ShowcaseItem(id: "finish", step: .design, name: "Примерка отделки", title: "Краска, пол и потолок — на фото вашей комнаты",
+                     steps: ["Выберите рендеры и формат", "Голос и субтитры — сами", "Готовое видео — клиенту и в соцсети"]),
+        ShowcaseItem(id: "finish", step: .design, name: "Примерить отделку", title: "Краска, пол и потолок — на фото вашей комнаты",
                      why: "Было → стало, со светом и тенями как в жизни", visual: .beforeAfter, filter: .repair,
                      tryTitle: "Примерить отделку", howto: "v-design-photo",
                      steps: ["Фото комнаты", "Выберите цвет стен и пол", "Было → стало за секунды"]),
-        ShowcaseItem(id: "facade", step: .design, name: "Фасад и участок", title: "Дом снаружи — как после стройки",
+        ShowcaseItem(id: "facade", step: .design, name: "Фасад дома", title: "Дом снаружи — как после стройки",
                      why: "Фасад, кровля, забор и ландшафт — по фото участка или описанию", visual: .video("h1-house"), filter: .house,
                      tryTitle: "Визуализировать дом", howto: "v-house-walk",
-                     steps: ["Фото дома или участка", "Стиль и что поменять", "Фотореализм, уточняйте словами"]),
-        ShowcaseItem(id: "materials", step: .design, name: "Свои материалы", title: "Ваша плитка и ваш диван — в рендере",
-                     why: "Фото товара или 3D‑файл — ИИ поставит именно его, в реальном размере", visual: .photo("texture-tile-white"), filter: .repair,
+                     steps: ["Фото дома или участка", "Стиль и что поменять", "Поправьте словами, если нужно"]),
+        ShowcaseItem(id: "materials", step: .design, name: "Материалы", title: "Ваша плитка, обои и пол — в рендере",
+                     why: "Сфотографируйте образец — ИИ положит именно его, в реальном размере", visual: .photo("texture-tile-white"), filter: .repair,
                      tryTitle: "Мои материалы", howto: "v-design-photo",
-                     steps: ["Фото товара или файл USDZ/GLB", "Встанет в реальном размере", "Рендер нарисует именно его"]),
+                     steps: ["Фото образца", "Размер одного куска", "Рендер нарисует именно его"]),
         // 3. Смета
         ShowcaseItem(id: "docs", step: .smeta, name: "Смета по документам", title: "Чертежи → точная смета с ценами города",
                      why: "Знать бюджет до разговора с подрядчиком", visual: .video("v-blueprints"), filter: .smeta,
@@ -263,27 +264,27 @@ struct ShowcaseItem: Identifiable, Hashable {
                      why: "Фундамент, стены, кровля, фасад и утепление — разделами и закупкой", visual: .video("h2-house"), filter: .house,
                      tryTitle: "Посчитать дом", howto: "v-house-walk",
                      steps: ["Размеры и этажи (до 8 м)", "Стены, кровля, фасад, утепление", "Смета разделами и закупка"]),
-        ShowcaseItem(id: "fullEstimate", step: .smeta, name: "Типовая смета", title: "Нет документов — смета по площади",
+        ShowcaseItem(id: "fullEstimate", step: .smeta, name: "Сколько стоит ремонт", title: "Нет документов — смета по площади",
                      why: "Быстро понять порядок цифр для дома, навеса или ангара", visual: .photo("blueprints"), filter: .smeta,
                      tryTitle: "Посчитать по площади", howto: "v-blueprints",
                      steps: ["Тип объекта", "Площадь и этажность", "Отключите лишние разделы"]),
-        ShowcaseItem(id: "metal", step: .smeta, name: "Металлоконструкции", title: "Навес, ангар, каркас — по размерам",
+        ShowcaseItem(id: "metal", step: .smeta, name: "Навес, ангар, забор", title: "Навес, ангар, каркас — по размерам",
                      why: "Металл, работа и монтаж — с ценами вашего города", visual: .photo("rebar"), filter: .house,
                      tryTitle: "Посчитать каркас", howto: "v-rebar",
                      steps: ["Размеры и тип", "Стены и кровля", "Металл, работа, монтаж"]),
-        ShowcaseItem(id: "market", step: .smeta, name: "Цены дизайн‑проекта", title: "Сколько стоит этот дизайн",
+        ShowcaseItem(id: "market", step: .smeta, name: "Цена этого дизайна", title: "Сколько стоит этот дизайн",
                      why: "Материалы и работы по ценам магазинов и мастеров вашего города", visual: .video("w2-kitchen"), filter: .smeta,
                      tryTitle: "Узнать цену", howto: "v-blueprints",
-                     steps: ["Берём материалы концепции", "Цены со ссылками на товары", "Вилка: недорого — дорого"]),
+                     steps: ["Берём материалы выбранного дизайна", "Цены со ссылками на товары", "Сумма от и до"]),
         ShowcaseItem(id: "calculators", step: .smeta, name: "Калькуляторы", title: "Бетон, плитка, кладка — с запасом",
                      why: "Сколько материала нужно и сколько он стоит — за минуту", visual: .photo("site"), filter: .smeta,
                      tryTitle: "Открыть калькуляторы", howto: "v-rebar",
-                     steps: ["Найдите калькулятор", "Размеры — можно из AR‑рулетки", "Количество, упаковки, стоимость"], tag: "бесплатно"),
-        ShowcaseItem(id: "roomMaterials", step: .smeta, name: "Материалы комнаты", title: "Сколько купить плитки, клея и краски",
+                     steps: ["Выберите калькулятор", "Размеры — можно прямо из рулетки", "Количество, упаковки, стоимость"], tag: "бесплатно"),
+        ShowcaseItem(id: "roomMaterials", step: .smeta, name: "Сколько купить", title: "Сколько купить плитки, клея и краски",
                      why: "Точно на эту комнату, с запасом и картинкой с этой отделкой", visual: .photo("texture-tile-white"), filter: .smeta,
                      tryTitle: "Выбрать комнату", howto: "v-design-photo",
                      steps: ["Выберите отделку", "Посчитаем с запасом 10 %", "Картинка комнаты с этой отделкой"]),
-        ShowcaseItem(id: "count", step: .smeta, name: "Счёт по фото", title: "Сколько в пачке — по одному фото",
+        ShowcaseItem(id: "count", step: .smeta, name: "Посчитать штуки", title: "Сколько в пачке — по одному фото",
                      why: "Арматура, трубы, доски — ИИ считает торцы за секунды", visual: .video("v-rebar"), filter: .smeta,
                      tryTitle: "Посчитать по фото", howto: "v-rebar",
                      steps: ["Снимите пачку с торца", "ИИ отметит каждую штуку", "Поправьте касанием, если нужно"]),
@@ -292,11 +293,11 @@ struct ShowcaseItem: Identifiable, Hashable {
                      tryTitle: "Открыть список покупок", howto: "v-blueprints",
                      steps: ["Материалы из сметы — одним списком", "В магазине — сканер штрихкодов", "Куплено → сразу в траты объекта"], tag: "новое"),
         // 4. Объект
-        ShowcaseItem(id: "project", step: .object, name: "Мой объект", title: "Ремонт под контролем — в одном месте",
+        ShowcaseItem(id: "project", step: .object, name: "Путь ремонта", title: "Ремонт под контролем — в одном месте",
                      why: "Этапы, бюджет план/факт, задачи и журнал — вместе с семьёй или прорабом", visual: .photo("couple"), filter: .check,
                      tryTitle: "Открыть объект", howto: "v-acceptance",
                      steps: ["Создайте объект", "Впишите бюджет — увидите перерасход", "Пригласите супруга или прораба по коду"]),
-        ShowcaseItem(id: "receipt", step: .object, name: "Чек → в бюджет", title: "Фото чека — и трата записана",
+        ShowcaseItem(id: "receipt", step: .object, name: "Снять чек", title: "Фото чека — и трата записана",
                      why: "Сумма сама попадёт в траты объекта, перерасход виден сразу", visual: .photo("receipt"), filter: .check,
                      tryTitle: "Сфотографировать чек", howto: "v-blueprints",
                      steps: ["Сфотографируйте чек", "Сумма попадёт в траты", "Перерасход виден сразу"]),
@@ -307,21 +308,21 @@ struct ShowcaseItem: Identifiable, Hashable {
         ShowcaseItem(id: "acceptance", step: .object, name: "Приёмка без приёмщика", title: "Проверьте ремонт сами — по нормам СП",
                      why: "Ровность стен, дефекты по фото и акт осмотра — без переплат", visual: .video("v-acceptance"), filter: .check,
                      tryTitle: "Начать приёмку", howto: "v-acceptance",
-                     steps: ["iPhone Pro меряет ровность по СП", "ИИ находит дефекты на фото", "Акт осмотра — PDF для подрядчика"]),
-        ShowcaseItem(id: "lidarAcceptance", step: .object, name: "Приёмка по LiDAR", title: "Сверьте готовую комнату с проектом",
+                     steps: ["Пройдите список проверок", "ИИ найдёт замечания на фото", "Подпишите акт и отправьте мастеру"]),
+        ShowcaseItem(id: "lidarAcceptance", step: .object, name: "Сравнить с планом", title: "Сверьте готовую комнату с проектом",
                      why: "Повторный скан покажет, где стены, проёмы и колонны ушли от проекта, — с миллиметрами и актом", visual: .video("v-scan-room"), filter: .check,
                      tryTitle: "Начать сверку", howto: "v-acceptance",
-                     steps: ["Отсканируйте готовую комнату", "Сравним с проектом по СП", "Карта отклонений и акт PDF"]),
+                     steps: ["Снимите готовую комнату", "Сравним с планом", "Покажем, где стены ушли, — и акт PDF"]),
         ShowcaseItem(id: "siri", step: .object, name: "Siri и виджеты", title: "«Привет, Siri, добавь трату»",
-                     why: "Траты, задачи и бюджет голосом без открытия приложения; виджет с быстрыми действиями", visual: .pines, filter: .check,
+                     why: "Траты, задачи и бюджет голосом без открытия приложения; виджет с быстрыми действиями", visual: .clip("voice"), filter: .check,
                      tryTitle: "Настроить Siri", howto: "v-acceptance",
                      steps: ["Скажите Siri команду", "Трата или задача — в объект", "Виджет: голос, скан, смета в одно касание"]),
-        ShowcaseItem(id: "helper", step: .object, name: "Голосовой помощник", title: "Скажите — и готово",
+        ShowcaseItem(id: "helper", step: .object, name: "Ника", title: "Скажите — и готово",
                      why: "«Убери ковёр», «добавь стену», «потратил 20 тысяч на плитку» — помощник делает это в приложении и отвечает живым голосом", visual: .photo("couple"), filter: .check,
                      tryTitle: "Поговорить с помощником", howto: "v-acceptance",
                      steps: ["Одно касание по шару", "Скажите, что сделать", "Готово — и ответ голосом"]),
         // В конце списка: палитры плиток считаются по порядку — новые функции не перекрашивают прежние.
-        ShowcaseItem(id: "engineering", step: .design, name: "Инженерные сети", title: "Проводка, трубы и щиток — по нормам",
+        ShowcaseItem(id: "engineering", step: .design, name: "Электрика и трубы", title: "Проводка, трубы и щиток — по нормам",
                      why: "Электрика и проводка, розетки и щиток, трубы воды и канализации, отопление и вентиляция — по всему объекту и по нормам ПУЭ и СП; чертежи PDF и DXF",
                      visual: .photo("apartment-plan"), filter: .repair,
                      tryTitle: "Открыть схему", howto: "v-blueprints",
@@ -330,295 +331,147 @@ struct ShowcaseItem: Identifiable, Hashable {
     ]
 }
 
+/// «Смотреть все ролики»: примеры функций подряд. Доиграл — следующий сам; касание — пауза; листать можно пальцем и кнопками.
+/// Порядок и слова — каталог (Core/AppCatalog, `ClipReel`). Это страница, а не лист: из функции «Назад» ведёт на тот же ролик.
 struct LiveShowcaseView: View {
     @Environment(\.dismiss) private var dismiss
-    var start: String? = nil
-    /// Витрина одного шага (гибрид): только его функции, переключатель шагов внизу, «Списком» — его функции списком.
-    var step: ShowcaseStep? = nil
-    /// Запись для показа: лента листается сама и один раз открывает «Как это работает».
-    var autoplay = false
-    /// Функции, которые сейчас откроют пример, а не своё (нет своих комнат с дизайном): на странице — метка «Пример».
-    var demoItems: Set<String> = []
-    var onTry: (ShowcaseItem) -> Void = { _ in }
-    @State private var filter: ShowcaseItem.Filter = .all
-    @State private var shownStep: ShowcaseStep?
-    @State private var current: String?
-    @State private var howto: ShowcaseItem?
-    @State private var showList = false
-    @State private var started = false
+    @Environment(\.openPlace) private var open
+    @Environment(\.scenePhase) private var phase
+    @State private var reel: ClipReel
+    @State private var visible = false
 
-    private var items: [ShowcaseItem] {
-        if let shownStep { return shownStep.items }
-        return filter == .all ? ShowcaseItem.all : ShowcaseItem.all.filter { $0.filter == filter }
+    init(start: String? = nil) {
+        let byHand = !ClipRules.autoplays(reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        _reel = State(initialValue: ClipReel(pro: RoomScanView.lidarAvailable, byHand: byHand, start: start))
     }
+
+    private var item: ShowcaseItem? { ShowcaseItem.all.first { $0.id == reel.current.showcase } }
+    private var running: Bool { visible && phase == .active && !reel.isPaused && !reel.byHand }
 
     var body: some View {
-        ZStack(alignment: .top) {
+        let item = self.item
+        ZStack {
             Theme.scene.ignoresSafeArea()
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        ShowcasePage(item: item, active: current == item.id && howto == nil && !showList, number: index + 1, count: items.count,
-                                     bottomInset: shownStep == nil ? 44 : 128, isDemo: demoItems.contains(item.id),
-                                     onTry: { tryItem(item) }, onHow: { howto = item })
-                            .containerRelativeFrame([.horizontal, .vertical])
-                            .id(item.id)
-                    }
-                }
-                .scrollTargetLayout()
+            if let item {
+                ShowcasePage(item: item, active: running).id(item.id).transition(.opacity)
+                    .ignoresSafeArea()
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $current)
-            .ignoresSafeArea()
-            if shownStep != nil { stepTop } else { topBar }
-            dots
-            if let shownStep { stepNav(shownStep) }
-        }
-        .sensoryFeedback(.selection, trigger: current)
-        .onAppear {
-            guard !started else { return }
-            started = true
-            shownStep = step
-            let list = step?.items ?? ShowcaseItem.all
-            current = start.flatMap { id in list.first { $0.id == id }?.id } ?? list.first?.id
-            prefetch(after: current)
-        }
-        .onChange(of: filter) { _, _ in withAnimation(.snappy) { current = items.first?.id } }
-        .onChange(of: shownStep) { old, _ in
-            guard old != nil else { return }
-            withAnimation(.snappy) { current = items.first?.id }
-        }
-        .onChange(of: current) { _, id in prefetch(after: id) }
-        .fullScreenCover(item: $howto) { item in
-            ShowcaseHowto(item: item) { howto = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { tryItem(item) } }
-        }
-        .sheet(isPresented: $showList) {
-            NavigationStack {
-                AllFeaturesView(only: shownStep, onOpen: { item in
-                    showList = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { tryItem(item) }
-                }, onWatch: { item in
-                    showList = false
-                    withAnimation(.snappy) { current = item.id }
-                })
+            touch
+            VStack(spacing: 0) {
+                top
+                Spacer(minLength: 0)
+                words(item)
             }
         }
-        .task(id: autoplay) { await runDemo() }
+        .environment(\.colorScheme, .dark)
+        .toolbar(.hidden, for: .navigationBar)
+        .hidesFloatingTabBar()
+        .helperScreen("Все ролики")
+        .onAppear { visible = true; prefetch() }
+        .onDisappear { visible = false }
+        // Свой счёт времени на каждый ролик; пауза или уход с экрана его останавливают.
+        .task(id: "\(reel.index)-\(running)") {
+            guard running else { return }
+            try? await Task.sleep(for: .seconds(Self.length))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.4)) { reel.ended() }
+        }
+        .onChange(of: reel.index) { _, _ in prefetch() }
     }
 
-    /// Эта карточка и две следующие — заранее, чтобы листалось без ожидания.
-    private func prefetch(after id: String?) {
-        let list = items
-        let index = list.firstIndex { $0.id == id } ?? 0
-        ShowcaseMedia.prefetch(list.dropFirst(index).prefix(3).flatMap(\.files))
+    /// Ролики функций идут 8 секунд, фото и сцены показываем столько же.
+    private static let length = 8.0
+
+    /// Касание — пауза, смахнуть — соседний ролик.
+    private var touch: some View {
+        Color.clear.contentShape(Rectangle())
+            .onTapGesture { Haptics.tap(); if !reel.byHand { reel.pause() } }
+            .gesture(DragGesture(minimumDistance: 30).onEnded { value in
+                let step = abs(value.translation.width) > abs(value.translation.height) ? value.translation.width : value.translation.height
+                turn(back: step > 0)
+            })
+            .accessibilityHidden(true)
     }
 
-    private var topBar: some View {
-        HStack(spacing: 8) {
-            closeButton
-            ScrollView(.horizontal, showsIndicators: false) {
-                PillSegmented(selection: $filter, segments: ShowcaseItem.Filter.allCases.map { PillSegment($0.title, value: $0, icon: $0.icon) })
-            }
-            .scrollClipDisabled()
+    private var top: some View {
+        HStack(spacing: 10) {
+            CircleGlassButton("chevron.left", label: "Назад", tone: .dark) { dismiss() }
+            Spacer(minLength: 0)
+            Text(verbatim: reel.counter).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.onScene)
+                .padding(.horizontal, 14).frame(minHeight: 40).background(Theme.photoTag, in: MaketPlate())
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
+        .padding(.horizontal, 16).padding(.top, 8)
     }
 
-    private var closeButton: some View {
-        CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-    }
-
-    /// Витрина шага: полоски «функция N из M», какой это шаг и «Списком».
-    private var stepTop: some View {
-        let now = items.firstIndex { $0.id == current } ?? 0
-        return VStack(spacing: 10) {
-            HStack(spacing: 4) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, _ in
-                    MaketPlate().fill(index == now ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(Color.white.opacity(index < now ? 0.85 : 0.3)))
-                        .frame(height: 3)
-                }
+    private func words(_ item: ShowcaseItem?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(reel.current.title.tr).maketFont(30, .black, relativeTo: .title).tracking(-0.7)
+                    .accessibilityAddTraits(.isHeader)
+                Text(reel.current.note.tr).font(.headline).foregroundStyle(Theme.onScene.opacity(0.9))
             }
-            .animation(.snappy, value: now)
-            HStack(spacing: 8) {
-                closeButton
-                if let shownStep {
-                    HStack(spacing: 8) {
-                        Text("\(shownStep.number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                            .frame(width: 26, height: 26).background(Theme.accentGradient, in: MaketPlate())
-                            .contentTransition(.numericText())
-                        Text(String(format: "Шаг %lld · %@".tr, shownStep.number, shownStep.title.tr)).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                    }
-                    .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-                    .glassSurface(in: MaketPlate())
-                }
-                Spacer()
-                Button { Haptics.tap(); showList = true } label: {
-                    Label("Списком", systemImage: "list.bullet").font(.subheadline.weight(.bold)).maketHeaderPill()
-                }
-                .buttonStyle(.plain)
-            }
+            if let item { steps(item) }
+            controls
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 4)
-    }
-
-    /// Переключатель шагов внизу: Обмер · Дизайн · Смета · Объект.
-    private func stepNav(_ selected: ShowcaseStep) -> some View {
-        VStack {
-            Spacer()
-            HStack {
-                ForEach(ShowcaseStep.allCases) { item in
-                    Button { Haptics.tap(); withAnimation(.snappy) { shownStep = item } } label: {
-                        VStack(spacing: 4) {
-                            GradientIconTile(item.icon, palette: item == selected ? item.palette : .slate, size: 34, selected: item == selected)
-                                .scaleEffect(item == selected ? 1.08 : 0.92)
-                                .opacity(item == selected ? 1 : 0.7)
-                            Text(item.title.tr).font(.footnote.weight(.bold)).foregroundStyle(item == selected ? Theme.ink : Theme.muted)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(String(format: "Шаг %lld · %@".tr, item.number, item.title.tr))
-                }
-            }
-            .padding(.vertical, 10)
-            .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: selected)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
+        .foregroundStyle(Theme.onScene)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20).padding(.top, 60).padding(.bottom, 16)
+        .background {
+            LinearGradient(colors: [Color.clear, Theme.scene.opacity(0.92)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)).ignoresSafeArea()
+                .allowsHitTesting(false)
         }
     }
 
-    private var dots: some View {
-        HStack {
-            Spacer()
-            VStack(spacing: 6) {
-                ForEach(items) { item in
-                    MaketPlate().fill(item.id == current ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(Color.white.opacity(0.35)))
-                        .frame(width: 5, height: item.id == current ? 30 : 14)
+    /// Три шага функции: что делает человек и что получится.
+    private func steps(_ item: ShowcaseItem) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(item.steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: "\(index + 1)").font(.subheadline.weight(.black)).foregroundStyle(Theme.onAccent)
+                        .frame(width: 24, height: 24).background(Theme.fill, in: MaketPlate(limit: 7))
+                    Text(step.tr).font(.subheadline.weight(.semibold))
                 }
             }
-            .animation(.snappy, value: current)
-            .padding(.trailing, 12)
         }
-        .frame(maxHeight: .infinity)
-        .allowsHitTesting(false)
-        .opacity(shownStep == nil && items.count <= 12 ? 1 : 0)
     }
 
-    private func tryItem(_ item: ShowcaseItem) {
-        Haptics.tap()
-        onTry(item)
+    private var controls: some View {
+        VStack(spacing: 10) {
+            if reel.byHand {
+                PrimaryButton(title: reel.isLast ? "Сначала" : "Дальше", icon: reel.isLast ? "arrow.counterclockwise" : "arrow.right") { turn(back: false) }
+            }
+            HStack(spacing: 10) {
+                CircleGlassButton("backward.end.fill", label: "Предыдущий ролик", tone: .dark) { turn(back: true) }
+                    .disabled(reel.index == 0).opacity(reel.index == 0 ? 0.4 : 1)
+                MaketButton(title: "Попробовать", primary: !reel.byHand, fill: true) { open(reel.current.spot) }
+                if !reel.byHand {
+                    CircleGlassButton(reel.isPaused ? "play.fill" : "pause.fill", label: reel.isPaused ? "Играть" : "Пауза", tone: .dark) { reel.pause() }
+                    CircleGlassButton("forward.end.fill", label: "Следующий ролик", tone: .dark) { turn(back: false) }
+                }
+            }
+        }
     }
 
-    /// Демонстрация (запись для показа). Лента шага: по шагам — первые функции каждого и переключатель внизу;
-    /// общая лента: по карточкам по очереди, на третьей — «Как это работает».
-    private func runDemo() async {
-        guard autoplay else { return }
-        try? await Task.sleep(nanoseconds: 4_500_000_000)
-        if shownStep != nil {
-            for step in ShowcaseStep.allCases {
-                if step != shownStep {
-                    withAnimation(.snappy) { shownStep = step }
-                    try? await Task.sleep(nanoseconds: 4_200_000_000)
-                }
-                for item in step.items.prefix(3).dropFirst() {
-                    withAnimation(.easeInOut(duration: 0.7)) { current = item.id }
-                    try? await Task.sleep(nanoseconds: 4_200_000_000)
-                }
-            }
-            return
-        }
-        let list = items
-        for (index, item) in list.enumerated().dropFirst() {
-            if index == 3, list.count > 2 {
-                howto = list[2]
-                try? await Task.sleep(nanoseconds: 7_000_000_000)
-                howto = nil
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-            }
-            withAnimation(.easeInOut(duration: 0.7)) { current = item.id }
-            try? await Task.sleep(nanoseconds: 4_600_000_000)
-        }
+    private func turn(back: Bool) {
+        Haptics.selection()
+        withAnimation(.easeInOut(duration: 0.3)) { if back { reel.back() } else { reel.next() } }
+    }
+
+    /// Этот ролик и два следующих — заранее, чтобы листалось без ожидания.
+    private func prefetch() {
+        let next = reel.items.dropFirst(reel.index).prefix(3).compactMap { item in ShowcaseItem.all.first { $0.id == item.showcase } }
+        ShowcaseMedia.prefetch(next.flatMap(\.files))
     }
 }
 
-/// Одна функция на весь экран: живой результат, «зачем», «Попробовать», «Как это работает».
+/// Картинка ролика на весь экран: настоящий результат функции.
 struct ShowcasePage: View {
     let item: ShowcaseItem
     let active: Bool
-    let number: Int
-    let count: Int
-    var bottomInset: CGFloat = 44
-    /// Кнопка откроет пример, а не своё: метка «Пример» и строка, что рендер будет по своей комнате.
-    var isDemo = false
-    var onTry: () -> Void
-    var onHow: () -> Void
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            visual
-            LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.24),
-                                   .init(color: .clear, location: 0.42), .init(color: Theme.scene.opacity(0.94), location: 0.86)],
-                           startPoint: .top, endPoint: .bottom)
-                .allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    GradientIconTile(item.symbol, palette: item.palette, size: 34)
-                    Text(String(format: "%lld из %lld · %@".tr, number, count, item.kicker))
-                        .font(.footnote.weight(.heavy)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.75)
-                    if let tag = item.tag {
-                        Text(tag.tr).maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.accentGradient, in: MaketPlate())
-                            .fixedSize()
-                    }
-                    if isDemo { DemoBadge() }
-                }
-                Text(item.title.tr).font(.system(size: 32, weight: .heavy, design: .default)).tracking(-0.9).foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Зачем:").font(.subheadline.weight(.bold)).foregroundStyle(Theme.mint)
-                    Text(item.why.tr).font(.subheadline).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
-                }
-                if isDemo {
-                    Label("Это пример: отсканируйте свою комнату — рендер будет по ней", systemImage: "info.circle.fill")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 12).padding(.vertical, 9)
-                        .glassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous), tone: .dark)
-                }
-                HStack(spacing: 10) {
-                    Button(action: onTry) {
-                        HStack(spacing: 8) {
-                            Text(item.tryTitle.tr).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                            Image(systemName: "arrow.right").font(.subheadline.weight(.bold))
-                        }
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity).frame(height: 54)
-                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
-                        .shadow(color: Theme.cardShadow, radius: 14, y: 6)
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                    Button(action: onHow) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                                .frame(width: 26, height: 26).background(Theme.accentGradient, in: MaketPlate())
-                            Text("Как это").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        }
-                        .padding(.horizontal, 14).frame(height: 54)
-                        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous), interactive: true)
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                }
-                .padding(.top, 6)
-            }
-            .padding(.horizontal, 20)
-            .padding(.trailing, 18)
-            .padding(.bottom, bottomInset)
-        }
-        .clipped()
+        visual.clipped()
     }
 
     @ViewBuilder private var visual: some View {
@@ -627,8 +480,15 @@ struct ShowcasePage: View {
         case .photo(let name): ShowcasePhoto(name: name, active: active)
         case .beforeAfter: BeforeAfterWipe(paused: !active)
         case .pano: ShowcasePanoCard(active: active)
-        case .house3D, .pines: PinesHeroVisual(paused: !active)
+        case .house3D: PinesHeroVisual(paused: !active)
         case .studio3D: ShowcaseStudio(active: active)
+        case .clip(let name):
+            // Маленький ролик полки: не растягиваем на весь экран — в полный рост он мутный.
+            VStack {
+                MaketShelfClipIcon(name: name, size: 260, playing: active, radius: 28).padding(.top, 130)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -811,199 +671,6 @@ struct ShowcasePanorama: UIViewRepresentable {
     }
 }
 
-/// Фотореалистичный дом, который крутится пальцем: облёт‑рендер (каждый кадр ролика — ключевой). Ведёте пальцем —
-/// дом поворачивается следом, отпустили — докручивается по инерции; без касаний медленно покачивается сам.
-struct ShowcaseHouseSpin: View {
-    let active: Bool
-    @StateObject private var spin = ShowcaseSpinModel(name: "house-spin")
-    @State private var poster: UIImage?
-    @State private var backdrop: UIImage?
-
-    var body: some View {
-        GeometryReader { geo in
-            // Кадр облёта целиком (16:9): дом виден полностью при любом повороте; по центру свободного места над текстом.
-            let width = geo.size.width
-            let height = width * 9 / 16
-            ZStack(alignment: .top) {
-                Theme.scene
-                if let backdrop {
-                    Image(uiImage: backdrop).resizable().scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height).clipped()
-                        .overlay(Color.black.opacity(0.06))
-                }
-                ZStack {
-                    if let poster { Image(uiImage: poster).resizable().scaledToFill() }
-                    CineVideoLayer(player: spin.player)
-                }
-                .frame(width: width, height: height)
-                .clipped()
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.08),
-                                             .init(color: .black, location: 0.92), .init(color: .clear, location: 1)],
-                                     startPoint: .top, endPoint: .bottom))
-                .overlay(ShowcaseSpinControls(dial: spin.dial, hint: "Крутите дом пальцем"))
-                .overlay(HorizontalPan { state, dx, velocity in
-                    spin.drag(state, dx: Double(dx / width), velocity: Double(velocity / width))
-                })
-                .padding(.top, max(geo.size.height * 0.12, geo.size.height * 0.35 - height / 2))
-            }
-        }
-        .task {
-            guard poster == nil, let image = await ShowcaseMedia.image("house-spin.jpg") else { return }
-            poster = image
-            backdrop = await Task.detached(priority: .userInitiated) { ShowcaseMedia.blurred(image) }.value
-        }
-        .onAppear { spin.set(active: active) }
-        .onChange(of: active) { _, on in spin.set(active: on) }
-        .onDisappear { spin.set(active: false) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Рендер дома — крутите пальцем влево и вправо")
-    }
-}
-
-/// Облёт под пальцем: позиция 0…1 → кадр ролика (точная перемотка; следующая — когда закончилась предыдущая).
-final class ShowcaseSpinModel: NSObject, ObservableObject {
-    /// Что видно на экране (ползунок, подсказка) — отдельно, чтобы 60 обновлений в секунду не перерисовывали всю карточку.
-    final class Dial: ObservableObject {
-        @Published var position = 0.72
-        @Published var touched = false
-    }
-
-    let player = AVPlayer()
-    let dial = Dial()
-    private let name: String
-    private var position = 0.72
-    private var duration = 5.4
-    private var velocity = 0.0
-    private var sway = -1.0
-    private var dragging = false
-    private var restUntil = Date.distantPast
-    private var seeking = false
-    private var again = false
-    private var loading = false
-    private var link: CADisplayLink?
-    private var last: CFTimeInterval = 0
-    private static let sensitivity = 0.85
-
-    init(name: String) {
-        self.name = name
-        super.init()
-        player.isMuted = true
-        player.actionAtItemEnd = .pause
-    }
-
-    func set(active: Bool) {
-        if active {
-            load()
-            guard link == nil else { return }
-            last = 0
-            let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-            link.add(to: .main, forMode: .common)
-            self.link = link
-        } else {
-            link?.invalidate()
-            link = nil
-        }
-    }
-
-    private func load() {
-        guard player.currentItem == nil, !loading else { return }
-        loading = true
-        Task { @MainActor in
-            // Ролик целиком на iPhone: перемотка по сети шла бы рывками.
-            guard let url = await ShowcaseMedia.download(name + ".mp4") else { loading = false; return }
-            let item = AVPlayerItem(url: url)
-            player.replaceCurrentItem(with: item)
-            if let time = try? await item.asset.load(.duration), time.seconds.isFinite, time.seconds > 0 { duration = time.seconds }
-            loading = false
-            show()
-        }
-    }
-
-    /// Палец: сдвиг и скорость — в долях ширины кадра.
-    func drag(_ state: UIGestureRecognizer.State, dx: Double, velocity: Double) {
-        switch state {
-        case .began:
-            dragging = true
-            self.velocity = 0
-            if !dial.touched { dial.touched = true }
-        case .changed:
-            move(by: dx * Self.sensitivity)
-        default:
-            dragging = false
-            self.velocity = velocity * Self.sensitivity
-            restUntil = Date().addingTimeInterval(3.5)
-        }
-    }
-
-    @objc private func tick(_ link: CADisplayLink) {
-        let dt = last == 0 ? 0 : min(0.05, link.timestamp - last)
-        last = link.timestamp
-        guard !dragging, dt > 0 else { return }
-        if abs(velocity) > 0.01 {
-            move(by: velocity * dt)
-            velocity *= pow(0.05, dt)
-        } else if Date() > restUntil {
-            // Без касаний — медленно покачивается между ракурсами: видно, что дом можно поворачивать.
-            if position >= 0.97 { sway = -1 } else if position <= 0.3 { sway = 1 }
-            move(by: sway * dt * 0.08)
-        }
-    }
-
-    private func move(by delta: Double) {
-        let next = min(1, max(0, position + delta))
-        if next <= 0 || next >= 1 { velocity = 0 }
-        guard abs(next - position) > 0.0004 else { return }
-        position = next
-        if abs(dial.position - next) > 0.004 { dial.position = next }
-        show()
-    }
-
-    private func show() {
-        guard player.currentItem != nil else { return }
-        if seeking { again = true; return }
-        seeking = true
-        let seconds = min(duration - 0.06, max(0, position * duration))
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.seeking = false
-                if self.again { self.again = false; self.show() }
-            }
-        }
-    }
-}
-
-/// Подсказка сверху и ползунок поворота снизу — поверх рендера.
-struct ShowcaseSpinControls: View {
-    @ObservedObject var dial: ShowcaseSpinModel.Dial
-    let hint: String
-
-    var body: some View {
-        VStack {
-            ShowcaseDragHint(text: hint, shown: !dial.touched).padding(.top, 14)
-            Spacer()
-            HStack(spacing: 8) {
-                Image(systemName: "arrow.left").font(.system(size: 10, weight: .bold))
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        MaketPlate().fill(.white.opacity(0.35)).frame(height: 3)
-                        Circle().fill(.white).frame(width: 12, height: 12).shadow(color: .black.opacity(0.3), radius: 2)
-                            .offset(x: CGFloat(dial.position) * (geo.size.width - 12))
-                    }
-                    .frame(height: geo.size.height)
-                }
-                .frame(width: 104, height: 12)
-                Image(systemName: "arrow.right").font(.system(size: 10, weight: .bold))
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .glassSurface(in: MaketPlate(), tone: .dark)
-            .padding(.bottom, 16)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
 /// «Это можно крутить»: рука ходит влево‑вправо, пока не попробовали.
 struct ShowcaseDragHint: View {
     let text: String
@@ -1162,62 +829,6 @@ struct ShowcaseSceneView: UIViewRepresentable {
     func updateUIView(_ view: SCNView, context: Context) {
         view.isPlaying = active
         view.rendersContinuously = active
-    }
-}
-
-/// «Как это работает»: вертикальный ролик Veo, три шага по очереди, «Попробовать сейчас».
-struct ShowcaseHowto: View {
-    let item: ShowcaseItem
-    var onTry: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var step = 0
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            ShowcaseVideo(name: item.howto, active: true).ignoresSafeArea()
-            LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.22),
-                                   .init(color: .clear, location: 0.45), .init(color: .black.opacity(0.85), location: 1)],
-                           startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 4) {
-                    ForEach(0..<item.steps.count, id: \.self) { k in
-                        MaketPlate().fill(k <= step ? Color.white : Color.white.opacity(0.3)).frame(height: 3)
-                    }
-                }
-                HStack {
-                    Text(String(format: "Как это работает · %@".tr, item.name.tr)).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(1)
-                    Spacer()
-                    CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
-                }
-                .padding(.top, 8)
-                Spacer()
-                Text(String(format: "Шаг %lld из %lld".tr, step + 1, item.steps.count)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.mint)
-                    .contentTransition(.numericText())
-                Text(item.steps[step].tr).font(.system(size: 30, weight: .heavy, design: .default)).tracking(-0.8).foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
-                    .id(step).transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                Button { onTry() } label: {
-                    Label("Попробовать сейчас", systemImage: "sparkles").font(.headline).foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity).frame(height: 54)
-                        .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                        .shadow(color: Theme.cardShadow, radius: 14, y: 6)
-                }
-                .buttonStyle(PremiumPressStyle())
-                .padding(.top, 22)
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 30)
-        }
-        .background(Color.black.ignoresSafeArea())
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.snappy) { step = (step + 1) % item.steps.count } }
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 3_200_000_000)
-                withAnimation(.snappy) { step = (step + 1) % item.steps.count }
-            }
-        }
     }
 }
 
