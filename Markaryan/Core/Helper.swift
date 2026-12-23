@@ -609,19 +609,26 @@ struct HelperNoticeBanner: View {
         return soft ? Theme.warningTint : Theme.warning
     }
 
-    /// Первая — жёлтая: что нажать, чтобы дело пошло дальше. Остальные — тихие.
-    private func buttons(_ notice: AppNotice) -> some View {
-        FlowLayout(spacing: 8) {
-            ForEach(notice.buttons, id: \.self) { button in
-                Button { Haptics.tap(); helper.press(button, on: notice) } label: { face(button, main: button == notice.buttons.first) }
-                    .buttonStyle(.pressScale)
-            }
+    /// Первая — жёлтая: что нажать, чтобы дело пошло дальше. Остальные — тихие. Ряд — во всю ширину карточки; три — столбиком
+    /// одной ширины, а не лесенкой.
+    @ViewBuilder private func buttons(_ notice: AppNotice) -> some View {
+        if notice.buttons.count > 2 {
+            VStack(spacing: 8) { faces(notice) }
+        } else {
+            MaketButtonRow { faces(notice) }
+        }
+    }
+
+    private func faces(_ notice: AppNotice) -> some View {
+        ForEach(notice.buttons, id: \.self) { button in
+            Button { Haptics.tap(); helper.press(button, on: notice) } label: { face(button, main: button == notice.buttons.first) }
+                .buttonStyle(.pressScale)
         }
     }
 
     @ViewBuilder private func face(_ button: NoticeButton, main: Bool) -> some View {
-        let label = Label(button.title.tr, systemImage: button.symbol).font(.subheadline.weight(.bold)).lineLimit(1)
-            .padding(.horizontal, 14).frame(minHeight: 48)
+        let label = Label(button.title.tr, systemImage: button.symbol).font(.subheadline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 48)
         if main { label.maketActionPlate() } else { label.foregroundStyle(Theme.ink).quietPlate() }
     }
 }
