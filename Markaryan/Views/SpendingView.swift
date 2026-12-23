@@ -32,7 +32,7 @@ struct SpendingView: View {
         .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
         .alert("Новая статья", isPresented: $naming) {
             TextField("Например, кухня", text: $newTitle)
-            TextField("План, ₽", text: $newPlan).keyboardType(.numberPad)
+            TextField("План".tr + ", " + CalculationEngine.currencySymbol, text: $newPlan).keyboardType(.numberPad)
             Button("Добавить") { addArticle() }
             Button("Отмена", role: .cancel) {}
         }

@@ -104,7 +104,7 @@ struct MoneyGaugeCard: View {
     }
 
     @ViewBuilder private var verdict: some View {
-        if let text = gauge.verdictText { Text(text).foregroundStyle(isBad ? Theme.danger : Theme.accent) }
+        if let text = gauge.verdictText { Text(text).foregroundStyle(isBad ? Theme.danger : Theme.accent).multilineTextAlignment(.leading) }
     }
 
     @ViewBuilder private var cap: some View {

@@ -136,7 +136,7 @@ struct MoneyHubView: View {
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onHeroMuted).accessibilityHidden(true)
                 }
-                Text(verbatim: range.map { MoneyText.fromTo($0.low, $0.high) } ?? "Считаем…".tr)
+                Text(verbatim: range.map { $0.high < 1 ? "У комнат нет размеров".tr : MoneyText.fromTo($0.low, $0.high) } ?? "Считаем…".tr)
                     .maketFont(30, .black, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.onHero)
                     .lineLimit(2).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
                 Text("Начнёте тратить — здесь будет видно, сколько уже ушло").font(.subheadline).foregroundStyle(Theme.onHeroMuted)
@@ -185,7 +185,7 @@ struct MoneyHubView: View {
     private func estimateNote(_ entry: SmetaEntry) -> String {
         switch entry {
         case .saved(_, let total): return MoneyText.short(total)
-        case .rooms: return range.map { MoneyText.short($0.typical) } ?? "Считаем…"
+        case .rooms: return range.map { $0.high < 1 ? "посчитать" : MoneyText.short($0.typical) } ?? "Считаем…"
         case .ask: return "посчитать"
         }
     }

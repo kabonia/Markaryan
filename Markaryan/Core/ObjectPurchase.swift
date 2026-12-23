@@ -242,9 +242,13 @@ struct MoneyGauge: Equatable {
     /// Доля полосы 0…1.
     var share: Double { cap > 0 ? min(max(spent / cap, 0), 1) : 0 }
 
-    /// Где на полосе отметка «к сегодняшнему дню по графику», 0…1.
+    /// График платежей — это договор. Договор почти на всю сумму — с графиком сравнимы все траты, иначе — только заплаченное
+    /// по договору: 385 000 трат рядом со 180 000 «по графику» выглядели бы перерасходом.
+    var scheduleCoversAll: Bool { cap <= 0 || contract >= cap * 0.75 }
+
+    /// Где на полосе трат отметка «к сегодняшнему дню по графику», 0…1; nil — график не про все траты.
     var scheduleShare: Double? {
-        guard let schedule, schedule > 0, cap > 0 else { return nil }
+        guard let schedule, schedule > 0, cap > 0, scheduleCoversAll else { return nil }
         return min(schedule / cap, 1)
     }
 
@@ -252,8 +256,7 @@ struct MoneyGauge: Equatable {
     /// только заплаченное по договору, иначе купленная плитка выглядела бы нарушением графика.
     var isAhead: Bool {
         guard let schedule, schedule > 0 else { return false }
-        let whole = cap <= 0 || contract >= cap * 0.75
-        return (whole ? spent : paid) > schedule * 1.05
+        return (scheduleCoversAll ? spent : paid) > schedule * 1.05
     }
 
     var verdict: Verdict {
