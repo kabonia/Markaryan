@@ -268,7 +268,7 @@ struct ParcelView: View {
             HStack(spacing: 8) {
                 tool("Размеры", "arrow.left.and.right") { step = .building(building.id) }
                 tool("Повернуть", "rotate.right") { turn(building, plan) }
-                tool("Место", "sparkle.magnifyingglass") { find(building, plan) }
+                tool("Найти место", "sparkle.magnifyingglass") { find(building, plan) }
                 tool("Убрать", "trash", danger: true) { remove(building) }
             }
         }

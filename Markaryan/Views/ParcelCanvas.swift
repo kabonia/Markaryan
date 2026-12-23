@@ -275,7 +275,7 @@ struct ParcelNorth: View {
     var body: some View {
         VStack(spacing: 0) {
             Image(systemName: "arrowtriangle.up.fill").font(.system(size: 11, weight: .black))
-            Text("С").font(.system(size: 13, weight: .black))
+            Text(verbatim: AppLanguage.isRussian ? "С" : "N").font(.system(size: 13, weight: .black))
         }
         .foregroundStyle(ink.text)
         .frame(width: 30, height: 36)

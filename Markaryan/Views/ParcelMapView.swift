@@ -30,6 +30,8 @@ struct ParcelMapView: View {
     @ObservedObject private var network = AppNetwork.shared
     @State private var camera: MapCameraPosition = .automatic
     @State private var outline: [[Double]] = []
+    /// Прежние положения углов: «Отменить» возвращает и угол, и сдвиг.
+    @State private var past: [[[Double]]] = []
     @State private var selected: Int?
     /// Выбранный угол едет за прицелом.
     @State private var aiming = false
@@ -55,6 +57,8 @@ struct ParcelMapView: View {
     private var shape: ParcelPlan? { if case .place(let plan) = mode { return plan } else { return nil } }
     private var plan: ParcelPlan { ParcelPlan(outline: outline, way: .map) }
     private var trouble: ParcelShape.Trouble? { ParcelShape.trouble(plan.corners) }
+    /// Участок уже был отмечен: новый угол встаёт в ближнюю сторону, а не в конец обхода.
+    private var isEditing: Bool { if case .corners(let old) = mode { return old.count >= 3 } else { return false } }
     private var changed: Bool { if case .corners(let old) = mode { return outline != old } else { return turn != 0 } }
 
     var body: some View {
@@ -168,7 +172,7 @@ struct ParcelMapView: View {
             .highPriorityGesture(
                 DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space)).onChanged { value in
                     // Палец держит угол за край: точка сдвигается ровно на столько, на сколько прошёл палец.
-                    if dragged == nil { dragged = point; selected = index; aiming = false }
+                    if dragged == nil { remember(); dragged = point; selected = index; aiming = false }
                     guard let from = dragged, outline.indices.contains(index) else { return }
                     let to = CGPoint(x: from.x + value.translation.width, y: from.y + value.translation.height)
                     if let place = proxy.convert(to, from: .named(Self.space)) { outline[index] = [place.latitude, place.longitude] }
@@ -281,7 +285,7 @@ struct ParcelMapView: View {
             PrimaryButton(title: "Поставить угол", icon: "scope") { add(aim(proxy, size)) }
                 .disabled(outline.count >= ParcelShape.maxCorners)
             HStack(spacing: 8) {
-                small("Отменить", "arrow.uturn.backward", enabled: !outline.isEmpty) { undoCorner() }
+                small("Отменить", "arrow.uturn.backward", enabled: !past.isEmpty) { undoCorner() }
                 small(locating ? "Ищем…" : "Я на углу", "location.fill", enabled: !locating) { Task { await locate() } }
                 small("Готово", "checkmark", enabled: trouble == nil, strong: true) { save() }
             }
@@ -376,13 +380,26 @@ struct ParcelMapView: View {
         // Второе касание на том же месте — не новый угол.
         if let last = outline.last, let near = GeoMath.local([point], origin: GeoPoint(lat: last[0], lon: last[1])).first, GeoMath.length(near, SIMD2(0, 0)) < 0.3 { return }
         Haptics.success()
-        withAnimation(.snappy) { outline.append(point) }
+        remember()
+        let origin = GeoPoint(lat: point[0], lon: point[1])
+        let index = isEditing ? ParcelShape.place(for: SIMD2(0, 0), in: GeoMath.local(outline, origin: origin)) : outline.count
+        withAnimation(.snappy) { outline.insert(point, at: index) }
         message = nil
     }
 
-    private func undoCorner() { withAnimation(.snappy) { _ = outline.popLast() } }
+    private func remember() {
+        past.append(outline)
+        if past.count > 60 { past.removeFirst() }
+    }
+
+    private func undoCorner() {
+        guard let last = past.popLast() else { return }
+        withAnimation(.snappy) { outline = last; selected = nil; aiming = false }
+    }
 
     private func removeCorner(_ index: Int) {
+        guard outline.indices.contains(index) else { return }
+        remember()
         withAnimation(.snappy) { outline.remove(at: index); selected = nil; aiming = false }
     }
 
@@ -392,7 +409,9 @@ struct ParcelMapView: View {
         withAnimation(.easeInOut(duration: 0.35)) { camera = .region(MKCoordinateRegion(center: point, latitudinalMeters: 50, longitudinalMeters: 50)) }
         Task {
             try? await Task.sleep(for: .milliseconds(450))
-            if selected == index { aiming = true }
+            guard selected == index, !aiming else { return }
+            remember()
+            aiming = true
         }
     }
 

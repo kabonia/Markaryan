@@ -197,7 +197,7 @@ struct ParcelSidesView: View {
     private var rights: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Прямые углы").font(.cardTitle).foregroundStyle(Theme.ink)
-            Text("Отметьте углы, где ровно 90°. Ещё касание — угол смотрит внутрь участка, как у буквы «Г».").captionStyle()
+            Text(count > 5 ? "Отметьте углы, где ровно 90°. Ещё касание — угол смотрит внутрь участка, как у буквы «Г»." : "Отметьте углы, где ровно 90°.").captionStyle()
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 ForEach(0..<count, id: \.self) { cornerChip($0) }
             }

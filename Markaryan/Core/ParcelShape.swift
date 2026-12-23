@@ -348,6 +348,21 @@ enum ParcelShape {
         return nil
     }
 
+    /// Куда вставить новый угол в уже замкнутый участок: в сторону, которой он ближе всего удлинит обход и не перекрестит её.
+    static func place(for point: SIMD2<Double>, in polygon: [SIMD2<Double>]) -> Int {
+        guard polygon.count >= 3 else { return polygon.count }
+        var best = polygon.count, least = Double.infinity
+        for i in polygon.indices {
+            let a = polygon[i], b = polygon[(i + 1) % polygon.count]
+            var longer = GeoMath.length(a, point) + GeoMath.length(point, b) - GeoMath.length(a, b)
+            var tried = polygon
+            tried.insert(point, at: i + 1)
+            if crossing(tried) != nil { longer += 1e6 }
+            if longer < least { least = longer; best = i + 1 }
+        }
+        return best
+    }
+
     static func centered(_ points: [SIMD2<Double>]) -> [SIMD2<Double>] {
         let middle = GeoMath.middle(points)
         return points.map { $0 - middle }

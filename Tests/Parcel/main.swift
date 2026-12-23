@@ -166,6 +166,10 @@ check(ParcelShape.replaced(streets, by: ParcelPlan(corners: flat.corners, way: .
 inFlat.x = 500
 check(ParcelShape.held(inFlat, in: flat).x == 30, "дом не уезжает с чертежа")
 
+let ring = flat.polygon
+check(ParcelShape.place(for: SIMD2(15, -3), in: ring) == 1 && ParcelShape.place(for: SIMD2(33, 20), in: ring) == 2 && ParcelShape.place(for: SIMD2(-2, 20), in: ring) == 4, "новый угол — в ближнюю сторону")
+check(ParcelShape.place(for: SIMD2(1, 1), in: []) == 0, "первые углы — по порядку")
+
 // MARK: 5. Отступы, застройка, забор
 
 let houseNear = SiteBuilding(name: "Дом", kind: .house, footprint: [SIMD2(-13, -5), SIMD2(-3, -5), SIMD2(-3, 3), SIMD2(-13, 3)])
