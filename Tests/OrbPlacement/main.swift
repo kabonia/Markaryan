@@ -14,7 +14,8 @@ func covers(_ point: CGPoint, _ buttons: [CGRect]) -> Bool { buttons.contains { 
 // Без кнопок — как раньше.
 check(rest() == CGPoint(x: 390 - 12 - 30, y: 763 - 70 - 30), "default place")
 check(rest(left: true).x == 42 && rest(y: 0.5).y == 381.5, "other side and dragged")
-check(rest(y: 2).y == 763 - 38 && rest(y: 0).y == 38, "never off the screen")
+check(rest(y: 2, bottom: 0).y == 763 - 38 && rest(y: 0).y == 38, "never off the screen")
+check(rest(y: 0.97) == rest(), "dragged onto the tabs — not lower than its own place")
 
 // Закреплённая кнопка во всю ширину.
 let send = CGRect(x: 20, y: 763 - 66, width: 350, height: 56)
@@ -23,9 +24,9 @@ check(!covers(over, [send]) && over.y == send.minY - 8 - 30, "above the pinned b
 check(rest([send], bottom: 120) == rest(bottom: 120), "already above — does not move")
 // Перетащили прямо на кнопку — тоже поднимается, а без неё возвращается.
 let dragged = Double((send.midY) / size.height)
-check(!covers(rest([send], y: dragged), [send]), "a dragged orb leaves the button too")
-check(rest(y: dragged).y == send.midY, "and comes back when the button is gone")
-check(rest([send], left: true, y: dragged).x == 42 && !covers(rest([send], left: true, y: dragged), [send]), "on the left as well")
+check(!covers(rest([send], y: dragged, bottom: 8), [send]), "a dragged orb leaves the button too")
+check(rest(y: dragged, bottom: 8).y == send.midY, "and comes back when the button is gone")
+check(rest([send], left: true, y: dragged, bottom: 8).x == 42 && !covers(rest([send], left: true, y: dragged, bottom: 8), [send]), "on the left as well")
 
 // Две кнопки друг над другом: «Оплатил» и под ней «Отменить».
 let paid = CGRect(x: 20, y: send.minY - 64, width: 350, height: 56)

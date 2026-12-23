@@ -214,14 +214,19 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    /// Уведомление без задачи на плашке — макет дома с сервера; ведёт в «Мои макеты дома». У задач — `TaskNotice`.
-    static func notify(title: String, body: String, result: ResultAddress = ResultAddress(.houseScans)) {
+    /// Уведомление прямо сейчас; касание ведёт к самой вещи (`result`) — это весь путь для любой новости: макет дома с сервера,
+    /// ответ оператора, мастер прислал фото или назвал цену. `id` — номер события: то же ещё раз заменит прежнее, а не придёт
+    /// вторым. Ночью («Не беспокоить · 22:00–8:00») — без звука; `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
+    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = ResultAddress(.houseScans),
+                       silent: Bool = false) {
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        content.userInfo = [ResultAddress.notificationKey: result.url.absoluteString]
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        content.title = title.tr
+        content.body = body.tr
+        let quiet = silent || NotifyPrefs.quiet && NotifyPrefs.isQuiet(Date())
+        content.sound = quiet ? nil : .default
+        if quiet { content.interruptionLevel = .passive }
+        if let result { content.userInfo = [ResultAddress.notificationKey: result.url.absoluteString] }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 }
 
@@ -232,16 +237,9 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
     /// только что сказала карточка процесса на экране блокировки, а это останется в списке уведомлений.
     static func post(task id: String, title: String, stage: String?, failed: Bool, address: ResultAddress?, quiet: Bool = false) {
         guard UIApplication.shared.applicationState != .active else { return }
-        let content = UNMutableNotificationContent()
-        content.title = String(format: (failed ? "%@: не получилось" : "%@: готово").tr, title)
         let advice = (failed ? "Откройте — там причина и что можно сделать." : "Нажмите, чтобы открыть результат.").tr
-        content.body = Phrases.line([stage, advice])
-        // «Не беспокоить · 22:00–8:00» из «Уведомлений»: ночью — без звука.
-        let silent = quiet || NotifyPrefs.quiet && NotifyPrefs.isQuiet(Date())
-        content.sound = silent ? nil : .default
-        if silent { content.interruptionLevel = .passive }
-        if let address { content.userInfo = [ResultAddress.notificationKey: address.url.absoluteString] }
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: ResultAddress.readyID(id), content: content, trigger: nil))
+        BackgroundAI.notify(id: ResultAddress.readyID(id), title: String(format: (failed ? "%@: не получилось" : "%@: готово").tr, title),
+                            body: Phrases.line([stage, advice]), result: address, silent: quiet)
     }
 
     /// Результат открыли или увидели в приложении — уведомление о нём больше не нужно.
@@ -297,16 +295,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         BackgroundAI.shared.reconnect()
     }
 
+    /// Уведомление пришло в открытое приложение. То, о чём оно, уже перед глазами (та самая переписка, тот самый платёж) — не мешаем.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .sound])
+        let address = Self.address(notification.request)
+        Task { @MainActor in completionHandler(ShownResults.shows(address) ? [] : [.banner, .sound]) }
+    }
+
+    private static func address(_ request: UNNotificationRequest) -> ResultAddress? {
+        ResultAddress.notification(id: request.identifier, link: request.content.userInfo[ResultAddress.notificationKey] as? String)
     }
 
     /// Касание уведомления — прямо к результату, платежу или задаче (Core/ResultAddress.swift), а не просто открыть приложение.
     /// Приложение только запускается — ссылка дождётся главного экрана.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        let request = response.notification.request
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-           let address = ResultAddress.notification(id: request.identifier, link: request.content.userInfo[ResultAddress.notificationKey] as? String) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier, let address = Self.address(response.notification.request) {
             Task { @MainActor in DeepLinkCenter.shared.open(.result(address)) }
         }
         completionHandler()

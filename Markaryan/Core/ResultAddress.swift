@@ -38,10 +38,16 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case task
         /// Закупка объекта: object.
         case shopping
-        /// Мои макеты дома.
+        /// Мои макеты дома: id — номер обмера, nil — весь список.
         case houseScans
         /// Обращение в поддержку, где ответил оператор: id.
         case ticket
+        /// «Работы» объекта object — что сделал или спросил мастер: работа графика, замечание, отчёт, акт; id — номер записи.
+        case work, remark, report, act
+        /// Запрос цен, где мастер назвал свою: id.
+        case priceRequest
+        /// Фото и файлы объекта: object.
+        case photos
         /// Что сейчас происходит с задачей (не получилось — причина и «Повторить»): id — номер задачи.
         case process
         /// Честный раздел, когда самого результата нет: id — вид задачи (smeta, render, walk).
@@ -64,7 +70,7 @@ struct ResultAddress: Codable, Hashable, Sendable {
     var button: String {
         switch place {
         case .film: return "Смотреть"
-        case .design, .planImage, .ticket: return "Открыть"
+        case .design, .planImage, .ticket, .work, .remark, .report, .act, .priceRequest, .photos: return "Открыть"
         default: return title
         }
     }
@@ -78,7 +84,7 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case .film: return "Смотреть ролик"
         case .walk: return "Гулять"
         case .planImage: return "Открыть план"
-        case .answer: return "Открыть"
+        case .answer, .work, .remark, .report, .act, .priceRequest, .photos: return "Открыть"
         case .payment: return "Открыть платёж"
         case .task: return "Открыть задачу"
         case .shopping: return "Открыть закупку"

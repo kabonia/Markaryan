@@ -28,6 +28,7 @@ let samples: [ResultAddress] = [
     ResultAddress(.estimate, id: "job_17"), ResultAddress(.file, id: "renders/2026-12-22 10-15-00 Кухня & зал A1B2.jpg"),
     ResultAddress(.design, id: a.uuidString, part: b.uuidString, object: a), ResultAddress(.house, id: "house-980-270-brick-#FFF", part: "360"),
     ResultAddress(.houseScans), ResultAddress(.shopping, object: b), ResultAddress(.section, id: "smeta"), ResultAddress(.ticket, id: "t-9f2a"),
+    ResultAddress(.houseScans, id: "scan-7"), ResultAddress(.remark, id: a.uuidString, object: b), ResultAddress(.priceRequest, id: "k2m9"), ResultAddress(.photos, object: b),
 ]
 for address in samples { check(ResultAddress(url: address.url) == address, "url round trip: \(address.url)") }
 for place in ResultAddress.Place.allCases {
