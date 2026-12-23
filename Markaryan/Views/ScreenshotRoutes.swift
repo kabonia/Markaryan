@@ -39,7 +39,8 @@ enum ScreenshotRoute {
         let sample = "maket-a2-"
         guard route.hasPrefix(sample) else { return false }
         let name = String(route.dropFirst(sample.count))
-        return MaketA2Route.places[name] != nil || ["room", "flat"].contains(name)
+        // Страница комнаты ставит себе всё сама (`RoomShot`): второй стек вокруг дал бы вторую шапку.
+        return MaketA2Route.places[name] != nil || name.hasPrefix("room") || ["flat", "wall", "variant", "compare"].contains(name)
     }
 
     static func sampleHouse(lShape: Bool = false) -> HouseResult { DemoContent.house(lShape: lShape) }
@@ -342,6 +343,7 @@ enum ScreenshotRoute {
         } else if route == "scan-review" { ScanReviewDemoView()
         } else if route == "room-scan" { RoomScanView()
         } else if route == "ar-measure" { ARMeasureView()
+        } else if route.hasPrefix("measure-") { MeasureDemoRoute(kind: String(route.dropFirst(8)))
         } else if route.hasPrefix("level") { LevelView.shot(String(route.dropFirst(5).drop { $0 == "-" }))
         } else if route == "voice" {
             VoiceAssistantSheet()
@@ -1267,3 +1269,31 @@ private struct SelfTestReport: View {
     }
 }
 #endif
+
+/// Обмер без камеры, для снимков: `measure-floor` (углы пола), `measure-ruler`, `measure-finish` (проверка комнаты),
+/// `measure-retake`, `measure-result-floor`, `measure-result-wall`, `measure-result-length`.
+private struct MeasureDemoRoute: View {
+    let kind: String
+    @EnvironmentObject private var store: AppStore
+
+    private static let corners: [SIMD3<Float>] = [SIMD3(0, 0, 0), SIMD3(4.2, 0, 0), SIMD3(4.2, 0, 3.4), SIMD3(0, 0, 3.4)]
+    private var plan: FloorPlan? { FloorPlanBuilder.fromContour(Self.corners, name: "")?.measured(.camera, ceilingGuessed: true) }
+
+    var body: some View {
+        switch kind {
+        case "floor":
+            let _ = (RulerStart.next = .room)
+            ARMeasureView(shot: Self.corners)
+        case "ruler": ARMeasureView(shot: [])
+        case "finish", "retake":
+            if let plan { RoomFinishView(plan: plan, retaking: kind == "retake" ? store.floorPlans.first?.id : nil, back: {}) { _ in } }
+        case "result-wall": result(.wall(WallCapture.Size(length: 4.2, height: 2.7)))
+        case "result-length": result(.length(3.62))
+        default: result(.floor(area: 14.28, perimeter: 15.2))
+        }
+    }
+
+    private func result(_ kind: RulerResult.Kind) -> some View {
+        RulerResultSheet(result: RulerResult(kind: kind), saveRoom: {}, transfer: { _ in }, snapshot: {}, again: {})
+    }
+}

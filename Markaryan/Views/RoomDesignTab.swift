@@ -18,7 +18,7 @@ struct RoomDesignTab: View {
         let variant = plan.chosenVariant
         if let job = designs.job(plan.id) { RoomDesignJobCard(plan: plan, job: job) }
         if let variant {
-            RoomLook(plan: plan, variant: variant, facts: facts, samples: samples, press: press)
+            RoomLookBlock(plan: plan, variant: variant, facts: facts, samples: samples, press: press)
             RoomVariantGrid(plan: plan, busy: facts.designing, newDesign: newDesign)
         } else if designs.job(plan.id) == nil {
             RoomLookEmpty(plan: plan)
@@ -106,7 +106,7 @@ private struct RoomDesignJobCard: View {
 // MARK: - Как станет
 
 /// Рендеры выбранного варианта крупно, под ними — всё ли вышло и куда их отправить.
-private struct RoomLook: View {
+private struct RoomLookBlock: View {
     let plan: FloorPlan
     let variant: DesignVariant
     let facts: RoomFacts

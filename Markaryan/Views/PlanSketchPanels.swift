@@ -402,8 +402,24 @@ struct SketchDimensionsSheet: View {
 
     private func value(_ text: String) -> Double? { Sketch.parseLength(text, imperial: imperial) }
 
+    /// Стена без длины, после которой длины уже есть (или вписано не число).
+    private var skipped: Int? {
+        guard let filled = rows.lastIndex(where: { value($0.length) != nil }) else { return nil }
+        return rows.indices.first { value(rows[$0].length) == nil && ($0 < filled || !rows[$0].length.isEmpty) }
+    }
+
+    /// Почему «Добавить на рисунок» недоступна; уже переведено.
+    private var reason: String? {
+        guard result == nil else { return nil }
+        guard chain else { return "Впишите ширину и длину — от 0,5 м".tr }
+        if let skipped { return String(format: "%@: впишите длину числом".tr, MaketWalls.title(skipped)) }
+        return rows.filter { value($0.length) != nil }.count < 2 ? "Впишите длины хотя бы двух стен".tr : "Так стены не сходятся — проверьте размер".tr
+    }
+
     private var result: (corners: [PlanPoint], gap: Double)? {
         if chain {
+            // Пропущенная стена посередине дала бы другую комнату: пустой может остаться только последняя.
+            guard skipped == nil else { return nil }
             let steps = rows.compactMap { row in value(row.length).map { Sketch.Step(length: $0, angle: row.angle) } }
             return Sketch.chain(steps)
         }
@@ -431,6 +447,7 @@ struct SketchDimensionsSheet: View {
                         dismiss()
                     }
                     .disabled(result == nil)
+                    if let reason { MaketDisabledReason(reason) }
                 }
                 .padding(20)
             }
@@ -470,7 +487,9 @@ struct SketchDimensionsSheet: View {
                         .keyboardType(.numbersAndPunctuation).font(.headline.monospacedDigit())
                         .padding(11).fieldSurface(12)
                     if rows.count > 3 {
-                        Button { rows.removeAll { $0.id == row.id } } label: { Image(systemName: "minus.circle.fill").foregroundStyle(Theme.faint) }
+                        Button { rows.removeAll { $0.id == row.id } } label: {
+                            Image(systemName: "minus.circle.fill").font(.title3).foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
                             .accessibilityLabel(Text("Убрать стену"))
                     }
                 }
@@ -480,7 +499,8 @@ struct SketchDimensionsSheet: View {
                 rows.append(Row(angle: next))
             } label: { Label("Ещё стена", systemImage: "plus.circle") }
             .font(.subheadline.weight(.semibold)).tint(Theme.accent)
-            if let result, result.gap > 0.005 {
+            // Последнюю стену не вписали нарочно — она замкнётся сама, это не ошибка.
+            if let result, result.gap > 0.005, rows.allSatisfy({ value($0.length) != nil }) {
                 Label(String(format: "Обход не сходится на %@ — последняя стена дорисована до начала.".tr, Units.length(result.gap)),
                       systemImage: "exclamationmark.triangle")
                     .font(.footnote).foregroundStyle(Theme.warning)
