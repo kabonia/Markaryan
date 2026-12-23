@@ -349,7 +349,7 @@ struct DocDecoderView: View {
             .readableWidth()
         }
         .screenBackground()
-        .navigationTitle("Расшифровка документа".tr)
+        .navigationTitle("Что значат сокращения")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: text) {
             let text = self.text

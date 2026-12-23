@@ -384409,6 +384409,29 @@
           }
         }
       }
+    },
+    "Вы — заказчик": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You — the customer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usted, el cliente"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您（客户）"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -47,6 +47,8 @@ enum ScreenshotRoute {
     static let frame: [String: AppPlace] = [
         "maket-home": .tab(.home), "maket-design": .tab(.design), "maket-money": .tab(.money), "maket-works": .tab(.works), "search": .tab(.search),
         "maket-objects": .objects, "objects-sheet": .objects, "add-room": .addRoom, "price-question": .price, "acceptance": .acceptance,
+        "smeta-object": .estimate, "smeta-parts": .estimateNetworks, "smeta-docs": .estimateDocs, "smeta-house": .houseEstimate, "smeta-metal": .metalEstimate,
+        "smeta-proposal": .proposal, "smeta-calcs": .calculators, "smeta-tiles": .calculator("tiles"), "smeta-prices": .priceSources, "smeta-pricelist": .priceList,
         "maket-profile": .profile, "repair-path": .repairPath, "passport": .passport,
     ]
 
@@ -334,6 +336,7 @@ enum ScreenshotRoute {
         } else if route == "region" {
             RegionPickerView()
         } else if route == "calcs-nav" { NavigationStack { CalculatorsView() }
+        } else if route == "repair-quote" { NavigationStack { RepairQuoteView() }
         } else if route == "estimate-result" { NavigationStack { DocEstimateResultView(result: .pinesPreview) }
         } else if route == "apartment-estimate" { NavigationStack { SmetaView() }
         } else if route == "calc-result" { NavigationStack { CalculatorView(kind: .slab) }
@@ -994,6 +997,7 @@ private struct MaketA2Route: View {
     static let places: [String: AppPlace] = [
         "home": .tab(.home), "design": .tab(.design), "money": .tab(.money), "works": .tab(.works), "search": .tab(.search),
         "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
+        "estimate": .estimate, "parts": .estimateNetworks, "tiles": .calculator("tiles"), "proposal": .proposal,
     ]
     let route: String
     @EnvironmentObject private var store: AppStore

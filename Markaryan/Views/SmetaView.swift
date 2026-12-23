@@ -86,6 +86,7 @@ struct SmetaView: View {
             savedCard(id, total)
             if let quote, !quote.isEmpty { RoomSumsCard(quote: quote, priced: priced) }
         case .rooms:
+            if let object = store.activeProjectID { HostEstimateCard(object: object) }
             PriceCityRow()
             if let quote, !quote.isEmpty {
                 QuoteSumCard(quote: quote)
