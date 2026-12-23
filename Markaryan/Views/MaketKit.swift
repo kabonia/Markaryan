@@ -864,9 +864,9 @@ enum MaketWalls {
 }
 
 extension MaketRoomInfo {
-    /// Задачи комнаты: в тексте задачи упомянута комната (как у статусов на макете).
+    /// Задачи комнаты: привязанные к ней и те, где она названа словами (как у статусов на макете).
     static func tasks(of planID: UUID, plans: [FloorPlan], tasks: [ProjectTask]) -> [ProjectTask] {
-        RoomNames.tasks(of: planID, plans: plans, tasks: tasks)
+        RoomTasks.tasks(of: planID, plans: plans, tasks: tasks)
     }
 }
 

@@ -306,7 +306,7 @@ enum PlanDXF {
     }
 
     /// The whole apartment: every room where the scan saw it, partitions once, doors once, columns and pilasters, the
-    /// furniture of each room's latest concept, room numbers, names and areas, the overall size.
+    /// furniture of each room's chosen concept, room numbers, names and areas, the overall size.
     static func writer(apartment: ApartmentLayout, name: String) -> DXFWriter {
         let columns = apartment.rooms.flatMap(\.plan.columns)
         var dxf = DXFWriter(layers: columns.isEmpty ? layers : layers + [columnLayer])
@@ -317,7 +317,7 @@ enum PlanDXF {
             let label = labelPoint(room.plan, room.labelPoint)
             dxf.text("\(room.number). \(room.name)", at: label, height: 0.2, layer: Layer.text, centered: true)
             dxf.text(String(format: "%.2f м2", room.plan.netFloorArea).replacingOccurrences(of: ".", with: ","), at: label + PlanPoint(x: 0, y: 0.3), height: 0.15, layer: Layer.text, centered: true)
-            for item in room.plan.proposals.last?.furniture ?? [] where item.model != "hiddenlight" {
+            for item in room.plan.chosenProposal?.furniture ?? [] where item.model != "hiddenlight" {
                 dxf.polyline(item.footprint.corners, closed: true, layer: Layer.furniture)
             }
         }

@@ -540,7 +540,7 @@ struct DailyReportsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(String(format: "Отчёт за %@".tr, report.date.formatted(.dateTime.day().month(.abbreviated))))
                                     .font(.headline).foregroundStyle(Theme.ink)
-                                Text(report.author + " · " + report.lines.map(\.title).joined(separator: ", "))
+                                Text([report.author, report.summary].filter { !$0.isEmpty }.joined(separator: " · "))
                                     .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                             }
                             Spacer(minLength: 0)
@@ -586,12 +586,15 @@ struct DailyReportView: View {
                         dismiss()
                     } label: { Label("Удалить отчёт", systemImage: "trash") }
                 }
-                HStack {
-                    Text("Сделано").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Text(String(format: "%@–%@ · людей: %lld".tr, report.from, report.to, report.people)).font(.subheadline).foregroundStyle(Theme.muted)
+                // Отчёт по ссылке: часов и числа людей в нём нет, а слов может не быть совсем — только фото.
+                if !report.lines.isEmpty || !report.hours.isEmpty {
+                    HStack {
+                        Text("Сделано").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
+                        Spacer()
+                        if !report.hours.isEmpty { Text(report.hours).font(.subheadline).foregroundStyle(Theme.muted) }
+                    }
                 }
-                VStack(spacing: 0) {
+                if !report.lines.isEmpty { VStack(spacing: 0) {
                     ForEach(report.lines) { line in
                         HStack(spacing: 12) {
                             MaketStatusDot(status: (line.share ?? 1) >= 1 ? .done : .progress, size: 32)
@@ -606,7 +609,7 @@ struct DailyReportView: View {
                         if line.id != report.lines.last?.id { Divider().overlay(Theme.hairline) }
                     }
                 }
-                .padding(.horizontal, 16).softCard(radius: 24)
+                .padding(.horizontal, 16).softCard(radius: 24) }
                 if !report.needs.isEmpty {
                     HStack(spacing: 12) {
                         Image(systemName: "bag").font(.headline).foregroundStyle(Theme.onAccent)

@@ -4,3 +4,5 @@ DRAWING_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.s
 # Модель «Инженерных сетей» — единственный источник листов ЭОМ, ВК, ОВ.
 DRAWING_FILES="$DRAWING_FILES $CORE/EngineeringModel.swift $CORE/EngineeringBuilder.swift $CORE/EngineeringSystems.swift $CORE/EngineeringChecks.swift $CORE/EngineeringCodes.swift $CORE/EngineeringExport.swift"
 DRAWING_FILES="$DRAWING_FILES $CORE/DrawingFont.swift $CORE/DrawingSheet.swift $CORE/DrawingStandard.swift $CORE/DrawingRender.swift $CORE/DrawingDeflate.swift $CORE/DrawingPatterns.swift $CORE/DrawingPDFWriter.swift $CORE/DrawingDXFWriter.swift $CORE/DrawingIFCWriter.swift $CORE/DrawingTitleBlock.swift $CORE/DrawingWords.swift $CORE/DrawingProject.swift $CORE/DrawingComposer.swift $CORE/DrawingPlans.swift $CORE/DrawingViews.swift $CORE/DrawingMEP.swift $CORE/DrawingSet.swift $CORE/DrawingEngineering.swift"
+# Обычные названия листов и наборов, список листов и выбор комнаты для экрана «Чертежи», общая 3D‑модель объекта.
+DRAWING_FILES="$DRAWING_FILES $CORE/ScreenText.swift $CORE/DrawingNames.swift $CORE/DrawingIndex.swift $CORE/DrawingChoice.swift $CORE/DrawingSettings.swift $CORE/ModelLayout.swift"

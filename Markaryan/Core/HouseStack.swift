@@ -83,7 +83,7 @@ struct HouseStack {
         let levels = ceilings.keys.sorted()
         var found: [Stair] = []
         for room in rooms {
-            guard let next = levels.first(where: { $0 > room.level }), let proposal = room.plan.proposals.last else { continue }
+            guard let next = levels.first(where: { $0 > room.level }), let proposal = room.plan.chosenProposal else { continue }
             for item in proposal.furniture where item.kind == "stairs" {
                 found.append(Self.stair(item, lower: room.level, upper: next))
             }

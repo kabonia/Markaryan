@@ -15,7 +15,7 @@ enum AIWait: String, CaseIterable, Sendable {
     // Обмер
     case planPhoto, roomSize, houseOutside, scanDetails
     // Деньги
-    case smeta, quoteCheck, materialPrices, receipt, photoCount
+    case smeta, quoteCheck, materialPrices, shopPrices, receipt, photoCount
     // Работы и материалы
     case defects, ownMaterial, picture
     // Свои у ожидания: в ценах это тоже «Рендер»
@@ -23,7 +23,7 @@ enum AIWait: String, CaseIterable, Sendable {
 
     /// Где человек найдёт результат, если уйдёт с экрана.
     enum Place: Sendable {
-        case room, files, money, designs, walk, house
+        case room, files, money, shopping, designs, walk, house
         /// Результат есть, только пока открыт этот экран.
         case here
     }
@@ -49,6 +49,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .smeta: return "Смета по документам"
         case .quoteCheck: return "Проверка сметы"
         case .materialPrices: return "Цены материалов"
+        case .shopPrices: return "Цены в магазинах"
         case .receipt: return "Чек"
         case .photoCount: return "Счёт по фото"
         case .defects: return "Замечания по фото"
@@ -63,7 +64,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .photoDesign, .facade, .picture: return "Обычно до минуты."
         case .planPhoto, .materialPrices: return "Обычно до минуты, иногда две."
         case .roomDesign, .render, .renderEdit, .roomLook, .quoteCheck, .presentation, .housePhotos: return "Обычно 1–2 минуты."
-        case .houseOutside: return "Обычно 1–3 минуты."
+        case .houseOutside, .shopPrices: return "Обычно 1–3 минуты."
         case .photo360, .house360, .walkVideo: return "Обычно несколько минут."
         case .smeta: return "Обычно 5–15 минут."
         }
@@ -75,6 +76,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .quoteCheck, .photoCount, .roomSize, .materialPrices, .picture: return .files
         case .photoDesign, .facade: return .designs
         case .smeta: return .money
+        case .shopPrices: return .shopping
         case .walkVideo, .photo360: return .walk
         case .house360, .housePhotos, .houseOutside: return .house
         case .receipt, .defects, .ownMaterial: return .here
@@ -84,7 +86,7 @@ enum AIWait: String, CaseIterable, Sendable {
     /// Считает сервер, а ответ заберёт сам iPhone: приложение можно свернуть. Картинки рисуются кадр за кадром — им оно нужно.
     var worksInBackground: Bool {
         switch self {
-        case .roomDesign, .planPhoto, .roomSize, .quoteCheck, .materialPrices, .receipt, .photoCount, .defects, .smeta, .houseOutside: return true
+        case .roomDesign, .planPhoto, .roomSize, .quoteCheck, .materialPrices, .shopPrices, .receipt, .photoCount, .defects, .smeta, .houseOutside: return true
         default: return false
         }
     }
@@ -118,6 +120,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case .room: return "Можно уйти с экрана — результат появится в комнате."
         case .files: return "Можно уйти с экрана — результат появится в «Моих файлах»."
         case .money: return "Можно уйти с экрана — смета появится в «Деньгах»."
+        case .shopping: return "Можно уйти с экрана — цены лягут в закупку."
         case .designs: return "Можно уйти с экрана — картинка появится в «Дизайне по фото»."
         case .walk: return "Экран можно спрятать — готовое останется в этой прогулке."
         case .house: return "Экран можно спрятать — готовое останется у этого дома."
@@ -150,6 +153,7 @@ enum AIWait: String, CaseIterable, Sendable {
         case "receipt": self = .receipt
         case "count_result": self = .photoCount
         case "defects": self = .defects
+        case "shop_prices": self = .shopPrices
         default:
             guard path.hasSuffix("/price-estimate") else { return nil }
             self = .materialPrices
@@ -161,7 +165,7 @@ enum AIWait: String, CaseIterable, Sendable {
         let kinds: [(prefix: String, work: AIWait)] = [
             ("smeta-", .smeta), ("roomdesign-", .roomDesign), ("render-materials-", .roomLook), ("render-", .render), ("design-pres-", .presentation), ("walk-", .walkVideo),
             ("live360-", .photo360), ("street360-", .photo360), ("house360-", .house360), ("housephotos-", .housePhotos),
-            ("housepicture-", .housePhotos), ("housescan-", .houseOutside),
+            ("housepicture-", .housePhotos), ("housescan-", .houseOutside), ("shops-", .shopPrices),
         ]
         guard let found = kinds.first(where: { id.hasPrefix($0.prefix) }) else { return nil }
         self = found.work
