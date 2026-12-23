@@ -3092,13 +3092,21 @@ struct WalkthroughView: View {
 
     /// Цена и срок ролика: недостающие кадры; кадры есть, видео не снято — iPhone соберёт бесплатно.
     private var filmPrice: WalkPrice {
-        let ready = tourInfo?.ready ?? false
-        let count = CineWalkPipeline.redrawCount(map: model.map)
-        let all = CineWalkPipeline.keyframes(for: model.map).count
-        let seconds = RenderSpeed.walkSeconds(frames: max(1, count), fast: store.renderFast, lanes: CineWalkPipeline.inFlight, pace: store.renderPace)
-        return WalkPrice(count: all, top: ready ? 0 : billed ? CineWalkPipeline.price(map: model.map) : nil,
-                         approx: ready || !billed ? nil : CineWalkPipeline.approx(map: model.map),
-                         minutes: ready ? 1 : RenderSpeed.minutes(seconds) + 1, ready: ready && cineReady)
+        var price = WalkPrice(count: CineWalkPipeline.keyframes(for: model.map).count)
+        // Кадры уже оплачены: осталось собрать ролик — бесплатно, около минуты.
+        if tourInfo?.ready == true {
+            price.top = 0
+            price.ready = cineReady
+            return price
+        }
+        let count = max(1, CineWalkPipeline.redrawCount(map: model.map))
+        let seconds = RenderSpeed.walkSeconds(frames: count, fast: store.renderFast, lanes: CineWalkPipeline.inFlight, pace: store.renderPace)
+        price.minutes = RenderSpeed.minutes(seconds) + 1
+        if billed {
+            price.top = CineWalkPipeline.price(map: model.map)
+            price.approx = CineWalkPipeline.approx(map: model.map)
+        }
+        return price
     }
 
     /// Пересчитать цены (после открытия, рендера и съёмки).

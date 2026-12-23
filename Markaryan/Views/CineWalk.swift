@@ -412,20 +412,23 @@ struct CineWalkScreen: View {
     private var scrubber: some View {
         VStack(spacing: 2) {
             GeometryReader { geo in
-                let share = player.duration > 0 ? min(1, player.time / player.duration) : 0
+                let width: CGFloat = geo.size.width
+                let share: CGFloat = player.duration > 0 ? CGFloat(min(1, player.time / player.duration)) : 0
+                let knob: CGFloat = scrubbing ? 24 : 16
+                let filled: CGFloat = width * share
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.onScene.opacity(0.35)).frame(height: 5)
-                    Capsule().fill(Theme.fill).frame(width: max(5, geo.size.width * share), height: 5)
-                    ForEach(ticks, id: \.self) { at in Rectangle().fill(Theme.scene).frame(width: 2, height: 5).offset(x: geo.size.width * at - 1) }
-                    Circle().fill(Theme.fill).frame(width: scrubbing ? 24 : 16, height: scrubbing ? 24 : 16)
-                        .offset(x: geo.size.width * share - (scrubbing ? 12 : 8))
+                    Capsule().fill(Theme.fill).frame(width: max(5, filled), height: 5)
+                    ForEach(ticks, id: \.self) { at in Rectangle().fill(Theme.scene).frame(width: 2, height: 5).offset(x: width * at - 1) }
+                    Circle().fill(Theme.fill).frame(width: knob, height: knob).offset(x: filled - knob / 2)
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { value in
                         scrubbing = true
-                        player.seek(to: player.duration * max(0, min(1, value.location.x / max(1, geo.size.width))))
+                        let at = Double(max(0, min(1, value.location.x / max(1, width))))
+                        player.seek(to: player.duration * at)
                     }
                     .onEnded { _ in scrubbing = false })
             }
@@ -445,9 +448,10 @@ struct CineWalkScreen: View {
         .accessibilityAdjustableAction { direction in player.seek(to: player.time + (direction == .increment ? 5 : -5)) }
     }
 
-    private var ticks: [Double] {
+    private var ticks: [CGFloat] {
         guard let track = shownTrack, player.duration > 0 else { return [] }
-        return track.shotStarts.dropFirst().map { $0 / player.duration }.filter { $0 > 0 && $0 < 1 }
+        let length = player.duration
+        return track.shotStarts.dropFirst().filter { $0 > 0 && $0 < length }.map { CGFloat($0 / length) }
     }
 
     /// Видео — в «Фото»: 4K, если оно уже собрано, иначе снятое.
