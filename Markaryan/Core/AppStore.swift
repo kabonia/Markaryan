@@ -783,10 +783,17 @@ extension SmetaProBackup {
         }
     }
 
+    /// Тип ещё не выбран, а по названию и сканам не ясен: «Весь дом» было бы догадкой.
+    var isKindGuess: Bool {
+        passport.kindSource == .detected && (passport.kindConfidence ?? 0) < ProjectKindDetector.sureThreshold
+    }
+
+    /// Объект целиком — его словом (русский ключ): «Вся квартира», «Весь дом», «Всё помещение»; тип не ясен — «Весь объект».
+    var wholeTitle: String { isKindGuess ? "Весь объект" : objectKind.wholeTitle }
+
     /// Чип «Это квартира или дом?»: только в объекте, тип распознан неуверенно, ещё не отвечали.
     var shouldAskKind: Bool {
-        inObject && passport.kindSource == .detected && passport.kindAsked != true && (passport.kindAskShown ?? 0) < 2
-            && (passport.kindConfidence ?? 0) < ProjectKindDetector.sureThreshold
+        inObject && isKindGuess && passport.kindAsked != true && (passport.kindAskShown ?? 0) < 2
     }
 
     /// Чип ушёл с экрана без ответа (засчитываем при уходе, чтобы второй показ не исчезал сразу):
@@ -935,10 +942,6 @@ extension SmetaProBackup {
     /// не показывать «ваш город». Адрес объекта (улица, дом) сюда не попадает никогда: он уходил бы в публичные
     /// страницы тендеров и в запросы цен.
     var projectCity: String { projectCityOrNil ?? Brand.city }
-    var projectProgress: Double {
-        milestones.isEmpty ? 0 : Double(milestones.filter(\.completed).count) / Double(milestones.count)
-    }
-    var nextMilestone: ProjectMilestone? { milestones.first { !$0.completed } }
     var budgetPlanned: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.planned } }
     var budgetActual: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.actual } }
 

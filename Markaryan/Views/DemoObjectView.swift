@@ -11,6 +11,8 @@ struct DemoObjectView: View {
     @State private var threeD = true
     @State private var room: FloorPlan?
     @State private var estimate = false
+    /// «Сделать своим» уже нажали: вторая такая же копия не нужна.
+    @State private var adopted = false
 
     private let house = DemoVilla.apartment()
     private let sum = ReelFacts.pineHouse(AppLanguage.isRussian ? .ru : .en).estimateTotal ?? 0
@@ -121,6 +123,8 @@ struct DemoObjectView: View {
     private var adopt: some View {
         MaketActionGroup {
             MaketActionRow(symbol: "square.and.arrow.down", title: "Сделать своим", detail: "копия дома отдельным объектом: меняйте как угодно", clip: "house") {
+                guard !adopted else { return }
+                adopted = true
                 // Отдельным объектом: девятнадцать чужих комнат в своей квартире ни к чему.
                 store.startObject(name: DemoVilla.name.tr, kind: .house)
                 store.adoptExample()

@@ -3,11 +3,9 @@ import SceneKit
 import AVFoundation
 import CoreMotion
 import ImageIO
-import CoreImage
 
-// MARK: - Живая витрина: функции приложения лентой на весь экран — живой результат, «зачем», «Попробовать»,
-// «Как это работает» (видео‑инструкции Veo). Гибрид «шаги + витрина»: у каждого из 4 шагов проекта — своя лента.
-// Видео, фото и панорама — с сервера, кэшируются на iPhone.
+// MARK: - Ролики функций: настоящий результат, три шага и «Попробовать»
+// Порядок, имена и подписи — Core/AppCatalog. Видео, фото и панорама — с сервера, хранятся на iPhone.
 
 /// Медиа витрины: ролики Veo (H.264, 720p), превью‑кадры, фото и панорама. Скачиваются один раз в Caches;
 /// картинки уменьшаются под экран (ImageIO) и держатся в NSCache — память не растёт от листания.
@@ -79,15 +77,6 @@ enum ShowcaseMedia {
         return cachedImage(name, maxPixel: maxPixel)
     }
 
-    /// Размытая копия — фон под рендером (считается один раз, а не на каждом кадре).
-    static func blurred(_ image: UIImage, radius: Double = 14) -> UIImage? {
-        guard let input = CIImage(image: image) else { return nil }
-        let small = input.transformed(by: CGAffineTransform(scaleX: 0.25, y: 0.25))
-        let output = small.clampedToExtent().applyingGaussianBlur(sigma: radius).cropped(to: small.extent)
-        guard let cg = CIContext().createCGImage(output, from: small.extent) else { return nil }
-        return UIImage(cgImage: cg)
-    }
-
     private static func downsample(_ url: URL, maxPixel: Int) -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
@@ -97,82 +86,19 @@ enum ShowcaseMedia {
     }
 }
 
-/// Шаги проекта — основа интерфейса: Обмер → Дизайн → Смета → Проект.
-enum ShowcaseStep: String, CaseIterable, Identifiable, Hashable {
-    case measure, design, smeta, object
-    var id: String { rawValue }
-    var number: Int { (Self.allCases.firstIndex(of: self) ?? 0) + 1 }
-    var title: String {
-        switch self {
-        case .measure: return "Обмер"
-        case .design: return "Дизайн"
-        case .smeta: return "Смета"
-        case .object: return "Проект"
-        }
-    }
-    var lead: String {
-        switch self {
-        case .measure: return "Точные размеры — камерой iPhone"
-        case .design: return "Увидеть ремонт до начала работ"
-        case .smeta: return "Сколько стоит — по ценам города"
-        case .object: return "Бюджет, закупка, приёмка"
-        }
-    }
-    /// Живой фон карточки шага (ролик Veo).
-    var video: String {
-        switch self {
-        case .measure: return "v-scan-room"
-        case .design: return "demo-walk"
-        case .smeta: return "v-blueprints"
-        case .object: return "v-acceptance"
-        }
-    }
-    var items: [ShowcaseItem] { ShowcaseItem.all.filter { $0.step == self } }
-}
-
 struct ShowcaseItem: Identifiable, Hashable {
     /// `clip` — ролик полки из каталога: чужой дом в соснах вместо самой функции не показываем.
     enum Visual: Hashable { case video(String), photo(String), beforeAfter, pano, house3D, studio3D, clip(String) }
-    enum Filter: String, CaseIterable, Identifiable {
-        case all, repair, house, smeta, check
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .all: return "Всё"
-            case .repair: return "Ремонт"
-            case .house: return "Дом"
-            case .smeta: return "Смета"
-            case .check: return "Проверка"
-            }
-        }
-    }
     let id: String
-    let step: ShowcaseStep
-    /// Название функции («Скан комнаты»); над заголовком карточки — им же, прописными.
+    /// Название функции — то же, что в каталоге.
     let name: String
     let title: String
     let why: String
     let visual: Visual
-    let filter: Filter
     let tryTitle: String
     /// Видео‑инструкция (вертикальный ролик Veo) и три шага «как это работает».
     let howto: String
     let steps: [String]
-    var tag: String? = nil
-
-    var kicker: String { name.tr }
-
-    /// Превью для списка «Все функции».
-    var poster: String {
-        switch visual {
-        case .video(let file), .photo(let file): return file + ".jpg"
-        case .beforeAfter: return "finish-demo-after.jpg"
-        case .pano: return "pano-thumb.jpg"
-        case .studio3D: return "studio-select.jpg"
-        case .house3D: return ShowcaseMedia.assetPrefix + "DemoPinesHero"
-        case .clip(let name): return ShowcaseMedia.assetPrefix + "shelf-" + name
-        }
-    }
 
     /// Что нужно карточке в ленте — подкачивается заранее, пока смотрят предыдущую.
     var files: [String] {
@@ -186,148 +112,147 @@ struct ShowcaseItem: Identifiable, Hashable {
 
     static let all: [ShowcaseItem] = [
         // 1. Обмер
-        ShowcaseItem(id: "scan", step: .measure, name: "Скан комнаты", title: "Точный план комнаты — за минуту",
-                     why: "Стены, окна и двери с размерами — основа дизайна, сметы и чертежей", visual: .video("v-scan-room"), filter: .repair,
+        ShowcaseItem(id: "scan", name: "Скан комнаты", title: "Точный план комнаты — за минуту",
+                     why: "Стены, окна и двери с размерами — основа дизайна, сметы и чертежей", visual: .video("v-scan-room"),
                      tryTitle: "Сканировать комнату", howto: "v-scan-room",
-                     steps: ["Обойдите комнату с iPhone Pro", "Окна и двери найдутся сами", "Проверьте план — размер можно поправить"], tag: "iPhone Pro"),
-        ShowcaseItem(id: "photoRoom", step: .measure, name: "Размеры по фото", title: "Нет iPhone Pro? Размеры по фото",
-                     why: "Комната по нескольким фото — дальше материалы, цены и визуализация", visual: .photo("scan-room"), filter: .repair,
+                     steps: ["Обойдите комнату с iPhone Pro", "Окна и двери найдутся сами", "Проверьте план — размер можно поправить"]),
+        ShowcaseItem(id: "photoRoom", name: "Размеры по фото", title: "Нет iPhone Pro? Размеры по фото",
+                     why: "Комната по нескольким фото — дальше материалы, цены и визуализация", visual: .photo("scan-room"),
                      tryTitle: "Снять комнату", howto: "v-scan-room",
                      steps: ["Снимите комнату с углов", "ИИ прикинет длину, ширину и высоту", "Поправьте цифры — и комната готова"]),
-        ShowcaseItem(id: "house", step: .measure, name: "Дом снаружи", title: "Дом в 3D — с размерами стен и крыши",
-                     why: "Площади фасадов и кровли для сметы — без рулетки и лестниц", visual: .house3D, filter: .house,
+        ShowcaseItem(id: "house", name: "Дом снаружи", title: "Дом в 3D — с размерами стен и крыши",
+                     why: "Площади фасадов и кровли для сметы — без рулетки и лестниц", visual: .house3D,
                      tryTitle: "Обойти дом", howto: "v-house-walk",
                      steps: ["Обойдите дом в 4–8 м от стен", "Второй круг — крыша и фронтоны", "Через 2 минуты — 3D‑макет и площади"]),
-        ShowcaseItem(id: "ar", step: .measure, name: "Рулетка", title: "Длина и площадь пола — камерой",
-                     why: "Измерить комнату, проём или участок без рулетки", visual: .photo("tape"), filter: .repair,
+        ShowcaseItem(id: "ar", name: "Рулетка", title: "Длина и площадь пола — камерой",
+                     why: "Измерить комнату, проём или участок без рулетки", visual: .photo("tape"),
                      tryTitle: "Открыть рулетку", howto: "v-scan-room",
-                     steps: ["Поведите телефоном по полу", "Ставьте точки «+»", "Размер — сразу в калькулятор"], tag: "бесплатно"),
-        ShowcaseItem(id: "photoScan", step: .measure, name: "Предмет в 3D", title: "3D‑копия предмета, кучи или двора",
-                     why: "Объём кучи песка и цена вывоза, замеры двора пальцем, мебель и техника в 3D", visual: .photo("gravel"), filter: .house,
+                     steps: ["Поведите телефоном по полу", "Ставьте точки «+»", "Размер — сразу в калькулятор"]),
+        ShowcaseItem(id: "photoScan", name: "Предмет в 3D", title: "3D‑копия предмета, кучи или двора",
+                     why: "Объём кучи песка и цена вывоза, замеры двора пальцем, мебель и техника в 3D", visual: .photo("gravel"),
                      tryTitle: "Снять в 3D", howto: "v-house-walk",
-                     steps: ["Обойдите предмет со всех сторон", "Модель соберётся на iPhone", "Замеры пальцем, объём и вывоз"], tag: "бесплатно"),
-        ShowcaseItem(id: "parcel", step: .measure, name: "Участок", title: "Можно ли строить дом",
-                     why: "Границы, дом и забор на одном чертеже", visual: .clip("facadesite"), filter: .house,
+                     steps: ["Обойдите предмет со всех сторон", "Модель соберётся на iPhone", "Замеры пальцем, объём и вывоз"]),
+        ShowcaseItem(id: "parcel", name: "Участок", title: "Можно ли строить дом",
+                     why: "Границы, дом и забор на одном чертеже", visual: .clip("facadesite"),
                      tryTitle: "Проверить участок", howto: "v-blueprints",
                      steps: ["Отметьте углы на карте или впишите стороны", "Поставьте дом пальцем", "Покажем, где слишком близко"]),
-        ShowcaseItem(id: "apartment", step: .measure, name: "Вся квартира", title: "Все комнаты — одним планом",
-                     why: "Общий план с площадями и чертежи на всю квартиру", visual: .photo("apartment-plan"), filter: .repair,
+        ShowcaseItem(id: "apartment", name: "Вся квартира", title: "Все комнаты — одним планом",
+                     why: "Общий план с площадями и чертежи на всю квартиру", visual: .photo("apartment-plan"),
                      tryTitle: "Мои планы", howto: "v-scan-room",
                      steps: ["Сканируйте комнаты по очереди", "Они встанут на свои места", "План PDF и DXF на всю квартиру"]),
-        ShowcaseItem(id: "houseRooms", step: .measure, name: "Дом из комнат", title: "Сканы комнат — в один дом",
-                     why: "Комнаты встают по стенам и дверям, этажи — друг над другом, снаружи — фасад и крыша", visual: .clip("house"), filter: .house,
+        ShowcaseItem(id: "houseRooms", name: "Дом из комнат", title: "Сканы комнат — в один дом",
+                     why: "Комнаты встают по стенам и дверям, этажи — друг над другом, снаружи — фасад и крыша", visual: .clip("house"),
                      tryTitle: "Собрать дом", howto: "v-house-walk",
                      steps: ["Отсканируйте комнаты", "Соберите дом — автоматически или пальцем", "Фасад и крыша — в студии весь дом"]),
         // 2. Дизайн
-        ShowcaseItem(id: "design", step: .design, name: "Дизайн по фото", title: "Комната в новом стиле — за минуту",
-                     why: "Увидеть ремонт до начала работ и выбрать отделку без ошибок", visual: .beforeAfter, filter: .repair,
+        ShowcaseItem(id: "design", name: "Дизайн по фото", title: "Комната в новом стиле — за минуту",
+                     why: "Увидеть ремонт до начала работ и выбрать отделку без ошибок", visual: .beforeAfter,
                      tryTitle: "Снять комнату", howto: "v-design-photo",
-                     steps: ["Снимите комнату или выберите фото", "Выберите стиль или напишите, что поменять", "Стены и окна — на своих местах, уточняйте словами"], tag: "хит"),
-        ShowcaseItem(id: "roomDesign", step: .design, name: "Сделать дизайн", title: "Дизайн‑проект комнаты",
-                     why: "Стиль, фотореалистичные рендеры, чертежи и смета — по вашему плану", visual: .video("w3-bedroom"), filter: .repair,
+                     steps: ["Снимите комнату или выберите фото", "Выберите стиль или напишите, что поменять", "Стены и окна — на своих местах, уточняйте словами"]),
+        ShowcaseItem(id: "roomDesign", name: "Сделать дизайн", title: "Дизайн‑проект комнаты",
+                     why: "Стиль, фотореалистичные рендеры, чертежи и смета — по вашему плану", visual: .video("w3-bedroom"),
                      tryTitle: "Выбрать комнату", howto: "v-design-photo",
                      steps: ["Скан или план комнаты", "Стиль и назначение", "Рендеры, PDF‑презентация, чертежи"]),
-        ShowcaseItem(id: "studio", step: .design, name: "3D‑студия", title: "Мебель и отделка — как в профи‑программе",
-                     why: "Двигать мебель пальцем, менять пол и стены, мерить — и сразу рендер этого вида", visual: .studio3D, filter: .repair,
+        ShowcaseItem(id: "studio", name: "3D‑студия", title: "Мебель и отделка — как в профи‑программе",
+                     why: "Двигать мебель пальцем, менять пол и стены, мерить — и сразу рендер этого вида", visual: .studio3D,
                      tryTitle: "Открыть 3D‑студию", howto: "v-design-photo",
-                     steps: ["Вся квартира в 3D по вашему скану", "Мебель, стены, отделка, свет и замер", "Рендер этого вида — одной кнопкой"], tag: "новое"),
-        ShowcaseItem(id: "live360", step: .design, name: "Прогулка", title: "Ходите по рендеру, как по своей квартире",
-                     why: "Проверить планировку и свет до покупки мебели. Ведите пальцем — смотрите вокруг", visual: .pano, filter: .repair,
+                     steps: ["Вся квартира в 3D по вашему скану", "Мебель, стены, отделка, свет и замер", "Рендер этого вида — одной кнопкой"]),
+        ShowcaseItem(id: "live360", name: "Прогулка", title: "Ходите по рендеру, как по своей квартире",
+                     why: "Проверить планировку и свет до покупки мебели. Ведите пальцем — смотрите вокруг", visual: .pano,
                      tryTitle: "Открыть прогулку", howto: "v-scan-room",
-                     steps: ["Отсканируйте комнаты iPhone Pro", "Выберите дизайн комнаты", "ИИ рисует 360° точно по 3D — гуляйте"], tag: "новое"),
-        ShowcaseItem(id: "walk", step: .design, name: "Видеоролик", title: "Ваш будущий ремонт — как в кино",
-                     why: "Ролик по дому с новым дизайном — для семьи, Reels и объявления", visual: .video("demo-walk"), filter: .repair,
+                     steps: ["Отсканируйте комнаты iPhone Pro", "Выберите дизайн комнаты", "ИИ рисует 360° точно по 3D — гуляйте"]),
+        ShowcaseItem(id: "walk", name: "Видеоролик", title: "Ваш будущий ремонт — как в кино",
+                     why: "Ролик по дому с новым дизайном — для семьи, Reels и объявления", visual: .video("demo-walk"),
                      tryTitle: "Открыть видеоролик", howto: "v-scan-room",
                      steps: ["Скан и дизайн всех комнат", "Камера пролетит через двери", "Видео 4K — в галерею и соцсети"]),
-        ShowcaseItem(id: "reel", step: .design, name: "Видео для заказчика", title: "Ролик для Reels — в один тап",
-                     why: "Рендеры, прогулка, голос за кадром, субтитры и смета — клиенту в мессенджер", visual: .clip("voice"), filter: .repair,
+        ShowcaseItem(id: "reel", name: "Видео для заказчика", title: "Ролик для Reels — в один тап",
+                     why: "Рендеры, прогулка, голос за кадром, субтитры и смета — клиенту в мессенджер", visual: .clip("voice"),
                      tryTitle: "Создать видео", howto: "v-house-walk",
                      steps: ["Выберите рендеры и формат", "Голос и субтитры — сами", "Готовое видео — клиенту и в соцсети"]),
-        ShowcaseItem(id: "finish", step: .design, name: "Примерить отделку", title: "Краска, пол и потолок — на фото вашей комнаты",
-                     why: "Было → стало, со светом и тенями как в жизни", visual: .beforeAfter, filter: .repair,
+        ShowcaseItem(id: "finish", name: "Примерить отделку", title: "Краска, пол и потолок — на фото вашей комнаты",
+                     why: "Было → стало, со светом и тенями как в жизни", visual: .beforeAfter,
                      tryTitle: "Примерить отделку", howto: "v-design-photo",
                      steps: ["Фото комнаты", "Выберите цвет стен и пол", "Было → стало за секунды"]),
-        ShowcaseItem(id: "facade", step: .design, name: "Фасад дома", title: "Дом снаружи — как после стройки",
-                     why: "Фасад, кровля, забор и ландшафт — по фото участка или описанию", visual: .video("h1-house"), filter: .house,
+        ShowcaseItem(id: "facade", name: "Фасад дома", title: "Дом снаружи — как после стройки",
+                     why: "Фасад, кровля, забор и ландшафт — по фото участка или описанию", visual: .video("h1-house"),
                      tryTitle: "Визуализировать дом", howto: "v-house-walk",
                      steps: ["Фото дома или участка", "Стиль и что поменять", "Поправьте словами, если нужно"]),
-        ShowcaseItem(id: "materials", step: .design, name: "Материалы", title: "Ваша плитка, обои и пол — в рендере",
-                     why: "Сфотографируйте образец — ИИ положит именно его, в реальном размере", visual: .photo("texture-tile-white"), filter: .repair,
+        ShowcaseItem(id: "materials", name: "Материалы", title: "Ваша плитка, обои и пол — в рендере",
+                     why: "Сфотографируйте образец — ИИ положит именно его, в реальном размере", visual: .photo("texture-tile-white"),
                      tryTitle: "Мои материалы", howto: "v-design-photo",
                      steps: ["Фото образца", "Размер одного куска", "Рендер нарисует именно его"]),
         // 3. Смета
-        ShowcaseItem(id: "docs", step: .smeta, name: "Смета по документам", title: "Чертежи → точная смета с ценами города",
-                     why: "Знать бюджет до разговора с подрядчиком", visual: .video("v-blueprints"), filter: .smeta,
+        ShowcaseItem(id: "docs", name: "Смета по документам", title: "Чертежи → точная смета с ценами города",
+                     why: "Знать бюджет до разговора с подрядчиком", visual: .video("v-blueprints"),
                      tryTitle: "Загрузить чертежи", howto: "v-blueprints",
-                     steps: ["Загрузите PDF, Excel или фото листов", "ИИ‑сметчики считают объёмы и цены", "PDF и Excel со ссылками на источники"], tag: "профи"),
-        ShowcaseItem(id: "houseEstimate", step: .smeta, name: "Смета дома", title: "Дом под ключ — по реальным ценам",
-                     why: "Фундамент, стены, кровля, фасад и утепление — разделами и закупкой", visual: .video("h2-house"), filter: .house,
+                     steps: ["Загрузите PDF, Excel или фото листов", "ИИ‑сметчики считают объёмы и цены", "PDF и Excel со ссылками на источники"]),
+        ShowcaseItem(id: "houseEstimate", name: "Смета дома", title: "Дом под ключ — по реальным ценам",
+                     why: "Фундамент, стены, кровля, фасад и утепление — разделами и закупкой", visual: .video("h2-house"),
                      tryTitle: "Посчитать дом", howto: "v-house-walk",
                      steps: ["Размеры и этажи (до 8 м)", "Стены, кровля, фасад, утепление", "Смета разделами и закупка"]),
-        ShowcaseItem(id: "fullEstimate", step: .smeta, name: "Сколько стоит ремонт", title: "Нет документов — смета по площади",
-                     why: "Быстро понять порядок цифр для дома, навеса или ангара", visual: .photo("blueprints"), filter: .smeta,
+        ShowcaseItem(id: "fullEstimate", name: "Сколько стоит ремонт", title: "Нет документов — смета по площади",
+                     why: "Быстро понять порядок цифр для дома, навеса или ангара", visual: .photo("blueprints"),
                      tryTitle: "Посчитать по площади", howto: "v-blueprints",
                      steps: ["Тип объекта", "Площадь и этажность", "Отключите лишние разделы"]),
-        ShowcaseItem(id: "metal", step: .smeta, name: "Навес, ангар, забор", title: "Навес, ангар, каркас — по размерам",
-                     why: "Металл, работа и монтаж — с ценами вашего города", visual: .photo("rebar"), filter: .house,
+        ShowcaseItem(id: "metal", name: "Навес, ангар, забор", title: "Навес, ангар, каркас — по размерам",
+                     why: "Металл, работа и монтаж — с ценами вашего города", visual: .photo("rebar"),
                      tryTitle: "Посчитать каркас", howto: "v-rebar",
                      steps: ["Размеры и тип", "Стены и кровля", "Металл, работа, монтаж"]),
-        ShowcaseItem(id: "market", step: .smeta, name: "Цена этого дизайна", title: "Сколько стоит этот дизайн",
-                     why: "Материалы и работы по ценам магазинов и мастеров вашего города", visual: .video("w2-kitchen"), filter: .smeta,
+        ShowcaseItem(id: "market", name: "Цена этого дизайна", title: "Сколько стоит этот дизайн",
+                     why: "Материалы и работы по ценам магазинов и мастеров вашего города", visual: .video("w2-kitchen"),
                      tryTitle: "Узнать цену", howto: "v-blueprints",
                      steps: ["Берём материалы выбранного дизайна", "Цены со ссылками на товары", "Сумма от и до"]),
-        ShowcaseItem(id: "calculators", step: .smeta, name: "Калькуляторы", title: "Бетон, плитка, кладка — с запасом",
-                     why: "Сколько материала нужно и сколько он стоит — за минуту", visual: .photo("site"), filter: .smeta,
+        ShowcaseItem(id: "calculators", name: "Калькуляторы", title: "Бетон, плитка, кладка — с запасом",
+                     why: "Сколько материала нужно и сколько он стоит — за минуту", visual: .photo("site"),
                      tryTitle: "Открыть калькуляторы", howto: "v-rebar",
-                     steps: ["Выберите калькулятор", "Размеры — можно прямо из рулетки", "Количество, упаковки, стоимость"], tag: "бесплатно"),
-        ShowcaseItem(id: "roomMaterials", step: .smeta, name: "Сколько купить", title: "Сколько купить плитки, клея и краски",
-                     why: "Точно на эту комнату, с запасом и картинкой с этой отделкой", visual: .photo("texture-tile-white"), filter: .smeta,
+                     steps: ["Выберите калькулятор", "Размеры — можно прямо из рулетки", "Количество, упаковки, стоимость"]),
+        ShowcaseItem(id: "roomMaterials", name: "Сколько купить", title: "Сколько купить плитки, клея и краски",
+                     why: "Точно на эту комнату, с запасом и картинкой с этой отделкой", visual: .photo("texture-tile-white"),
                      tryTitle: "Выбрать комнату", howto: "v-design-photo",
                      steps: ["Выберите отделку", "Посчитаем с запасом 10 %", "Картинка комнаты с этой отделкой"]),
-        ShowcaseItem(id: "count", step: .smeta, name: "Посчитать штуки", title: "Сколько в пачке — по одному фото",
-                     why: "Арматура, трубы, доски — ИИ считает торцы за секунды", visual: .video("v-rebar"), filter: .smeta,
+        ShowcaseItem(id: "count", name: "Посчитать штуки", title: "Сколько в пачке — по одному фото",
+                     why: "Арматура, трубы, доски — ИИ считает торцы за секунды", visual: .video("v-rebar"),
                      tryTitle: "Посчитать по фото", howto: "v-rebar",
                      steps: ["Снимите пачку с торца", "ИИ отметит каждую штуку", "Поправьте касанием, если нужно"]),
-        ShowcaseItem(id: "purchase", step: .smeta, name: "Закупка", title: "Список покупок со сканером",
-                     why: "Из сметы — по мешкам и коробкам, в магазине — сканер штрихкодов", visual: .photo("texture-oak"), filter: .smeta,
+        ShowcaseItem(id: "purchase", name: "Закупка", title: "Список покупок со сканером",
+                     why: "Из сметы — по мешкам и коробкам, в магазине — сканер штрихкодов", visual: .photo("texture-oak"),
                      tryTitle: "Открыть список покупок", howto: "v-blueprints",
-                     steps: ["Материалы из сметы — одним списком", "В магазине — сканер штрихкодов", "Куплено → сразу в траты объекта"], tag: "новое"),
+                     steps: ["Материалы из сметы — одним списком", "В магазине — сканер штрихкодов", "Куплено → сразу в траты объекта"]),
         // 4. Объект
-        ShowcaseItem(id: "project", step: .object, name: "Путь ремонта", title: "Ремонт под контролем — в одном месте",
-                     why: "Этапы, бюджет план/факт, задачи и журнал — вместе с семьёй или прорабом", visual: .photo("couple"), filter: .check,
+        ShowcaseItem(id: "project", name: "Путь ремонта", title: "Ремонт под контролем — в одном месте",
+                     why: "Этапы, бюджет план/факт, задачи и журнал — вместе с семьёй или прорабом", visual: .photo("couple"),
                      tryTitle: "Открыть объект", howto: "v-acceptance",
                      steps: ["Создайте объект", "Впишите бюджет — увидите перерасход", "Пригласите супруга или прораба по коду"]),
-        ShowcaseItem(id: "receipt", step: .object, name: "Снять чек", title: "Фото чека — и трата записана",
-                     why: "Сумма сама попадёт в траты объекта, перерасход виден сразу", visual: .photo("receipt"), filter: .check,
+        ShowcaseItem(id: "receipt", name: "Снять чек", title: "Фото чека — и трата записана",
+                     why: "Сумма сама попадёт в траты объекта, перерасход виден сразу", visual: .photo("receipt"),
                      tryTitle: "Сфотографировать чек", howto: "v-blueprints",
                      steps: ["Сфотографируйте чек", "Сумма попадёт в траты", "Перерасход виден сразу"]),
-        ShowcaseItem(id: "quoteCheck", step: .object, name: "Проверить смету мастера", title: "Не переплатить подрядчику",
-                     why: "Сверим каждую строку с ценами города — покажем переплату и забытое", visual: .photo("estimate-paper"), filter: .check,
+        ShowcaseItem(id: "quoteCheck", name: "Проверить смету мастера", title: "Не переплатить подрядчику",
+                     why: "Сверим каждую строку с ценами города — покажем переплату и забытое", visual: .photo("estimate-paper"),
                      tryTitle: "Проверить смету", howto: "v-blueprints",
                      steps: ["Фото сметы подрядчика", "Сверим строки с ценами города", "Переплата и пропуски — списком"]),
-        ShowcaseItem(id: "acceptance", step: .object, name: "Приёмка", title: "Проверьте ремонт сами — по нормам СП",
-                     why: "Ровность стен, дефекты по фото и акт осмотра — без переплат", visual: .video("v-acceptance"), filter: .check,
+        ShowcaseItem(id: "acceptance", name: "Приёмка", title: "Проверьте ремонт сами — по нормам СП",
+                     why: "Ровность стен, дефекты по фото и акт осмотра — без переплат", visual: .video("v-acceptance"),
                      tryTitle: "Начать приёмку", howto: "v-acceptance",
                      steps: ["Пройдите список проверок", "ИИ найдёт замечания на фото", "Подпишите акт и отправьте мастеру"]),
-        ShowcaseItem(id: "lidarAcceptance", step: .object, name: "Сравнить с планом", title: "Сверьте готовую комнату с проектом",
-                     why: "Повторный скан покажет, где стены, проёмы и колонны ушли от проекта, — с миллиметрами и актом", visual: .video("v-scan-room"), filter: .check,
+        ShowcaseItem(id: "lidarAcceptance", name: "Сравнить с планом", title: "Сверьте готовую комнату с проектом",
+                     why: "Повторный скан покажет, где стены, проёмы и колонны ушли от проекта, — с миллиметрами и актом", visual: .video("v-scan-room"),
                      tryTitle: "Начать сверку", howto: "v-acceptance",
                      steps: ["Снимите готовую комнату", "Сравним с планом", "Покажем, где стены ушли, — и акт PDF"]),
-        ShowcaseItem(id: "siri", step: .object, name: "Siri и виджеты", title: "«Привет, Siri, добавь трату»",
-                     why: "Траты, задачи и бюджет голосом без открытия приложения; виджет с быстрыми действиями", visual: .clip("voice"), filter: .check,
+        ShowcaseItem(id: "siri", name: "Siri и виджеты", title: "«Привет, Siri, добавь трату»",
+                     why: "Траты, задачи и бюджет голосом без открытия приложения; виджет с быстрыми действиями", visual: .clip("voice"),
                      tryTitle: "Настроить Siri", howto: "v-acceptance",
                      steps: ["Скажите Siri команду", "Трата или задача — в объект", "Виджет: голос, скан, смета в одно касание"]),
-        ShowcaseItem(id: "helper", step: .object, name: "Ника", title: "Скажите — и готово",
-                     why: "«Убери ковёр», «добавь стену», «потратил 20 тысяч на плитку» — помощник делает это в приложении и отвечает живым голосом", visual: .photo("couple"), filter: .check,
+        ShowcaseItem(id: "helper", name: "Ника", title: "Скажите — и готово",
+                     why: "«Убери ковёр», «добавь стену», «потратил 20 тысяч на плитку» — помощник делает это в приложении и отвечает живым голосом", visual: .photo("couple"),
                      tryTitle: "Поговорить с помощником", howto: "v-acceptance",
                      steps: ["Одно касание по шару", "Скажите, что сделать", "Готово — и ответ голосом"]),
-        // В конце списка: палитры плиток считаются по порядку — новые функции не перекрашивают прежние.
-        ShowcaseItem(id: "engineering", step: .design, name: "Электрика и трубы", title: "Проводка, трубы и щиток — по нормам",
+        ShowcaseItem(id: "engineering", name: "Электрика и трубы", title: "Проводка, трубы и щиток — по нормам",
                      why: "Электрика и проводка, розетки и щиток, трубы воды и канализации, отопление и вентиляция — по всему объекту и по нормам ПУЭ и СП; чертежи PDF и DXF",
-                     visual: .photo("apartment-plan"), filter: .repair,
+                     visual: .photo("apartment-plan"),
                      tryTitle: "Открыть схему", howto: "v-blueprints",
                      steps: ["Комнаты, мебель и сантехника — из ваших сканов", "Трассы, группы щита и уклоны — по нормам",
-                             "Чертежи PDF и DXF — электрику и сантехнику"], tag: "новое"),
+                             "Чертежи PDF и DXF — электрику и сантехнику"]),
     ]
 }
 
@@ -353,7 +278,7 @@ struct LiveShowcaseView: View {
         ZStack {
             Theme.scene.ignoresSafeArea()
             if let item {
-                ShowcasePage(item: item, active: running).id(item.id).transition(.opacity)
+                ShowcasePage(item: item, active: running, spare: reel.current.clip).id(item.id).transition(.opacity)
                     .ignoresSafeArea()
             }
             touch
@@ -469,6 +394,8 @@ struct LiveShowcaseView: View {
 struct ShowcasePage: View {
     let item: ShowcaseItem
     let active: Bool
+    /// Нет сети, а ролик ещё не скачан — вместо чёрного экрана ролик этой функции из самого приложения.
+    var spare: String? = nil
 
     var body: some View {
         visual.clipped()
@@ -476,20 +403,28 @@ struct ShowcasePage: View {
 
     @ViewBuilder private var visual: some View {
         switch item.visual {
-        case .video(let name): ShowcaseVideo(name: name, active: active)
-        case .photo(let name): ShowcasePhoto(name: name, active: active)
+        case .video(let name): ShowcaseVideo(name: name, active: active, spare: spare)
+        case .photo(let name): ShowcasePhoto(name: name, active: active, spare: spare)
         case .beforeAfter: BeforeAfterWipe(paused: !active)
         case .pano: ShowcasePanoCard(active: active)
         case .house3D: PinesHeroVisual(paused: !active)
         case .studio3D: ShowcaseStudio(active: active)
-        case .clip(let name):
-            // Маленький ролик полки: не растягиваем на весь экран — в полный рост он мутный.
-            VStack {
-                MaketShelfClipIcon(name: name, size: 260, playing: active, radius: 28).padding(.top, 130)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .clip(let name): ShowcaseClip(name: name, active: active)
         }
+    }
+}
+
+/// Маленький ролик полки: не растягиваем на весь экран — в полный рост он мутный.
+private struct ShowcaseClip: View {
+    let name: String
+    let active: Bool
+
+    var body: some View {
+        VStack {
+            MaketShelfClipIcon(name: name, size: 260, playing: active, radius: 28).padding(.top, 130)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -497,12 +432,15 @@ struct ShowcasePage: View {
 struct ShowcaseVideo: View {
     let name: String
     let active: Bool
+    let spare: String?
     @StateObject private var video: CineVideoModel
     @State private var poster: UIImage?
+    @State private var missing = false
 
-    init(name: String, active: Bool) {
+    init(name: String, active: Bool, spare: String? = nil) {
         self.name = name
         self.active = active
+        self.spare = spare
         _video = StateObject(wrappedValue: CineVideoModel(url: ShowcaseMedia.url(name + ".mp4")))
     }
 
@@ -511,9 +449,13 @@ struct ShowcaseVideo: View {
             ZStack {
                 if let poster { Image(uiImage: poster).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped() }
                 CineVideoLayer(player: video.player)
+                if missing, let spare { ShowcaseClip(name: spare, active: active) }
             }
         }
-        .task { poster = await ShowcaseMedia.image(name + ".jpg") }
+        .task {
+            poster = await ShowcaseMedia.image(name + ".jpg")
+            missing = poster == nil && !Task.isCancelled
+        }
         .onAppear { if active { video.play() } }
         .onChange(of: active) { _, on in if on { video.play() } else { video.pause() } }
         .onDisappear { video.pause() }
@@ -524,7 +466,9 @@ struct ShowcaseVideo: View {
 struct ShowcasePhoto: View {
     let name: String
     let active: Bool
+    var spare: String? = nil
     @State private var image: UIImage?
+    @State private var missing = false
     @State private var zoom = false
 
     var body: some View {
@@ -536,6 +480,8 @@ struct ShowcasePhoto: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                         .scaleEffect(zoom ? 1.14 : 1.0, anchor: UnitPoint(x: 0.45, y: 0.42))
                         .transition(.opacity)
+                } else if missing, let spare {
+                    ShowcaseClip(name: spare, active: active)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -543,6 +489,7 @@ struct ShowcasePhoto: View {
         }
         .task(id: name) {
             let loaded = await ShowcaseMedia.image(name + ".jpg")
+            missing = loaded == nil && !Task.isCancelled
             withAnimation(.easeOut(duration: 0.35)) { image = loaded }
         }
         .onAppear { if active { startZoom() } }
@@ -554,16 +501,18 @@ struct ShowcasePhoto: View {
     }
 }
 
-/// Панорама 360° с подсказкой: наклоняйте телефон или ведите пальцем.
+/// Панорама 360° с подсказкой: наклоняйте телефон. Пальцем здесь листают ролики.
 struct ShowcasePanoCard: View {
     let active: Bool
-    @State private var touched = false
 
     var body: some View {
         GeometryReader { geo in
-            ShowcasePanorama(active: active) { touched = true }
+            ShowcasePanorama(active: active)
                 .overlay(alignment: .top) {
-                    ShowcaseDragHint(text: "Ведите пальцем или наклоните телефон", icon: "iphone.gen3", shown: !touched)
+                    Label("Наклоните телефон — смотрите вокруг", systemImage: "iphone.gen3")
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.onScene)
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .glassSurface(in: MaketPlate(), tone: .dark)
                         .padding(.top, geo.size.height * 0.15)
                 }
         }
@@ -573,16 +522,13 @@ struct ShowcasePanoCard: View {
 /// Панорама 360°: наклоняйте телефон — смотрите вокруг; без гироскопа (симулятор) — медленно поворачивается сама.
 struct ShowcasePanorama: UIViewRepresentable {
     let active: Bool
-    var onTouch: () -> Void = {}
 
-    final class Coordinator: NSObject, SCNSceneRendererDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, SCNSceneRendererDelegate {
         let motion = CMMotionManager()
         let camera = SCNNode()
         var yaw: Double = 0
-        var drag: Double = 0
         var last: TimeInterval = 0
         var active = true
-        var onTouch: () -> Void = {}
 
         func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
             let dt = last == 0 ? 0 : min(0.1, time - last)
@@ -602,20 +548,7 @@ struct ShowcasePanorama: UIViewRepresentable {
                 yaw += dt * 0.14
             }
             pitch = max(-1.3, min(1.3, pitch))
-            camera.simdOrientation = simd_quatf(angle: Float(yaw + drag), axis: SIMD3<Float>(0, 1, 0)) * simd_quatf(angle: Float(pitch), axis: SIMD3<Float>(1, 0, 0))
-        }
-
-        @objc func pan(_ g: UIPanGestureRecognizer) {
-            if g.state == .began { DispatchQueue.main.async { self.onTouch() } }
-            let dx = g.translation(in: g.view).x
-            g.setTranslation(.zero, in: g.view)
-            drag += Double(dx) * 0.006
-        }
-
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { HorizontalPan.Coordinator.sideways(g) }
-
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            other.view is UIScrollView
+            camera.simdOrientation = simd_quatf(angle: Float(yaw), axis: SIMD3<Float>(0, 1, 0)) * simd_quatf(angle: Float(pitch), axis: SIMD3<Float>(1, 0, 0))
         }
     }
 
@@ -644,9 +577,6 @@ struct ShowcasePanorama: UIViewRepresentable {
         view.scene = scene
         view.pointOfView = camera
         view.delegate = context.coordinator
-        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
-        pan.delegate = context.coordinator
-        view.addGestureRecognizer(pan)
         Task { @MainActor in
             if let image = await ShowcaseMedia.image("pano-living.jpg", maxPixel: 4096) { material.diffuse.contents = image }
         }
@@ -656,7 +586,6 @@ struct ShowcasePanorama: UIViewRepresentable {
     func updateUIView(_ view: SCNView, context: Context) {
         let c = context.coordinator
         c.active = active
-        c.onTouch = onTouch
         if active, c.motion.isDeviceMotionAvailable, !c.motion.isDeviceMotionActive {
             c.motion.deviceMotionUpdateInterval = 1.0 / 60
             c.motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
@@ -671,79 +600,11 @@ struct ShowcasePanorama: UIViewRepresentable {
     }
 }
 
-/// «Это можно крутить»: рука ходит влево‑вправо, пока не попробовали.
-struct ShowcaseDragHint: View {
-    let text: String
-    var icon = "hand.draw.fill"
-    let shown: Bool
-    @State private var swing = false
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon).font(.subheadline.weight(.semibold))
-                .rotationEffect(.degrees(swing ? 12 : -12))
-                .offset(x: swing ? 6 : -6)
-            Text(text.tr).font(.footnote.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
-            Image(systemName: "arrow.left.and.right").font(.caption.weight(.bold)).opacity(0.85)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14).padding(.vertical, 9)
-        .glassSurface(in: MaketPlate(), tone: .dark)
-        .opacity(shown ? 1 : 0)
-        .animation(.easeOut(duration: 0.4), value: shown)
-        .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { swing = true } }
-        .allowsHitTesting(false)
-    }
-}
-
-/// Горизонтальное перетаскивание поверх карточки. Вертикальный свайп не перехватывает — лента листается как обычно.
-struct HorizontalPan: UIViewRepresentable {
-    var onPan: (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(onPan: onPan) }
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .clear
-        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
-        pan.delegate = context.coordinator
-        view.addGestureRecognizer(pan)
-        return view
-    }
-
-    func updateUIView(_ view: UIView, context: Context) { context.coordinator.onPan = onPan }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var onPan: (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void
-        init(onPan: @escaping (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void) { self.onPan = onPan }
-
-        @objc func pan(_ g: UIPanGestureRecognizer) {
-            let dx = g.translation(in: g.view).x
-            g.setTranslation(.zero, in: g.view)
-            onPan(g.state, dx, g.velocity(in: g.view).x)
-        }
-
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { Self.sideways(g) }
-
-        /// Лента ждёт решения: палец пошёл вбок — крутим модель, вверх‑вниз — листаем ленту.
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            other.view is UIScrollView
-        }
-
-        static func sideways(_ g: UIGestureRecognizer) -> Bool {
-            guard let pan = g as? UIPanGestureRecognizer else { return true }
-            let v = pan.velocity(in: pan.view)
-            return abs(v.x) > abs(v.y) * 1.2
-        }
-    }
-}
-
-/// Живая 3D‑студия: пример квартиры целиком — камера облетает её сама, пальцем можно повернуть.
+/// Живая 3D‑студия: пример квартиры целиком — камера облетает её сама.
 struct ShowcaseStudio: View {
     let active: Bool
     @StateObject private var studio: ProStudioController
     @State private var pivot: SCNNode?
-    @State private var touched = false
 
     @MainActor init(active: Bool) {
         self.active = active
@@ -765,25 +626,8 @@ struct ShowcaseStudio: View {
                     pivot = ShowcaseOrbit.start(camera: studio.camera, in: studio.scene,
                                                 around: SIMD3<Float>(Float(b.minX + b.maxX) / 2, 0, Float(b.minY + b.maxY) / 2), period: 60)
                 }
-                .overlay(alignment: .top) {
-                    ShowcaseDragHint(text: "Крутите квартиру пальцем", shown: !touched).padding(.top, geo.size.height * 0.15)
-                }
-                .overlay(HorizontalPan { state, dx, _ in turn(state, dx: dx) })
         }
         .background(Lux.lightStage)
-    }
-
-    private func turn(_ state: UIGestureRecognizer.State, dx: CGFloat) {
-        guard let pivot else { return }
-        switch state {
-        case .began:
-            touched = true
-            pivot.removeAction(forKey: ShowcaseOrbit.key)
-        case .changed:
-            pivot.eulerAngles.y -= Float(dx) * 0.009
-        default:
-            ShowcaseOrbit.resume(pivot, period: 60, after: 3)
-        }
     }
 }
 
@@ -809,7 +653,7 @@ enum ShowcaseOrbit {
     }
 }
 
-/// SceneKit без своих жестов — для витрины (камеру ведёт витрина или палец через `HorizontalPan`).
+/// SceneKit без своих жестов — для витрины (камеру ведёт витрина).
 struct ShowcaseSceneView: UIViewRepresentable {
     let scene: SCNScene
     let camera: SCNNode
@@ -885,86 +729,5 @@ struct ShowcaseHowto: View {
                 withAnimation(.snappy) { step = (step + 1) % item.steps.count }
             }
         }
-    }
-}
-
-// MARK: - Объёмные значки функций и шагов (для ленты, каталога и Главной)
-
-extension ShowcaseStep {
-    var icon: String {
-        switch self {
-        case .measure: return "viewfinder"
-        case .design: return "paintbrush.pointed.fill"
-        case .smeta: return "rublesign"
-        case .object: return "checklist"
-        }
-    }
-    var palette: IconPalette {
-        switch self {
-        case .measure: return .blue
-        case .design: return .orange
-        case .smeta: return .green
-        case .object: return .violet
-        }
-    }
-}
-
-extension ShowcaseItem.Filter {
-    var icon: String? {
-        switch self {
-        case .all: return "square.grid.2x2.fill"
-        case .repair: return "paintbrush.pointed.fill"
-        case .house: return "house.fill"
-        case .smeta: return "rublesign"
-        case .check: return "checkmark.seal.fill"
-        }
-    }
-}
-
-extension ShowcaseItem {
-    /// Значок функции на объёмной плитке.
-    var symbol: String {
-        switch id {
-        case "scan": return "viewfinder"
-        case "photoRoom": return "camera.aperture"
-        case "house": return "house.fill"
-        case "ar": return "ruler"
-        case "photoScan": return "rotate.3d"
-        case "parcel": return "map.fill"
-        case "apartment": return "square.split.2x2"
-        case "houseRooms": return "square.on.square.dashed"
-        case "design": return "photo.artframe"
-        case "roomDesign": return "wand.and.stars"
-        case "studio": return "cube.fill"
-        case "live360": return "view.3d"
-        case "walk": return "figure.walk"
-        case "reel": return "film.stack.fill"
-        case "finish": return "paintbrush.pointed.fill"
-        case "facade": return "building.2.fill"
-        case "materials": return "square.stack.3d.up.fill"
-        case "docs": return "doc.text.magnifyingglass"
-        case "houseEstimate": return "house.lodge.fill"
-        case "fullEstimate": return "list.bullet.rectangle.fill"
-        case "metal": return "square.3.layers.3d"
-        case "market": return "cart.fill"
-        case "calculators": return "function"
-        case "roomMaterials": return "shippingbox.fill"
-        case "count": return "number"
-        case "purchase": return "bag.fill"
-        case "project": return "folder.fill"
-        case "receipt": return "doc.text.viewfinder"
-        case "quoteCheck": return "checkmark.shield.fill"
-        case "acceptance": return "checkmark.seal.fill"
-        case "helper": return "waveform"
-        case "siri": return "mic.badge.plus"
-        case "engineering": return "bolt.horizontal.fill"
-        default: return step.icon
-        }
-    }
-
-    /// Палитра плитки: у каждой функции своя, соседние — разные.
-    var palette: IconPalette {
-        let index = ShowcaseItem.all.firstIndex { $0.id == id } ?? 0
-        return IconPalette.cycle(index)
     }
 }

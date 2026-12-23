@@ -21,11 +21,6 @@ extension Theme {
     }
 }
 
-/// Фон главной и «Объектов» — тот же ровный бетон, что у всех экранов.
-struct MaketGlassBackground: View {
-    var body: some View { MeshBackground() }
-}
-
 /// Карточка полки и объекта. `dashed` — пунктирный край («Новый объект»).
 struct MaketGlassPanel: ViewModifier {
     var radius: CGFloat = Theme.Radius.card
@@ -359,55 +354,5 @@ extension MaketPath {
         let count = Double(MaketStage.allCases.count)
         let part = current.map { progress($0) } ?? 0
         return min(1, (Double(doneCount) + part) / count)
-    }
-}
-
-// MARK: - Метка «Советуем»
-
-/// Метка в одну строку («Советуем», «Recommended», «Recomendado», «推荐»): никогда не переносится по слогам.
-struct MaketBadge: View {
-    /// Русский ключ.
-    let title: String
-    /// Яркая — жёлтая с чёрным; обычная — на тихой жёлтой подложке.
-    var filled = false
-
-    var body: some View {
-        Text(title.tr)
-            .font(.footnote.weight(.heavy))
-            .foregroundStyle(filled ? Theme.onAccent : Theme.accentDeep)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(filled ? Theme.fill : Theme.accentTint, in: MaketPlate(limit: Theme.Radius.tag))
-    }
-}
-
-/// Название и бейдж в строку; не влезают — бейдж под названием (название не обрезается, бейдж не переносится).
-struct MaketTitleBadge: View {
-    /// Русские ключи.
-    let title: String
-    let badge: String?
-    var font: Font = .headline.weight(.heavy)
-    var filled = false
-
-    var body: some View {
-        if let badge {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    titleText
-                    MaketBadge(title: badge, filled: filled)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    titleText
-                    MaketBadge(title: badge, filled: filled)
-                }
-            }
-        } else {
-            titleText
-        }
-    }
-
-    private var titleText: some View {
-        Text(title.tr).font(font).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
     }
 }

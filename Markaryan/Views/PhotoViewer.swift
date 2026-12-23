@@ -173,7 +173,7 @@ struct MaketPhotoViewer: View {
     private func mine(_ item: AppStore.FoundPhoto) -> Bool { item.object == nil || item.object == store.activeProjectID }
 
     private func place(_ photo: ProjectPhoto) -> String {
-        guard let plan = photo.roomID.flatMap({ id in store.floorPlans.first { $0.id == id } }) else { return store.objectKind.wholeTitle.tr }
+        guard let plan = photo.roomID.flatMap({ id in store.floorPlans.first { $0.id == id } }) else { return store.wholeTitle.tr }
         return photo.wall.map { plan.name.tr + " · " + MaketWalls.title($0) } ?? plan.name.tr
     }
 
@@ -271,7 +271,7 @@ struct PhotoPlaceFields: View {
     var body: some View {
         // Стена — номер в своей комнате: сменили комнату — стену выбирают заново.
         Picker("Комната", selection: Binding(get: { room }, set: { if $0 != room { wall = nil }; room = $0 })) {
-            Text(store.objectKind.wholeTitle.tr).tag(UUID?.none)
+            Text(store.wholeTitle.tr).tag(UUID?.none)
             ForEach(store.floorPlans) { plan in Text(plan.name.tr).tag(Optional(plan.id)) }
         }
         if let plan = room.flatMap({ id in store.floorPlans.first { $0.id == id } }) {

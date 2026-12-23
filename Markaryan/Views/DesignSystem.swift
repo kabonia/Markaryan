@@ -139,11 +139,6 @@ struct MaketRound: InsettableShape {
 
 // MARK: - Фон
 
-/// Переключатель прежнего стиля «Стекло» — оставлен ради снимков «до/после»; вид «Площадка» от него не зависит.
-enum GlassStyle {
-    nonisolated(unsafe) static var on = true
-}
-
 /// Фон экрана — ровный бетон `Theme.background` (вечером графит), без пятен и движения. Ставьте на корни экранов:
 /// `.screenBackground()` или `.background { MeshBackground() }`. Сам заходит под безопасные зоны и не ловит касания.
 struct MeshBackground: View {
@@ -194,6 +189,19 @@ struct MaketList<Content: View>: View {
     var body: some View {
         List { MaketFormRows(evening: scheme == .dark) { content } }
             .maketForm()
+    }
+}
+
+/// Заголовок раздела анкеты — тот же, что над карточками на обычных страницах.
+struct MaketFormHeader: View {
+    private let title: String
+
+    /// Русский ключ.
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink).textCase(nil)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -1044,25 +1052,6 @@ struct CircleGlassButton: View {
     }
 }
 
-/// Плашка для ряда кнопок поверх 3D, фото и камеры: `GlassToolbar { CircleGlassButton(…) … }`.
-struct GlassToolbar<Content: View>: View {
-    var tone: GlassTone = .light
-    var spacing: CGFloat = 4
-    let content: Content
-
-    init(tone: GlassTone = .light, spacing: CGFloat = 4, @ViewBuilder content: () -> Content) {
-        self.tone = tone
-        self.spacing = spacing
-        self.content = content()
-    }
-
-    var body: some View {
-        HStack(spacing: spacing) { content }
-            .padding(.horizontal, 6).padding(.vertical, 5)
-            .glassSurface(in: MaketPlate(), tone: tone)
-    }
-}
-
 // MARK: - Кнопки
 
 /// Вид кнопки: главная — жёлтая с чёрной надписью, вторая — белая с графитовой линией 1,5 (вечером — карточка со
@@ -1776,40 +1765,6 @@ extension HeroImageCard where Accessory == EmptyView, Actions == EmptyView {
     }
 }
 
-/// Кнопка на фото (52 pt): `primary` — жёлтая с чёрным текстом, иначе — графитовая плашка с белым текстом.
-struct HeroButton: View {
-    let title: String
-    let icon: String
-    var primary = false
-    /// Насколько можно ужать подпись, прежде чем обрезать её «…» (две длинные кнопки рядом на узкой карточке — меньше).
-    var minScale: CGFloat = 0.8
-    let action: () -> Void
-
-    init(_ title: String, icon: String, primary: Bool = false, minScale: CGFloat = 0.8, action: @escaping () -> Void) {
-        self.title = title
-        self.icon = icon
-        self.primary = primary
-        self.minScale = minScale
-        self.action = action
-    }
-
-    var body: some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 7) {
-                Image(systemName: icon)
-                Text(title.tr).lineLimit(1).minimumScaleFactor(minScale)
-            }
-            .font(.headline.weight(.heavy))
-            .foregroundStyle(primary ? Theme.onAccent : Color.white)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(primary ? Theme.fill : Theme.darkGlass, in: MaketPlate())
-            .contentShape(MaketPlate())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.96))
-    }
-}
-
 /// Метка на фото: чёрная плашка с белым текстом; `dot` — жёлтая «живая» точка.
 struct HeroTag: View {
     let title: String
@@ -1825,84 +1780,6 @@ struct HeroTag: View {
         .background(Theme.photoTag, in: MaketPlate(limit: 10))
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
-}
-
-// MARK: - Нижний док инструментов
-
-/// Инструмент нижнего дока: подпись (русский ключ), значок, «включён» и действие.
-struct DockItem: Identifiable {
-    let id: String
-    let title: String
-    let icon: String
-    var isOn = false
-    var isEnabled = true
-    let action: () -> Void
-
-    init(_ title: String, icon: String, id: String? = nil, isOn: Bool = false, isEnabled: Bool = true, action: @escaping () -> Void) {
-        self.id = id ?? title + "|" + icon
-        self.title = title
-        self.icon = icon
-        self.isOn = isOn
-        self.isEnabled = isEnabled
-        self.action = action
-    }
-}
-
-/// Нижний док инструментов (редактор плана, студия): графитовая плашка, инструменты со значком и подписью 13;
-/// включённый — жёлтый с чёрным, как вкладка. По центру — главная жёлтая кнопка `primary`.
-/// Ставьте на экране с `.hidesFloatingTabBar()`: `.safeAreaInset(edge: .bottom) { BottomDockBar(items: …, primary: …) }`.
-struct BottomDockBar: View {
-    let items: [DockItem]
-    var primary: DockItem? = nil
-    var tone: GlassTone = .light
-
-    var body: some View {
-        let half = primary == nil ? items.count : (items.count + 1) / 2
-        HStack(spacing: 2) {
-            ForEach(items.prefix(half)) { tool($0, on: $0.isOn) }
-            if let primary { tool(primary, on: true) }
-            ForEach(items.dropFirst(half)) { tool($0, on: $0.isOn) }
-        }
-        .padding(6)
-        .background(Theme.bar, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
-        .padding(.bottom, 8)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
-
-    private func tool(_ item: DockItem, on: Bool) -> some View {
-        Button { Haptics.tap(); item.action() } label: {
-            VStack(spacing: 4) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 21, weight: .semibold))
-                    .frame(height: 25)
-                Text(item.title.tr)
-                    .maketFont(13, .bold, relativeTo: .footnote)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
-            .padding(.horizontal, 2)
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .background {
-                if on { MaketPlate().fill(Theme.fill) }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .disabled(!item.isEnabled)
-        .opacity(item.isEnabled ? 1 : 0.65)
-        .accessibilityAddTraits(item.isOn ? .isSelected : [])
-    }
-}
-
-// MARK: - Профиль в шапке
-
-/// Плитка профиля в шапке — та же, что в общей шапке вкладок (`AvatarButton`), своего размера.
-struct ProfileAvatarButton: View {
-    var size: CGFloat = 44
-
-    var body: some View { AvatarButton(size: size) }
 }
 
 // MARK: - Движение

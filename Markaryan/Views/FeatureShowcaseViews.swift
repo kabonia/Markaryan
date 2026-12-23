@@ -1,42 +1,8 @@
 import SwiftUI
 import UIKit
 
-// MARK: - «Что умеет приложение»: каталог функций — экран «Все функции» и пустой поиск.
-// Сверху — «Лучшее»: настоящие результаты пяти функций (картинки из приложения). Ниже — все функции по шагам проекта
-// и «Инструменты». У каждой функции один дом (шаг или «Инструменты») и цена: «N кр.» или «бесплатно».
-// Функцию открывает тот же пульт, что и раньше (`FeatureLauncher`); «Пример» — посмотреть её вживую в витрине.
-
-/// Где функция живёт в каталоге: шаг проекта или «Инструменты». У каждой функции — ровно один дом.
-enum CatalogHome: Hashable, Identifiable {
-    case stage(ShowcaseStep)
-    case tools
-
-    var id: String {
-        switch self {
-        case .stage(let step): return step.rawValue
-        case .tools: return "tools"
-        }
-    }
-
-    /// По порядку: Обмер → Дизайн → Смета → Проект → Инструменты.
-    static var all: [CatalogHome] { ShowcaseStep.allCases.map { CatalogHome.stage($0) } + [CatalogHome.tools] }
-
-    /// Заголовок раздела (уже переведён): «Шаг 1 · Обмер» или «Инструменты».
-    var heading: String {
-        switch self {
-        case .stage(let step): return String(format: "Шаг %lld · %@".tr, step.number, step.title.tr)
-        case .tools: return "Инструменты".tr
-        }
-    }
-
-    /// Подпись под заголовком (уже переведена).
-    var lead: String {
-        switch self {
-        case .stage(let step): return step.lead.tr
-        case .tools: return "Пригодятся на любом шаге".tr
-        }
-    }
-}
+// MARK: - Цена функции по id её ролика: «Помощь» и «Добавить комнату»
+// Имена, места и цены «Всех функций» и «Поиска» — Core/AppCatalog.
 
 /// Сколько стоит функция — для метки в каталоге.
 enum CatalogPrice: Hashable {
@@ -58,25 +24,7 @@ struct CatalogPriceLabel: Equatable {
     let style: Style
 }
 
-/// Каталог функций: дом каждой функции, порядок разделов, цены и строка «N функций».
 enum FeatureCatalog {
-    /// Инструменты на любой шаг: в каталоге они живут не в шаге проекта, а в «Инструментах»
-    /// (в ленте шага витрины — как раньше, по `ShowcaseItem.step`).
-    static let toolIDs = ["calculators", "ar", "count", "photoScan", "helper", "siri"]
-
-    /// Дом функции в каталоге.
-    static func home(of item: ShowcaseItem) -> CatalogHome {
-        toolIDs.contains(item.id) ? .tools : .stage(item.step)
-    }
-
-    /// Функции раздела по порядку: шаг — без инструментов, «Инструменты» — в порядке `toolIDs`.
-    static func items(in home: CatalogHome) -> [ShowcaseItem] {
-        switch home {
-        case .stage(let step): return step.items.filter { !toolIDs.contains($0.id) }
-        case .tools: return toolIDs.compactMap { id in ShowcaseItem.all.first { $0.id == id } }
-        }
-    }
-
     /// Цена функции витрины по её id. Платное — тот же вид задачи, что и у кнопки внутри функции (`PaidNote`).
     static func price(of id: String) -> CatalogPrice {
         switch id {
@@ -164,8 +112,6 @@ enum FeatureCatalog {
     }
 }
 
-// MARK: - Каталог целиком
-
 // MARK: - Раздел и строка функции
 
 /// Цена функции меткой: жёлтая «4 кредита», чёрная «бесплатно», тихая «Из пакета».
@@ -188,5 +134,3 @@ struct CatalogPriceChip: View {
         }
     }
 }
-
-// MARK: - «Лучшее»: настоящие результаты

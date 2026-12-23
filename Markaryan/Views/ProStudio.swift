@@ -4341,28 +4341,6 @@ struct StudioLabelsOverlay: View {
         .allowsHitTesting(false)
     }
 }
-/// Карточка «Открыть студию» — вход из комнаты, квартиры, дома и главной.
-struct ProStudioCard: View {
-    var subtitle = "Мебель, стены, отделка и размеры — на плане и в 3D"
-    var title = "3D‑студия"
-
-    var body: some View {
-        HStack(spacing: 14) {
-            GradientIconTile("cube.transparent", palette: .green, size: 52)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title.tr).maketFont(17, .bold).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            Text("Открыть").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 14).frame(minHeight: 40)
-                .background(Theme.fill, in: MaketPlate())
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .panelCard(22)
-    }
-}
-
 /// Голос: вид мебели → запись каталога, сначала из подходящих комнате.
 enum StudioVoice {
     /// Сколько шагов «Отменить» было записано, когда пришла последняя команда (`handle`): ответ с «Отменить» — только

@@ -57,82 +57,6 @@ struct MiniMapCanvas: View {
     }
 }
 
-struct PhotoTourPlayer: View {
-    let frames: [PhotoTourFrame]
-    var map: WalkMap?
-    var showMap = true
-    var captions = true
-    var duration = 4.6
-    var paused = false
-    /// Насколько поднять подпись комнаты над низом: под ней кнопки экрана.
-    var captionLift: CGFloat = 0
-    @State private var start = Date()
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: paused || frames.isEmpty)) { context in
-            let t = context.date.timeIntervalSince(start)
-            let p = PhotoTourMath.position(t, count: frames.count, duration: duration, fade: 1.1)
-            GeometryReader { geo in
-                ZStack(alignment: .topLeading) {
-                    Color.black
-                    if !frames.isEmpty {
-                        layer(index: p.i, u: p.u, size: geo.size)
-                        if p.mix > 0 { layer(index: p.next, u: 0, size: geo.size).opacity(p.mix) }
-                        if showMap, let map { minimap(map, i: p.i, next: p.next, mix: p.mix) }
-                    }
-                }
-                .overlay(alignment: .bottomLeading) {
-                    if captions, let map, !frames.isEmpty { caption(map, i: p.i, u: p.u, mix: p.mix) }
-                }
-            }
-            .clipped()
-        }
-        .onAppear { start = Date() }
-        .accessibilityHidden(true)
-    }
-
-    private func layer(index: Int, u: Double, size: CGSize) -> some View {
-        let k = PhotoTourMath.kenBurns(index: index, u: u)
-        return Image(uiImage: frames[index].image).resizable().scaledToFill()
-            .frame(width: size.width, height: size.height)
-            .scaleEffect(k.scale)
-            .offset(x: k.dx * size.width, y: k.dy * size.height)
-            .frame(width: size.width, height: size.height)
-            .clipped()
-    }
-
-    private func minimap(_ map: WalkMap, i: Int, next: Int, mix: Double) -> some View {
-        let pose = blendedPose(i: i, next: next, mix: mix)
-        let b = map.bounds
-        let aspect = min(1.2, max(0.55, CGFloat(max(0.5, b.maxY - b.minY) / max(0.5, b.maxX - b.minX))))
-        return MiniMapCanvas(map: map, pose: pose, current: mix > 0.5 ? frames[next].room : frames[i].room)
-            .frame(width: 104, height: 104 * aspect)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .padding(4)
-            .glassCard(radius: 16)
-            .padding(10)
-    }
-
-    private func blendedPose(i: Int, next: Int, mix: Double) -> WalkPose? {
-        guard let a = frames[i].pose else { return nil }
-        guard let b = frames[next].pose, mix > 0 else { return a }
-        return PhotoTourMath.lerp(a, b, WalkMap.smooth(mix))
-    }
-
-    @ViewBuilder private func caption(_ map: WalkMap, i: Int, u: Double, mix: Double) -> some View {
-        if let r = frames[i].room, map.rooms.indices.contains(r) {
-            let room = map.rooms[r]
-            Text(room.name + " · " + Units.area(room.area))
-                .font(.system(.subheadline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .glassSurface(in: MaketPlate())
-                .padding(12)
-                .padding(.bottom, captionLift)
-                .opacity(min(1, u * 5) * (1 - mix))
-        }
-    }
-}
-
 // MARK: - Кадры прогулки во весь экран (или фото дома)
 // Сами сменяются, как фильм; «Вперёд» и «Назад» — шаг к другой точке, палец — осмотреться (кадр шире экрана). Отправить: ссылкой,
 // видео, картинками.
@@ -796,4 +720,3 @@ struct MyFileThumb: View {
             .accessibilityLabel(item.isVideo ? "Видео" : "Кадр")
     }
 }
-

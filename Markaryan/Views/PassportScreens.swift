@@ -24,25 +24,33 @@ struct ObjectPassportView: View {
 
     var body: some View {
         MaketForm {
-            Section("Объект") {
-                TextField("Название объекта", text: $store.passport.name).focused($typing)
-                TextField("Площадь, м²", text: $store.passport.area).keyboardType(.decimalPad).focused($typing)
+            Section {
+                TextField("Название объекта", text: $store.passport.name).font(.headline).focused($typing)
+                LabeledContent("Площадь, м²") {
+                    TextField("впишите", text: $store.passport.area).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($typing)
+                        .accessibilityLabel(Text("Площадь, м²"))
+                }
                 if let measured {
                     Button { Haptics.selection(); store.passport.area = measured } label: {
                         Label(String(format: "Вписать по обмеру: %@ м²".tr, measured), systemImage: "ruler")
                     }
                 }
                 Picker("Что сейчас делают", selection: $store.passport.stage) { ForEach(stages, id: \.self) { Text($0.tr).tag($0) } }
+            } header: {
+                MaketFormHeader("Объект")
             }
             PassportAddressSection()
             ObjectKindPassportSection()
             Section { rows }
-                .listRowInsets(EdgeInsets())
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .listRowSeparator(.hidden)
             Section { SiteWeatherCard() }
                 .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-            Section("Заметка") {
+            Section {
                 TextEditor(text: $store.passport.notes).frame(minHeight: 110).focused($typing)
                     .accessibilityLabel(Text("Заметка"))
+            } header: {
+                MaketFormHeader("Заметка")
             }
             if store.inObject {
                 Section { ObjectBackupCard() }
@@ -172,7 +180,7 @@ private struct PassportAddressSection: View {
                 ShareLink(item: shareText) { Label("Отправить адрес", systemImage: "square.and.arrow.up") }
             }
         } header: {
-            Text("Адрес объекта")
+            MaketFormHeader("Адрес")
         }
     }
 

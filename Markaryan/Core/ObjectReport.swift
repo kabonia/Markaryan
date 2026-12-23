@@ -8,9 +8,8 @@ enum ObjectReport {
         var address = ""
         /// Площадь, как её записал человек: «54».
         var area = ""
-        var stage = ""
-        /// Готовность: 0…1.
-        var progress = 0.0
+        /// Где мы сейчас — теми же словами, что на «Доме»: «Этап 5 из 6 · Ремонт · работ сделано 40 %». Уже переведено.
+        var ready = ""
         var stages: [(title: String, done: Bool)] = []
         var budget: [ContractorKit.BudgetLine] = []
         /// Последняя запись дневника: дата — строкой.
@@ -24,8 +23,7 @@ enum ObjectReport {
         var out = [ScreenText.fill("Отчёт по объекту «%@»", input.name)]
         if !input.address.isEmpty { out.append(tr("Адрес") + ": " + input.address) }
         if !input.area.isEmpty { out.append(tr("Площадь") + ": " + input.area + " " + tr("м²")) }
-        let ready = ScreenText.fill("готово %@ %%", String(Int((min(1, max(0, input.progress)) * 100).rounded())))
-        out.append(input.stage.isEmpty ? ScreenText.sentence(ready) : tr("Этап") + ": " + tr(input.stage) + " · " + ready)
+        if !input.ready.isEmpty { out.append(input.ready) }
         if !input.stages.isEmpty { out += ["", tr("Этапы") + ":"] + input.stages.map { ($0.done ? "✓ " : "○ ") + tr($0.title) } }
         let budget = input.budget.filter { $0.planned > 0 || $0.actual > 0 }
         if money == .all && !budget.isEmpty {

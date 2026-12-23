@@ -215,7 +215,6 @@ struct ProjectWorkspace: Codable, Identifiable {
     var progress: Double {
         milestones.isEmpty ? 0 : Double(milestones.filter(\.completed).count) / Double(milestones.count)
     }
-    var nextMilestone: ProjectMilestone? { milestones.first { !$0.completed } }
     var budgetPlanned: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.planned } }
     var budgetActual: Double { budgetItems.filter(\.included).reduce(0) { $0 + $1.actual } }
 }

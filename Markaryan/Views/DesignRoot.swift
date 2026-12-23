@@ -69,7 +69,7 @@ private struct DesignRooms: View {
     private func name(_ choice: DesignTab.Choice, _ plans: [FloorPlan]) -> String {
         switch choice {
         case .room(let id): return plans.first { $0.id == id }?.name.tr ?? ""
-        case .whole: return store.objectKind.wholeTitle.tr
+        case .whole: return store.wholeTitle.tr
         }
     }
 
@@ -112,7 +112,7 @@ private struct DesignRooms: View {
 
     private var whole: some View {
         let area = store.floorPlans.reduce(0) { $0 + $1.area }
-        return card(place: .objectMap, tag: store.objectKind.wholeTitle.tr + " · " + Units.area(area, digits: 0), more: "Все комнаты вместе") {
+        return card(place: .objectMap, tag: store.wholeTitle.tr + " · " + Units.area(area, digits: 0), more: "Все комнаты вместе") {
             MaketModelView(layout: MaketLayout.cached(store.floorPlans), threeD: true, selected: .constant(nil), showChips: false, interactive: false,
                            insets: EdgeInsets(top: 48, leading: 14, bottom: 14, trailing: 14))
                 .frame(maxWidth: .infinity).background(Theme.panelRaised)

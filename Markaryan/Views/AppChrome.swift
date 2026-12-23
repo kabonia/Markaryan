@@ -323,54 +323,6 @@ extension View {
     func appearanceRoot() -> some View { modifier(AppearanceRootModifier()) }
 }
 
-// MARK: - Чип «☀ 12:00 / ☾ 18:40»
-
-/// Чип оформления в шапке «Дома»: солнце или луна и время. Касание — «День» ⇄ «Вечер».
-struct DayEveningChip: View {
-    @ObservedObject private var appearance = AppearanceCenter.shared
-
-    init() {}
-
-    var body: some View {
-        let evening = appearance.isEvening
-        Button {
-            Haptics.selection()
-            appearance.toggleDayEvening()
-        } label: {
-            TimelineView(.everyMinute) { context in
-                HStack(spacing: 6) {
-                    Image(systemName: evening ? "moon.stars.fill" : "sun.max.fill")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(Theme.ink)
-                        .symbolEffect(.bounce, value: evening)
-                    Text(verbatim: Self.clock.string(from: context.date))
-                        .font(.footnote.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 34)
-                .glassPanel(in: MaketPlate(), chip: true)
-                .contentShape(Rectangle())
-            }
-            .tapArea(5)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .accessibilityLabel(evening ? Text("Оформление: Вечер") : Text("Оформление: День"))
-        .accessibilityHint(Text("Переключает День и Вечер"))
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
-
-    /// «18:40» — 24 часа на любом языке, как на макете.
-    private static let clock: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
-}
-
 // MARK: - Баланс в шапке
 
 /// Плитка кредитов в шапке вкладок: число крупно, слово под ним («21 / кредит»), тихая жёлтая. Пока баланс грузится —

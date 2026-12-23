@@ -108,21 +108,6 @@ enum Icon3D {
     }
 }
 
-/// Значок функции по SF Symbol вне `GradientIconTile`: кадр её ролика. Ролика нет — пусто; вызывающий показывает
-/// свой SF Symbol (`Icon3DImage.has(symbol)`).
-struct Icon3DImage: View {
-    let symbol: String
-    var size: CGFloat = 52
-
-    static func has(_ symbol: String) -> Bool { MaketShelfClip.forSymbol(symbol) != nil }
-
-    var body: some View {
-        if let clip = MaketShelfClip.forSymbol(symbol) {
-            MaketShelfClipIcon(name: clip, size: size, playing: true)
-        }
-    }
-}
-
 // MARK: - Какая функция за каким значком
 
 /// Таблица «значок → функция»: по картинке прежнего набора `i3d_…` и по частым SF Symbols находится имя функции
@@ -181,17 +166,5 @@ enum GlassIcon {
     static func name(forSymbol symbol: String, size: CGFloat) -> String? {
         guard size >= Icon3D.minSize, let name = glass(forSymbol: symbol) else { return nil }
         return MaketShelfClip.forGlass(name) == nil ? nil : name
-    }
-}
-
-/// Плитка функции по имени `glass-…`: ролик функции (мельче 36 pt — его кадр), углы срезаны скруглением плитки.
-struct GlassIconImage: View {
-    let name: String
-    var size: CGFloat = 52
-    /// Скругление; по умолчанию — как у плиток приложения.
-    var radius: CGFloat? = nil
-
-    var body: some View {
-        MaketShelfClipIcon(name: MaketShelfClip.forGlass(name) ?? name, size: size, playing: true, radius: radius)
     }
 }

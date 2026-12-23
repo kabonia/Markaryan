@@ -236,13 +236,17 @@ struct NewObjectPage: View {
 
     var body: some View {
         MaketForm {
-            Section("Название") {
+            Section {
                 TextField("Например: Квартира на Ленина", text: $name)
                     .font(.headline).focused($naming).submitLabel(.done).onSubmit { create() }
+            } header: {
+                MaketFormHeader("Название")
             }
             ObjectKindFormSection(kind: $kind, floor: $floor, hint: hint)
-            Section("Адрес") {
+            Section {
                 TextField("Адрес или район — по желанию", text: $address)
+            } header: {
+                MaketFormHeader("Адрес")
             }
         }
         .maketPinned {

@@ -13,21 +13,12 @@ extension AppStore {
     /// Комнаты объекта: id → название на языке интерфейса.
     var roomNames: [UUID: String] { Dictionary(floorPlans.map { ($0.id, $0.name.tr) }, uniquingKeysWith: { first, _ in first }) }
 
-    /// Объект целиком — его словом (русский ключ): «Вся квартира», «Весь дом», «Всё помещение».
-    private var wholeName: String {
-        switch objectKind {
-        case .apartment: return "Вся квартира"
-        case .house: return "Весь дом"
-        case .premises: return "Всё помещение"
-        }
-    }
-
     /// Место приёмки: комната, а без неё — объект целиком.
     func acceptancePlace(_ roomID: UUID?) -> AcceptancePlace {
         guard let plan = roomID.flatMap({ id in floorPlans.first { $0.id == id } }) else {
             // Комнату удалили — её акт и замечания остаются её, а не всего объекта.
             if let roomID { return AcceptancePlace(roomID: roomID, name: objectWorks.acts.first { $0.roomID == roomID }?.room ?? "Комната".tr) }
-            return AcceptancePlace(roomID: nil, name: wholeName.tr, kind: .whole, rooms: floorPlans.map { acceptancePlace($0.id) })
+            return AcceptancePlace(roomID: nil, name: wholeTitle.tr, kind: .whole, rooms: floorPlans.map { acceptancePlace($0.id) })
         }
         let kind: AcceptancePlace.Kind
         switch RoomKind.detect(plan: plan, proposal: plan.proposals.last) {

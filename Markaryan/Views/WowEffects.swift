@@ -107,47 +107,6 @@ extension View {
     func wowFlySource(_ key: String) -> some View { modifier(WowFlySourceModifier(key: key)) }
 }
 
-// MARK: - Медленный наезд на фото героя
-
-/// Фото героя: при появлении «садится» (1.12 → 1 за 0,9 с), затем очень медленно дышит (Ken Burns, 14 с)
-/// и смещается при прокрутке (параллакс).
-struct WowKenBurns: View {
-    let image: Image
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var settled = false
-    @State private var drift = false
-
-    var body: some View {
-        image.resizable().scaledToFill()
-            .scaleEffect(settled || reduceMotion ? 1 : 1.12)
-            .scaleEffect(drift ? 1.06 : 1)
-            .offset(x: drift ? -10 : 0, y: drift ? -6 : 0)
-            .scrollTransition(.interactive) { content, phase in
-                content
-                    .scaleEffect(1 + abs(phase.value) * 0.06)
-                    .offset(y: phase.value * 18)
-            }
-            .onAppear(perform: start)
-            .accessibilityHidden(true)
-    }
-
-    private func start() {
-        guard !reduceMotion else { return }
-        withAnimation(.easeOut(duration: 0.9)) { settled = true }
-        withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) { drift = true }
-    }
-}
-
-@MainActor enum WowAssets {
-    /// Прозрачная картинка 1×1: карточка героя рисует подписи и кнопки, а фото с наездом лежит под ней.
-    static let clear: Image = {
-        let format = UIGraphicsImageRendererFormat.default()
-        format.opaque = false
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { _ in }
-        return Image(uiImage: image)
-    }()
-}
-
 // MARK: - Полёт предмета из каталога на план
 
 /// Полёты миниатюр каталога: откуда (кадр карточки) и куда (точка предмета в 3D или середина сцены).

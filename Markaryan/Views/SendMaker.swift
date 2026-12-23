@@ -176,9 +176,9 @@ enum SendItem {
         var input = ObjectReport.Input(name: store.projectDisplayName)
         input.address = store.passport.address
         input.area = store.passport.area
-        input.stage = store.passport.stage
-        input.progress = store.projectProgress
-        input.stages = store.milestones.map { (title: $0.title, done: $0.completed) }
+        let path = MaketPath.active(store), readiness = path.readiness
+        input.ready = [readiness.title, readiness.note()].compactMap { $0 }.joined(separator: " · ")
+        input.stages = MaketStage.allCases.map { (title: $0.title, done: path.isDone($0)) }
         input.budget = store.budgetItems.filter(\.included).map { ContractorKit.BudgetLine(title: $0.title, planned: $0.planned, actual: $0.actual) }
         input.last = store.diary.first.map { (date: $0.date.formatted(date: .abbreviated, time: .omitted), text: $0.text) }
         input.footer = Brand.shareFooter

@@ -18,7 +18,7 @@ struct ApartmentPage: View {
                 MaketEmptyState(clip: "apartment", title: "Комнат пока нет", text: "Добавьте первую — макет и план соберутся сами.",
                                 button: "Добавить комнату", icon: "plus", page: true) { open(.addRoom) }
                     .maketHeader {
-                        MaketTopBar(title: store.objectKind.wholeTitle.tr, subtitle: store.projectDisplayName, back: { dismiss() }) { EmptyView() }
+                        MaketTopBar(title: store.wholeTitle.tr, subtitle: store.projectDisplayName, back: { dismiss() }) { EmptyView() }
                     }
             }
         }
@@ -117,7 +117,7 @@ private struct ApartmentPageBody: View {
         let insets = EdgeInsets(top: 12, leading: threeD ? 4 : 30, bottom: 12, trailing: 4)
         return ZStack(alignment: .topTrailing) {
             MaketModelView(layout: layout, rooms: threeD ? MaketRoomInfo.all(plans: apartment.rooms, tasks: store.projectTasks, works: store.objectWorks) : [],
-                           threeD: threeD, selected: $selected, showChips: threeD, insets: insets)
+                           threeD: threeD, selected: $selected, showChips: threeD, numbers: numbers, insets: insets)
                 .overlay { if !threeD { ApartmentNumbers(layout: layout, numbers: numbers, selected: selected, insets: insets) } }
             MaketSegments(selection: $threeD, items: [(false, "2D", nil), (true, "3D", nil)])
         }
