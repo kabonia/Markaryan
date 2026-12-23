@@ -312,7 +312,10 @@ extension MoneyLedger {
             }
             guard changed else { continue }
             items[i].setShares(list + new, now: now)
-            if let own = transfer.itemID, items[i].id == own, let name = lines.first?.article, name != items[i].title { items[i] = items[i].renamed(name) }
+            // «Мастер: Иван» → «Мастер: Пётр»; название, которое вписал человек, остаётся.
+            if let own = transfer.itemID, items[i].id == own, let name = lines.first?.article, name != items[i].title, items[i].title.contains(": ") {
+                items[i] = items[i].renamed(name)
+            }
             if !new.isEmpty { items[i].included = true }
         }
         dropBare(transfer)

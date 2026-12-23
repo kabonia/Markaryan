@@ -317479,6 +317479,29 @@
           }
         }
       }
+    },
+    "Мастер: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tradesman: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profesional: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅：%@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -484,6 +484,10 @@ do {
     ledger.put(bid("Олег", 450_000), now: t0 + 3)
     ledger.put(bid("Иван", 430_000), now: t0 + 4)
     check(plan(ledger) == 930_000 && ledger.item("tender-7")?.title == "Подрядчик: Иван", "мастера сменили — строка одна")
+    var own = ledger
+    own.updateItem("tender-7", title: "Наш мастер")
+    own.put(bid("Пётр", 440_000), now: t0 + 5)
+    check(own.item("tender-7")?.title == "Наш мастер" && own.item("tender-7")?.planned == 440_000, "своё название статьи остаётся")
     ledger.put(bid("Иван", 430_000), answer: .replace, now: t0 + 5)
     near(plan(ledger), 430_000, "вместо сметы")
     check(ledger.question(roomsEstimate)?.kind == .estimate, "и смету поверх цены мастера молча не прибавим")

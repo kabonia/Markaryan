@@ -200,7 +200,8 @@ struct MoneyUndo {
 
     /// Выбрали мастера в «Сравнить цены мастеров»: его сумма — своей статьёй.
     func bidTransfer(id: String, name: String, sum: Double) -> BudgetTransfer {
-        BudgetTransfer(source: BudgetTransfer.bid(id), scope: .extra, lines: [BudgetTransfer.Line(article: String(format: "Подрядчик: %@".tr, name), amount: sum)], itemID: "tender-" + id)
+        let line = BudgetTransfer.Line(article: String(format: "Мастер: %@".tr, name), amount: sum)
+        return BudgetTransfer(source: BudgetTransfer.bid(id), scope: .extra, lines: [line], itemID: "tender-" + id)
     }
 
     /// Выбранная мебель: по комнатам заменяет мебель сметы. `key` — строка прежней версии.
