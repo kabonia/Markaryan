@@ -116,20 +116,17 @@ struct LiveHomeView: View {
         .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 
-    /// Только для снимков экрана: к какому месту главной прокрутить при открытии (`maket-home-shelves`).
-    @MainActor static var shotScrollTarget: String?
-
     private var homeBody: some View {
         let first = firstRun
         let blank = isBlank
         let path = MaketPath.active(store)
-        return routes(ScrollViewReader { scroll in ScrollView {
+        return routes(ScrollViewReader { _ in ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 MaketHomeHeader(
                     scroll: headerScroll,
                     showsCredits: Self.hasBilling && billing.me?.enabled != false,
                     credits: billing.me?.credits,
-                    openProfile: { store.tab = 4 },
+                    openProfile: { AppNavigator.shared.open(.profile) },
                     openCredits: { showCredits = true },
                     openHistory: { showCreditsHistory = true },
                     openPayments: { showBilling = true },
@@ -160,10 +157,6 @@ struct LiveHomeView: View {
             .tileScope("liveHome")
             .readableWidth()
         }
-        .onAppear {
-            guard let target = Self.shotScrollTarget else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { scroll.scrollTo(target, anchor: .top) }
-        }
         // Верх ленты — от него шапка меряет прокрутку; под часами вуаль, пока лента прокручена.
         .overlay(alignment: .top) { MaketHomeTopEdge(scroll: headerScroll, topPadding: 4) }
         .coordinateSpace(.named(MaketHeaderScroll.space))
@@ -186,8 +179,6 @@ struct LiveHomeView: View {
         }
         // «Открой 3D‑студию», ссылка feature/<id> — помощник просит открыть функцию: тот же пульт. Только у главной,
         // чтобы блок объекта во вкладке «Объекты» не открыл ту же функцию второй раз.
-        .onChange(of: helper.pendingFeature) { _, id in openPending(id) }
-        .onAppear { openPending(helper.pendingFeature) }
         // Удалили объект, комнату или файл — напоминание о скане перечитывается сразу.
         .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in
             unsentScans = HouseScanStore.pending().count
@@ -246,8 +237,7 @@ struct LiveHomeView: View {
         let layout = MaketLayout(plans: store.floorPlans)
         return VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                LinearGradient(colors: [Theme.Glass.fillTop.opacity(0.45), Theme.accentTint.opacity(0.45)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                Theme.panelRaised
                 if layout.isEmpty {
                     MaketEmptyPlot(size: 150).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -266,7 +256,7 @@ struct LiveHomeView: View {
                         }
                         .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).frame(height: 34)
-                        .glassSurface(in: Capsule())
+                        .glassSurface(in: MaketPlate())
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.94))
                     .accessibilityLabel(Text("Квартира в 3D на весь экран"))
@@ -295,12 +285,12 @@ struct LiveHomeView: View {
         case nil: title = "Всё готово".tr
         }
         return HStack(spacing: 7) {
-            Circle().fill(Theme.accent).frame(width: 8, height: 8)
-                .overlay(Circle().stroke(Theme.accent.opacity(0.4), lineWidth: 3).scaleEffect(1.8))
+            Circle().fill(Theme.pick).frame(width: 8, height: 8)
+                .overlay(Circle().stroke(Theme.pick.opacity(0.4), lineWidth: 3).scaleEffect(1.8))
             Text(title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accentDeep).lineLimit(1)
         }
         .padding(.leading, 11).padding(.trailing, 13).frame(height: 34)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
     }
 
     private func progressInfo(_ path: MaketPath) -> some View {
@@ -311,9 +301,9 @@ struct LiveHomeView: View {
             HStack(alignment: .bottom) {
                 HStack(alignment: .lastTextBaseline, spacing: 2) {
                     MaketCountUp(value: Double(percent)) { String(Int($0.rounded())) }
-                        .font(.system(size: 44, weight: .heavy)).tracking(-1.6)
-                        .foregroundStyle(Theme.accentGradient)
-                    Text(verbatim: "%").font(.system(size: 22, weight: .bold)).foregroundStyle(Theme.accentDeep)
+                        .maketFont(44, .heavy, relativeTo: .largeTitle).tracking(-1.6)
+                        .foregroundStyle(Theme.ink)
+                    Text(verbatim: "%").maketFont(22, .bold, relativeTo: .title3).foregroundStyle(Theme.accentDeep)
                     Text("готово").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.leading, 6)
                 }
                 .accessibilityElement(children: .ignore)
@@ -321,14 +311,14 @@ struct LiveHomeView: View {
                 Spacer(minLength: 6)
                 if let days {
                     VStack(alignment: .trailing, spacing: 3) {
-                        Text("до сдачи").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                        Text("до сдачи").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                         HStack(spacing: 5) {
                             Image(systemName: "clock").font(.caption.weight(.bold))
                             Text(String(format: "%lld дн.".tr, days)).font(.subheadline.weight(.bold))
                         }
                         .foregroundStyle(Theme.warning)
                         .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Theme.Glass.sandGlow.opacity(0.14), in: Capsule())
+                        .background(Theme.Glass.sandGlow.opacity(0.14), in: MaketPlate())
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -362,14 +352,14 @@ struct LiveHomeView: View {
                     .frame(width: 48, height: 48)
                     .background(Theme.Glass.sandGlow.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(kicker).font(.caption.weight(.semibold)).foregroundStyle(next.item.alert ? Theme.danger : Theme.warning).lineLimit(1).minimumScaleFactor(0.75)
-                    Text(next.item.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(kicker).font(.footnote.weight(.semibold)).foregroundStyle(next.item.alert ? Theme.danger : Theme.warning).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(next.item.title).maketFont(17, .semibold).foregroundStyle(Theme.ink).lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 6)
                 Text(next.item.button.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 16).frame(height: 40)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
                     .maketShine()
             }
             .padding(14)
@@ -387,7 +377,7 @@ struct LiveHomeView: View {
         let money = path.planned > 0 ? LiveHomeMoney.short(path.planned) : "не посчитана".tr
         let work = path.current.map { String(format: "этап %lld из %lld".tr, $0.number, MaketStage.allCases.count) } ?? "всё готово".tr
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Всё для объекта".tr.uppercased()).font(.system(size: 13, weight: .bold)).tracking(0.5)
+            Text("Всё для объекта".tr).maketFont(13, .bold, relativeTo: .footnote).tracking(0.5)
                 .foregroundStyle(Theme.faint).padding(.horizontal, 4).padding(.top, 8)
                 .accessibilityAddTraits(.isHeader)
             MaketGlassShelf(title: "Обмер и 3D", status: measured, tone: .mint, items: [
@@ -498,9 +488,7 @@ struct LiveHomeView: View {
                 .clipped()
                 .overlay(alignment: .topLeading) {
                     if let badge {
-                        Text(badge.tr).font(.caption2.weight(.bold)).foregroundStyle(Color.white)
-                            .padding(.horizontal, 8).frame(minHeight: 22)
-                            .background(Theme.accentDeep, in: Capsule())
+                        MaketTag(badge)
                             .padding(8)
                     }
                 }
@@ -512,7 +500,7 @@ struct LiveHomeView: View {
             }
             // Тот же размер, что у прежних плашек: заголовок на том же месте, ролик — вместо значка.
             .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .softCard(radius: 26)
         }
         .buttonStyle(PremiumCardPressStyle())
@@ -532,7 +520,7 @@ struct LiveHomeView: View {
                         Label("Пример", systemImage: "play.fill")
                             .font(.subheadline.weight(.bold)).foregroundStyle(Color.white)
                             .padding(.horizontal, 12).frame(minHeight: 34)
-                            .background(Theme.heroShade, in: Capsule())
+                            .background(Theme.heroShade, in: MaketPlate())
                             .padding(14)
                     }
                     .frame(height: 190)
@@ -552,9 +540,9 @@ struct LiveHomeView: View {
                 }
                 .padding(16)
             }
-            .glassPanel(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
             .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)
         }
     }
@@ -583,7 +571,7 @@ struct LiveHomeView: View {
                         Button { Haptics.tap(); showIdeas = true } label: {
                             Image(uiImage: image).resizable().scaledToFill()
                                 .frame(width: 150, height: 190)
-                                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                                 .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 5)
                         }
                         .buttonStyle(PremiumCardPressStyle())
@@ -671,7 +659,7 @@ struct LiveHomeView: View {
         case .start: showStart = true
         case .scan: scan()
         case .feature(let id): open(id)
-        case .tab(let tab): if tab == 1 { MoneyHubSection.estimate.open(in: store) } else { store.tab = tab }
+        case .tab(let tab): AppNavigator.shared.open(tab == 1 ? .estimate : .tab(AppTab(rawValue: tab) ?? .home))
         case .object: showObject = true
         }
     }
@@ -694,7 +682,7 @@ struct LiveHomeView: View {
 
     /// Скан комнаты; камера запрещена — «Нет доступа к камере» с настройками и вводом размеров.
     private func scan() {
-        if MaketCamera.gate { cameraBlocked = true } else { store.showRoomScan = true }
+        AppNavigator.shared.open(.scanRoom)
     }
 
     // MARK: Пульт функций

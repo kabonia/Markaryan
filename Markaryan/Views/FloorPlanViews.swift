@@ -49,13 +49,13 @@ struct FloorPlanCanvas: View {
             }
             // AI zones
             if let proposal {
-                let zoneColors: [Color] = [.orange, .blue, .green, .purple, .pink, .teal]
+                let zoneColors = [IconPalette.orange, .blue, .green, .violet, .pink, .teal].map(\.deep)
                 for (index, zone) in proposal.zones.enumerated() {
                     let rect = CGRect(origin: pt(zone.x - zone.width / 2, zone.y - zone.depth / 2), size: CGSize(width: CGFloat(zone.width) * scale, height: CGFloat(zone.depth) * scale))
                     let color = zoneColors[index % zoneColors.count]
                     context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(color.opacity(0.10)))
                     context.stroke(Path(roundedRect: rect, cornerRadius: 6), with: .color(color.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    if !compact { context.draw(Text(zone.name.uppercased()).font(.system(size: 8, weight: .bold)).foregroundColor(color.opacity(0.9)), at: CGPoint(x: rect.minX + 4, y: rect.minY + 4), anchor: .topLeading) }
+                    if !compact { context.draw(Text(zone.name).font(.system(size: 8, weight: .bold)).foregroundColor(color.opacity(0.9)), at: CGPoint(x: rect.minX + 4, y: rect.minY + 4), anchor: .topLeading) }
                 }
             }
             // Scanned furniture (only when no AI concept is shown)
@@ -191,8 +191,8 @@ enum FurnitureStyle {
         case "washer", "boiler": return Color(red: 0.62, green: 0.70, blue: 0.80)
         case "mirror", "towel", "accessory": return Color(red: 0.78, green: 0.80, blue: 0.82)
         case "pendant", "sconce", "floorlamp", "hiddenlight", "light": return Color(red: 0.95, green: 0.82, blue: 0.45)
-        case "sofa": return Color(red: 0.55, green: 0.66, blue: 0.62)
-        case "bed": return Color(red: 0.72, green: 0.66, blue: 0.80)
+        case "sofa": return Color(red: 0.66, green: 0.68, blue: 0.71)
+        case "bed": return Color(red: 0.76, green: 0.74, blue: 0.70)
         case "table", "desk": return Color(red: 0.80, green: 0.66, blue: 0.48)
         case "chair": return Color(red: 0.86, green: 0.76, blue: 0.62)
         case "storage": return Color(red: 0.70, green: 0.62, blue: 0.55)
@@ -237,7 +237,7 @@ struct PlanMeasurementsView: View {
                 }
                 if !walls.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("ПО СТЕНАМ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                        Text("ПО СТЕНАМ").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                         FloorPlanCanvas(plan: plan, wallNumbers: true)
                             .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

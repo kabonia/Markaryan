@@ -36,7 +36,7 @@ struct SiteWeatherDay: Identifiable, Equatable {
         return "Можно бетонировать, вести кладку и кровельные работы."
     }
     var color: Color {
-        switch verdict { case .good: return Theme.success; case .caution: return Theme.orangeSoft; case .bad: return Theme.danger }
+        switch verdict { case .good: return Theme.success; case .caution: return Theme.warning; case .bad: return Theme.danger }
     }
     var symbol: String {
         if precipitation >= 5 || rainChance >= 70 { return "cloud.rain.fill" }
@@ -130,8 +130,8 @@ struct SiteWeatherCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label(String(format: "Погода на стройке · %@".tr, place.name).uppercased(), systemImage: "cloud.sun.fill")
-                    .font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(Theme.muted).lineLimit(1)
+                Label(String(format: "Погода на стройке · %@".tr, place.name), systemImage: "cloud.sun.fill")
+                    .font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).lineLimit(1)
                 Spacer()
                 if model.days.isEmpty && !model.failed { ProgressView().controlSize(.small).tint(Theme.orange) }
             }
@@ -142,19 +142,19 @@ struct SiteWeatherCard: View {
                         Text("\(Int(today.maxTemp.rounded()))° / \(Int(today.minTemp.rounded()))°").font(.title2.bold()).monospacedDigit()
                         HStack(spacing: 6) {
                             Circle().fill(today.color).frame(width: 7, height: 7)
-                            Text(today.verdictTitle.tr).font(.caption.weight(.semibold)).foregroundStyle(today.color)
+                            Text(today.verdictTitle.tr).font(.footnote.weight(.semibold)).foregroundStyle(today.color)
                         }
                     }
                     Spacer(minLength: 0)
                 }
-                Text(today.advice.tr).font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                Text(today.advice.tr).font(.footnote).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 0) {
                     ForEach(model.days.dropFirst()) { day in
                         VStack(spacing: 6) {
-                            Text(day.date.formatted(.dateTime.weekday(.abbreviated))).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text(day.date.formatted(.dateTime.weekday(.abbreviated))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                             Image(systemName: day.symbol).symbolRenderingMode(.multicolor).font(.callout)
-                            Text("\(Int(day.maxTemp.rounded()))°").font(.caption.weight(.semibold)).monospacedDigit()
-                            Capsule().fill(day.color).frame(width: 18, height: 4)
+                            Text("\(Int(day.maxTemp.rounded()))°").font(.footnote.weight(.semibold)).monospacedDigit()
+                            MaketPlate().fill(day.color).frame(width: 18, height: 4)
                         }
                         .frame(maxWidth: .infinity)
                         .accessibilityElement(children: .ignore)
@@ -165,7 +165,7 @@ struct SiteWeatherCard: View {
                 HStack {
                     Text("Прогноз недоступен без интернета.").font(.footnote).foregroundStyle(Theme.muted)
                     Spacer()
-                    Button("Повторить") { Task { await model.load(place, force: true) } }.font(.footnote.weight(.semibold))
+                    Button("Повторить") { Task { await model.load(place, force: true) } }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
         }

@@ -22,10 +22,10 @@ struct DesignPresentationContent {
 enum DesignPresentationPDF {
     private static let page = CGRect(x: 0, y: 0, width: 842, height: 595)
     private static let margin: CGFloat = 36
-    private static let ink = UIColor(red: 0.12, green: 0.13, blue: 0.13, alpha: 1)
-    private static let muted = UIColor(red: 0.45, green: 0.46, blue: 0.45, alpha: 1)
-    private static let accent = Brand.markGreenText
-    private static let paper = UIColor(red: 0.975, green: 0.968, blue: 0.955, alpha: 1)
+    private static let ink = Brand.markInk
+    private static let muted = UIColor(red: 0.333, green: 0.345, blue: 0.365, alpha: 1)
+    private static let accent = Brand.markInk
+    private static let paper = UIColor(red: 0.969, green: 0.965, blue: 0.953, alpha: 1)
 
     static func render(_ content: DesignPresentationContent) throws -> URL {
         let safe = content.proposal.title.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-").prefix(40)
@@ -61,7 +61,7 @@ enum DesignPresentationPDF {
             }
             func header(_ eyebrow: String, _ title: String) {
                 text(eyebrow.uppercased(), CGRect(x: margin, y: 28, width: 500, height: 14), .systemFont(ofSize: 8.5, weight: .bold), accent)
-                text(title, CGRect(x: margin, y: 42, width: 700, height: 30), .systemFont(ofSize: 20, weight: .bold))
+                text(title, CGRect(x: margin, y: 42, width: 700, height: 30), .systemFont(ofSize: 20, weight: .heavy))
             }
             func footer(dark: Bool = false) {
                 let color = dark ? UIColor(white: 1, alpha: 0.7) : muted
@@ -87,8 +87,8 @@ enum DesignPresentationPDF {
                 UIColor.black.withAlphaComponent(0.42).setFill()
                 context.fill(CGRect(x: 0, y: page.height * 0.52, width: page.width, height: page.height * 0.48))
             }
-            text("ДИЗАЙН‑ПРОЕКТ ИНТЕРЬЕРА", CGRect(x: margin, y: page.height * 0.56, width: 600, height: 16), .systemFont(ofSize: 10, weight: .bold), UIColor(red: 1, green: 0.62, blue: 0.42, alpha: 1))
-            text(proposal.title, CGRect(x: margin, y: page.height * 0.56 + 20, width: page.width - margin * 2, height: 80), .systemFont(ofSize: 32, weight: .bold), .white)
+            text("ДИЗАЙН‑ПРОЕКТ ИНТЕРЬЕРА", CGRect(x: margin, y: page.height * 0.56, width: 600, height: 16), .systemFont(ofSize: 10, weight: .bold), Brand.markFill)
+            text(proposal.title, CGRect(x: margin, y: page.height * 0.56 + 20, width: page.width - margin * 2, height: 80), .systemFont(ofSize: 32, weight: .black), .white)
             let subtitle = [content.projectName, proposal.roomPurpose, proposal.style, "\(CalculationEngine.format((content.plan.area * 10).rounded() / 10)) м²"].filter { !$0.isEmpty }.joined(separator: " · ")
             text(subtitle, CGRect(x: margin, y: page.height * 0.56 + 100, width: page.width - margin * 2, height: 20), .systemFont(ofSize: 12, weight: .medium), UIColor(white: 1, alpha: 0.85))
             text("\(Brand.name.uppercased()) · \(Date().formatted(date: .long, time: .omitted))", CGRect(x: margin, y: page.height - 40, width: 600, height: 14), .systemFont(ofSize: 9, weight: .medium), UIColor(white: 1, alpha: 0.75))

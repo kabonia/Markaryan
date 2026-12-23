@@ -1,50 +1,32 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Стиль «Макет»: общие детали экранов
-// Белый гипс, одна зелёная деталь, мягкие тени. Цвета — только токены `Theme` (Core/Brand.swift), поэтому всё
-// само переключается «День» ⇄ «Вечер». Стекло — только у Ники, вкладок и столбика кнопок над макетом.
+// MARK: - Общие детали экранов объекта, комнаты и списков
+// Вид «Площадка»: бетон, белые карточки, графитовые плашки и один жёлтый. Цвета — только токены `Theme`
+// (Core/Brand.swift), поэтому всё само переключается «День» ⇄ «Вечер».
 
-// MARK: Иконки на гипсе
+// MARK: Значки
 
-/// Объёмная иконка «Макет»: картинка набора Icon3D на гипсовой подставке. Нет картинки — тонкий SF Symbol.
+/// Значок функции: ролик функции (живой); нет ролика — чёрный значок на светлой плитке.
 struct MaketIcon: View {
-    /// Имя картинки `i3d_…`.
+    /// Имя картинки прежнего набора `i3d_…` или `glass-…`: по нему находится ролик.
     let asset: String
     var symbol = "square.grid.2x2"
     var size: CGFloat = 56
-    /// Ролик `shelf-<clip>` вместо стеклянного значка — на том же месте и того же размера (нет ролика — значок).
+    /// Ролик `shelf-<clip>` явно — когда у функции свой ролик, а не тот, что у картинки.
     var clip: String? = nil
 
-    var body: some View {
-        if let clip, GlassStyle.on, MaketShelfClip.exists(clip) {
-            MaketShelfClipIcon(name: clip, size: size, playing: true)
-        } else if let glass = GlassIcon.name(forAsset: asset) {
-            // «Стекло»: стеклянная плитка набора вместо гипсовой подставки.
-            GlassIconImage(name: glass, size: size, radius: size * 0.28)
-        } else {
-            gypsumIcon
-        }
+    private var name: String? {
+        if let clip, MaketShelfClip.exists(clip) { return clip }
+        return GlassIcon.name(forAsset: asset).flatMap { MaketShelfClip.forGlass($0) }
     }
 
-    private var gypsumIcon: some View {
-        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-        return ZStack {
-            shape.fill(Theme.gypsum)
-            if UIImage(named: asset) != nil {
-                Image(asset).resizable().interpolation(.high).scaledToFit()
-                    .padding(size * 0.08)
-                    .shadow(color: Theme.Model.shadow, radius: size * 0.04, x: 0, y: size * 0.03)
-            } else {
-                Image(systemName: symbol)
-                    .font(.system(size: size * 0.38, weight: .semibold))
-                    .foregroundStyle(Theme.Day.ink)
-            }
+    var body: some View {
+        if let name {
+            MaketShelfClipIcon(name: name, size: size, playing: true)
+        } else {
+            GradientIconTile(symbol, size: size)
         }
-        .frame(width: size, height: size)
-        .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.75))
-        .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
-        .accessibilityHidden(true)
     }
 }
 
@@ -66,22 +48,40 @@ enum MaketStatus: Equatable {
     /// Заливка кружка-значка.
     var fill: Color {
         switch self {
-        case .done: return Theme.accent
-        case .progress: return Theme.progressFill
+        case .done: return Theme.success
+        case .progress, .ai: return Theme.fill
         case .problem: return Theme.danger
         case .idle: return Theme.faint
-        case .ai: return Theme.assistant
+        }
+    }
+
+    /// Значок на заливке `fill`.
+    var onFill: Color {
+        switch self {
+        case .progress, .ai: return Theme.onAccent
+        case .done, .problem, .idle: return Theme.onStatus
         }
     }
 
     /// Цвет слова.
     var ink: Color {
         switch self {
-        case .done: return Theme.accent
+        case .done: return Theme.success
         case .progress: return Theme.warning
         case .problem: return Theme.danger
         case .idle: return Theme.muted
-        case .ai: return Theme.assistant
+        case .ai: return Theme.accentDeep
+        }
+    }
+
+    /// Подложка ярлыка.
+    var plate: Color {
+        switch self {
+        case .done: return Theme.successTint
+        case .progress: return Theme.warningTint
+        case .problem: return Theme.dangerTint
+        case .idle: return Theme.panelRaised
+        case .ai: return Theme.accentTint
         }
     }
 }
@@ -97,7 +97,7 @@ struct MaketStatusDot: View {
             if status != .idle {
                 Image(systemName: status.symbol)
                     .font(.system(size: size * 0.5, weight: .heavy))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(status.onFill)
             }
         }
         .frame(width: size, height: size)
@@ -105,7 +105,7 @@ struct MaketStatusDot: View {
     }
 }
 
-/// Ярлык статуса: значок и слово на светлой подложке своего цвета («✓ Готово», «◷ В работе», «! Проблема»).
+/// Ярлык статуса: значок и слово на подложке своего цвета («✓ Готово», «◷ В работе», «! Проблема»).
 struct MaketStatusPill: View {
     /// Русский ключ.
     let title: String
@@ -119,46 +119,38 @@ struct MaketStatusPill: View {
         }
         .foregroundStyle(status.ink)
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(status.fill.opacity(0.14), in: Capsule())
+        .background(status.plate, in: MaketPlate(limit: Theme.Radius.tag))
     }
 }
 
-// MARK: Полоска пути из шести шагов
+// MARK: Полоска пути из шести этапов
 
+/// Путь объекта линейкой: крупное деление — этап, жёлтая заливка — пройдено.
 struct MaketSegmentBar: View {
-    /// Сколько шагов пройдено целиком.
+    /// Сколько этапов пройдено целиком.
     let done: Int
-    /// Доля текущего шага 0…1.
+    /// Доля текущего этапа 0…1.
     var current: Double = 0
     var count = 6
+    var height: CGFloat = 20
 
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<count, id: \.self) { index in
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.track)
-                        Capsule().fill(Theme.accent)
-                            .frame(width: proxy.size.width * fill(index))
-                    }
-                }
-                .frame(height: 6)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(String(format: "Шаг %lld из %lld".tr, min(done + 1, count), count)))
+    private var progress: Double {
+        guard count > 0 else { return 0 }
+        let part = min(max(current, 0), 1)
+        return min(1, (Double(done) + (done < count ? part : 0)) / Double(count))
     }
 
-    private func fill(_ index: Int) -> CGFloat {
-        if index < done { return 1 }
-        if index == done { return CGFloat(max(0, min(1, current))) }
-        return 0
+    var body: some View {
+        MaketRuler(progress: progress, marks: count, minor: 5, height: height)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(String(format: "Этап %lld из %lld".tr, min(done + 1, count), count)))
     }
 }
 
-// MARK: Кнопки «Макет»
+// MARK: Кнопки
 
-/// Главная кнопка-капсула (зелёная) и запасная (гипс). Одна главная на экран.
+/// Кнопка экрана: главная — жёлтая, запасная — белая с графитовой линией. Одна главная на экран.
+/// `fill` — во всю ширину (60 pt), иначе — по надписи (56 pt, в строке).
 struct MaketButton: View {
     /// Русский ключ.
     let title: String
@@ -169,25 +161,9 @@ struct MaketButton: View {
 
     var body: some View {
         Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 8) {
-                if let icon { Image(systemName: icon).font(.subheadline.weight(.bold)) }
-                Text(title.tr).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .foregroundStyle(primary ? Theme.onAccent : Theme.ink)
-            .padding(.horizontal, 20)
-            .frame(maxWidth: fill ? .infinity : nil, minHeight: 52)
-            .background {
-                if primary {
-                    Capsule().fill(Theme.accentGradient)
-                        .shadow(color: Theme.accent.opacity(0.32), radius: 12, x: 0, y: 8)
-                } else {
-                    Capsule().fill(Theme.panelRaised)
-                        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                }
-            }
-            .contentShape(Capsule())
+            MaketButtonFace(title: title, icon: icon, kind: primary ? .primary : .second, wide: fill)
         }
-        .buttonStyle(PressScaleStyle(scale: 0.96))
+        .buttonStyle(PressScaleStyle(scale: 0.97))
     }
 }
 
@@ -201,12 +177,13 @@ struct NikaCapsule: View {
 
 // MARK: Шапка экранов объекта и комнаты
 
-/// «‹  Квартира на Лесной ⌄  ···»: круглые кнопки по краям и капсула с названием и подписью.
+/// Шапка внутреннего экрана: «‹», по центру название со стрелкой («Гостиная · 18,4 м² ⌄») и подпись, справа «Ещё».
+/// Кнопки — плитки 52; название стоит прямо на фоне, без плашки.
 struct MaketTopBar<Menu: View>: View {
     let title: String
     let subtitle: String
     var trailingSymbol = "ellipsis"
-    /// Подпись под правой круглой кнопкой (например, «Выгрузка»); без неё — только значок.
+    /// Слово на правой кнопке («Отправить»); без него — «Ещё».
     var trailingCaption: String? = nil
     /// Прямое действие правой кнопки вместо меню — когда пункт один и прятать его незачем.
     var trailingAction: (() -> Void)? = nil
@@ -216,124 +193,105 @@ struct MaketTopBar<Menu: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            round("chevron.left", label: "Назад", action: back)
-            Button { titleAction?() } label: {
-                VStack(spacing: 1) {
-                    HStack(spacing: 5) {
-                        Text(title).font(.headline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        if titleAction != nil {
-                            Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                        }
-                    }
-                    Text(subtitle).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
-                }
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .glassPanel(in: Capsule(), chip: true)
-                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-            }
-            .buttonStyle(PressScaleStyle(scale: 0.98))
-            .disabled(titleAction == nil)
+            CircleGlassButton("chevron.left", label: "Назад", size: 52, action: back)
+            Button { titleAction?() } label: { titleFace }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+                .disabled(titleAction == nil)
             trailingControl
         }
+        .frame(minHeight: 54)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
-    /// Правая кнопка: меню «Ещё» или прямое действие; с подписью под кругом, если она задана.
+    private var titleFace: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Text(title).maketFont(21, .black, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
+                if titleAction != nil {
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink)
+                }
+            }
+            if !subtitle.isEmpty {
+                Text(subtitle).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .contentShape(Rectangle())
+    }
+
+    /// Правая кнопка: меню «Ещё» или прямое действие.
     @ViewBuilder private var trailingControl: some View {
-        let label: String = trailingCaption ?? "Ещё"
         if let trailingAction {
             Button { Haptics.tap(); trailingAction() } label: { trailingFace }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
-                .accessibilityLabel(Text(label.tr))
         } else {
             SwiftUI.Menu { menu() } label: { trailingFace }
-                .accessibilityLabel(Text(label.tr))
         }
     }
 
     private var trailingFace: some View {
-        VStack(spacing: 2) {
-            Image(systemName: trailingSymbol)
-                .font(.headline.weight(.bold))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 48, height: 48)
-                .glassPanel(in: Circle(), chip: true)
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-            if let trailingCaption {
-                Text(trailingCaption.tr)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: 64)
-                    .accessibilityHidden(true)
-            }
-        }
-    }
-
-    private func round(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            Image(systemName: symbol)
-                .font(.headline.weight(.bold))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 48, height: 48)
-                .glassPanel(in: Circle(), chip: true)
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.75))
-                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.94))
-        .accessibilityLabel(Text(label.tr))
+        Text((trailingCaption ?? "Ещё").tr)
+            .font(.callout.weight(.heavy))
+            .foregroundStyle(Theme.ink)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 52, maxWidth: 92, minHeight: 52)
+            .fixedSize(horizontal: true, vertical: false)
+            .glassPanel(in: MaketPlate(), chip: true)
+            .contentShape(Rectangle())
     }
 }
 
 // MARK: Сегменты «2D | 3D», «3D | Фото | Как станет»
 
+/// Графитовая плашка с сегментами; выбранный — жёлтый с чёрным. `fill` — во всю ширину (вкладки страницы комнаты).
 struct MaketSegments<Value: Hashable>: View {
     @Binding var selection: Value
     /// (значение, русский ключ, значок)
     let items: [(Value, String, String?)]
+    var fill = false
     @Namespace private var space
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(items.indices, id: \.self) { index in
                 let item = items[index]
-                let on = item.0 == selection
-                Button {
-                    Haptics.selection()
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { selection = item.0 }
-                } label: {
-                    HStack(spacing: 6) {
-                        if let icon = item.2 { Image(systemName: icon).font(.subheadline.weight(.bold)) }
-                        Text(item.1.tr).font(.headline.weight(.bold)).lineLimit(1)
-                    }
-                    .foregroundStyle(on ? Theme.onAccent : Theme.ink)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 40)
-                    .background {
-                        if on {
-                            Capsule().fill(Theme.accentGradient)
-                                .shadow(color: Theme.accent.opacity(0.3), radius: 8, x: 0, y: 4)
-                                .matchedGeometryEffect(id: "seg", in: space)
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                segment(item.0, title: item.1, icon: item.2)
             }
         }
-        .padding(4)
-        .glassPanel(in: Capsule(), chip: true)
-        .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-        .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
+        .padding(5)
+        .background(Theme.bar, in: MaketPlate(limit: 15))
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func segment(_ value: Value, title: String, icon: String?) -> some View {
+        let on = value == selection
+        return Button {
+            Haptics.selection()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) { selection = value }
+        } label: {
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).font(.subheadline.weight(.bold)) }
+                Text(title.tr).font((fill ? Font.subheadline : Font.callout).weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
+            .padding(.horizontal, fill ? 4 : 16)
+            .frame(maxWidth: fill ? .infinity : nil, minHeight: 44)
+            .background {
+                if on {
+                    MaketPlate(limit: 11).fill(Theme.fill).matchedGeometryEffect(id: "seg", in: space)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-// MARK: Столбик стеклянных кнопок над макетом
+// MARK: Столбик кнопок над макетом
 
 struct MaketToolItem: Identifiable {
     let id: String
@@ -343,48 +301,47 @@ struct MaketToolItem: Identifiable {
     let action: () -> Void
 }
 
+/// Столбик инструментов справа над макетом: белая плашка, значок и подпись 13, каждая кнопка 82×66.
 struct MaketToolColumn: View {
     let items: [MaketToolItem]
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            ForEach(items) { item in
                 Button { Haptics.tap(); item.action() } label: {
-                    VStack(spacing: 5) {
-                        Image(systemName: item.symbol).font(.title3.weight(.medium))
-                        Text(item.title.tr).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    VStack(spacing: 4) {
+                        Image(systemName: item.symbol).font(.system(size: 21, weight: .semibold)).frame(height: 25)
+                        Text(item.title.tr).maketFont(13, .bold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(Theme.ink)
-                    .frame(width: 76, height: 70)
+                    .frame(width: 82, height: 66)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(PressScaleStyle(scale: 0.92))
-                if index < items.count - 1 {
-                    Rectangle().fill(Theme.hairline).frame(width: 60, height: 0.75)
-                }
+                .buttonStyle(PressScaleStyle(scale: 0.94))
             }
         }
         .padding(.vertical, 6)
-        .glassSurface(in: Capsule())
+        .softCard(raised: true)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
-// MARK: Шторка снизу
+// MARK: Лист снизу
 
-/// Шторка: ручка сверху, скругление 30, тёплый белый (вечером — карточка), мягкая тень вверх.
+/// Лист снизу на экранах объекта и комнаты: карточка со скруглением 22 и ручкой сверху.
 struct MaketSheetSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(.top, 12)
+            .padding(.top, 14)
             .frame(maxWidth: .infinity, alignment: .top)
             .background {
-                UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
+                UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.sheet, topTrailingRadius: Theme.Radius.sheet, style: .continuous)
                     .fill(Theme.sheet)
-                    .shadow(color: Theme.raisedShadow, radius: 18, x: 0, y: -4)
+                    .shadow(color: Theme.raisedShadowTight, radius: 6, x: 0, y: -2)
                     .ignoresSafeArea(edges: .bottom)
             }
             .overlay(alignment: .top) {
-                Capsule().fill(Theme.track).frame(width: 40, height: 5).padding(.top, 6)
+                MaketPlate().fill(Theme.faint.opacity(0.5)).frame(width: 40, height: 5).padding(.top, 6)
             }
     }
 }
@@ -393,7 +350,7 @@ extension View {
     func maketSheet() -> some View { modifier(MaketSheetSurface()) }
 }
 
-/// Вкладка шторки: значок и подпись, выбранная — на мятной подложке.
+/// Вкладка листа: значок и подпись, выбранная — жёлтая с чёрным.
 struct MaketSheetTab: View {
     let title: String
     let symbol: String
@@ -403,13 +360,13 @@ struct MaketSheetTab: View {
     var body: some View {
         Button { Haptics.selection(); action() } label: {
             VStack(spacing: 4) {
-                Image(systemName: symbol).font(.title3.weight(.medium))
-                Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).frame(height: 25)
+                Text(title.tr).maketFont(13, .bold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(on ? Theme.accent : Theme.inkSecondary)
-            .frame(maxWidth: .infinity, minHeight: 58)
+            .foregroundStyle(on ? Theme.onAccent : Theme.inkSecondary)
+            .frame(maxWidth: .infinity, minHeight: 62)
             .background {
-                if on { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.accentTint) }
+                if on { MaketPlate().fill(Theme.fill) }
             }
             .contentShape(Rectangle())
         }
@@ -418,7 +375,7 @@ struct MaketSheetTab: View {
     }
 }
 
-// MARK: Шесть кружков-этапов
+// MARK: Шесть плиток-этапов
 
 struct MaketStageDots: View {
     let path: MaketPath
@@ -431,16 +388,16 @@ struct MaketStageDots: View {
                     VStack(spacing: 6) {
                         dot(stage)
                         Text(stage.title.tr)
-                            .font(.caption.weight(stage == selected ? .bold : .medium))
+                            .font(.footnote.weight(stage == selected ? .heavy : .semibold))
                             .foregroundStyle(stage == selected ? Theme.ink : Theme.muted)
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity)
                     .background(alignment: .top) {
                         if stage != MaketStage.allCases.last {
-                            Rectangle().fill(path.isDone(stage) ? Theme.accent : Theme.track)
-                                .frame(height: 2)
-                                .offset(x: 30, y: 18)
+                            Rectangle().fill(path.isDone(stage) ? Theme.fill : Theme.track)
+                                .frame(height: 3)
+                                .offset(x: 30, y: 19)
                         }
                     }
                 }
@@ -454,21 +411,22 @@ struct MaketStageDots: View {
     @ViewBuilder private func dot(_ stage: MaketStage) -> some View {
         let done = path.isDone(stage)
         let now = path.current == stage
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
         ZStack {
             if done {
-                Circle().fill(Theme.accent)
-                Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Color.white)
+                shape.fill(Theme.fill)
+                Image(systemName: "checkmark").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
             } else {
-                Circle().fill(Theme.panel)
-                Circle().strokeBorder(now ? Theme.accent : (stage.rawValue == (path.current?.rawValue ?? 9) - 1 ? Theme.progressFill : Theme.track), lineWidth: 2)
-                Text(verbatim: "\(stage.number)").font(.footnote.weight(.bold))
+                shape.fill(Theme.panel)
+                shape.strokeBorder(now ? Theme.accent : Theme.stroke, lineWidth: now ? 2 : 1)
+                Text(verbatim: "\(stage.number)").font(.subheadline.weight(.heavy))
                     .foregroundStyle(now ? Theme.accent : Theme.muted)
             }
         }
         .frame(width: 36, height: 36)
         .padding(3)
         .overlay {
-            if stage == selected { Circle().strokeBorder(Theme.ink, lineWidth: 2.5) }
+            if stage == selected { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.ink, lineWidth: 2.5) }
         }
     }
 }
@@ -612,10 +570,10 @@ struct MaketPath: Equatable {
         }
     }
 
-    /// «Ремонт · шаг 5 из 6» (переведено).
+    /// «Ремонт · этап 5 из 6» (переведено).
     var stepLine: String {
         guard let current else { return "Все этапы пройдены".tr }
-        return String(format: "%@ · шаг %lld из %lld".tr, current.title.tr, current.number, MaketStage.allCases.count)
+        return String(format: "%@ · этап %lld из %lld".tr, current.title.tr, current.number, MaketStage.allCases.count)
     }
 }
 
@@ -712,7 +670,7 @@ struct MaketLayout {
     }
 }
 
-/// Гипсовый макет квартиры: 3D — изометрия со стенами-«срезом» (видно мебель-места и пол), 2D — план сверху.
+/// Бетонный макет квартиры: 3D — изометрия со стенами-«срезом» (видно мебель-места и пол), 2D — план сверху.
 /// Ярлыки комнат со статусом; касание комнаты выделяет её. Поворот — ведите пальцем по 3D.
 struct MaketModelView: View {
     let layout: MaketLayout
@@ -780,7 +738,7 @@ struct MaketModelView: View {
         var out: [MaketLayout.Room] = []
         for room in ordered {
             let name = captions[room.id] ?? rooms.first { $0.id == room.id }?.name ?? room.name.tr
-            let width = CGFloat(name.count) * (compactChips ? 7.2 : 8.6) + (compactChips ? 44 : 54)
+            let width = CGFloat(name.count) * (compactChips ? 7.8 : 8.8) + (compactChips ? 44 : 54)
             let height: CGFloat = (compactChips ? 30 : 36) + (threeD ? 0 : 12)
             let at = projection.point(room.label, z: 0)
             let rect = CGRect(x: at.x - width / 2, y: at.y - (compactChips ? 22 : 30) - height, width: width, height: height + 14)
@@ -861,16 +819,16 @@ struct MaketModelView: View {
         left.move(to: CGPoint(x: a.x - 24, y: a.y)); left.addLine(to: CGPoint(x: a.x - 12, y: a.y))
         left.move(to: CGPoint(x: c.x - 24, y: c.y)); left.addLine(to: CGPoint(x: c.x - 12, y: c.y))
         context.stroke(left, with: .color(color), lineWidth: 1)
-        let width = Text(Units.length(maxX - minX, digits: 1)).font(.caption2.weight(.semibold)).foregroundColor(Theme.muted)
-        let depth = Text(Units.length(maxY - minY, digits: 1)).font(.caption2.weight(.semibold)).foregroundColor(Theme.muted)
+        let width = Text(Units.length(maxX - minX, digits: 1)).font(.footnote.weight(.semibold)).foregroundColor(Theme.muted)
+        let depth = Text(Units.length(maxY - minY, digits: 1)).font(.footnote.weight(.semibold)).foregroundColor(Theme.muted)
         let topMid = CGPoint(x: (a.x + b.x) / 2, y: a.y - 18)
-        context.fill(Path(roundedRect: CGRect(x: topMid.x - 26, y: topMid.y - 8, width: 52, height: 16), cornerRadius: 4), with: .color(Theme.background))
+        context.fill(Path(roundedRect: CGRect(x: topMid.x - 30, y: topMid.y - 9, width: 60, height: 18), cornerRadius: 4), with: .color(Theme.background))
         context.draw(width, at: topMid)
         var rotated = context
         let leftMid = CGPoint(x: a.x - 18, y: (a.y + c.y) / 2)
         rotated.translateBy(x: leftMid.x, y: leftMid.y)
         rotated.rotate(by: .degrees(-90))
-        rotated.fill(Path(roundedRect: CGRect(x: -26, y: -8, width: 52, height: 16), cornerRadius: 4), with: .color(Theme.background))
+        rotated.fill(Path(roundedRect: CGRect(x: -30, y: -9, width: 60, height: 18), cornerRadius: 4), with: .color(Theme.background))
         rotated.draw(depth, at: .zero)
     }
 
@@ -884,27 +842,27 @@ struct MaketModelView: View {
                 if captions[room.id] == nil { MaketStatusDot(status: status, size: compactChips ? 18 : 22) }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(captions[room.id] ?? info?.name ?? room.name.tr)
-                        .font((compactChips ? Font.caption : Font.subheadline).weight(.bold))
+                        .font((compactChips ? Font.footnote : Font.subheadline).weight(.heavy))
                         .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.ink)
                         .lineLimit(1)
                     // На плане (2D) — площадь под названием, как на макете.
                     if !threeD && captions[room.id] == nil {
                         Text(Units.area(MaketLayout.area(room.outline), digits: 1))
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(on ? Theme.onSelectedChip.opacity(0.8) : Theme.Day.muted)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(on ? Theme.onSelectedChip : Theme.Day.muted)
                             .lineLimit(1)
                     }
                 }
             }
             .padding(.leading, captions[room.id] == nil ? 5 : 12).padding(.trailing, 12)
             .frame(minHeight: compactChips ? 28 : 34)
-            .background(on ? Theme.selectedChip : Color.white, in: Capsule())
+            .background(on ? Theme.selectedChip : Color.white, in: MaketPlate(limit: 10))
             .shadow(color: Theme.Model.shadow, radius: 6, x: 0, y: 3)
             Rectangle().fill(Color.white).frame(width: 2, height: compactChips ? 10 : 16)
             Circle().fill(status.fill).frame(width: 10, height: 10)
                 .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
         }
-        .opacity(dimmed ? 0.45 : 1)
+        .opacity(dimmed ? 0.62 : 1)
         .fixedSize()
         .position(x: point.x, y: point.y - (compactChips ? 22 : 30))
         .onTapGesture {
@@ -995,13 +953,13 @@ struct MaketProjection {
 
 // MARK: - Карточка-строка «Макет»
 
-/// Строка списка: иконка на гипсе, заголовок, подпись и что-то справа.
+/// Строка списка: ролик функции, заголовок, подпись и что-то справа.
 struct MaketRow<Trailing: View>: View {
     let asset: String
     var symbol = "square"
     let title: String
     let subtitle: String
-    var iconSize: CGFloat = 52
+    var iconSize: CGFloat = 58
     var clip: String? = nil
     @ViewBuilder var trailing: () -> Trailing
 
@@ -1009,7 +967,7 @@ struct MaketRow<Trailing: View>: View {
         HStack(spacing: 14) {
             MaketIcon(asset: asset, symbol: symbol, size: iconSize, clip: clip)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
                 Text(subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1045,16 +1003,16 @@ struct MaketPinView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text(verbatim: "\(pin.id)").font(.caption.weight(.heavy)).foregroundStyle(Color.white)
-                    .frame(width: 22, height: 22).background(Theme.danger, in: Circle())
+                Text(verbatim: "\(pin.id)").font(.footnote.weight(.heavy)).foregroundStyle(Color.white)
+                    .frame(width: 24, height: 24).background(Theme.Day.danger, in: MaketPlate(limit: 7))
                 Text(pin.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.Day.ink).lineLimit(1)
             }
             .padding(.leading, 5).padding(.trailing, 12)
             .frame(minHeight: 32)
-            .background(Color.white, in: Capsule())
-            .shadow(color: Theme.Model.shadow, radius: 6, x: 0, y: 3)
+            .background(Color.white, in: MaketPlate(limit: 10))
+            .shadow(color: Theme.Model.shadow, radius: 5, x: 0, y: 2)
             Rectangle().fill(Color.white).frame(width: 2, height: 14)
-            Circle().fill(Theme.danger).frame(width: 10, height: 10).overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+            Circle().fill(Theme.Day.danger).frame(width: 10, height: 10).overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
         }
         .fixedSize()
         .offset(y: -28)

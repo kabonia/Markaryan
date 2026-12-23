@@ -115,7 +115,7 @@ struct FloorPlanDetailView: View {
     var body: some View {
         Group {
             if let plan { content(plan) }
-            else { ContentUnavailableView("План удалён", systemImage: "trash") }
+            else { MaketEmptyState(symbol: "trash", title: "План удалён", page: true) }
         }
         .screenBackground(mesh: false)
         // Помощник знает все детали комнаты (короба, балки, арки, ступени, розетки…) — можно спросить голосом.
@@ -292,7 +292,7 @@ struct FloorPlanDetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Материалы, цены и визуализация").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
                     Text("Плитка по раскладке, клей, маяки, штукатурка, стяжка, краска — цены со ссылками и картинка комнаты с этой отделкой")
-                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
@@ -321,7 +321,7 @@ struct FloorPlanDetailView: View {
         RoomScan3DTile(plan: plan)
         mainButton(flow.main(on: .measure), plan: plan)
         Text(plan.source == .lidar ? "Скан iPhone Pro: точность около 1–2 см на метр." : "Контур AR: окна и двери добавьте в «Исправить».")
-            .font(.caption).foregroundStyle(Theme.muted)
+            .font(.footnote).foregroundStyle(Theme.muted)
         Button { editPlan = true } label: {
             Label("Редактор плана списком", systemImage: "list.bullet.rectangle.portrait").font(.footnote.weight(.semibold))
         }
@@ -342,7 +342,7 @@ struct FloorPlanDetailView: View {
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary).monospacedDigit()
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Text("Тип, цена и ведомость для замерщика")
-                            .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
@@ -442,7 +442,7 @@ struct FloorPlanDetailView: View {
     }
 
     private func toolsTitle(_ title: String) -> some View {
-        Text(title.tr).font(.caption.weight(.heavy)).tracking(1.2).foregroundStyle(Theme.muted)
+        Text(title.tr).font(.footnote.weight(.heavy)).foregroundStyle(Theme.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 4)
             .accessibilityAddTraits(.isHeader)
@@ -451,7 +451,7 @@ struct FloorPlanDetailView: View {
     /// Шаг «Дизайн» под главной кнопкой: руками (студия комнаты), словами (ИИ) и посмотреть (3D, прогулка).
     @ViewBuilder private func designTools(_ proposal: DesignProposal, flow: PlanFlow) -> some View {
         let canRestyle: Bool = flow.main(on: .design).action != .createDesign
-        toolsTitle("ПРАВИТЬ САМОМУ")
+        toolsTitle("Править самому")
         LazyVGrid(columns: toolColumns(3), spacing: 8) {
             Button { openStudioMode(.inside) } label: {
                 ToolTileLabel(title: "Мебель в 3D", icon: "sofa.fill", palette: .blue)
@@ -464,7 +464,7 @@ struct FloorPlanDetailView: View {
             }
         }
         .buttonStyle(PremiumPressStyle())
-        toolsTitle("ПОПРОСИТЬ ИИ")
+        toolsTitle("Попросить ИИ")
         LazyVGrid(columns: toolColumns(2), spacing: 8) {
             Button { Haptics.tap(); withAnimation(.snappy) { showEdits.toggle() } } label: {
                 ToolTileLabel(title: "Правки словами", icon: "text.bubble.fill", palette: .violet)
@@ -478,7 +478,7 @@ struct FloorPlanDetailView: View {
         .buttonStyle(PremiumPressStyle())
         // Поле правок — сразу под своей плиткой, а не выше по экрану.
         if showEdits { editsCard(proposal) }
-        toolsTitle("ПОСМОТРЕТЬ")
+        toolsTitle("Посмотреть")
         LazyVGrid(columns: toolColumns(2), spacing: 8) {
             Button { Haptics.tap(); show3D = true } label: {
                 ToolTileLabel(title: "3D‑вид", icon: "rotate.3d", palette: .violet)
@@ -495,7 +495,7 @@ struct FloorPlanDetailView: View {
     /// Corrections in plain words: the AI remakes the concept, the render follows it.
     private func editsCard(_ proposal: DesignProposal) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Что поменять? ИИ переделает концепцию, рендер учтёт правки.").font(.caption).foregroundStyle(Theme.muted)
+            Text("Что поменять? ИИ переделает концепцию, рендер учтёт правки.").font(.footnote).foregroundStyle(Theme.muted)
             TextField("Например: пол светлее, кровать к окну, добавить рабочее место", text: $edits, axis: .vertical)
                 .lineLimit(2...5).padding(12).fieldSurface()
             Button { applyEdits(proposal) } label: {
@@ -537,7 +537,7 @@ struct FloorPlanDetailView: View {
                 Text(flow.canRender
                      ? "ИИ превратит точную 3D‑модель комнаты в фотореалистичный рендер в стиле «\(proposal.style)», не сдвигая стены и мебель. Около 1–2 минут."
                      : "Фотореализм сейчас недоступен — PDF соберётся с планами и концепцией, без визуализаций.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         } else {
             Text("Результат строится по дизайну: сначала выберите стиль на шаге «Дизайн». Чертежи можно сделать и по одному скану.")
@@ -564,7 +564,7 @@ struct FloorPlanDetailView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Рабочие чертежи").font(.cardTitle).foregroundStyle(Theme.ink)
                     Text("Обмерный план, расстановка, электрика, плитка и развёртки — листы А3 в масштабе.")
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Button { openDrawings(plan) } label: { SecondaryActionLabel(title: "Открыть чертежи", icon: "doc.text.magnifyingglass") }.buttonStyle(PremiumPressStyle())
@@ -584,7 +584,7 @@ struct FloorPlanDetailView: View {
             }
             .buttonStyle(PremiumPressStyle())
             Text("Каждый материал и работа: цена в вашем городе, пример и источники")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -654,8 +654,8 @@ struct FloorPlanDetailView: View {
             .padding(8)
             .softCard(radius: 24)
             .overlay(alignment: .topLeading) {
-                Text(plan.source == .lidar ? "ЛИДАР‑СКАН" : "КОНТУР AR").font(.caption2.weight(.bold)).tracking(1).padding(.horizontal, 9).padding(.vertical, 5)
-                    .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(16)
+                Text(plan.source == .lidar ? "Лидар‑скан" : "Контур AR").font(.footnote.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                    .foregroundStyle(.white).glassSurface(in: MaketPlate(), tone: .dark).padding(16)
             }
     }
 
@@ -684,12 +684,12 @@ struct FloorPlanDetailView: View {
             .disabled(blocked)
             if waitsMaterial {
                 Text(materials.contains(where: \.recognizing) ? "Подождите: ИИ распознаёт ваш материал" : "Материал не распознан — повторите или уберите его")
-                    .font(.caption).foregroundStyle(Theme.accent).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.accent).fixedSize(horizontal: false, vertical: true)
             }
             if paid { PresentationPriceNote(frames: min(4, Room3DBuilder.interiorShots(plan: plan, proposal: proposal).count)) }
             if busy {
                 Text("Не закрывайте экран — готовые кадры появятся здесь по одному.")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             if let error {
                 Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
@@ -733,7 +733,7 @@ struct FloorPlanDetailView: View {
                 .symbolEffect(.pulse, isActive: isGenerating)
             VStack(alignment: .leading, spacing: 3) {
                 Text("ИИ проектирует интерьер").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("Обычно 30–90 секунд. Не сворачивайте приложение.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Обычно 30–90 секунд. Не сворачивайте приложение.").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 20)
@@ -772,16 +772,16 @@ struct FloorPlanDetailView: View {
 
     private func proposalCard(_ proposal: DesignProposal, plan: FloorPlan) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(proposal.roomPurpose.uppercased() + (proposal.style.isEmpty ? "" : " · " + proposal.style.uppercased())).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(proposal.roomPurpose + (proposal.style.isEmpty ? "" : " · " + proposal.style)).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             Text(proposal.title.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
             Text(proposal.summary.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.88))
             if let model = DesignModel.title(of: proposal.designModel) {
-                Label("Дизайн и расстановка: \(model)", systemImage: "cpu").font(.caption).foregroundStyle(Theme.muted)
+                Label("Дизайн и расстановка: \(model)", systemImage: "cpu").font(.footnote).foregroundStyle(Theme.muted)
             }
             if !proposal.layoutNotes.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(proposal.layoutNotes, id: \.self) { note in
-                        Label(note.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.muted)
+                        Label(note.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -796,7 +796,7 @@ struct FloorPlanDetailView: View {
             }
             if !(proposal.floor.isEmpty && proposal.walls.isEmpty && proposal.ceiling.isEmpty) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("ОТДЕЛКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                    Text("Отделка").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                     FinishRow(title: "Пол", icon: "square.grid.3x3.fill", finish: proposal.floor)
                     FinishRow(title: "Стены", icon: "rectangle.portrait.fill", finish: proposal.walls)
                     FinishRow(title: "Потолок", icon: "light.recessed", finish: proposal.ceiling)
@@ -819,7 +819,7 @@ struct FloorPlanDetailView: View {
                                 Circle().fill(FurnitureStyle.color(item.model)).frame(width: 9, height: 9)
                                 Text(item.name.tr).font(.footnote)
                                 Spacer()
-                                Text(String(format: "%.1f × %.1f м", item.width, item.depth).replacingOccurrences(of: ".", with: ",")).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                                Text(String(format: "%.1f × %.1f м", item.width, item.depth).replacingOccurrences(of: ".", with: ",")).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
                             }
                         }
                     }.padding(.top, 8)
@@ -831,7 +831,7 @@ struct FloorPlanDetailView: View {
                         ForEach(proposal.materials, id: \.self) { material in
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(material.name.tr).font(.footnote.weight(.semibold))
-                                Text("\(material.where) · \(material.amount)").font(.caption).foregroundStyle(Theme.muted)
+                                Text("\(material.where) · \(material.amount)").font(.footnote).foregroundStyle(Theme.muted)
                             }
                         }
                     }.padding(.top, 8)
@@ -852,8 +852,8 @@ struct FloorPlanDetailView: View {
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); withAnimation(.snappy) { action() } } label: {
-            Text(title.tr).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
-                .background(selected ? Theme.accent : Theme.panel, in: Capsule()).overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1)).foregroundStyle(selected ? Theme.onAccent : Theme.ink)
+            Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 8).tapArea(6, .vertical)
+                .background(selected ? Theme.fill : Theme.panel, in: MaketPlate()).overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 1)).foregroundStyle(selected ? Theme.onAccent : Theme.ink)
         }
     }
 
@@ -1239,7 +1239,7 @@ private struct PresentationPriceNote: View {
     var body: some View {
         if frames > 0, billing.frameCredits() != nil, let credits = GeometryLockedRender.credits(frames: frames) {
             HStack(spacing: 6) {
-                Text(String(format: "Кадров: %lld — не больше".tr, frames)).font(.caption).foregroundStyle(Theme.muted)
+                Text(String(format: "Кадров: %lld — не больше".tr, frames)).font(.footnote).foregroundStyle(Theme.muted)
                 CreditTag(credits: credits)
             }
         }
@@ -1268,7 +1268,7 @@ struct PlanStepBar: View {
                             }
                         }
                         .frame(width: 30, height: 30)
-                        Text(item.title.tr).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(item.title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
@@ -1298,7 +1298,7 @@ struct MeasurementGroupCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title.tr.uppercased()).font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             ForEach(rows) { row in
                 HStack(alignment: .firstTextBaseline) {
                     Text(row.title.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.9))
@@ -1327,11 +1327,11 @@ struct FinishRow: View {
         if !finish.isEmpty {
             HStack(alignment: .top, spacing: 12) {
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(hex: finish.color) ?? Theme.panelRaised).frame(width: 40, height: 40)
-                    .overlay(Image(systemName: icon).font(.caption).foregroundStyle(.white.opacity(0.85)))
+                    .overlay(Image(systemName: icon).font(.footnote).foregroundStyle(Theme.onScene).padding(5).background(Theme.darkGlass, in: MaketPlate(limit: 7)))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.stroke))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(title): \(finish.material)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    if !finish.details.isEmpty { Text(finish.details.tr).font(.caption).foregroundStyle(Theme.muted) }
+                    if !finish.details.isEmpty { Text(finish.details.tr).font(.footnote).foregroundStyle(Theme.muted) }
                 }
             }
         }
@@ -1345,7 +1345,7 @@ struct PlanStat: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
-            Text(title.tr).font(.caption2.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2).minimumScaleFactor(0.85)
+            Text(title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2).minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(12).softCard(radius: 16)
     }
@@ -1418,7 +1418,7 @@ private struct RoomStudioHero: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
         } else {
             ZStack {
-                LinearGradient(colors: [Color(red: 0.984, green: 0.984, blue: 0.988), Theme.panelRaised], startPoint: .top, endPoint: .bottom)
+                Theme.panelRaised
                 FloorPlanCanvas(plan: plan, proposal: proposal, showDimensions: false, compact: true)
                     .padding(.horizontal, 28).padding(.top, 52).padding(.bottom, 150)
             }
@@ -1439,16 +1439,16 @@ private struct ConceptCard: View {
                 .overlay(alignment: .topTrailing) {
                     if selected {
                         Image(systemName: "checkmark.circle.fill").font(.title3).symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, Theme.accent).padding(6)
+                            .foregroundStyle(Theme.onAccent, Theme.fill).padding(6)
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
             Text(proposal.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink)
                 .lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            Text(proposal.style.isEmpty ? proposal.roomPurpose.tr : proposal.style.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(proposal.style.isEmpty ? proposal.roomPurpose.tr : proposal.style.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             Spacer(minLength: 0)
             if !proposal.furniture.isEmpty {
-                Text(String(format: "Предметов: %lld".tr, proposal.furniture.count)).font(.caption2.weight(.semibold))
+                Text(String(format: "Предметов: %lld".tr, proposal.furniture.count)).font(.footnote.weight(.semibold))
                     .foregroundStyle(selected ? Theme.accent : Theme.muted)
             }
         }
@@ -1467,10 +1467,11 @@ private struct ConceptCard: View {
 struct RoomPageDemoRoute: View {
     @EnvironmentObject private var store: AppStore
     @State private var planID: FloorPlan.ID?
+    @State private var tab = RoomTab.dims
 
     var body: some View {
         Group {
-            if let planID { FloorPlanDetailView(planID: planID) } else { Theme.background.ignoresSafeArea() }
+            if let planID { RoomPage(planID: planID, tab: tab) { tab = $0 } } else { Theme.background.ignoresSafeArea() }
         }
         .onAppear {
             guard planID == nil else { return }

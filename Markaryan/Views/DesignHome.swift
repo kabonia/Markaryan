@@ -64,8 +64,6 @@ struct FloorPlansView: View {
         }
         .navigationTitle("Студия").helperScreen("Дизайн").featureIntro(.design)
         .navigationBarTitleDisplayMode(.large)
-        .navigationDestination(item: $store.planToOpen) { id in FloorPlanDetailView(planID: id) }
-        .navigationDestination(item: $store.apartmentToOpen) { id in ApartmentView(apartmentID: id) }
     }
 
     /// Шапка вкладки: крупный заголовок и аватар профиля.
@@ -88,7 +86,7 @@ struct FloorPlansView: View {
         VStack(alignment: .leading, spacing: 14) {
             if store.floorPlans.isEmpty {
                 DesignStudioHero(openDemo: { AssistantBus.shared.openStudio(demo: true, mode: .plan) },
-                                 openExample: { openExample() })
+                                 openExample: { AppNavigator.shared.open(.apartment(store.adoptExample())) })
             } else {
                 myRooms
             }
@@ -112,7 +110,7 @@ struct FloorPlansView: View {
                 roomTools(search: total > 6)
             }
             if !query.isEmpty && singles.isEmpty && apartments.isEmpty {
-                ContentUnavailableView.search(text: query)
+                MaketEmptyState.nothingFound(query)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
                 ForEach(Array(apartments.enumerated()), id: \.element.id) { index, apartment in
@@ -121,7 +119,7 @@ struct FloorPlansView: View {
                                        openStudio: { AssistantBus.shared.openStudio(apartmentID: apartment.id) }) {
                         ApartmentCanvas(layout: apartment.levels.count > 1 ? ApartmentLayout(apartment, level: apartment.levels[0]) : apartment.layout, compact: true)
                     } link: { label in
-                        NavigationLink { ApartmentView(apartmentID: apartment.id) } label: { label }
+                        NavigationLink { PlaceView(.apartment(apartment.id)) } label: { label }
                     }
                     .contextMenu {
                         Button { AssistantBus.shared.openStudio(apartmentID: apartment.id) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }
@@ -134,7 +132,7 @@ struct FloorPlansView: View {
                                        openStudio: { AssistantBus.shared.openStudio(planID: plan.id) }) {
                         FloorPlanCanvas(plan: plan, proposal: plan.proposals.last, showDimensions: false, compact: true)
                     } link: { label in
-                        NavigationLink { FloorPlanDetailView(planID: plan.id) } label: { label }
+                        NavigationLink { PlaceView(.room(plan.id)) } label: { label }
                     }
                     .contextMenu {
                         Button { AssistantBus.shared.openStudio(planID: plan.id) } label: { Label("Открыть в студии", systemImage: "cube.transparent") }
@@ -182,7 +180,7 @@ struct FloorPlansView: View {
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                     .lineLimit(1)
                     .padding(.horizontal, 12).frame(minHeight: 40)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
             }
             .accessibilityLabel(String(format: "Сортировка: %@".tr, roomSort.title.tr))
         }
@@ -260,7 +258,7 @@ struct FloorPlansView: View {
         VStack(spacing: 9) {
             GradientIconTile(symbol, palette: palette)
             Text(title.tr)
-                .font(.caption.weight(.bold)).tracking(-0.15)
+                .font(.footnote.weight(.bold)).tracking(-0.15)
                 .multilineTextAlignment(.center).foregroundStyle(Theme.ink)
                 .lineLimit(2).minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
@@ -331,7 +329,7 @@ struct FloorPlansView: View {
                     DesignTile(icon: "camera.aperture", title: "Дизайн по фото", subtitle: "комната в новом стиле за минуту", badge: "ИИ", palette: .violet, lead: "1 фото")
                 }
                 Button { store.showHouseScan = true } label: {
-                    DesignTile(icon: "house.lodge.fill", title: "Макет дома снаружи", subtitle: "стены, окна, крыша и площади", badge: "НОВОЕ", palette: .blue, lead: "Обход")
+                    DesignTile(icon: "house.lodge.fill", title: "Макет дома снаружи", subtitle: "стены, окна, крыша и площади", badge: "Новое", palette: .blue, lead: "Обход")
                 }
                 NavigationLink { AIVisionStudioView(initialStyle: .object) } label: {
                     DesignTile(icon: "house.and.flag.fill", title: "Фасад и участок", subtitle: "дом, крыша и забор в новом виде", badge: nil, palette: .green, lead: "Снаружи")
@@ -349,13 +347,14 @@ struct FloorPlansView: View {
         }
         .buttonStyle(PremiumCardPressStyle())
     }
+}
 
-    /// Готовый проект для старта: пример с дизайном — копия, её можно менять как свою.
-    private func openExample() {
-        let demo = DemoContent.villa()
-        let id = UUID()
-        let start = Date()
-        let rooms = demo.rooms.enumerated().map { index, plan -> FloorPlan in
+extension AppStore {
+    /// Пример «Дом в соснах» — копией в открытый объект: комнаты с дизайном, их можно менять как свои. Возвращает его номер.
+    @discardableResult
+    func adoptExample() -> UUID {
+        let id = UUID(), start = Date()
+        let rooms = DemoContent.villa().rooms.enumerated().map { index, plan -> FloorPlan in
             var copy = plan
             copy.id = UUID()
             copy.apartmentID = id
@@ -364,10 +363,9 @@ struct FloorPlansView: View {
             copy.proposals = plan.proposals.map { proposal in var p = proposal; p.id = UUID(); return p }
             return copy
         }
-        store.floorPlans.append(contentsOf: rooms)
-        store.track("example_opened")
-        Haptics.success()
-        store.apartmentToOpen = id
+        floorPlans.append(contentsOf: rooms)
+        track("example_opened")
+        return id
     }
 }
 
@@ -400,7 +398,7 @@ private struct ProjectGalleryCard<PreviewContent: View, Destination: View>: View
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(2)
-                    Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).monospacedDigit()
+                    Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).monospacedDigit()
                 }
                 Spacer(minLength: 6)
                 Button { Haptics.tap(); openStudio() } label: {
@@ -410,8 +408,8 @@ private struct ProjectGalleryCard<PreviewContent: View, Destination: View>: View
                         .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 12).frame(minHeight: 44)
-                        .background(Theme.accentGradient, in: Capsule())
-                        .shadow(color: Theme.accent.opacity(0.3), radius: 8, y: 4)
+                        .background(Theme.accentGradient, in: MaketPlate())
+                        .shadow(color: Theme.cardShadow, radius: 8, y: 4)
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
             }
@@ -432,15 +430,15 @@ private struct ProjectGalleryCard<PreviewContent: View, Destination: View>: View
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
                     ZStack {
-                        LinearGradient(colors: [Color(red: 0.984, green: 0.984, blue: 0.988), Theme.panelRaised], startPoint: .top, endPoint: .bottom)
+                        Theme.panelRaised
                         preview().padding(18)
                     }
                 }
             }
             .frame(maxWidth: .infinity).frame(height: 210).clipped()
-            Text(tag.tr).font(.caption.weight(.bold)).foregroundStyle(image == nil ? Theme.ink : .white)
+            Text(tag.tr).font(.footnote.weight(.bold)).foregroundStyle(image == nil ? Theme.ink : .white)
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .glassSurface(in: Capsule(), tone: image == nil ? .light : .photo)
+                .glassSurface(in: MaketPlate(), tone: image == nil ? .light : .photo)
                 .padding(12)
         }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.card, bottomLeadingRadius: 0, bottomTrailingRadius: 0,
@@ -463,11 +461,11 @@ private struct PinesExampleCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HeroTag(title: "Пример")
                         Text("Дом в соснах").font(.title3.weight(.heavy)).tracking(-0.5).foregroundStyle(.white)
-                        Text("Студия 2D и 3D на готовом проекте").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85))
+                        Text("Студия 2D и 3D на готовом проекте").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "arrow.up.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.Day.ink)
-                        .frame(width: 38, height: 38).background(.white, in: Circle())
+                        .frame(width: 38, height: 38).background(.white, in: MaketPlate())
                 }
                 .padding(14)
             }
@@ -513,22 +511,21 @@ struct DesignStartCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Image(systemName: icon).font(.title3.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                    .frame(width: 44, height: 44).background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                GradientIconTile(icon, size: 48)
                 Spacer()
                 Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(accent)
             }
-            Text(eyebrow.tr).font(.caption2.weight(.bold)).tracking(1.1).foregroundStyle(accent)
+            Text(eyebrow.tr).font(.footnote.weight(.bold)).foregroundStyle(accent)
             Text(title.tr).font(prominent ? .title3.bold() : .headline).foregroundStyle(Theme.ink).lineLimit(2)
-            Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+            Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: prominent ? 0 : 196, alignment: .topLeading)
         .background(
-            LinearGradient(colors: [accent.opacity(prominent ? 0.20 : 0.12), Theme.panel], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(accent.opacity(0.25), lineWidth: 1))
+            Theme.panel,
+            in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
     }
 }
 
@@ -542,17 +539,17 @@ struct DesignStepsStrip: View {
     ]
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("КАК ЭТО РАБОТАЕТ").font(.caption.weight(.bold)).tracking(1.3).foregroundStyle(Theme.muted)
+            Text("Как это работает").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
             HStack(alignment: .top, spacing: 8) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     VStack(spacing: 6) {
                         ZStack(alignment: .topTrailing) {
                             GradientIconTile(step.0, palette: IconPalette.cycle(index), size: 42)
-                            Text("\(index + 1)").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.onAccent)
-                                .frame(width: 15, height: 15).background(Theme.accent, in: Circle()).offset(x: 3, y: -3)
+                            Text("\(index + 1)").maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.onAccent)
+                                .frame(width: 15, height: 15).background(Theme.fill, in: MaketPlate()).offset(x: 3, y: -3)
                         }
-                        Text(step.1).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(step.2).font(.system(size: 10)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).lineLimit(2)
+                        Text(step.1).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(step.2).maketFont(13, .regular, relativeTo: .footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).lineLimit(2)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -579,12 +576,12 @@ struct FloorPlanRow: View {
                 .frame(width: 92, height: 72).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
                 Text(plan.name.tr).font(.headline).foregroundStyle(Theme.ink)
-                Text("\(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) м² · \(plan.source == .lidar ? "скан".tr : "по камере".tr)").font(.caption).foregroundStyle(Theme.muted)
-                Text(plan.proposals.isEmpty ? "Дизайн ещё не создан" : "Концепций: \(plan.proposals.count)").font(.caption.weight(.semibold)).foregroundStyle(plan.proposals.isEmpty ? Theme.muted : Theme.accent)
+                Text("\(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) м² · \(plan.source == .lidar ? "скан".tr : "по камере".tr)").font(.footnote).foregroundStyle(Theme.muted)
+                Text(plan.proposals.isEmpty ? "Дизайн ещё не создан" : "Концепций: \(plan.proposals.count)").font(.footnote.weight(.semibold)).foregroundStyle(plan.proposals.isEmpty ? Theme.muted : Theme.accent)
                 // Мини‑прогресс: обмер → дизайн → результат.
                 HStack(spacing: 4) {
                     ForEach(0..<3, id: \.self) { index in
-                        Capsule().fill(index < stepsDone ? Theme.accent : Theme.panelRaised).frame(width: 18, height: 4)
+                        MaketPlate().fill(index < stepsDone ? Theme.fill : Theme.panelRaised).frame(width: 18, height: 4)
                     }
                 }
                 .accessibilityHidden(true)
@@ -613,7 +610,7 @@ struct DesignTile: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 GradientIconTile(icon, palette: palette, size: 48)
-                    .tileFeatured(badge == "НОВОЕ")
+                    .tileFeatured(badge == "Новое")
                 Spacer()
                 if let badge {
                     TileBadge(badge, size: 10)

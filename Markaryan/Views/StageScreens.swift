@@ -135,7 +135,7 @@ struct StageScreenView: View {
     @ViewBuilder private func summary(_ path: MaketPath) -> some View {
         if store.floorPlans.isEmpty && stage != .obmer {
             MaketStateView(kind: .empty) {
-                if MaketCamera.gate { route = .camera } else { store.showRoomScan = true }
+                AppNavigator.shared.open(.scanRoom)
             } secondary: { route = .manualRoom }
         } else {
             switch stage {
@@ -213,7 +213,7 @@ struct StageScreenView: View {
         let items = store.budgetItems.filter { $0.included && $0.planned > 0 }.sorted { $0.planned > $1.planned }
         let top = Array(items.prefix(3))
         let rest = items.dropFirst(3).reduce(0) { $0 + $1.planned }
-        let colors: [Color] = [Theme.accent, Theme.accent.opacity(0.5), Theme.gypsum, Theme.track]
+        let colors: [Color] = [Theme.fill, Theme.inkSecondary, Theme.faint, Theme.track]
         return card {
             HStack {
                 Text("Итого по смете").font(.subheadline).foregroundStyle(Theme.muted)
@@ -228,9 +228,9 @@ struct StageScreenView: View {
                 GeometryReader { proxy in
                     HStack(spacing: 3) {
                         ForEach(Array(top.enumerated()), id: \.offset) { index, item in
-                            Capsule().fill(colors[index]).frame(width: max(6, proxy.size.width * CGFloat(item.planned / path.planned) - 3))
+                            MaketPlate().fill(colors[index]).frame(width: max(6, proxy.size.width * CGFloat(item.planned / path.planned) - 3))
                         }
-                        if rest > 0 { Capsule().fill(colors[3]) }
+                        if rest > 0 { MaketPlate().fill(colors[3]) }
                     }
                 }
                 .frame(height: 14)
@@ -271,7 +271,7 @@ struct StageScreenView: View {
             Text("Ход ремонта").font(.subheadline).foregroundStyle(Theme.muted)
             Text(path.tasks > 0 ? "\(Int((path.progress(.remont) * 100).rounded())) %" : "—")
                 .font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
-            if path.tasks > 0 { ProgressView(value: path.progress(.remont)).tint(Theme.accent) }
+            if path.tasks > 0 { ProgressView(value: path.progress(.remont)) }
             ForEach(Array(open)) { task in
                 HStack(spacing: 10) {
                     MaketStatusDot(status: task.status == .inProgress ? .progress : .idle, size: 20)
@@ -392,9 +392,9 @@ struct MaketStateView: View {
                 if kind == .loading { ProgressView().tint(Theme.accent).offset(y: 62) }
                 if kind == .offline || kind == .camera || kind == .aiOff {
                     Image(systemName: kind == .offline ? "wifi.slash" : (kind == .camera ? "camera.fill" : "sparkles"))
-                        .font(.footnote.weight(.bold)).foregroundStyle(Color.white)
+                        .font(.footnote.weight(.bold)).foregroundStyle(kind == .aiOff ? Theme.onAccent : Theme.onStatus)
                         .frame(width: 30, height: 30)
-                        .background(kind == .aiOff ? Theme.assistant : Theme.danger, in: Circle())
+                        .background(kind == .aiOff ? Theme.fill : Theme.danger, in: MaketPlate())
                         .offset(x: 40, y: -40)
                 }
             }
@@ -435,7 +435,7 @@ struct MaketOfflineBanner: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "wifi.slash").font(.headline).foregroundStyle(Theme.warning)
-                .frame(width: 40, height: 40).background(Theme.progressFill.opacity(0.14), in: Circle())
+                .frame(width: 40, height: 40).background(Theme.progressFill.opacity(0.14), in: MaketPlate())
             VStack(alignment: .leading, spacing: 2) {
                 Text("Нет сети").font(.headline).foregroundStyle(Theme.ink)
                 Text("Всё сохранится. ИИ и цены — когда связь вернётся.").font(.footnote).foregroundStyle(Theme.muted)
@@ -543,23 +543,23 @@ struct MaketAIPriceSheet: View {
 
     private var runTitle: String {
         guard let price else { return "Сделать".tr }
-        return String(format: "Сделать за %lld кр.".tr, price)
+        return String(format: "Сделать · %@".tr, CreditsText.count(price))
     }
 
     private var priceBox: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text((short != nil ? "Нужно" : "Цена").tr).font(.subheadline).foregroundStyle(Theme.muted)
-                Text(price.map { String(format: "%lld кр.".tr, $0) } ?? "бесплатно".tr)
+                Text(MaketPriceTag.words(price))
                     .font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.assistant)
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
             Rectangle().fill(Theme.stroke).frame(width: 1, height: 56)
             VStack(alignment: .leading, spacing: 4) {
                 if let balance {
-                    Text(String(format: "У вас %lld кр.".tr, balance)).font(.headline).foregroundStyle(Theme.ink)
+                    Text(String(format: "У вас %@".tr, CreditsText.count(balance))).font(.headline).foregroundStyle(Theme.ink)
                     if let short {
-                        Label(String(format: "не хватает %lld кр.".tr, short), systemImage: "wallet.pass")
+                        Label(String(format: "не хватает %@".tr, CreditsText.count(short)), systemImage: "wallet.pass")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                     } else if let price {
                         Text(String(format: "после — останется %lld".tr, balance - price)).font(.subheadline).foregroundStyle(Theme.muted)
@@ -571,7 +571,7 @@ struct MaketAIPriceSheet: View {
             Spacer(minLength: 0)
         }
         .padding(18)
-        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }
 
@@ -631,7 +631,7 @@ struct MaketCameraView: View {
         VStack(alignment: .leading, spacing: 16) {
             Image("onb-room3d").resizable().scaledToFill()
                 .frame(maxWidth: .infinity).frame(height: 260).clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 6)
             Text("Камера — для скана и фото").font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.ink)
             VStack(alignment: .leading, spacing: 12) {
@@ -664,7 +664,7 @@ struct MaketCameraView: View {
                     HStack {
                         Button { close() } label: {
                             Image(systemName: "xmark").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
-                                .frame(width: 48, height: 48).glassPanel(in: Circle(), chip: true)
+                                .frame(width: 48, height: 48).glassPanel(in: MaketPlate(), chip: true)
                                 .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
                         }
                         .accessibilityLabel(Text("Закрыть"))
@@ -673,9 +673,9 @@ struct MaketCameraView: View {
                 }
                 MaketIcon(asset: "i3d_scan", symbol: "viewfinder", size: 140)
                     .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "video.slash.fill").font(.title3.weight(.bold)).foregroundStyle(Color.white)
-                            .frame(width: 54, height: 54).background(Theme.danger, in: Circle())
-                            .overlay(Circle().strokeBorder(Theme.background, lineWidth: 4))
+                        Image(systemName: "video.slash.fill").font(.title3.weight(.bold)).foregroundStyle(Theme.onStatus)
+                            .frame(width: 54, height: 54).background(Theme.danger, in: MaketPlate())
+                            .overlay(MaketPlate().strokeBorder(Theme.background, lineWidth: 4))
                             .offset(x: 14, y: 14)
                     }
                     .padding(.vertical, 10)
@@ -708,13 +708,13 @@ struct MaketCameraView: View {
     private func step(_ number: Int, symbol: String, title: String, toggle: Bool = false) -> some View {
         HStack(spacing: 14) {
             Text(verbatim: "\(number)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted)
-                .frame(width: 30, height: 30).background(Theme.panelRaised, in: Circle())
-            Image(systemName: symbol).font(.headline).foregroundStyle(Color.white)
-                .frame(width: 40, height: 40).background(Theme.faint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(width: 30, height: 30).background(Theme.panelRaised, in: MaketPlate())
+            Image(systemName: symbol).font(.headline).foregroundStyle(Theme.ink)
+                .frame(width: 40, height: 40).background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             Text(title).font(.headline).foregroundStyle(Theme.ink)
             Spacer()
             if toggle {
-                Capsule().fill(Theme.success).frame(width: 52, height: 32)
+                MaketPlate().fill(Theme.success).frame(width: 52, height: 32)
                     .overlay(alignment: .trailing) { Circle().fill(Color.white).frame(width: 28, height: 28).padding(2) }
                     .accessibilityHidden(true)
             }
@@ -731,6 +731,7 @@ struct MaketCameraView: View {
 struct MaketDemoObjectView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     @State private var selected: UUID?
     @State private var threeD = true
     @State private var walk = false
@@ -780,6 +781,7 @@ struct MaketDemoObjectView: View {
                                 subtitle: String(format: "Пример · этаж 1 · %lld комнат".tr, layout.rooms.count), back: { dismiss() }) {
                         Button { estimate = true } label: { Label("Смета примера", systemImage: "doc.text") }
                         Button { walk = true } label: { Label("Прогулка", systemImage: "figure.walk") }
+                        Button { adopt() } label: { Label("Сделать своим", systemImage: "square.and.arrow.down") }
                         Button { newObject = true } label: { Label("Создать свой объект", systemImage: "plus") }
                     }
                     // Плашка «Пример»: постоянно видно, что изменения не сохранятся, и как выйти.
@@ -790,11 +792,11 @@ struct MaketDemoObjectView: View {
                         Button("Выйти") { dismiss() }
                             .font(.subheadline.weight(.bold)).foregroundStyle(Theme.background)
                             .padding(.horizontal, 13).frame(height: 30)
-                            .background(Theme.background.opacity(0.16), in: Capsule())
+                            .background(Theme.background.opacity(0.16), in: MaketPlate())
                     }
                     .padding(.leading, 14).padding(.trailing, 5)
                     .frame(height: 40)
-                    .background(Theme.ink, in: Capsule())
+                    .background(Theme.ink, in: MaketPlate())
                     MaketSegments(selection: $threeD, items: [(false, "2D", nil), (true, "3D", "cube")])
                 }
                 .padding(.horizontal, 16).padding(.top, 4)
@@ -814,7 +816,7 @@ struct MaketDemoObjectView: View {
                 VStack(alignment: .trailing, spacing: 12) {
                     if pane == nil { NikaCapsule().padding(.trailing, 16) }
                     VStack(spacing: 0) {
-                        Capsule().fill(Theme.stroke).frame(width: 36, height: 5).padding(.top, 8).padding(.bottom, 10)
+                        MaketPlate().fill(Theme.stroke).frame(width: 36, height: 5).padding(.top, 8).padding(.bottom, 10)
                         HStack(spacing: 12) {
                             MaketIcon(asset: "i3d_ai", symbol: "sparkles", size: 48)
                             VStack(alignment: .leading, spacing: 3) {
@@ -864,6 +866,12 @@ struct MaketDemoObjectView: View {
         }
     }
 
+    /// Комнаты примера — копией в свой объект: их можно менять.
+    private func adopt() {
+        Haptics.success()
+        open(.apartment(store.adoptExample()))
+    }
+
     private func demoStages(_ path: MaketPath) -> some View {
         VStack(spacing: 0) {
             ForEach(MaketStage.allCases) { stage in
@@ -876,10 +884,10 @@ struct MaketDemoObjectView: View {
                     Spacer(minLength: 4)
                     if path.isDone(stage) {
                         Image(systemName: "checkmark").font(.caption.weight(.heavy)).foregroundStyle(Theme.accentDeep)
-                            .frame(width: 28, height: 28).background(Theme.accentTint, in: Circle())
+                            .frame(width: 28, height: 28).background(Theme.accentTint, in: MaketPlate())
                     } else if path.current == stage {
-                        Text("сейчас").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.accent, in: Capsule())
+                        Text("сейчас").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 10).padding(.vertical, 5).background(Theme.fill, in: MaketPlate())
                     }
                 }
                 .padding(.vertical, 8)

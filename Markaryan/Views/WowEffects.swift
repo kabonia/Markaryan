@@ -259,8 +259,8 @@ private struct WowFlyingThumb: View {
             .font(.system(size: size * 0.42, weight: .regular))
             .foregroundStyle(Theme.inkSecondary)
             .frame(width: size, height: size)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Theme.accent.opacity(0.55), lineWidth: 1.5))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(Theme.fill, lineWidth: 1.5))
             .shadow(color: Theme.raisedShadow, radius: 14, y: 10)
     }
 }
@@ -363,13 +363,13 @@ struct WowScanReveal: View {
         let points = WowMath.morph(from: from, to: to, t: snap).map { PlanPoint(x: $0.x, y: $0.y) }
         let full = fit.path(points)
         let pen = full.trimmedPath(from: 0, to: CGFloat(drawn))
-        let accent = Theme.accent.opacity(fade)
+        let accent = Theme.fill.opacity(fade)
         context.stroke(pen, with: .color(Theme.mint.opacity(0.35 * fade)), style: StrokeStyle(lineWidth: 12, lineCap: .round, lineJoin: .round))
         context.stroke(pen, with: .color(accent), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
         if drawn < 1, let tip = pen.currentPoint {
             let r: CGFloat = 6
             context.fill(Path(ellipseIn: CGRect(x: tip.x - r, y: tip.y - r, width: r * 2, height: r * 2)), with: .color(.white))
-            context.stroke(Path(ellipseIn: CGRect(x: tip.x - r, y: tip.y - r, width: r * 2, height: r * 2)), with: .color(Theme.accent), lineWidth: 2.5)
+            context.stroke(Path(ellipseIn: CGRect(x: tip.x - r, y: tip.y - r, width: r * 2, height: r * 2)), with: .color(Theme.fill), lineWidth: 2.5)
         }
     }
 
@@ -384,7 +384,7 @@ struct WowScanReveal: View {
             let c = fit(column.center)
             let grow = CGAffineTransform(translationX: c.x, y: c.y).scaledBy(x: s, y: s).translatedBy(x: -c.x, y: -c.y)
             let shape = fit.path(column.footprint).applying(grow)
-            context.fill(shape, with: .color(Theme.accent.opacity(fade)))
+            context.fill(shape, with: .color(Theme.fill.opacity(fade)))
             context.stroke(shape, with: .color(Theme.mint.opacity(0.6 * fade)), style: StrokeStyle(lineWidth: 6, lineJoin: .round))
         }
     }
@@ -403,7 +403,7 @@ struct WowScanReveal: View {
             let c = fit(rect.center)
             let grow = CGAffineTransform(translationX: c.x, y: c.y).scaledBy(x: s, y: s).translatedBy(x: -c.x, y: -c.y)
             let shape = fit.path(rect.corners).applying(grow)
-            context.fill(shape, with: .color(Theme.accent.opacity(0.85 * fade)))
+            context.fill(shape, with: .color(Theme.fill.opacity(0.9 * fade)))
             let r = 10 * s
             context.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
                            with: .color(Theme.mint.opacity(0.7 * fade)), lineWidth: 3)
@@ -419,14 +419,14 @@ struct WowScanReveal: View {
             let p = fit(corner)
             let r = 9 * s
             let disc = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
-            context.fill(disc, with: .color(Theme.accent))
+            context.fill(disc, with: .color(Theme.fill))
             context.stroke(disc, with: .color(.white), lineWidth: 2)
             var check = Path()
             check.move(to: CGPoint(x: p.x - r * 0.42, y: p.y + r * 0.02))
             check.addLine(to: CGPoint(x: p.x - r * 0.1, y: p.y + r * 0.34))
             check.addLine(to: CGPoint(x: p.x + r * 0.45, y: p.y - r * 0.3))
             let tick = check.trimmedPath(from: 0, to: CGFloat(WowMath.local(t, start: begin + 0.05, duration: 0.12)))
-            context.stroke(tick, with: .color(.white), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            context.stroke(tick, with: .color(Theme.onAccent), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
         }
     }
 }

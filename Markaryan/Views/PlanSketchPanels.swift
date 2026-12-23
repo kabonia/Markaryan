@@ -21,10 +21,10 @@ struct SketchNameChips: View {
                 ForEach(SketchRoomNames.all, id: \.self) { key in
                     let title = key.tr
                     Button { Haptics.selection(); pick(title) } label: {
-                        Text(title).font(.caption.weight(.semibold))
+                        Text(title).font(.footnote.weight(.semibold))
                             .foregroundStyle(current == title ? Theme.onAccent : Theme.ink)
                             .padding(.horizontal, 11).padding(.vertical, 7)
-                            .background(current == title ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
+                            .background { MaketChoicePlate(selected: current == title) }
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
@@ -41,7 +41,7 @@ private struct SketchCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassSurface(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }
 
@@ -56,11 +56,11 @@ private struct SketchAction: View {
         Button(role: role, action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                Text(title.tr).font(.system(size: 10, weight: .semibold)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.75)
+                Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.75)
             }
             .foregroundStyle(role == .destructive ? Theme.danger : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PremiumPressStyle())
     }
@@ -78,7 +78,7 @@ private struct SketchLengthField: View {
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title.tr).font(.caption2).foregroundStyle(Theme.muted)
+                Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
                 TextField(imperial ? "12' 6\"" : "3,45", text: $text)
                     .keyboardType(.numbersAndPunctuation)
                     .font(.headline.monospacedDigit())
@@ -208,12 +208,12 @@ struct SketchSelectionPanel: View {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(Units.area(area)).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
                     Text(String(format: "Стен: %d · потолок %@".tr, polygon.count, Units.length(room.plan.ceilingHeight)))
-                        .font(.caption2).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             SketchNameChips(current: room.plan.name) { title in name = title }
             Text("Нажмите на стену на рисунке — впишете её точную длину, пристроите к ней комнату или поставите дверь.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             HStack(spacing: 6) {
                 SketchAction(title: "Повернуть", icon: "rotate.right") { rotate() }
                 SketchAction(title: "Прямые углы", icon: "angle") { straighten() }
@@ -341,7 +341,7 @@ struct SketchSelectionPanel: View {
                     Text(Units.length(width)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.accent)
                 }
                 if twin {
-                    Text("Между двумя комнатами: правка и удаление — сразу в обеих.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Между двумя комнатами: правка и удаление — сразу в обеих.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 SketchLengthField(title: "Ширина", text: $length, imperial: imperial, apply: { value in
                     if edit({ s in try s.resizeOpening(id, in: room.id, width: value) }) { Haptics.success() }
@@ -358,7 +358,7 @@ struct SketchSelectionPanel: View {
                     }
                 }
                 Text("Тип двери или окна, высоту и подоконник уточните потом в плане — для сметы.")
-                    .font(.caption2).foregroundStyle(Theme.faint)
+                    .font(.footnote).foregroundStyle(Theme.faint)
             }
         } else {
             Text("Этого проёма уже нет на рисунке.").font(.footnote).foregroundStyle(Theme.muted)
@@ -450,11 +450,11 @@ struct SketchDimensionsSheet: View {
     private var chainEditor: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Идите вдоль стен по кругу: длина каждой стены и куда она идёт. Последняя стена замкнётся сама.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             ForEach(rows: $rows) { $row in
                 HStack(spacing: 8) {
                     Text(String(format: "Стена %d".tr, (rows.firstIndex { $0.id == row.id } ?? 0) + 1))
-                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(width: 64, alignment: .leading)
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(width: 64, alignment: .leading)
                     Menu {
                         ForEach(Self.directions) { direction in
                             Button { row.angle = direction.angle } label: { Label(direction.title.tr, systemImage: direction.icon) }
@@ -483,14 +483,14 @@ struct SketchDimensionsSheet: View {
             if let result, result.gap > 0.005 {
                 Label(String(format: "Обход не сходится на %@ — последняя стена дорисована до начала.".tr, Units.length(result.gap)),
                       systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(Theme.warning)
+                    .font(.footnote).foregroundStyle(Theme.warning)
             }
         }
     }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title.tr).font(.caption2).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
             TextField(imperial ? "12'" : "4,0", text: text).keyboardType(.numbersAndPunctuation).font(.headline.monospacedDigit())
                 .padding(11).fieldSurface(12)
         }
@@ -550,7 +550,7 @@ struct SketchSettingsSheet: View {
                                 if typed != sketch.name { _ = edit("sketch-name") { s in s.name = typed } }
                             }
                         Text("Несколько комнат сохранятся одной квартирой (домом — если есть этажи) с этим названием.")
-                            .font(.caption).foregroundStyle(Theme.muted)
+                            .font(.footnote).foregroundStyle(Theme.muted)
                     }
                     section("Высота потолка") {
                         HStack(spacing: 8) {
@@ -558,10 +558,10 @@ struct SketchSettingsSheet: View {
                                 .keyboardType(.numbersAndPunctuation).font(.headline.monospacedDigit())
                                 .padding(11).fieldSurface(12)
                             Button("Для новых комнат") { setCeiling(all: false) }.buttonStyle(.bordered).tint(Theme.accent)
-                            Button("Для всех") { setCeiling(all: true) }.buttonStyle(.borderedProminent).tint(Theme.accent)
+                            Button("Для всех") { setCeiling(all: true) }.buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onAccent)
                         }
                         if let ceilingNote {
-                            Text(ceilingNote).font(.caption.weight(.semibold))
+                            Text(ceilingNote).font(.footnote.weight(.semibold))
                                 .foregroundStyle(ceilingFailed ? Theme.danger : Theme.accent)
                         }
                     }
@@ -571,10 +571,10 @@ struct SketchSettingsSheet: View {
                                 ForEach(Sketch.wallThicknesses, id: \.self) { t in
                                     let on = abs(sketch.wallThickness - t) < 1e-9
                                     Button { _ = edit(nil) { s in s.wallThickness = t }; Haptics.selection() } label: {
-                                        Text(thicknessTitle(t)).font(.caption.weight(.semibold)).monospacedDigit()
+                                        Text(thicknessTitle(t)).font(.footnote.weight(.semibold)).monospacedDigit()
                                             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
                                             .padding(.horizontal, 12).padding(.vertical, 8)
-                                            .background(on ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
+                                            .background { MaketChoicePlate(selected: on) }
                                     }
                                     .buttonStyle(PremiumPressStyle())
                                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -582,30 +582,30 @@ struct SketchSettingsSheet: View {
                             }
                         }
                         Text("Пристроенные и примагниченные комнаты встают через такую стену; дверь между ними — одна на обе.")
-                            .font(.caption).foregroundStyle(Theme.muted)
+                            .font(.footnote).foregroundStyle(Theme.muted)
                     }
                     section("Обвести план с фото") {
                         Text("Сфотографируйте план БТИ, эвакуационную схему или рисунок от руки — он ляжет под рисунок, обводите поверх.")
-                            .font(.caption).foregroundStyle(Theme.muted)
+                            .font(.footnote).foregroundStyle(Theme.muted)
                         PhotosPicker(selection: $photo, matching: .images) {
                             SecondaryActionLabel(title: sketch.underlay == nil ? "Выбрать фото плана" : "Другое фото", icon: "photo")
                         }
                         if sketch.underlay != nil {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Прозрачность").font(.caption2).foregroundStyle(Theme.muted)
+                                Text("Прозрачность").font(.footnote).foregroundStyle(Theme.muted)
                                 Slider(value: Binding(get: { sketch.underlay?.opacity ?? 0.45 },
                                                       set: { value in _ = edit("opacity") { s in s.underlay?.opacity = value } }),
                                        in: 0.1...0.9)
-                                .tint(Theme.accent)
+                                .tint(Theme.fill)
                             }
                             HStack(spacing: 8) {
                                 Button { onCalibrate() } label: { Label("Задать масштаб", systemImage: "ruler") }
-                                    .buttonStyle(.borderedProminent).tint(Theme.accent)
+                                    .buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onAccent)
                                 Button(role: .destructive) { removePhoto() } label: { Label("Убрать фото", systemImage: "trash") }
                                     .buttonStyle(.bordered)
                             }
                             Text("Масштаб: проведите пальцем по стене на фото и впишите её настоящую длину.")
-                                .font(.caption).foregroundStyle(Theme.muted)
+                                .font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
                     Button(role: .destructive) { confirmRestart = true } label: {
@@ -712,7 +712,7 @@ struct SketchCoach: View {
             }
             .padding(20)
             .frame(maxWidth: 420)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .padding(20)
         }
     }
@@ -724,7 +724,7 @@ struct SketchCoach: View {
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                Text(text.tr).font(.caption).foregroundStyle(Theme.muted)
+                Text(text.tr).font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }

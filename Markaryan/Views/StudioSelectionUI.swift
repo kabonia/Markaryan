@@ -82,12 +82,12 @@ struct StudioObjectMenu: View {
     @ObservedObject private var bus = StudioObjectBus.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Подложка меню: #0F172A.
-    static let fill = Color(red: 0.059, green: 0.090, blue: 0.165)
+    /// Подложка меню — графит в обеих темах.
+    static let fill = Theme.photoTag
     /// Кнопка «Изменить» чуть светлее подложки: белая дымка 8 % поверх неё.
-    static let moreFill = Theme.onAccent.opacity(0.08)
+    static let moreFill = Theme.onScene.opacity(0.12)
     /// «Удалить» на тёмном: красный темы.
-    static let dangerOnDark = Theme.danger
+    static let dangerOnDark = Theme.sceneDanger
 
     var body: some View {
         if studio.selectedItem != nil {
@@ -128,7 +128,7 @@ struct StudioObjectMenu: View {
     private static func label(_ icon: String, _ title: String, tint: Color) -> some View {
         VStack(spacing: 3) {
             Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-            Text(LocalizedStringKey(title)).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+            Text(LocalizedStringKey(title)).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.75)
         }
         .foregroundStyle(tint)
         .frame(minWidth: 54, minHeight: 50)
@@ -341,7 +341,7 @@ struct StudioObjectSheet: View {
 
     private func header(_ item: DesignFurniture, name: String, price: Double?) -> some View {
         VStack(spacing: 8) {
-            Capsule().fill(Theme.faint.opacity(0.5)).frame(width: 40, height: 5)
+            MaketPlate().fill(Theme.faint.opacity(0.5)).frame(width: 40, height: 5)
                 .frame(maxWidth: .infinity, minHeight: 14)
                 .contentShape(Rectangle())
                 .onTapGesture { closeSheet() }
@@ -351,13 +351,13 @@ struct StudioObjectSheet: View {
                 .accessibilityAction { closeSheet() }
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.system(size: 17, weight: .heavy)).tracking(-0.3).foregroundStyle(Theme.ink)
+                    Text(name).maketFont(17, .heavy).tracking(-0.3).foregroundStyle(Theme.ink)
                         .lineLimit(2).minimumScaleFactor(0.8)
                         .fixedSize(horizontal: false, vertical: true)
                     subtitle(item, price: price)
                     if let issue = issueText {
                         Label(issue, systemImage: "exclamationmark.triangle.fill")
-                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.danger)
+                            .maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.danger)
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
                     }
@@ -365,7 +365,7 @@ struct StudioObjectSheet: View {
                 Spacer(minLength: 8)
                 Button { closeSheet() } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 36, height: 36).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 36, height: 36).quietPlate()
                         .tapArea(4)
                 }
                 .buttonStyle(.plain)
@@ -556,16 +556,16 @@ struct StudioObjectSheet: View {
         let keep = prefs.keepProportions
         let word = keep ? "Вместе" : "По отдельности"
         return VStack(alignment: .leading, spacing: 4) {
-            Text("Пропорции").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            Text("Пропорции").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
             Button { Haptics.selection(); prefs.keepProportions.toggle() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: keep ? "lock.fill" : "lock.open").font(.system(size: 12, weight: .bold))
-                    Text(LocalizedStringKey(word)).font(.system(size: 14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(LocalizedStringKey(word)).maketFont(14, .bold, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.75)
                 }
                 .foregroundStyle(keep ? Theme.accentDeep : Theme.inkSecondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(keep ? Theme.accentTint : Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(keep ? Theme.accent : Color.clear, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(keep ? Theme.accent : Theme.stroke, lineWidth: 1))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -578,7 +578,7 @@ struct StudioObjectSheet: View {
 }
 
 /// Вид кнопки ряда действий листа предмета: значок и слово в капсуле 34 pt (касание — 44 pt);
-/// включённое (товар выбран, в избранном) — на мятной подложке, у меню — стрелка вниз.
+/// включённое (товар выбран, в избранном) — жёлтое, у меню — стрелка вниз.
 private struct StudioObjectChipLabel: View {
     let icon: String
     /// Русский ключ.
@@ -589,16 +589,16 @@ private struct StudioObjectChipLabel: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: icon).font(.system(size: 12, weight: .bold))
-            Text(title.tr).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.8)
             if menu {
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(on ? Theme.onAccent : Theme.muted)
             }
         }
-        .foregroundStyle(on ? Theme.accentDeep : Theme.ink)
+        .foregroundStyle(on ? Theme.onAccent : Theme.ink)
         .padding(.horizontal, 12)
         .frame(height: 34)
-        .background(on ? Theme.accentTint : Theme.panelRaised, in: Capsule())
-        .contentShape(Capsule())
+        .background { MaketChoicePlate(selected: on) }
+        .contentShape(MaketPlate())
         .tapArea(5, .vertical)
     }
 }
@@ -657,10 +657,10 @@ private struct StudioNumberCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Text(LocalizedStringKey(title)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted)
+                Text(LocalizedStringKey(title)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 2)
-                Text(unit).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.faint).fixedSize()
+                Text(unit).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.faint).fixedSize()
                     .accessibilityHidden(true)
             }
             HStack(spacing: 0) {
@@ -671,7 +671,7 @@ private struct StudioNumberCell: View {
                     .autocorrectionDisabled()
                     .multilineTextAlignment(.center)
                     .focused($focused)
-                    .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                    .maketFont(15, .bold, relativeTo: .subheadline).monospacedDigit()
                     .foregroundStyle(Theme.ink)
                     .onSubmit { focused = false }
                     .accessibilityLabel(Text(LocalizedStringKey(title)))
@@ -680,7 +680,7 @@ private struct StudioNumberCell: View {
             }
             .frame(height: 44)
             .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(focused ? Theme.accent : Color.clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(focused ? Theme.accent : Theme.stroke, lineWidth: focused ? 2 : 1))
         }
         .onAppear { text = value }
         .onChange(of: value) { _, fresh in if !focused { text = fresh } }
@@ -767,15 +767,15 @@ private struct StudioObjectLook: View {
         if item.asset != nil {
             // Своя модель из файла рисуется своими текстурами — цвет и материал ей не задать.
             Label("Своя 3D‑модель: цвет и материал — из файла", systemImage: "cube.transparent")
-                .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
+                .maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 .padding(.vertical, 6)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Цвет").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted)
+                Text("Цвет").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 LazyVGrid(columns: Self.swatchColumns, alignment: .leading, spacing: 8) {
                     ForEach(FurnitureEditorView.colors, id: \.0) { hex, name in swatch(hex, name) }
                 }
-                Text("Материал").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.muted)
+                Text("Материал").maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 LazyVGrid(columns: Self.materialColumns, alignment: .leading, spacing: 8) {
                     ForEach(FurnitureMaterialCatalog.all) { material in chip(material) }
                 }
@@ -788,9 +788,9 @@ private struct StudioObjectLook: View {
                         }
                     } label: {
                         Label("Вернуть исходный вид", systemImage: "arrow.uturn.backward")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
+                            .maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.accent)
                             .padding(.horizontal, 12).frame(height: 34)
-                            .background(Theme.accentTint, in: Capsule())
+                            .background(Theme.accentTint, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 }
@@ -818,13 +818,13 @@ private struct StudioObjectLook: View {
         return Button { Haptics.selection(); studio.materialSelected(on ? nil : material.id) } label: {
             HStack(spacing: 6) {
                 Circle().fill(Color(hex: material.hex) ?? .gray).frame(width: 16, height: 16)
-                    .overlay(Circle().strokeBorder(on ? Color.white.opacity(0.6) : Theme.hairline, lineWidth: 1))
-                Text(material.name.tr).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    .overlay(Circle().strokeBorder(on ? Theme.onAccent.opacity(0.5) : Theme.hairline, lineWidth: 1))
+                Text(material.name.tr).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.75)
             }
-            .foregroundStyle(on ? Color.white : Theme.ink)
+            .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-            .background(on ? AnyShapeStyle(Theme.ink) : AnyShapeStyle(Theme.panelRaised), in: Capsule())
+            .background { MaketChoicePlate(selected: on) }
         }
         .buttonStyle(.pressScale)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -883,11 +883,11 @@ struct StudioRoomMenu: View {
     }
 
     /// Кнопка капсулы: значок и короткая подпись под ним, не меньше 44 pt.
-    private func item(_ icon: String, _ title: String, tint: Color = Theme.onAccent, _ run: @escaping () -> Void) -> some View {
+    private func item(_ icon: String, _ title: String, tint: Color = Theme.onScene, _ run: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); run() } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                Text(LocalizedStringKey(title)).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                Text(LocalizedStringKey(title)).maketFont(13, .semibold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.75)
             }
             .foregroundStyle(tint)
             .frame(minWidth: 64, minHeight: 50)

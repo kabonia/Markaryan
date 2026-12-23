@@ -32,7 +32,7 @@ struct StudioHeightSlider: View {
             end("Глаза", value: 0)
         }
         .frame(width: Self.width, height: length)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
         .onChange(of: rig.heightFraction) { _, value in
             if let p = pending, abs(value - p) < 0.02 { pending = nil }
         }
@@ -48,16 +48,14 @@ struct StudioHeightSlider: View {
         }
     }
 
-    /// Подпись края: «СВЕРХУ» — графитовая, «ГЛАЗА» — изумрудная; край, где камера сейчас, — жирнее и темнее.
+    /// Подпись края: «Сверху» и «Глаза»; край, где камера сейчас, — жирнее и темнее.
     /// Касание — камера туда.
     private func end(_ title: LocalizedStringKey, value: Double) -> some View {
         let here = abs(shown - value) < 0.03
         let tint = value > 0.5 ? (here ? Theme.ink : Theme.inkSecondary) : Theme.accentDeep
         return Button { jump(to: value) } label: {
             Text(title)
-                .font(.system(size: 10, weight: here ? .black : .heavy))
-                .tracking(0.2)
-                .textCase(.uppercase)
+                .font(.system(size: 13, weight: here ? .black : .heavy))
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -73,11 +71,11 @@ struct StudioHeightSlider: View {
         // Центр бегунка: 1 — вверху («сверху»), 0 — внизу («глаза»).
         let y = Self.thumb / 2 + CGFloat(1 - min(max(shown, 0), 1)) * travel
         return ZStack(alignment: .top) {
-            // Ровная серая дорожка 4 pt, бегунок — изумрудный круг 24 pt в белом ободке 3 pt.
-            Capsule().fill(Theme.faint.opacity(0.5))
+            // Ровная серая дорожка 4 pt, бегунок — жёлтый круг 24 pt в белом ободке 3 pt.
+            MaketPlate().fill(Theme.faint.opacity(0.5))
                 .frame(width: 4, height: max(travel + 4, 0))
                 .offset(y: Self.thumb / 2 - 2)
-            Circle().fill(Theme.accent)
+            Circle().fill(Theme.fill)
                 .overlay(Circle().strokeBorder(Theme.panel, lineWidth: 3))
                 .frame(width: Self.thumb, height: Self.thumb)
                 .shadow(color: Theme.raisedShadow, radius: 5, x: 0, y: 2)
@@ -147,7 +145,7 @@ struct StudioCameraHint: View {
     /// Текст подсказки (русский ключ). Камера опускается, когда пальцы расходятся (приближение).
     static let text = "Разведите пальцы — камера плавно опустится к глазам, как будто вы зашли в комнату"
     /// Подложка: #0F172A, как у меню над предметом.
-    static let fill = Color(red: 0.059, green: 0.090, blue: 0.165)
+    static let fill = Theme.photoTag
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -168,15 +166,15 @@ struct StudioCameraHint: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.mint)
                 .frame(width: 32, height: 32)
-                .background(Theme.onAccent.opacity(0.12), in: Circle())
+                .background(Theme.onScene.opacity(0.14), in: MaketPlate())
             Text(Self.text.tr)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(Theme.onAccent)
+                .maketFont(13, .semibold, relativeTo: .footnote)
+                .foregroundStyle(Theme.onScene)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             Image(systemName: "xmark")
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Theme.onAccent.opacity(0.6))
+                .foregroundStyle(Theme.onScene.opacity(0.7))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -231,11 +229,11 @@ struct StudioCameraChip: View {
                     .truncationMode(.tail)
             }
         }
-        .font(.system(size: 12, weight: .bold))
+        .font(.system(size: 13, weight: .bold))
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 12)
         .frame(height: 32)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
         .frame(maxWidth: maxWidth, alignment: .leading)
         .opacity(rig.hasPose ? 1 : 0)
         .accessibilityElement(children: .ignore)

@@ -84,7 +84,7 @@ struct DeleteProjectSheet: View {
                 dismiss()
             } label: {
                 Label("Удалить объект", systemImage: "trash")
-                    .font(.headline).foregroundStyle(.white)
+                    .font(.headline).foregroundStyle(Theme.onStatus)
                     .frame(maxWidth: .infinity).frame(minHeight: 54)
                     .background(Theme.danger, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                     .shadow(color: Theme.danger.opacity(0.28), radius: 12, y: 6)
@@ -267,7 +267,7 @@ struct UndoDeleteToast: View {
             Spacer(minLength: 4)
             Button(action: onUndo) {
                 Text("Вернуть").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.accentGradient, in: Capsule())
+                    .padding(.horizontal, 14).padding(.vertical, 8).background(Theme.accentGradient, in: MaketPlate())
             }
             .buttonStyle(PremiumPressStyle())
         }

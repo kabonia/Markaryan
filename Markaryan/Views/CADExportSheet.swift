@@ -21,14 +21,14 @@ struct CADExportSheet: View {
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Label("Делаете ремонт сами — этот файл не нужен: хватит бесплатных «Чертежей PDF».", systemImage: "info.circle")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.inkSecondary)
+                    .maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let quote = runner.quote {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
                             CADIconTile(icon: format == .ifc ? "building.2" : "cube")
                             Text(String(format: "Помещений: %lld · площадь %@".tr, quote.summary.rooms ?? 0, Units.area(quote.summary.area ?? 0)))
-                                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                                .maketFont(15, .semibold, relativeTo: .subheadline).foregroundStyle(Theme.ink).lineLimit(2)
                             Spacer(minLength: 0)
                         }
                         Rectangle().fill(Theme.stroke).frame(height: 0.75)
@@ -63,14 +63,14 @@ struct CADSheetHeader: View {
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             Text(LocalizedStringKey(title))
-                .font(.system(size: 20, weight: .heavy)).tracking(-0.4)
+                .maketFont(20, .heavy, relativeTo: .title3).tracking(-0.4)
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             Button { Haptics.tap(); dismiss() } label: {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.inkSecondary)
                     .frame(width: 32, height: 32)
-                    .background(Theme.panelRaised, in: Circle())
+                    .quietPlate()
                     .tapArea(6)
             }
             .buttonStyle(.plain)
@@ -96,10 +96,10 @@ struct CADPriceRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Цена").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+                Text("Цена").maketFont(14, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
                 Text(credits > 0 ? CreditsText.count(credits) + " · " + billing.money(credits) : "бесплатно".tr)
-                    .font(.system(size: 15, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
+                    .maketFont(15, .bold, relativeTo: .subheadline).monospacedDigit().foregroundStyle(Theme.ink)
             }
             if credits > 0, let me = billing.me, me.enabled {
                 balanceRow(me.credits)
@@ -111,14 +111,14 @@ struct CADPriceRow: View {
     private func balanceRow(_ balance: Int) -> some View {
         let short = balance < credits
         return HStack {
-            Text("На счёте").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted)
+            Text("На счёте").maketFont(14, .medium, relativeTo: .subheadline).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
             if short {
                 Image(systemName: "exclamationmark.circle.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.danger)
                     .accessibilityHidden(true)
             }
             Text(short ? CreditsText.count(balance) + " · " + "не хватает".tr : CreditsText.count(balance))
-                .font(.system(size: 15, weight: .bold)).monospacedDigit()
+                .maketFont(15, .bold, relativeTo: .subheadline).monospacedDigit()
                 .foregroundStyle(short ? Theme.danger : Theme.ink)
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
@@ -134,19 +134,19 @@ struct CADJobControls: View {
         VStack(alignment: .leading, spacing: 16) {
             if let job = runner.job, !job.ready, !job.failed, runner.working {
                 VStack(alignment: .leading, spacing: 8) {
-                    ProgressView(value: job.progress ?? 0).tint(Theme.accent)
-                    Text(statusText(job)).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.muted)
+                    ProgressView(value: job.progress ?? 0)
+                    Text(statusText(job)).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 }
                 .padding(14)
                 .panelCard(20)
             }
             if let error = runner.error {
-                Text(error).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.danger)
+                Text(error).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
             action
             Text("Если собрать файл не получится, кредиты вернутся.")
-                .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.muted)
+                .maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

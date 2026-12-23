@@ -122,7 +122,7 @@ struct EngineeringWindowRoot: View {
                             Label("В главном окне открыт другой объект — показать этот", systemImage: "arrow.triangle.2.circlepath")
                                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
-                                .glassPanel(in: Capsule(), chip: true)
+                                .glassPanel(in: MaketPlate(), chip: true)
                         }
                         .buttonStyle(PressScaleStyle(scale: 0.97))
                         .padding(.top, 4)
@@ -272,7 +272,7 @@ struct EngineeringScreen: View {
                     if let notice {
                         Text(notice).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                             .padding(.horizontal, 14).padding(.vertical, 9)
-                            .glassPanel(in: Capsule(), chip: true)
+                            .glassPanel(in: MaketPlate(), chip: true)
                             .transition(.opacity)
                     }
                     if !wide {
@@ -442,8 +442,8 @@ struct EngineeringScreen: View {
                         Label(String(format: "Этаж %lld".tr, level + 1), systemImage: "square.stack.3d.up")
                             .font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                             .padding(.horizontal, 14).frame(minHeight: 48)
-                            .glassPanel(in: Capsule(), chip: true)
-                            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                            .glassPanel(in: MaketPlate(), chip: true)
+                            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
                     }
                 }
                 Spacer(minLength: 0)
@@ -479,10 +479,10 @@ struct EngineeringScreen: View {
             .foregroundStyle(on ? Theme.ink : Theme.muted)
             .padding(.horizontal, 12).frame(minHeight: 36)
             .background {
-                Capsule().fill(on ? color.opacity(0.18) : Color.clear)
+                MaketPlate().fill(on ? color.opacity(0.18) : Color.clear)
             }
-            .glassPanel(in: Capsule(), chip: true)
-            .overlay(Capsule().strokeBorder(on ? color.opacity(0.7) : Theme.hairline, lineWidth: on ? 1.5 : 0.75))
+            .glassPanel(in: MaketPlate(), chip: true)
+            .overlay(MaketPlate().strokeBorder(on ? color.opacity(0.7) : Theme.hairline, lineWidth: on ? 1.5 : 0.75))
         }
         .buttonStyle(PressScaleStyle(scale: 0.95))
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -571,7 +571,7 @@ struct EngineeringScreen: View {
             }
         }
         .padding(.vertical, 6)
-        .glassSurface(in: Capsule())
+        .glassSurface(in: MaketPlate())
     }
 
     private var divider: some View { Rectangle().fill(Theme.hairline).frame(width: 52, height: 0.75) }
@@ -580,11 +580,11 @@ struct EngineeringScreen: View {
         Button { Haptics.tap(); action() } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.title3.weight(.medium))
-                Text(title.tr).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(on ? Theme.onAccent : Theme.ink)
             .frame(width: 66, height: 62)
-            .background { if on { Capsule().fill(Theme.accentGradient).padding(4) } }
+            .background { if on { MaketPlate().fill(Theme.accentGradient).padding(4) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.92))
@@ -617,7 +617,7 @@ struct EngineeringScreen: View {
         }
         .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
-        .glassPanel(in: RoundedRectangle(cornerRadius: 28, style: .continuous), raised: true)
+        .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous), raised: true)
     }
 
     private var summary: some View {
@@ -638,7 +638,7 @@ struct EngineeringScreen: View {
             if let panel = result?.panel {
                 VStack(spacing: 0) {
                     Text(verbatim: "\(panel.enclosure)").font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                    Text("модулей").font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text("модулей").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -656,9 +656,9 @@ struct EngineeringScreen: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {
-                        Text(verbatim: "\(count)").font(.caption2.weight(.heavy)).foregroundStyle(Color.white)
+                        Text(verbatim: "\(count)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onStatus)
                             .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
-                            .background(Theme.danger, in: Capsule())
+                            .background(Theme.danger, in: MaketPlate())
                             .padding(.top, 2).padding(.trailing, 6)
                             .accessibilityHidden(true)
                     }
@@ -1116,10 +1116,10 @@ struct EngineeringCanvas: View {
             EngGlyph.draw(context, device, at: at, size: size, color: EngPalette.color(device.layer))
             if device.id == selectedDevice || dragging?.id == device.id {
                 let ring = Path(ellipseIn: CGRect(x: at.x - size * 1.15, y: at.y - size * 1.15, width: size * 2.3, height: size * 2.3))
-                context.stroke(ring, with: .color(Theme.accent), lineWidth: 2.5)
+                context.stroke(ring, with: .color(Theme.pick), lineWidth: 2.5)
             } else if editing && device.movable {
                 let ring = Path(ellipseIn: CGRect(x: at.x - size * 0.95, y: at.y - size * 0.95, width: size * 1.9, height: size * 1.9))
-                context.stroke(ring, with: .color(Theme.accent.opacity(0.55)), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+                context.stroke(ring, with: .color(Theme.pick), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
             }
             if device.assumed {
                 context.draw(Text(verbatim: "?").font(.system(size: size * 0.75, weight: .heavy)).foregroundColor(Theme.warning),
@@ -1142,7 +1142,7 @@ struct EngineeringCanvas: View {
             guard let room = plan.room(wall.room), room.outline.indices.contains(wall.wall) else { continue }
             let p = badge(room, wall.wall, projection)
             let circle = Path(ellipseIn: CGRect(x: p.x - 13, y: p.y - 13, width: 26, height: 26))
-            context.fill(circle, with: .color(wall.count > 0 ? Theme.accent : Theme.panelRaised))
+            context.fill(circle, with: .color(wall.count > 0 ? Theme.fill : Theme.panelRaised))
             context.stroke(circle, with: .color(Theme.hairline), lineWidth: 1)
             context.draw(Text(Image(systemName: wall.count > 0 ? "photo.fill" : "camera")).font(.system(size: 11, weight: .bold))
                             .foregroundColor(wall.count > 0 ? Theme.onAccent : Theme.ink), at: p)

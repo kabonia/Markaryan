@@ -95,13 +95,14 @@ struct MaketCapabilitiesView: View {
         }
     }
 
-    /// Заголовок раздела: 16.5/700, справа 12.5/600 `--text-2`.
+    /// Заголовок раздела — как у `SectionHeader`: 22, самый жирный; справа подпись 15.
     private func sectionTitle(_ title: LocalizedStringKey, trailing: String? = nil) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.system(size: 16.5, weight: .bold)).foregroundStyle(Theme.ink)
+            Text(title).font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let trailing {
-                Text(trailing).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(trailing).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
         .padding(.horizontal, 2).padding(.bottom, 8)
@@ -174,14 +175,14 @@ struct MaketCapabilitiesView: View {
         case .measure:
             // Скан и рулетка — бесплатно, платный только план по фото: чип короткий, чтобы влезал рядом с «Открыть».
             guard let credits = MaketPrice.credits(.planPhoto), credits > 0 else { return free }
-            let text: String = String(format: "план по фото %lld кр.".tr, credits)
+            let text: String = String(format: "план по фото — %@".tr, CreditsText.count(credits))
             return CatalogPriceLabel(text: text, spoken: text, style: .credits)
         case .design:
             guard let credits = MaketPrice.credits(.photoDesign), credits > 0 else { return free }
-            let text: String = String(format: "от %lld кр.".tr, credits)
+            let text: String = String(format: "от %@".tr, CreditsText.count(credits))
             return CatalogPriceLabel(text: text, spoken: text, style: .credits)
         case .works, .money:
-            // Сами разделы бесплатны; кредиты — только за разбор фото (проверка работ, чеки): «4 кр. за фото».
+            // Сами разделы бесплатны; кредиты — только за разбор фото (проверка работ, чеки): «4 кредита за фото».
             guard let photo = FeatureCatalog.label(.kinds(["vision"]), billing: billing), photo.style == .credits else { return free }
             let text: String = String(format: "%@ за фото".tr, photo.text)
             return CatalogPriceLabel(text: text, spoken: text, style: .credits)
@@ -198,8 +199,8 @@ struct MaketCapabilitiesView: View {
         case .measure: measure = true
         case .design: openFeature("design")
         case .calculators: openFeature("calculators")
-        case .works: store.tab = 3
-        case .money: store.tab = 1
+        case .works: AppNavigator.shared.open(.tab(.works))
+        case .money: AppNavigator.shared.open(.tab(.money))
         case .export: export = true
         }
     }
@@ -287,7 +288,7 @@ private struct MaketHelpCard<Icon: View>: View {
                 icon()
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title).font(NikaInk.font(14, NikaInk.w650)).foregroundStyle(Theme.ink).lineLimit(2)
-                    Text(detail).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(detail).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                         .lineLimit(1).minimumScaleFactor(0.85)
                 }
                 .multilineTextAlignment(.leading)
@@ -326,7 +327,7 @@ private struct MaketCapabilityRow: View {
                             .foregroundStyle(Theme.muted)
                     }
                 }
-                Text(subtitle).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(subtitle).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(1)
                     .minimumScaleFactor(0.85)
                 if let price {
                     CatalogPriceChip(label: price)
@@ -352,7 +353,7 @@ private struct MaketCapabilityRow: View {
         .fixedSize()
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
-        .background(Theme.accentGradient, in: Capsule())
+        .background(Theme.accentGradient, in: MaketPlate())
         .accessibilityHidden(true)
     }
 }
@@ -374,7 +375,7 @@ private struct MaketNewCard<Picture: View>: View {
                     .overlay(alignment: .topLeading) { badge }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title.tr).font(NikaInk.font(14, NikaInk.w650)).foregroundStyle(Theme.ink)
-                    Text(detail.tr).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(detail.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                 }
                 .lineSpacing(1.5)
                 .multilineTextAlignment(.leading)
@@ -391,7 +392,7 @@ private struct MaketNewCard<Picture: View>: View {
     private var badge: some View {
         Text("Новое").font(NikaInk.font(10.5, NikaInk.w750)).foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 7).frame(height: 20)
-            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .padding(8)
     }
 }
@@ -422,7 +423,7 @@ private struct MaketNewCardObject: View {
                     .padding(.vertical, 6)
                     .shadow(color: Theme.Model.shadow, radius: 3, x: 0, y: 3)
             } else {
-                Image(systemName: symbol).font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.Day.ink)
+                Image(systemName: symbol).font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.ink)
             }
         }
     }
@@ -432,22 +433,25 @@ private struct MaketNewCardObject: View {
 struct MaketMaterialEntry: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
+    /// Вкладкой «На моей стене» внутри «Примерить отделку»: своей шапки нет.
+    var embedded = false
     @State private var choice: MaketWallChoice?
 
     var body: some View {
         let plans = store.floorPlans.sorted { $0.createdAt < $1.createdAt }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Примерка на стене".tr, subtitle: "выберите стену".tr, back: { dismiss() }) {
-                    Button { dismiss() } label: { Label("Закрыть", systemImage: "xmark") }
+                if embedded {
+                    if !plans.isEmpty { Text("Выберите стену — покажем на ней плитку, обои или краску.").captionStyle() }
+                } else {
+                    MaketTopBar(title: "Примерка на стене".tr, subtitle: "выберите стену".tr, back: { dismiss() }) {
+                        Button { dismiss() } label: { Label("Закрыть", systemImage: "xmark") }
+                    }
                 }
                 if plans.isEmpty {
-                    Text("Сначала измерьте комнату — скан, по размерам или план по фото.")
-                        .font(.subheadline).foregroundStyle(Theme.muted)
-                    NavigationLink { MeasureHubView() } label: {
-                        Text("Обмер").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity, minHeight: 50).background(Theme.accentGradient, in: Capsule())
-                    }
+                    MaketEmptyState(clip: "scan", title: "Сначала нужна комната", text: "Снимите её камерой, введите размеры или возьмите план по фото.",
+                                    button: "Добавить комнату", icon: "plus") { open(.addRoom) }
                 }
                 ForEach(plans) { plan in
                     VStack(alignment: .leading, spacing: 8) {
@@ -459,8 +463,8 @@ struct MaketMaterialEntry: View {
                                         Text(MaketWalls.title(index) + " · " + Units.length(side.length))
                                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                             .padding(.horizontal, 12).padding(.vertical, 8)
-                                            .glassPanel(in: Capsule(), chip: true)
-                                            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
+                                            .glassPanel(in: MaketPlate(), chip: true)
+                                            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
                                     }
                                     .buttonStyle(PressScaleStyle(scale: 0.96))
                                 }
@@ -472,8 +476,10 @@ struct MaketMaterialEntry: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
         }
         .background { MeshBackground() }
-        .toolbar(.hidden, for: .navigationBar)
-        .hidesFloatingTabBar()
+        .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)
+        .hidesFloatingTabBar(!embedded)
+        .navigationTitle("Примерить отделку")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $choice) { item in WallMaterialView(planID: item.planID, wall: item.wall) }
     }
 }
@@ -576,18 +582,18 @@ enum MaketTileMath {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(plan.name.tr + " · " + (surface == .floor ? "пол".tr : "стены".tr) + " " + Units.area(area, digits: 1))
                                 .font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
-                            Text("из обмера".tr + " · " + MaketMeasureLog.method(plan).accuracy.tr).font(.caption).foregroundStyle(Theme.muted)
+                            Text("из обмера".tr + " · " + MaketMeasureLog.method(plan).accuracy.tr).font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        Button("Сменить") { picking = true }.font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
+                        Button("Сменить") { picking = true }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
                     }
                     .padding(14)
-                    .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 } else {
                     Text("Сначала измерьте комнату — тогда площадь подставится сама.").font(.subheadline).foregroundStyle(Theme.muted)
                     NavigationLink { MeasureHubView() } label: {
                         Text("Обмер").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .frame(maxWidth: .infinity, minHeight: 50).background(Theme.accentGradient, in: Capsule())
+                            .frame(maxWidth: .infinity, minHeight: 50).background(Theme.accentGradient, in: MaketPlate())
                     }
                 }
                 Text("Размер плитки").font(.subheadline).foregroundStyle(Theme.muted)
@@ -670,16 +676,16 @@ enum MaketTileMath {
 
     private func segment(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(on ? Theme.onAccent : Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 38)
-                .background { if on { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.panel).shadow(color: Theme.cardShadow, radius: 4, x: 0, y: 2) } }
+                .background { if on { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.fill) } }
         }
         .buttonStyle(.plain)
     }
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title.tr).font(.caption2).foregroundStyle(Theme.muted)
+            Text(title.tr).font(.footnote).foregroundStyle(Theme.muted)
             TextField("0", text: text).keyboardType(.decimalPad).font(.headline.monospacedDigit())
                 .padding(10).glassPanel(in: RoundedRectangle(cornerRadius: 12, style: .continuous), chip: true)
         }
@@ -689,7 +695,7 @@ enum MaketTileMath {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title.tr).foregroundStyle(Theme.ink)
-                if let detail { Text(detail.tr).font(.caption).foregroundStyle(Theme.muted) }
+                if let detail { Text(detail.tr).font(.footnote).foregroundStyle(Theme.muted) }
             }
             Spacer()
             Text(value.tr).font(.body.weight(.bold)).monospacedDigit().foregroundStyle(accent ? Theme.accent : Theme.ink)

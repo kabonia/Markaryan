@@ -50,10 +50,10 @@ struct MaketObjectRendersView: View {
                                     .overlay { Image(uiImage: shot.image).resizable().scaledToFill() }
                                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                     .overlay(alignment: .bottomLeading) {
-                                        Text(shot.caption).font(.caption.weight(.semibold)).foregroundStyle(Color.white)
+                                        Text(shot.caption).font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
                                             .lineLimit(1)
                                             .padding(.horizontal, 8).padding(.vertical, 4)
-                                            .background(Theme.heroShade, in: Capsule())
+                                            .background(Theme.heroShade, in: MaketPlate())
                                             .padding(8)
                                     }
                             }
@@ -88,7 +88,7 @@ struct MaketObjectRendersView: View {
         .background { MeshBackground().ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
         .helperScreen("Рендер объекта")
-        .navigationDestination(item: $room) { FloorPlanDetailView(planID: $0) }
+        .navigationDestination(item: $room) { PlaceView(.room($0, .design)) }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         .sheet(item: $opened) { shot in MaketImageViewer(image: shot.image, title: shot.caption) }
         .task(id: store.activeProjectID) { await load() }
@@ -161,7 +161,7 @@ struct MaketObjectVariantsView: View {
         .background { MeshBackground().ignoresSafeArea() }
         .toolbar(.hidden, for: .navigationBar)
         .helperScreen("Варианты дизайна")
-        .navigationDestination(item: $room) { FloorPlanDetailView(planID: $0) }
+        .navigationDestination(item: $room) { PlaceView(.room($0, .design)) }
         .navigationDestination(isPresented: $photoDesign) { PhotoDesignView() }
     }
 
@@ -180,7 +180,7 @@ struct MaketObjectVariantsView: View {
                     Text((proposals.isEmpty ? "Подобрать" : "Сравнить").tr)
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
                         .padding(.horizontal, 12).frame(height: 34)
-                        .background(Theme.accentTint, in: Capsule())
+                        .background(Theme.accentTint, in: MaketPlate())
                         .fixedSize()
                 }
                 if !proposals.isEmpty {
@@ -194,7 +194,7 @@ struct MaketObjectVariantsView: View {
                                         }
                                     }
                                     Text(proposal.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                    Text(proposal.style).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                                    Text(proposal.style).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                                 }
                                 .frame(width: 140, alignment: .leading)
                                 .padding(10)
@@ -205,7 +205,7 @@ struct MaketObjectVariantsView: View {
                 }
             }
             .padding(14)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
     }
@@ -262,7 +262,7 @@ struct MaketObjectDocsView: View {
                     }
                 }
                 .padding(.horizontal, 14)
-                .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
 
                 section("Договор и приёмка")
                 VStack(spacing: 0) {
@@ -279,7 +279,7 @@ struct MaketObjectDocsView: View {
                     }
                 }
                 .padding(.horizontal, 14)
-                .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
 
                 section("Сметы по документам")
                 if estimates.isEmpty {
@@ -288,7 +288,7 @@ struct MaketObjectDocsView: View {
                         launch = ShowcaseItem.all.first { $0.id == "docs" }
                     }
                     .padding(.horizontal, 14)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Array(estimates.enumerated()), id: \.element.id) { index, link in
@@ -299,7 +299,7 @@ struct MaketObjectDocsView: View {
                         }
                     }
                     .padding(.horizontal, 14)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
@@ -334,7 +334,7 @@ struct MaketObjectDocsView: View {
         Button { Haptics.tap(); action() } label: {
             HStack(spacing: 12) {
                 if let badge {
-                    Text(verbatim: badge).font(.caption2.weight(.heavy)).foregroundStyle(Theme.accentDeep)
+                    Text(verbatim: badge).font(.footnote.weight(.heavy)).foregroundStyle(Theme.accentDeep)
                         .frame(width: 40, height: 46)
                         .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 } else if let symbol, let glass = GlassIcon.name(forSymbol: symbol, size: 44) {
@@ -378,7 +378,7 @@ struct MaketObjectEmptyCard: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity)
-        .glassPanel(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }
 
@@ -401,11 +401,11 @@ struct MaketObjectRoomRow: View {
                 Spacer(minLength: 6)
                 Text(action.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 14).frame(height: 34)
-                    .background(Theme.accentGradient, in: Capsule())
+                    .background(Theme.accentGradient, in: MaketPlate())
                     .fixedSize()
             }
             .padding(12)
-            .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
     }

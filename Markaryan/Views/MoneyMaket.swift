@@ -95,255 +95,7 @@ extension CGImagePropertyOrientation {
     }
 }
 
-// MARK: Сводка «Деньги»
-
-/// Верх вкладки «Деньги» по макету: «Потрачено» из сметы с отметкой плана на сегодня и тремя крупными статьями,
-/// четыре плитки (смета, закупка, чеки, платежи) и «Ближайшее» — платежи по датам и что купить.
-struct MoneyMaketHeader: View {
-    @EnvironmentObject private var store: AppStore
-    @Binding var route: MoneyRoute?
-    @State private var list: ShoppingList?
-
-    /// Сколько по плану должно быть потрачено к сегодняшнему дню: этапы оплаты с датой до сегодня включительно.
-    private var planToDate: Double? {
-        let stages = store.paymentStages
-        guard stages.contains(where: { $0.due != nil }) else { return nil }
-        let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
-        let today = Calendar.current.startOfDay(for: Date())
-        let sum = stages.enumerated().reduce(0.0) { total, pair in
-            guard let due = pair.element.due, Calendar.current.startOfDay(for: due) <= today, pair.offset < amounts.count else { return total }
-            return total + amounts[pair.offset]
-        }
-        return sum > 0 ? sum : nil
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            hero.maketAppear(1)
-            tiles.maketAppear(2)
-            nearest.maketAppear(3)
-        }
-        .task(id: store.activeProjectID) {
-            guard let id = store.activeProjectID else { list = nil; return }
-            list = ShoppingListStore().load(id.uuidString)
-        }
-    }
-
-    // MARK: Потрачено
-
-    private var hero: some View {
-        let planned = store.budgetPlanned
-        let spent = store.budgetActual
-        let over = planned > 0 && spent > planned
-        let plan = planToDate
-        let ahead = plan.map { spent > $0 * 1.05 } ?? false
-        return Button { route = .smeta(.positions) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center) {
-                    Text("Потрачено").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                    Spacer(minLength: 6)
-                    if planned > 0 {
-                        MaketStatusPill(title: over ? "перерасход" : (ahead ? "быстрее плана" : "укладываемся · запас цел"),
-                                        status: over ? .problem : (ahead ? .progress : .done))
-                    }
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    MaketCountUp(value: spent, format: { $0 > 0 ? LiveHomeMoney.short($0) : "0 ₽" }).font(.system(size: 34, weight: .heavy)).tracking(-0.8)
-                        .foregroundStyle(over ? Theme.danger : Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                    if planned > 0 {
-                        Text(String(format: "из %@".tr, LiveHomeMoney.short(planned))).font(.title3.weight(.medium))
-                            .foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                }
-                if planned > 0 {
-                    HStack(spacing: 10) {
-                        GeometryReader { proxy in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Theme.track)
-                                Capsule().fill(over ? Theme.danger : Theme.accent)
-                                    .frame(width: proxy.size.width * CGFloat(min(spent / planned, 1)))
-                                    .maketFill(progress: 1)
-                                if let plan {
-                                    RoundedRectangle(cornerRadius: 1.5).fill(Theme.ink).frame(width: 3, height: 20)
-                                        .offset(x: max(0, proxy.size.width * CGFloat(min(plan / planned, 1)) - 1.5))
-                                }
-                            }
-                        }
-                        .frame(height: 10)
-                        if let plan {
-                            Text("| " + String(format: "план %@".tr, LiveHomeMoney.short(plan)))
-                                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
-                        }
-                    }
-                    breakdown
-                } else {
-                    Text("Добавьте смету или статьи бюджета — здесь будет видно, идём ли по плану.")
-                        .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-                    // Пусто — одна явная кнопка «что сделать» (вся карточка и так ведёт в смету, но это не было видно).
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus.circle.fill").accessibilityHidden(true)
-                        Text("Заполнить смету")
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).accessibilityHidden(true)
-                    }
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .background(Theme.accentTint, in: Capsule())
-                }
-            }
-            .padding(18).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 26)
-        }
-        .buttonStyle(MaketPressStyle())
-    }
-
-    /// Три крупные статьи: потрачено из плана.
-    private var breakdown: some View {
-        let items = store.budgetItems.filter { $0.included && $0.planned > 0 }.sorted { $0.planned > $1.planned }.prefix(3)
-        return VStack(spacing: 10) {
-            Divider().overlay(Theme.hairline)
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(Array(items)) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
-                        HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            MaketCountUp(value: item.actual, format: { LiveHomeMoney.short($0) }).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                            Text(String(format: "из %@".tr, LiveHomeMoney.short(item.planned))).font(.caption2).foregroundStyle(Theme.muted)
-                        }
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        GeometryReader { proxy in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Theme.track)
-                                Capsule().fill(item.actual > item.planned ? Theme.danger : Theme.accent.opacity(0.7))
-                                    .frame(width: proxy.size.width * CGFloat(min(item.actual / item.planned, 1)))
-                                    .maketFill(progress: 1)
-                            }
-                        }
-                        .frame(height: 5)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    // MARK: Четыре входа
-
-    private var tiles: some View {
-        let stages = store.paymentStages
-        let paid = stages.filter { store.paymentPaid($0) != nil }.count
-        let items = list?.items ?? []
-        let bought = items.filter { $0.status == .bought }.count
-        let positions = store.budgetItems.filter(\.included).count
-        return HStack(spacing: 7) {
-            tile("Смета", value: positions == 0 ? "—" : String(format: "статей: %lld".tr, positions), symbol: "doc.text", glass: "glass-smeta") { route = .smeta(.positions) }
-            tile("Закупка", value: items.isEmpty ? "—" : String(format: "%lld из %lld".tr, bought, items.count), symbol: "bag", glass: "glass-cart") { route = .shopping }
-            tile("Чеки", value: "\(store.objectMoney.receipts.count)", symbol: "list.bullet.rectangle.portrait", glass: "glass-receipt") { route = .receipts }
-            tile("Платежи", value: stages.isEmpty ? "—" : String(format: "%lld из %lld".tr, paid, stages.count), symbol: "banknote", glass: "glass-pay") { route = .payments }
-        }
-    }
-
-    /// Вход: стеклянный значок «Стекла» (`glass`), без стиля или без картинки — символ в зелёном круге.
-    private func tile(_ title: String, value: String, symbol: String, glass: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            VStack(spacing: 5) {
-                if let name = GlassIcon.name(forAsset: glass) {
-                    GlassIconImage(name: name, size: 44, radius: 13)
-                } else {
-                    Image(systemName: symbol).font(.headline).foregroundStyle(Theme.accent)
-                        .frame(width: 38, height: 38).background(Theme.accentTint, in: Circle())
-                }
-                Text(title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
-                Text(value).font(.caption).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.6)
-            }
-            .padding(.vertical, 11).padding(.horizontal, 4).frame(maxWidth: .infinity).softCard(radius: 20)
-        }
-        .buttonStyle(MaketPressStyle())
-    }
-
-    // MARK: Ближайшее
-
-    private enum Next: Identifiable {
-        case payment(PaymentStage, Double)
-        case buy(String, Int, Double)
-
-        var id: String {
-            switch self {
-            case .payment(let stage, _): return stage.id.uuidString
-            case .buy: return "buy"
-            }
-        }
-    }
-
-    private var nextItems: [Next] {
-        let stages = store.paymentStages
-        let amounts = PaymentStage.amounts(stages, total: store.paymentContractSum)
-        let open = stages.enumerated().compactMap { pair -> (stage: PaymentStage, amount: Double)? in
-            let full = pair.offset < amounts.count ? amounts[pair.offset] : 0
-            if store.paymentPaid(pair.element) == nil { return (stage: pair.element, amount: full) }
-            // Удержано до исправления замечаний — ещё не заплачено.
-            let left = store.paymentLeft(pair.element, full: full)
-            return left > 0 ? (stage: pair.element, amount: left) : nil
-        }
-            .sorted { ($0.stage.due ?? .distantFuture) < ($1.stage.due ?? .distantFuture) }
-            .map { Next.payment($0.stage, $0.amount) }
-        var out = Array(open.prefix(3))
-        if let list {
-            let needed = list.items.filter { $0.status == .needed }
-            if let stage = needed.map(\.stage).first {
-                let now = needed.filter { $0.stage == stage }
-                let sum = now.reduce(0.0) { $0 + ($1.plannedPrice ?? 0) * $1.buyCount(reserve: list.reservePercent) }
-                out.insert(.buy(stage.title.tr, now.count, sum), at: min(1, out.count))
-            }
-        }
-        return Array(out.prefix(3))
-    }
-
-    @ViewBuilder private var nearest: some View {
-        let items = nextItems
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                MWGroupHeader(title: "Ближайшее".tr, trailing: "Все платежи".tr) { route = .payments }
-                MWListCard {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 { MWDivider() }
-                        row(item)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func row(_ item: Next) -> some View {
-        switch item {
-        case .payment(let stage, let amount):
-            Button { route = .payment(stage.id) } label: {
-                MWRow(title: (stage.payee.isEmpty ? "" : stage.payee + " · ") + stage.title.tr, subtitle: paymentLine(stage)) {
-                    MWAvatar(name: stage.payee.isEmpty ? stage.title : stage.payee, size: 40)
-                } trailing: {
-                    MWAmount(value: amount > 0 ? CalculationEngine.money(amount) : "", muted: stage.due.map { $0 > Date().addingTimeInterval(7 * 86_400) } ?? true)
-                }
-            }
-            .buttonStyle(MaketPressStyle(scale: 0.98))
-        case .buy(let stage, let count, let sum):
-            Button { route = .shopping } label: {
-                MWRow(title: String(format: "Купить · %@".tr, stage), subtitle: String(format: "позиций: %lld".tr, count)) {
-                    MWCircleIcon(symbol: "bag", tint: Theme.warning, size: 40)
-                } trailing: {
-                    MWAmount(value: sum > 0 ? CalculationEngine.money(sum) : "")
-                }
-            }
-            .buttonStyle(MaketPressStyle(scale: 0.98))
-        }
-    }
-
-    private func paymentLine(_ stage: PaymentStage) -> String {
-        let signed = store.objectWorks.acts.contains { $0.signedByBoth }
-        let when = stage.due?.mwShort ?? PaymentStagesCard.conditionLine(stage)
-        return [when, signed && stage.due.map({ $0 <= Date().addingTimeInterval(7 * 86_400) }) == true ? "акт подписан".tr : nil]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-}
+// MARK: Платёж
 
 /// Платёж по этапу по макету: кому и сколько к переводу сейчас, акт приёмки, удержание до исправления, когда и кому,
 /// как перевести. Деньги переводит банк человека — приложение их не хранит.
@@ -361,7 +113,7 @@ struct PaymentDetailView: View {
     private var stage: PaymentStage? { store.paymentStages.first { $0.id == stageID } }
 
     var body: some View {
-        if let stage { content(stage) } else { Text("Этап удалён").foregroundStyle(Theme.muted) }
+        if let stage { content(stage) } else { MaketEmptyState(symbol: "trash", title: "Этап удалён", page: true) }
     }
 
     private func content(_ stage: PaymentStage) -> some View {
@@ -398,10 +150,10 @@ struct PaymentDetailView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let paid {
                             Label("Оплачено", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                            MaketCountUp(value: paid, format: { CalculationEngine.money($0) }).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
+                            MaketCountUp(value: paid, format: { CalculationEngine.money($0) }).maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-0.8).foregroundStyle(Theme.ink)
                         } else {
                             Text("К переводу сейчас").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-                            MaketCountUp(value: now, format: { CalculationEngine.money($0) }).font(.system(size: 34, weight: .heavy)).tracking(-0.8).foregroundStyle(Theme.ink)
+                            MaketCountUp(value: now, format: { CalculationEngine.money($0) }).maketFont(34, .heavy, relativeTo: .largeTitle).tracking(-0.8).foregroundStyle(Theme.ink)
                                 .lineLimit(1).minimumScaleFactor(0.6)
                         }
                         if held > 0, paid == nil || left > 0 {
@@ -421,14 +173,14 @@ struct PaymentDetailView: View {
                 if let act {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.shield").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .frame(width: 34, height: 34).background(act.signedByBoth ? Theme.accent : Theme.progressFill, in: Circle())
+                            .frame(width: 34, height: 34).background(act.signedByBoth ? Theme.fill : Theme.progressFill, in: MaketPlate())
                         VStack(alignment: .leading, spacing: 1) {
                             Text(act.signedByBoth ? "Акт подписан обоими" : "Акт ещё не подписан").font(.subheadline.weight(.bold))
                                 .foregroundStyle(act.signedByBoth ? Theme.accent : Theme.warning)
-                            Text(act.room).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                            Text(act.room).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
                         }
                         Spacer(minLength: 6)
-                        Button("Акт") { openAct = act.id }.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Button("Акт") { openAct = act.id }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                     }
                     .padding(12)
                     .background((act.signedByBoth ? Theme.accentTint : Theme.progressFill.opacity(0.14)), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -554,9 +306,9 @@ struct PaymentWhenSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
-                    Toggle("Дата оплаты", isOn: $hasDate).tint(Theme.accent)
+                    Toggle("Дата оплаты", isOn: $hasDate)
                     if hasDate {
                         DatePicker("Когда", selection: Binding(get: { stage.due ?? Date() }, set: { stage.due = $0 }), displayedComponents: .date)
                     }
@@ -571,7 +323,7 @@ struct PaymentWhenSheet: View {
                     }
                 }
                 Section {
-                    Toggle("Напомнить накануне и в день оплаты", isOn: $stage.remind).tint(Theme.accent)
+                    Toggle("Напомнить накануне и в день оплаты", isOn: $stage.remind)
                         .disabled(!hasDate)
                 } footer: {
                     Text("Напоминание придёт уведомлением на этот iPhone.")
@@ -620,7 +372,7 @@ struct ReceiptsMaketView: View {
                 HStack(spacing: 10) {
                     NavigationLink { ReceiptScanView() } label: {
                         addTile(symbol: "qrcode.viewfinder", title: "Чек с QR", subtitle: "сумма, дата, ФН и ФД — бесплатно") {
-                            Text("бесплатно").font(.caption2.weight(.bold)).foregroundStyle(Theme.success)
+                            Text("бесплатно").font(.footnote.weight(.bold)).foregroundStyle(Theme.success)
                         }
                     }
                     NavigationLink { ReceiptScanView() } label: {
@@ -648,7 +400,7 @@ struct ReceiptsMaketView: View {
                                 .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
                             if !receipt.fn.isEmpty {
                                 Text(verbatim: "ФН \(receipt.fn) · ФД \(receipt.fd) · ФП \(receipt.fp)")
-                                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.faint).lineLimit(1).minimumScaleFactor(0.7)
+                                    .font(.footnote.monospacedDigit()).foregroundStyle(Theme.faint).lineLimit(1).minimumScaleFactor(0.7)
                             }
                         }
                         Spacer(minLength: 0)
@@ -675,7 +427,7 @@ struct ReceiptsMaketView: View {
         VStack(alignment: .leading, spacing: 6) {
             MWCircleIcon(symbol: symbol, size: 40)
             Text(title.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-            Text(subtitle.tr).font(.caption).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
+            Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             price()
         }

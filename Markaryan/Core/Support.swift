@@ -31,7 +31,7 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         default: "Ждёт ответа"
         }
     }
-    var statusColor: Color { status == "answered" ? Theme.success : status == "closed" ? Theme.muted : Theme.gold }
+    var statusColor: Color { status == "answered" ? Theme.success : status == "closed" ? Theme.muted : Theme.warning }
     var lastManagerAt: String? { messages.last(where: \.isManager)?.at }
 
     static func parse(_ value: String) -> Date? {
@@ -105,13 +105,13 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         return ticket
     }
 
-    /// «Приложено: операция 13:01 · −4 кр. («Примерка»), версия 3.2 (180)» — без фото и цен.
+    /// «Приложено: операция 13:01 · −4 кредита («Примерка»), версия 3.2 (180)» — без фото и цен.
     func operationNote() async -> String {
         let billing = BillingCenter.shared
         if billing.history.isEmpty, billing.me?.enabled == true { await billing.loadHistory() }
         if let op = billing.history.first(where: { $0.isSpend }), Date().timeIntervalSince(op.date) < 2 * 86_400 {
-            return String(format: "Приложено: операция %@ · −%lld кр. («%@»), версия %@".tr,
-                          op.date.formatted(date: .abbreviated, time: .shortened), op.credits, op.title, Brand.appVersion)
+            return String(format: "Приложено: операция %@ · −%@ («%@»), версия %@".tr,
+                          op.date.formatted(date: .abbreviated, time: .shortened), CreditsText.count(op.credits), op.title, Brand.appVersion)
         }
         return String(format: "Приложено: версия %@".tr, Brand.appVersion)
     }

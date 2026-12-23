@@ -31,7 +31,7 @@ struct PerfDoneLabel: View {
 
     var body: some View {
         Label(text, systemImage: "stopwatch")
-            .font(.caption.monospacedDigit())
+            .font(.footnote.monospacedDigit())
             .foregroundStyle(Theme.muted)
             .accessibilityLabel(Text(text))
     }
@@ -144,8 +144,7 @@ struct PerfTimingsView: View {
                         .font(.footnote).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     if loaded && entries.isEmpty {
-                        ContentUnavailableView("Пока нет замеров", systemImage: "stopwatch",
-                                               description: Text("Сделайте рендер — его время появится здесь."))
+                        MaketEmptyState(symbol: "stopwatch", title: "Пока нет замеров", text: "Сделайте рендер — его время появится здесь.")
                     } else {
                         if let voice { voiceCard(voice) }
                         if !stats.isEmpty { summary }
@@ -219,7 +218,7 @@ struct PerfTimingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader("По видам")
             Text("Справа — последний раз; ниже — среднее, худшее и сколько ждали первый кадр.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 0) {
                 ForEach(stats, id: \.kind) { item in
@@ -230,7 +229,7 @@ struct PerfTimingsView: View {
                             Text(item.timed > 0 ? PerfText.duration(item.last) : "—")
                                 .font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Theme.ink)
                         }
-                        Text(statsLine(item)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                        Text(statsLine(item)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.vertical, 10).padding(.horizontal, 16)
@@ -278,7 +277,7 @@ struct PerfTimingsView: View {
                                 Spacer(minLength: 8)
                                 Text(Self.time(entry)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.ink)
                             }
-                            Text(Self.detail(entry)).font(.caption.monospacedDigit()).foregroundStyle(Theme.muted)
+                            Text(Self.detail(entry)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }

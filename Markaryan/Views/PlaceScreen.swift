@@ -1,0 +1,395 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Какой экран у какого места — вся таблица здесь
+
+/// Страница места. AnyView на экран — нарочно: `switch` на сотню экранов дал бы один гигантский тип (долгая сборка и
+/// заминка при первом переходе), а так в память попадает только открытый экран.
+/// Новый экран раздела подключается одной строкой: заменить правую часть у своего места.
+struct PlaceScreen: View {
+    @ObservedObject var page: PlacePage
+
+    var body: some View { screen.placePage(page) }
+
+    private var screen: AnyView {
+        guard let place = page.place else { return AnyView(EmptyView()) }
+        if place.shape == .cover { return AnyView(CoverDoor(place: place)) }
+        return objectScreen(place) ?? designScreen(place) ?? moneyScreen(place) ?? worksScreen(place) ?? windowScreen(place)
+            ?? AnyView(AllFeaturesView())
+    }
+
+    // MARK: Объект, комнаты, обмер
+
+    private func objectScreen(_ place: AppPlace) -> AnyView? {
+        switch place {
+        // `.id` обязателен: «комната ⌄ другая комната» меняет место на той же странице, и @State прошлой комнаты остался бы.
+        case .room(let id, let tab): return AnyView(RoomPage(planID: id, tab: tab ?? .dims) { page.place = .room(id, $0) }.id(id))
+        case .wall(let id, let wall): return AnyView(WallUnderTileView(planID: id, wall: wall).id(wall))
+        case .materialsRoom(let id): return AnyView(RoomBuyingPage(id: id))
+        case .priceRoom(let id): return AnyView(RoomPricePage(id: id))
+        case .drawingsRoom(let id): return AnyView(DrawingsPage(roomID: id))
+        case .networksRoom(let id): return AnyView(EngineeringScreen(focus: EngineeringFocus(room: id.uuidString)))
+        case .apartment(let id): return AnyView(ApartmentPage(id: id).id(id))
+        case .objectMap: return AnyView(ApartmentPage(id: nil))
+        case .house(let id): return AnyView(HousePage(id: id))
+        case .allRooms: return AnyView(AllRoomsPage())
+        case .repairPath: return AnyView(RepairPathView())
+        #if DEBUG
+        case .stage(NavSelfTestPage.number): return AnyView(NavSelfTestPage())
+        #endif
+        case .stage(let number): return AnyView(StageScreenView(stage: MaketStage(rawValue: number - 1) ?? .obmer))
+        case .files: return AnyView(ObjectMediaView())
+        case .file: return AnyView(MyFilesView())
+        case .documents, .contracts, .contract: return AnyView(MaketObjectDocsView())
+        case .passport: return AnyView(PassportPage())
+        case .diary: return AnyView(ConstructionDiaryView())
+        case .parcel: return AnyView(ParcelView(embedded: true))
+        case .example: return AnyView(MaketDemoObjectView())
+        case .allFunctions: return AnyView(AllFeaturesView())
+        case .planPhoto, .importRoom: return AnyView(PlanFromImageView())
+        case .roomBySize: return AnyView(MaketManualRoomView())
+        case .drawRoom: return AnyView(PlanSketchView())
+        case .roomByPhotos: return AnyView(PhotoRoomView())
+        case .readyRoom: return AnyView(RoomTemplatesView())
+        case .houseFromRooms: return AnyView(HouseFromRoomsView())
+        case .item3D: return AnyView(PhotoScanHubView())
+        case .cameraAccess: return AnyView(MaketCameraScreen())
+        default: return nil
+        }
+    }
+
+    // MARK: Дизайн
+
+    private func designScreen(_ place: AppPlace) -> AnyView? {
+        switch place {
+        case .designPhoto: return AnyView(PhotoDesignView())
+        case .tryFinish: return AnyView(TryFinishPage())
+        case .facade: return AnyView(AIVisionStudioView(initialStyle: .object))
+        case .pictures: return AnyView(MaketObjectRendersView())
+        case .materials: return AnyView(UserMaterialsView())
+        case .furniture: return AnyView(FurniturePage())
+        case .openings: return AnyView(OpeningsPage())
+        case .variants: return AnyView(MaketObjectVariantsView())
+        case .ideas: return AnyView(IdeasGalleryView())
+        case .movie: return AnyView(MoviePage())
+        case .clientVideo: return AnyView(ReelMakerView())
+        case .panorama: return AnyView(PanoramaPage())
+        case .drawings: return AnyView(DrawingsPage())
+        case .networks: return AnyView(EngineeringScreen())
+        default: return nil
+        }
+    }
+
+    // MARK: Деньги
+
+    private func moneyScreen(_ place: AppPlace) -> AnyView? {
+        switch place {
+        case .spending: return AnyView(SmetaMaketView(mode: .positions))
+        case .estimate: return AnyView(SmetaMaketView(mode: .estimates))
+        case .savedEstimate(let id): return AnyView(DocEstimateResultLoader(id: id))
+        case .estimateDocs: return AnyView(DocEstimateHubView())
+        case .houseEstimate: return AnyView(HouseEstimateParamsView())
+        case .metalEstimate: return AnyView(MetalEstimateParamsView())
+        case .price: return AnyView(PriceQuestionPage())
+        case .comparePrices: return AnyView(TendersListView())
+        case .priceRequest(let id): return AnyView(TenderDetailView(tenderID: id))
+        case .quoteCheck: return AnyView(QuoteCheckView())
+        case .shopping, .compareShops: return AnyView(ShoppingListView())
+        case .barcode: return AnyView(ShoppingListView(scansAtOnce: true))
+        case .stores: return AnyView(NearbyStoresView())
+        case .receipts: return AnyView(ReceiptsMaketView())
+        case .scanReceipt: return AnyView(ReceiptScanView())
+        case .payments: return AnyView(PaymentsMaketView())
+        case .payment(let id): return AnyView(PaymentDetailView(stageID: id))
+        case .calculators: return AnyView(CalculatorsView())
+        case .calculator(let kind): return calculator(kind)
+        case .myCalculations: return AnyView(CalculationHistoryView())
+        case .calculation(let id): return AnyView(SavedCalculationPage(id: id))
+        case .countPhoto: return AnyView(PhotoCountView())
+        case .priceSources: return AnyView(PriceRegionExplainer(embedded: true))
+        case .priceList: return AnyView(WorksPriceListView())
+        case .proposal: return AnyView(ProposalPage())
+        default: return nil
+        }
+    }
+
+    /// Плитка — калькулятор по обмеру комнаты; незнакомый вид (старая ссылка) — весь список.
+    private func calculator(_ raw: String) -> AnyView {
+        guard let kind = CalculationKind(rawValue: raw) else { return AnyView(CalculatorsView()) }
+        return kind == .tiles ? AnyView(MaketTileCalcView()) : AnyView(CalculatorView(kind: kind))
+    }
+
+    // MARK: Работы
+
+    private func worksScreen(_ place: AppPlace) -> AnyView? {
+        switch place {
+        case .schedule: return AnyView(WorkScheduleMaketView())
+        case .work(let id): return AnyView(WorkItemDetailView(itemID: id))
+        case .remarks: return AnyView(RemarksListView())
+        case .remark(let id): return AnyView(RemarkDetailView(remarkID: id))
+        case .newRemark(let room): return AnyView(RemarkEditor(roomID: room, embedded: true))
+        case .acceptance, .acceptRoom: return AnyView(AcceptanceHubView())
+        case .act(let id): return AnyView(AcceptanceActView(actID: id))
+        case .comparePlan: return AnyView(AsBuiltCheckHubView())
+        // Ровность стен — пока внутри проверки по нормам: рейка и камера стоят там рядом.
+        case .level: return AnyView(AcceptanceView())
+        case .checklists: return AnyView(ChecklistView())
+        case .reports: return AnyView(DailyReportsView())
+        case .report(let id): return AnyView(DailyReportView(reportID: id))
+        case .team: return AnyView(WorksTeamMaketView())
+        case .invite, .crewLink, .whoSees: return AnyView(InvitePage())
+        case .tasks, .task: return AnyView(ProjectTasksView())
+        case .findMaster: return AnyView(ContactsBookView())
+        case .contact(let id): return AnyView(ContactCardView(contactID: id))
+        default: return nil
+        }
+    }
+
+    // MARK: Окна и их шаги
+
+    private func windowScreen(_ place: AppPlace) -> AnyView? {
+        switch place {
+        case .objects: return AnyView(ObjectsSheet())
+        case .library(let id): return AnyView(MaketPlanLibraryView(workspaceID: id))
+        case .archive: return AnyView(MaketObjectArchiveView())
+        case .newObject: return AnyView(NewObjectPage())
+        case .joinByCode: return AnyView(MaketJoinByCodeSheet())
+        case .addRoom: return AnyView(AddRoomSheet())
+        case .send, .cad: return AnyView(ExportSendSheet(planID: nil, embedded: true))
+        case .sendRoom(let id): return AnyView(ExportSendSheet(planID: id, embedded: true))
+        case .sendTo(let member): return AnyView(ExportSendSheet(planID: nil, member: member, embedded: true))
+        // Незнакомое имя файла («report» придёт с разделом «Чертежи») — обычное окно «Отправить».
+        case .sendFile(let name):
+            let one = ExportSendSheet.Format(rawValue: name).map { Set([$0]) }
+            return AnyView(ExportSendSheet(planID: nil, formats: one, embedded: true))
+        case .profile: return AnyView(MaketProfileView())
+        case .credits: return AnyView(MaketCreditsView())
+        case .creditsHistory: return AnyView(CreditsHistoryView(filter: .all))
+        case .requisites: return AnyView(ProposalProfileView())
+        case .settings: return AnyView(MaketSettingsView())
+        case .city: return AnyView(RegionPickerView(embedded: true))
+        case .notifications: return AnyView(MaketNotificationsView())
+        case .nikaSettings: return AnyView(AssistantSettingsView())
+        case .help: return AnyView(HelpCenterView())
+        case .support: return AnyView(SupportView())
+        case .ticket(let id): return AnyView(SupportTicketView(ticketID: id))
+        case .myFiles: return AnyView(MyFilesView())
+        case .siri: return AnyView(SmetaSiriGuideView())
+        case .privacy: return AnyView(MaketDataAccountView())
+        case .aiConsent: return AnyView(AIConsentSettingsView())
+        case .about: return AnyView(AboutAppView())
+        default: return nil
+        }
+    }
+}
+
+/// Камера или студия попали в стек (старый маршрут, переход из своего листа): открываем их во весь экран и уходим.
+private struct CoverDoor: View {
+    let place: AppPlace
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Color.clear.screenBackground().onAppear {
+            dismiss()
+            AppNavigator.shared.open(place)
+        }
+    }
+}
+
+// MARK: - Страница: держит следующий экран и даёт вложенным видам `openPlace`
+
+private struct PlacePageModifier: ViewModifier {
+    @ObservedObject var page: PlacePage
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            // Прямая привязка, без Binding(get:set:): со своей SwiftUI теряет анимацию перехода.
+            .navigationDestination(item: $page.next) { PlaceScreen(page: $0) }
+            .environment(\.placePage, page)
+            // VoiceOver, жест «Z»: у экранов со своей шапкой системной кнопки «Назад» нет.
+            .accessibilityAction(.escape) { dismiss() }
+    }
+}
+
+private struct PlacePageKey: EnvironmentKey { static let defaultValue: PlacePage? = nil }
+
+extension EnvironmentValues {
+    /// Страница, на которой стоит вид; nil — экран открыт по‑старому (NavigationLink, лист).
+    var placePage: PlacePage? {
+        get { self[PlacePageKey.self] }
+        set { self[PlacePageKey.self] = newValue }
+    }
+    /// `@Environment(\.openPlace) private var open` → `open(.estimate)`.
+    var openPlace: OpenPlace { OpenPlace(page: placePage) }
+}
+
+struct OpenPlace {
+    let page: PlacePage?
+    @MainActor func callAsFunction(_ place: AppPlace) { AppNavigator.shared.open(place, from: page) }
+}
+
+/// Место внутри своего листа или по NavigationLink — со своей цепочкой: шаги из него остаются в этом же стеке.
+struct PlaceView: View {
+    @StateObject private var page: PlacePage
+    init(_ place: AppPlace) { _page = StateObject(wrappedValue: PlacePage(AppNavigator.shared.named(place))) }
+    var body: some View { PlaceScreen(page: page) }
+}
+
+/// Строка, плитка или кнопка, которая открывает место. На экране, открытом по‑старому (NavigationLink), страницы нет —
+/// тогда обычный переход поверх него: «Назад» вернёт на этот же экран.
+struct PlaceLink<Label: View>: View {
+    let place: AppPlace
+    @ViewBuilder let label: () -> Label
+    @Environment(\.placePage) private var page
+
+    var body: some View {
+        if page == nil, AppNavigator.shared.named(place).shape == .page {
+            NavigationLink { PlaceView(place) } label: { label() }
+        } else {
+            Button { Haptics.tap(); AppNavigator.shared.open(place, from: page) } label: { label() }
+        }
+    }
+}
+
+/// Строка группы (`MaketActionGroup`), которая открывает место:
+/// `PlaceRow(.price, "house", "Сколько стоит ремонт", "квартира, дом, навес", clip: "apartment")`.
+/// `price` — цена с сервера («vision», «smeta»), `value` — значение справа, `last` — без линии снизу.
+struct PlaceRow: View {
+    private let place: AppPlace
+    private let symbol: String
+    private let title: String
+    private let detail: String
+    private let clip: String?
+    private let price: String?
+    private let value: String?
+    private let last: Bool
+
+    init(_ place: AppPlace, _ symbol: String, _ title: String, _ detail: String = "", clip: String? = nil, price: String? = nil,
+         value: String? = nil, last: Bool = false) {
+        self.place = place
+        self.symbol = symbol
+        self.title = title
+        self.detail = detail
+        self.clip = clip
+        self.price = price
+        self.value = value
+        self.last = last
+    }
+
+    var body: some View {
+        PlaceLink(place: place) {
+            MaketActionRowLabel(symbol: symbol, title: title, detail: detail, value: value, priceKind: price, separator: !last, clip: clip)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.98))
+    }
+}
+
+extension View {
+    func placePage(_ page: PlacePage) -> some View { modifier(PlacePageModifier(page: page)) }
+    /// Экран занят (идёт скан, запись, подпись, знакомство, в форме уже что‑то введено): ссылка, голос и жест «назад» его
+    /// не закроют — просьба подождёт, пока он освободится.
+    func holdsScreen(_ on: Bool = true) -> some View { modifier(HoldsScreen(on: on)) }
+}
+
+private struct HoldsScreen: ViewModifier {
+    let on: Bool
+    @State private var id = UUID()
+    @State private var shown = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { shown = true; AppNavigator.shared.hold(id, on) }
+            .onDisappear { shown = false; AppNavigator.shared.hold(id, false) }
+            .onChange(of: on) { _, now in AppNavigator.shared.hold(id, now && shown) }
+    }
+}
+
+// MARK: - Стек вкладки и окно
+
+struct TabStack<Root: View>: View {
+    @ObservedObject var rail: PlaceRail
+    let compact: Bool
+    @ViewBuilder let root: () -> Root
+
+    var body: some View {
+        NavigationStack {
+            root()
+                .toolbar(compact ? .hidden : .automatic, for: .tabBar)
+                .background(FloatingTabBarStackInset(enabled: compact, rail: rail).frame(width: 0, height: 0).accessibilityHidden(true))
+                .placePage(rail.root)
+        }
+        .id(rail.generation)
+        .toolbar(compact ? .hidden : .automatic, for: .tabBar)
+    }
+}
+
+/// Окно поверх вкладок со своим стеком: следующий шаг — переходом внутри него. Тем же видом можно показать место листом
+/// поверх камеры или студии: `.sheet(…) { PlaceWindow(.credits) }`.
+struct AppWindow: View {
+    @ObservedObject var rail: PlaceRail
+
+    var body: some View {
+        NavigationStack { WindowRoot(page: rail.root) }
+            .id(rail.generation)
+            .tint(Theme.accent)
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(Theme.Radius.sheet)
+    }
+}
+
+struct PlaceWindow: View {
+    @StateObject private var rail: PlaceRail
+    init(_ place: AppPlace) { _rail = StateObject(wrappedValue: PlaceRail(place)) }
+    var body: some View { AppWindow(rail: rail) }
+}
+
+/// Первая страница окна: у окон со своей крупной шапкой («Мои объекты», «Добавить комнату», «Отправить») системной полосы
+/// нет, у остальных — «Закрыть» слева.
+private struct WindowRoot: View {
+    let page: PlacePage
+    @Environment(\.dismiss) private var dismiss
+
+    private var ownHeader: Bool {
+        switch page.place {
+        case .objects, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad: return true
+        default: return false
+        }
+    }
+
+    var body: some View {
+        PlaceScreen(page: page)
+            .toolbar {
+                if !ownHeader { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            }
+            .toolbar(ownHeader ? .hidden : .automatic, for: .navigationBar)
+            // Жест «назад» внутри окна — тот же, что во вкладках (EdgeSwipe).
+            .background(FloatingTabBarStackInset(enabled: false).frame(width: 0, height: 0).accessibilityHidden(true))
+    }
+}
+
+/// Экран, который бывает и листом, и страницей: свой стек нужен только листу — страницей он дал бы вторую шапку.
+struct SheetStack<Content: View>: View {
+    let on: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if on { NavigationStack { content() } } else { content() }
+    }
+}
+
+/// Шапка окна: крупное название и «Закрыть» справа. Системной полосы над ней нет.
+struct WindowHeader: View {
+    /// Русский ключ.
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title.tr).screenTitleStyle().frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
+        }
+        .padding(.top, 18)
+    }
+}

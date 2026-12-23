@@ -160,7 +160,7 @@ struct ShowcaseItem: Identifiable, Hashable {
     let steps: [String]
     var tag: String? = nil
 
-    var kicker: String { name.tr.uppercased() }
+    var kicker: String { name.tr }
 
     /// Превью для списка «Все функции».
     var poster: String {
@@ -354,7 +354,7 @@ struct LiveShowcaseView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color(red: 0.05, green: 0.07, blue: 0.08).ignoresSafeArea()
+            Theme.scene.ignoresSafeArea()
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
@@ -435,7 +435,7 @@ struct LiveShowcaseView: View {
         return VStack(spacing: 10) {
             HStack(spacing: 4) {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, _ in
-                    Capsule().fill(index == now ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(Color.white.opacity(index < now ? 0.85 : 0.3)))
+                    MaketPlate().fill(index == now ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(Color.white.opacity(index < now ? 0.85 : 0.3)))
                         .frame(height: 3)
                 }
             }
@@ -444,18 +444,18 @@ struct LiveShowcaseView: View {
                 closeButton
                 if let shownStep {
                     HStack(spacing: 8) {
-                        Text("\(shownStep.number)").font(.caption.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                            .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
+                        Text("\(shownStep.number)").font(.footnote.weight(.heavy)).foregroundStyle(Theme.onAccent)
+                            .frame(width: 26, height: 26).background(Theme.accentGradient, in: MaketPlate())
                             .contentTransition(.numericText())
                         Text(String(format: "Шаг %lld · %@".tr, shownStep.number, shownStep.title.tr)).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
                     }
                     .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-                    .glassSurface(in: Capsule())
+                    .glassSurface(in: MaketPlate())
                 }
                 Spacer()
                 Button { Haptics.tap(); showList = true } label: {
                     Label("Списком", systemImage: "list.bullet").font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 12).padding(.vertical, 9).glassSurface(in: Capsule(), interactive: true)
+                        .padding(.horizontal, 12).padding(.vertical, 9).glassSurface(in: MaketPlate(), interactive: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -475,7 +475,7 @@ struct LiveShowcaseView: View {
                             GradientIconTile(item.icon, palette: item == selected ? item.palette : .slate, size: 34, selected: item == selected)
                                 .scaleEffect(item == selected ? 1.08 : 0.92)
                                 .opacity(item == selected ? 1 : 0.7)
-                            Text(item.title.tr).font(.caption2.weight(.bold)).foregroundStyle(item == selected ? Theme.ink : Theme.muted)
+                            Text(item.title.tr).font(.footnote.weight(.bold)).foregroundStyle(item == selected ? Theme.ink : Theme.muted)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -484,7 +484,7 @@ struct LiveShowcaseView: View {
                 }
             }
             .padding(.vertical, 10)
-            .glassSurface(in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .glassSurface(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .animation(.spring(response: 0.4, dampingFraction: 0.8), value: selected)
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
@@ -496,7 +496,7 @@ struct LiveShowcaseView: View {
             Spacer()
             VStack(spacing: 6) {
                 ForEach(items) { item in
-                    Capsule().fill(item.id == current ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(Color.white.opacity(0.35)))
+                    MaketPlate().fill(item.id == current ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(Color.white.opacity(0.35)))
                         .frame(width: 5, height: item.id == current ? 30 : 14)
                 }
             }
@@ -561,17 +561,17 @@ struct ShowcasePage: View {
         ZStack(alignment: .bottomLeading) {
             visual
             LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.24),
-                                   .init(color: .clear, location: 0.42), .init(color: Color(red: 0.02, green: 0.06, blue: 0.05).opacity(0.92), location: 0.86)],
+                                   .init(color: .clear, location: 0.42), .init(color: Theme.scene.opacity(0.94), location: 0.86)],
                            startPoint: .top, endPoint: .bottom)
                 .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     GradientIconTile(item.symbol, palette: item.palette, size: 34)
-                    Text(String(format: "%lld ИЗ %lld · %@".tr, number, count, item.kicker))
-                        .font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(String(format: "%lld из %lld · %@".tr, number, count, item.kicker))
+                        .font(.footnote.weight(.heavy)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.75)
                     if let tag = item.tag {
-                        Text(tag.tr.uppercased()).font(.system(size: 10, weight: .heavy)).tracking(0.8).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.accentGradient, in: Capsule())
+                        Text(tag.tr).maketFont(13, .heavy, relativeTo: .footnote).foregroundStyle(Theme.onAccent)
+                            .padding(.horizontal, 7).padding(.vertical, 3).background(Theme.accentGradient, in: MaketPlate())
                             .fixedSize()
                     }
                     if isDemo { DemoBadge() }
@@ -599,13 +599,13 @@ struct ShowcasePage: View {
                         .frame(maxWidth: .infinity).frame(height: 54)
                         .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
-                        .shadow(color: Theme.accent.opacity(0.45), radius: 14, y: 6)
+                        .shadow(color: Theme.cardShadow, radius: 14, y: 6)
                     }
                     .buttonStyle(PremiumPressStyle())
                     Button(action: onHow) {
                         HStack(spacing: 8) {
-                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(.white)
-                                .frame(width: 26, height: 26).background(Theme.accentGradient, in: Circle())
+                            Image(systemName: "play.fill").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                                .frame(width: 26, height: 26).background(Theme.accentGradient, in: MaketPlate())
                             Text("Как это").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                         }
                         .padding(.horizontal, 14).frame(height: 54)
@@ -671,7 +671,7 @@ struct ShowcasePhoto: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(red: 0.08, green: 0.1, blue: 0.09)
+                Theme.scene
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height)
@@ -826,7 +826,7 @@ struct ShowcaseHouseSpin: View {
             let width = geo.size.width
             let height = width * 9 / 16
             ZStack(alignment: .top) {
-                Color(red: 0.33, green: 0.45, blue: 0.3)
+                Theme.scene
                 if let backdrop {
                     Image(uiImage: backdrop).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height).clipped()
@@ -987,7 +987,7 @@ struct ShowcaseSpinControls: View {
                 Image(systemName: "arrow.left").font(.system(size: 10, weight: .bold))
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.35)).frame(height: 3)
+                        MaketPlate().fill(.white.opacity(0.35)).frame(height: 3)
                         Circle().fill(.white).frame(width: 12, height: 12).shadow(color: .black.opacity(0.3), radius: 2)
                             .offset(x: CGFloat(dial.position) * (geo.size.width - 12))
                     }
@@ -998,7 +998,7 @@ struct ShowcaseSpinControls: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .glassSurface(in: Capsule(), tone: .dark)
+            .glassSurface(in: MaketPlate(), tone: .dark)
             .padding(.bottom, 16)
         }
         .allowsHitTesting(false)
@@ -1022,7 +1022,7 @@ struct ShowcaseDragHint: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 14).padding(.vertical, 9)
-        .glassSurface(in: Capsule(), tone: .dark)
+        .glassSurface(in: MaketPlate(), tone: .dark)
         .opacity(shown ? 1 : 0)
         .animation(.easeOut(duration: 0.4), value: shown)
         .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { swing = true } }
@@ -1182,7 +1182,7 @@ struct ShowcaseHowto: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     ForEach(0..<item.steps.count, id: \.self) { k in
-                        Capsule().fill(k <= step ? Color.white : Color.white.opacity(0.3)).frame(height: 3)
+                        MaketPlate().fill(k <= step ? Color.white : Color.white.opacity(0.3)).frame(height: 3)
                     }
                 }
                 HStack {
@@ -1192,7 +1192,7 @@ struct ShowcaseHowto: View {
                 }
                 .padding(.top, 8)
                 Spacer()
-                Text(String(format: "ШАГ %lld ИЗ %lld".tr, step + 1, item.steps.count)).font(.caption.weight(.heavy)).tracking(1.4).foregroundStyle(Theme.mint)
+                Text(String(format: "Шаг %lld из %lld".tr, step + 1, item.steps.count)).font(.footnote.weight(.heavy)).foregroundStyle(Theme.mint)
                     .contentTransition(.numericText())
                 Text(item.steps[step].tr).font(.system(size: 30, weight: .heavy, design: .default)).tracking(-0.8).foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
@@ -1201,7 +1201,7 @@ struct ShowcaseHowto: View {
                     Label("Попробовать сейчас", systemImage: "sparkles").font(.headline).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity).frame(height: 54)
                         .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-                        .shadow(color: Theme.accent.opacity(0.45), radius: 14, y: 6)
+                        .shadow(color: Theme.cardShadow, radius: 14, y: 6)
                 }
                 .buttonStyle(PremiumPressStyle())
                 .padding(.top, 22)

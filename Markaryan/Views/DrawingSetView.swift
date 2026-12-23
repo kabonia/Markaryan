@@ -53,6 +53,7 @@ struct DrawingSetView: View {
     var address = ""
     /// Инженерные сети — как на экране «Инженерные сети» этого объекта (один источник для экрана и листов).
     var engineering: DrawingEngineeringInput? = nil
+    private let embedded: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var settings = DrawingExportSettings.load()
@@ -72,8 +73,10 @@ struct DrawingSetView: View {
     @State private var exportNote: String? = nil
 
     /// `audience` — с какого набора открыть (из «Инженерных сетей» — «Прорабу и бригаде»).
+    /// `embedded` — страницей (PlaceScreen): стек и «Назад» уже есть.
     init(source: DrawingSource, objectName: String, address: String = "", engineering: DrawingEngineeringInput? = nil,
-         audience: DrawingAudience = .full) {
+         audience: DrawingAudience = .full, embedded: Bool = false) {
+        self.embedded = embedded
         self.source = source
         self.objectName = objectName
         self.address = address
@@ -96,7 +99,7 @@ struct DrawingSetView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        SheetStack(on: !embedded) {
             VStack(spacing: 0) {
                 controls
                 ZStack {
@@ -110,7 +113,7 @@ struct DrawingSetView: View {
                             Text("Собираем листы…").font(.subheadline).foregroundStyle(Theme.muted)
                         }
                         .padding(20)
-                        .glassPanel(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     } else if let error {
                         Text(error).font(.subheadline).foregroundStyle(Theme.muted).padding(20)
                     }
@@ -122,8 +125,10 @@ struct DrawingSetView: View {
             .navigationTitle(Text("Чертежи"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Text("Готово") }
+                if !embedded {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { dismiss() } label: { Text("Готово") }
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) { exportMenu }
             }
@@ -141,7 +146,7 @@ struct DrawingSetView: View {
             groupTitle("Для кого комплект")
             audienceRow
             Text(Self.audienceDetail(audience).tr)
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
             groupTitle("Что показать на листах")
@@ -155,7 +160,7 @@ struct DrawingSetView: View {
     /// Заголовок ряда чипов: что выбирает этот ряд.
     private func groupTitle(_ text: LocalizedStringKey) -> some View {
         Text(text)
-            .font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+            .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 16)
             .accessibilityAddTraits(.isHeader)
     }
@@ -184,7 +189,7 @@ struct DrawingSetView: View {
                     Label(standardTitle, systemImage: "globe")
                         .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).frame(minHeight: 34)
-                        .glassPanel(in: Capsule(), chip: true)
+                        .glassPanel(in: MaketPlate(), chip: true)
                 }
                 .accessibilityHint(Text("Рамка и подписи листа, стадия и шифр"))
                 ForEach(["AR", "EOM", "VK", "OV"], id: \.self) { code in
@@ -216,7 +221,7 @@ struct DrawingSetView: View {
             Label(title, systemImage: "eye.slash")
                 .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12).frame(minHeight: 34)
-                .glassPanel(in: Capsule(), chip: true)
+                .glassPanel(in: MaketPlate(), chip: true)
         }
     }
 
@@ -224,16 +229,16 @@ struct DrawingSetView: View {
     @ViewBuilder private var statusLine: some View {
         if let hint {
             Label(hint, systemImage: "exclamationmark.circle")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
         } else if progress.remaining {
             Label("Досчитываем остальные листы…", systemImage: "hourglass")
-                .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 16)
+                .font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 16)
         } else if let files, files.sheets == 0 {
             Label("Листов нет — включите другой раздел", systemImage: "exclamationmark.circle")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning).padding(.horizontal, 16)
         } else if let files {
             Text(String(format: "Листов: %lld · листайте вбок или по миниатюрам снизу".tr, files.sheets))
-                .font(.caption).foregroundStyle(Theme.muted).lineLimit(2).padding(.horizontal, 16)
+                .font(.footnote).foregroundStyle(Theme.muted).lineLimit(2).padding(.horizontal, 16)
         }
     }
 
@@ -317,8 +322,8 @@ struct DrawingSetView: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
                 .padding(.horizontal, 12).frame(minHeight: 34)
-                .background { if selected { Capsule().fill(Theme.accent) } }
-                .glassPanel(in: Capsule(), chip: true)
+                .background { if selected { MaketPlate().fill(Theme.fill) } }
+                .glassPanel(in: MaketPlate(), chip: true)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -358,7 +363,7 @@ struct DrawingSetView: View {
         }
     }
 
-    /// Нижняя панель: выгрузка всегда на виду, с подписями. Пока листы собираются — кнопки приглушены, и сказано почему.
+    /// Нижняя панель: выгрузка всегда на виду, с подписями. Пока листы собираются — кнопки серые, и сказано почему.
     private var exportPanel: some View {
         let ready = (files?.sheets ?? 0) > 0 && preparing == nil
         return VStack(alignment: .leading, spacing: 8) {
@@ -368,10 +373,9 @@ struct DrawingSetView: View {
                     MaketButton(title: "Выгрузить PDF", icon: "arrow.down.doc", fill: true) { share(.pdf) }
                     MaketButton(title: "Печать", icon: "printer", primary: false) { printSheets() }
                 }
-                moreFormats
+                moreFormats.opacity(ready ? 1 : 0.65)
             }
             .disabled(!ready)
-            .opacity(ready ? 1 : 0.5)
         }
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
@@ -386,20 +390,20 @@ struct DrawingSetView: View {
     @ViewBuilder private var panelStatus: some View {
         if let preparing {
             Label(preparing, systemImage: "hourglass")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
         } else if let exportNote {
             Label(exportNote, systemImage: "exclamationmark.circle")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.warning)
                 .fixedSize(horizontal: false, vertical: true)
         } else if files == nil, error != nil {
             // Сборка не вышла: кнопки приглушены — объясняем почему и что сделать.
             Label("Чертежи не собрались — выгружать пока нечего. Измените настройки листов или откройте экран заново.",
                   systemImage: "exclamationmark.triangle")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                 .fixedSize(horizontal: false, vertical: true)
         } else if files == nil && (progress.waiting || progress.remaining) {
             Label("Собираем листы…", systemImage: "hourglass")
-                .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
         }
     }
 
@@ -420,9 +424,9 @@ struct DrawingSetView: View {
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Theme.panelRaised, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 0.75))
-            .contentShape(Capsule())
+            .background(Theme.panelRaised, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
+            .contentShape(MaketPlate())
         }
     }
 
@@ -597,7 +601,7 @@ struct DrawingPDFView: UIViewRepresentable {
         thumbs.pdfView = pdf
         thumbs.layoutMode = .horizontal
         thumbs.thumbnailSize = CGSize(width: 64, height: 46)
-        thumbs.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.7)
+        thumbs.backgroundColor = UIColor(Theme.background)
         thumbs.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(pdf)
         container.addSubview(thumbs)
@@ -756,7 +760,7 @@ struct DrawingSettingsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     Picker("Стандарт оформления", selection: $settings.standard) {
                         Text("Авто — по стране и языку").tag(DrawingStandardKind?.none)

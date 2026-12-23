@@ -36,15 +36,15 @@ struct DesignRequestSheet: View {
                     sectionLabel("Назначение", icon: "square.split.bottomrightquarter.fill", palette: .blue)
                     if let suggested {
                         Label(String(format: "Определено по скану: %@".tr, suggested.russianName.tr) + (reason.map { " — \($0.tr)" } ?? ""), systemImage: "checkmark.seal.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                             .symbolEffect(.bounce, value: suggested.russianName)
                     }
                     FlowChips(items: purposes, selection: $purpose)
                     if let chosen {
-                        Text(chosen.allowedShort.tr).font(.caption).foregroundStyle(Theme.muted)
+                        Text(chosen.allowedShort.tr).font(.footnote).foregroundStyle(Theme.muted)
                         if let suggested, suggested != chosen {
                             Label(String(format: "По скану это %@, а выбрано «%@». Проверьте назначение.".tr, suggested.russianName.tr, purpose.tr), systemImage: "exclamationmark.triangle.fill")
-                                .font(.caption).foregroundStyle(Theme.danger)
+                                .font(.footnote).foregroundStyle(Theme.danger)
                         }
                     }
                 }
@@ -81,7 +81,7 @@ struct DesignRequestSheet: View {
                     .maketDisabled(submitReason, dims: false)
                     PaidNote(kind: "json")
                     Text("Дизайн — расстановка мебели, отделка и материалы. Рендеры — следующим шагом.")
-                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -112,7 +112,7 @@ struct DesignRequestSheet: View {
     /// Заголовок блока листа: объёмная плитка и название.
     private func sectionLabel(_ title: String, icon: String, palette: IconPalette, highlight: Bool = false) -> some View {
         HStack(spacing: 10) {
-            GradientIconTile(icon, palette: palette, size: 32)
+            GradientIconTile(icon, palette: palette, size: 32, selected: highlight)
             Text(title.tr).font(.cardTitle).foregroundStyle(highlight ? Theme.accent : Theme.ink)
                 .contentTransition(.opacity)
         }
@@ -149,7 +149,7 @@ struct DesignRequestSheet: View {
             .disabled(loadingStyle != nil)
             LockedPriceNote(frames: 1)
             Text("Превью — одна картинка, чтобы примерить стиль. Мебель и материалы — в дизайне ниже.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -165,8 +165,8 @@ struct DesignRequestSheet: View {
             Text(style.summary.tr).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.85))
             FlowLayout(spacing: 6) {
                 ForEach(style.materials, id: \.self) { material in
-                    Text(material.tr).font(.caption.weight(.medium)).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(Theme.panelRaised, in: Capsule())
+                    Text(material.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.inkSecondary).padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Theme.panelRaised, in: MaketPlate())
                 }
             }
             let exact = exactStyles.contains(style.id)
@@ -177,15 +177,15 @@ struct DesignRequestSheet: View {
                 if exact {
                     // The AI distorted the room: this is the exact 3D frame of the style, not an AI preview — it can be redrawn.
                     Label(GeometryLockedRender.fallbackNote.tr, systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Превью вашей комнаты в этом стиле от ИИ. Итоговый рендер будет по готовому дизайну.").font(.caption2).foregroundStyle(Theme.muted)
+                    Text("Превью вашей комнаты в этом стиле от ИИ. Итоговый рендер будет по готовому дизайну.").font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
             if plan != nil && store.photorealAvailable && (previews[style.id] == nil || exact) {
                 previewButton(style, redraw: exact)
             }
-            if let previewError { Label(previewError.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger) }
+            if let previewError { Label(previewError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
         }
         .padding(16)
         .panelCard(20)
@@ -271,25 +271,25 @@ struct StyleCard: View {
                 .frame(height: 128).frame(maxWidth: .infinity).clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 if loading {
-                    ProgressView().tint(.white).padding(8).background(.black.opacity(0.5), in: Circle()).padding(6)
+                    ProgressView().tint(.white).padding(8).background(.black.opacity(0.5), in: MaketPlate()).padding(6)
                 } else if preview != nil {
-                    Text("ИИ").font(.caption2.weight(.heavy)).padding(.horizontal, 7).padding(.vertical, 4)
-                        .background(Theme.accentGradient, in: Capsule()).foregroundStyle(Theme.onAccent).padding(6)
+                    Text("ИИ").font(.footnote.weight(.heavy)).padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(Theme.accentGradient, in: MaketPlate()).foregroundStyle(Theme.onAccent).padding(6)
                 }
                 if selected && !loading {
                     Image(systemName: "checkmark.circle.fill").font(.title3).symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Theme.accent)
+                        .foregroundStyle(Theme.onAccent, Theme.fill)
                         .padding(6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                         .transition(.scale.combined(with: .opacity))
                 }
             }
             Text(style.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-            Text(style.tagline.tr).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+            Text(style.tagline.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
         }
         .padding(8)
         .softCard(radius: 20)
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(selected ? Theme.accent : .clear, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(selected ? Theme.accent : .clear, lineWidth: 2))
         .scaleEffect(selected ? 1 : 0.98)
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: selected)
     }
@@ -328,7 +328,7 @@ struct StyleRoomIllustration: View {
                 RoundedRectangle(cornerRadius: 3).fill(accent).frame(width: w * 0.09, height: h * 0.08).offset(x: w * 0.16, y: h * 0.55)
                 // Floor lamp
                 Rectangle().fill(sofa.opacity(0.8)).frame(width: 1.5, height: h * 0.36).offset(x: w * 0.66, y: h * 0.40)
-                Capsule().fill(accent.opacity(0.9)).frame(width: w * 0.08, height: h * 0.06).offset(x: w * 0.625, y: h * 0.36)
+                MaketPlate().fill(accent.opacity(0.9)).frame(width: w * 0.08, height: h * 0.06).offset(x: w * 0.625, y: h * 0.36)
                 Circle().fill(Color.yellow.opacity(0.18)).frame(width: w * 0.22, height: w * 0.22).blur(radius: 8).offset(x: w * 0.555, y: h * 0.26)
                 // Plant
                 Circle().fill(Color(red: 0.36, green: 0.52, blue: 0.36)).frame(width: w * 0.10, height: w * 0.10).offset(x: w * 0.84, y: h * 0.55)
@@ -349,9 +349,9 @@ struct FlowChips: View {
                 Button { Haptics.tap(); selection = item } label: {
                     Text(item.tr).font(.subheadline.weight(.semibold)).padding(.horizontal, 15).padding(.vertical, 10)
                         .background {
-                            if selection == item { Capsule().fill(Theme.accentGradient) } else { Capsule().fill(Theme.panel) }
+                            if selection == item { MaketPlate().fill(Theme.accentGradient) } else { MaketPlate().fill(Theme.panel) }
                         }
-                        .overlay(Capsule().strokeBorder(selection == item ? Color.clear : Theme.stroke, lineWidth: 1))
+                        .overlay(MaketPlate().strokeBorder(selection == item ? Color.clear : Theme.stroke, lineWidth: 1))
                         .foregroundStyle(selection == item ? Theme.onAccent : Theme.ink)
                         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selection == item)
                 }

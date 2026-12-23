@@ -359,7 +359,7 @@ struct FlatnessScanView: View {
                     Text("Ровность лидаром").font(.subheadline.weight(.bold)).foregroundStyle(.white)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .glassSurface(in: Capsule(), tone: .dark)
+                .glassSurface(in: MaketPlate(), tone: .dark)
                 Spacer()
                 CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }
             }
@@ -374,11 +374,11 @@ struct FlatnessScanView: View {
             Picker("Поверхность", selection: $surface) { ForEach(SurfaceKind.allCases) { Text($0.title.tr).tag($0) } }.pickerStyle(.menu).tint(Theme.accent)
             TextField("Комната, например «Кухня»", text: $room).foregroundStyle(Theme.ink).padding(12).fieldSurface(14)
             Text("Встаньте в 1–1,5 м, направьте телефон прямо на \(surface.isFloor ? "пол" : surface == .ceiling ? "потолок" : "стену"), держите неподвижно 1 секунду.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             if failed {
                 Text(cameraDenied ? "Нет доступа к камере — включите его в Настройках iPhone и вернитесь сюда."
                                   : "Не хватило точек глубины: подойдите ближе, включите свет, не двигайте телефон.")
-                    .font(.caption).foregroundStyle(Theme.danger)
+                    .font(.footnote).foregroundStyle(Theme.danger)
             }
             PrimaryButton(title: measuring ? "Меряем… не двигайте" : "Измерить", icon: "ruler") {
                 if cameraDenied { failed = true; Haptics.warning(); return }
@@ -414,7 +414,7 @@ struct FlatnessScanView: View {
             Text("\(surface.isWall ? "От вертикали" : "Уклон"): \(fmt(r.slopeMMPerM)) мм на 1 м при норме до \(fmt(surface.slopeMMPerM)) мм · площадь ≈ \(fmt(r.areaM2)) м²")
                 .font(.footnote)
             Text("Зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма. Точность измерений ±2 мм: спорные места проверьте 2‑метровым правилом.")
-                .font(.caption2).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
             HStack(spacing: 10) {
                 Button { result = nil } label: { SecondaryActionLabel(title: "Ещё раз", icon: "arrow.counterclockwise") }
                 Button {
@@ -481,12 +481,14 @@ enum DefectFinder {
             for (i, d) in defects.enumerated() {
                 guard let x = d.x, let y = d.y else { continue }
                 let p = CGPoint(x: x / 1000 * image.size.width, y: y / 1000 * image.size.height)
-                let color: UIColor = d.severity == "критично" ? .systemRed : d.severity == "существенно" ? .systemOrange : .systemYellow
+                // Цифра читается на любом фото: критично — белая на красном, существенно — чёрная на жёлтом, мелочь — белая на графите.
+                let major = d.severity == "существенно"
+                let color: UIColor = d.severity == "критично" ? UIColor(Theme.Day.danger) : major ? Brand.markFill : Brand.markInk
                 color.setStroke(); color.withAlphaComponent(0.85).setFill()
                 let circle = UIBezierPath(ovalIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
                 circle.lineWidth = r / 5; circle.fill()
                 let text = "\(i + 1)" as NSString
-                let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: r), .foregroundColor: UIColor.white]
+                let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: r), .foregroundColor: major ? Brand.markInk : UIColor.white]
                 let s = text.size(withAttributes: attrs)
                 text.draw(at: CGPoint(x: p.x - s.width / 2, y: p.y - s.height / 2), withAttributes: attrs)
             }
@@ -566,7 +568,7 @@ struct AcceptanceView: View {
                 GradientIconTile("checkmark.seal.fill", palette: .green, size: 46)
             }
             .padding(.bottom, 4)
-            Text("ПРИЁМКА БЕЗ ПРИЁМЩИКА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.goldLight)
+            Text("Приёмка без приёмщика").font(.footnote.weight(.bold)).foregroundStyle(Theme.goldLight)
             Text("Проверьте ремонт или новостройку сами").font(.system(.title2, design: .default, weight: .heavy)).tracking(-0.5).foregroundStyle(.white)
             Text("iPhone Pro меряет ровность стен и пола по нормам СП и рисует карту отклонений. ИИ находит дефекты на фото. В конце — акт осмотра с фото и нормами для застройщика или бригады.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
@@ -632,10 +634,10 @@ struct AcceptanceView: View {
                     }
                     if let measure = check.measureText {
                         // Статус — значком в заголовке; текст замера — контрастным цветом.
-                        Text(measure).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                        Text(measure).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                     }
-                    Text("\(check.room) · \(check.detail)").font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    Text(check.norm.tr).font(.caption2).foregroundStyle(Theme.gold).lineLimit(2)
+                    Text("\(check.room) · \(check.detail)").font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(check.norm.tr).font(.footnote).foregroundStyle(Theme.gold).lineLimit(2)
                     checkActions(check).padding(.top, 4)
                 }
             }
@@ -654,12 +656,12 @@ struct AcceptanceView: View {
             if !check.ok {
                 Button { Haptics.tap(); acceptance.toggleFixed(check.id) } label: {
                     Label((check.fixed ? "Не исправлено" : "Исправлено").tr, systemImage: check.fixed ? "arrow.uturn.backward" : "checkmark")
-                        .font(.caption.weight(.bold))
+                        .font(.footnote.weight(.bold))
                         .foregroundStyle(Theme.accent)
                         .padding(.horizontal, 10)
                         .frame(minHeight: 32)
-                        .background(Theme.accentTint, in: Capsule())
-                        .contentShape(Capsule())
+                        .background(Theme.accentTint, in: MaketPlate())
+                        .contentShape(MaketPlate())
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.95))
                 .tapArea(6, .vertical)
@@ -669,8 +671,8 @@ struct AcceptanceView: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.danger)
                     .frame(width: 32, height: 32)
-                    .background(Theme.danger.opacity(0.1), in: Circle())
-                    .contentShape(Circle())
+                    .background(Theme.dangerTint, in: MaketPlate())
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.95))
             .tapArea(6)
@@ -702,7 +704,7 @@ struct AcceptanceView: View {
                     }
                 }
             }
-            Text("Акт — техническое заключение собственника, не замена экспертизы.").font(.caption2).foregroundStyle(Theme.muted)
+            Text("Акт — техническое заключение собственника, не замена экспертизы.").font(.footnote).foregroundStyle(Theme.muted)
         }
     }
 
@@ -734,7 +736,7 @@ struct AcceptanceView: View {
 @MainActor enum AcceptanceAct {
     static func pdf(checks: [AcceptanceCheck], store: AppStore, images: (AcceptanceCheck) -> UIImage?) -> URL? {
         let page = CGRect(x: 0, y: 0, width: 595, height: 842), m: CGFloat = 40
-        let ink = UIColor(red: 0.09, green: 0.14, blue: 0.12, alpha: 1), gold = UIColor(red: 0.58, green: 0.44, blue: 0.16, alpha: 1)
+        let ink = Brand.markInk, muted = UIColor(Theme.Day.muted), danger = UIColor(Theme.Day.danger)
         let data = UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
             var y: CGFloat = 0
             func newPage() { ctx.beginPage(); y = m }
@@ -746,15 +748,15 @@ struct AcceptanceView: View {
                 y += rect.height + gap
             }
             newPage()
-            text("АКТ ОСМОТРА".tr, .boldSystemFont(ofSize: 20))
-            text([store.inObject ? store.projectDisplayName : "", store.passport.address, Date().formatted(date: .long, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · "), .systemFont(ofSize: 11), gold, gap: 12)
+            text("Акт осмотра".tr, .boldSystemFont(ofSize: 20))
+            text([store.inObject ? store.projectDisplayName : "", store.passport.address, Date().formatted(date: .long, time: .shortened)].filter { !$0.isEmpty }.joined(separator: " · "), .systemFont(ofSize: 11), muted, gap: 12)
             let problems = checks.filter { !$0.ok && !$0.fixed }
             text(String(format: "Проверок: %lld. Замечаний: %lld. В норме: %lld.".tr, checks.count, problems.count, checks.filter(\.ok).count), .systemFont(ofSize: 11), gap: 14)
             for (i, c) in checks.enumerated() {
-                text("\(i + 1). \(c.room.tr): \(c.title.tr) — " + (c.ok ? "в норме" : c.fixed ? "исправлено" : "ЗАМЕЧАНИЕ").tr, .boldSystemFont(ofSize: 11.5), c.ok ? ink : UIColor.systemRed)
-                if let measure = c.measureText { text(measure, .boldSystemFont(ofSize: 10.5), c.ok ? ink : UIColor.systemRed) }
+                text("\(i + 1). \(c.room.tr): \(c.title.tr) — " + (c.ok ? "в норме" : c.fixed ? "исправлено" : "Замечание").tr, .boldSystemFont(ofSize: 11.5), c.ok ? ink : danger)
+                if let measure = c.measureText { text(measure, .boldSystemFont(ofSize: 10.5), c.ok ? ink : danger) }
                 text(c.detail.tr, .systemFont(ofSize: 10.5))
-                text(String(format: "Норма (справочно): %@".tr, c.norm.tr), .italicSystemFont(ofSize: 9.5), gold)
+                text(String(format: "Норма (справочно): %@".tr, c.norm.tr), .italicSystemFont(ofSize: 9.5), muted)
                 if let image = images(c) {
                     let w = min(300, page.width - 2 * m), h = w * image.size.height / max(1, image.size.width)
                     if y + h > page.height - m { newPage() }
@@ -769,9 +771,9 @@ struct AcceptanceView: View {
             let byHand = checks.contains { $0.measure != nil && $0.lidar != true }
             let source = [byLidar ? "Измерения ровности выполнены лидаром iPhone (точность ±2 мм) с усреднением; спорные места рекомендуется подтвердить 2‑метровым правилом.".tr : nil,
                           byHand ? "Ручные замеры — рейкой, уровнем или щупом, как указано в пункте.".tr : nil].compactMap { $0 }.joined(separator: " ")
-            text((source.isEmpty ? "" : source + " ") + "Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.".tr, .systemFont(ofSize: 9), gold, gap: 20)
+            text((source.isEmpty ? "" : source + " ") + "Пункты СП и ГОСТ приведены справочно: обязательны те требования, что записаны в договоре и проектной документации, — сверьте редакцию норм. Документ — техническое заключение собственника для предъявления замечаний.".tr, .systemFont(ofSize: 9), muted, gap: 20)
             text("Собственник".tr + ": ____________________        " + "Представитель подрядчика или застройщика".tr + ": ____________________", .systemFont(ofSize: 10.5))
-            text(String(format: "Подготовлено в приложении «%@»".tr, Brand.name), .systemFont(ofSize: 9), gold)
+            text(String(format: "Подготовлено в приложении «%@»".tr, Brand.name), .systemFont(ofSize: 9), muted)
         }
         // «Ленина 5/1» — косая черта в имени файла стала бы папкой, и акт не сохранился бы.
         let safe = String(store.projectDisplayName.components(separatedBy: CharacterSet(charactersIn: "/\\:\n")).joined(separator: "-").prefix(80))
@@ -793,7 +795,7 @@ struct ManualMeasureSheet: View {
     private var deviation: Double? { AcceptanceMeasure.parse(value, perMeter: kind.perMeter, imperial: Units.imperial) }
 
     var body: some View {
-        Form {
+        MaketForm {
             Section { TextField("Комната", text: $room) }
             // Длинные названия видов не обрезаются: список целиком, без подписи в строке.
             Section("Что меряем") {
@@ -816,7 +818,7 @@ struct ManualMeasureSheet: View {
                     }
                 } else if !value.isEmpty {
                     Label {
-                        Text(Units.imperial ? "Введите число, например 0.1" : "Введите число, например 2,5").font(.caption).foregroundStyle(Theme.ink)
+                        Text(Units.imperial ? "Введите число, например 0.1" : "Введите число, например 2,5").font(.footnote).foregroundStyle(Theme.ink)
                     } icon: { Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Theme.danger) }
                 }
             } footer: {

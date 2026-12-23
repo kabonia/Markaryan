@@ -99,7 +99,7 @@ struct FurnitureEditorView: View {
     var body: some View {
         Group {
             if let plan, let proposal { editor(plan, proposal) }
-            else { ContentUnavailableView("Концепция удалена", systemImage: "trash") }
+            else { MaketEmptyState(symbol: "trash", title: "Концепция удалена", page: true) }
         }
         .background(Theme.background)
         .navigationTitle("Студия комнаты").helperScreen("Студия комнаты")
@@ -118,7 +118,7 @@ struct FurnitureEditorView: View {
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .lineLimit(1).minimumScaleFactor(0.75)
                     // Между «Отмена» и «? Сохранить» по‑русски подпись не влезала («Студия ком…») — чуть мельче, но целиком.
-                    Text("Студия комнаты").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
+                    Text("Студия комнаты").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -130,6 +130,7 @@ struct FurnitureEditorView: View {
                 Button("Сохранить") { save() }.disabled(!changed)
             }
         }
+        .holdsScreen(changed)
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
         }
@@ -145,7 +146,7 @@ struct FurnitureEditorView: View {
         }
         .sheet(isPresented: $showCatalog) {
             NavigationStack {
-                List {
+                MaketList {
                     Section {
                         Button {
                             showCatalog = false
@@ -170,7 +171,7 @@ struct FurnitureEditorView: View {
                                 HStack {
                                     Text(entry.name.tr)
                                     Spacer()
-                                    Text(size(entry.width, entry.depth)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                                    Text(size(entry.width, entry.depth)).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
                                 }
                             }
                         }
@@ -411,8 +412,8 @@ struct FurnitureEditorView: View {
             .font(.footnote.weight(.semibold)).foregroundStyle(ink)
             .lineLimit(1).minimumScaleFactor(0.75)
             .padding(.horizontal, 12).frame(height: 40)
-            .background { if active { Capsule().fill(Theme.accentGradient) } }
-            .glassSurface(in: Capsule())
+            .background { if active { MaketPlate().fill(Theme.accentGradient) } }
+            .glassSurface(in: MaketPlate())
             .tapArea(2)
     }
 
@@ -425,7 +426,7 @@ struct FurnitureEditorView: View {
         }
         return Text(text).font(measurePoints.count == 2 ? .title3.weight(.bold).monospacedDigit() : .footnote.weight(.semibold))
             .foregroundStyle(Theme.ink).padding(.horizontal, 14).padding(.vertical, 8)
-            .glassSurface(in: Capsule())
+            .glassSurface(in: MaketPlate())
     }
 
     /// Вкладки вида в большом режиме — те же, что в обычном, но на стекле поверх сцены.
@@ -448,7 +449,7 @@ struct FurnitureEditorView: View {
                 barTile("Отделка", icon: "paintbrush") { showFinishes = true }
                 barTile("Прогулка", icon: "figure.walk") { openWalk() }
                 barTile("Отменить", icon: "arrow.uturn.backward") { undo() }
-                    .disabled(history.isEmpty).opacity(history.isEmpty ? 0.5 : 1)
+                    .disabled(history.isEmpty).opacity(history.isEmpty ? 0.65 : 1)
             }
             .padding(6)
             .glassCard(radius: 20)
@@ -461,7 +462,7 @@ struct FurnitureEditorView: View {
     private func floatingItemCard(_ selected: Int, walls: [WallSide]) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                Text(furniture[selected].name.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(furniture[selected].name.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
                 Spacer(minLength: 4)
                 barTile("90°", icon: "rotate.right", label: "Повернуть на 90°") {
                     change { furniture[selected] = FurnitureEditor.rotated(furniture[selected], by: 90, walls: walls, snap: snap) }
@@ -506,7 +507,7 @@ struct FurnitureEditorView: View {
         return Button { Haptics.tap(); action() } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.subheadline.weight(.semibold)).frame(height: 20)
-                Text(title.tr).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(ink)
             .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 2)
@@ -520,9 +521,9 @@ struct FurnitureEditorView: View {
     /// Пилюля поверх рендера; `flexible: false` — по ширине подписи, чтобы соседней хватило места на цену.
     private func barPill(_ title: String, icon: String, flexible: Bool = true, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
-            Label(title.tr, systemImage: icon).font(.caption.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
+            Label(title.tr, systemImage: icon).font(.footnote.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 12).padding(.vertical, 11).frame(maxWidth: flexible ? .infinity : nil)
-                .glassSurface(in: Capsule())
+                .glassSurface(in: MaketPlate())
         }
         .buttonStyle(.plain)
     }
@@ -552,7 +553,7 @@ struct FurnitureEditorView: View {
             }
         }
         .padding(.horizontal, 26).padding(.vertical, 22)
-        .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .shadow(color: Theme.glassShadow, radius: 18, y: 10)
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.18))
@@ -585,11 +586,11 @@ struct FurnitureEditorView: View {
                         Text(item.title.tr).font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                         if item.isFinish {
                             Text(String(format: "Отделка · рисунок %@ × %@ см".tr, UserMaterial.format(item.tileWidthCM), UserMaterial.format(item.tileHeightCM)))
-                                .font(.caption).foregroundStyle(Theme.muted)
+                                .font(.footnote).foregroundStyle(Theme.muted)
                         } else {
                             Text(String(format: "%.2f × %.2f × %.2f м", item.width, item.depth, item.height).replacingOccurrences(of: ".", with: ","))
-                                .font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
-                            Text("Размер можно поправить после — кнопкой «Размер».").font(.caption2).foregroundStyle(Theme.muted)
+                                .font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
+                            Text("Размер можно поправить после — кнопкой «Размер».").font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
                 }
@@ -612,6 +613,7 @@ struct FurnitureEditorView: View {
             }
             .padding(20)
         }
+        .screenBackground()
         .navigationTitle("По фото").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { found = nil } } }
     }
@@ -673,7 +675,7 @@ struct FurnitureEditorView: View {
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             Text(meta.name).foregroundStyle(Theme.ink).lineLimit(2)
             Spacer()
-            Text(size(meta.width, meta.depth)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+            Text(size(meta.width, meta.depth)).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
         }
     }
 
@@ -774,7 +776,7 @@ struct FurnitureEditorView: View {
                             .padding(.horizontal, 24)
                         // Цена и время — до нажатия.
                         LockedPriceNote(frames: 1)
-                        Text("Обычно 30–60 секунд").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Обычно 30–60 секунд").font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
                 if renderBusy { busy("Рисуем рендер…", detail: "Обычно 30–60 секунд") }
@@ -912,8 +914,8 @@ struct FurnitureEditorView: View {
                     HStack(spacing: 8) {
                         ForEach(["Убрать предмет", "Другой диван", "Кресло", "Растение", "Торшер", "Ковёр", "Картина", "Шкаф"], id: \.self) { option in
                             Button { editText = option.tr } label: {
-                                Text(option.tr).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                                    .padding(.horizontal, 12).padding(.vertical, 8).background(Theme.panelRaised, in: Capsule())
+                                Text(option.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    .padding(.horizontal, 12).padding(.vertical, 8).quietPlate()
                             }
                             .buttonStyle(.plain)
                         }
@@ -923,7 +925,7 @@ struct FurnitureEditorView: View {
                     HStack(spacing: 12) {
                         Image(uiImage: reference.image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Поставить именно это:").font(.caption).foregroundStyle(Theme.muted)
+                            Text("Поставить именно это:").font(.footnote).foregroundStyle(Theme.muted)
                             Text(reference.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         }
                         Spacer()
@@ -938,10 +940,10 @@ struct FurnitureEditorView: View {
                 }
                 PrimaryButton(title: renderEditTitle, icon: "wand.and.stars") { applyRenderEdit() }
                     .disabled(editText.trimmingCharacters(in: .whitespaces).isEmpty && editReference == nil)
-                    .opacity(editText.trimmingCharacters(in: .whitespaces).isEmpty && editReference == nil ? 0.5 : 1)
             }
             .padding(20)
         }
+        .screenBackground()
         .navigationTitle("Изменить на рендере").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { renderEdit = false } } }
     }
@@ -1162,11 +1164,11 @@ struct FurnitureEditorView: View {
                 if let image = UserMaterialFiles.image(material.key) {
                     Image(uiImage: image).resizable().scaledToFill().frame(width: 14, height: 14).clipShape(Circle())
                 }
-                Text(material.name.tr).font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(material.name.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: Capsule())
-            .overlay(Capsule().strokeBorder(chosen ? Theme.gold : .clear, lineWidth: 1.5))
+            .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(chosen ? Theme.gold : Theme.stroke, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
     }
@@ -1176,11 +1178,11 @@ struct FurnitureEditorView: View {
         return Button { change { if furniture.indices.contains(selected) { furniture[selected].material = material?.id } } } label: {
             HStack(spacing: 5) {
                 if let material { Circle().fill(Color(hex: material.hex) ?? .gray).frame(width: 12, height: 12).overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 1)) }
-                Text((material?.name ?? "Как в концепции").tr).font(.caption2.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text((material?.name ?? "Как в концепции").tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: Capsule())
-            .overlay(Capsule().strokeBorder(chosen ? Theme.gold : .clear, lineWidth: 1.5))
+            .background(chosen ? Theme.orange.opacity(0.16) : Theme.panelRaised, in: MaketPlate())
+            .overlay(MaketPlate().strokeBorder(chosen ? Theme.gold : Theme.stroke, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
     }
@@ -1242,7 +1244,7 @@ struct FurnitureEditorView: View {
         VStack(alignment: .leading, spacing: 10) {
             if !furniture.isEmpty {
                 // Подпись над чипами: это предметы комнаты, касание выбирает предмет.
-                Text("Предметы в комнате — коснитесь, чтобы выбрать").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                Text("Предметы в комнате — коснитесь, чтобы выбрать").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
             }
             itemChips
             if let selected, furniture.indices.contains(selected) {
@@ -1260,10 +1262,10 @@ struct FurnitureEditorView: View {
                 Button { openWalk() } label: { ToolTileLabel(title: "Прогулка", icon: "figure.walk") }
                 Button { undo() } label: { ToolTileLabel(title: "Отменить", icon: "arrow.uturn.backward") }
                     .disabled(history.isEmpty)
-                    .opacity(history.isEmpty ? 0.45 : 1)
+                    .opacity(history.isEmpty ? 0.65 : 1)
             }
             .buttonStyle(PremiumPressStyle())
-            Toggle("Прилипать к стенам", isOn: $snap).font(.subheadline).tint(Theme.orange)
+            Toggle("Прилипать к стенам", isOn: $snap).font(.subheadline)
             InfoNote(text: "Отделка сохраняется сразу, расстановка мебели — кнопкой «Сохранить» вверху.")
         }
         .padding(.horizontal, 16)
@@ -1275,9 +1277,9 @@ struct FurnitureEditorView: View {
             HStack(spacing: 8) {
                 ForEach(Array(furniture.enumerated()), id: \.offset) { index, item in
                     Button { Haptics.tap(); selected = index } label: {
-                        Text(item.name.tr).font(.caption.weight(.semibold)).lineLimit(1)
+                        Text(item.name.tr).font(.footnote.weight(.semibold)).lineLimit(1)
                             .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(selected == index ? Theme.orange : (flagged.contains(index) ? Theme.danger.opacity(0.35) : Theme.panel), in: Capsule())
+                            .background(selected == index ? Theme.fill : (flagged.contains(index) ? Theme.danger.opacity(0.35) : Theme.panel), in: MaketPlate())
                             .foregroundStyle(selected == index ? Theme.onAccent : Theme.ink)
                     }
                     .buttonStyle(.plain)
@@ -1291,7 +1293,7 @@ struct FurnitureEditorView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(furniture[selected].name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
             Spacer(minLength: 4)
-            Text(size(furniture[selected].width, furniture[selected].depth)).font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+            Text(size(furniture[selected].width, furniture[selected].depth)).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
         }
         HStack(spacing: 6) {
             iconButton("rotate.right", "Повернуть на 90°", caption: "90°") {
@@ -1312,7 +1314,7 @@ struct FurnitureEditorView: View {
         shopRow(selected)
         if furniture[selected].asset != nil {
             Text("Своя модель из файла: цвета и материалы — как в файле. «Размер» растянет её под вашу мебель.")
-                .font(.caption).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
         } else {
             colorRow(selected)
             materialRow(selected)
@@ -1338,14 +1340,14 @@ struct FurnitureEditorView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                     if !detail.isEmpty {
-                        Text(detail).font(.caption).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1)
+                        Text(detail).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit().lineLimit(1)
                     }
                 }
                 Spacer(minLength: 6)
                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1373,7 +1375,7 @@ struct FurnitureEditorView: View {
             HStack(spacing: 8) {
                 Button { change { furniture[selected].color = nil } } label: {
                     Image(systemName: "paintpalette").font(.caption).frame(width: 30, height: 30).background(Theme.panelRaised, in: Circle())
-                        .overlay(Circle().strokeBorder(furniture[selected].color == nil ? Theme.gold : .clear, lineWidth: 2)).tapArea(7)
+                        .overlay(Circle().strokeBorder(furniture[selected].color == nil ? Theme.gold : Theme.stroke, lineWidth: 2)).tapArea(7)
                 }
                 .buttonStyle(.plain).accessibilityLabel("Цвет по концепции")
                 ForEach(Self.colors, id: \.0) { hex, name in
@@ -1397,10 +1399,10 @@ struct FurnitureEditorView: View {
                 ForEach(FurnitureMaterialCatalog.all) { materialChip($0, selected: selected) }
                 ForEach(materials.items(for: .furniture)) { userMaterialChip($0, selected: selected) }
                 Button { addingMaterial = true } label: {
-                    Label("Свой", systemImage: "plus").font(.caption2.weight(.semibold)).foregroundStyle(Theme.orange)
+                    Label("Свой", systemImage: "plus").font(.footnote.weight(.semibold)).foregroundStyle(Theme.orange)
                         .padding(.horizontal, 10).padding(.vertical, 7)
-                        .overlay(Capsule().strokeBorder(Theme.orange.opacity(0.5), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])))
-                        .contentShape(Capsule())
+                        .overlay(MaketPlate().strokeBorder(Theme.orange.opacity(0.5), style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])))
+                        .contentShape(MaketPlate())
                 }
                 .buttonStyle(.plain)
                 .sheet(isPresented: $addingMaterial) {
@@ -1420,9 +1422,9 @@ struct FurnitureEditorView: View {
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(issues.prefix(3).enumerated()), id: \.offset) { _, issue in
-                    Label(issue.message, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
+                    Label(issue.message, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
                 }
-                if issues.count > 3 { Text("И ещё \(issues.count - 3)").font(.caption).foregroundStyle(Theme.muted) }
+                if issues.count > 3 { Text("И ещё \(issues.count - 3)").font(.footnote).foregroundStyle(Theme.muted) }
             }
         }
     }
@@ -1433,11 +1435,11 @@ struct FurnitureEditorView: View {
         return Button { Haptics.tap(); action() } label: {
             VStack(spacing: 4) {
                 Image(systemName: icon).font(.body.weight(.semibold)).frame(height: 22)
-                Text(caption.tr).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(caption.tr).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(ink)
             .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 2)
-            .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .quietPlate(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1490,7 +1492,7 @@ struct FurnitureEditorView: View {
 
     /// Размер предмета: ширина, глубина и высота (шаг 5 см).
     private func sizeSheet(_ index: Int) -> some View {
-        Form {
+        MaketForm {
             Section {
                 stepper("Ширина", value: furniture[index].width) { value in change { furniture[index].width = value } }
                 stepper("Глубина", value: furniture[index].depth) { value in change { furniture[index].depth = value } }
@@ -1601,7 +1603,7 @@ struct PlanEditorView: View {
     var body: some View {
         Group {
             if let draft { content(draft) }
-            else if planMissing { ContentUnavailableView("План удалён", systemImage: "trash") }
+            else if planMissing { MaketEmptyState(symbol: "trash", title: "План удалён", page: true) }
             else { ProgressView().tint(Theme.orange).frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .background(Theme.background)
@@ -1617,6 +1619,7 @@ struct PlanEditorView: View {
                 Button("Сохранить") { save() }.disabled(history.isEmpty)
             }
         }
+        .holdsScreen(!history.isEmpty)
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Не сохранять", role: .destructive) { dismiss() }
         }
@@ -1675,9 +1678,9 @@ struct PlanEditorView: View {
                 FloorPlanCanvas(plan: plan, proposal: nil, wallNumbers: true)
                     .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
                     .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
 
-                Text("СТЕНЫ").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                Text("Стены").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                 ForEach(walls, id: \.number) { wall in
                     row(title: "Стена \(wall.number)", value: "\(PlanEditor.meters(wall.length)) м", icon: "ruler", onDelete: { wallToRemove = wall.number }) {
                         wallNumber = wall.number
@@ -1694,21 +1697,21 @@ struct PlanEditorView: View {
 
                 let rows = openingRows(plan)
                 HStack(alignment: .firstTextBaseline) {
-                    Text("ДВЕРИ И ОКНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted)
+                    Text("Двери и окна").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                     Spacer(minLength: 8)
                     if rows.contains(where: { $0.spec.kind != .opening }) {
                         Button { Haptics.tap(); showOpenings = true } label: {
                             Text("Все окна и двери").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).frame(minHeight: 32)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.quiet)
                     }
                 }
                 .padding(.top, 6)
                 if rows.isEmpty {
-                    Text("На плане нет дверей и окон. Добавьте их, чтобы мебель не закрывала проходы и окна.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("На плане нет дверей и окон. Добавьте их, чтобы мебель не закрывала проходы и окна.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 if !rows.isEmpty {
-                    Text("Нажмите на дверь или окно — поменяете тип и размеры. Скан мог принять окно за проём.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Нажмите на дверь или окно — поменяете тип и размеры. Скан мог принять окно за проём.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 ForEach(rows) { item in openingRow(item) }
                 HStack(spacing: 10) {
@@ -1718,7 +1721,7 @@ struct PlanEditorView: View {
                 .buttonStyle(PremiumPressStyle())
 
                 if !plan.objects.isEmpty {
-                    Text("ПРЕДМЕТЫ СО СКАНА").font(.caption.weight(.bold)).tracking(1.2).foregroundStyle(Theme.muted).padding(.top, 6)
+                    Text("Предметы со скана").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).padding(.top, 6)
                     ForEach(plan.objects) { object in
                         HStack(spacing: 12) {
                             Image(systemName: "shippingbox").foregroundStyle(Theme.orange).frame(width: 24)
@@ -1735,7 +1738,7 @@ struct PlanEditorView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .panelCard(14)
                     }
-                    Text("Уберите то, чего в комнате не будет: дизайн расставит мебель на освободившемся месте.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("Уберите то, чего в комнате не будет: дизайн расставит мебель на освободившемся месте.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 InfoNote(text: "Стены нумеруются по часовой стрелке от входа. Мебель всех концепций двигается вместе со стенами; 3D‑модель скана (USDZ) остаётся исходной.")
             }
@@ -1866,7 +1869,7 @@ struct PlanEditorView: View {
             }
             if item.spec.kind == .door, item.spec.width > 1.3 {
                 Label("Дверь шире 1,3 м — возможно, это проём или окно до пола. Нажмите на строку, чтобы поправить.", systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(Theme.orange)
+                    .font(.footnote).foregroundStyle(Theme.orange)
             }
         }
     }
@@ -2042,7 +2045,7 @@ struct OpeningFormView: View {
     @State private var loaded = false
 
     var body: some View {
-        Form {
+        MaketForm {
             Section {
                 Picker("Что это", selection: $kind) {
                     Text("Дверь").tag(PlanSegment.Kind.door)
@@ -2078,8 +2081,6 @@ struct OpeningFormView: View {
                 Section { Button("Удалить", role: .destructive) { onDelete(); dismiss() } }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
         .tint(Theme.accent)
         .navigationTitle(title.tr)
         .navigationBarTitleDisplayMode(.inline)
@@ -2251,10 +2252,10 @@ struct LockedPriceNote: View {
 
     var body: some View {
         if let packs = billing.me?.packs?[BillingView.packKey(kind)], packs > 0, billing.me?.enabled == true {
-            HStack(spacing: 6) { Text("Из пакета").font(.caption).foregroundStyle(Theme.muted); PackTag(count: packs) }
+            HStack(spacing: 6) { Text("Из пакета").font(.footnote).foregroundStyle(Theme.muted); PackTag(count: packs) }
         } else if billing.me?.enabled == true, let credits = GeometryLockedRender.credits(frames: max(1, frames)) ?? billing.credits(for: kind) {
             HStack(spacing: 6) {
-                Text("До").font(.caption).foregroundStyle(Theme.muted)
+                Text("До").font(.footnote).foregroundStyle(Theme.muted)
                 CreditTag(credits: credits)
             }
         }

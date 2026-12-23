@@ -99,7 +99,7 @@ enum SurfaceCaptureOutcome: Equatable {
 
     func addPoint() {
         guard let step else { return }
-        guard let hit = centerHit() else { status = "Сначала найдите поверхность: прицел должен стать зелёным."; return }
+        guard let hit = centerHit() else { status = "Сначала найдите поверхность: прицел должен стать жёлтым."; return }
         if allPoints.contains(where: { ($0 - hit).length < 0.02 }) { status = "Точки слишком близко: выберите другую точку."; return }
         marks[step.role, default: []].append(hit)
         placeMarker(hit)
@@ -259,12 +259,12 @@ struct SurfaceCaptureView: View {
         return [points, mesh]
     }
 
-    /// Прицел как в AR‑рулетке: светлый (Theme.onAccent), мятный — когда поверхность найдена.
+    /// Прицел как в AR‑рулетке: светлый (Theme.onScene), мятный — когда поверхность найдена.
     private var reticle: some View {
         ZStack {
-            Circle().strokeBorder(model.ready ? Theme.mint : Theme.onAccent.opacity(0.8), lineWidth: 2).frame(width: 46, height: 46)
+            Circle().strokeBorder(model.ready ? Theme.mint : Theme.onScene.opacity(0.8), lineWidth: 2).frame(width: 46, height: 46)
                 .scaleEffect(model.ready ? 1 : 0.85)
-            Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundStyle(model.ready ? Theme.mint : Theme.onAccent)
+            Image(systemName: "plus").font(.system(size: 22, weight: .semibold)).foregroundStyle(model.ready ? Theme.mint : Theme.onScene)
         }
         .shadow(color: Theme.darkGlass, radius: 3)
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.ready)
@@ -274,9 +274,9 @@ struct SurfaceCaptureView: View {
     private var topBar: some View {
         HStack(spacing: 10) {
             if cameraOn {
-                Text(model.kind.title.tr).font(.headline).foregroundStyle(Theme.onAccent)
+                Text(model.kind.title.tr).font(.headline).foregroundStyle(Theme.onScene)
                     .padding(.horizontal, 16).frame(minHeight: 44)
-                    .glassSurface(in: Capsule(), tone: .dark)
+                    .glassSurface(in: MaketPlate(), tone: .dark)
             } else {
                 KickerLabel("Измерить камерой", icon: "viewfinder")
             }
@@ -310,7 +310,7 @@ struct SurfaceCaptureView: View {
     private var stepsProgress: some View {
         HStack(spacing: 6) {
             ForEach(Array(model.steps.enumerated()), id: \.offset) { index, _ in
-                Capsule().fill(index < model.stepIndex ? Theme.mint : (index == model.stepIndex ? Theme.accent : Theme.muted.opacity(0.3)))
+                MaketPlate().fill(index <= model.stepIndex ? Theme.fill : Theme.track)
                     .frame(height: 5)
             }
         }
@@ -321,7 +321,7 @@ struct SurfaceCaptureView: View {
         VStack(spacing: 14) {
             if model.steps.count > 1 {
                 Text(String(format: "Шаг %d из %d".tr, min(model.stepIndex + 1, model.steps.count), model.steps.count))
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, -8)
             }
             stepsProgress
@@ -341,16 +341,16 @@ struct SurfaceCaptureView: View {
                 }
                 if !model.ready && !model.finished {
                     Text("Ведите телефон медленно — кнопка включится, когда камера найдёт поверхность.")
-                        .font(.caption2).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack(spacing: 8) {
                 GlassChip("Отменить точку", icon: "arrow.uturn.backward") { model.undo() }
-                    .disabled(model.allPoints.isEmpty).opacity(model.allPoints.isEmpty ? 0.5 : 1)
+                    .disabled(model.allPoints.isEmpty).opacity(model.allPoints.isEmpty ? 0.65 : 1)
                 GlassChip("Сбросить", icon: "arrow.counterclockwise") { model.reset() }
                 Spacer(minLength: 0)
             }
-            Text("Приблизительный замер. Перед закупкой перепроверьте пролёт и высоту рулеткой.").font(.caption2).foregroundStyle(Theme.muted)
+            Text("Приблизительный замер. Перед закупкой перепроверьте пролёт и высоту рулеткой.").font(.footnote).foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
         }
         .padding(18)
@@ -362,15 +362,15 @@ struct SurfaceCaptureView: View {
     @ViewBuilder private func outcomeView(_ outcome: SurfaceCaptureOutcome) -> some View {
         switch outcome {
         case .meshArea(let area):
-            Text("≈ " + Units.area(area, digits: 2)).font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-            Text("Площадь настоящей поверхности внутри обведённого контура.").font(.caption).foregroundStyle(Theme.muted)
+            Text("≈ " + Units.area(area, digits: 2)).maketFont(34, .heavy, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
+            Text("Площадь настоящей поверхности внутри обведённого контура.").font(.footnote).foregroundStyle(Theme.muted)
         case .shape(let result):
             if let measure = try? SurfaceGeometry.measure(result.kind, result.values, points: result.points.map { ($0.x, $0.y) }) {
-                Text("≈ " + Units.area(measure.area, digits: 2)).font(.system(size: 34, weight: .heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                Text("≈ " + Units.area(measure.area, digits: 2)).maketFont(34, .heavy, relativeTo: .largeTitle).monospacedDigit().foregroundStyle(Theme.ink)
             }
             Text(summary(result)).font(.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
             if let warning = result.warning {
-                Label(warning.tr, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.danger)
+                Label(warning.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger)
             }
         }
         PrimaryButton(title: useTitle(outcome), icon: "checkmark") { onDone(outcome); dismiss() }

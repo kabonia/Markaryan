@@ -177,7 +177,7 @@ struct BudgetLiveActivityToggle: View {
                 .tint(Theme.accent)
             if center.blocked {
                 Label("Включите Live Activity для СтройПлан 3D в Настройках iOS", systemImage: "exclamationmark.circle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.danger)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                     .transition(.opacity)
             }
         }
@@ -200,7 +200,7 @@ struct BudgetLiveActivityToggle: View {
             GradientIconTile("lock.iphone", palette: .green, size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Бюджет на экране блокировки").font(.body.weight(.medium)).foregroundStyle(Theme.ink)
-                Text("Траты, этап и задачи — в Dynamic Island").font(.caption).foregroundStyle(Theme.muted)
+                Text("Траты, этап и задачи — в Dynamic Island").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }

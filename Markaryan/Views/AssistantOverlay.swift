@@ -449,7 +449,8 @@ struct AssistantOverlayRoot: View {
     private var tourOnOrb: Bool {
         guard let step = tourStep, step >= 0 else { return false }
         let tour = HelperCenter.shared.tour
-        return step < tour.count && tour[step].tab == nil
+        guard step < tour.count, case .search = tour[step].place else { return false }
+        return true
     }
 
     private var showsOrb: Bool {
@@ -464,7 +465,7 @@ struct AssistantOverlayRoot: View {
     private var tabsShown: Bool { !overlay.rootPresents && bar.isVisible }
 
     /// От низа безопасной зоны до шара, пока его не двигали: место, которое экран оставил шару (`NikaOrbSlot`),
-    /// иначе 70 над вкладками и 16 на экранах без вкладок (iPad — над системной полосой вкладок).
+    /// иначе — над панелью вкладок и 16 на экранах без вкладок (iPad — над системной полосой вкладок).
     private func orbDefaultBottom(_ window: CGSize) -> CGFloat {
         if let slot = overlay.orbSlot {
             return max(window.height - overlay.safeInsets.bottom - slot.midY - NikaFloatingOrb.touch / 2, 0)
@@ -473,7 +474,7 @@ struct AssistantOverlayRoot: View {
         if !tabsShown {
             base = 16
         } else if sizeClass != .regular {
-            base = 70
+            base = FloatingTabBar.nikaOrbBottom
         } else if #available(iOS 18.0, *) {
             base = 24
         } else {
@@ -662,7 +663,7 @@ private struct NikaHintCard: View {
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(NikaInk.text3)
                     .frame(width: 20, height: 20)
-                    .background(NikaInk.panel2, in: Circle())
+                    .quietPlate()
                     .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
             }
@@ -678,8 +679,8 @@ private struct NikaHintCard: View {
         }
         .glassPanel(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .compositingGroup()
-        .shadow(color: Color(red: 0.235, green: 0.173, blue: 0.086).opacity(0.07), radius: 3, x: 0, y: 2)
-        .shadow(color: Color(red: 0.235, green: 0.173, blue: 0.086).opacity(0.12), radius: 18, x: 0, y: 16)
+        .shadow(color: Theme.raisedShadowTight, radius: 3, x: 0, y: 2)
+        .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 10)
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .accessibilityElement(children: .contain)
     }
@@ -695,7 +696,7 @@ struct AssistantConversationsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            MaketList {
                 Section {
                     Button {
                         model.newConversation()
@@ -747,13 +748,13 @@ struct AssistantConversationsView: View {
             HStack(spacing: 6) {
                 Text(verbatim: item.title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                 if item.id == model.currentConversation {
-                    Text("Сейчас").font(.caption2.weight(.bold)).foregroundStyle(Theme.assistant)
+                    Text("Сейчас").font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
                 }
             }
             if let last = item.turns.last(where: { $0.role == "assistant" }) {
                 Text(verbatim: last.text).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
             }
-            Text(item.updated.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(Theme.muted)
+            Text(item.updated.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(.vertical, 2)
     }
@@ -787,10 +788,9 @@ private struct AssistantConversationDetail: View {
                 close()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.listen() }
             } label: {
-                Label("Продолжить", systemImage: "mic.fill").font(.body.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 14)
+                MaketButtonFace(title: "Продолжить", icon: "mic.fill")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Theme.assistant)
+            .buttonStyle(PressScaleStyle(scale: 0.98))
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }
@@ -817,7 +817,7 @@ private struct AssistantConversationDetail: View {
             if mine { Spacer(minLength: 40) }
             VStack(alignment: .leading, spacing: 3) {
                 if !mine {
-                    Text(verbatim: memory.name).font(.caption.weight(.bold)).foregroundStyle(Theme.assistant)
+                    Text(verbatim: memory.name).font(.footnote.weight(.bold)).foregroundStyle(Theme.assistant)
                 }
                 Text(verbatim: turn.text).font(.body).foregroundStyle(Theme.ink).textSelection(.enabled)
             }

@@ -178,7 +178,7 @@ extension View {
 
 extension Shape {
     /// Кольцо или дуга: `Circle().maketFill(progress:)` — обводка рисуется до `progress` за 0,9 с.
-    func maketFill(progress: Double, lineWidth: CGFloat, color: Color = Theme.accent) -> some View {
+    func maketFill(progress: Double, lineWidth: CGFloat, color: Color = Theme.fill) -> some View {
         MaketRingFill(shape: self, progress: progress, lineWidth: lineWidth, color: color)
     }
 }
@@ -251,7 +251,7 @@ struct MaketSuccess: View {
 
     init(isPresented: Binding<Bool>) { _isPresented = isPresented }
 
-    private static let colors: [Color] = [Theme.accent, Theme.warning, Theme.assistant, Theme.sky, Theme.accentTint]
+    private static let colors: [Color] = [Theme.fill, Theme.ink, Theme.accentTint, Theme.faint, Theme.fill]
 
     var body: some View {
         ZStack {
@@ -272,8 +272,8 @@ struct MaketSuccess: View {
                     .font(.system(size: 40, weight: .bold))
                     .foregroundStyle(Theme.onAccent)
                     .frame(width: 92, height: 92)
-                    .background(Theme.accent, in: Circle())
-                    .shadow(color: Theme.accent.opacity(0.35), radius: 18, x: 0, y: 8)
+                    .background(Theme.fill, in: MaketPlate())
+                    .shadow(color: Theme.cardShadow, radius: 18, x: 0, y: 8)
                     .scaleEffect(pop || reduceMotion ? 1 : 0.4)
                     .opacity(pop || reduceMotion ? 1 : 0)
                     .accessibilityLabel(Text("Готово"))

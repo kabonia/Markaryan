@@ -68,7 +68,7 @@ struct PaymentStagesCard: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Сколько и когда платить мастеру или бригаде и что уже оплачено — по этапам договора.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Button { composing = true } label: { SecondaryActionLabel(title: "Составить график", icon: "calendar.badge.plus") }
                 .buttonStyle(PremiumPressStyle())
         }
@@ -86,10 +86,10 @@ struct PaymentStagesCard: View {
                 ProgressView(value: min(paid, total), total: total).tint(Theme.success)
                     .accessibilityHidden(true)
                 Text(String(format: "Оплачено %@ из %@".tr, CalculationEngine.money(paid), CalculationEngine.money(total)))
-                    .font(.caption.weight(.semibold)).foregroundStyle(paid >= total - 0.5 ? Theme.success : Theme.muted)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(paid >= total - 0.5 ? Theme.success : Theme.muted)
             } else {
                 Button { composing = true } label: {
-                    Text("Укажите сумму договора — посчитаем суммы этапов").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Text("Укажите сумму договора — посчитаем суммы этапов").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                         .multilineTextAlignment(.leading)
                 }
                 .buttonStyle(.plain)
@@ -112,10 +112,10 @@ struct PaymentStagesCard: View {
                         Text(CalculationEngine.money(amount)).font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.ink)
                     }
                 }
-                Text(Self.conditionLine(stage)).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(Self.conditionLine(stage)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 Button { when = stage } label: {
                     Label(Self.whenLine(stage), systemImage: stage.remind ? "bell.fill" : "calendar")
-                        .font(.caption.weight(.semibold)).foregroundStyle(stage.due == nil ? Theme.accent : Theme.inkSecondary)
+                        .font(.footnote.weight(.semibold)).foregroundStyle(stage.due == nil ? Theme.accent : Theme.inkSecondary)
                         .frame(minHeight: 30)
                 }
                 .buttonStyle(.plain)
@@ -125,15 +125,15 @@ struct PaymentStagesCard: View {
                         Button("Снять отметку оплаты", systemImage: "arrow.uturn.backward", role: .destructive) { unpay(stage) }
                     } label: {
                         Label(String(format: "Оплачено %@".tr, CalculationEngine.money(paid)), systemImage: "checkmark.seal.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.success)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.success)
                             .frame(minHeight: 32)
                     }
                 } else {
                     Button { startPaying(stage, amount: amount) } label: {
                         Label("Отметить оплату", systemImage: "checkmark.circle")
-                            .font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                            .font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                             .padding(.horizontal, 11).padding(.vertical, 7)
-                            .background(Theme.accentTint, in: Capsule())
+                            .background(Theme.accentTint, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                     .accessibilityLabel(Text(String(format: "Отметить оплату: %@".tr, stage.title.tr)))
@@ -267,7 +267,7 @@ private struct PaymentPlanComposer: View {
 
     private func form(_ preview: [PaymentStage]) -> some View {
         let amounts = PaymentStage.amounts(preview, total: sum ?? 0)
-        return Form {
+        return MaketForm {
             Section {
                 TextField("Например, 1 500 000", text: $sumText).keyboardType(.decimalPad)
             } header: {
@@ -299,7 +299,7 @@ private struct PaymentPlanComposer: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(stage.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(PaymentStagesCard.conditionLine(stage)).font(.caption).foregroundStyle(Theme.muted)
+                            Text(PaymentStagesCard.conditionLine(stage)).font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 8)
                         if sum != nil, index < amounts.count {

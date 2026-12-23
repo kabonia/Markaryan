@@ -187,16 +187,12 @@ struct HelperMessage: Identifiable {
         }
     }
 
-    /// Открыть функцию витрины: чат поддержки закрывается, функцию открывает Главная своим пультом.
+    /// Открыть функцию витрины: чат поддержки закрывается, экран открывает навигатор.
     func openFeature(_ id: String) {
-        guard let store, ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
+        guard ShowcaseItem.all.contains(where: { $0.id == id }) else { return }
         isOpen = false
         closeRequest &+= 1
-        store.tab = 0
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(500))
-            self.pendingFeature = id
-        }
+        AppNavigator.shared.go(.feature(id))
     }
 
     /// Текст ответа без меток ⟦…⟧ (и без недописанной метки в конце, пока ответ стримится).
@@ -406,16 +402,10 @@ struct HelperMessage: Identifiable {
 
     // MARK: Tour
 
-    struct TourStep { let tab: Int?; let icon: String; let title: String; let text: String }
-    let tour: [TourStep] = [
-        // Порядок — как в нижней панели: Дом, Студия, Работы, Деньги; затем Профиль и строка помощника.
-        TourStep(tab: 0, icon: "house.fill", title: "Дом", text: "Ваш объект: рендер, цифры и одно дело «Сейчас» — и всё, чтобы начать новый: скан лидаром, размеры по фото, дизайн по фото, шаблон."),
-        TourStep(tab: 2, icon: "cube.transparent.fill", title: "Студия", text: "Сканируйте любое помещение — комнату, гараж, магазин. Получите план, стиль, визуализацию и чертежи."),
-        TourStep(tab: 3, icon: "hammer.fill", title: "Работы", text: "Ваши объекты: этапы, бюджет план/факт, задачи, фото и журнал решений."),
-        TourStep(tab: 1, icon: "rublesign.circle.fill", title: "Деньги", text: "Калькуляторы материалов и полная смета объекта по рыночным ценам вашего города — с вилкой «дёшево — дорого»."),
-        TourStep(tab: 4, icon: "person.crop.circle", title: "Профиль", text: "Аватар слева вверху: город для цен, баланс, оформление и настройки. Здесь же «Поддержка»: помощник ответит сразу, а если нужен человек — позовёт оператора."),
-        TourStep(tab: nil, icon: "waveform", title: "Голосовой помощник", text: "Синий шар над вкладками — голосовой помощник. Нажмите, затем напишите или скажите, что сделать: «поставь диван у окна», «посчитай плитку на ванную». Шар можно перетащить к другому краю."),
-    ]
+    /// Шаги «Что где» — AppTour.swift. Сама экскурсия не открывается: «Помощь», просьба в чате или Нике.
+    let tour = AppTour.steps
+    /// Рамки мест на экране (`View.tourSpot`) — где вырез подсказки.
+    var tourFrames: [AppTour.Place: CGRect] = [:]
 
     func offerTour() { tourStep = -1 }
     /// Экскурсия из чата поддержки: чат закрывается (лист или переход), экскурсия показывает разделы.
@@ -425,18 +415,22 @@ struct HelperMessage: Identifiable {
         startTour()
     }
     func startTour() {
-        // Экскурсия начинается с «Дома» — его памятка после экскурсии уже не нужна.
-        FeatureIntro.home.markSeen()
         tourStep = 0
         applyTourTab()
     }
     func nextTourStep() {
         guard let step = tourStep else { return }
-        if step + 1 < tour.count { tourStep = step + 1; applyTourTab() } else { tourStep = nil }
+        if step + 1 < tour.count { tourStep = step + 1; applyTourTab() } else { endTour() }
     }
-    func endTour() { tourStep = nil }
+    /// Кончилась там же, где началась, — на «Доме»; отказались от экскурсии — остаёмся где были.
+    func endTour() {
+        let toured = (tourStep ?? -1) >= 0
+        tourStep = nil
+        if toured { AppNavigator.shared.go(.tab(.home)) }
+    }
     private func applyTourTab() {
-        if let step = tourStep, step >= 0, let tab = tour[step].tab { store?.tab = tab }
+        guard let step = tourStep, step >= 0, let tab = tour[step].tab.flatMap(AppTab.init(rawValue:)) else { return }
+        AppNavigator.shared.go(.tab(tab))
     }
 }
 
@@ -485,14 +479,14 @@ struct HelperNoticeBanner: View {
                         Button { helper.notice = nil; showBilling = true } label: {
                             Label("Пополнить баланс", systemImage: "plus.circle.fill").font(.footnote.weight(.bold))
                                 .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.onAccent)
-                                .background(Theme.accentGradient, in: Capsule())
+                                .background(Theme.accentGradient, in: MaketPlate())
                         }
                         .buttonStyle(.pressScale)
                     } else if !helper.consentNotice {
                         Button { helper.notice = nil; showSupport = true } label: {
                             Label("Написать в поддержку", systemImage: "bubble.left.and.bubble.right.fill").font(.footnote.weight(.bold))
                                 .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.accent)
-                                .background(Theme.accentTint, in: Capsule())
+                                .background(Theme.accentTint, in: MaketPlate())
                         }
                         .buttonStyle(.pressScale)
                     }
@@ -500,7 +494,7 @@ struct HelperNoticeBanner: View {
                 Spacer(minLength: 0)
                 Button { helper.notice = nil } label: {
                     Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-                        .frame(width: 26, height: 26).background(Theme.panelRaised, in: Circle()).tapArea(9)
+                        .frame(width: 26, height: 26).quietPlate().tapArea(9)
                 }
                 .accessibilityLabel("Скрыть")
             }
@@ -577,24 +571,23 @@ struct HelperChatContent: View {
     }
 
     private var chatBackground: some View {
-        LinearGradient(colors: [Theme.background, Theme.accentTint.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-            .ignoresSafeArea()
+        Theme.background.ignoresSafeArea()
     }
 
     /// Значок помощника поддержки (не шар: шар — голосовой помощник).
     private func avatar(_ size: CGFloat) -> some View {
         Image(systemName: "lifepreserver.fill")
             .font(.system(size: size * 0.5, weight: .bold))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(Theme.onAccent)
             .frame(width: size, height: size)
-            .background(Theme.accentGradient, in: Circle())
+            .background(Theme.accentGradient, in: MaketPlate())
             .accessibilityHidden(true)
     }
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 10) {
             GradientIconTile("lifepreserver.fill", palette: .green, size: 56)
-            Text("Чем помочь?").font(.system(size: 30, weight: .heavy)).tracking(-0.9).foregroundStyle(Theme.ink)
+            Text("Чем помочь?").maketFont(30, .heavy, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
             Text("Подскажу, как пользоваться приложением и где что найти, помогу, если что‑то не работает, объясню оплату и кредиты. Не получится — позову оператора: он ответит здесь, в «Поддержке».")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             // Пустой чат: что можно спросить — примеры ниже отправляются касанием, как набранный вопрос.
@@ -623,16 +616,16 @@ struct HelperChatContent: View {
                 Button { Haptics.tap(); Task { await helper.ask(question) } } label: {
                     Text(question).font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
                         .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(Theme.accentTint, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.12), lineWidth: 1))
+                        .background(Theme.accentTint, in: MaketPlate())
+                        .overlay(MaketPlate().strokeBorder(Theme.stroke, lineWidth: 1))
                 }
                 .buttonStyle(.pressScale)
             }
             Button { helper.tourFromChat() } label: {
                 Label("Показать, что где в приложении", systemImage: "map").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .glassPanel(in: Capsule(), chip: true)
-                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                    .glassPanel(in: MaketPlate(), chip: true)
+                    .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 1))
             }
             .buttonStyle(.pressScale)
         }
@@ -652,14 +645,14 @@ struct HelperChatContent: View {
                 }
                 if !shown.isEmpty {
                     Text(LocalizedStringKey(shown)).font(.subheadline)
-                        .foregroundStyle(message.role == .user ? Color.white : Theme.ink)
+                        .foregroundStyle(message.role == .user ? Theme.onAccent : Theme.ink)
                         .textSelection(.enabled)
                 }
                 if message.role == .helper && message.offersOperator {
                     Button { Haptics.tap(); onOperator() } label: {
                         Label("Позвать оператора", systemImage: "headphones").font(.footnote.weight(.bold))
                             .padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(Theme.onAccent)
-                            .background(Theme.accentGradient, in: Capsule())
+                            .background(Theme.accentGradient, in: MaketPlate())
                     }
                     .buttonStyle(.pressScale)
                 }
@@ -668,7 +661,7 @@ struct HelperChatContent: View {
             .background(message.role == .user ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Theme.panel),
                         in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: message.role == .user ? 20 : 6,
                                                    bottomTrailingRadius: message.role == .user ? 6 : 20, topTrailingRadius: 20, style: .continuous))
-            .shadow(color: message.role == .user ? Theme.accent.opacity(0.22) : Theme.cardShadow, radius: 10, y: 4)
+            .shadow(color: message.role == .user ? Theme.cardShadow : Theme.cardShadow, radius: 10, y: 4)
             if message.role == .helper { Spacer(minLength: 40) }
         }
     }
@@ -681,7 +674,7 @@ struct HelperChatContent: View {
                 Label(helper.messages.isEmpty ? "Позвать оператора".tr : "Не помогло? Позвать оператора".tr, systemImage: "headphones")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Theme.accentTint, in: Capsule())
+                    .background(Theme.accentTint, in: MaketPlate())
             }
             .buttonStyle(.pressScale)
             .disabled(helper.isThinking)
@@ -703,7 +696,7 @@ struct HelperChatContent: View {
             HStack(alignment: .bottom, spacing: 8) {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Image(systemName: "photo").font(.headline).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 42, height: 42).background(Theme.panelRaised, in: Circle())
+                        .frame(width: 42, height: 42).quietPlate()
                 }
                 .accessibilityLabel("Прикрепить фото")
                 .accessibilityHint(Text("Снимок экрана или ошибки — помощник посмотрит"))
@@ -721,8 +714,8 @@ struct HelperChatContent: View {
                         Task { await helper.ask(question, image: picture) }
                     } label: {
                         Image(systemName: "arrow.up").font(.headline).foregroundStyle(Theme.onAccent)
-                            .frame(width: 42, height: 42).background(Theme.accentGradient, in: Circle())
-                            .shadow(color: Theme.accent.opacity(0.3), radius: 8, y: 4)
+                            .frame(width: 42, height: 42).background(Theme.accentGradient, in: MaketPlate())
+                            .shadow(color: Theme.cardShadow, radius: 8, y: 4)
                     }
                     .disabled(helper.isThinking)
                     .accessibilityLabel("Отправить")
@@ -731,7 +724,7 @@ struct HelperChatContent: View {
         }
         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
         .background {
-            Rectangle().fill(.ultraThinMaterial)
+            Rectangle().fill(Theme.panel)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                 .ignoresSafeArea()
         }
@@ -744,9 +737,9 @@ struct HelperChatContent: View {
             if listener.listening { finishListening() } else { helper.stopSpeaking(); Task { await listener.start() } }
         } label: {
             Image(systemName: listener.listening ? "stop.fill" : "mic.fill").font(.headline)
-                .foregroundStyle(Color.white)
+                .foregroundStyle(listener.listening ? Theme.onStatus : Theme.onAccent)
                 .frame(width: 42, height: 42)
-                .background(listener.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: Circle())
+                .background(listener.listening ? AnyShapeStyle(Theme.danger) : AnyShapeStyle(Theme.accentGradient), in: MaketPlate())
                 .symbolEffect(.pulse, isActive: listener.listening)
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -754,8 +747,20 @@ struct HelperChatContent: View {
     }
 }
 
-/// Экскурсия — подсказки «коуч‑марки»: затемнение с вырезом над разделом в панели вкладок, белая подсказка со стрелкой,
-/// «1 из 6», «Пропустить» и «Далее».
+extension View {
+    /// Место экскурсии «Что где»: рамка этого элемента — вырез подсказки. Ставят шапка (`.object`) и лупа (`.search`); вкладкам
+    /// нужна только на iPad (на iPhone их место знает панель).
+    func tourSpot(_ place: AppTour.Place) -> some View {
+        background {
+            GeometryReader { geo in
+                Color.clear.onChange(of: geo.frame(in: .global), initial: true) { _, frame in HelperCenter.shared.tourFrames[place] = frame }
+            }
+        }
+    }
+}
+
+/// Экскурсия — подсказки «коуч‑марки»: затемнение с вырезом над местом, белая подсказка со стрелкой, «1 из 6», «Пропустить»
+/// и «Далее».
 struct HelperTourOverlay: View {
     @ObservedObject var helper = HelperCenter.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -792,15 +797,20 @@ struct HelperTourOverlay: View {
         }
     }
 
-    /// Где вырез: над вкладкой в плавающей панели (Дом, Работы, Деньги) или вокруг строки помощника над ними.
-    /// Студия и Профиль (их в панели нет) и iPad — без выреза.
+    /// Где вырез: рамка, которую сообщил сам элемент, иначе — вкладка в панели или шар Ники над ней. Места на экране нет —
+    /// подсказка без выреза.
     private func spotlight(step: Int, in size: CGSize) -> Spot? {
-        guard step >= 0, step < helper.tour.count, sizeClass != .regular else { return nil }
-        guard let tab = helper.tour[step].tab else {
-            return Spot(rect: FloatingTabBar.assistantFrame(in: size).insetBy(dx: -6, dy: -6))
+        guard step >= 0, step < helper.tour.count else { return nil }
+        let place = helper.tour[step].place
+        if let frame = helper.tourFrames[place], frame.width > 1, CGRect(origin: .zero, size: size).contains(CGPoint(x: frame.midX, y: frame.midY)) {
+            return Spot(rect: frame.insetBy(dx: -8, dy: -6))
         }
-        guard let center = FloatingTabBar.tabCenter(tab, in: size) else { return nil }
-        return Spot(center: center, radius: 36)
+        guard sizeClass != .regular else { return nil }
+        switch place {
+        case .tab(let tab): return FloatingTabBar.tabCenter(tab, in: size).map { Spot(center: $0, radius: 36) }
+        case .search: return Spot(rect: FloatingTabBar.assistantFrame(in: size).insetBy(dx: -6, dy: -6))
+        case .object: return nil
+        }
     }
 
     private func scrim(_ spot: Spot?) -> some View {
@@ -810,7 +820,7 @@ struct HelperTourOverlay: View {
                 ZStack {
                     Rectangle()
                     if let spot {
-                        Capsule()
+                        MaketPlate()
                             .frame(width: spot.rect.width, height: spot.rect.height)
                             .position(spot.center)
                             .blendMode(.destinationOut)
@@ -827,9 +837,9 @@ struct HelperTourOverlay: View {
         let width = max(spot.rect.width, 1), height = max(spot.rect.height, 1)
         let grow = min(width, height) * 0.35
         return ZStack {
-            Capsule().strokeBorder(Color.white, lineWidth: 3)
-                .shadow(color: Theme.mint.opacity(0.7), radius: 14)
-            Capsule().strokeBorder(Theme.mint.opacity(pulse ? 0 : 0.6), lineWidth: 2)
+            MaketPlate().strokeBorder(Color.white, lineWidth: 3)
+                .shadow(color: Theme.cardShadow, radius: 14)
+            MaketPlate().strokeBorder(Theme.mint.opacity(pulse ? 0 : 0.6), lineWidth: 2)
                 .scaleEffect(x: pulse ? 1 + grow / width : 1, y: pulse ? 1 + grow / height : 1)
         }
         .frame(width: spot.rect.width, height: spot.rect.height)
@@ -838,26 +848,29 @@ struct HelperTourOverlay: View {
     }
 
     private func tip(step: Int, spot: Spot?, size: CGSize) -> some View {
+        // Место в верхней половине экрана — подсказка под ним, стрелкой вверх.
+        let below = spot.map { $0.center.y < size.height / 2 } ?? false
         let bottom: CGFloat = spot.map { size.height - $0.rect.minY + 18 } ?? (FloatingTabBar.bottomPadding + FloatingTabBar.height + 40)
+        let top: CGFloat = (spot?.rect.maxY ?? 0) + 18
         let arrowX: CGFloat = spot.map { min(max($0.center.x - size.width / 2, -size.width / 2 + 56), size.width / 2 - 56) } ?? 0
         return tipCard(step: step)
             .padding(20)
             .frame(maxWidth: 520, alignment: .leading)
-            .background(alignment: .bottom) {
+            .background(alignment: below ? .top : .bottom) {
                 if spot != nil {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(Theme.panel)
                         .frame(width: 22, height: 22)
                         .rotationEffect(.degrees(45))
-                        .offset(x: arrowX, y: 9)
+                        .offset(x: arrowX, y: below ? -9 : 9)
                 }
             }
-            .glassPanel(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .shadow(color: Theme.raisedShadow, radius: 20, y: 18)
             .padding(.horizontal, 16)
-            .padding(.bottom, bottom)
-            .frame(maxWidth: .infinity)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .padding(below ? .top : .bottom, below ? top : bottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: below ? .top : .bottom)
+            .transition(.opacity)
     }
 
     @ViewBuilder private func tipCard(step: Int) -> some View {
@@ -867,7 +880,7 @@ struct HelperTourOverlay: View {
                     GradientIconTile("map.fill", palette: .green, size: 44)
                     Text("Показать, что где?").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 }
-                Text("Короткая экскурсия по разделам — меньше минуты. Её можно включить позже в профиле или спросить у помощника.")
+                Text("Шесть коротких подсказок — меньше минуты. Включить позже — в «Помощи» или попросите Нику.")
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
                     Spacer()
@@ -884,7 +897,7 @@ struct HelperTourOverlay: View {
                     Text("\(step + 1) из \(helper.tour.count)")
                         .font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).monospacedDigit()
                         .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Theme.panelRaised, in: Capsule())
+                        .background(Theme.panelRaised, in: MaketPlate())
                 }
                 Text(item.text.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 14) {
@@ -903,8 +916,8 @@ struct HelperTourOverlay: View {
     private func dots(_ step: Int) -> some View {
         HStack(spacing: 5) {
             ForEach(0..<helper.tour.count, id: \.self) { index in
-                Capsule()
-                    .fill(index == step ? Theme.accent : Theme.faint.opacity(0.4))
+                MaketPlate()
+                    .fill(index == step ? Theme.fill : Theme.faint.opacity(0.4))
                     .frame(width: index == step ? 20 : 7, height: 7)
             }
         }
@@ -918,7 +931,7 @@ struct HelperTourOverlay: View {
             .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 20)
             .frame(height: 44)
-            .background(Theme.accentGradient, in: Capsule())
-            .shadow(color: Theme.accent.opacity(0.3), radius: 10, y: 5)
+            .background(Theme.accentGradient, in: MaketPlate())
+            .shadow(color: Theme.cardShadow, radius: 10, y: 5)
     }
 }

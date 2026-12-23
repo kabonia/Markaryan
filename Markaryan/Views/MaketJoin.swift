@@ -1,26 +1,45 @@
 import SwiftUI
 
-// MARK: - «Макет · Вход»: открыть объект по коду — ячейки кода, кто вы в объекте, «Открыть» / «Отменить».
+// MARK: - «Открыть по коду»: чужой объект по коду хозяина или свой — из файла копии
 
 struct MaketJoinByCodeSheet: View {
     @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
     @State private var code = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var pickingFile = false
     @FocusState private var focused: Bool
 
     /// Код объекта — 8 букв и цифр.
     private let length = 8
 
     var body: some View {
+        ScrollView { content.padding(20).readableWidth() }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+            .maketPinned { openButton }
+            .screenBackground()
+            .navigationTitle("Открыть по коду")
+            .navigationBarTitleDisplayMode(.inline)
+            .presentationDetents([.height(600), .large])
+            .opensBackupFile($pickingFile)
+            .onAppear { focused = true }
+    }
+
+    @ViewBuilder private var openButton: some View {
+        PrimaryButton(title: busy ? "Открываем…" : "Открыть", icon: "arrow.right") { Task { await open() } }
+            .disabled(busy || code.count < length)
+        if !busy && code.count < length {
+            // Почему «Открыть» пока недоступна.
+            MaketDisabledReason(String(format: "Введите код полностью: осталось знаков — %lld.".tr, length - code.count))
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Открыть по коду").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                Text("Войдёте в чужой объект: увидите план, работы и фото и сможете вести его вместе с хозяином. Код — 8 букв и цифр, его даёт хозяин: «Работы» → «Команда» → «Совместный доступ».")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("Увидите план, работы и фото чужого объекта и сможете вести его вместе с хозяином. Код — 8 букв и цифр, его присылает хозяин.")
+                .captionStyle()
+                .fixedSize(horizontal: false, vertical: true)
             ZStack {
                 TextField("", text: $code)
                     .textInputAutocapitalization(.characters)
@@ -50,6 +69,18 @@ struct MaketJoinByCodeSheet: View {
                 .contentShape(Rectangle())
                 .onTapGesture { focused = true }
             }
+            if let error {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Не получилось открыть объект", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.danger)
+                    Text("Проверьте код и интернет и попробуйте ещё раз. Не помогает — попросите у хозяина новый код.")
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: error).font(.footnote).foregroundStyle(Theme.faint).lineLimit(2)
+                }
+            }
+            MaketActionGroup {
+                MaketActionRow(symbol: "doc", title: "Открыть файл копии", detail: "объект, сохранённый файлом .smetapro") { pickingFile = true }
+            }
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "person.2").font(.headline).foregroundStyle(Theme.accentDeep)
                     .frame(width: 40, height: 40).background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -61,31 +92,7 @@ struct MaketJoinByCodeSheet: View {
             }
             .padding(12)
             .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            if let error {
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("Не получилось открыть объект", systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.danger)
-                    Text("Проверьте код и интернет и попробуйте ещё раз. Не помогает — попросите у хозяина новый код.")
-                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: error).font(.caption2).foregroundStyle(Theme.faint).lineLimit(2)
-                }
-            }
-            Spacer(minLength: 0)
-            if !busy && code.count < length {
-                // Почему «Открыть» пока недоступна.
-                MaketDisabledReason(String(format: "Введите код полностью: осталось знаков — %lld.".tr, length - code.count))
-            }
-            HStack(spacing: 10) {
-                MaketButton(title: busy ? "Открываем…" : "Открыть", icon: "arrow.right.circle", fill: true) { Task { await open() } }
-                    .disabled(busy || code.count < length)
-                    .opacity(busy || code.count < length ? 0.5 : 1)
-                MaketButton(title: "Отменить", primary: false) { dismiss() }
-            }
         }
-        .padding(20)
-        .background { MeshBackground() }
-        .presentationDetents([.height(540), .large])
-        .onAppear { focused = true }
     }
 
     private func open() async {
@@ -94,7 +101,8 @@ struct MaketJoinByCodeSheet: View {
         do {
             try await ObjectSync.join(code, store: store)
             Haptics.success()
-            dismiss()
+            // Открытый объект — сразу на «Доме», окна закрываются сами.
+            AppNavigator.shared.go(.tab(.home))
         } catch {
             Haptics.warning()
             self.error = error.localizedDescription

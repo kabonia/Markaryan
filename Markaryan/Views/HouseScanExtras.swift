@@ -65,11 +65,11 @@ struct HouseScanDistanceChip: View {
             let good = meters >= 3 && meters <= 6
             HStack(spacing: 5) {
                 Image(systemName: "arrow.left.and.right").font(.caption2.weight(.bold))
-                Text(Units.length(Double(meters), digits: 1)).font(.caption.weight(.bold).monospacedDigit())
+                Text(Units.length(Double(meters), digits: 1)).font(.footnote.weight(.bold).monospacedDigit())
             }
-            .foregroundStyle(Theme.onAccent)
+            .foregroundStyle(good ? Theme.onStatus : Theme.onAccent)
             .padding(.horizontal, 9).padding(.vertical, 5)
-            .background(good ? Theme.success : Color(red: 0.906, green: 0.580, blue: 0), in: Capsule())
+            .background(good ? Theme.success : Theme.fill, in: MaketPlate())
             .accessibilityLabel("До стены")
         }
     }

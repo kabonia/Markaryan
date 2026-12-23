@@ -97,8 +97,7 @@ struct FinishTryOnView: View {
                     qualityBanner
                     PrimaryButton(title: result == nil ? "Примерить" : "Примерить этот вариант", icon: "paintbrush.pointed.fill") { Task { await tryOn() } }
                         .disabled(progress != nil || nothingChosen)
-                        .opacity(nothingChosen ? 0.5 : 1)
-                    if let cost { Text(cost).font(.caption).foregroundStyle(Theme.muted) }
+                    if let cost { Text(cost).font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 if let progress { progressCard(progress) }
                 if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
@@ -147,10 +146,10 @@ struct FinishTryOnView: View {
             if let source {
                 Image(uiImage: source).resizable().scaledToFill()
                     .frame(maxWidth: .infinity).frame(height: 260).clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .overlay(alignment: .topTrailing) {
-                        Text("ВАШЕ ФОТО").font(.caption2.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
-                            .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
+                        Text("Ваше фото").font(.footnote.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                            .foregroundStyle(.white).glassSurface(in: MaketPlate(), tone: .dark).padding(10)
                     }
                     .transition(.scale(scale: 0.97).combined(with: .opacity))
             }
@@ -171,7 +170,7 @@ struct FinishTryOnView: View {
             }
             if source == nil {
                 Label("Лучше снимать с порога, держа телефон ровно: видно стены и пол.", systemImage: "lightbulb")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
         .padding(16)
@@ -265,8 +264,8 @@ struct FinishTryOnView: View {
                     .symbolEffect(.pulse, isActive: true)
                 Text(stage.isEmpty ? "Нейросеть работает".tr : stage).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             }
-            ProgressView(value: value).tint(Theme.accent)
-            Text("Обычно несколько секунд.").font(.caption).foregroundStyle(Theme.muted)
+            ProgressView(value: value)
+            Text("Обычно несколько секунд.").font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(16)
         .softCard(radius: 18)
@@ -276,8 +275,8 @@ struct FinishTryOnView: View {
         VStack(alignment: .leading, spacing: 12) {
             BeforeAfterSlider(before: before, after: after)
                 .aspectRatio(after.size.width / max(1, after.size.height), contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            Text(appliedSummary).font(.caption).foregroundStyle(Theme.muted)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            Text(appliedSummary).font(.footnote).foregroundStyle(Theme.muted)
             if let resultTime { PerfDoneLabel(text: resultTime) }
             HStack(spacing: 10) {
                 Button { save(after) } label: {
@@ -478,8 +477,8 @@ struct FinishTryOnPromo: View {
                     .frame(height: compact ? 170 : 240)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(alignment: .topLeading) {
-                        Text("БЫЛО → СТАЛО").font(.caption2.weight(.heavy)).padding(.horizontal, 9).padding(.vertical, 5)
-                            .foregroundStyle(.white).glassSurface(in: Capsule(), tone: .dark).padding(10)
+                        Text("Было → стало").font(.footnote.weight(.heavy)).padding(.horizontal, 9).padding(.vertical, 5)
+                            .foregroundStyle(.white).glassSurface(in: MaketPlate(), tone: .dark).padding(10)
                     }
                     .accessibilityHidden(true)
             }
@@ -488,7 +487,7 @@ struct FinishTryOnPromo: View {
                     GradientIconTile("paintbrush.pointed.fill", palette: .pink, size: 42)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Примерка отделки").font(.system(.headline, design: .default, weight: .bold)).foregroundStyle(Theme.ink)
-                        Text("Краска, пол и потолок — на фото вашей комнаты, со светом и тенями как в жизни").font(.caption).foregroundStyle(Theme.muted)
+                        Text("Краска, пол и потолок — на фото вашей комнаты, со светом и тенями как в жизни").font(.footnote).foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.leading)
                     }
                     Spacer()

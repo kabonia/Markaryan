@@ -3,8 +3,8 @@ import UIKit
 
 // MARK: - Вкладка «Работы» в стиле «Макет»
 // Дни недели со значками событий, кто сейчас на объекте и фото дня, «Ждут вас» (проверить замечание, принять отчёт,
-// подписать акт, задачи со сроком), график работ, отчёты мастера, приёмка и команда. Прежние разделы «Работ» —
-// в «Все разделы работ».
+// подписать акт, задачи со сроком), шесть плиток и «Найти мастера». Этапы, дневник и сводка — в «Паспорте объекта».
+// Каркас: собрано из готовых деталей, доводит раздел «Работы».
 
 /// Куда ведёт «Работы».
 enum WorksRoute: Hashable {
@@ -20,70 +20,67 @@ enum WorksRoute: Hashable {
 struct WorksRouteScreen: View {
     let route: WorksRoute
 
-    var body: some View {
-        switch route {
-        case .schedule: WorkScheduleMaketView()
-        case .reports: DailyReportsView()
-        case .remarks: RemarksListView()
-        case .acceptance: AcceptanceHubView()
-        case .team: WorksTeamMaketView()
-        case .work(let id): WorkItemDetailView(itemID: id)
-        case .payment(let id): PaymentDetailView(stageID: id)
-        case .tasks: ProjectTasksView()
-        case .legacy: WorkHubView()
-        case .report(let id): DailyReportView(reportID: id)
-        case .remark(let id): RemarkDetailView(remarkID: id)
-        case .act(let id): AcceptanceActView(actID: id)
-        case .newReport: DailyReportEditor()
+    var body: some View { PlaceView(route.place) }
+}
+
+extension WorksRoute {
+    /// Прежний маршрут — в место.
+    var place: AppPlace {
+        switch self {
+        case .schedule: return .schedule
+        case .reports, .newReport: return .reports
+        case .remarks: return .remarks
+        case .acceptance: return .acceptance
+        case .team: return .team
+        case .tasks: return .tasks
+        case .legacy: return .passport
+        case .work(let id): return .work(id)
+        case .payment(let id): return .payment(id)
+        case .report(let id): return .report(id)
+        case .remark(let id): return .remark(id)
+        case .act(let id): return .act(id)
         }
     }
 }
 
 struct WorksTabView: View {
     @EnvironmentObject private var store: AppStore
-    @State private var route: WorksRoute?
+    @Environment(\.openPlace) private var open
     @State private var day = Calendar.current.startOfDay(for: Date())
-    @State private var newRemark = false
-    @State private var newObject = false
-    @State private var newName = ""
     @State private var newTask = false
     @State private var success = false
 
     private var book: ObjectWorks { store.objectWorks }
 
+    /// Мастеров, графика и дел ещё нет.
+    private var blank: Bool {
+        store.projectTeam.isEmpty && book.schedule.isEmpty && book.remarks.isEmpty && book.acts.isEmpty && store.projectTasks.isEmpty
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                MWTabTitle(title: "Работы", onNewObject: { newObject = true })
-                HStack(alignment: .firstTextBaseline) {
-                    Text(dayTitle(day)).font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Button("График работ") { route = .schedule }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 14) {
+                TabWords(tab: .works)
+                if blank {
+                    start
+                } else {
+                    week.maketAppear(1)
+                    if book.schedule.isEmpty { planCard }
+                    onSite.maketAppear(2)
+                    waiting.maketAppear(3)
+                    // «Напомнить вам накануне?» — о ближайшем деле мастера; нет такого — ничего не показывает.
+                    MaketNikaHint()
                 }
-                weekStrip.maketAppear(1)
-                if book.schedule.isEmpty {
-                    // Пустой объект: что сделать сейчас — одна главная кнопка.
-                    MaketNextSteps([
-                        MaketNextStep(symbol: "calendar.badge.plus", title: "Составить график работ",
-                                      detail: "соберём из сметы или добавьте работы сами — появятся дни и сроки") { route = .schedule }
-                    ], title: "С чего начать")
-                    .maketAppear(2)
+                MaketClipShelf(items: tiles, columns: 3).padding(.top, 8)
+                MaketActionGroup {
+                    PlaceRow(.findMaster, "phone", "Найти мастера", "контакты и вызов", clip: "crew", last: true)
                 }
-                onSite.maketAppear(2)
-                waiting.maketAppear(3)
-                sections.maketAppear(4)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 30)
-            .readableWidth()
+            .tabRootColumn()
         }
-        .background { MeshBackground() }
-        .navigationBarTitleDisplayMode(.inline)
+        .scrollIndicators(.hidden)
+        .screenBackground()
         .helperScreen("Работы")
-        .navigationDestination(item: $route) { WorksRouteScreen(route: $0) }
-        .sheet(isPresented: $newRemark) { RemarkEditor() }
         .sheet(isPresented: $newTask) {
             NewProjectTaskSheet { title, assignee, dueDate, notes in
                 store.addProjectTask(title: title, assignee: assignee, dueDate: dueDate, notes: notes)
@@ -91,12 +88,56 @@ struct WorksTabView: View {
             }
         }
         .overlay { MaketSuccess(isPresented: $success) }
-        .alert("Новый объект", isPresented: $newObject) {
-            TextField("Например, дача", text: $newName)
-            Button("Создать") { store.createProject(name: newName, address: ""); newName = "" }
-            Button("Отмена", role: .cancel) { newName = "" }
-        }
     }
+
+    // MARK: Пусто
+
+    private var start: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Кто делает ремонт?").maketFont(24, .black, relativeTo: .title2).tracking(-0.8).foregroundStyle(Theme.onHero)
+            Text("Добавьте мастера — у него будут работы, замечания и звонок в одно касание.")
+                .font(.subheadline).foregroundStyle(Theme.onHeroMuted)
+            PrimaryButton(title: "Добавить мастера", icon: "person.badge.plus") { open(.team) }
+            Button { Haptics.tap(); open(.findMaster) } label: { SecondaryActionLabel(title: "Найти мастера", icon: "magnifyingglass") }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+        .maketHero()
+    }
+
+    /// Мастер уже есть, а сроков нет.
+    private var planCard: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Составьте график работ").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                Text("соберём из сметы или добавьте работы сами").font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            MaketButton(title: "Начать") { open(.schedule) }
+        }
+        .padding(16)
+        .softCard()
+    }
+
+    // MARK: Плитки
+
+    private var tiles: [MaketGlassFunction] {
+        let works = book.schedule.count
+        let done = book.schedule.filter { $0.status == .done }.count
+        let plan: String = works > 0 ? String(format: "готово %lld из %lld".tr, done, works) : "составить"
+        let remarks = book.remarks.filter { !$0.isClosed }.count
+        let tasks = store.projectTasks.filter { $0.status != .done }.count
+        return [
+            .place(.schedule, "cal", "График", note: plan, open: open),
+            .place(.remarks, "remarks", "Замечания", note: count("открыто: %lld", remarks, none: "нет"), open: open),
+            .place(.acceptance, "shield", "Приёмка", note: count("актов: %lld", book.acts.count, none: "проверка и акт"), open: open),
+            .place(.reports, "photo", "Отчёты", note: count("отчётов: %lld", book.reports.count, none: "что сделали"), open: open),
+            .place(.team, "team", "Команда", note: count("человек: %lld", store.projectTeam.count, none: "добавить"), open: open),
+            .place(.tasks, "hammer", "Задачи", note: count("осталось: %lld", tasks, none: "нет"), open: open)
+        ]
+    }
+
+    /// «открыто: 3» или слово, когда считать нечего. Русские ключи.
+    private func count(_ text: String, _ value: Int, none: String) -> String { value > 0 ? String(format: text.tr, value) : none }
 
     private func dayTitle(_ date: Date) -> String {
         let text = date.formatted(.dateTime.day().month(.abbreviated))
@@ -104,6 +145,14 @@ struct WorksTabView: View {
     }
 
     // MARK: Неделя
+
+    private var week: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Другой день — сказать, какой: на сегодня хватает самой полоски.
+            if !Calendar.current.isDateInToday(day) { Text(verbatim: dayTitle(day)).sectionTitleStyle() }
+            weekStrip
+        }
+    }
 
     private var weekStrip: some View {
         let calendar = Calendar.current
@@ -115,14 +164,14 @@ struct WorksTabView: View {
                 Button { Haptics.selection(); withAnimation(.snappy) { day = date } } label: {
                     VStack(spacing: 3) {
                         Text(calendar.isDateInToday(date) ? "сегодня".tr : date.formatted(.dateTime.weekday(.abbreviated)).lowercased())
-                            .font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                            .font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                         Text(date.formatted(.dateTime.day())).font(.title3.weight(.bold))
-                        eventIcon(date)
+                        eventIcon(date, on: on)
                             .frame(height: 14)
                     }
                     .foregroundStyle(on ? Theme.onAccent : Theme.ink)
                     .frame(maxWidth: .infinity, minHeight: 74)
-                    .background(on ? Theme.accent : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(on ? Theme.fill : Theme.panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
                 }
                 .buttonStyle(MaketPressStyle(scale: 0.95))
@@ -132,16 +181,16 @@ struct WorksTabView: View {
     }
 
     /// Значок дня: приёмка, срок замечания, событие графика, задача со сроком.
-    @ViewBuilder private func eventIcon(_ date: Date) -> some View {
+    @ViewBuilder private func eventIcon(_ date: Date, on: Bool) -> some View {
         let calendar = Calendar.current
         if book.acts.contains(where: { calendar.isDate($0.date, inSameDayAs: date) }) {
-            Image(systemName: "checkmark.shield").font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
+            Image(systemName: "checkmark.shield").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : Theme.accent)
         } else if book.remarks.contains(where: { !$0.isClosed && $0.due.map { calendar.isDate($0, inSameDayAs: date) } == true }) {
-            Image(systemName: "exclamationmark.circle").font(.caption2.weight(.bold)).foregroundStyle(Theme.danger)
+            Image(systemName: "exclamationmark.circle").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : Theme.danger)
         } else if book.schedule.contains(where: { $0.kind == .event && calendar.isDate($0.start, inSameDayAs: date) }) {
-            Image(systemName: "shippingbox").font(.caption2.weight(.bold)).foregroundStyle(Theme.warning)
+            Image(systemName: "shippingbox").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : Theme.warning)
         } else if store.projectTasks.contains(where: { $0.status != .done && $0.dueDate.map { calendar.isDate($0, inSameDayAs: date) } == true }) {
-            Image(systemName: "checklist").font(.caption2.weight(.bold)).foregroundStyle(Theme.warning)
+            Image(systemName: "checklist").font(.footnote.weight(.bold)).foregroundStyle(on ? Theme.onAccent : Theme.warning)
         } else {
             Color.clear
         }
@@ -161,20 +210,20 @@ struct WorksTabView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 HStack(spacing: 6) {
-                    Circle().fill(works.isEmpty ? Theme.faint : Theme.accent).frame(width: 10, height: 10)
+                    Circle().fill(works.isEmpty ? Theme.faint : Theme.fill).frame(width: 10, height: 10)
                     Text(works.isEmpty ? "На объекте никого по графику" : "Сейчас на объекте")
                         .font(.subheadline.weight(.bold)).foregroundStyle(works.isEmpty ? Theme.muted : Theme.accent)
                 }
                 Spacer()
                 if let report = book.reports.first(where: { Calendar.current.isDate($0.date, inSameDayAs: day) }) {
-                    Button("Отчёт за день") { route = .report(report.id) }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                    Button("Отчёт за день") { open(.report(report.id)) }
+                        .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
                 }
             }
             if let member {
                 HStack(spacing: 12) {
-                    Text(String(member.name.prefix(2)).uppercased()).font(.headline.weight(.bold)).foregroundStyle(Color.white)
-                        .frame(width: 56, height: 56).background(Theme.sky, in: Circle())
+                    Text(String(member.name.prefix(2)).uppercased()).font(.headline.weight(.bold)).foregroundStyle(Theme.onTag)
+                        .frame(width: 56, height: 56).background(Theme.tag, in: MaketPlate())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(member.name + " · " + (ContactRole(rawValue: member.role)?.title.tr.lowercased() ?? member.role))
                             .font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
@@ -192,7 +241,7 @@ struct WorksTabView: View {
                     }
                 }
             } else {
-                Button { route = .team } label: {
+                Button { open(.team) } label: {
                     Label("Добавьте прораба или мастера — позвонить в одно касание", systemImage: "person.badge.plus")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
@@ -207,7 +256,7 @@ struct WorksTabView: View {
                     if dayPhotos.count > 3 {
                         VStack(spacing: 0) {
                             Text(verbatim: "+\(dayPhotos.count - 3)").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                            Text("фото дня").font(.caption).foregroundStyle(Theme.muted)
+                            Text("фото дня").font(.footnote).foregroundStyle(Theme.muted)
                         }
                         .frame(maxWidth: .infinity, minHeight: 84)
                         .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -237,18 +286,18 @@ struct WorksTabView: View {
         for remark in book.remarks where remark.awaitsCheck {
             out.append(Waiting(id: "r\(remark.id)", symbol: "exclamationmark.bubble", tint: Theme.danger,
                                title: String(format: "Замечание %lld исправлено".tr, remark.number),
-                               subtitle: remark.title, button: "Проверить", primary: true) { route = .remark(remark.id) })
+                               subtitle: remark.title, button: "Проверить", primary: true) { open(.remark(remark.id)) })
         }
         for report in book.reports where !report.accepted {
             out.append(Waiting(id: "p\(report.id)", symbol: "doc.text", tint: Theme.warning,
                                title: String(format: "Отчёт за %@".tr, report.date.formatted(.dateTime.day().month(.abbreviated))),
-                               subtitle: report.author, button: "Открыть", primary: false) { route = .report(report.id) })
+                               subtitle: report.author, button: "Открыть", primary: false) { open(.report(report.id)) })
         }
         for act in book.acts where act.ownerSignature == nil {
             out.append(Waiting(id: "a\(act.id)", symbol: "checkmark.shield", tint: Theme.accent,
                                title: String(format: "Приёмка: %@".tr, act.room),
                                subtitle: act.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)),
-                               button: "Подписать", primary: true) { route = .act(act.id) })
+                               button: "Подписать", primary: true) { open(.act(act.id)) })
         }
         let soon = Calendar.current.date(byAdding: .day, value: 3, to: Date()) ?? Date()
         let stages = store.paymentStages
@@ -257,12 +306,12 @@ struct WorksTabView: View {
             let amount = index < amounts.count && amounts[index] > 0 ? CalculationEngine.money(amounts[index]) + " · " : ""
             out.append(Waiting(id: "m\(stage.id)", symbol: "banknote", tint: Theme.accent,
                                title: stage.payee.isEmpty ? String(format: "Платёж: %@".tr, stage.title.tr) : String(format: "Платёж: %@".tr, stage.payee),
-                               subtitle: amount + (stage.due?.mwShort ?? ""), button: "Открыть", primary: false) { route = .payment(stage.id) })
+                               subtitle: amount + (stage.due?.mwShort ?? ""), button: "Открыть", primary: false) { open(.payment(stage.id)) })
         }
         for task in store.projectTasks where task.status != .done && (task.dueDate.map { $0 <= soon } ?? false) {
             out.append(Waiting(id: "t\(task.id)", symbol: "checklist", tint: Theme.warning, title: task.title,
                                subtitle: task.dueDate.map { $0.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) } ?? "",
-                               button: "Открыть", primary: false) { route = .tasks })
+                               button: "Открыть", primary: false) { open(.task(task.id)) })
         }
         return out
     }
@@ -277,6 +326,7 @@ struct WorksTabView: View {
                 Button { Haptics.tap(); newTask = true } label: {
                     Label("Задача", systemImage: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
+                .buttonStyle(.quiet)
             }
             if items.isEmpty {
                 Text("Ничего не ждёт — замечания, отчёты и подписи появятся здесь. Своё дело на объекте — кнопкой «Задача».").font(.subheadline).foregroundStyle(Theme.muted)
@@ -285,7 +335,7 @@ struct WorksTabView: View {
                     ForEach(Array(items.prefix(8).enumerated()), id: \.element.id) { index, item in
                         HStack(spacing: 12) {
                             Image(systemName: item.symbol).font(.headline).foregroundStyle(item.tint)
-                                .frame(width: 50, height: 50).background(item.tint.opacity(0.14), in: Circle())
+                                .frame(width: 50, height: 50).background(item.tint.opacity(0.14), in: MaketPlate())
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                                 Text(item.subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
@@ -301,51 +351,6 @@ struct WorksTabView: View {
                 .softCard(radius: 26)
             }
         }
-    }
-
-    // MARK: Разделы
-
-    private var sections: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Все разделы").font(.title2.weight(.heavy)).foregroundStyle(Theme.ink)
-            VStack(spacing: 0) {
-                row("График работ", subtitle: book.schedule.isEmpty ? "Соберите из сметы или добавьте работы".tr
-                        : String(format: "Готово: %lld из %lld".tr, book.schedule.filter { $0.status == .done }.count, book.schedule.count),
-                    asset: "i3d_journal", symbol: "calendar", clip: "cal") { route = .schedule }
-                Divider().padding(.leading, 82)
-                row("Отчёты мастера", subtitle: book.reports.isEmpty ? "Что сделано за день, фото и план".tr
-                        : String(format: "Отчётов: %lld".tr, book.reports.count),
-                    asset: "i3d_photo_diary", symbol: "doc.text", clip: "photo") { route = .reports }
-                Divider().padding(.leading, 82)
-                row("Замечания", subtitle: remarksLine, asset: "i3d_quote_check", symbol: "exclamationmark.bubble", clip: "remarks") { route = .remarks }
-                Divider().padding(.leading, 82)
-                row("Приёмка и акты", subtitle: "Чек‑лист, «было / стало», подпись пальцем".tr, asset: "i3d_acceptance", symbol: "checkmark.shield", clip: "shield") { route = .acceptance }
-                Divider().padding(.leading, 82)
-                row("Задачи", subtitle: String(format: "Открыто: %lld".tr, store.projectTasks.filter { $0.status != .done }.count),
-                    asset: "i3d_hammer", symbol: "checklist", clip: "hammer") { route = .tasks }
-                Divider().padding(.leading, 82)
-                row("Команда", subtitle: store.projectTeam.isEmpty ? "Прораб, мастера, дизайнер".tr : String(format: "Участников: %lld".tr, store.projectTeam.count),
-                    asset: "i3d_passport", symbol: "person.2", clip: "team") { route = .team }
-                Divider().padding(.leading, 82)
-                row("Этапы, дневник и сводка", subtitle: "Этапы, журнал, фото, паспорт и риски объекта".tr, asset: "i3d_folder", symbol: "square.grid.2x2", clip: "archive") { route = .legacy }
-            }
-            .padding(.horizontal, 14)
-            .softCard(radius: 26)
-        }
-    }
-
-    private var remarksLine: String {
-        let open = book.remarks.filter { !$0.isClosed }.count
-        return book.remarks.isEmpty ? "Номер, фото «было / стало», срок".tr : String(format: "Открыто: %lld из %lld".tr, open, book.remarks.count)
-    }
-
-    private func row(_ title: String, subtitle: String, asset: String, symbol: String, clip: String? = nil, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            MaketRow(asset: asset, symbol: symbol, title: title.tr, subtitle: subtitle, clip: clip) {
-                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            }
-        }
-        .buttonStyle(MaketPressStyle(scale: 0.98))
     }
 }
 
@@ -418,7 +423,7 @@ struct WorkScheduleMaketView: View {
                     HStack(spacing: 6) {
                         Button { shareICS(items) } label: {
                             Label("В календарь", systemImage: "calendar.badge.plus").font(.headline).foregroundStyle(Theme.onAccent)
-                                .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: Capsule())
+                                .padding(.horizontal, 20).frame(minHeight: 52).background(Theme.accentGradient, in: MaketPlate())
                         }
                         Button { ContactActions.share([shareText(items)]) } label: {
                             Label("Поделиться", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(Theme.ink)
@@ -426,7 +431,7 @@ struct WorkScheduleMaketView: View {
                         }
                     }
                     .padding(6)
-                    .glassPanel(in: Capsule(), chip: true)
+                    .glassPanel(in: MaketPlate(), chip: true)
                     .shadow(color: Theme.raisedShadow, radius: 14, x: 0, y: 8)
                     Spacer(minLength: 8)
                     NikaOrbButton()
@@ -469,12 +474,12 @@ struct WorkScheduleMaketView: View {
                 MWCircleIcon(symbol: "shippingbox", tint: Theme.warning, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.title + " · " + event.start.mwShort).font(.headline).foregroundStyle(Theme.ink)
-                    Text(event.note).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(event.note).font(.subheadline).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(Theme.warningTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
     }
 
@@ -489,9 +494,9 @@ struct WorkScheduleMaketView: View {
 
     private var legend: some View {
         HStack(spacing: 16) {
-            legendItem(Capsule().fill(Theme.accent.opacity(0.45)).frame(width: 30, height: 12), "готово")
-            legendItem(Capsule().fill(Theme.progressFill).frame(width: 30, height: 12), "в работе")
-            legendItem(Capsule().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3])).frame(width: 30, height: 12), "ждёт")
+            legendItem(MaketPlate().fill(Theme.success).frame(width: 30, height: 12), "готово")
+            legendItem(MaketPlate().fill(Theme.progressFill).frame(width: 30, height: 12), "в работе")
+            legendItem(MaketPlate().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [3, 3])).frame(width: 30, height: 12), "ждёт")
             legendItem(Rectangle().fill(Theme.ink).frame(width: 11, height: 11).rotationEffect(.degrees(45)), "событие")
         }
         .font(.subheadline).foregroundStyle(Theme.muted)
@@ -585,7 +590,7 @@ struct WorkGantt: View {
                     let date = calendar.date(byAdding: .day, value: week * 7, to: start) ?? start
                     Rectangle().fill(Theme.hairline).frame(width: 1, height: CGFloat(items.count) * rowHeight + 24)
                         .offset(x: x(date), y: 0)
-                    Text(date.formatted(.dateTime.day().month(.abbreviated))).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Text(date.formatted(.dateTime.day().month(.abbreviated))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                         .fixedSize()
                         .offset(x: x(date) + 3, y: 0)
                 }
@@ -594,7 +599,7 @@ struct WorkGantt: View {
                     Button { open(item) } label: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                            Text(rowCaption(item)).font(.caption).foregroundStyle(item.status == .inProgress ? Theme.warning : Theme.muted).lineLimit(1)
+                            Text(rowCaption(item)).font(.footnote).foregroundStyle(item.status == .inProgress ? Theme.warning : Theme.muted).lineLimit(1)
                         }
                         .frame(width: labelWidth - 6, height: rowHeight, alignment: .leading)
                         .contentShape(Rectangle())
@@ -626,20 +631,20 @@ struct WorkGantt: View {
 
     @ViewBuilder private func bar(_ item: WorkItem, width: CGFloat) -> some View {
         if item.kind == .event {
-            Rectangle().fill(item.status == .done ? Theme.accent : Theme.progressFill).frame(width: 16, height: 16)
+            Rectangle().fill(item.status == .done ? Theme.success : Theme.progressFill).frame(width: 16, height: 16)
                 .rotationEffect(.degrees(45))
         } else {
             switch item.status {
             case .done:
-                Capsule().fill(Theme.accent.opacity(0.45)).frame(width: width, height: 18)
+                MaketPlate().fill(Theme.success).frame(width: width, height: 18)
             case .inProgress:
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.progressFill.opacity(0.25))
-                    Capsule().fill(Theme.progressFill).frame(width: max(18, width * CGFloat(item.progress)))
+                    MaketPlate().fill(Theme.progressFill.opacity(0.25))
+                    MaketPlate().fill(Theme.progressFill).frame(width: max(18, width * CGFloat(item.progress)))
                 }
                 .frame(width: width, height: 18)
             case .waiting:
-                Capsule().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])).frame(width: width, height: 18)
+                MaketPlate().strokeBorder(Theme.muted, style: StrokeStyle(lineWidth: 1.2, dash: [4, 3])).frame(width: width, height: 18)
             }
         }
     }
@@ -654,7 +659,7 @@ struct WorkItemEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            MaketForm {
                 Section {
                     TextField("Что делаем, например: плитка", text: $item.title)
                     TextField("Где, например: санузел", text: $item.place)
@@ -676,7 +681,7 @@ struct WorkItemEditor: View {
                     .pickerStyle(.segmented)
                     if item.status == .inProgress {
                         Slider(value: $item.progress, in: 0...1, step: 0.05) { Text("Готово") }
-                            .tint(Theme.accent)
+                            .tint(Theme.fill)
                         Text(verbatim: "\(Int((item.progress * 100).rounded())) %").foregroundStyle(Theme.muted)
                     }
                     TextField("Пометка, например: ждёт фото", text: $item.note)

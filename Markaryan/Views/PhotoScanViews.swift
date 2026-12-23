@@ -217,13 +217,13 @@ struct PhotoScanHubView: View {
                             Text((draft.area ? "Территория" : (draft.heap ? "Куча или яма" : "Предмет")).tr)
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             Text(verbatim: draft.createdAt.formatted(date: .abbreviated, time: .shortened) + " · " + String(format: "кадров: %lld".tr, draft.shots))
-                                .font(.caption).foregroundStyle(Theme.muted)
+                                .font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Spacer(minLength: 0)
                     }
                     Text((draft.enough ? "Съёмка прервалась, кадры сохранились — модель соберётся по ним." 
                                        : "Кадров мало для модели (нужно от 20) — снимите заново, а эти удалите.").tr)
-                        .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
                         if draft.enough, PhotoScanStore.captureSupported {
                             MaketButton(title: "Собрать модель", icon: "cube", fill: true) { resuming = draft }
@@ -241,7 +241,7 @@ struct PhotoScanHubView: View {
             FeatureScene(kind: .capture, fps: 24).frame(height: 240)
             VStack(alignment: .leading, spacing: 6) {
                 HeroTag(title: "Скан предметов и участка")
-                Text("3D‑копия предмета, кучи или двора").font(.system(size: 26, weight: .heavy)).tracking(-0.6).foregroundStyle(.white)
+                Text("3D‑копия предмета, кучи или двора").maketFont(26, .heavy, relativeTo: .title).tracking(-0.6).foregroundStyle(.white)
                 Text("Собирается на iPhone за минуты и бесплатно — с фотографической текстурой и размерами в метрах.")
                     .font(.footnote).foregroundStyle(.white.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
             }
@@ -294,7 +294,7 @@ struct PhotoScanHubView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Размеры по фото").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text("1–3 фото из угла — ИИ оценит длину, ширину и высоту. Любой iPhone.").font(.caption).foregroundStyle(Theme.muted)
+                    Text("1–3 фото из угла — ИИ оценит длину, ширину и высоту. Любой iPhone.").font(.footnote).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     PaidNote(kind: "vision")
                 }
@@ -317,7 +317,7 @@ struct PhotoScanHubView: View {
                     Text(LocalizedStringKey(RoomScanView.lidarAvailable
                          ? "Там точный план с размерами и цветная 3D‑модель комнаты как есть."
                          : "На этом iPhone точного скана нет — там предложим другой способ: по фото, обвести пол камерой или ввести размеры."))
-                        .font(.caption).foregroundStyle(Theme.muted)
+                        .font(.footnote).foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -344,7 +344,7 @@ struct PhotoScanHubView: View {
             GradientIconTile(icon, palette: Self.palette(for: icon), size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(text.tr).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(text.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -369,12 +369,12 @@ struct PhotoScanHubView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title.tr).font(.cardTitle).foregroundStyle(enabled ? Theme.ink : Theme.muted)
                     Text(what.tr).font(.footnote).foregroundStyle(enabled ? Theme.ink : Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text(why.tr).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(why.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     if let disabledReason {
-                        Label(disabledReason.tr, systemImage: "lock.fill").font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                        Label(disabledReason.tr, systemImage: "lock.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     } else {
-                        Text(meta.tr).font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Text(meta.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
                 }
@@ -396,12 +396,12 @@ struct PhotoScanTile: View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(LinearGradient(colors: [Theme.panelRaised, Color.white], startPoint: .top, endPoint: .bottom))
+                    .fill(Theme.panelRaised)
                 if let thumb { Image(uiImage: thumb).resizable().scaledToFit().padding(6).transition(.opacity) } else { SkeletonBlock(height: 120, radius: 16) }
             }
             .frame(height: 120)
             Text(item.title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-            Text(item.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(Theme.muted)
+            Text(item.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.muted)
         }
         .padding(10).softCard(radius: 22)
         .animation(.easeOut(duration: 0.3), value: thumb != nil)
@@ -644,7 +644,7 @@ struct PhotoCaptureView: View {
                 Label(captureTitle.tr, systemImage: captureIcon)
                     .font(.headline).foregroundStyle(isCapturing ? .white : Theme.ink)
                     .padding(.horizontal, 16).frame(minHeight: 44)
-                    .glassSurface(in: Capsule(), tone: isCapturing ? .dark : .light)
+                    .glassSurface(in: MaketPlate(), tone: isCapturing ? .dark : .light)
                 Spacer()
                 CircleGlassButton("xmark", label: "Закрыть", tone: isCapturing ? .dark : .light) {
                     if case .processing = model.phase { confirmClose = true }
@@ -655,6 +655,7 @@ struct PhotoCaptureView: View {
             }
             .padding(.horizontal, 20).padding(.top, 6)
         }
+        .holdsScreen(!model.fromPhotos && model.hasShots)
         .confirmationDialog("Закрыть съёмку? Снятые кадры удалятся.", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Удалить и закрыть", role: .destructive) { model.cancel(); dismiss() }
             Button("Продолжить", role: .cancel) {}
@@ -719,7 +720,7 @@ struct PhotoCaptureView: View {
                 // Почему «Готово» пока серая: на паузе или кадров меньше 20.
                 if let reason = finishBlocked(s) {
                     Label(reason.tr, systemImage: "info.circle").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: Capsule())
+                        .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: MaketPlate())
                 }
                 HStack(spacing: 10) {
                     captureButton(s.isPaused ? "Продолжить" : "Пауза", filled: false) {
@@ -727,8 +728,8 @@ struct PhotoCaptureView: View {
                     }
                     .frame(maxWidth: 140)
                     if s.userCompletedScanPass && !model.area && !s.isPaused { captureButton("Ещё круг", filled: false) { s.beginNewScanPass() } }
-                    captureButton("Готово — собрать модель") { s.finish() }
-                        .disabled(s.numberOfShotsTaken < 20 || s.isPaused).opacity(s.numberOfShotsTaken < 20 || s.isPaused ? 0.5 : 1)
+                    captureButton("Готово — собрать модель", filled: s.numberOfShotsTaken >= 20 && !s.isPaused) { s.finish() }
+                        .disabled(s.numberOfShotsTaken < 20 || s.isPaused)
                 }
             case .finishing:
                 ProgressView().tint(.white)
@@ -755,7 +756,7 @@ struct PhotoCaptureView: View {
                 .background {
                     if filled {
                         RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.accentGradient)
-                            .shadow(color: Theme.accent.opacity(0.4), radius: 12, x: 0, y: 8)
+                            .shadow(color: Theme.cardShadow, radius: 12, x: 0, y: 8)
                     } else {
                         Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous), tone: .dark, interactive: true)
                     }
@@ -831,7 +832,7 @@ private struct CaptureHint: ViewModifier {
             .padding(.horizontal, 16).padding(.vertical, 11)
             .background {
                 if warning {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.danger.opacity(0.9))
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.Day.danger)
                 } else {
                     Color.clear.glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
@@ -1018,7 +1019,7 @@ struct PhotoModelSceneView: UIViewRepresentable {
         view.allowsCameraControl = true
         view.autoenablesDefaultLighting = true
         view.antialiasingMode = .multisampling4X
-        view.backgroundColor = UIColor(red: 0.075, green: 0.08, blue: 0.095, alpha: 1)
+        view.backgroundColor = UIColor(Theme.scene)
         view.defaultCameraController.interactionMode = .orbitTurntable
         view.defaultCameraController.inertiaEnabled = true
         Self.frame(view, controller: controller)
@@ -1117,8 +1118,8 @@ struct PhotoModelView: View {
                     }
                     if tool != .look {
                         Label((tool == .measure ? "Касайтесь точек на модели" : "Коснитесь кучи или ямы").tr, systemImage: tool == .measure ? "hand.tap" : "cube.transparent")
-                            .font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: Capsule())
+                            .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
                             .padding(12).allowsHitTesting(false)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -1142,7 +1143,7 @@ struct PhotoModelView: View {
                     if let styledTime { PerfDoneLabel(text: styledTime) }
                     SavePictureToObjectButton(image: styled, title: title)
                 }
-                if let note { Text(note.tr).font(.caption).foregroundStyle(Theme.danger) }
+                if let note { Text(note.tr).font(.footnote).foregroundStyle(Theme.danger) }
                 SaveToObjectButton(kind: .photoScan, id: item.id.uuidString, title: title, subtitle: item.createdAt.formatted(date: .abbreviated, time: .omitted))
                 manageRow
             }
@@ -1210,7 +1211,7 @@ struct PhotoModelView: View {
         case .look:
             VStack(alignment: .leading, spacing: 6) {
                 Text("Крутите одним пальцем, приближайте двумя.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("«Замер» — касайтесь точек на модели. «Объём» — коснитесь кучи: границу найдём сами.").font(.caption).foregroundStyle(Theme.muted)
+                Text("«Замер» — касайтесь точек на модели. «Объём» — коснитесь кучи: границу найдём сами.").font(.footnote).foregroundStyle(Theme.muted)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
         case .measure:
@@ -1229,16 +1230,16 @@ struct PhotoModelView: View {
                     .contentTransition(.numericText())
                 let horizontal = P2(x: b.x - a.x, z: b.z - a.z).length
                 Text(Self.segmentInfo(horizontal: horizontal, rise: abs(b.y - a.y)))
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.footnote).foregroundStyle(Theme.muted)
                 if pts.count > 2 {
-                    Text(Self.polygonInfo(pts)).font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(Self.polygonInfo(pts)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 Text((pts.isEmpty ? "Коснитесь первой точки на модели." : "Теперь вторую — покажем расстояние.").tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("Точность — как у модели: обычно 1–2 см на метр. Для закупки перепроверяйте рулеткой.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Точность — как у модели: обычно 1–2 см на метр. Для закупки перепроверяйте рулеткой.").font(.footnote).foregroundStyle(Theme.muted)
             }
             if !pts.isEmpty {
-                Button { controller.clear() } label: { Label("Начать заново", systemImage: "arrow.counterclockwise") }.font(.caption.weight(.semibold))
+                Button { controller.clear() } label: { Label("Начать заново", systemImage: "arrow.counterclockwise") }.font(.footnote.weight(.semibold))
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
@@ -1251,7 +1252,7 @@ struct PhotoModelView: View {
                 let loose = controller.pit ? h.volume * MeshMeasure.swell : h.volume
                 let small = MeshMeasure.trucks(loose, body: Self.truckSmall), big = MeshMeasure.trucks(loose, body: Self.truckBig)
                 Label((controller.pit ? "Яма / котлован — объём выемки" : "Куча — объём над землёй").tr, systemImage: controller.pit ? "arrow.down.to.line" : "arrow.up.to.line")
-                    .font(.caption.weight(.bold)).foregroundStyle(Theme.gold)
+                    .font(.footnote.weight(.bold)).foregroundStyle(Theme.gold)
                 HStack(alignment: .firstTextBaseline) {
                     Text(Units.volume(h.volume)).font(.system(.largeTitle, design: .rounded, weight: .bold)).monospacedDigit().foregroundStyle(Theme.ink)
                     Spacer()
@@ -1264,32 +1265,32 @@ struct PhotoModelView: View {
                 } label: {
                     materialField
                 }
-                Text("От материала зависят тонны и число машин.").font(.caption2).foregroundStyle(Theme.muted)
+                Text("От материала зависят тонны и число машин.").font(.footnote).foregroundStyle(Theme.muted)
                 Divider()
                 HStack(spacing: 10) {
                     truckTile(Self.truckLabel(small: true), small)
                     truckTile(Self.truckLabel(small: false), big)
                 }
                 HStack {
-                    Text("Рейс".tr + " " + Self.truckLabel(small: true)).font(.caption).foregroundStyle(Theme.muted)
+                    Text("Рейс".tr + " " + Self.truckLabel(small: true)).font(.footnote).foregroundStyle(Theme.muted)
                     TextField("Цена", value: $tripPrice, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: 110)
-                    Text(CalculationEngine.currencySymbol).font(.caption).foregroundStyle(Theme.muted)
+                    Text(CalculationEngine.currencySymbol).font(.footnote).foregroundStyle(Theme.muted)
                     Spacer()
                     Text("Вывоз".tr + " ≈ " + CalculationEngine.money(Double(small) * tripPrice)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                 }
                 if controller.pit {
-                    Text("Грунт в кузове рыхлее: машины посчитаны с коэффициентом разрыхления 1,25.").font(.caption2).foregroundStyle(Theme.muted)
+                    Text("Грунт в кузове рыхлее: машины посчитаны с коэффициентом разрыхления 1,25.").font(.footnote).foregroundStyle(Theme.muted)
                 }
-                Text(heapFacts(h)).font(.caption2).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                ShareLink(item: heapText(h, material: material, trucks: small)) { Label("Отправить расчёт", systemImage: "square.and.arrow.up").font(.caption.weight(.semibold)) }
+                Text(heapFacts(h)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                ShareLink(item: heapText(h, material: material, trucks: small)) { Label("Отправить расчёт", systemImage: "square.and.arrow.up").font(.footnote.weight(.semibold)) }.buttonStyle(.quiet)
             } else if controller.heapMissed {
                 Text("Здесь не видно ни кучи, ни ямы — коснитесь ближе к вершине кучи или ко дну ямы.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("Земля вокруг кучи должна попасть в съёмку хотя бы на полметра.").font(.caption).foregroundStyle(Theme.muted)
+                Text("Земля вокруг кучи должна попасть в съёмку хотя бы на полметра.").font(.footnote).foregroundStyle(Theme.muted)
             } else {
                 Text("Коснитесь кучи или ямы на модели.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text("Границу найдём сами — по склонам, и на участке с уклоном тоже. Покажем кубометры, тонны, сколько машин и цену вывоза; для ямы — объём выемки с учётом разрыхления грунта.")
-                    .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 22)
@@ -1299,7 +1300,7 @@ struct PhotoModelView: View {
     private var materialField: some View {
         let current: String = Self.materialTitle(min(materialIndex, Self.materials.count - 1), separator: " · ")
         return HStack(spacing: 10) {
-            Text("Материал").font(.caption).foregroundStyle(Theme.muted)
+            Text("Материал").font(.footnote).foregroundStyle(Theme.muted)
             Spacer(minLength: 8)
             Text(current).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8)
             Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
@@ -1314,7 +1315,7 @@ struct PhotoModelView: View {
             Image(systemName: "truck.box.fill").foregroundStyle(Theme.orange)
             VStack(alignment: .leading, spacing: 0) {
                 Text("\(trips) × \(body)").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).monospacedDigit()
-                Text("рейсов с запасом").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
+                Text("рейсов с запасом").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
@@ -1394,12 +1395,12 @@ struct PhotoModelView: View {
                         .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(PremiumPressStyle())
+                .buttonStyle(.quiet)
             }
             shareActions
             if let photos { qualityCard(photos) }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Картинка от ИИ по этому виду модели").font(.caption.weight(.semibold)).foregroundStyle(Theme.assistant)
+                Text("Картинка от ИИ по этому виду модели").font(.footnote.weight(.semibold)).foregroundStyle(Theme.assistant)
                 Menu {
                     ForEach(Self.styles, id: \.0) { style in Button(style.0.tr) { Task { await restyle(style.1) } } }
                 } label: {
@@ -1438,11 +1439,12 @@ struct PhotoModelView: View {
             if let objURL {
                 ShareLink(item: objURL) {
                     Label(String(format: "Файл %@ готов — отправить ещё раз".tr, objURL.pathExtension.uppercased()), systemImage: "square.and.arrow.up")
-                        .font(.caption.weight(.semibold)).frame(minHeight: 44)
+                        .font(.footnote.weight(.semibold)).frame(minHeight: 44)
                 }
+                .buttonStyle(.quiet)
             }
             Text("Ссылка — просто посмотреть на телефоне, без приложения, 30 дней. Файл — для тех, у кого есть 3D‑программа. Размеры — в метрах.")
-                .font(.caption2).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -1451,13 +1453,13 @@ struct PhotoModelView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Модель вышла плохой?").font(.cardTitleSmall).foregroundStyle(Theme.ink)
             Text("Соберите её заново по тем же кадрам — без новой съёмки, бесплатно.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             Button { rebuilding = true } label: { SecondaryActionLabel(title: "Собрать ещё раз", icon: "arrow.clockwise") }
                 .buttonStyle(PremiumPressStyle())
             Divider().padding(.vertical, 4)
             Text("Нужно качество выше?").font(.cardTitleSmall).foregroundStyle(Theme.ink)
             Text("На iPhone модель облегчённая. Отправьте кадры на Mac — в бесплатной программе Reality Composer Pro соберётся подробная.")
-                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             ShareLink(item: photos.url) { SecondaryActionLabel(title: "Отправить кадры на Mac", icon: "desktopcomputer") }
                 .buttonStyle(PremiumPressStyle())
             Button { Haptics.tap(); confirmDeletePhotos = true } label: {
@@ -1489,7 +1491,7 @@ struct PhotoModelView: View {
             }
             Spacer(minLength: 0)
         }
-        .buttonStyle(PremiumPressStyle())
+        .buttonStyle(.quiet)
     }
 
     /// Файл другого формата готов — сразу открываем окно отправки; ниже остаётся ссылка «отправить ещё раз».
