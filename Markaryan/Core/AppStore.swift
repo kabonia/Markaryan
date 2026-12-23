@@ -141,6 +141,8 @@ extension SmetaProBackup {
         return store
     }
     private static var mainInstance: AppStore?
+    /// Уже открытое хранилище (Siri подняла приложение раньше экрана); nil — данные ещё не читали.
+    static var opened: AppStore? { mainInstance }
 
     static let productionServerURL = "https://pastura.2-26-100-30.sslip.io"
     @Published var tab = 0 { didSet { if tab != oldValue { QAPerf.step("tab \(tab)") } } }
@@ -165,7 +167,6 @@ extension SmetaProBackup {
                     TaskReminders.askIfNeeded()
                 }
             }
-            syncReminders()
         }
     }
     @Published var lastInputs: [String: [String: String]] = [:] { didSet { scheduleSave(lastInputs, key: "lastInputs") } }
@@ -318,17 +319,14 @@ extension SmetaProBackup {
             guard let key = note.object as? String else { return }
             Task { @MainActor in
                 self?.shoppingChanged(key)
-                Self.syncPurchaseReminder(key)
+                self?.rebuildReminders()
             }
         }
-        NotificationCenter.default.addObserver(forName: ShoppingListStore.received, object: nil, queue: .main) { note in
-            guard let key = note.object as? String else { return }
-            Task { @MainActor in Self.syncPurchaseReminder(key) }
+        NotificationCenter.default.addObserver(forName: ShoppingListStore.received, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.rebuildReminders() }
         }
-        // Запуск и возврат из настроек iPhone, где могли включить уведомления.
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.syncMoneyReminders() }
-        }
+        // Напоминания и новости: пересборка после любой правки, вход и выход, фоновое обновление.
+        NewsCenter.shared.start(self)
         Task { [weak self] in await self?.refreshAICapabilities() }
         watchConnection()
     }
@@ -555,9 +553,7 @@ extension SmetaProBackup {
         if let limit = workspace.budgetLimit { ObjectBudget.setLimit(limit, for: workspace.id) }
         // Работы комнат соавтора — и в копию UserDefaults, которую ещё читают экраны на один выпуск (список покупок).
         mirrorRoomWorks(workspace)
-        if workspace.id == activeProjectID { restoreWorkspace(workspace) } else { syncReminders() }
-        // Соавтор перенёс срок или оплатил — напоминание здесь тоже меняется.
-        if let payments = remindedPayments(workspace.id) { MoneyReminders.syncPayments([payments]) }
+        if workspace.id == activeProjectID { restoreWorkspace(workspace) }
     }
 
     // MARK: Объекты по желанию: работа «без объекта», перенос в объект, удаление
@@ -602,11 +598,8 @@ extension SmetaProBackup {
         DataDeletionCenter.purge(target, store: self)
         RoomRenderJobs.shared.stop(in: target.floorPlans)
         projectWorkspaces.removeAll { $0.id == id }
-        // Напоминания об оплате и доставке удалённого объекта больше не приходят.
-        MoneyReminders.forget(id)
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         flush()
-        syncReminders()
         BudgetActivityCenter.shared.refresh()
     }
 
@@ -1072,37 +1065,10 @@ extension SmetaProBackup {
         return folder
     }
 
-    // MARK: Напоминания о задачах — всех объектов
+    // MARK: Напоминания — ReminderCenter: собираются сами после любой правки объектов; прежние имена ещё зовут экраны
 
-    /// Напоминания по срокам задач всех объектов (раньше — только открытого: смена объекта стирала напоминания
-    /// остальных). Когда объектов несколько, в напоминании и название объекта. Ближайшие сроки — первыми.
-    func syncReminders() {
-        let now = Date(), today = Calendar.current.startOfDay(for: now)
-        let named = objects.count > 1
-        var open: [ProjectTask] = []
-        for workspace in projectWorkspaces {
-            let isActive = workspace.id == activeProjectID
-            let tasks = isActive ? projectTasks : workspace.tasks
-            let name = isActive ? projectDisplayName : workspace.displayName
-            for task in tasks where task.status != .done {
-                // Срок позади, а своё время напоминания ещё впереди — тоже напомнить.
-                guard (task.dueDate ?? .distantPast) >= today || (task.remindAt ?? .distantPast) > now else { continue }
-                var reminder = task
-                if named, workspace.id != Self.looseWorkID { reminder.title = task.title + " · " + name }
-                open.append(reminder)
-            }
-            // Сроки замечаний напоминают так же: раньше срок проходил молча.
-            for remark in workspace.works?.remarks ?? [] where !remark.isClosed && !remark.awaitsCheck {
-                guard let due = remark.due, due >= today else { continue }
-                let title = String(format: "Замечание %lld: %@".tr, remark.number, remark.title)
-                let phone = (workspace.team ?? []).first { $0.id == remark.assigneeID }?.phone
-                open.append(ProjectTask(id: remark.id, title: named && workspace.id != Self.looseWorkID ? title + " · " + name : title, dueDate: due,
-                                        createdAt: remark.editedAt ?? remark.createdAt, assigneePhone: phone))
-            }
-        }
-        open.sort { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
-        TaskReminders.sync(open)
-    }
+    func syncReminders() { rebuildReminders() }
+    func syncMoneyReminders() { rebuildReminders() }
 
     // MARK: Работы комнат (расчёт материалов) — в объекте
 
@@ -1189,13 +1155,9 @@ extension SmetaProBackup {
         book.tidy()
         let next: ObjectWorks? = book.isBlank ? nil : book
         guard projectWorkspaces[index].works != next else { return }
-        let due = projectWorkspaces[index].works?.remarks.map(\.due), nextDue = next?.remarks.map(\.due)
-        let closed = projectWorkspaces[index].works?.remarks.map(\.status), nextClosed = next?.remarks.map(\.status)
         projectWorkspaces[index].works = next
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         scheduleStamps()
-        // Срок или состояние замечания поменялись — напоминания тоже.
-        if due != nextDue || closed != nextClosed { syncReminders() }
     }
 
     /// Каждый запуск, пока есть что переносить: проверки «Приёмки», которые лежали только на этом iPhone, — в свои
@@ -1267,7 +1229,6 @@ extension SmetaProBackup {
         }
         guard edited else { return }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
-        syncReminders()
     }
 
     /// Общий объект: правки второго человека — при каждом входе в приложение, свои недосланные — при выходе.
@@ -1376,39 +1337,7 @@ extension SmetaProBackup {
         projectWorkspaces[index].paymentContractSum = nextSum
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         scheduleStamps()
-        syncPaymentReminders(asks: asks)
-    }
-
-    /// Напоминания о платежах и закупке всех объектов — по тому, что записано сейчас. Часть общей пересборки уведомлений.
-    func syncMoneyReminders() {
-        syncAllPaymentReminders()
-        for object in objects { Self.syncPurchaseReminder(object.id.uuidString) }
-    }
-
-    /// Список закупки изменился — здесь или у соавтора: в напоминании то, что осталось купить.
-    private static func syncPurchaseReminder(_ projectKey: String) {
-        guard let list = ShoppingListStore().current(projectKey) else { return }
-        Task { await MoneyReminders.syncPurchase(list) }
-    }
-
-    /// «Платежи» снова включили в «Уведомлениях»: напоминания всех объектов, а не только открытого.
-    func syncAllPaymentReminders() {
-        MoneyReminders.syncPayments(objects.compactMap { remindedPayments($0.id) }, all: true)
-    }
-
-    private func remindedPayments(_ id: UUID) -> MoneyReminders.Payments? {
-        guard let workspace = projectWorkspaces.first(where: { $0.id == id }) else { return nil }
-        // У открытого объекта траты и имя — живые, в копию они попадают позже.
-        let isOpen = id == activeProjectID
-        return MoneyReminders.Payments(object: id, name: isOpen ? projectDisplayName : workspace.displayName, stages: workspace.paymentStages ?? [],
-                                       amounts: workspace.paymentAmounts) { (isOpen ? paymentPaid($0) : workspace.paymentPaid($0)) != nil }
-    }
-
-    /// Напоминания об оплате открытого объекта: только по этапам, которые ещё не оплачены. `asks` — человек включил напоминание
-    /// сам: можно спросить разрешение.
-    func syncPaymentReminders(asks: Bool = false) {
-        guard inObject, let activeProjectID, let payments = remindedPayments(activeProjectID) else { return }
-        MoneyReminders.syncPayments([payments], asks: asks)
+        if asks { rebuildReminders(asks: true) }
     }
 
     /// Оплачено по этапу открытого объекта, ₽; nil — этап ещё не оплачен.
@@ -1440,14 +1369,12 @@ extension SmetaProBackup {
                 ledger.setPaid(current, total: value, title: title)
             }
         }
-        syncPaymentReminders()
     }
 
     /// Снять отметку оплаты этапа: его траты уходят из статей, квитанция остаётся у этапа.
     func unmarkPaymentPaid(_ stage: PaymentStage) {
         guard paymentPaid(stage) != nil else { return }
         changeMoney { $0.unpay(stage) }
-        syncPaymentReminders()
     }
 
     /// Каждый запуск, пока есть что переносить: «Мой бюджет» и работы комнат из UserDefaults этого iPhone — в объекты.
@@ -1561,7 +1488,6 @@ extension SmetaProBackup {
         projectWorkspaces.removeAll { $0.id == copyID }
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         flush()
-        syncReminders()
         BudgetActivityCenter.shared.refresh()
     }
 
@@ -1669,7 +1595,6 @@ extension SmetaProBackup {
         scheduleSave(projectWorkspaces, key: "projectWorkspaces")
         selectProject(restored.id)
         flush()
-        syncMoneyReminders()
         return restored.displayName
     }
 

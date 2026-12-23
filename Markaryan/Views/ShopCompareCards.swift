@@ -198,12 +198,12 @@ struct ShopFoundCard: View {
     }
 }
 
-/// Крестик карточки, 44 pt.
+/// Крестик карточки: круг, как все крестики приложения, цель касания 44 pt.
 struct ShopCloseButton: View {
     let action: () -> Void
     var body: some View {
         Button { Haptics.tap(); action() } label: {
-            Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).frame(width: 36, height: 36).quietPlate().tapArea(4)
+            Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink).frame(width: 36, height: 36).quietPlate(in: Circle()).tapArea(4)
         }
         .buttonStyle(PressScaleStyle(scale: 0.94))
         .accessibilityLabel(Text("Скрыть"))
@@ -257,7 +257,7 @@ struct ShopQuestionCard: View {
                 line("В закупке: %@", need.name.trNumbers)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 MaketButton(title: "Да, тот же", primary: false, fill: true) { answer(true) }
                 MaketButton(title: "Нет, другой", primary: false, fill: true) { answer(false) }
             }
@@ -490,7 +490,7 @@ struct ShopDoneButtons: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 openButton
                 ShareLink(item: message) { MaketButtonFace(title: "Отправить", kind: .second) }.buttonStyle(PressScaleStyle(scale: 0.98))
             }

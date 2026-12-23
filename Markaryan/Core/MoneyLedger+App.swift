@@ -51,7 +51,6 @@ struct MoneyUndo {
         withAnimation(.snappy) { setLedger(restored) }
         if let entry = undo.diary { diary.removeAll { $0.id == entry } }
         if let photo = undo.photo, let index = projectPhotos.firstIndex(where: { $0.id == photo }) { deleteProjectPhotos(at: IndexSet(integer: index)) }
-        if !paymentStages.isEmpty { syncPaymentReminders() }
         return true
     }
 
@@ -338,7 +337,6 @@ struct MoneyUndo {
             addDiary(shop + ": " + amount + place)
             if diary.count > count { undo.diary = diary.first?.id }
         }
-        if case .payment = target { syncPaymentReminders() }
         return (purchase, undo)
     }
 
@@ -346,7 +344,6 @@ struct MoneyUndo {
     @discardableResult
     func fileReceipt(_ id: UUID, to target: MoneyLedger.ReceiptTarget) -> UUID? {
         let purchase = changeMoney(undo: "Записано в «Потрачено»") { $0.file(id, to: target, what: Self.purchaseText) }
-        if case .payment = target { syncPaymentReminders() }
         return purchase
     }
 
@@ -402,7 +399,6 @@ struct MoneyUndo {
         let stage = paymentStages.first { $0.id == line.id } ?? line.stage
         let title = paymentTitle(stage)
         guard withAnimation(.snappy, { changeMoney { $0.pay(stage, amount: amount ?? current.now, title: title, date: date) } }) != nil else { return false }
-        syncPaymentReminders()
         if offer { offerMoneyUndo("Оплата отмечена", MoneyUndo(object: activeProjectID, before: before, after: ledger)) }
         return true
     }

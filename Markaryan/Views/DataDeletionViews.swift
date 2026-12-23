@@ -72,8 +72,8 @@ struct DeleteProjectSheet: View {
 
     private var paidText: String {
         summary.paid > 0
-            ? String(format: "Оплаченные результаты (%lld) перейдут в «Профиль → История кредитов → Оплаченные». Открыть, сохранить или удалить навсегда — там.".tr, summary.paid)
-            : "Всё оплаченное — рендеры, 360°, прогулки, сметы — после удаления хранится в «Профиль → История кредитов → Оплаченные».".tr
+            ? String(format: "Оплаченного здесь: %lld. Всё останется в «Кредитах», в списке «Удалённые», — там можно открыть, сохранить или удалить навсегда.".tr, summary.paid)
+            : DataDeletion.paidStays.tr
     }
 
     private var buttons: some View {
@@ -175,7 +175,7 @@ private struct DeleteMenuModifier: ViewModifier {
                     }
                     Button("Отмена", role: .cancel) {}
                 } message: {
-                    if DataDeletionCenter.isPaid(item) { Text("Оплаченное останется в «Оплаченных».") }
+                    if DataDeletionCenter.isPaid(item) { Text(DataDeletion.paidStays.tr) }
                 }
         } else {
             content

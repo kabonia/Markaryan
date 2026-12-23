@@ -164,7 +164,7 @@ struct StudioCameraHint: View {
 
     private var chip: some View {
         HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "hand.pinch.fill")
+            Image(systemName: "hand.draw.fill")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.sceneAccent)
                 .frame(width: 32, height: 32)

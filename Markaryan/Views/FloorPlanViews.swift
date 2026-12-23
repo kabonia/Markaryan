@@ -57,7 +57,9 @@ struct FloorPlanCanvas: View {
                     let color = zoneColors[index % zoneColors.count]
                     context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(color.opacity(0.10)))
                     context.stroke(Path(roundedRect: rect, cornerRadius: 6), with: .color(color.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    if !compact { context.draw(Text(zone.name).font(.system(size: 8, weight: .bold)).foregroundColor(color.opacity(0.9)), at: CGPoint(x: rect.minX + 4, y: rect.minY + 4), anchor: .topLeading) }
+                    if !compact, Self.fits(zone.name, in: rect.size) {
+                        context.draw(Text(verbatim: zone.name).font(Self.label).foregroundColor(color.opacity(0.9)), at: CGPoint(x: rect.minX + 4, y: rect.minY + 3), anchor: .topLeading)
+                    }
                 }
             }
             // Scanned furniture (only when no AI concept is shown)
@@ -66,7 +68,8 @@ struct FloorPlanCanvas: View {
                     let path = rotatedRect(center: p(object.center), width: CGFloat(object.width) * scale, depth: CGFloat(object.depth) * scale, radians: object.rotation)
                     context.fill(path, with: .color(ink.opacity(0.12)))
                     context.stroke(path, with: .color(ink.opacity(0.45)), lineWidth: 0.8)
-                    if !compact { context.draw(Text(object.name.tr).font(.system(size: 7.5)).foregroundColor(ink.opacity(0.7)), at: p(object.center)) }
+                    let size = CGSize(width: CGFloat(object.width) * scale, height: CGFloat(object.depth) * scale)
+                    if !compact, Self.fits(object.name.tr, in: size) { context.draw(Text(object.name.tr).font(Self.label).foregroundColor(ink.opacity(0.7)), at: p(object.center)) }
                 }
             }
             // AI furniture
@@ -77,9 +80,8 @@ struct FloorPlanCanvas: View {
                     context.fill(path, with: .color(color.opacity(0.85)))
                     context.stroke(path, with: .color(ink.opacity(0.55)), lineWidth: 0.8)
                     if item.model == "stairs" { context.stroke(stairs(item, pt: pt, scale: scale), with: .color(ink.opacity(0.7)), lineWidth: 0.7) }
-                    if !compact && min(item.width, item.depth) * Double(scale) > 18 {
-                        context.draw(Text(item.name.tr).font(.system(size: 7.5, weight: .semibold)).foregroundColor(ink), at: pt(item.x, item.y))
-                    }
+                    let size = CGSize(width: CGFloat(item.width) * scale, height: CGFloat(item.depth) * scale)
+                    if !compact, Self.fits(item.name.tr, in: size) { context.draw(Text(item.name.tr).font(Self.label).foregroundColor(ink), at: pt(item.x, item.y)) }
                 }
             }
             // Walls: one closed contour outward from the scanned line, the same as on the drawings and in 3D.
@@ -134,13 +136,16 @@ struct FloorPlanCanvas: View {
                     let outX: CGFloat = (mid.x + normal.x - center.x) * normal.x
                     let outY: CGFloat = (mid.y + normal.y - center.y) * normal.y
                     if outX + outY < 0 { normal = CGPoint(x: -normal.x, y: -normal.y) }
-                    var label = CGPoint(x: mid.x + normal.x * (wallPoints + 9), y: mid.y + normal.y * (wallPoints + 9))
+                    var label = CGPoint(x: mid.x + normal.x * (wallPoints + 11), y: mid.y + normal.y * (wallPoints + 11))
                     // Подпись вдоль стены (как на чертежах): у вертикальной стены — повёрнута и не уходит за край.
                     var angle = atan2(c.y - a.y, c.x - a.x)
                     if angle > .pi / 2 { angle -= .pi } else if angle < -.pi / 2 { angle += .pi }
-                    label.x = min(max(label.x, 7), size.width - 7)
-                    label.y = min(max(label.y, 7), size.height - 7)
-                    let text = Text(Units.length(wall.length)).font(.system(size: 9, weight: .semibold).monospacedDigit()).foregroundColor(dim)
+                    label.x = min(max(label.x, 9), size.width - 9)
+                    label.y = min(max(label.y, 9), size.height - 9)
+                    let length = Units.length(wall.length)
+                    // Короткая стена: длина налезла бы на соседние — она есть в списке стен.
+                    guard Self.fits(length, in: CGSize(width: hypot(c.x - a.x, c.y - a.y), height: 20)) else { continue }
+                    let text = Text(verbatim: length).font(Self.label.monospacedDigit()).foregroundColor(dim)
                     context.drawLayer { layer in
                         layer.translateBy(x: label.x, y: label.y)
                         layer.rotate(by: .radians(angle))
@@ -164,6 +169,10 @@ struct FloorPlanCanvas: View {
         }
         .accessibilityLabel("План помещения: площадь \(CalculationEngine.format((plan.netFloorArea * 10).rounded() / 10)) квадратных метров")
     }
+
+    /// Мельче 13 на экране не пишем: имя, которое не помещается целиком, есть в списке рядом с планом.
+    private static let label = Font.system(size: 13, weight: .semibold)
+    private static func fits(_ text: String, in size: CGSize) -> Bool { size.width >= CGFloat(text.count) * 7.4 + 6 && size.height >= 17 }
 
     private func rotatedRect(center: CGPoint, width: CGFloat, depth: CGFloat, radians: Double) -> Path {
         let rect = CGRect(x: -width / 2, y: -depth / 2, width: width, height: depth)
@@ -226,49 +235,67 @@ extension Color {
 
 // MARK: - Design tab: scan → room → measurements → design → result
 
-/// «Все обмеры»: every number of the room from the scan — floor and ceiling, walls, openings, finishing
-/// quantities, wall by wall — the calculators with these sizes and the list as text to send.
+/// «Все размеры»: пол, потолок, стены, проёмы и отделка — числами; стены — теми же буквами, что на макете, и открываются.
+/// Мастеру — одним сообщением.
 struct PlanMeasurementsView: View {
     let plan: FloorPlan
+    @Environment(\.openPlace) private var open
 
     var body: some View {
         let rows = PlanMeasurements.list(plan)
         let groups = rows.reduce(into: [String]()) { if !$0.contains($1.group) { $0.append($1.group) } }
-        let walls = Self.walls(plan)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    PlanStat(value: "\(PlanWalls.numbered(plan).count)", title: "Стены")
-                    PlanStat(value: "\(plan.windows.count)", title: "Окна")
-                    PlanStat(value: "\(plan.doorLeaves.count)", title: "Двери")
-                }
+        let windows = plan.windows.count, doors = plan.doorLeaves.count
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                RoomNumbers(items: [
+                    .init(value: "\(PlanWalls.numbered(plan).count)", label: "стены".tr, spoken: String(format: "Стены: %lld".tr, PlanWalls.numbered(plan).count)),
+                    .init(value: "\(windows)", label: "окна".tr, spoken: String(format: "Окна: %lld".tr, windows)),
+                    .init(value: "\(doors)", label: "двери".tr, spoken: String(format: "Двери: %lld".tr, doors)),
+                ])
+                sides
                 ForEach(groups, id: \.self) { group in
                     MeasurementGroupCard(title: group, rows: rows.filter { $0.group == group })
                 }
-                if !walls.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("ПО СТЕНАМ").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
-                        FloorPlanCanvas(plan: plan, wallLetters: true)
-                            .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                            ForEach(walls) { wall in PlanStat(value: Self.text(wall), title: wall.title) }
-                        }
-                    }
-                    .padding(16).panelCard(20)
+                MaketActionGroup {
+                    PlaceRow(.materialsRoom(plan.id), "shippingbox", "Сколько купить", "плитка, краска, клей и всё к ним — по этим размерам", clip: "bag", last: true)
                 }
-                NavigationLink { PlanMaterialsView(plan: plan) } label: {
-                    AppTabRow(icon: "function", title: "Посчитать материалы", subtitle: "Плитка, стяжка, штукатурка, краска, гипсокартон — по размерам скана")
-                }
-                .buttonStyle(PremiumCardPressStyle())
-                ShareLink(item: Self.shareText(plan)) { SecondaryActionLabel(title: "Отправить обмеры текстом", icon: "square.and.arrow.up") }
-                    .buttonStyle(PremiumPressStyle())
             }
             .padding(20)
+            .readableWidth()
         }
-        .background(Theme.background)
-        .navigationTitle("Все обмеры").helperScreen("Все обмеры")
+        .screenBackground()
+        .maketPinned {
+            ShareLink(item: Self.shareText(plan)) { MaketButtonFace(title: "Отправить размеры", icon: "paperplane") }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+        .navigationTitle("Все размеры").helperScreen("Все размеры")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Чертёж с буквами и стены списком: касание открывает стену.
+    @ViewBuilder private var sides: some View {
+        let walls = RoomWalls.list(plan)
+        if !walls.isEmpty {
+            DesignBlock(title: "Стены") {
+                FloorPlanCanvas(plan: plan, wallLetters: true)
+                    .aspectRatio(max(0.7, min(1.6, plan.width / max(0.5, plan.depth))), contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                ForEach(walls) { wall in
+                    Button { Haptics.tap(); open(.wall(plan.id, wall.index)) } label: {
+                        HStack(spacing: 10) {
+                            Text(MaketWalls.title(wall.index)).font(.headline).foregroundStyle(Theme.ink)
+                            Text(wall.mark.title.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(verbatim: Units.length(wall.length)).font(.headline).monospacedDigit().foregroundStyle(Theme.ink)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint).accessibilityHidden(true)
+                        }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
     }
 
     /// Стены теми же буквами, что на чертеже; одинаковых имён (перегородок) может быть несколько.
@@ -285,9 +312,16 @@ struct PlanMeasurementsView: View {
         }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
+    /// «4,41 м», «18,40 м²»; в футах и дюймах — тоже.
     static func text(_ row: PlanMeasurement) -> String {
-        let digits = row.unit == "кг" ? 1 : 100.0
-        return "\(CalculationEngine.format((row.value * digits).rounded() / digits)) \(row.unit)"
+        switch row.unit {
+        case "м": return Units.length(row.value)
+        case "м²": return Units.area(row.value, digits: 2)
+        case "м³": return Units.volume(row.value)
+        default:
+            let digits = row.unit == "кг" ? 1 : 100.0
+            return CalculationEngine.format((row.value * digits).rounded() / digits) + " " + row.unit.tr
+        }
     }
 
     static func shareText(_ plan: FloorPlan) -> String {
@@ -302,42 +336,37 @@ struct PlanMeasurementsView: View {
     }
 }
 
-struct PlanMaterialsView: View {
-    let plan: FloorPlan
+/// Одна группа «Всех размеров»: «Пол и потолок», «Стены», «Проёмы»…
+struct MeasurementGroupCard: View {
+    let title: String
+    let rows: [PlanMeasurement]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Размеры уже подставлены из плана: пол \(format(plan.netFloorArea)) м², стены \(format(plan.perimeter * plan.ceilingHeight)) м², окна и двери \(format(plan.openingsArea)) м².")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-                ForEach(Array(PlanMaterials.calculations(plan).enumerated()), id: \.element.id) { index, item in
-                    NavigationLink {
-                        CalculatorView(kind: item.kind, initialValues: item.values, measurementNote: "Размеры взяты из плана комнаты. Перепроверьте их перед закупкой.")
-                    } label: {
-                        HStack(spacing: 12) {
-                            GradientIconTile(item.kind.icon, palette: IconPalette.cycle(index), size: 40)
-                            Text(item.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-                        .softCard(radius: 18)
-                    }
-                    .buttonStyle(PremiumCardPressStyle())
-                    .appearStagger(index: index)
+        DesignBlock(title: title) {
+            ForEach(rows) { row in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(row.title.tr).font(.subheadline).foregroundStyle(Theme.inkSecondary)
+                    Spacer(minLength: 8)
+                    Text(PlanMeasurementsView.text(row)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
-                InfoNote(text: "Перед закупкой перепроверьте ключевые размеры рулеткой.")
+                .accessibilityElement(children: .combine)
+                if row.id != rows.last?.id { Divider().overlay(Theme.hairline) }
             }
-            .padding(20)
-            .readableWidth()
         }
-        .background(Theme.background)
-        .navigationTitle("Материалы и смета").helperScreen("Материалы и смета")
-        .navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    private func format(_ value: Double) -> String { CalculationEngine.format((value * 10).rounded() / 10) }
+struct PlanStat: View {
+    let value: String
+    let title: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.headline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+            Text(title.tr).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2).minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(12).softCard(radius: 16)
+    }
 }
 
 extension FloorPlanCanvas {
@@ -429,11 +458,11 @@ extension FloorPlanCanvas {
         let points = column.footprint.map { viewport.screen($0) }
         let right = points.map(\.x).max() ?? 0
         let top = points.map(\.y).min() ?? 0
-        let size = 11.0
+        let size = 18.0
         let circle = CGRect(x: right - size / 2, y: top - size / 2, width: size, height: size)
         context.fill(Path(ellipseIn: circle), with: .color(Self.checkAmber))
         context.stroke(Path(ellipseIn: circle), with: .color(paper), lineWidth: 1.2)
-        let mark = Text("?").font(.system(size: 8, weight: .heavy)).foregroundColor(ink)
+        let mark = Text(verbatim: "?").font(.system(size: 13, weight: .heavy)).foregroundColor(ink)
         context.draw(mark, at: CGPoint(x: circle.midX, y: circle.midY))
     }
 

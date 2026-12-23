@@ -344,23 +344,6 @@ struct ConstructionDiaryView: View {
         }
     }
 }
-struct AboutAppView: View {
-    var body: some View {
-        MaketList {
-            Section { Text(Brand.name).font(.title2.bold()); Text(Brand.tagline) }
-            Section("Ваши данные") {
-                Text("Расчёты, сметы, объекты, планировки, фото и журнал хранятся на вашем iPhone. Удаление приложения удаляет их.")
-                Text("Если включить «Совместный доступ» для объекта, его паспорт, задачи, бюджет, чек‑листы и журнал (без фото) передаются участникам через сервер приложения.")
-                Text("Контакты мастеров и магазинов хранятся только на этом iPhone. Удалить их все можно в «Профиль → Мои мастера и магазины».")
-                Text("Город нужен, чтобы подставлять рыночные цены вашего региона. Определяется по геопозиции только с вашего разрешения или выбирается вручную; точные координаты не сохраняются.")
-                Text("Камера используется для AR‑замеров, скана помещения и съёмки. Фото уходит на сервер ИИ только после нажатия кнопки — для одного ответа или одной картинки.")
-                Text("Вопросы ИИ‑помощнику и прикреплённые фото передаются через сервер приложения поставщику модели только для ответа.")
-                Text("Анонимные технические события (открытие экранов, ошибки) помогают нам исправлять проблемы и не содержат личных данных.")
-            }.font(.footnote)
-            Section { Text("Версия \(Brand.appVersion)").foregroundStyle(Theme.muted) }
-        }.navigationTitle("О приложении").helperScreen("О приложении")
-    }
-}
 
 struct ProjectHubView: View {
     @EnvironmentObject private var store: AppStore
@@ -383,7 +366,6 @@ struct ProjectHubView: View {
     var body: some View {
         ScrollView { VStack(alignment: .leading, spacing: 18) {
             SectionTitle(eyebrow: "Личный кабинет объекта", title: store.projectDisplayName)
-            SmetaSiriTipCard()
             Text(store.passport.address.isEmpty ? "Добавьте район или адрес — он попадёт в PDF‑сметы и чертежи." : store.passport.address).font(.subheadline).foregroundStyle(Theme.muted)
             VStack(alignment: .leading, spacing: 14) {
                 HStack { VStack(alignment: .leading, spacing: 4) { Text("Готовность проекта").font(.footnote).foregroundStyle(Theme.muted); Text("\(complete) из \(store.milestones.count) этапов").font(.title3.bold()) }; Spacer(); Text("\(Int(store.projectProgress * 100))%").font(.title.bold()).monospacedDigit().foregroundStyle(Theme.orange).contentTransition(.numericText()) }

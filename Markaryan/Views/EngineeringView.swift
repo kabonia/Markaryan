@@ -208,7 +208,6 @@ struct EngineeringScreen: View {
     @State private var noDrill = false
     @State private var photos = false
     @State private var viewport = EngViewport()
-    @State private var wallRoute: EngWallRoute?
     @State private var showSettings = false
     @State private var showInfo = false
     @State private var shopping = false
@@ -264,7 +263,7 @@ struct EngineeringScreen: View {
                     if let result, let selection {
                         EngineeringCard(plan: result, selection: selection, store: store, demo: isDemo,
                                         onClose: { withAnimation(.snappy) { self.selection = nil } },
-                                        onWall: { wallRoute = $0 },
+                                        onWall: { AppNavigator.shared.open(.wall($0.planID, $0.wall)) },
                                         onReset: { id in resetEdit(id) })
                             .frame(maxWidth: 520)
                             .padding(.horizontal, 12)
@@ -302,9 +301,6 @@ struct EngineeringScreen: View {
         .onAppear(perform: load)
         .onChange(of: store.activeProjectID) { _, _ in load() }
         .task(id: computeKey) { await compute() }
-        .navigationDestination(item: $wallRoute) { route in
-            WallUnderTileView(planID: route.planID, wall: route.wall, provided: wallTraces(route))
-        }
         .navigationDestination(isPresented: $shopping) { ShoppingListView() }
         .sheet(isPresented: $exportSheet) { ExportSendSheet(planID: nil) }
         .sheet(isPresented: $showSettings) {
@@ -498,7 +494,7 @@ struct EngineeringScreen: View {
                                   photoWalls: photos ? photoWalls(result) : [], editing: editing && !threeD, issuesShown: tab == .lint,
                                   viewport: $viewport, insets: insets,
                                   onSelect: { selection = $0 },
-                                  onWall: { wallRoute = $0 },
+                                  onWall: { AppNavigator.shared.open(.wall($0.planID, $0.wall)) },
                                   onMove: { move($0, to: $1) })
                     .ignoresSafeArea(edges: .bottom)
             } else if computing || result == nil {
@@ -539,17 +535,6 @@ struct EngineeringScreen: View {
                 EngPhotoWall(room: room.id, wall: index, count: counts[room.id.uuidString + "-\(index)"]?.count ?? 0)
             }
         }
-    }
-
-    /// Трассы на развёртке стены — из этой схемы (а не комнатной), в координатах стены.
-    private func wallTraces(_ route: EngWallRoute) -> [WallTrace]? {
-        guard let result, let room = result.room(route.planID) else { return nil }
-        let outline = room.outline
-        guard outline.indices.contains(route.wall) else { return nil }
-        let runs = result.runs.filter { $0.level == room.level }.map { run in
-            WallTraces.WallRun(id: run.id, system: EngPalette.wallSystem(run.layer), nodes: run.nodes, tint: EngPalette.color(run.layer), label: run.layer.chip)
-        }
-        return WallTraces.traces(runs: runs, a: outline[route.wall], b: outline[(route.wall + 1) % outline.count])
     }
 
     // MARK: Инструменты
@@ -776,17 +761,6 @@ enum EngPalette {
         case .heating: return StrokeStyle(lineWidth: w * 1.2, lineCap: .round, lineJoin: .round)
         case .ventilation: return StrokeStyle(lineWidth: w * 1.6, lineCap: .round, lineJoin: .round, dash: [9, 5])
         case .gas: return StrokeStyle(lineWidth: w * 1.2, lineCap: .round, lineJoin: .round, dash: [10, 3, 2, 3])
-        }
-    }
-
-    /// Для развёртки стены («Стена под плиткой»): кабель, ХВС, ГВС, слив.
-    static func wallSystem(_ layer: EngLayer) -> MEPSystem {
-        switch layer {
-        case .power, .lowVoltage: return .power
-        case .lighting: return .lighting
-        case .coldWater, .gas: return .coldWater
-        case .hotWater, .heating: return .hotWater
-        case .sewer, .ventilation: return .sewer
         }
     }
 

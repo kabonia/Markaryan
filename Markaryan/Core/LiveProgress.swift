@@ -29,6 +29,7 @@ final class LiveProgress {
         TaskNotice.remove(task: id)
         // Долгое ждут, отложив телефон: о готовом скажет уведомление.
         if expected >= 60 { BackgroundAI.askForNotificationsOnce() }
+        TaskNotice.promise(task: id, title: title, remaining: expected)
         guard enabled else { return }
         let now = Date()
         let state = ProcessActivityAttributes.ContentState(stage: stage, progress: 0, step: 0, steps: steps, startedAt: now,
@@ -54,6 +55,7 @@ final class LiveProgress {
         TaskCenter.shared.update(id, stage: stage, progress: progress, step: step)
         let left = remaining.flatMap { $0 > 1 ? Self.remainingText($0) : nil }
         TaskCenter.shared.setRemaining(id, left)
+        if let remaining, let title = TaskCenter.shared.item(id)?.title { TaskNotice.promise(task: id, title: title, remaining: remaining) }
         guard let activity = activity(id) else { return }
         var state = activity.content.state
         let now = Date()
@@ -106,6 +108,7 @@ final class LiveProgress {
         let stage = PerfTrack.taskFinished(id, stage: stage, failed: failed)
         let seen = TaskCenter.shared.finish(id, stage: stage, failed: failed, action: action)
         stagePushed[id] = nil
+        TaskNotice.forgetPromise(id)
         guard !seen else { return }
         let activity = activity(id), item = TaskCenter.shared.item(id)
         if let title = item?.title ?? activity?.attributes.title {
@@ -181,6 +184,7 @@ final class LiveProgress {
     /// Убрать сразу (процесс отменили).
     func cancel(_ id: String) {
         TaskCenter.shared.cancel(id)
+        TaskNotice.forgetPromise(id)
         stagePushed[id] = nil
         guard let activity = activity(id) else { return }
         Task { await activity.end(nil, dismissalPolicy: .immediate) }

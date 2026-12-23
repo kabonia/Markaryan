@@ -17,7 +17,7 @@ enum MaketUserName {
 // MARK: Подсказка Ники
 
 /// Подсказка Ники на главной: ближайшее дело с исполнителем в ближайшую неделю — «Напомнить накануне?».
-/// «Напомнить» ставит уведомление на 10:00 накануне, «Не надо» — подсказка про это дело больше не появится.
+/// «Напомнить» ставит напоминание задаче на 10:00 накануне, «Не надо» — подсказка про это дело больше не появится.
 /// ИИ выключен — подсказки нет. Шар здесь неподвижный (живой — у самой Ники).
 struct MaketNikaHint: View {
     @EnvironmentObject private var store: AppStore
@@ -111,35 +111,27 @@ struct MaketNikaHint: View {
         closedRaw = set.sorted().suffix(60).joined(separator: ",")
     }
 
-    /// Уведомление в 10:00 накануне срока (или через час, если «накануне» уже прошло).
+    /// Напомнить в 10:00 накануне срока (или через час, если «накануне» уже прошло). Час записываем в саму задачу: напоминание
+    /// видно в ней, переедет вместе со сроком и придёт одно. У дела со своим часом напоминания уже есть — нужно только разрешение.
     private func remind(_ task: ProjectTask, due: Date) {
         Haptics.tap()
         let calendar = Calendar.current
         let eve = calendar.date(byAdding: .day, value: -1, to: due).flatMap { calendar.date(bySettingHour: 10, minute: 0, second: 0, of: $0) }
-        let moment = (eve ?? due) > Date() ? (eve ?? due) : Date().addingTimeInterval(3600)
-        let content = UNMutableNotificationContent()
-        // «Завтра» — только если напоминание и правда придёт накануне.
-        content.title = calendar.isDate(due, inSameDayAs: calendar.date(byAdding: .day, value: 1, to: moment) ?? due)
-            ? String(format: "Завтра: %@".tr, task.title) : task.title
-        content.body = String(format: "Напомните %@ — пусть всё будет готово.".tr, task.assignee)
-        content.sound = .default
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: moment)
-        let id = "maket.nikaHint." + task.id.uuidString
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            if granted {
-                center.add(UNNotificationRequest(identifier: id, content: content,
-                                                 trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+        let later = min(Date().addingTimeInterval(3600), due)
+        let chosen = (eve ?? due) > Date() ? (eve ?? due) : later
+        Task { @MainActor in
+            // «Готово» — только когда напоминание и правда придёт; уведомления запрещены — говорим, где включить.
+            guard await NotifyPermission.ask() else {
+                Haptics.warning()
+                withAnimation(.snappy) { denied = true }
+                return
             }
-            // «Готово» — только когда уведомление поставлено; уведомления запрещены — говорим, где включить.
-            Task { @MainActor in
-                if granted {
-                    finish(task, message: String(format: "Готово. Напомню %@".tr, moment.formatted(.dateTime.weekday(.wide).hour().minute())))
-                } else {
-                    Haptics.warning()
-                    withAnimation(.snappy) { denied = true }
-                }
-            }
+            // Просит напомнить о деле — значит, «Сроки задач» ему нужны.
+            if !NotifyPrefs.isOn(.tasks) { NotifyPrefs.set(.tasks, true) }
+            let own = TaskMoments.list(due: due, remindAt: nil, timed: true, since: task.timeSetAt ?? task.createdAt, now: Date()).first?.date
+            let moment = task.clock == nil ? chosen : own ?? chosen
+            if task.clock == nil, let index = store.projectTasks.firstIndex(where: { $0.id == task.id }) { store.projectTasks[index].remindAt = chosen }
+            finish(task, message: String(format: "Готово. Напомню %@".tr, moment.formatted(.dateTime.weekday(.wide).hour().minute())))
         }
     }
 

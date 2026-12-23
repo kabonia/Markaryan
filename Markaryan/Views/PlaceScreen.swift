@@ -25,9 +25,9 @@ struct PlaceScreen: View {
         switch place {
         // `.id` обязателен: «комната ⌄ другая комната» меняет место на той же странице, и @State прошлой комнаты остался бы.
         case .room(let id, let tab): return AnyView(RoomPage(planID: id, tab: tab ?? .dims) { page.place = .room(id, $0) }.id(id))
-        case .wall(let id, let wall): return AnyView(WallUnderTileView(planID: id, wall: wall).id(wall))
+        case .wall(let id, let wall): return AnyView(RoomWallPage(planID: id, wall: wall).id(id))
         case .materialsRoom(let id): return AnyView(RoomBuyingPage(id: id))
-        case .priceRoom(let id): return AnyView(RoomPricePage(id: id))
+        case .priceRoom(let id): return AnyView(RoomPricePage(id: id).id(id))
         case .drawingsRoom(let id): return AnyView(DrawingsPage(roomID: id))
         case .networksRoom(let id): return AnyView(EngineeringScreen(focus: EngineeringFocus(room: id.uuidString)))
         case .apartment(let id): return AnyView(ApartmentPage(id: id).id(id))
@@ -73,7 +73,6 @@ struct PlaceScreen: View {
         case .materials: return AnyView(UserMaterialsView())
         case .furniture: return AnyView(FurniturePage())
         case .openings: return AnyView(OpeningsPage())
-        case .variants: return AnyView(MaketObjectVariantsView())
         case .ideas: return AnyView(IdeasGalleryView())
         case .movie: return AnyView(MoviePage())
         case .clientVideo: return AnyView(ReelMakerView())
@@ -174,15 +173,15 @@ struct PlaceScreen: View {
             let one = ExportSendSheet.Format(rawValue: name).map { Set([$0]) }
             return AnyView(ExportSendSheet(planID: nil, formats: one, embedded: true))
         case .profile: return AnyView(MaketProfileView())
-        case .credits: return AnyView(MaketCreditsView())
+        case .credits: return AnyView(BillingView())
         case .creditsHistory: return AnyView(CreditsHistoryView(filter: .all))
         case .requisites: return AnyView(ProposalProfileView())
         case .settings: return AnyView(MaketSettingsView())
         case .city: return AnyView(RegionPickerView(embedded: true))
         case .notifications: return AnyView(MaketNotificationsView())
         case .nikaSettings: return AnyView(AssistantSettingsView())
-        case .help: return AnyView(HelpCenterView())
-        case .support: return AnyView(SupportView())
+        case .help: return AnyView(SupportView())
+        case .support: return AnyView(SupportComposeView(topic: "howto", feature: nil, sheet: false))
         case .ticket(let id): return AnyView(SupportTicketView(ticketID: id))
         case .myFiles: return AnyView(MyFilesView())
         case .siri: return AnyView(SmetaSiriGuideView())
@@ -421,8 +420,8 @@ private struct NextStepModifier<Screen: View>: ViewModifier {
     }
 }
 
-/// Шапка окна: название 27 одной строкой и «Закрыть» справа. Системной полосы над ней нет. Длинное название («Добавить
-/// комнату» по‑испански) сжимается до 0,8; на самом крупном шрифте — две строки.
+/// Шапка окна: название 27 одной строкой и «Закрыть» справа. Системной полосы над ней нет. Длинное название сжимается
+/// (`windowTitleStyle`).
 struct WindowHeader: View {
     /// Русский ключ.
     let title: String

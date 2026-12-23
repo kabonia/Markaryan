@@ -138,22 +138,29 @@ struct RoomChoiceSheet: View {
     let title: String
     /// Что открыто сейчас — с галочкой.
     let current: Choice?
-    var whole = false
-    var adds = false
+    let whole: Bool
+    let adds: Bool
+    /// Первой — комната, с которой работали последней; иначе — в порядке объекта.
+    let recent: Bool
     let pick: (Choice) -> Void
     @EnvironmentObject private var store: AppStore
 
-    init(title: String, current: Choice?, whole: Bool = false, adds: Bool = false, pick: @escaping (Choice) -> Void) {
+    init(title: String, current: Choice?, whole: Bool = false, adds: Bool = false, recent: Bool = false, pick: @escaping (Choice) -> Void) {
         self.title = title
         self.current = current
         self.whole = whole
         self.adds = adds
+        self.recent = recent
         self.pick = pick
     }
 
-    /// Комната страницы и «кто открыт» — одно и то же.
-    init(title: String, current: UUID, whole: Bool = false, adds: Bool = false, pick: @escaping (Choice) -> Void) {
-        self.init(title: title, current: Choice.room(current), whole: whole, adds: adds, pick: pick)
+    /// Открыта комната — с галочкой она.
+    init(title: String, current: UUID, whole: Bool = false, adds: Bool = false, recent: Bool = false, pick: @escaping (Choice) -> Void) {
+        self.init(title: title, current: Choice.room(current), whole: whole, adds: adds, recent: recent, pick: pick)
+    }
+
+    private var plans: [FloorPlan] {
+        recent ? store.floorPlans.sorted { ($0.editedAt ?? $0.createdAt) > ($1.editedAt ?? $1.createdAt) } : store.floorPlans
     }
 
     /// Отдельной строкой квартира нужна, только когда она — не весь объект.
@@ -177,7 +184,7 @@ struct RoomChoiceSheet: View {
                             Image(systemName: "rectangle.3.group").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
                         }
                     }
-                    ForEach(store.floorPlans) { plan in
+                    ForEach(plans) { plan in
                         row(.room(plan.id), title: plan.name.tr, note: note(plan)) { MaketRoomPicture(planID: plan.id) }
                     }
                     if adds {

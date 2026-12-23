@@ -134,7 +134,7 @@ struct RoomRenderViewer: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             PrimaryButton(title: "Отправить", icon: "paperplane") { send(render) }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 dark("В «Фото»", "square.and.arrow.down") { Task { note = await ViewerNote.toPhotos(render.url, video: false) } }
                 dark("Поправить место", "hand.tap") { if let image = UIImage(contentsOfFile: render.url.path) { fixing = Fixing(image: image, render: render) } }
             }
@@ -651,7 +651,7 @@ struct RoomComparePage: View {
             .softCard()
         }
         if !same.isEmpty {
-            Text(verbatim: "Одинаково: ".tr + same.map { $0.title.tr.lowercased() }.joined(separator: ", ")).captionStyle()
+            Text(verbatim: String(format: "Одинаково: %@".tr, same.map { $0.title.tr.lowercased() }.joined(separator: ", "))).captionStyle()
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
