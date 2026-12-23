@@ -1314,7 +1314,7 @@ struct HouseTwinView: View {
                 }
             }
             if let prices { priceCard(prices) } else {
-                PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе — со ссылками", icon: "rublesign.circle") { Task { await findPrices() } }
+                PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе", icon: "rublesign.circle") { Task { await findPrices() } }
                     .disabled(pricing)
                 PaidNote(kind: "priceEstimate25", items: 25)
             }
@@ -1497,7 +1497,7 @@ struct HouseTwinView: View {
             }
             if pvgis.isEmpty {
                 Button { Task { await loadPVGIS(plan) } } label: {
-                    SecondaryActionLabel(title: pvgisLoading ? "Считаем по спутниковым данным…" : "Точный расчёт по данным PVGIS", icon: "sun.max.fill")
+                    SecondaryActionLabel(title: pvgisLoading ? "Считаем по спутнику…" : "Точный расчёт по данным PVGIS", icon: "sun.max.fill")
                 }
                 .buttonStyle(PremiumPressStyle()).disabled(pvgisLoading)
                 Text("Сейчас — оценка по широте. PVGIS учтёт облачность вашего места и тени рельефа; бесплатно.").font(.footnote).foregroundStyle(Theme.muted)

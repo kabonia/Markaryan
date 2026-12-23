@@ -383,7 +383,7 @@ struct PhotoDesignView: View {
                 Label(missingChoice.tr, systemImage: "hand.point.up.left.fill").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
                     .symbolEffect(.bounce, value: missingChoice)
             }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 MaketButton(title: isLoading ? "ИИ работает…" : String(format: "Показать · %@".tr, variantLabel), icon: "wand.and.stars", fill: true) { generate() }
                     .disabled(isLoading || missingChoice != nil)
                 MaketButton(title: isLoading ? "Закрыть" : "Отменить", primary: false) { dismiss() }
@@ -478,7 +478,7 @@ struct PhotoDesignView: View {
                     .focused($correctionFocused)
                     .lineLimit(1...4).padding(12).fieldSurface()
                 if correctionFocused || !correction.isEmpty {
-                    MaketButton(title: String(format: "Поправить этот вариант · %@".tr, fixPrice), icon: "wand.and.rays", fill: true) { correct(after) }
+                    MaketButton(title: String(format: "Поправить · %@".tr, fixPrice), icon: "wand.and.rays", fill: true) { correct(after) }
                         .disabled(isLoading || correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
