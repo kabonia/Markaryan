@@ -489,7 +489,7 @@ struct ShoppingListView: View {
         Button(role: .destructive) { remove(item.id) } label: { Label("Удалить", systemImage: "trash") }
     }
 
-    /// Удалить позицию; 5 секунд — «Отменить»: позиция возвращается на своё место (и в файл списка, если экран уже закрыт).
+    /// Удалить позицию; 10 секунд — «Отменить»: позиция возвращается на своё место (и в файл списка, если экран уже закрыт).
     private func remove(_ id: UUID) {
         guard let index = list.items.firstIndex(where: { $0.id == id }) else { return }
         let item = list.items[index]
@@ -500,7 +500,7 @@ struct ShoppingListView: View {
         let state = $list
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { list.remove(id) }
         Haptics.warning()
-        UndoCenter.shared.offer("Позиция удалена".tr) {
+        UndoCenter.shared.deleted("Позиция удалена".tr) {
             if persist, var saved = io.load(key) {
                 saved.restore(item, at: index, sources: sources)
                 try? io.save(saved)

@@ -102,6 +102,8 @@ struct ResultAddress: Codable, Hashable, Sendable {
     /// Экран с этим адресом показывает и `other`: тот же результат; комната без варианта (`part` nil) — любой свой вариант.
     func covers(_ other: ResultAddress?) -> Bool {
         guard let other else { return false }
+        // У «Фото и файлов» и закупки номера нет — различает объект: чужие здесь не видны.
+        if let object, let theirs = other.object, object != theirs, id == nil { return false }
         return self == other || (place == other.place && id == other.id && part == nil)
     }
 

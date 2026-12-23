@@ -9,7 +9,8 @@ import UIKit
 struct PlaceScreen: View {
     @ObservedObject var page: PlacePage
 
-    var body: some View { screen.placePage(page) }
+    // Готовое, которое уже на экране, о себе не напоминает (`showsResult`).
+    var body: some View { screen.placePage(page).showsResult(ResultOpener.address(of: page.place)) }
 
     private var screen: AnyView {
         guard let place = page.place else { return AnyView(EmptyView()) }
@@ -100,8 +101,7 @@ struct PlaceScreen: View {
         case .quoteCheck: return AnyView(QuoteCheckView())
         case .shopping: return AnyView(ShoppingListView())
         case .compareShops:
-            let shops = ShopCompareView(openShopping: { AppNavigator.shared.go(.shopping) })
-            return AnyView(shops.showsResult(ResultAddress(.shops, object: AppStore.main().activeProjectID)))
+            return AnyView(ShopCompareView(openShopping: { AppNavigator.shared.go(.shopping) }))
         case .barcode: return AnyView(ShoppingListView(scansAtOnce: true))
         case .stores: return AnyView(NearbyStoresView())
         case .receipts: return AnyView(ReceiptsMaketView())

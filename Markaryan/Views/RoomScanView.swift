@@ -91,11 +91,10 @@ struct RoomScanView: View {
     @StateObject private var live = RoomScanLive()
     /// «Отметить деталь»: крестик в центре и выбор вида (или колонна); 8 с без выбора — закрывается.
     @State private var aiming = false
-    @State private var aimToken = 0
     /// Подпись на камере, которой коснулись: «Верно / Убрать / Выбрать другое»; `repicking` — выбор другого вида.
     @State private var picked: UUID?
     @State private var repicking = false
-    /// «Отмечено: арка» с «Отменить» — 4 с.
+    /// «Отмечено: арка» с «Отменить» — 10 с, как у общей плашки.
     @State private var marked: RoomScanMarkToast?
     /// «Закрыть» во время скана, сборки или проверки: текущая комната ещё не сохранена — спросить.
     @State private var confirmClose = false
@@ -638,7 +637,6 @@ struct RoomScanView: View {
     private func startAim() {
         picked = nil
         repicking = false
-        aimToken += 1
         aiming = true
         store.track("room_scan_detail_aim")
     }
@@ -677,16 +675,9 @@ struct RoomScanView: View {
                 ScanHUDButton(title: "Колонна", icon: "rectangle.portrait") { markColumn() }
                 ScanHUDButton(title: "Отмена", icon: "xmark") { aiming = false }
             }
-            Text("Без выбора панель закроется сама через 8 секунд")
-                .font(.footnote).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .glassCard(radius: 24, tone: .dark)
-        // 8 с без выбора — крестик закрывается сам (новое нажатие «Отметить деталь» начинает отсчёт заново).
-        .task(id: aimToken) {
-            try? await Task.sleep(for: .seconds(8))
-            if !Task.isCancelled { aiming = false }
-        }
     }
 
     private func kindGrid(_ choose: @escaping (PlanFeature.Kind, String) -> Void) -> some View {
@@ -765,7 +756,7 @@ struct RoomScanView: View {
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
         .glassSurface(in: MaketPlate(), tone: .dark)
         .task(id: toast.id) {
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(10))
             if !Task.isCancelled, marked?.id == toast.id { marked = nil }
         }
     }
