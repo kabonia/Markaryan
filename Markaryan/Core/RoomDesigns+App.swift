@@ -161,6 +161,32 @@ extension AppStore {
         return true
     }
 
+    /// «Вернуть комнату» из «Оплаченных»: комната с этим вариантом — в объект `object` (без него — в открытый) под прежним
+    /// номером, поэтому оставшиеся фото, задачи и замечания снова её. Комната ещё есть — в неё возвращается только вариант.
+    /// Его рендеры и презентация — тоже на месте. nil — в архиве не дизайн (`DesignArchive.isDesign`) или объекта нет.
+    @discardableResult
+    func returnDesign(_ item: PaidArchiveItem, to object: UUID? = nil) -> FloorPlan.ID? {
+        guard var room = DesignArchive.room(item), var design = room.proposals.last, let target = object ?? activeProjectID,
+              var workspace = workspaceSnapshot(target) else { return nil }
+        let id = design.id.uuidString
+        func back(_ kind: UserDataKind) -> Bool {
+            guard let name = kind.archiveKind(key: id), let ref = kind.archiveRef(key: id), let folder = UserDataPaths.paths(kind, key: id).first else { return false }
+            return PaidArchive.giveBack(kind: name, ref: ref, to: folder)
+        }
+        if design.presentation != nil, !back(.presentation) { design.presentation = nil }
+        _ = back(.studioRender)
+        if !addDesign(design, planID: room.id) {
+            let before = workspace
+            room.proposals = [design]
+            workspace.floorPlans.append(room)
+            workspace.recordChanges(from: before, plansChanged: true)
+            replaceWorkspace(workspace)
+        }
+        PaidArchive.delete(item.id)
+        DataDeletionCenter.announce()
+        return room.id
+    }
+
     /// «Тип комнаты» в «Переименовать» — то же, что в 3D‑студии: название и тип у всех вариантов дизайна.
     func setRoomKind(_ kind: RoomKind, planID: FloorPlan.ID) {
         guard let plan = planInAnyObject(planID) else { return }
@@ -322,9 +348,26 @@ enum DesignText {
 // MARK: - Файлы вариантов
 
 extension DataDeletionCenter {
+    /// Оплаченные варианты — в «Оплаченные», до того как их картинки переедут туда же: обложка копируется сразу. Возвращает
+    /// номера в архиве: удаление отменили — `PaidArchive.delete` для каждого.
+    @discardableResult
+    static func keepDesigns(_ designs: [DesignProposal], of plan: FloorPlan, projectName: String?) -> [String] {
+        designs.compactMap { DesignArchive.keep($0, of: plan, cover: cover($0), projectName: projectName)?.id }
+    }
+
+    /// Картинка для обложки: рендер варианта, а без него — последний рендер студии.
+    private static func cover(_ design: DesignProposal) -> URL? {
+        func first(_ kind: UserDataKind, _ order: (URL, URL) -> Bool) -> URL? {
+            UserDataPaths.paidFiles(kind, key: design.id.uuidString).filter { $0.pathExtension == "jpg" }.sorted(by: order).first
+        }
+        return first(.presentation) { UserDataPaths.natural($0.lastPathComponent, $1.lastPathComponent) }
+            ?? first(.studioRender) { UserDataPaths.natural($1.lastPathComponent, $0.lastPathComponent) }
+    }
+
     /// Файлы удалённого варианта: рендеры студии, презентация, прогулка и 360° по комнате с ним. Ключи, которые нужны
     /// оставшимся вариантам (копия с той же мебелью), не трогаем.
     static func purge(design: DesignProposal, before: FloorPlan, after: FloorPlan, projectName: String?) {
+        keepDesigns([design], of: before, projectName: projectName)
         let title = before.name
         var targets = [DeletionTarget(kind: .studioRender, key: design.id.uuidString, title: "Рендеры · " + title),
                        DeletionTarget(kind: .presentation, key: design.id.uuidString, title: "Презентация · " + title)]

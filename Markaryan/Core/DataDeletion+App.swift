@@ -33,7 +33,9 @@ struct ProjectDeletionPreview: Identifiable {
     static func preview(_ id: UUID, store: AppStore) -> ProjectDeletionPreview? {
         guard let workspace = store.workspaceSnapshot(id) else { return nil }
         let footprint = footprint(workspace)
-        return ProjectDeletionPreview(id: id, summary: DataDeletion.summary(footprint, targets: DataDeletion.targets(footprint)))
+        var summary = DataDeletion.summary(footprint, targets: DataDeletion.targets(footprint))
+        summary.paid += workspace.floorPlans.flatMap(\.proposals).filter(\.isPaid).count
+        return ProjectDeletionPreview(id: id, summary: summary)
     }
 
     /// Удалить объект целиком: всё его — с диска и из списков; оплаченное — в «Оплаченные». Ничего от него не остаётся
@@ -47,6 +49,7 @@ struct ProjectDeletionPreview: Identifiable {
         let footprint = footprint(workspace)
         let targets = DataDeletion.targets(footprint)
         let name = footprint.name
+        for plan in workspace.floorPlans { keepDesigns(plan.proposals, of: plan, projectName: name) }
 
         // Списки в памяти — сразу. Сметы — маленькие JSON: в архив здесь же, потом из списка смет.
         let estimates = targets.filter { $0.kind == .docEstimate }
@@ -134,9 +137,10 @@ struct ProjectDeletionPreview: Identifiable {
 
     // MARK: Комната
 
-    /// Всё оплаченное и сохранённое по комнате: рендеры студии, презентации, примерка отделки, её прогулки и 360°,
+    /// Всё оплаченное и сохранённое по комнате: варианты дизайна, рендеры студии, презентации, примерка отделки, её прогулки и 360°,
     /// 3D‑модель скана. Зовёт AppStore.deletePlan.
     static func purge(plan: FloorPlan, projectName: String?) {
+        keepDesigns(plan.proposals, of: plan, projectName: projectName)
         var targets = [DeletionTarget(kind: .roomLook, key: plan.id.uuidString, title: "Отделка · " + plan.name)]
         for proposal in plan.proposals {
             targets.append(DeletionTarget(kind: .studioRender, key: proposal.id.uuidString, title: "Рендеры · " + plan.name))
