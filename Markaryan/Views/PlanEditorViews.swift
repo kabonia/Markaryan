@@ -1773,7 +1773,7 @@ struct PlanEditorView: View {
             notice = text
             Haptics.success()
         } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.failed(error)
+            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Все размеры")
             notice = nil
             Haptics.warning()
         }
@@ -1812,7 +1812,7 @@ struct PlanEditorView: View {
             notice = String(format: "Выпрямлено углов: %lld.".tr, result.corners)
             Haptics.success()
         } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.failed(error)
+            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Все размеры")
             notice = nil
             Haptics.warning()
         }
@@ -2091,7 +2091,7 @@ struct OpeningFormView: View {
             try onSave(spec)
             dismiss()
         } catch {
-            self.error = error.localizedDescription; HelperCenter.shared.failed(error)
+            self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Все размеры")
         }
     }
 }
