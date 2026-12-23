@@ -329301,6 +329301,29 @@
           }
         }
       }
+    },
+    "по договору № %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "under contract No. %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "según el contrato n.º %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "依据合同 %lld 号"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

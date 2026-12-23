@@ -260,7 +260,7 @@ book = ObjectWorks()
 book.keepContract(life)
 life.markSent(at: now + day)
 book.keepContract(life)
-check(book.contracts[0].state == .sent && book.contracts[0].sentAt == now + day && !life.needsResending, "отправлен")
+check(book.contracts[0].state == .sent && book.contracts[0].sentAt == now + day && !life.needsResending && life.step == nil, "отправлен")
 life.posted = [id(21), id(22)]
 life.works[0].labor = 1
 book.keepContract(life, now: now + 2 * day)

@@ -271,6 +271,8 @@ extension WorkContract {
     /// Файл ушёл мастеру. Подписанный отправляют ещё раз — он остаётся подписанным.
     mutating func markSent(at now: Date = Date()) {
         sentAt = now
+        // Отправили — значит, собран: дальше открывается документ, а не шаг, на котором когда-то остановились.
+        step = nil
         guard state != .signed else { return }
         state = .sent
         stateAt = now

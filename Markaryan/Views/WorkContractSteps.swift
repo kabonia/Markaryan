@@ -227,7 +227,7 @@ struct ContractMasterStep: View {
                 MWAvatar(name: person.name, size: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(person.name).font(.cardTitle).foregroundStyle(Theme.ink)
-                    let note = note(person)
+                    let note = self.note(person)
                     if !note.isEmpty { Text(note).captionStyle() }
                 }
                 .multilineTextAlignment(.leading)
@@ -505,16 +505,18 @@ struct ContractWorksStep: View {
     }
 
     private func list(_ options: [ContractOption]) -> some View {
-        let taken = Set(editor.contract.works.map(\.source)), order = options.map(\.key), folds = options.count > Self.folding
+        // Отмеченную могли поправить: показываем так, как она записана в договоре.
+        let taken = Dictionary(editor.contract.works.map { ($0.source, $0) }, uniquingKeysWith: { first, _ in first })
+        let order = options.map(\.key), folds = options.count > Self.folding
         return VStack(alignment: .leading, spacing: 12) {
             ForEach(stages(options)) { stage in
                 let isOpen = !folds || opened.contains(stage.id) || stage.id.isEmpty
                 VStack(spacing: 0) {
-                    if !stage.id.isEmpty { stageHead(stage, taken: taken, order: order, folds: folds, isOpen: isOpen) }
+                    if !stage.id.isEmpty { stageHead(stage, count: stage.options.filter { taken[$0.key] != nil }.count, order: order, folds: folds, isOpen: isOpen) }
                     if isOpen {
                         ForEach(stage.options) { option in
                             if option.id != stage.options.first?.id || !stage.id.isEmpty { MWDivider() }
-                            workRow(option, isOn: taken.contains(option.key), order: order)
+                            workRow(option, work: taken[option.key], order: order)
                         }
                     }
                 }
@@ -523,8 +525,8 @@ struct ContractWorksStep: View {
         }
     }
 
-    private func stageHead(_ stage: Stage, taken: Set<String>, order: [String], folds: Bool, isOpen: Bool) -> some View {
-        let count = stage.options.filter { taken.contains($0.key) }.count, all = count == stage.options.count
+    private func stageHead(_ stage: Stage, count: Int, order: [String], folds: Bool, isOpen: Bool) -> some View {
+        let all = count == stage.options.count
         let face = HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(stage.id.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
@@ -555,9 +557,8 @@ struct ContractWorksStep: View {
         }
     }
 
-    private func workRow(_ option: ContractOption, isOn: Bool, order: [String]) -> some View {
-        // Отмеченную могли поправить: показываем так, как она записана в договоре.
-        let work = editor.contract.works.first { $0.source == option.key } ?? option.work
+    private func workRow(_ option: ContractOption, work: WorkContract.Work?, order: [String]) -> some View {
+        let isOn = work != nil
         return HStack(spacing: 4) {
             Button {
                 Haptics.selection()
@@ -565,14 +566,14 @@ struct ContractWorksStep: View {
             } label: {
                 HStack(alignment: .top, spacing: 12) {
                     MaketCheckMark(on: isOn).padding(.top, 1)
-                    workText(work, isOn: isOn)
+                    workText(work ?? option.work, isOn: isOn)
                 }
                 .padding(.vertical, 11).frame(minHeight: 52).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isOn ? .isSelected : [])
-            if isOn { pencil(work) }
+            if let work { pencil(work) }
         }
     }
 
@@ -601,7 +602,7 @@ struct ContractWorksStep: View {
 
     private func own(known: Set<String>, isAlone: Bool) -> some View {
         // Здесь же — работы, которых в списке больше нет: смету с тех пор пересчитали.
-        let works = editor.contract.works.filter { !known.contains($0.source) }, ideas = ideas
+        let works = editor.contract.works.filter { !known.contains($0.source) }, ideas = self.ideas
         return ContractCard(title: isAlone ? "Впишите работы" : "Чего нет в списке", why: "Обычными словами: «перенести розетку», «собрать кухню».") {
             if !works.isEmpty {
                 VStack(spacing: 0) {
@@ -1019,7 +1020,7 @@ struct ContractPaymentSheet: View {
         var next = editor.contract
         guard let index = next.payments.firstIndex(where: { $0.id == id }) else { return dismiss() }
         let old = next.payments[index]
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines), condition = condition.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = self.title.trimmingCharacters(in: .whitespacesAndNewlines), condition = self.condition.trimmingCharacters(in: .whitespacesAndNewlines)
         // Не трогали — остаётся русский ключ: у второго участника свой язык.
         if title != old.title.tr { next.payments[index].title = title.isEmpty ? "Платёж" : title }
         if condition != old.condition.tr { next.payments[index].condition = Self.conditions.first { $0.tr == condition } ?? condition }

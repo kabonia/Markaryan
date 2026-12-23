@@ -7,8 +7,9 @@ import Foundation
 // с тестами; экраны (Views/WorkContractViews.swift) зовут эти функции и книгу объекта сами не правят.
 
 extension ContractFormat {
-    /// Числа и даты договора на языке приложения. Рубли — на любом языке: цены в приложении в них.
-    static var app: ContractFormat {
+    /// Числа и даты договора на языке приложения. Рубли — на любом языке: цены в приложении в них. Один на запуск: язык
+    /// меняется только вместе с перезапуском, а создавать форматы дат для каждой строки списка дорого.
+    static let app: ContractFormat = {
         let locale = Locale(identifier: AppLanguage.code)
         let long = DateFormatter(), short = DateFormatter()
         long.locale = locale
@@ -23,7 +24,7 @@ extension ContractFormat {
         // Число и «₽» не разрываются на две строки.
         return ContractFormat(language: AppLanguage.code, money: { CalculationEngine.money($0).replacingOccurrences(of: " ", with: "\u{00A0}") },
                               number: { CalculationEngine.format($0) }, day: { long.string(from: $0) }, short: { short.string(from: $0) }, app: Brand.name)
-    }
+    }()
 }
 
 /// Кого можно выбрать для договора: участник команды, мастер из записной книжки или тот, чьё предложение приняли.
@@ -242,15 +243,23 @@ extension AppStore {
         }
     }
 
-    /// Работы графика, которые ещё не сделаны. Этап графика собран из сметы — цена у него та же.
+    /// Работы графика, которые ещё не сделаны. Цена — из сметы комнат: у этапа — его строк, у «Плитки в санузле» — плитки в этой
+    /// комнате. Одну строку сметы двум работам не отдаём.
     private func contractScheduleWorks(_ rooms: [ContractOption]) -> [ContractOption] {
         let items = objectWorks.schedule.filter { $0.kind == .work && $0.status != .done }.sorted { $0.start < $1.start }
+        var free = rooms
         return items.map { item in
-            let stage = WorkStage(rawValue: item.source)?.title ?? ""
-            // Этап разбили на несколько работ — чья какая часть цены, неизвестно.
-            let lines = !stage.isEmpty && items.filter { $0.source == item.source }.count == 1 ? rooms.filter { $0.stage == stage } : []
+            let stage = WorkStage(rawValue: item.source)?.title ?? "", trade = Trade.classify(item.title), place = item.place.trimmingCharacters(in: .whitespacesAndNewlines)
+            func fits(_ line: ContractOption) -> Bool {
+                // Этап разбили на несколько работ — чья какая часть цены, неизвестно.
+                if !stage.isEmpty { return line.stage == stage && items.filter { $0.source == item.source }.count == 1 }
+                return trade != .general && line.trade == trade.rawValue && (place.isEmpty || line.place.caseInsensitiveCompare(place) == .orderedSame)
+            }
+            let lines = free.filter(fits)
+            let used = Set(lines.map(\.key))
+            free.removeAll { used.contains($0.key) }
             return ContractOption(key: "plan-" + item.id.uuidString, title: item.title, place: item.place, stage: stage, labor: lines.reduce(0) { $0 + $1.labor },
-                                  material: lines.reduce(0) { $0 + $1.material }, trade: Trade.classify(item.title).rawValue,
+                                  material: lines.reduce(0) { $0 + $1.material }, trade: trade.rawValue,
                                   assigneeID: item.assigneeID, start: item.start, end: item.end)
         }
     }
@@ -330,8 +339,10 @@ extension AppStore {
         }
     }
 
-    /// «По договору № 1» — у этапа раздела «Платежи»; nil — этап ни к какому договору не относится.
-    func contractNumber(ofPayment id: UUID) -> Int? { objectWorks.contracts.first { $0.posted.contains(id) }?.number }
+    /// «по договору № 1» — подпись этапа в разделе «Платежи»; nil — этап ни к какому договору не относится.
+    func contractLabel(ofPayment id: UUID) -> String? {
+        objectWorks.contracts.first { $0.posted.contains(id) }.map { String(format: "по договору № %lld".tr, $0.number) }
+    }
 }
 
 extension ContractOffer {

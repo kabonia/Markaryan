@@ -60,6 +60,10 @@ struct ContractRoute: View {
             workspace.team = isBare ? [] : [oleg, igor]
             workspace.works = isBare ? nil : schedule(oleg)
             workspace.paymentStages = nil
+            var prices = ObjectPriceSettings()
+            prices.includeRough = true
+            prices.includeElectrics = true
+            workspace.priceSettings = prices
             store.replaceWorkspace(workspace)
         }
         UserDefaults.standard.set("Иванова Елена Сергеевна", forKey: MaketUserName.key)
@@ -83,8 +87,9 @@ struct ContractRoute: View {
         editor.load()
         if let first = editor.people.first { editor.pick(first) }
         editor.confirmMaster()
+        let sources = editor.sources
         editor.commit { contract in
-            contract.take(.rooms, from: editor.sources, master: ContractMaster(name: contract.master.name))
+            contract.take(.rooms, from: sources, master: ContractMaster(name: contract.master.name))
             contract.worksTouched = true
             contract.ownerPhone = route == "gaps" ? "" : "+7 999 000-00-02"
             contract.step = WorkContract.Step(rawValue: route)

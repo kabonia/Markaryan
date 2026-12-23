@@ -129,7 +129,7 @@ final class ContractSheet {
         footer()
         guard pageNumber > 1 else { return }
         // Лист выпал из скрепки — видно, из какого он договора.
-        let look = look(8.5, .regular, style.muted)
+        let look = self.look(8.5, .regular, style.muted)
         put(document.title, look, x: left, y: top - 14, width: width * 0.6)
         put(document.date, self.look(8.5, .regular, style.muted, .right), x: left + width * 0.6, y: top - 14, width: width * 0.4)
         fill(style.signal, left, top + 1, width, 1)
@@ -240,7 +240,7 @@ final class ContractSheet {
     }
 
     private func draw(_ table: ContractDocument.Table) {
-        let widths = widths(table)
+        let widths = self.widths(table)
         func row(_ cells: [String], tint: UIColor?, bold: Bool = false) {
             let tall = zip(zip(cells, table.columns), widths).map { height($0.0, cellLook($0.1, bold: bold), $1 - cellPad * 2) }.max() ?? 0
             ensure(tall + 9)
