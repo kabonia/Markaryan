@@ -267,3 +267,23 @@ struct PinesEstimateSheet: View {
         }
     }
 }
+
+extension AppStore {
+    /// Пример «Дом в соснах» — копией в открытый объект: комнаты с дизайном, их можно менять как свои. Возвращает его номер.
+    @discardableResult
+    func adoptExample() -> UUID {
+        let id = UUID(), start = Date()
+        let rooms = DemoContent.villa().rooms.enumerated().map { index, plan -> FloorPlan in
+            var copy = plan
+            copy.id = UUID()
+            copy.apartmentID = id
+            copy.apartmentName = "Пример: Дом в соснах".tr
+            copy.createdAt = start.addingTimeInterval(Double(index) * 0.001)
+            copy.proposals = plan.proposals.map { proposal in var p = proposal; p.id = UUID(); return p }
+            return copy
+        }
+        floorPlans.append(contentsOf: rooms)
+        track("example_opened")
+        return id
+    }
+}

@@ -9,7 +9,7 @@ extension IconPalette {
     /// Палитра плитки по имени SF Symbol: одинаковые по смыслу строки окрашены одинаково во всём приложении.
     static func forSymbol(_ symbol: String) -> IconPalette {
         let rules: [(String, IconPalette)] = [
-            ("cart", .orange), ("receipt", .orange), ("hammer", .orange), ("paint", .orange),
+            ("cart", .orange), ("doc.text.viewfinder", .orange), ("hammer", .orange), ("paint", .orange),
             ("doc", .blue), ("questionmark", .blue), ("globe", .blue), ("viewfinder", .blue), ("camera", .blue),
             ("photo", .pink), ("gift", .pink), ("heart", .pink),
             ("book", .amber), ("star", .amber), ("lightbulb", .amber), ("bell", .amber),

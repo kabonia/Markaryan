@@ -251,7 +251,7 @@ struct ShopPriceForm: View {
             if options.count > 1 { packs }
             if draft.size == nil { otherSize }
             if let warning { Label(warning, systemImage: "exclamationmark.triangle").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning) }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 MaketButton(title: "Отмена", primary: false, fill: true, action: cancel)
                 MaketButton(title: "Сохранить", primary: true, fill: true) { if let ready { save(ready) } }.disabled(ready == nil)
             }

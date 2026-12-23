@@ -5,94 +5,6 @@ import UIKit
 // Каждый — про открытый объект целиком: что уже есть и откуда сделать новое. Ничего не считают сами — ведут в
 // настоящие места: страница комнаты (дизайн, варианты, рендер), «Экспорт и отправка», смета по документам, приёмка.
 
-/// Варианты дизайна объекта: по каждой комнате — сколько вариантов и в каких стилях; касание открывает страницу
-/// комнаты, где варианты сравнивают, выбирают и делают новые.
-struct MaketObjectVariantsView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var room: UUID?
-    @State private var photoDesign = false
-
-    private var plans: [FloorPlan] { store.floorPlans.sorted { $0.createdAt < $1.createdAt } }
-    private var total: Int { plans.reduce(0) { $0 + $1.proposals.count } }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                MaketTopBar(title: "Варианты дизайна".tr,
-                            subtitle: store.projectDisplayName + (total > 0 ? " · " + String(format: "вариантов: %lld".tr, total) : ""),
-                            trailingSymbol: "photo.artframe", trailingCaption: "По фото",
-                            trailingAction: { photoDesign = true },
-                            back: { dismiss() }) {
-                    Button { photoDesign = true } label: { Label("Дизайн по фото", systemImage: "photo.artframe") }
-                }
-                if plans.isEmpty {
-                    MaketObjectEmptyCard(icon: "variants", title: "Пока нет комнат",
-                                         text: "Снимите или нарисуйте комнату — и подберите для неё несколько вариантов дизайна.")
-                    MaketButton(title: "Дизайн по фото", icon: "photo.artframe", fill: true) { photoDesign = true }
-                } else {
-                    MaketHint("Нажмите на комнату — там варианты сравнивают, выбирают лучший и подбирают новые.",
-                              key: "object.variants.tap-room")
-                    ForEach(plans) { plan in variantsCard(plan) }
-                }
-            }
-            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
-            .readableWidth()
-        }
-        .scrollIndicators(.hidden)
-        .background { MeshBackground().ignoresSafeArea() }
-        .toolbar(.hidden, for: .navigationBar)
-        .helperScreen("Варианты дизайна")
-        .navigationDestination(item: $room) { PlaceView(.room($0, .design)) }
-        .navigationDestination(isPresented: $photoDesign) { PhotoDesignView() }
-    }
-
-    private func variantsCard(_ plan: FloorPlan) -> some View {
-        let proposals = plan.proposals.sorted { $0.createdAt > $1.createdAt }
-        return Button { Haptics.tap(); room = plan.id } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    MaketRoomThumb(planID: plan.id, size: 52)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(plan.name.tr).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(proposals.isEmpty ? "вариантов пока нет".tr : String(format: "вариантов: %lld".tr, proposals.count))
-                            .font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Spacer(minLength: 6)
-                    Text((proposals.isEmpty ? "Подобрать" : "Сравнить").tr)
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentDeep)
-                        .padding(.horizontal, 12).frame(height: 34)
-                        .background(Theme.accentTint, in: MaketPlate())
-                        .fixedSize()
-                }
-                if !proposals.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(proposals.prefix(6)) { proposal in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 3) {
-                                        ForEach(Array(proposal.palette.prefix(4).enumerated()), id: \.offset) { _, hex in
-                                            Circle().fill(Color(hex: hex) ?? Theme.track).frame(width: 14, height: 14)
-                                        }
-                                    }
-                                    Text(proposal.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                    Text(proposal.style).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                                }
-                                .frame(width: 140, alignment: .leading)
-                                .padding(10)
-                                .glassPanel(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(14)
-            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-}
-
 /// Документы объекта: готовые сразу (смета, чертежи, план DXF, 3D‑модель, акт скрытых работ), сметы по документам,
 /// договор и платежи, приёмка — и «Экспорт и отправка».
 struct MaketObjectDocsView: View {
@@ -242,27 +154,5 @@ struct MaketObjectDocsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle(scale: 0.98))
-    }
-}
-
-// MARK: - Общие детали
-
-/// Пустое состояние: стеклянный значок, заголовок и одна фраза.
-struct MaketObjectEmptyCard: View {
-    let icon: String
-    /// Русские ключи.
-    let title: String
-    let text: String
-
-    var body: some View {
-        VStack(spacing: 10) {
-            MaketShelfClipIcon(name: icon, size: 72, playing: true)
-            Text(title.tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-            Text(text.tr).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(22)
-        .frame(maxWidth: .infinity)
-        .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
     }
 }

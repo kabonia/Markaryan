@@ -112,3 +112,10 @@ struct OSLogInterpolation: StringInterpolationProtocol { init(literalCapacity: I
  mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Double, format: OSLogFloatFormatting = .fixed, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Float, format: OSLogFloatFormatting = .fixed, align: OSLogStringAlignment = .none, privacy: OSLogPrivacy = .auto); mutating func appendInterpolation(_ v: @autoclosure @escaping () -> Bool, format: OSLogBoolFormat = .truth, privacy: OSLogPrivacy = .auto) }
 struct OSLogMessage: ExpressibleByStringInterpolation { typealias StringInterpolation = OSLogInterpolation; init(stringInterpolation: OSLogInterpolation); init(stringLiteral: String); let interpolation: OSLogInterpolation }
 struct Logger: @unchecked Sendable { init(); init(subsystem: String, category: String); func log(_ m: OSLogMessage); func log(level: OSLogType, _ m: OSLogMessage); func trace(_ m: OSLogMessage); func debug(_ m: OSLogMessage); func info(_ m: OSLogMessage); func notice(_ m: OSLogMessage); func warning(_ m: OSLogMessage); func error(_ m: OSLogMessage); func critical(_ m: OSLogMessage); func fault(_ m: OSLogMessage) }
+
+// Фоновое обновление (BackgroundTasks)
+class BGTaskRequest: NSObject { var identifier: String { get }; var earliestBeginDate: Date? }
+class BGAppRefreshTaskRequest: BGTaskRequest { init(identifier: String) }
+class BGTask: NSObject { var identifier: String { get }; var expirationHandler: (() -> Void)?; func setTaskCompleted(success: Bool) }
+class BGAppRefreshTask: BGTask { }
+class BGTaskScheduler: NSObject { class var shared: BGTaskScheduler { get }; @discardableResult func register(forTaskWithIdentifier identifier: String, using queue: DispatchQueue?, launchHandler: @escaping (BGTask) -> Void) -> Bool; func submit(_ taskRequest: BGTaskRequest) throws; func cancel(taskRequestWithIdentifier identifier: String) }

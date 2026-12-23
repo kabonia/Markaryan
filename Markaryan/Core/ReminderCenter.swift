@@ -1,0 +1,163 @@
+import Foundation
+import UserNotifications
+
+// MARK: - Напоминания: поставить и снять
+//
+// Что и когда придёт — ReminderPlan (под тестами). Здесь — прочитать объекты, спросить у iPhone, что уже стоит, добавить
+// новое, снять лишнее. Зовут после любой правки, при входе и выходе, после фонового обновления: `store.rebuildReminders()`.
+
+@MainActor enum ReminderCenter {
+    private static var pending: Task<Void, Never>?
+    private static var last: Task<Void, Never>?
+    /// Что ставили в этот запуск: номер → содержимое. То же самое второй раз не ставим.
+    private static var placed: [String: String] = [:]
+
+    /// Пересобрать, когда правки утихнут: печатают название задачи — один проход, а не по букве.
+    static func rebuild(_ store: AppStore) {
+        guard !ScreenshotMode.active else { return }
+        pending?.cancel()
+        pending = Task { [weak store] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled, let store else { return }
+            pending = nil
+            await rebuildNow(store)
+        }
+    }
+
+    /// Пересобрать сейчас. Пересборки идут по одной: старая не допишет снятое напоминание после новой.
+    static func rebuildNow(_ store: AppStore) async {
+        guard !ScreenshotMode.active else { return }
+        pending?.cancel()
+        pending = nil
+        let before = last
+        let task = Task { @MainActor in
+            await before?.value
+            await run(store)
+        }
+        last = task
+        await task.value
+    }
+
+    private static func run(_ store: AppStore) async {
+        let center = UNUserNotificationCenter.current()
+        // Без вопроса: спросим, когда человек сам поставит дату или включит вид.
+        let canPlace = await NotifyPermission.reaches()
+        let standing = await center.pendingNotificationRequests().map(\.identifier)
+        let foreign = standing.filter { !ReminderPlan.isOurs($0) }.count
+        // Отсюда и до постановки — без пауз: объекты, фото дня и советы — об одном и том же.
+        let now = Date(), objects = objects(store)
+        let extra = extras(objects, store: store, canPlace: canPlace, now: now)
+        ShoppingText.localize = { $0.tr }
+        ShoppingText.isRussian = AppLanguage.isRussian
+        let plan = canPlace ? ReminderPlan.build(objects, extra: extra, room: ReminderPlan.limit - foreign, now: now) { NotifyPrefs.isOn($0) } : []
+        NewsCenter.shared.save()
+
+        // Сначала снять лишнее: мест всего 64, и новые могли бы не поместиться.
+        let wanted = Set(plan.map(\.id))
+        let extraIDs = standing.filter { ReminderPlan.isOurs($0) && !wanted.contains($0) }
+        if !extraIDs.isEmpty { center.removePendingNotificationRequests(withIdentifiers: extraIDs) }
+        placed = placed.filter { wanted.contains($0.key) }
+        let stays = Set(standing)
+        for reminder in plan {
+            let mark = signature(reminder)
+            if stays.contains(reminder.id), placed[reminder.id] == mark { continue }
+            guard let request = request(reminder) else { continue }
+            if (try? await center.add(request)) != nil { placed[reminder.id] = mark }
+        }
+
+        // Пришедшее, о чём напоминать больше незачем: оплатили, приняли, прочитали — здесь или на другом телефоне.
+        let shown = await center.deliveredNotifications().map(\.request.identifier)
+        guard !shown.isEmpty else { return }
+        let over = shown.filter { ReminderPlan.isOver($0, objects) } + NewsLedger.over(shown, current: NewsCenter.works(store))
+        if !over.isEmpty { center.removeDeliveredNotifications(withIdentifiers: over) }
+    }
+
+    /// Фото дня и советы: выключены или iPhone не разрешил — молчат и запоминают нынешнее, чтобы потом не рассказывать старое.
+    private static func extras(_ objects: [ReminderObject], store: AppStore, canPlace: Bool, now: Date) -> [Reminder] {
+        let news = NewsCenter.shared
+        var out: [Reminder] = []
+        if canPlace, NotifyPrefs.isOn(.photoOfDay) {
+            if let photos = news.ledger.photos.plan(objects, now: now) { out.append(photos) }
+        } else {
+            news.ledger.photos.settle(objects)
+        }
+        let places = canPlace && NotifyPrefs.isOn(.nika) ? tipPlaces(objects, store: store) : []
+        out += news.ledger.tips.plan(places, opened: news.ledger.opened ?? now, now: now)
+        return out
+    }
+
+    // MARK: Из чего собираем
+
+    /// `shopping` false — без списков закупки: они читаются с диска.
+    static func objects(_ store: AppStore, shopping: Bool = true) -> [ReminderObject] {
+        let lists = ShoppingListStore()
+        return store.projectWorkspaces.map { workspace in
+            let isLoose = workspace.id == AppStore.looseWorkID
+            // Доступ к чужому объекту закрыли — он остаётся копией «на память», его сроки уже не наши.
+            let isSilent = MaketObjectArchive.shared.contains(workspace.id) || ObjectAccessCenter.shared.lost(workspace.id) != nil
+            return ReminderObject(workspace: workspace, shopping: shopping && !isSilent ? lists.current(workspace.id.uuidString) : nil,
+                                  isLoose: isLoose, isSilent: isSilent)
+        }
+    }
+
+    /// Открытый объект — первым: о нём и совет полезнее.
+    private static func tipPlaces(_ objects: [ReminderObject], store: AppStore) -> [NikaTips.Place] {
+        let live = objects.filter { !$0.isSilent && !$0.isLoose }
+        let sorted = live.filter { $0.workspace.id == store.activeProjectID } + live.filter { $0.workspace.id != store.activeProjectID }
+        return sorted.map { object in
+            let workspace = object.workspace
+            var place = NikaTips.Place(id: workspace.id)
+            place.name = live.count > 1 ? workspace.displayName : nil
+            place.works = workspace.works ?? ObjectWorks()
+            place.waiting = { date in store.waiting(in: workspace, now: date) }
+            place.purchaseLeft = object.shopping?.items.filter { !$0.isBought }.count ?? 0
+            if workspace.id == store.activeProjectID { place.next = next(store) }
+            return place
+        }
+    }
+
+    /// Дело из «Дальше», если срочного нет. Всё сделано — советовать нечего.
+    private static func next(_ store: AppStore) -> NikaTips.Idea? {
+        let step = NextStep.stage(NextStep.Facts.active(store))
+        guard step.kind == .stage else { return nil }
+        return NikaTips.Idea(key: "next-" + step.id, title: step.title, text: step.detail, link: ResultAddress(step.open, object: store.activeProjectID))
+    }
+
+    // MARK: Уведомление
+
+    private static func signature(_ reminder: Reminder) -> String {
+        let parts = ["\(reminder.date.timeIntervalSince1970)", reminder.title, reminder.body, reminder.link?.url.absoluteString ?? "", reminder.phone ?? "",
+                     "\(NotifyPrefs.quiet)", "\(NotifyPrefs.discreet)", TimeZone.current.identifier]
+        return parts.joined(separator: "|")
+    }
+
+    private static func request(_ reminder: Reminder) -> UNNotificationRequest? {
+        let content = UNMutableNotificationContent()
+        content.title = reminder.title
+        content.body = reminder.body
+        var info: [String: String] = [:]
+        if let link = reminder.link { info[ResultAddress.notificationKey] = link.url.absoluteString }
+        // Позвонить можно прямо из уведомления — номер есть у «Перезвонить» и «Приедет».
+        if let phone = reminder.phone, PhoneRU.telURL(phone) != nil {
+            content.categoryIdentifier = NotifyCategories.call
+            info[TaskReminders.phoneKey] = phone
+        }
+        content.userInfo = info
+        guard NotifyPrefs.configure(content, reminder.kind, at: reminder.date) else { return nil }
+        let trigger = UNCalendarNotificationTrigger(dateMatching: ReminderPlan.components(reminder), repeats: false)
+        return UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger)
+    }
+}
+
+extension AppStore {
+    /// Напоминания всех объектов — заново по тому, что записано сейчас. Правки объектов зовут это сами (NewsCenter.start);
+    /// отдельно звать нужно, только если поменялось то, что лежит не в объекте. `asks` — человек сам поставил дату или
+    /// включил напоминание: можно спросить разрешение iPhone.
+    func rebuildReminders(asks: Bool = false) {
+        guard asks else { ReminderCenter.rebuild(self); return }
+        Task { [weak self] in
+            await NotifyPermission.ask()
+            if let self { ReminderCenter.rebuild(self) }
+        }
+    }
+}

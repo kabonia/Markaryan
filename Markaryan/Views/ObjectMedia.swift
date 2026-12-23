@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Детали экрана файлов: плитки и строки, скрытые работы по стенам, «Куда привязать фото», фото комнаты
+// MARK: - Детали экрана файлов: плитки и строки, скрытые работы по стенам, «Куда привязать фото»
 // Сам экран — FilesView.swift.
 
 /// Вещи одного дня или одной комнаты: картинки — плитками по три, прогулки — во всю ширину, остальное — строками.
@@ -318,47 +318,6 @@ struct MaketPhotoGrid: View {
     }
 }
 
-// MARK: - Фото комнаты
-
-/// Комната → «Фото»: снимки и рендеры этой комнаты и «Снять», «Из галереи» — сразу с привязкой к ней.
-struct RoomPhotoGrid: View {
-    @EnvironmentObject private var store: AppStore
-    let planID: UUID
-    @StateObject private var files = FilesCenter()
-    @State private var cover: FileCover?
-    @State private var source: PhotoSource?
-    @State private var adding: PhotoBatch?
-
-    var body: some View {
-        let list = FilesLibrary.sorted(FilesLibrary.list(files.entries, scope: .all, room: planID)).filter { $0.preview != nil && $0.shelf != .checks }
-        VStack(alignment: .leading, spacing: 12) {
-            if list.isEmpty, files.loaded {
-                MaketEmptyState(symbol: "camera", title: "Фото пока нет", text: "Снимите комнату до ремонта и стены до закрытия: потом будет видно, где трубы и провода.")
-            } else {
-                FileGroup(entries: list, ownerName: nil, selected: nil, open: { show($0, in: list) }) { entry in
-                    Button(role: .destructive) { files.remove(entry) } label: { Label("Удалить", systemImage: "trash") }
-                }
-            }
-            MaketButtonRow {
-                if PhotoSource.hasCamera { MaketButton(title: "Снять", icon: "camera", primary: false) { source = .camera } }
-                MaketButton(title: "Из галереи", icon: "photo", primary: false) { source = .gallery }
-            }
-        }
-        .task { files.load(store) }
-        .photoSource($source, limit: 10) { adding = PhotoBatch(photos: $0, spot: PhotoSpot(room: planID)) }
-        .sheet(item: $adding) { PhotoTagSheet(batch: $0) }
-        .fullScreenCover(item: $cover) { FileCoverView(cover: $0, files: files) }
-    }
-
-    private func show(_ entry: FileEntry, in list: [FileEntry]) {
-        if let photo = entry.photo, entry.kind == .photo || entry.kind == .hidden {
-            cover = .photo(photo, list.filter { $0.kind == .photo || $0.kind == .hidden }.compactMap(\.photo))
-        } else {
-            cover = entry.kind == .presentation ? .entry(entry) : .files(entry.id, FileCover.pictures(list, with: entry))
-        }
-    }
-}
-
 // MARK: - Куда привязать новое фото
 
 struct PhotoSpot: Equatable {
@@ -461,8 +420,10 @@ struct PhotoTagSheet: View {
 struct MaketPhotoTagSheet: View {
     let image: UIImage
     let room: UUID?
+    /// Снимали со страницы стены — она уже отмечена.
+    var wall: Int? = nil
     let hidden: Bool
     var body: some View {
-        PhotoTagSheet(batch: PhotoBatch(photos: [PickedPhoto(image: image, takenAt: Date())], spot: PhotoSpot(room: room, hidden: hidden)))
+        PhotoTagSheet(batch: PhotoBatch(photos: [PickedPhoto(image: image, takenAt: Date())], spot: PhotoSpot(room: room, wall: wall, hidden: hidden)))
     }
 }

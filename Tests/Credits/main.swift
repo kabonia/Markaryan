@@ -376,6 +376,25 @@ check(!catalog.isEmpty, "каталог переводов прочитан")
 for language in ["en", "es", "zh-Hans"] { AppLanguage.code = language; words() }
 AppLanguage.code = "en"
 same(plain(new.price(.planPhoto).text), "7 credits", "по‑английски")
+// MARK: «Удалить с сервера»
+
+AppLanguage.code = "ru"
+func account(_ json: String) -> ServerAccount { try! JSONDecoder().decode(ServerAccount.self, from: Data(json.utf8)) }
+let stored = account(#"{"items":[{"key":"objects","title":"x","count":2},{"key":"future","title":"Новый раздел"}],"kept":[{"key":"payments"}],"credits":5,"subscription":{"until":"2027-01-12"}}"#)
+check(stored.stored.map(\.line) == ["Объекты, открытые по коду · 2", "Новый раздел"], "разделы — своими словами, незнакомый — словами сервера")
+check(!stored.isEmpty, "есть что удалять")
+check(stored.question.contains("5 кредитов") && stored.question.contains("App Store"), "в вопросе — сколько сгорит и что делать с подпиской")
+check(account(#"{"items":[],"kept":[]}"#).isEmpty && account("{}").isEmpty, "пусто — удалять нечего")
+check(!account(#"{"items":[],"credits":3}"#).isEmpty, "одни кредиты — тоже не пусто")
+check(!account(#"{"items":[{"key":"links","count":1}]}"#).question.contains("App Store"), "подписки нет — о ней не говорим")
+for language in ["en", "es", "zh-Hans"] {
+    AppLanguage.code = language
+    for key in ["objects", "links", "crew", "prices", "support", "estimates", "houses", "items", "videos", "drawings", "vacancies", "payments", "gift", "common"] {
+        _ = account("{\"items\":[{\"key\":\"\(key)\",\"count\":1}],\"credits\":1,\"subscription\":{}}").question
+    }
+}
+AppLanguage.code = "ru"
+
 for line in badStrings.sorted() { check(false, line) }
 
 print(failures == 0 ? "credits tests OK" : "FAILED \(failures)"); exit(failures == 0 ? 0 : 1)

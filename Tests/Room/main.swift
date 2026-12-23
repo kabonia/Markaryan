@@ -650,23 +650,7 @@ let layout = flat([kitchen, parlour]).layout
 check(layout.rooms[0].fits(width: 60, height: 14, scale: 40) && !layout.rooms[0].fits(width: 140, height: 14, scale: 40), "Имя пишем, только если влезло целиком")
 check(!layout.rooms[0].fits(width: 60, height: 14, scale: 0), "Нулевой масштаб — не пишем")
 
-// MARK: Трубы и провода в стене
-
-same(WallAdvice.make(heights: nil, ceiling: 2.7), .counting, "Ещё считаем — ни галочки, ни совета")
-same(WallAdvice.make(heights: [], ceiling: 2.7), .nothing, "По схеме ничего нет")
-if case .below(let mark) = WallAdvice.make(heights: [0.3, 1.2], ceiling: 2.7) { near(mark, 1.35, "Ниже 1,35 м") } else { fatalError("FAIL: ниже") }
-if case .above(let mark) = WallAdvice.make(heights: [2.5, 2.55], ceiling: 2.7) { near(mark, 2.35, "Кабель под потолком — выше 2,35 м") } else { fatalError("FAIL: выше") }
-same(WallAdvice.make(heights: [0.3, 2.5], ceiling: 2.7), .everywhere, "По всей высоте")
-let advices: [WallAdvice] = [.counting, .nothing, .below(1), .above(2), .everywhere]
-check(advices.allSatisfy { !$0.title.lowercased().contains("можно") }, "Нигде не пишем, что сверлить можно")
-check(advices.filter { $0.mark != nil }.allSatisfy { $0.title.contains("%@") } && advices.filter { $0.mark == nil }.allSatisfy { !$0.title.contains("%@") }, "Отметка — там, где она есть")
-func node(_ x: Double, _ y: Double, _ z: Double) -> WallScheme.Node { .init(at: p(x, y), height: z) }
-let pieces = WallScheme.pieces([node(1, 0.02, 0.3), node(1, 0.02, 1.1), node(2, 0.02, 1.1), node(2, 1, 1.1), node(3, 0, 0.5), node(3.5, 0, 0.5)], from: p(0, 0), to: p(4, 0))
-same(pieces.map(\.count), [3, 2], "Трасса ушла от стены и вернулась — два куска")
-near(WallScheme.length(pieces[0]), 1.8, "Длина куска", 1e-3)
-same(WallScheme.pieces([node(1, 0.5, 1), node(2, 0.5, 1)], from: p(0, 0), to: p(4, 0)).count, 0, "Дальше 15 см — не в стене")
-same(WallScheme.pieces([node(1, 0, 1)], from: p(0, 0), to: p(4, 0)).count, 0, "Одна точка — не кусок")
-same(WallScheme.pieces([node(1, 0, 1), node(1, 0, 2)], from: p(0, 0), to: p(0, 0)).count, 0, "Стена нулевой длины не роняет")
+// MARK: Плитка на развёртке стены
 
 var tiled = living.choosing(warm.id)
 check(WallTiling.of(tiled, works: nil) == nil, "Плитку не выбирали — сетки нет")

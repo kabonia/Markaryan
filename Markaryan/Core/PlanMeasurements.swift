@@ -1,109 +1,9 @@
 import Foundation
 
-/// The room screen after the scan: measurements → design → result, with one main button on each step.
-/// Pure logic, so it is tested on Linux; the view only draws it.
-enum PlanStep: Int, CaseIterable, Identifiable, Hashable {
-    case measure, design, result
+// MARK: - «Все размеры» комнаты: пол, стены, проёмы и отделка числами
+// Чистый Foundation (Tests/Plan). На экране — `PlanMeasurementsView`, мастеру — текстом.
 
-    var id: Int { rawValue }
-    var number: Int { rawValue + 1 }
-    var title: String {
-        switch self {
-        case .measure: return "Обмер"
-        case .design: return "Дизайн"
-        case .result: return "Результат"
-        }
-    }
-    var icon: String {
-        switch self {
-        case .measure: return "ruler"
-        case .design: return "paintpalette"
-        case .result: return "photo.on.rectangle.angled"
-        }
-    }
-}
-
-/// What the main button of a step does.
-enum PlanAction: Equatable {
-    /// Opens the design request (purpose, style, wishes).
-    case createDesign
-    /// Moves to another step.
-    case goTo(PlanStep)
-    /// Renders of the exact 3D model in the chosen style and the PDF.
-    case buildPresentation
-    /// Opens the finished PDF.
-    case openPresentation
-}
-
-struct PlanMainButton: Equatable {
-    let action: PlanAction
-    let title: String
-    let icon: String
-}
-
-struct PlanFlow {
-    /// The plan has at least one concept.
-    let hasConcepts: Bool
-    /// A concept is selected and has a layout: a render makes sense.
-    let conceptReady: Bool
-    /// The selected concept has a presentation on the iPhone.
-    let hasPresentation: Bool
-    /// The AI can make photoreal renders (otherwise the result is the exact 3D model only).
-    let canRender: Bool
-    /// The plan or the furniture was corrected by hand after the presentation was made.
-    let presentationOutdated: Bool
-
-    init(plan: FloorPlan, proposal: DesignProposal?, hasPresentation: Bool, canRender: Bool) {
-        hasConcepts = !plan.proposals.isEmpty
-        conceptReady = proposal.map { !$0.furniture.isEmpty } ?? false
-        self.hasPresentation = hasPresentation && proposal != nil
-        self.canRender = canRender
-        let edited = [plan.editedAt, proposal?.editedAt].compactMap { $0 }.max()
-        if self.hasPresentation, let edited, let made = proposal?.presentation?.createdAt {
-            presentationOutdated = made < edited
-        } else {
-            presentationOutdated = false
-        }
-    }
-
-    /// Steps with a check mark.
-    var done: Set<PlanStep> {
-        var steps: Set<PlanStep> = [.measure]
-        if hasConcepts { steps.insert(.design) }
-        if hasPresentation && !presentationOutdated { steps.insert(.result) }
-        return steps
-    }
-
-    /// Where the screen opens: a new scan on the measurements, a concept on the design, a finished one on the result.
-    var initialStep: PlanStep {
-        if !hasConcepts { return .measure }
-        return hasPresentation ? .result : .design
-    }
-
-    func main(on step: PlanStep) -> PlanMainButton {
-        // С ИИ‑рендером человек получает четыре кадра — число стоит в названии кнопки, цена — под ней.
-        let createTitle = canRender ? "Создать 4 рендера и PDF" : "Создать рендер и PDF"
-        let render = presentationOutdated
-            ? PlanMainButton(action: .buildPresentation, title: "Обновить рендер и PDF", icon: "arrow.triangle.2.circlepath")
-            : PlanMainButton(action: .buildPresentation, title: createTitle, icon: "camera.aperture")
-        let current = hasPresentation && !presentationOutdated
-        let design = hasConcepts
-            ? PlanMainButton(action: .createDesign, title: "Ещё вариант дизайна", icon: "wand.and.stars")
-            : PlanMainButton(action: .createDesign, title: "Выбрать стиль и создать дизайн", icon: "wand.and.stars")
-        switch step {
-        case .measure:
-            return hasConcepts ? PlanMainButton(action: .goTo(.design), title: "Дальше: дизайн", icon: "arrow.right") : design
-        case .design:
-            guard conceptReady else { return design }
-            return current ? PlanMainButton(action: .goTo(.result), title: "Дальше: результат", icon: "arrow.right") : render
-        case .result:
-            guard conceptReady else { return design }
-            return current ? PlanMainButton(action: .openPresentation, title: "Открыть PDF", icon: "doc.richtext") : render
-        }
-    }
-}
-
-/// One measurement of the room for «Все обмеры».
+/// Одна строка «Всех размеров».
 struct PlanMeasurement: Identifiable, Equatable {
     let group: String
     let title: String
@@ -112,7 +12,7 @@ struct PlanMeasurement: Identifiable, Equatable {
     var id: String { group + "|" + title }
 }
 
-/// «Все обмеры» on the «Обмер» step: everything a finisher or a buyer of materials asks for, counted from the scan.
+/// Всё, что спрашивает отделочник или закупщик, — посчитано по плану.
 enum PlanMeasurements {
     static func list(_ plan: FloorPlan) -> [PlanMeasurement] {
         let height = plan.ceilingHeight

@@ -191,6 +191,15 @@ enum RoomWallText {
         case .opening, .wall: return "проём"
         }
     }
+
+    /// «Окно», «Дверь», «Проём» — заголовком. Русский ключ.
+    static func title(_ kind: PlanSegment.Kind) -> String {
+        switch kind {
+        case .window: return "Окно"
+        case .door: return "Дверь"
+        case .opening, .wall: return "Проём"
+        }
+    }
 }
 
 // MARK: - Рисунок

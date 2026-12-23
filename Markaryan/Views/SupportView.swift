@@ -80,6 +80,7 @@ private struct HelpScreen: View {
         .navigationTitle(Text("Помощь"))
         .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Помощь")
+        .featureIntro(.support)
         .refreshable { await support.refresh() }
         .task { await support.refresh() }
         .navigationDestination(item: $ask) { question in SupportAssistantChat(question: question.isEmpty ? nil : question) }

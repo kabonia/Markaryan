@@ -82,6 +82,7 @@ MainActor.assumeIsolated {
         }
     }
     check(AppPlace.feature("roomDesign").resolved(room: a) == .room(a, .design), "дизайн — в последней комнате")
+    check(AppPlace.variants.resolved(room: a) == .room(a, .design) && AppPlace.variants.resolved(room: nil) == .addRoom, "варианты — в самой комнате")
     check(AppPlace.feature("market").resolved(room: nil) == .addRoom, "комнат нет — «Добавить комнату»")
     // «Сколько купить» и «Цена этого дизайна» — сам экран, а не вкладка комнаты; по ссылке под ним лежит эта комната.
     check(AppPlace.feature("roomMaterials").resolved(room: a) == .materialsRoom(a), "сколько купить — сразу")
@@ -98,6 +99,11 @@ MainActor.assumeIsolated {
     let wall = PlacePage(); wall.open(.wall(a, 0))
     check(wall.top.open(.wall(a, 1)) == .changed && wall.count == 2, "соседняя стена")
     check(wall.top.open(.wall(b, 0)) == .pushed && wall.count == 3, "стена другой комнаты")
+    // Комната меняется и на экранах одной комнаты, «Вся квартира» ⌄ другая квартира — тоже на месте.
+    let price = PlacePage(); price.open(.priceRoom(a))
+    check(price.top.open(.priceRoom(b)) == .changed && price.count == 2, "цена дизайна другой комнаты")
+    let flat = PlacePage(); flat.open(.objectMap)
+    check(flat.top.open(.apartment(a)) == .changed && flat.top.open(.objectMap) == .changed && flat.count == 2, "квартира и весь объект — одна страница")
     check(AppPlace.feature("нет такой").resolved(room: a) == .allFunctions, "чужой id — «Все функции»")
 }
 print(failed == 0 ? "Места приложения: \(passed) проверок прошли" : "Места приложения: не прошло \(failed)")
