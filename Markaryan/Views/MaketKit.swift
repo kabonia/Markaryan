@@ -226,6 +226,9 @@ struct MaketTopBar<Menu: View>: View {
         if let trailingAction {
             Button { Haptics.tap(); trailingAction() } label: { trailingFace }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
+        } else if Menu.self == EmptyView.self {
+            // Пунктов нет — кнопки, которая ничего не открывает, тоже: место остаётся, чтобы название стояло по центру.
+            Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
         } else {
             SwiftUI.Menu { menu() } label: { trailingFace }
         }

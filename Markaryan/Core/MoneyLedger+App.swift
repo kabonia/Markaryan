@@ -485,28 +485,24 @@ struct MoneyUndo {
     /// Для Ники, на вопрос «на что ушло»: последние траты по строке — «22 дек., плиточный клей (Леруа): 9 554 ₽, статья
     /// «Отделка»». Имён мастеров здесь нет: из получателей — только магазины.
     func spendDigest(_ count: Int = 10) -> [String] {
-        let book = ledger
-        let rows = book.items.flatMap { item in book.lines(item.id).filter { $0.origin != .rest }.map { (item: item, record: $0.record, title: $0.title) } }
-        return rows.sorted { SpendBook.newer($0.record, $1.record) }.prefix(count).map { row in
-            let isShop = row.record.stageID == nil && (row.record.receiptID != nil || row.record.source == .shopping)
-            let shop = isShop && !row.record.payee.isEmpty && row.title != row.record.payee ? " (" + row.record.payee + ")" : ""
-            let title = !isShop && row.title == row.record.payee ? "Трата".tr : row.title
-            let day = row.record.date.map { $0.formatted(.dateTime.day().month(.abbreviated)) + ", " } ?? ""
-            let sum = CalculationEngine.money(row.record.amount)
+        ledger.rows(withRest: false).prefix(count).map { row in
+            let record = row.line.record, name = row.line.title
+            let isShop = record.stageID == nil && (record.receiptID != nil || record.source == .shopping)
+            let shop = isShop && !record.payee.isEmpty && name != record.payee ? " (" + record.payee + ")" : ""
+            let title = !isShop && name == record.payee ? "Трата".tr : name
+            let day = record.date.map { $0.formatted(.dateTime.day().month(.abbreviated)) + ", " } ?? ""
+            let sum = CalculationEngine.money(record.amount)
             return "\(day)\(title)\(shop): \(sum), статья «\(row.item.displayTitle)»"
         }
     }
 
     /// Таблица трат (первая строка — заголовок) для «Отправить»: дата, статья, на что, кому, сумма, чек.
     var spendTable: [[String]] {
-        let book = ledger
-        let rows = book.items.flatMap { item in book.lines(item.id).map { (item: item, line: $0) } }
-            .sorted { SpendBook.newer($0.line.record, $1.line.record) }
-            .map { row -> [String] in
-                let record = row.line.record
-                return [record.date.map { $0.formatted(date: .numeric, time: .omitted) } ?? "", row.item.displayTitle, row.line.title, record.payee,
-                        ShoppingList.csvNumber(record.amount), record.receiptID == nil ? "" : "чек".tr]
-            }
+        let rows = ledger.rows().map { row -> [String] in
+            let record = row.line.record
+            return [record.date.map { $0.formatted(date: .numeric, time: .omitted) } ?? "", row.item.displayTitle, row.line.title, record.payee,
+                    ShoppingList.csvNumber(record.amount), record.receiptID == nil ? "" : "чек".tr]
+        }
         return [["Дата", "Статья", "На что", "Кому", "Сумма", "Чек"].map(\.tr)] + rows
     }
 }
@@ -545,8 +541,12 @@ extension ProjectBudgetItem {
     var isPayment: Bool { id.hasPrefix(SpendBook.paymentPrefix) }
     var overspent: Double { planned > 0 ? max(0, actual - planned) : 0 }
 
-    /// «120 000 ₽ из 300 000 ₽»; без плана — «120 000 ₽ · план не указан».
+    /// Этап договора, за который эта статья; nil — обычная статья.
+    var stageID: UUID? { isPayment ? UUID(uuidString: String(id.dropFirst(SpendBook.paymentPrefix.count))) : nil }
+
+    /// «120 000 ₽ из 300 000 ₽»; без плана — «120 000 ₽ · план не указан»; ни плана, ни трат — «план не указан — вписать».
     var amountsText: String {
+        if planned <= 0, actual < SpendBook.noise, !isPayment { return "план не указан — вписать".tr }
         let spent = CalculationEngine.money(actual)
         return planned > 0 ? String(format: "%@ из %@".tr, spent, CalculationEngine.money(planned)) : spent + " · " + "план не указан".tr
     }
