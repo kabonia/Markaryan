@@ -293,7 +293,7 @@ struct ContractPage: View {
     }
 
     private func remove() {
-        if let undo = editor.remove() { UndoCenter.shared.offer("Договор удалён".tr, undo: undo) }
+        if let undo = editor.remove() { UndoCenter.shared.deleted("Договор удалён".tr, undo: undo) }
         close()
     }
 }

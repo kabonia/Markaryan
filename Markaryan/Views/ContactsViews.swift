@@ -681,12 +681,12 @@ struct ContactsBookView: View {
         .callSummaryHost()
     }
 
-    /// «Удалить все контакты» — с «Отменить» на 5 секунд.
+    /// «Удалить все контакты» — с «Отменить».
     private func deleteAll() {
         let saved = book.contacts
         book.removeAll()
         Haptics.warning()
-        UndoCenter.shared.offer("Контакты удалены") {
+        UndoCenter.shared.deleted("Контакты удалены".tr) {
             for contact in saved { _ = ContactsBook.shared.insertSeparately(contact) }
         }
     }
@@ -874,7 +874,7 @@ struct ContactRow: View {
     @MainActor static func delete(_ contact: CraftContact) {
         ContactsBook.shared.remove(contact.id)
         Haptics.warning()
-        UndoCenter.shared.offer("Контакт удалён") { _ = ContactsBook.shared.insertSeparately(contact) }
+        UndoCenter.shared.deleted("Контакт удалён".tr) { _ = ContactsBook.shared.insertSeparately(contact) }
     }
 }
 

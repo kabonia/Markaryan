@@ -103,7 +103,8 @@ struct AppToastView: View {
                 if let note = toast.note { Text(verbatim: note).font(.footnote).opacity(0.8) }
             }
             .foregroundStyle(Theme.onScene)
-            .lineLimit(2)
+            .lineLimit(3)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             Button { UndoCenter.shared.pressCurrent() } label: {
                 Group {

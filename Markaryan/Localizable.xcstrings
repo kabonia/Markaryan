@@ -378015,6 +378015,29 @@
           }
         }
       }
+    },
+    "Оплаченное останется в «Оплаченных».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you paid for stays in “Paid”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo pagado se queda en «Pagados»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已付费的内容会保留在“已付费”中。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
