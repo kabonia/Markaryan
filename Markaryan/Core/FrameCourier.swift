@@ -196,11 +196,14 @@ final class FrameCourier: NSObject, URLSessionDataDelegate {
     private func finishedIfLast(_ job: String) {
         let (left, progress) = read { q in (q.sending.contains { $0.job == job }, q.progress(job)) }
         guard !left, progress.done > 0 else { return }
+        // Готовые точки 360° открываются прогулкой; ролик ещё собирать — касание просто вернёт в приложение.
+        let round = read { q in q.parcels.contains { $0.job == job && !$0.key.hasPrefix("walk:") } }
+        let result = round ? ResultAddress(.walk, id: job) : nil
         lock.lock(); let title = titles[job]; lock.unlock()
         Task { @MainActor in
             guard UIApplication.shared.applicationState != .active else { return }
-            BackgroundAI.notify(title: String(format: "%@: кадры готовы".tr, title ?? "Прогулка".tr),
-                                body: "Откройте приложение — iPhone проверит их и закончит. Это бесплатно.".tr)
+            BackgroundAI.notify(id: "frames-" + job, title: String(format: "%@: кадры готовы".tr, title ?? "Прогулка".tr),
+                                body: "Откройте приложение — iPhone проверит их и закончит. Это бесплатно.".tr, result: result)
         }
     }
 

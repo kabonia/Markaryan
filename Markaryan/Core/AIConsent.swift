@@ -72,6 +72,8 @@ final class AIConsent {
     private(set) var record: AIConsentRecord?
     /// Окно сейчас на экране (о чём спрашиваем).
     private(set) var asking: AIConsentKind?
+    /// О чём спрашивали в последний раз: кнопка «Разрешить» в сообщении открывает окно с теми же словами.
+    private(set) var lastAsked: AIConsentKind?
     /// Номер окна: растёт с каждым показом. Ответ старого окна (сторож, закрытие) не трогает новое.
     private(set) var prompt = 0
     /// Показать окно номер `prompt`; ответ — в любом случае: `answer(_:prompt:)` (кнопка) или `unshown(prompt:)`
@@ -108,6 +110,7 @@ final class AIConsent {
 
     func require(_ kind: AIConsentKind, askAgain: Bool = false) async -> Bool {
         if isGranted { return true }
+        lastAsked = kind
         // «Не сейчас» только что: остальные запросы того же действия не спрашивают снова (но не новое действие человека).
         if !askAgain, let declinedAt, now().timeIntervalSince(declinedAt) < Self.quietAfterDecline { return false }
         guard let present else { return false }

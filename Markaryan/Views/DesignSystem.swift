@@ -1080,6 +1080,8 @@ private struct MaketPinnedModifier<Bar: View>: ViewModifier {
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) { bar }
+                // Шар Ники встаёт над закреплёнными кнопками, а не на них.
+                .nikaOrbAvoids()
                 .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 10)
                 .frame(maxWidth: .infinity)
                 .readableWidth()

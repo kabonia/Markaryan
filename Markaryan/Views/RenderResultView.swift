@@ -356,7 +356,9 @@ private struct PlaceEditSheet: View {
         let liveID = "render-\(proposalID.uuidString)"
         LiveProgress.shared.start(liveID, kind: "render", title: "Правка рендера".tr, symbol: "wand.and.stars", stage: "Меняем отмеченное место…".tr,
                                   place: plan?.name, expected: 45)
-        let requestKey = "render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))"
+        // Ту же правку, за которую уже заплатили, а увидеть не успели, сервер отдаст по прежнему ключу.
+        let requestKey = FrameKeys.shared.beginEdit("render:\(proposalID.uuidString):\(UUID().uuidString.prefix(8))", of: current, text: text, at: mark,
+                                                    goods: [reference?.title].compactMap { $0 }, engine: store.renderPrefer)
         let edits = references
         let job = RenderJobState.shared("plan-" + proposalID.uuidString)
         var recipe = RenderRecipe(feature: .roomEdit, view: .interior, fov: fov, aspect: LockedShots.aspect(of: current))
@@ -423,11 +425,13 @@ private struct PlaceEditSheet: View {
             // Правка не легла точно — в журнале скорости итог «лучший вариант».
             if accepted == nil { PerfTrack.answer(requestKey: requestKey, engine: nil, credits: nil, attempts: 0, outcome: .best) }
             StudioRenders.save(picture, proposal: proposalID, fov: fov)
+            FrameKeys.shared.done(requestKey)
             let title = "Рендер".tr
             Task.detached(priority: .utility) { _ = MyFiles.add(picture, to: .renders, title: title) }
             LiveProgress.shared.finish(liveID, stage: "Рендер изменён".tr, action: "Смотреть".tr)
             return Result(image: picture, exact: accepted != nil, fov: fov)
         } catch {
+            if case ClaudeError.badResponse = error { FrameKeys.shared.done(requestKey) }
             HelperCenter.shared.offerTopUp(error)
             LiveProgress.shared.finish(liveID, stage: error.localizedDescription, failed: true)
             throw error

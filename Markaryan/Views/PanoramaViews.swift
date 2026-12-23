@@ -485,6 +485,7 @@ struct PanoramaSphereView: UIViewRepresentable {
 }
 
 struct PanoramaScreen: View {
+    @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openPlace) private var open
     let item: PanoramaItem
@@ -492,7 +493,6 @@ struct PanoramaScreen: View {
     var fromList = false
     var onDelete: () -> Void = {}
     @State private var share: SharedFile?
-    @State private var confirmDelete = false
 
     var body: some View {
         ZStack {
@@ -507,7 +507,10 @@ struct PanoramaScreen: View {
                     Text(item.title.tr).font(.headline).foregroundStyle(Theme.onScene).lineLimit(1)
                         .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.darkGlass, in: MaketPlate())
                     Spacer(minLength: 0)
-                    icon("trash", "Удалить") { confirmDelete = true }
+                    icon("trash", "Удалить") {
+                        dismiss()
+                        UndoCenter.shared.delete(.panorama(item.id), title: item.title.tr, store: store) { onDelete() }
+                    }
                     icon("xmark", "Закрыть") { dismiss() }
                 }
                 .padding(.top, 8)
@@ -528,9 +531,6 @@ struct PanoramaScreen: View {
         }
         .statusBarHidden()
         .sheet(item: $share) { file in ActivityShareSheet(items: [file.url]) }
-        .confirmationDialog("Удалить панораму?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { PanoramaStore.delete(item.id); onDelete(); dismiss() }
-        }
     }
 
     private func icon(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -552,24 +552,23 @@ struct PanoramaScreen: View {
 
 /// «Панорама»: снять из одной точки и свои панорамы. Снять можно на любом iPhone, бесплатно.
 struct PanoramaPage: View {
+    @EnvironmentObject private var store: AppStore
     @State private var items: [PanoramaItem] = []
-    @StateObject private var undo = UndoDeleteQueue()
     @State private var capturing = false
     @State private var opened: PanoramaItem?
     @State private var share: SharedFile?
 
     private var supported: Bool { ARWorldTrackingConfiguration.isSupported }
-    private var shown: [PanoramaItem] { items.filter { !undo.hidden.contains($0.id.uuidString) } }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if shown.isEmpty {
+                if items.isEmpty {
                     MaketEmptyState(clip: "scan", title: "Комната или двор целиком",
                                     text: "Стойте на месте и поворачивайтесь — кадры снимаются сами, а iPhone склеит их в одну картинку вокруг вас. Удобно показать мастеру, покупателю, семье.")
                 } else {
                     SectionHeader("Мои панорамы")
-                    ForEach(shown) { item in card(item) }
+                    ForEach(items) { item in card(item) }
                 }
             }
             .padding(20)
@@ -588,7 +587,6 @@ struct PanoramaPage: View {
         }
         .onAppear(perform: reload)
         .onReceive(NotificationCenter.default.publisher(for: DataDeletion.changed)) { _ in reload() }
-        .undoDeleteToast(undo)
         .fullScreenCover(isPresented: $capturing) {
             PanoramaCaptureView { item in reload(); opened = item }
         }
@@ -614,7 +612,7 @@ struct PanoramaPage: View {
             HStack(spacing: 8) {
                 action("Отправить", "square.and.arrow.up", Theme.ink) { share = SharedFile(url: PanoramaStore.image(item.id)) }
                 action("Удалить", "trash", Theme.danger) {
-                    undo.delete(id: item.id.uuidString, title: item.title.tr) { PanoramaStore.delete(item.id); reload() }
+                    UndoCenter.shared.delete(.panorama(item.id), title: item.title.tr, store: store) { reload() }
                 }
             }
         }

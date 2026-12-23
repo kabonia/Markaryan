@@ -29,7 +29,7 @@ struct WorkItemDetailView: View {
                 MaketTopBar(title: item.title, subtitle: subtitle(item, member: member), trailingSymbol: "pencil", trailingCaption: "Изменить", back: { dismiss() }) {
                     Button { editing = item } label: { Label("Изменить", systemImage: "pencil") }
                     Button(role: .destructive) {
-                        store.updateWorks { $0.schedule.removeAll { $0.id == itemID } }
+                        store.deleteWorkItem(itemID)
                         dismiss()
                     } label: { Label("Удалить из графика", systemImage: "trash") }
                 }

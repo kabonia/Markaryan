@@ -450,13 +450,13 @@ struct UserMaterialsView: View {
         }
         Haptics.tap()
         withAnimation(.snappy) { store.delete(item.id) }
-        UndoCenter.shared.offer(String(format: "«%@» удалён".tr, item.name.tr)) { withAnimation(.snappy) { store.restore(item, image: data, at: index) } }
+        UndoCenter.shared.deleted(String(format: "«%@» удалён".tr, item.name.tr)) { withAnimation(.snappy) { store.restore(item, image: data, at: index) } }
     }
 
     private func remove(_ item: UserFurniture) {
         var index: Int?
         withAnimation(.snappy) { index = furniture.remove(item.id) }
-        UndoCenter.shared.offer(String(format: "«%@» удалён".tr, item.name.tr)) { withAnimation(.snappy) { furniture.restore(item, at: index ?? 0) } }
+        UndoCenter.shared.deleted(String(format: "«%@» удалён".tr, item.name.tr)) { withAnimation(.snappy) { furniture.restore(item, at: index ?? 0) } }
     }
 
     private func recognize(_ item: PhotosPickerItem?) async {

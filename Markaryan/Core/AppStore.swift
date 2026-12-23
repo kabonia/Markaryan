@@ -178,8 +178,6 @@ extension SmetaProBackup {
     }
     /// Команда открытого объекта: прораб, дизайнер, мастера, магазины, УК (хранится в ProjectWorkspace.team).
     @Published var projectTeam: [ObjectTeamMember] = [] { didSet { persistActiveWorkspace() } }
-    /// Итог восстановления объекта из файла или ошибка резервной копии — показывает корень приложения.
-    @Published var backupNotice: String?
     /// Plan to open right after a scan or AR contour is saved.
     @Published var planToOpen: FloorPlan.ID?
     /// An apartment to show after a multi-room scan.
@@ -199,7 +197,10 @@ extension SmetaProBackup {
     @Published var priceServerURL = AppStore.productionServerURL { didSet { UserDefaults.standard.set(priceServerURL, forKey: "priceServerURL") } }
     @Published var priceSyncMessage: String?
     @Published var priceAlert: String? { didSet { UserDefaults.standard.set(priceAlert, forKey: "priceAlert") } }
+    /// Что не записалось на iPhone (уже переведено): корень приложения показывает это сообщением и сразу гасит.
     @Published var storageError: String?
+    /// Прошлая запись не удалась: следующая удачная уберёт сообщение.
+    private var storageFailed = false
     @Published var arTransfer: ARTransfer?
     @Published var showAR = false
     /// Рулетка камерой открывается сразу на замере площади (вход «Обвести пол камерой»); рулетка сбрасывает флаг, когда прочитает его.
@@ -402,17 +403,25 @@ extension SmetaProBackup {
         }
         // Без вложенного `weak self` в @Sendable‑замыкании (ссылка на захваченную var — ошибка компиляции):
         // хранилище живёт всё время работы приложения.
-        Self.run(jobs, on: saveQueue, wait: wait) { [self] in
-            Task { @MainActor in self.storageError = "Не удалось сохранить изменения на устройстве.".tr }
+        let failedBefore = storageFailed
+        Self.run(jobs, on: saveQueue, wait: wait) { [self] ok in
+            guard !ok || failedBefore else { return }
+            Task { @MainActor in self.wrote(ok) }
         }
     }
 
-    nonisolated private static func run(_ jobs: [() -> Bool], on queue: DispatchQueue, wait: Bool, failed: @escaping @Sendable () -> Void) {
+    /// Запись не удалась — сообщение; удалась после неудачи — сообщение уходит само.
+    private func wrote(_ ok: Bool) {
+        storageFailed = !ok
+        if ok { HelperCenter.shared.worked("storage") } else { storageError = "Не удалось сохранить изменения на устройстве.".tr }
+    }
+
+    nonisolated private static func run(_ jobs: [() -> Bool], on queue: DispatchQueue, wait: Bool, done: @escaping @Sendable (Bool) -> Void) {
         let box = HouseBuildBox(value: jobs)
         let work: @Sendable () -> Void = {
             var ok = true
             for job in box.value where !job() { ok = false }
-            if !ok { failed() }
+            done(ok)
         }
         if wait { queue.sync(execute: work) } else { queue.async(execute: work) }
     }
@@ -1188,6 +1197,40 @@ extension SmetaProBackup {
         scheduleStamps()
     }
 
+    /// «Работы» и чеки объекта по номеру, открыт он или нет: «Отменить» возвращает запись в её объект, даже если человек
+    /// уже открыл другой.
+    func updateBooks(of id: UUID, _ change: (inout ObjectWorks, inout ObjectMoney) -> Void) {
+        guard let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
+        let old = projectWorkspaces[index]
+        var works = old.works ?? ObjectWorks(), money = old.money ?? ObjectMoney()
+        change(&works, &money)
+        var next = old
+        next.works = works.isEmpty ? nil : works
+        next.money = money.isEmpty ? nil : money
+        guard next.works != old.works || next.money != old.money else { return }
+        // Правки открытого объекта отмечает flushStamps; закрытому отметка нужна сразу — иначе соавтор вернёт прежнее.
+        if id != activeProjectID { next.recordChanges(from: old, plansChanged: false) }
+        projectWorkspaces[index] = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        if id == activeProjectID { scheduleStamps() }
+    }
+
+    /// То же для задач и комнат: у открытого объекта они в самом хранилище, у остальных — в своём объекте.
+    func updateTasks(of id: UUID, _ change: (inout [ProjectTask]) -> Void) { updateList(of: id, \.projectTasks, \.tasks, change) }
+    func updatePlans(of id: UUID, _ change: (inout [FloorPlan]) -> Void) { updateList(of: id, \.floorPlans, \.floorPlans, plans: true, change) }
+
+    private func updateList<Item>(of id: UUID, _ open: ReferenceWritableKeyPath<AppStore, [Item]>, _ stored: WritableKeyPath<ProjectWorkspace, [Item]>,
+                                  plans: Bool = false, _ change: (inout [Item]) -> Void) {
+        guard id != activeProjectID else { change(&self[keyPath: open]); return }
+        guard let index = projectWorkspaces.firstIndex(where: { $0.id == id }) else { return }
+        let old = projectWorkspaces[index]
+        var next = old
+        change(&next[keyPath: stored])
+        next.recordChanges(from: old, plansChanged: plans)
+        projectWorkspaces[index] = next
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+    }
+
     // MARK: Платежи по договору — в объекте (график этапов, отметки оплаты — траты бюджета)
 
     /// График платежей открытого объекта; пусто — графика нет.
@@ -1491,11 +1534,13 @@ extension SmetaProBackup {
     func restoreBackupFile(_ url: URL) async {
         do {
             let name = try await importBackup(from: url)
-            backupNotice = String(format: "Объект «%@» восстановлен".tr, name)
-            tab = 0
+            HelperCenter.shared.worked("backup")
+            AppNavigator.shared.go(.tab(.home))
+            UndoCenter.shared.saved(String(format: "Объект «%@» восстановлен".tr, name))
             Haptics.success()
         } catch {
-            backupNotice = (error as? LocalizedError)?.errorDescription ?? SmetaProBackup.Failure.damaged.localizedDescription
+            let text = (error as? LocalizedError)?.errorDescription ?? SmetaProBackup.Failure.damaged.localizedDescription
+            HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "backup", title: "Объект не восстановлен".tr, text: text, buttons: [], at: Date()))
             Haptics.warning()
         }
         // Копия, которую iOS положила во «Входящие» приложения, больше не нужна.

@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Связки между разделами, которые не видит ни компилятор, ни тесты логики: код соберётся и без них, но заработает неверно.
+
+Каждая проверка — где искать, что там должно быть и что сломается, если этого нет. Проверка с `when` ждёт своей функции:
+её ещё нет в приложении — пропускаем. Запуск: python3 Tests/Wiring/check.py (из корня); выход 1 — связка потерялась.
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SOURCES = {}
+for folder, _, names in os.walk(os.path.join(ROOT, "Markaryan")):
+    for name in names:
+        if name.endswith(".swift"):
+            path = os.path.join(folder, name)
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            # Комментарии не считаются: в них имена остаются и после того, как вызов пропал.
+            SOURCES[os.path.relpath(path, ROOT)] = re.sub(r"(?m)^\s*//.*$|(?<!:)//.*$", "", text)
+
+failed = []
+passed = skipped = 0
+
+
+def anywhere(pattern):
+    return [path for path, text in SOURCES.items() if re.search(pattern, text)]
+
+
+def body(file, head):
+    """Тело функции, свойства или типа, заголовок которого подходит под head: от первой «{» до парной «}»."""
+    text = next((t for p, t in SOURCES.items() if p.endswith(file)), None)
+    found = re.search(head, text) if text else None
+    if not found:
+        return None
+    depth, start = 0, None
+    for i in range(found.end(), len(text)):
+        if text[i] == "{":
+            depth += 1
+            start = i if start is None else start
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start:i + 1]
+    return None
+
+
+def check(name, ok, why, when=True):
+    global passed, skipped
+    if not when:
+        skipped += 1
+    elif ok:
+        passed += 1
+    else:
+        failed.append(f"{name}: {why}")
+
+
+def before(text, first, second):
+    """Оба есть, и первое стоит раньше второго."""
+    a, b = text.find(first), text.find(second)
+    return 0 <= a < b
+
+
+# --- Оплаченное не платят дважды и не теряют --------------------------------------------------------------------------
+
+enlist = body("GeometryLockedRender.swift", r"func enlist\(")
+check("Кадр прогулки в фоне", enlist and "paidKey(request" in enlist,
+      "enlist берёт ключ не из paidKey — за один кадр могут списать дважды", when=enlist is not None)
+
+waiting = body("BackgroundAI.swift", r"func urlSession\([^{]*didCompleteWithError") or ""
+check("Макет дома, досчитанный без приложения", before(waiting, "HouseScanCenter.shared.landed(", "DocEstimateCenter.shared.landed("),
+      "в BackgroundAI ответ /wait сначала должен достаться HouseScanCenter, иначе готовый макет дома не ляжет на место",
+      when=bool(anywhere(r"class HouseScanCenter")) and bool(re.search(r"func landed\(", SOURCES.get("Markaryan/Core/HouseScanCenter.swift", ""))))
+
+check("Готовый файл сметы", "DocEstimateCenter.shared.landed(" in waiting, "смета, досчитанная без приложения, не ложится на место")
+
+# --- «Отменить» возвращает всё ----------------------------------------------------------------------------------------
+
+delete_plan = body("AppStore.swift", r"func deletePlan\(_ \w+: FloorPlan\)") or ""
+purge_plan = body("DataDeletion+App.swift", r"func purge\(plan ?\w*: FloorPlan") or ""
+renders = bool(anywhere(r"class RoomRenderJobs"))
+check("Удаление комнаты: рендеры", "RoomRenderJobs" not in delete_plan and "RoomRenderJobs.shared.stop" in purge_plan,
+      "остановка рендеров стоит в deletePlan, а не в purge(plan:) — «Отменить» вернёт комнату без них", when=renders)
+check("Удаление комнаты: прогулки", "ofOtherVariants" not in delete_plan and "Walk" in purge_plan,
+      "прогулки других вариантов чистит deletePlan — «Отменить» их не вернёт", when=bool(anywhere(r"ofOtherVariants")))
+
+# --- Уведомления и сообщения ------------------------------------------------------------------------------------------
+
+receivers = [p for p, t in SOURCES.items() for _ in re.findall(r"didReceive response: UNNotificationResponse", t)]
+check("Касание уведомления", len(receivers) == 1, f"обработчиков касания {len(receivers)} ({', '.join(receivers)}), нужен один")
+touch = body("BackgroundAI.swift", r"didReceive response: UNNotificationResponse[^{]*") or ""
+check("«Позвонить» в уведомлении", before(touch, "TaskReminders.callURL(", "DeepLinkCenter"),
+      "кнопка «Позвонить» должна сработать раньше, чем откроется экран", when=bool(anywhere(r"func callURL\(")))
+
+banners = [p for p, t in SOURCES.items() for _ in re.findall(r"HelperNoticeBanner\(\)", t)]
+check("Окно сообщений", banners == ["Markaryan/Core/NoticeWindow.swift"] and "NoticeWindow.shared.install()" in SOURCES["Markaryan/MarkaryanApp.swift"],
+      f"сообщения должны жить только в своём окне, а стоят в: {', '.join(banners) or 'нигде'}")
+
+# --- Общий доступ -----------------------------------------------------------------------------------------------------
+
+request = body("ServerAIClient.swift", r"static func request\(_ \w+: URL") or ""
+check("Чья это ссылка", "X-Object-ID" in request, "ссылка не помнит свой объект — её нельзя закрыть в «Кто видит объект»")
+check("Удалили объект — доступ закрыт", bool(anywhere(r"ObjectSync\.closeDeleted\(")), "код и ссылки удалённого объекта остаются открытыми")
+check("Удалили аккаунт — доступ закрыт", bool(anywhere(r"ObjectSync\.farewell\(")), "общие объекты и ссылки остаются открытыми")
+
+print("\n".join("✗ " + f for f in failed) if failed else f"Связки на месте: {passed}, ждут своей функции: {skipped}")
+sys.exit(1 if failed else 0)
