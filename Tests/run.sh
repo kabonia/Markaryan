@@ -124,13 +124,31 @@ swiftc -swift-version 5 -O "$CORE/StoreOffers.swift" Tests/StoreOffers/main.swif
 # «Что делал ИИ»: журнал действий помощника на устройстве — порядок, 90 дней / 500 строк, отмена, файл, удаление.
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" Tests/AIActionLog/main.swift -o "$OUT/markaryan-ai-action-log-tests"
 "$OUT/markaryan-ai-action-log-tests"
-# Один голос — живой, голоса iPhone нет: кэш только голосом помощника; сервер не успел — остаток текстом, следующая
-# реплика снова живым голосом, две осечки подряд — пауза; без связи и при отказе — готовые фразы тем же голосом, новые
-# текстом; ролики — живым голосом; частые фразы — заранее. AVFoundation, Combine и CryptoKit — заглушки: из копии файла
-# убираем их import.
+# Голос Ники: реплика одним запросом и одним куском, только голос помощника, прежние готовые фразы не звучат после смены
+# метки, обрыв связи — тот же звук продолжается. Плеер, AVFoundation, Combine и CryptoKit — заглушки: из копии файла убираем
+# их import.
 sed -e '/^import AVFoundation$/d' -e '/^import CryptoKit$/d' -e '/^import Combine$/d' "$CORE/HumanVoice.swift" > "$OUT/HumanVoice.swift"
 swiftc -swift-version 5 -O "$CORE/AssistantCommands.swift" "$CORE/AssistantBrain.swift" "$OUT/HumanVoice.swift" Tests/HumanVoice/Stubs.swift Tests/HumanVoice/main.swift -o "$OUT/markaryan-voice-tests"
 "$OUT/markaryan-voice-tests"
+# Звук голоса: mp3 из сети любыми кусками → кадры, одна громкость, когда начинать и ждать.
+swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" Tests/SpeechAudio/main.swift -o "$OUT/markaryan-speech-audio-tests"
+"$OUT/markaryan-speech-audio-tests"
+# Плеер голоса на поддельном движке с ручными часами: заминки сети, наушники посреди фразы, перебивание, паузы — ничего не
+# теряется и не повторяется.
+mkdir -p "$OUT/speech-player"
+sed -e '/^import AVFoundation$/d' "$CORE/SpeechPlayer.swift" > "$OUT/speech-player/SpeechPlayer.swift"
+swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" "$OUT/speech-player/SpeechPlayer.swift" Tests/SpeechPlayer/Fake.swift Tests/SpeechPlayer/main.swift -o "$OUT/markaryan-speech-player-tests"
+"$OUT/markaryan-speech-player-tests"
+# Тот же плеер с настоящей AVFoundation (движок считает звук в память) — только на Mac.
+if [ "$(uname)" = Darwin ]; then
+  swiftc -swift-version 5 -O "$CORE/SpeechAudio.swift" "$CORE/SpeechPlayer.swift" Tests/SpeechEngine/main.swift -o "$OUT/markaryan-speech-engine-tests"
+  "$OUT/markaryan-speech-engine-tests"
+fi
+# Кто держит звук телефона: режим звонка один, чужой экран его не глушит, диктовка берёт на время, закрытие не держит экран.
+mkdir -p "$OUT/voice-session"
+sed -e '/^import AVFoundation$/d' "$CORE/VoiceSession.swift" > "$OUT/voice-session/VoiceSession.swift"
+swiftc -swift-version 5 -O "$OUT/voice-session/VoiceSession.swift" Tests/VoiceSession/Fake.swift Tests/VoiceSession/main.swift -o "$OUT/markaryan-voice-session-tests"
+"$OUT/markaryan-voice-session-tests"
 # Согласие на обработку нейросетью: какие запросы его требуют, одно окно на все ждущие, «Не сейчас», отзыв, версия.
 swiftc -swift-version 5 -O "$CORE/AIConsent.swift" Tests/AIConsent/main.swift -o "$OUT/markaryan-ai-consent-tests"
 "$OUT/markaryan-ai-consent-tests"

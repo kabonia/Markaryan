@@ -438,6 +438,9 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C1075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift */; };
+		C101C1A92D70F2CA397A93DF /* Markaryan/Core/SpeechPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C201C1A92D70F2CA397A93DF /* Markaryan/Core/SpeechPlayer.swift */; };
+		C1040FF98BD53881696E1545 /* Markaryan/Core/SpeechAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2040FF98BD53881696E1545 /* Markaryan/Core/SpeechAudio.swift */; };
 		C19D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */; };
 		C1D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift */; };
 		C106A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */; };
@@ -812,6 +815,9 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C2075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/VoiceSession.swift; sourceTree = "<group>"; };
+		C201C1A92D70F2CA397A93DF /* Markaryan/Core/SpeechPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SpeechPlayer.swift; sourceTree = "<group>"; };
+		C2040FF98BD53881696E1545 /* Markaryan/Core/SpeechAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/SpeechAudio.swift; sourceTree = "<group>"; };
 		C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ProStudioSceneCatalog.swift; sourceTree = "<group>"; };
 		C2D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioCatalogThumbs.swift; sourceTree = "<group>"; };
 		C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/StudioRenderSheet.swift; sourceTree = "<group>"; };
@@ -1270,6 +1276,9 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C2075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift */,
+				C201C1A92D70F2CA397A93DF /* Markaryan/Core/SpeechPlayer.swift */,
+				C2040FF98BD53881696E1545 /* Markaryan/Core/SpeechAudio.swift */,
 				C29D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift */,
 				C2D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift */,
 				C206A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift */,
@@ -2095,6 +2104,9 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C1075C73FB493CD8248F390B /* Markaryan/Core/VoiceSession.swift in Sources */,
+				C101C1A92D70F2CA397A93DF /* Markaryan/Core/SpeechPlayer.swift in Sources */,
+				C1040FF98BD53881696E1545 /* Markaryan/Core/SpeechAudio.swift in Sources */,
 				C19D419A34536208F604CACE /* Markaryan/Views/ProStudioSceneCatalog.swift in Sources */,
 				C1D6C1B53A3A1135DAE37E17 /* Markaryan/Views/StudioCatalogThumbs.swift in Sources */,
 				C106A97E59815A1C8563511D /* Markaryan/Views/StudioRenderSheet.swift in Sources */,

@@ -52,6 +52,7 @@ extension AppStore {
         }
         aiCapabilities = caps
         AIFeatures.shared.update(caps.features)
+        SpeechCache.update(caps.voice, language: AssistantRequest.deviceLanguage)
     }
     func testClaude() async -> String {
         guard let claude = claudeClient else { return "ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist и пересоберите приложение." }

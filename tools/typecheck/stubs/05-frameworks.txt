@@ -6,15 +6,36 @@ typealias AVAudioFrameCount = UInt32
 typealias AVAudioFramePosition = Int64
 class AVAudioFormat: NSObject { init?(commonFormat: AVAudioCommonFormat, sampleRate: Double, channels: UInt32, interleaved: Bool); init?(standardFormatWithSampleRate: Double, channels: UInt32); var commonFormat: AVAudioCommonFormat { get }; var isInterleaved: Bool { get }; var sampleRate: Double { get }; var channelCount: UInt32 { get } }
 enum AVAudioCommonFormat: UInt { case otherFormat, pcmFormatFloat32, pcmFormatFloat64, pcmFormatInt16, pcmFormatInt32 }
-class AVAudioTime: NSObject { }
+class AVAudioTime: NSObject { var sampleTime: AVAudioFramePosition { get }; var sampleRate: Double { get }; var isSampleTimeValid: Bool { get } }
 class AVAudioBuffer: NSObject { }
 class AVAudioPCMBuffer: AVAudioBuffer { init?(pcmFormat: AVAudioFormat, frameCapacity: AVAudioFrameCount); var frameLength: AVAudioFrameCount; var frameCapacity: AVAudioFrameCount { get }; var floatChannelData: UnsafePointer<UnsafeMutablePointer<Float>>? { get }; var int16ChannelData: UnsafePointer<UnsafeMutablePointer<Int16>>? { get }; var format: AVAudioFormat { get } }
 class AVAudioNode: NSObject { func installTap(onBus: Int, bufferSize: AVAudioFrameCount, format: AVAudioFormat?, block: @escaping (AVAudioPCMBuffer, AVAudioTime) -> Void); func removeTap(onBus: Int); func outputFormat(forBus: Int) -> AVAudioFormat; func inputFormat(forBus: Int) -> AVAudioFormat }
-class AVAudioInputNode: AVAudioNode { func setVoiceProcessingEnabled(_ b: Bool) throws; var isVoiceProcessingEnabled: Bool { get }; var voiceProcessingOtherAudioDuckingConfiguration: AVAudioVoiceProcessingOtherAudioDuckingConfiguration }
+class AVAudioIONode: AVAudioNode { var presentationLatency: TimeInterval { get } }
+class AVAudioOutputNode: AVAudioIONode { }
+class AVAudioInputNode: AVAudioIONode { func setVoiceProcessingEnabled(_ b: Bool) throws; var isVoiceProcessingEnabled: Bool { get }; var voiceProcessingOtherAudioDuckingConfiguration: AVAudioVoiceProcessingOtherAudioDuckingConfiguration }
 struct AVAudioVoiceProcessingOtherAudioDuckingConfiguration { enum Level: Int { case `default`, min, mid, max }; init(); init(enableAdvancedDucking: ObjCBool, duckingLevel: Level); var enableAdvancedDucking: ObjCBool; var duckingLevel: Level }
 class AVAudioSessionRouteDescription: NSObject { var outputs: [AVAudioSessionPortDescription] { get }; var inputs: [AVAudioSessionPortDescription] { get } }
 class AVAudioSessionPortDescription: NSObject { var portType: AVAudioSession.Port { get }; var portName: String { get } }
-class AVAudioEngine: NSObject { var inputNode: AVAudioInputNode { get }; var mainMixerNode: AVAudioNode { get }; var outputNode: AVAudioNode { get }; var isRunning: Bool { get }; func prepare(); func start() throws; func stop(); func reset(); func attach(_ n: AVAudioNode); func connect(_ a: AVAudioNode, to: AVAudioNode, format: AVAudioFormat?) }
+class AVAudioEngine: NSObject { var inputNode: AVAudioInputNode { get }; var mainMixerNode: AVAudioNode { get }; var outputNode: AVAudioOutputNode { get }; var isRunning: Bool { get }; func prepare(); func start() throws; func stop(); func reset(); func attach(_ n: AVAudioNode); func detach(_ n: AVAudioNode); func connect(_ a: AVAudioNode, to: AVAudioNode, format: AVAudioFormat?); func enableManualRenderingMode(_ m: AVAudioEngineManualRenderingMode, format: AVAudioFormat, maximumFrameCount: AVAudioFrameCount) throws; var manualRenderingFormat: AVAudioFormat { get }; func renderOffline(_ n: AVAudioFrameCount, to: AVAudioPCMBuffer) throws -> AVAudioEngineManualRenderingStatus }
+enum AVAudioEngineManualRenderingMode: Int { case offline, realtime }
+enum AVAudioEngineManualRenderingStatus: Int { case error = -1, success, insufficientDataFromInputNode, cannotDoInCurrentContext }
+enum AVAudioPlayerNodeCompletionCallbackType: Int { case dataConsumed, dataRendered, dataPlayedBack }
+class AVAudioPlayerNode: AVAudioNode { init(); func scheduleBuffer(_ b: AVAudioPCMBuffer, completionCallbackType: AVAudioPlayerNodeCompletionCallbackType, completionHandler: (@Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void)? = nil); func play(); func pause(); func stop(); var isPlaying: Bool { get }; var volume: Float }
+typealias AVAudioPacketCount = UInt32
+struct _AsyncLines: AsyncSequence { typealias Element = String; struct AsyncIterator: AsyncIteratorProtocol { typealias Element = String; mutating func next() async throws -> String? }; func makeAsyncIterator() -> AsyncIterator }
+extension URLSession { struct AsyncBytes: AsyncSequence, Sendable { typealias Element = UInt8; struct AsyncIterator: AsyncIteratorProtocol { typealias Element = UInt8; mutating func next() async throws -> UInt8? }; func makeAsyncIterator() -> AsyncIterator; var lines: _AsyncLines { get } }; func bytes(for: URLRequest) async throws -> (AsyncBytes, URLResponse) }
+typealias NSErrorPointer = UnsafeMutablePointer<NSError?>?
+typealias AudioFormatID = UInt32
+let kAudioFormatMPEGLayer3: AudioFormatID
+struct AudioStreamBasicDescription { init(); init(mSampleRate: Double, mFormatID: AudioFormatID, mFormatFlags: UInt32, mBytesPerPacket: UInt32, mFramesPerPacket: UInt32, mBytesPerFrame: UInt32, mChannelsPerFrame: UInt32, mBitsPerChannel: UInt32, mReserved: UInt32); var mSampleRate: Double; var mChannelsPerFrame: UInt32 }
+struct AudioStreamPacketDescription { init(); init(mStartOffset: Int64, mVariableFramesInPacket: UInt32, mDataByteSize: UInt32); var mStartOffset: Int64; var mVariableFramesInPacket: UInt32; var mDataByteSize: UInt32 }
+extension AVAudioFormat { convenience init?(streamDescription: UnsafePointer<AudioStreamBasicDescription>) }
+class AVAudioCompressedBuffer: AVAudioBuffer { init(format: AVAudioFormat, packetCapacity: AVAudioPacketCount, maximumPacketSize: Int); var data: UnsafeMutableRawPointer { get }; var packetDescriptions: UnsafeMutablePointer<AudioStreamPacketDescription>? { get }; var packetCount: AVAudioPacketCount; var byteLength: UInt32 }
+enum AVAudioConverterInputStatus: Int { case haveData, noDataNow, endOfStream }
+enum AVAudioConverterOutputStatus: Int { case haveData, inputRanDry, endOfStream, error }
+typealias AVAudioConverterInputBlock = (AVAudioPacketCount, UnsafeMutablePointer<AVAudioConverterInputStatus>) -> AVAudioBuffer?
+class AVAudioConverter: NSObject { init?(from: AVAudioFormat, to: AVAudioFormat); func convert(to: AVAudioBuffer, error: NSErrorPointer, withInputFrom: @escaping AVAudioConverterInputBlock) -> AVAudioConverterOutputStatus; func reset() }
+class AVAudioFile: NSObject { init(forReading: URL) throws; init(forWriting: URL, settings: [String: Any]) throws; init(forWriting: URL, settings: [String: Any], commonFormat: AVAudioCommonFormat, interleaved: Bool) throws; func write(from: AVAudioPCMBuffer) throws; var processingFormat: AVAudioFormat { get }; var length: AVAudioFramePosition { get }; func read(into: AVAudioPCMBuffer) throws }
 class AVAudioPlayer: NSObject { init(data: Data) throws; init(contentsOf: URL) throws; var delegate: (any AVAudioPlayerDelegate)?; var isPlaying: Bool { get }; var duration: TimeInterval { get }; var currentTime: TimeInterval; var volume: Float; var rate: Float; var enableRate: Bool; var numberOfLoops: Int; func play() -> Bool; func pause(); func stop(); func prepareToPlay() -> Bool; var isMeteringEnabled: Bool; func updateMeters(); func averagePower(forChannel: Int) -> Float; func setVolume(_ v: Float, fadeDuration: TimeInterval) }
 protocol AVAudioPlayerDelegate: AnyObject { }
 class AVSpeechSynthesisVoice: NSObject { init?(language: String?); init?(identifier: String); class func speechVoices() -> [AVSpeechSynthesisVoice]; var identifier: String { get }; var name: String { get }; var language: String { get } }
