@@ -209,9 +209,11 @@ check(NikaTips.isDelivery("Приедет плитка") && NikaTips.isDelivery(
 // MARK: 9. Адреса советов
 
 for (name, screen) in ResultAddress.screens { same(ResultAddress(.screen, id: name).screen, screen, "экран \(name)") }
-same(ResultAddress(.acceptRoom(id(61)), object: home.id).screen, .acceptRoom(id(61)), "приёмка комнаты")
-same(ResultAddress(.tasks, object: home.id).url.absoluteString, "smetapro://result/screen?id=tasks&object=\(home.id.uuidString)", "ссылка")
-same(ResultAddress(url: ResultAddress(.tasks, object: home.id).url), ResultAddress(.tasks, object: home.id), "туда и обратно")
+same(ResultAddress(to: .acceptRoom(id(61)), object: home.id).screen, .acceptRoom(id(61)), "приёмка комнаты")
+same(ResultAddress(to: .tasks, object: home.id).url.absoluteString, "smetapro://result/screen?id=tasks&object=\(home.id.uuidString)", "ссылка")
+same(ResultAddress(url: ResultAddress(to: .tasks, object: home.id).url), ResultAddress(to: .tasks, object: home.id), "туда и обратно")
+same(ResultAddress(to: .shopping, object: home.id), ResultAddress(.shopping, object: home.id), "закупка — своим адресом")
+same(ResultAddress(target: .purchase, object: home.id), ResultAddress(.shopping, object: home.id), "и из «Ждут вас»")
 check(ResultAddress(.screen, id: "нет такого").screen == .tab(.home), "незнакомый экран — «Дом»")
 
 print("Напоминания: \(passed) проверок")
