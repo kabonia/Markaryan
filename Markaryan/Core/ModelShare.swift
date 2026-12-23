@@ -31,9 +31,7 @@ struct ModelGoods {
         self.title = title
         self.poster = poster
         kind = plans.count > 1 ? .home : .room
-        if plans.count == 1, let plan = plans.first {
-            metres = [plan.width, plan.depth, plan.ceilingGuessed == true ? 0 : plan.ceilingHeight]
-        }
+        if plans.count == 1, let plan = plans.first { metres = Self.metres(plan) }
         let input = HouseBuildBox(value: plans)
         make = {
             try await SendRunner.background {
@@ -42,6 +40,23 @@ struct ModelGoods {
             }
         }
     }
+
+    /// Одна комната в этом дизайне.
+    init(title: String, plan: FloorPlan, proposal: DesignProposal?, poster: UIImage? = nil) {
+        self.title = title
+        self.poster = poster
+        kind = .room
+        metres = Self.metres(plan)
+        let input = HouseBuildBox(value: (plan, proposal))
+        make = {
+            try await SendRunner.background {
+                try ModelShare.write(Room3DBuilder.scene(plan: input.value.0, proposal: input.value.1, mode: .top))
+            }
+        }
+    }
+
+    /// Высоту, которую приложение предположило само, получателю не называем.
+    private static func metres(_ plan: FloorPlan) -> [Double] { [plan.width, plan.depth, plan.ceilingGuessed == true ? 0 : plan.ceilingHeight] }
 }
 
 enum ModelShare {

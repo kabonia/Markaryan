@@ -1085,6 +1085,7 @@ struct PhotoModelView: View {
     @State private var confirmRestore = false
     @State private var linking = false
     @State private var modelLink: SharedLink?
+    @State private var linkGoods: ModelGoods?
     /// Готовим файл другого формата (GLB собирается в фоне).
     @State private var preparing = false
     @State private var confirmDeletePhotos = false
@@ -1182,6 +1183,7 @@ struct PhotoModelView: View {
             Button("Вернуть исходную") { restoreOriginal() }
         }
         .sheet(item: $modelLink) { link in ActivityShareSheet(items: [link.url]) }
+        .modelLink($linkGoods) { store.track("model_link_shared") }
         .fullScreenCover(isPresented: $rebuilding) {
             PhotoCaptureView(rebuild: item) { _ in
                 controller.reload(url: PhotoScanStore.model(item.id))
@@ -1583,18 +1585,10 @@ struct PhotoModelView: View {
         }
     }
 
-    /// Ссылка на модель: на iPhone получателя она откроется в AR, на компьютере — скачается.
+    /// Ссылка на модель: вертится в любом браузере; ход отправки, повтор и «Отправить» — в окне ModelLinkSheet.
     private func shareLink() async {
-        guard !linking else { return }
-        linking = true
         note = nil
-        defer { linking = false }
-        do {
-            let url = try await ModelShare.upload(model: PhotoScanStore.model(item.id), title: title, poster: controller.view?.snapshot())
-            modelLink = SharedLink(url: url)
-            Haptics.success()
-            store.track("model_link_shared")
-        } catch { note = error.localizedDescription }
+        linkGoods = ModelGoods(title: title, kind: item.area ? .house : .item, model: PhotoScanStore.model(item.id), poster: controller.view?.snapshot())
     }
 
     /// Вернуть модель до правки руками.
