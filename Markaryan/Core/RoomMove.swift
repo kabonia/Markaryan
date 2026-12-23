@@ -85,6 +85,7 @@ struct RoomMove {
             works.checks.settle(back.moved, places) { $0.id.uuidString }
             works.scans.settle(back.moved, places) { $0.id.uuidString }
             works.acts.settle(back.moved, places) { $0.id.uuidString }
+            works.handovers.settle(back.moved, places, id: Self.handed)
             source.works = works
         }
         source.recordChanges(from: before, plansChanged: true, at: now)
@@ -121,6 +122,9 @@ struct RoomMove {
             target.tasks.insert(contentsOf: tasks, at: 0)
 
             var book = source.works ?? ObjectWorks()
+            // Как после любой правки: пустые черновики актов не храним — их и не обещаем, а акт, подписанный в прошлой версии,
+            // застывает с прежними номерами замечаний, а не с теми, что они получат на новом месте.
+            book.tidy()
             var part = book.take(room: room)
             let stay = part.take(except)
             book.remarks += stay.remarks
@@ -129,15 +133,21 @@ struct RoomMove {
             book.acts += stay.acts
             part.schedule = book.schedule.filter(job)
             book.schedule.removeAll(where: job)
+            // Сданное мастером по ссылке — вместе со своей работой или задачей: иначе из «Ждут вас» пропало бы «Примите работу».
+            let jobs = going.union(part.schedule.map(\.id))
+            part.handovers = book.handovers.filter { jobs.contains($0.id) }
+            book.handovers.removeAll { jobs.contains($0.id) }
             source.works = book == ObjectWorks() ? nil : book
             if part != ObjectWorks() {
                 var home = target.works ?? ObjectWorks()
                 home.join(part)
                 home.schedule += part.schedule
+                home.handovers += part.handovers.filter { home.handover($0.id) == nil }
                 target.works = home
             }
             let carried = [tasks.map(\.id), part.schedule.map(\.id)] + part.recordIDs
             for ids in carried { move.moved.formUnion(ids.map(\.uuidString)) }
+            move.moved.formUnion(part.handovers.map(handed))
             move.numbers = Dictionary(part.remarks.map { ($0.id, $0.number) }, uniquingKeysWith: { first, _ in first })
             move.count = Count(remarks: part.remarks.count, acts: part.acts.count, tasks: tasks.count + part.schedule.count)
             move.carryBudget(from: &source.budgetItems, to: &target.budgetItems)
@@ -226,8 +236,12 @@ struct RoomMove {
         let works = object.works ?? ObjectWorks()
         let lists = [object.floorPlans.map(\.id), object.tasks.map(\.id), object.projectPhotos.map(\.id), works.schedule.map(\.id)]
         for list in lists + works.recordIDs { for (place, id) in list.enumerated() { places[id.uuidString] = place } }
+        for (place, item) in works.handovers.enumerated() { places[Self.handed(item)] = place }
         for (place, line) in object.budgetItems.enumerated() { places[line.id] = place }
     }
+
+    /// Номер у сданного — тот же, что у самой работы: среди записей переноса он со своей приставкой.
+    private static func handed(_ item: Handover) -> String { WorksKey.handover + item.id.uuidString }
 
     /// Записи объекта, привязанные к комнате по номеру.
     private static func records(of room: UUID, in object: ProjectWorkspace) -> Set<String> {
