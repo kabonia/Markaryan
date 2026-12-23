@@ -231,8 +231,10 @@ struct ParcelExtractView: View {
     /// Обрыв по дороге: повтор тем же запуском, второй раз не списывается.
     private var canResume: Bool {
         guard case .failed(let failure) = state else { return false }
-        return !failure.needsNewPhotos && !failure.needsTopUp && pages.isEmpty
+        return !failure.needsNewPhotos && pages.isEmpty
     }
+
+    private var needsTopUp: Bool { if case .failed(let failure) = state { return failure.needsTopUp } else { return false } }
 
     @ViewBuilder private var bar: some View {
         if case .ready(let found) = state {
@@ -240,7 +242,12 @@ struct ParcelExtractView: View {
         } else if isReading {
             PrimaryButton(title: "Спрятать этот экран", icon: "arrow.down") { dismiss() }
         } else if canResume {
-            PrimaryButton(title: "Повторить", icon: "arrow.clockwise") { reading.run(object) }.disabled(!network.online)
+            // Не хватило кредитов: сначала «Пополнить», листы и ключ уже ждут.
+            if case .topUp = gate.action, needsTopUp {
+                PrimaryButton(title: "Пополнить", icon: "plus") { topUp = true }
+            } else {
+                PrimaryButton(title: "Повторить", icon: "arrow.clockwise") { reading.run(object) }.disabled(!network.online)
+            }
             if !network.online { MaketDisabledReason("Нет интернета — повторите, когда связь вернётся") }
         } else if pages.isEmpty {
             PrimaryButton(title: "Выбрать файл PDF", icon: "doc.text") { importing = true }.disabled(working)

@@ -58,6 +58,14 @@ enum ParcelStore {
         return true
     }
 
+    /// Поправить план прямо в файле — для «Отменить», когда экран уже закрыт; открытый перечитает сам.
+    static func edit(_ object: UUID, _ change: (inout ParcelPlan) -> Void) {
+        guard var parcel = load(object) else { return }
+        parcel.edit(change)
+        parcel.editedAt = Date()
+        save(parcel, object: object)
+    }
+
     /// Участок пришёл от второго участника или из копии объекта: более поздняя правка остаётся.
     static func receive(_ parcel: CadastralParcel, for object: UUID) {
         let mine = load(object)

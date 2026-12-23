@@ -581,7 +581,10 @@ struct ParcelView: View {
         selected = nil
         change { $0.buildings.removeAll { $0.id == building.id } }
         UndoCenter.shared.deleted(words.text("Убрали: %@", words.name(building))) {
-            change { if !$0.buildings.contains(where: { $0.id == building.id }) { $0.buildings.append(building) } }
+            guard let object, demo == nil else { return }
+            ParcelStore.edit(object) { plan in
+                if !plan.buildings.contains(where: { $0.id == building.id }) { plan.buildings.append(building) }
+            }
         }
     }
 

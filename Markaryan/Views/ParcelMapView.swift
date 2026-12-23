@@ -35,9 +35,8 @@ struct ParcelMapView: View {
     @State private var selected: Int?
     /// Выбранный угол едет за прицелом.
     @State private var aiming = false
-    /// Середина карты и метров в точке — для участка, который ставим.
+    /// Середина карты — для участка, который ставим.
     @State private var center = CLLocationCoordinate2D(latitude: 55.75, longitude: 37.62)
-    @State private var metresPerPoint = 0.3
     /// Карта сдвинулась — ручки углов пересчитать.
     @State private var tick = 0
     @State private var turn = 0.0
@@ -66,7 +65,7 @@ struct ParcelMapView: View {
             GeometryReader { geo in
                 ZStack {
                     map(proxy, geo.size)
-                    if shape == nil { handles(proxy) } else { stamp(geo.size) }
+                    if shape == nil { handles(proxy) } else { stamp(proxy) }
                     crosshair
                 }
                 .coordinateSpace(.named(Self.space))
@@ -104,7 +103,6 @@ struct ParcelMapView: View {
         .mapStyle(.hybrid)
         .onMapCameraChange(frequency: .continuous) { context in
             center = context.region.center
-            if size.height > 0 { metresPerPoint = context.region.span.latitudeDelta * 111_200 / size.height }
             tick &+= 1
             if aiming, let selected, outline.indices.contains(selected) { outline[selected] = aim(proxy, size) }
         }
@@ -187,11 +185,13 @@ struct ParcelMapView: View {
 
     // MARK: Готовая форма под картой
 
-    private func stamp(_ size: CGSize) -> some View {
+    /// Рисуем там, где участок и правда ляжет на карту: углы переводит сама карта, а не наш масштаб.
+    private func stamp(_ proxy: MapProxy) -> some View {
         let shape = shape ?? ParcelPlan(corners: [])
-        let placed = ParcelShape.placed(shape, at: GeoPoint(lat: center.latitude, lon: center.longitude), turned: turn)
+        let origin = GeoPoint(lat: center.latitude, lon: center.longitude)
+        let placed = ParcelShape.placed(shape, at: origin, turned: turn)
         func screen(_ p: SIMD2<Double>) -> CGPoint {
-            CGPoint(x: size.width / 2 + p.x / max(metresPerPoint, 1e-6), y: size.height / 2 - p.y / max(metresPerPoint, 1e-6))
+            proxy.convert(Self.coordinate(GeoMath.geo(p, origin: origin)), to: .named(Self.space)) ?? CGPoint(x: -500, y: -500)
         }
         return ZStack {
             Path { path in path.addLines(placed.polygon.map(screen)); path.closeSubpath() }.fill(Theme.fill.opacity(0.28))
@@ -367,7 +367,12 @@ struct ParcelMapView: View {
         if let shape, let anchor = shape.anchor { look(anchor, metres: max(60, shape.perimeter * 0.7)); return }
         let around = max(120, (shape?.perimeter ?? 0) * 0.7)
         if let region { look(region, metres: 30_000) }
-        if !address.isEmpty, let found = await Self.geocode(address, near: region) { look(found, metres: around) }
+        if !address.isEmpty, let found = await Self.geocode(address, near: region) {
+            // Пока искали адрес, человек уже начал сам — карту из‑под рук не уводим.
+            if outline.isEmpty, turn == 0 { look(found, metres: around) }
+        } else if region == nil {
+            withAnimation(.snappy) { searching = true }
+        }
     }
 
     private func look(_ point: GeoPoint, metres: Double) {
