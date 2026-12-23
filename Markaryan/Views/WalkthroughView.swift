@@ -2486,6 +2486,8 @@ struct WalkthroughView: View {
         // Фото 360° уже на экране; пока смотрят 3D, о готовом скажет плашка (запустили отсюда — оно откроется само).
         .showsResult(model.in360 ? ResultAddress(.walk, id: model.lookKey) : nil)
         .onReceive(TaskCenter.shared.$items.map { items in Set(items.lazy.filter { !$0.finished }.map(\.id)) }.removeDuplicates()) { tasksChanged($0) }
+        // Открыт лист с ценой, а прайс только пришёл (или пополнили баланс) — цена на нём та же, что у сервера.
+        .onReceive(BillingCenter.shared.$me.dropFirst().receive(on: RunLoop.main)) { _ in if paying != nil || showWays { refreshPrices() } }
         .sheet(item: $video) { file in ActivityShareSheet(items: [file.url]) }
         .fullScreenCover(isPresented: Binding(get: { aiShot != nil }, set: { if !$0 { aiShot = nil } })) {
             if let aiShot { RenderResultView(image: aiShot, title: title, done: aiShotTime) }
@@ -2520,21 +2522,41 @@ struct WalkthroughView: View {
         case .film: prices.film
         case .rooms: prices.rooms
         case .street: prices.street
-        case .shot: WalkPrice(count: 1, top: billed ? GeometryLockedRender.credits(frames: 1) : nil, approx: billed ? GeometryLockedRender.approxCredits(frames: 1) : nil, minutes: 1)
+        case .shot: WalkPrice.of(1, count: 1, minutes: 1)
         }
     }
 
     /// «Сделать» в листе перед оплатой.
     private func pay(_ kind: WalkPaid) {
         switch kind {
-        case .film: cineTask = Task { await makePhotoTour() }
-        case .rooms: Task { await makeLive360() }
-        case .street: Task { await makeLive360(streetOnly: true) }
-        case .shot: Task { await makeAIShot() }
+        case .film: film(prices.film)
+        case .rooms: paid(.photo360, prices.rooms) { await makeLive360() }
+        case .street: paid(.photo360, prices.street) { await makeLive360(streetOnly: true) }
+        case .shot: paid(.render, price(of: .shot)) { await makeAIShot() }
         }
     }
 
-    private var billed: Bool { BillingCenter.shared.me?.enabled == true }
+    /// Платная работа — от имени запуска с ценой с кнопки: кадр дороже сервер не спишет, а спросит; в «На что ушли кредиты» —
+    /// что делали и где.
+    @discardableResult
+    private func paid(_ work: AIWork, _ price: WalkPrice, _ job: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let launch = price.launch(work, place: aiPlace)
+        return Task { @MainActor in
+            await launch.run { await job() }
+            // Остаток — и новая цена, если она выросла.
+            await BillingCenter.shared.refreshBalance()
+            refreshPrices()
+        }
+    }
+
+    private func film(_ price: WalkPrice) { cineTask = paid(.walkVideo, price) { await makePhotoTour() } }
+
+    /// Где делали: одна комната — она сама, дом и квартира — объект. Пример — без адреса.
+    private var aiPlace: AIPlace {
+        guard !isDemo else { return AIPlace(title: title) }
+        let rooms = model.map.rooms
+        return AIPlace(title: title, planID: rooms.count == 1 ? rooms.first?.plan.id : nil, objectID: store.activeProjectID)
+    }
 
     /// «Займёт около N мин» у фото 360°: точки по 2–3 сразу быстрым движком, не быстрее темпа сервера (`RenderSpeed.seconds360`).
     private func minutes360(streetOnly: Bool) -> Int {
@@ -2549,7 +2571,7 @@ struct WalkthroughView: View {
         let key = PhotoTourStore.key(model.map)
         guard let frames = PhotoTourStore.load(key) else {
             refreshPrices()
-            if AssistantBus.shared.askPaid(.cineTour, credits: CineWalkPipeline.price(map: model.map), start: { cineTask = Task { await makePhotoTour() } }) { return }
+            if AssistantBus.shared.askPaid(.cineTour, credits: filmCredits, start: { film(prices.film) }) { return }
             paying = .film
             return
         }
@@ -2559,6 +2581,15 @@ struct WalkthroughView: View {
             return
         }
         cineTask = Task { await makeCine(frames: frames) }
+    }
+
+    /// Цена ролика числом — для вопроса голосом: 0 — бесплатно или из пакета, nil — ещё не пришла.
+    private var filmCredits: Int? {
+        switch prices.film.pay {
+        case .credits(let n, _): n
+        case .free, .pack: 0
+        default: nil
+        }
     }
 
     /// Пояснение над кадрами, когда видео не собралось: человек заплатил за ролик и видит кадры без движения камеры.
@@ -3034,9 +3065,7 @@ struct WalkthroughView: View {
 
     /// «Рендер этого вида» с ценой: один кадр с проверкой геометрии — с запасом на перерисовку (больше не спишется).
     private var shotTitle: String {
-        let name = "Рендер этого вида".tr
-        guard let credits = GeometryLockedRender.credits(frames: 1), BillingCenter.shared.me?.enabled == true else { return name }
-        return name + " · " + CreditsText.count(credits)
+        ["Рендер этого вида".tr, price(of: .shot).short].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Пропорции мини‑плана: в доме — дом, на улице — весь участок.
@@ -3081,27 +3110,17 @@ struct WalkthroughView: View {
     private func price360(streetOnly: Bool) -> WalkPrice {
         let points = count360(streetOnly: streetOnly)
         let done = streetOnly ? model.street360Done : model.rooms360Done && points == 0
-        return WalkPrice(count: points, top: billed ? Live360V2.price(points: points) : nil, approx: billed ? Live360V2.approx(points: points) : nil,
-                         minutes: minutes360(streetOnly: streetOnly), ready: done)
+        return WalkPrice.of(6 * points, count: points, minutes: minutes360(streetOnly: streetOnly), ready: done)
     }
 
     /// Цена и срок ролика: недостающие кадры; кадры есть, видео не снято — iPhone соберёт бесплатно.
     private var filmPrice: WalkPrice {
-        var price = WalkPrice(count: CineWalkPipeline.keyframes(for: model.map).count)
+        let all = CineWalkPipeline.keyframes(for: model.map).count
         // Кадры уже оплачены: осталось собрать ролик — бесплатно, около минуты.
-        if tourInfo?.ready == true {
-            price.top = 0
-            price.ready = cineReady
-            return price
-        }
-        let count = max(1, CineWalkPipeline.redrawCount(map: model.map))
-        let seconds = RenderSpeed.walkSeconds(frames: count, fast: store.renderFast, lanes: CineWalkPipeline.inFlight, pace: store.renderPace)
-        price.minutes = RenderSpeed.minutes(seconds) + 1
-        if billed {
-            price.top = CineWalkPipeline.price(map: model.map)
-            price.approx = CineWalkPipeline.approx(map: model.map)
-        }
-        return price
+        if tourInfo?.ready == true { return WalkPrice(count: all, pay: .free, ready: cineReady) }
+        let left = CineWalkPipeline.redrawCount(map: model.map)
+        let seconds = RenderSpeed.walkSeconds(frames: max(1, left), fast: store.renderFast, lanes: CineWalkPipeline.inFlight, pace: store.renderPace)
+        return WalkPrice.of(left, count: all, minutes: RenderSpeed.minutes(seconds) + 1)
     }
 
     /// Пересчитать цены (после открытия, рендера и съёмки).
@@ -3580,8 +3599,8 @@ struct WalkthroughView: View {
             aiShot = result.image
             if result.fallback { note = result.fallbackMessage(" ") } else { Haptics.success() }
         } catch {
-            note = error.localizedDescription
-            HelperCenter.shared.offerTopUp(error)
+            note = Live360V2.isStop(error) ? nil : error.localizedDescription
+            HelperCenter.shared.noted(error, action: "Рендер этого вида")
         }
     }
 }

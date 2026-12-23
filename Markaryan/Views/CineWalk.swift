@@ -198,7 +198,7 @@ struct CineWalkScreen: View {
     @State private var current: Shown?
     /// Сколько опорных кадров нарисует перерисовка (0 — нечего или нет открытой прогулки этого проекта).
     @State private var redraw = 0
-    @State private var redrawPrice: Int?
+    @State private var redrawPrice = WalkPrice()
     /// У прогулки нет кадров, сверенных с 3D (старый фото‑тур): перерисовка снимет её заново по точной 3D‑модели.
     @State private var legacy = false
     @State private var confirmRedraw = false
@@ -294,20 +294,19 @@ struct CineWalkScreen: View {
         let saved = CineWalkPipeline.savedRecords(key, keys: keys)
         redraw = CineWalkPipeline.toRender(keys, saved: saved).count
         legacy = saved.isEmpty
-        redrawPrice = BillingCenter.shared.me?.enabled == true ? CineWalkPipeline.price(map: live.map) : nil
+        redrawPrice = WalkPrice.of(CineWalkPipeline.redrawCount(map: live.map), count: redraw, minutes: 1)
     }
 
     private var redrawQuestion: String {
-        if let redrawPrice { return String(format: "Нарисовать %lld кадров — %lld кредитов".tr, redraw, redrawPrice) }
-        return String(format: "Нарисовать %lld кадров".tr, redraw)
+        let head = (legacy ? "Переснять ролик" : "Дорисовать").tr + ": " + WalkthroughView.framesText(redraw)
+        return head + " · " + redrawPrice.line
     }
 
     /// Подпись кнопки перерисовки: сколько кадров ИИ не нарисовал и цена до нажатия (без оплаты — без цены).
     private var redrawTitle: String {
         let head: String = legacy ? "Переснять ролик точнее".tr
             : String(format: "%@ ИИ не нарисовал — дорисовать".tr, WalkthroughView.framesText(redraw))
-        guard let redrawPrice else { return head }
-        return head + " · " + CreditsText.count(redrawPrice)
+        return [head, redrawPrice.short].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var redrawButton: some View {
@@ -475,6 +474,9 @@ struct CineWalkScreen: View {
         let liveID = "walk-\(key)"
         let total = max(1, CineWalkPipeline.keyframes(for: map).count)
         let todo = max(1, redraw)
+        // Цена с кнопки «Дорисовать»: кадр дороже сервер не спишет, а спросит.
+        let demo = map.rooms.contains { $0.plan.apartmentID == DemoVilla.apartmentID }
+        let launch = redrawPrice.launch(.walkVideo, place: AIPlace(title: title, objectID: demo ? nil : store.activeProjectID))
         LiveProgress.shared.start(liveID, kind: "walk", title: "Видеоролик прогулки".tr, symbol: "sparkles",
                                   stage: String(format: "Готово кадров: %lld из %lld".tr, total - todo, total), steps: [], place: title,
                                   expected: RenderSpeed.walkSeconds(frames: todo, fast: store.renderFast, lanes: CineWalkPipeline.inFlight,
@@ -491,7 +493,7 @@ struct CineWalkScreen: View {
             // Съёмка видео — своя часть задачи: «осталось» на ней считается по её ходу.
             var filmStarted: Date?
             do {
-                let output = try await CineWalkPipeline.run(stage: live, map: map, lookKey: lookKey, key: key, title: title, store: store) { status in
+                let output = try await launch.run { try await CineWalkPipeline.run(stage: live, map: map, lookKey: lookKey, key: key, title: title, store: store) { status in
                     let filming = status.filming
                     if busy != nil {
                         busy = filming ? status.title + " · \(status.done) %"
@@ -512,7 +514,7 @@ struct CineWalkScreen: View {
                     }
                     LiveProgress.shared.update(liveID, stage: text, progress: filming ? 0.9 + progress * 0.1 : progress * 0.9,
                                                step: filming ? nil : status.done, remaining: remaining)
-                }
+                } }
                 store.registerMeaningfulAction()
                 if let video = output.video {
                     current = Shown(video: video, track: output.track, frames: output.frames, revision: (current?.revision ?? 0) + 1)
@@ -794,20 +796,6 @@ struct CineWalkProgressOverlay: View {
 
     static func keyframes(for map: WalkMap) -> [CineKeyframe] { CinePath.keyframes(shots: map.tour()) }
 
-    /// Цена следующего запуска — наибольшая, какую он может списать (кадры и запас на перерисовки): недостающие кадры
-    /// и кадры, где остался запасной точный 3D. Уже нарисованные ИИ оплачены и не рисуются заново. nil — без оплаты.
-    static func price(map: WalkMap) -> Int? {
-        let count = redrawCount(map: map)
-        guard let full = GeometryLockedRender.credits(frames: max(1, count)) else { return nil }
-        return count == 0 ? 0 : full
-    }
-
-    /// Ожидаемая цена недостающих кадров (по точной цене кадра) — для «≈ N · не больше M».
-    static func approx(map: WalkMap) -> Int? {
-        let count = redrawCount(map: map)
-        return count == 0 ? nil : GeometryLockedRender.approxCredits(frames: count)
-    }
-
     /// Сколько опорных кадров нарисует следующий запуск: которых нет и где остался запасной точный 3D‑кадр.
     static func redrawCount(map: WalkMap) -> Int {
         let keys = keyframes(for: map), key = PhotoTourStore.key(map)
@@ -1063,7 +1051,11 @@ struct CineWalkProgressOverlay: View {
                 return Outcome(index: k.index, image: result.image, exposure: passes.exposure, verified: result.verified,
                                fallback: result.fallback, score: result.score, engine: result.engine, error: nil)
             } catch {
-                if (error as? ClaudeError)?.needsTopUp == true { credits.out = true }
+                // Кредиты кончились (сказать один раз, с «Пополнить») или цена выросла — остальные кадры получили бы тот же отказ.
+                if !credits.out, (error as? ClaudeError)?.needsTopUp == true || error is AIPayNeeded {
+                    credits.out = true
+                    HelperCenter.shared.offerTopUp(error)
+                }
                 // Срок кадра — не «10 минут» общего сторожа, а свой.
                 let text = (error as? RenderStop) == .timedOut ? "ИИ не успел нарисовать кадр за 3 минуты.".tr : error.localizedDescription
                 return Outcome(index: k.index, image: nil, exposure: passes.exposure, verified: false, fallback: false, score: nil,

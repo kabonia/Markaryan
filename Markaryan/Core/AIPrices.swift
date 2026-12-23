@@ -86,6 +86,9 @@ extension BillingMe {
         return .credits(price.top, price.approx != nil ? .upTo : .exact)
     }
 
+    /// Сколько обычно выходит за столько картинок сверх пакета — для «≈ N, не больше M»; nil — отдельной оценки нет.
+    func framesApprox(_ frames: Int) -> Int? { framesCredits(max(0, frames - packLeft("imageEdit")))?.approx }
+
     /// `shots` — сколько одинаковых запросов: снимки счёта штук оплачиваются поштучно.
     private func kindsPrice(_ kinds: [String], items: Int?, shots: Int = 1) -> AIPrice {
         var total = 0
