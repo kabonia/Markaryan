@@ -89,6 +89,16 @@ enum StudioPrice: Equatable {
     }
 
     var isLoading: Bool { self == .loading }
+
+    /// Та же цена для запуска (`AILaunch`): дороже, чем на кнопке, сервер не спишет, а спросит.
+    var launch: AIPrice {
+        switch self {
+        case .loading: return .loading
+        case .free: return .free
+        case .credits(let n): return .credits(n)
+        case .pack: return .pack(after: 0)
+        }
+    }
 }
 
 /// Цена кадра на кнопке — из того же источника, что и сам рендер (`GeometryLockedRender.credits`, по движку сервера). Пакет
