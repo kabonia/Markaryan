@@ -363,7 +363,7 @@ struct ProjectKindDemoRoute: View {
             } else if ready && state == "passport" {
                 NavigationStack { ObjectPassportView() }
             } else if ready {
-                NavigationStack { ProjectsTabView() }
+                NavigationStack { WorksTabView() }
             } else {
                 Color.clear
             }
