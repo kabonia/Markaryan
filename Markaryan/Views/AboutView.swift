@@ -22,7 +22,7 @@ struct AboutAppView: View {
                 head
                 MaketActionGroup {
                     ShareLink(item: invite) {
-                        MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить другу", detail: "короткое сообщение со ссылкой", separator: true, clip: "send")
+                        MaketActionRowLabel(symbol: "square.and.arrow.up", title: "Отправить другу", detail: AppLink.store == nil ? "короткое сообщение о приложении" : "короткое сообщение со ссылкой", separator: true, clip: "send")
                     }
                     .buttonStyle(PressScaleStyle(scale: 0.98))
                     MaketActionRow(symbol: "star.fill", title: "Оценить приложение", detail: "в App Store", separator: true) { requestReview() }

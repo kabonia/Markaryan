@@ -50,7 +50,7 @@ extension DocEstimateResultView {
         let state = scoped.state(of: section)
         let isOpen = expanded.contains(section.id)
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 4) {
+            HStack(alignment: .top, spacing: 4) {
                 ScopeCheck(state: state, title: section.title.tr) { setScope($0, section.items) }
                 Button {
                     Haptics.selection()
@@ -69,30 +69,29 @@ extension DocEstimateResultView {
         .padding(.leading, 6).padding(.trailing, 4).padding(.vertical, 8)
     }
 
-    /// Сверху картинка и название во всю ширину, ниже сумма и из чего она.
+    /// Сверху картинка, название и стрелка — одной линией с галочкой и «Ещё» (48), ниже сумма и из чего она.
     private func sectionFace(_ section: DocSection, state: ScopeState?, isOpen: Bool) -> some View {
         let now = live(section)
         let off = state == .excluded || state == .optional
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
                 GradientIconTile(SmetaSymbol.of(section.title), size: 40)
                 Text(section.title.tr).font(.headline.weight(.heavy)).foregroundStyle(off ? Theme.muted : Theme.ink)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    if off {
-                        Text(state == .optional ? "По желанию, отдельной ценой" : "Не считаем").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                    } else {
-                        Text(MoneyText.short(now.total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
-                        Text(Self.parts(now)).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint)
                     .rotationEffect(.degrees(isOpen ? 180 : 0)).accessibilityHidden(true)
             }
+            .frame(minHeight: 48)
+            VStack(alignment: .leading, spacing: 1) {
+                if off {
+                    Text(state == .optional ? "По желанию, отдельной ценой" : "Не считаем").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                } else {
+                    Text(MoneyText.short(now.total)).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
+                    Text(Self.parts(now)).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
