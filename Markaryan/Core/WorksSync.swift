@@ -122,6 +122,23 @@ struct WorksMerge {
     }
 }
 
+private extension RoomAcceptanceAct {
+    /// Прошлая версия не знает, что акт — «Не принято», и какие слова в нём составило приложение: сохранит — и подписанный
+    /// отказ стал бы приёмкой. Слова акта при этом те же — берём недостающее со второй стороны.
+    mutating func adopt(from other: RoomAcceptanceAct) {
+        guard works == other.works, executor == other.executor, verdict == other.verdict else { return }
+        if autoVerdict == nil { autoVerdict = other.autoVerdict }
+        if autoWorks == nil { autoWorks = other.autoWorks }
+        if autoExecutor == nil { autoExecutor = other.autoExecutor }
+        if lines == nil, let kept = other.lines { (lines, refused) = (kept, other.refused) }
+    }
+}
+
+private extension Remark {
+    /// Мастер уже получил это замечание и знает его по номеру.
+    var isKnownToMaster: Bool { sentAt != nil || status == .sent || log.contains { $0.kind == .sent } }
+}
+
 private extension WorkItem {
     /// Прошлая версия не знает «Кто делает» и стирает его при сохранении — берём со второй стороны.
     mutating func adopt(from other: WorkItem) {
@@ -140,23 +157,6 @@ private extension Remark {
         if returnedAt == nil, status == other.status { returnedAt = other.returnedAt; returnNote = other.returnNote }
         if editedAt == nil { editedAt = other.editedAt }
     }
-}
-
-private extension RoomAcceptanceAct {
-    /// Прошлая версия не знает, что акт — «Не принято», и какие слова в нём составило приложение: сохранит — и подписанный
-    /// отказ стал бы приёмкой. Слова акта при этом те же — берём недостающее со второй стороны.
-    mutating func adopt(from other: RoomAcceptanceAct) {
-        guard works == other.works, executor == other.executor, verdict == other.verdict else { return }
-        if autoVerdict == nil { autoVerdict = other.autoVerdict }
-        if autoWorks == nil { autoWorks = other.autoWorks }
-        if autoExecutor == nil { autoExecutor = other.autoExecutor }
-        if lines == nil, let kept = other.lines { (lines, refused) = (kept, other.refused) }
-    }
-}
-
-private extension Remark {
-    /// Мастер уже получил это замечание и знает его по номеру.
-    var isKnownToMaster: Bool { sentAt != nil || status == .sent || log.contains { $0.kind == .sent } }
 }
 
 extension ObjectWorks {
@@ -243,21 +243,27 @@ extension ObjectWorks {
         return book
     }
 
-    /// Шаблон: график остаётся (снова «ждёт»), замечания, отчёты, проверки, акты и отметки этапов — нет. Прошедшие даты
-    /// сдвигаются так, чтобы первая работа началась сегодня: иначе новый объект сразу «опаздывал» бы по всему графику.
-    func template(now: Date = Date(), calendar: Calendar = .current) -> ObjectWorks {
-        let today = calendar.startOfDay(for: now)
-        let first = schedule.map(\.start).min().map { calendar.startOfDay(for: $0) } ?? today
-        let shift = max(0, calendar.dateComponents([.day], from: first, to: today).day ?? 0)
-        func moved(_ date: Date) -> Date { calendar.date(byAdding: .day, value: shift, to: date) ?? date }
+    /// Шаблон: график остаётся (снова «ждёт»), замечания, отчёты, проверки, акты и отметки этапов — нет.
+    var template: ObjectWorks {
         var clean = ObjectWorks()
         clean.schedule = schedule.map { item in
             var reset = item
             reset.status = .waiting
             reset.progress = 0
-            (reset.start, reset.end) = (moved(item.start), moved(item.end))
             return reset
         }
         return clean
+    }
+
+    /// Прошедшие даты графика сдвигаются так, чтобы первая работа началась в этот день: иначе новый объект по шаблону сразу
+    /// «опаздывал» бы по всему графику. График, который ещё впереди, не трогаем.
+    func starting(on now: Date, calendar: Calendar = .current) -> ObjectWorks {
+        let today = calendar.startOfDay(for: now)
+        let first = schedule.map(\.start).min().map { calendar.startOfDay(for: $0) } ?? today
+        guard let shift = calendar.dateComponents([.day], from: first, to: today).day, shift > 0 else { return self }
+        func moved(_ date: Date) -> Date { calendar.date(byAdding: .day, value: shift, to: date) ?? date }
+        var next = self
+        for index in next.schedule.indices { (next.schedule[index].start, next.schedule[index].end) = (moved(schedule[index].start), moved(schedule[index].end)) }
+        return next
     }
 }

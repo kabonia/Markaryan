@@ -274,6 +274,20 @@ enum RemarkMessage {
     }
 }
 
+/// Отчёт за день словами: «Отправить» шлёт их вместе со снимками (`report.photos`).
+enum ReportMessage {
+    static func text(_ report: DailyReport, day: (Date) -> String = RoomAcceptance.day) -> String {
+        var out = [[String(format: "Отчёт за %@".tr, day(report.date)), report.author].filter { !$0.isEmpty }.joined(separator: " · ")]
+        out += report.lines.map { line in
+            let share = line.share.map { " — \(Int((min(max($0, 0), 1) * 100).rounded())) %" } ?? ""
+            return "• " + line.title + share + (line.note.isEmpty ? "" : " (\(line.note))")
+        }
+        if !report.needs.isEmpty { out.append(String(format: "Нужно: %@".tr, report.needs)) }
+        if !report.tomorrow.isEmpty { out.append(String(format: "Завтра: %@".tr, report.tomorrow)) }
+        return out.joined(separator: "\n")
+    }
+}
+
 // MARK: Действия над списком
 
 /// Удалённое замечание — чтобы «Отменить» вернуло его на место вместе с проверкой, которая его нашла.

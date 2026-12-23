@@ -85,6 +85,14 @@ extension ObjectWorks {
             remarks[index].room = name
         }
     }
+
+    /// То же с людьми: участника команды переименовали — в его работах и замечаниях новое имя. Мастеру заново ничего не
+    /// отправляем: замечание не поменялось.
+    mutating func namePeople(_ names: [UUID: String]) {
+        func name(_ id: UUID?) -> String? { id.flatMap { names[$0] }.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } }
+        for index in schedule.indices { if let name = name(schedule[index].assigneeID), schedule[index].assignee != name { schedule[index].assignee = name } }
+        for index in remarks.indices { if let name = name(remarks[index].assigneeID), remarks[index].assignee != name { remarks[index].assignee = name } }
+    }
 }
 
 /// Список поштучно: испорченная запись — пропуск.

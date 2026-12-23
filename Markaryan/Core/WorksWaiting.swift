@@ -99,6 +99,8 @@ struct WaitingSource {
         var title: String
         var due: Date?
         var done: Bool
+        /// Час, если о нём договорились («18:30»); пусто — у дела только день.
+        var clock = ""
     }
 
     /// Закупка: сколько позиций осталось и когда человек просил напомнить.
@@ -230,7 +232,8 @@ enum WorksWaiting {
         for job in source.jobs where !job.done {
             guard let when = urgency(job.due) else { continue }
             out.append(WaitingItem(id: "task-\(job.id)", kind: .task, urgency: when, date: job.due, target: .task(job.id),
-                                   title: job.title, subtitle: line(when == .overdue ? "срок прошёл".tr : nil, job.due.map(day)), button: "Открыть".tr))
+                                   title: job.title, subtitle: line(when == .overdue ? "срок прошёл".tr : nil,
+                                                                   job.due.map { job.clock.isEmpty ? day($0) : day($0) + ", " + job.clock }), button: "Открыть".tr))
         }
 
         // График: приёмка и доставка — в свой день; опоздания — одной строкой, а не списком из шести этапов.

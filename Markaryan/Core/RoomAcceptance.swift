@@ -320,6 +320,9 @@ struct RoomAcceptance: Equatable {
         return "Принято без замечаний".tr
     }
 
+    /// Пришли за актом (из «Документов»): проверка начата или кто‑то уже подписал — открыть сразу «2. Подпишите акт».
+    var opensAtSign: Bool { isChecked || act != nil }
+
     /// Какое место открыть первым: ждёт нашей подписи или проверки исправленного → приёмка по графику сегодня → начали и
     /// не закончили → ещё не проверяли → ждём мастера → уже принято. `planned` — `AcceptancePlace.id` приёмок на сегодня.
     static func first(_ list: [RoomAcceptance], planned: Set<String> = []) -> AcceptancePlace? {
@@ -861,6 +864,16 @@ extension ObjectWorks {
         if let lines = act.lines { return lines }
         let ids = Set(act.remarkIDs)
         return remarks.filter { ids.contains($0.id) }.sorted { $0.number < $1.number }.map(ActLine.init)
+    }
+}
+
+extension RoomAcceptanceAct {
+    /// Состояние акта словами (русский ключ): список актов и «Документы».
+    var stateTitle: String {
+        if refused { return "не принято" }
+        if signedByBoth { return "подписан" }
+        if ownerSignature != nil { return "ждём подпись мастера" }
+        return executorSignature != nil ? "ждёт вашей подписи" : "не подписан"
     }
 }
 
