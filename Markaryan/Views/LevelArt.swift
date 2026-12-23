@@ -50,7 +50,8 @@ struct LevelPlan: Equatable {
         }
         let free = size.height - cap * 2
         if round {
-            let side = max(min(size.width - 76, free * 0.52, 320), 80)
+            // Под глазком всегда должны поместиться число и подсказка — даже на iPhone SE с увеличенным экраном.
+            let side = max(min(size.width - 76, free * 0.52, free - 142, 320), 76)
             glass = CGRect(x: (size.width - side) / 2, y: cap + Self.recess + min(16, free * 0.035), width: side, height: side)
             bubble = CGSize(width: side * 0.27, height: side * 0.27)
         } else {

@@ -465,12 +465,33 @@ check(full.isSet(for: .flat) && full.isSet(for: .plumb) && full.isSet(for: .hori
 check(LevelCalibration(flat: V3(0, 0, 9), edge: 40).checked.isEmpty, "испорченная поправка не применяется")
 check(near(full.flatDegrees ?? 0, 2, 0.05), "размер поправки плашмя — \(full.flatDegrees ?? 0)°")
 
+// Касание сдвинуло телефон — задерживаем то, что было до касания.
+var trail = LevelTrail()
+check(trail.beforeTouch == nil, "ещё ничего не меряли — задерживать нечего")
+var calmFrame = LevelFrame(), nudged = LevelFrame()
+calmFrame.offset = V2(0.1, 0); calmFrame.isLevel = true
+nudged.offset = V2(1.4, 0)
+trail.add(calmFrame, at: 0)
+check(trail.beforeTouch == calmFrame, "только открыли — первое показание")
+for index in 1...90 { trail.add(index < 80 ? calmFrame : nudged, at: Double(index) / 60) }
+check(trail.beforeTouch == calmFrame, "палец толкнул телефон — в записи спокойное показание")
+for index in 91...130 { trail.add(nudged, at: Double(index) / 60) }
+check(trail.beforeTouch == nudged, "телефон так и стоит — показание новое")
+var other = nudged
+other.mode = .plumb
+trail.add(other, at: 131.0 / 60)
+check(trail.beforeTouch?.mode == .plumb, "режим сменился — старое не показываем")
+
 // MARK: Показание для приёмки
 
 let wall = still(.plumb, .upright, 0.4)
 let reading = LevelReading(frame: wall, slope: .level, isCalibrated: false, date: Date(timeIntervalSince1970: 0))
 check(reading.mode == .plumb && near(reading.millimeters, 6.98, 0.05) && !reading.isLevel, "стена 0,4° — 7 мм на метр")
 check(reading.error == 0.5 && LevelReading(frame: wall, slope: .level, isCalibrated: true).error == 0.2, "с показанием уходит и ошибка телефона")
+check(reading.verdict(tolerance: 1) == .unsure, "7 мм при норме 1 мм — телефон ещё не судья: сам врёт на 9")
+check(LevelReading(frame: still(.plumb, .upright, 1.2), slope: .level, isCalibrated: false).verdict(tolerance: 1) == .bad, "21 мм — это уже точно не по отвесу")
+check(LevelReading(frame: still(.plumb, .upright, 0.05), slope: .level, isCalibrated: true).verdict(tolerance: 1) == .unsure, "ровная стена — «в норме» телефон не обещает")
+check(LevelReading(frame: still(.flat, .upright, 0.05), slope: .level, isCalibrated: true).verdict(tolerance: 5) == .fine, "широкий допуск — хватает и телефона")
 let copy = try! JSONDecoder().decode(LevelReading.self, from: JSONEncoder().encode(reading))
 check(copy == reading, "показание сохраняется")
 let drain = LevelReading(frame: still(.horizon, .left, 1.0, slope: .pipe110), slope: .pipe110, isCalibrated: false)

@@ -644,8 +644,32 @@ struct LevelFrame: Equatable, Sendable {
     var deviation: Double { LevelMath.length(offset) }
 }
 
+/// Последние полсекунды показаний. Касание «Задержать» само сдвигает телефон, поэтому берём то, что было чуть раньше, —
+/// это и видел человек, когда тянулся к кнопке.
+struct LevelTrail: Sendable {
+    static let keeps = 0.6
+    static let touch = 0.3
+
+    private var list: [(time: TimeInterval, frame: LevelFrame)] = []
+
+    mutating func add(_ frame: LevelFrame, at time: TimeInterval) {
+        // Режим сменился или датчик молчал — прежние показания уже не о том.
+        if let last = list.last, last.frame.mode != frame.mode || time < last.time || time - last.time > Self.keeps { list = [] }
+        list.append((time, frame))
+        list.removeAll { time - $0.time > Self.keeps }
+    }
+
+    /// Показание перед касанием; только что открыли — самое раннее из имеющихся.
+    var beforeTouch: LevelFrame? {
+        guard let now = list.last?.time else { return nil }
+        return (list.last { now - $0.time >= Self.touch } ?? list.first)?.frame
+    }
+
+    mutating func reset() { list = [] }
+}
+
 /// Показание для записи в приёмку: что меряли, сколько вышло и было ли ровно.
-struct LevelReading: Codable, Equatable, Sendable {
+struct LevelReading: Codable, Equatable, Identifiable, Sendable {
     var mode: LevelMode
     /// Отклонение от нужного, градусы (0 — точно).
     var degrees: Double
@@ -674,6 +698,23 @@ struct LevelReading: Codable, Equatable, Sendable {
     var percent: Double { LevelMath.percent(degrees) }
     /// Насколько врёт сам телефон, градусы: с этим запасом и надо читать показание.
     var error: Double { isCalibrated ? LevelAccuracy.tuned : LevelAccuracy.plain.upperBound }
+    var id: Date { date }
+
+    /// Что телефон вправе сказать про допуск.
+    enum Verdict: Equatable, Sendable {
+        /// В допуске даже с худшей ошибкой телефона.
+        case fine
+        /// Больше допуска даже с лучшей — это точно замечание.
+        case bad
+        /// Телефон ошибается сильнее самого допуска: решит рейка или «Ровность стен».
+        case unsure
+    }
+
+    /// `tolerance` — допуск, мм на метр.
+    func verdict(tolerance: Double) -> Verdict {
+        if LevelMath.millimeters(max(degrees - error, 0)) > tolerance { return .bad }
+        return LevelMath.millimeters(degrees + error) <= tolerance ? .fine : .unsure
+    }
 }
 
 /// Честно о точности. iPhone ошибается на 0,2–0,5° — это 3–9 мм на метр; после настройки остаётся около 0,2°.

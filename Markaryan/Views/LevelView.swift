@@ -16,7 +16,8 @@ struct LevelView: View {
     @StateObject private var model: LevelModel
     @State private var panel: LevelPanel?
     @State private var custom = LevelMemory.customPercent
-    @State private var tipSeen = LevelMemory.cameraTipSeen
+    @State private var cameraTipSeen = LevelMemory.cameraTipSeen
+    @State private var unitsTipSeen = LevelMemory.unitsTipSeen
     /// Показание задержали и пузырёк доплыл — кадры больше не нужны.
     @State private var isFrozen = false
     @Environment(\.dismiss) private var dismiss
@@ -48,6 +49,7 @@ struct LevelView: View {
         .onAppear { model.setActive(phase != .background) }
         .onDisappear { model.setActive(false) }
         .onChange(of: phase) { _, now in model.setActive(now != .background) }
+        .onChange(of: panel) { _, now in model.isQuiet = now != nil }
         .task(id: model.isHeld) {
             isFrozen = false
             guard model.isHeld else { return }
@@ -81,7 +83,8 @@ struct LevelView: View {
             instrument(wide: false)
                 .frame(maxWidth: 480, maxHeight: 700)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if showsTip { tip.padding(.top, 10).padding(.bottom, 8) } else if roomy { accuracy } else { Color.clear.frame(height: 14) }
+            // На увеличенном экране SE подсказка отняла бы место у инструмента: там остаётся «Настроить» в шапке.
+            if let tip, size.height >= 600 { tipPlate(tip).padding(.top, 10).padding(.bottom, 8) } else if roomy { accuracy } else { Color.clear.frame(height: 14) }
             slopes.padding(.horizontal, -20).padding(.bottom, 12)
             HStack(spacing: 10) { buttons }.frame(maxWidth: 620)
         }
@@ -123,6 +126,7 @@ struct LevelView: View {
                         needle: model.needle, paused: isFrozen || panel != nil, wide: wide) {
             Haptics.selection()
             model.nextUnit()
+            forget(.units)
         }
     }
 
@@ -195,21 +199,46 @@ struct LevelView: View {
 
     // MARK: Точность
 
-    private var showsTip: Bool { model.face.mode == .flat && model.calibration.flat == nil && !tipSeen && model.sensor == .live }
+    /// Подсказки по одной и по одному разу.
+    private enum Tip {
+        /// Выпуклая камера не даёт телефону лечь ровно.
+        case camera
+        /// Касание меняет единицы.
+        case units
+    }
 
-    /// Один раз: выпуклая камера не даёт телефону лечь ровно.
-    private var tip: some View {
+    private var tip: Tip? {
+        guard model.sensor == .live, !model.isHeld else { return nil }
+        if model.face.mode == .flat, model.calibration.flat == nil, !cameraTipSeen { return .camera }
+        return unitsTipSeen ? nil : .units
+    }
+
+    private func forget(_ tip: Tip) {
+        switch tip {
+        case .camera:
+            guard !cameraTipSeen else { return }
+            cameraTipSeen = true
+            LevelMemory.cameraTipSeen = true
+        case .units:
+            guard !unitsTipSeen else { return }
+            unitsTipSeen = true
+            LevelMemory.unitsTipSeen = true
+        }
+    }
+
+    private func tipPlate(_ tip: Tip) -> some View {
         Button {
             Haptics.tap()
-            open(.accuracy)
+            if tip == .camera { open(.accuracy) } else { forget(.units) }
         } label: {
             HStack(spacing: 8) {
-                Text("Камера мешает лечь ровно").font(.subheadline.weight(.bold)).multilineTextAlignment(.leading)
+                Text(tip == .camera ? "Камера мешает лечь ровно" : "Коснитесь числа — сменятся единицы")
+                    .font(.subheadline.weight(.bold)).multilineTextAlignment(.leading)
                     .lineLimit(2).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 4) {
-                    Text("Что делать").font(.subheadline.weight(.heavy)).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.heavy)).accessibilityHidden(true)
+                    Text(tip == .camera ? "Что делать" : "Понятно").font(.subheadline.weight(.heavy)).lineLimit(1)
+                    if tip == .camera { Image(systemName: "chevron.right").font(.footnote.weight(.heavy)).accessibilityHidden(true) }
                 }
             }
             .foregroundStyle(Theme.accentDeep)
@@ -227,10 +256,7 @@ struct LevelView: View {
     }
 
     private func open(_ new: LevelPanel) {
-        if new == .accuracy, !tipSeen {
-            tipSeen = true
-            LevelMemory.cameraTipSeen = true
-        }
+        if new == .accuracy { forget(.camera) }
         panel = new
     }
 

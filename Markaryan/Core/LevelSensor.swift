@@ -134,6 +134,7 @@ enum LevelMemory {
         static let sound = "level.sound"
         static let custom = "level.customPercent"
         static let camera = "level.cameraTipSeen"
+        static let units = "level.unitsTipSeen"
     }
     private static var defaults: UserDefaults { .standard }
 
@@ -175,5 +176,11 @@ enum LevelMemory {
     static var cameraTipSeen: Bool {
         get { defaults.bool(forKey: Key.camera) }
         set { defaults.set(newValue, forKey: Key.camera) }
+    }
+
+    /// Человек уже знает, что касание меняет единицы.
+    static var unitsTipSeen: Bool {
+        get { defaults.bool(forKey: Key.units) }
+        set { defaults.set(newValue, forKey: Key.units) }
     }
 }

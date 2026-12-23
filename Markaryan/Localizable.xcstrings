@@ -316037,13 +316037,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move the top right"
+            "value": "Tilt it to the right"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mueve la parte superior a la derecha"
+            "value": "Inclina hacia la derecha"
           }
         },
         "zh-Hans": {
@@ -316060,13 +316060,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Move the top left"
+            "value": "Tilt it to the left"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mueve la parte superior a la izquierda"
+            "value": "Inclina hacia la izquierda"
           }
         },
         "zh-Hans": {
@@ -317131,6 +317131,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "横向"
+          }
+        }
+      }
+    },
+    "Коснитесь числа — сменятся единицы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the number to change units"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca el número para cambiar de unidad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点数字可切换单位"
           }
         }
       }

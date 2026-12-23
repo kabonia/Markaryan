@@ -64,6 +64,9 @@ import UIKit
     private var engine = LevelEngine()
     private var calibrator: LevelCalibrator?
     private var frame = LevelFrame()
+    private var trail = LevelTrail()
+    /// Поверх открыта карточка: не пищим и не толкаемся.
+    var isQuiet = false { didSet { if isQuiet { sound.pause() } } }
     private var off = LevelDial()
     private var now = LevelDial()
     private var shownAt = 0.0
@@ -141,6 +144,7 @@ import UIKit
     private func show(_ next: LevelFrame, at time: TimeInterval) {
         let old = frame
         frame = next
+        trail.add(next, at: time)
         needle.aim(at: LevelMath.place(next.offset))
         if next.mode != old.mode || next.target != old.target {
             off.reset()
@@ -153,6 +157,7 @@ import UIKit
             face = new
             shownAt = time
         }
+        guard !isQuiet else { return }
         if next.isLevel, !old.isLevel { arrived() }
         guard soundOn else { return }
         if next.fits { sound.play(deviation: next.deviation, isLevel: next.isLevel, at: time) } else { sound.pause() }
@@ -169,6 +174,9 @@ import UIKit
     func hold() {
         isHeld = true
         sound.pause()
+        guard let calm = trail.beforeTouch, calm != frame else { return }
+        frame = calm
+        write(calm)
     }
 
     func resume() { isHeld = false }
@@ -209,6 +217,7 @@ import UIKit
         engine.pinned = pinned
         engine.slope = slope
         isHeld = false
+        trail.reset()
         if let demo { settle(demo) }
     }
 
@@ -313,6 +322,11 @@ import UIKit
             samples += 1
             if let next = engine.add(LevelSample(time: Double(samples) / 60, gravity: gravity)) { frame = next }
         }
+        write(frame)
+    }
+
+    /// Показать это показание сразу и точно, без запаса от мигания.
+    private func write(_ frame: LevelFrame) {
         off.reset()
         now.reset()
         face = Face(mode: frame.mode, turn: frame.turn, fits: frame.fits, isLevel: frame.isLevel, fix: frame.fix,

@@ -193,8 +193,12 @@ private struct LevelReadout: View {
         Text(text.main)
             .font(.system(size: plan.digits * (lit ? 0.9 : 1), weight: .black).monospacedDigit())
             .tracking(-plan.digits * 0.035)
-            .lineLimit(1)
+            .multilineTextAlignment(.center)
+            // «Уклон верный» на боку — в две строки, иначе буквы станут мелкими.
+            .lineLimit(plan.wide && lit ? 2 : 1)
             .minimumScaleFactor(0.3)
+            // Поля строки у крупных цифр пустые — подпись стоит ближе.
+            .padding(.vertical, -plan.digits * 0.1)
     }
 
     private func caption(lines: Int) -> some View {
@@ -348,6 +352,7 @@ enum LevelWords {
         let text = Units.imperial ? String(format: "%@″ на фут".tr, number(millimeters * inches, digits: 2...2))
             : String(format: "%@ мм на метр".tr, number(millimeters, digits: 0...0))
         let parts = text.split(separator: " ").map(String.init)
+        if parts.count == 3 { return parts[0] + " " + parts[1] + "\u{00A0}" + parts[2] }
         guard parts.count > 3 else { return text }
         let middle = parts[1..<(parts.count - 1)].joined(separator: " ")
         return parts[0] + "\u{00A0}" + middle + "\u{00A0}" + parts[parts.count - 1]
