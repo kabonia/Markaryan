@@ -319,8 +319,17 @@ enum PlanFromImage {
     static let shared = PlanImageDraft()
     /// Объекты, чей план ИИ читает прямо сейчас.
     @Published private(set) var reading: Set<UUID> = []
-    /// Чем закончилось неудачное чтение (уже переведено).
-    @Published var failures: [UUID: String] = [:]
+    /// Чем закончилось неудачное чтение.
+    @Published var failures: [UUID: SavedFailure] = [:]
+    /// Ключ чтения: повтор той же картинки после обрыва — тем же ключом, без второй оплаты.
+    private var keys: [UUID: String] = [:]
+    func key(_ object: UUID) -> String {
+        let key = keys[object] ?? UUID().uuidString
+        keys[object] = key
+        return key
+    }
+    /// Ответ пришёл — следующее чтение уже новое.
+    func dropKey(_ object: UUID) { keys[object] = nil }
 
     private static func folder(_ object: UUID) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -343,182 +352,13 @@ enum PlanFromImage {
     }
 
     static func clear(_ object: UUID) { try? FileManager.default.removeItem(at: folder(object)) }
+    /// Убрать черновик так, чтобы «Отменить» его вернуло.
+    static func trash(_ object: UUID) -> UndoTrash.Entry? { UndoTrash.put(files: [folder(object)]) }
 
     func begin(_ object: UUID) { failures[object] = nil; reading.insert(object) }
     /// Сколько экранов «План по картинке» открыто.
     var watching = 0
-    func end(_ object: UUID, failure: String? = nil) { failures[object] = failure; reading.remove(object) }
-}
-
-struct PlanFromImageView: View {
-    @ObservedObject private var drafts = PlanImageDraft.shared
-    /// Объект, для которого читали план: результат — его.
-    @State private var object: UUID?
-    /// Показан сохранённый результат прошлого чтения.
-    @State private var restored = false
-    @State private var confirmRestart = false
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var image: UIImage?
-    @State private var plans: [FloorPlan] = []
-    @State private var name = "Моя квартира".tr
-    @State private var error: String?
-
-    private var busy: Bool { object.map { drafts.reading.contains($0) } ?? false }
-    private var step: Int { plans.isEmpty ? (image == nil ? 0 : 1) : 2 }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                StepsBar(steps: ["Картинка плана", "ИИ читает", "Проверьте"], current: step,
-                         hint: step == 0 ? "сфотографируйте план или выберите скриншот — затем «Прочитать план»" : (step == 1 ? "ждите 20–40 секунд" : "проверьте комнаты и размеры — затем «Создать квартиру»"))
-                HStack(alignment: .top, spacing: 14) {
-                    GradientIconTile("doc.viewfinder", palette: .violet, size: 52)
-                    Text("Сфотографируйте или выберите план квартиры: от застройщика, БТИ или нарисованный от руки с размерами. ИИ найдёт комнаты, стены, двери и окна — получится квартира для дизайна, 3D и сметы.")
-                        .captionStyle().fixedSize(horizontal: false, vertical: true)
-                }
-                StepCard(number: 1, title: "Картинка плана") {
-                    if let image {
-                        Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity).frame(maxHeight: 320)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .transition(.scale(scale: 0.96).combined(with: .opacity))
-                    }
-                    PhotosPicker(selection: $pickerItem, matching: .images) {
-                        SecondaryActionLabel(title: image == nil ? "Выбрать план из Фото" : "Другая картинка", icon: "photo.on.rectangle")
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                    // Пока ИИ читает этот план, картинку не меняем: ответ придёт про неё. Готовый результат — сначала «Начать заново».
-                    .disabled(busy || !plans.isEmpty)
-                    Text("Лучше всего — ровный снимок сверху, где видны размеры или площади комнат.").font(.footnote).foregroundStyle(Theme.muted)
-                }
-                if busy, plans.isEmpty {
-                    // Черновик чтения держит объект, а не экран: вернулись — результат уже здесь.
-                    AIWaitCard(.planPhoto, stage: "Находим комнаты и размеры")
-                } else if image != nil, plans.isEmpty {
-                    StepCard(number: 2, title: "ИИ читает план") {
-                        PrimaryButton(title: "Прочитать план", icon: "wand.and.stars") { Task { await read() } }
-                        PaidNote(kind: "json")
-                    }
-                }
-                if let error { Label(error.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
-                if !plans.isEmpty {
-                    StepCard(number: 3, title: "Проверьте комнаты") {
-                        Text(restored ? "Это сохранённый результат прошлого чтения — платить второй раз не нужно."
-                                      : "Результат сохранён: можно выйти и вернуться к нему позже.")
-                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                        TextField("Название квартиры", text: $name)
-                            .padding(12).fieldSurface()
-                        ForEach(Array(plans.enumerated()), id: \.element.id) { index, plan in
-                            HStack(spacing: 12) {
-                                GradientIconTile("square.dashed", palette: IconPalette.cycle(index), size: 34)
-                                Text(plan.name.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                Spacer()
-                                Text(Units.area(plan.netFloorArea)).font(.subheadline).foregroundStyle(Theme.muted).monospacedDigit()
-                            }
-                            .appearStagger(index: index)
-                        }
-                        Text(String(format: "Всего: %@. Сверьте с площадью на плане — если не совпадает, поправьте стены в «Исправить план» каждой комнаты.".tr,
-                                    Units.area(plans.reduce(0) { $0 + $1.netFloorArea })))
-                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                        PrimaryButton(title: "Создать квартиру", icon: "checkmark.circle") { create() }
-                        Button { confirmRestart = true } label: { SecondaryActionLabel(title: "Начать заново", icon: "arrow.counterclockwise") }
-                            .buttonStyle(PremiumPressStyle())
-                    }
-                }
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .screenBackground(mesh: false)
-        .navigationTitle("План по картинке").navigationBarTitleDisplayMode(.inline)
-        .hidesFloatingTabBar()
-        .onAppear {
-            drafts.watching += 1
-            if object == nil { object = store.activeProjectID ?? AppStore.looseWorkID }
-            restore()
-        }
-        .onDisappear { drafts.watching -= 1 }
-        .showsResult(plans.isEmpty ? nil : ResultAddress(.planImage, object: object))
-        // Чтение, начатое до выхода с экрана, закончилось — показываем его результат или ошибку.
-        .onChange(of: busy) { _, now in if !now { restore() } }
-        .confirmationDialog("Удалить прочитанный план? Новое чтение — снова платно.", isPresented: $confirmRestart, titleVisibility: .visible) {
-            Button("Удалить и начать заново", role: .destructive) { restart() }
-            Button("Отмена", role: .cancel) {}
-        }
-        .onChange(of: pickerItem) { _, item in
-            Task {
-                guard let item else { return }
-                guard let data = try? await item.loadTransferable(type: Data.self), let picked = UIImage(data: data) else {
-                    error = "Не удалось открыть фото. Проверьте интернет (снимок может быть в iCloud) или выберите другое."
-                    return
-                }
-                guard !busy else { return }
-                image = picked
-                plans = []
-                error = nil
-            }
-        }
-    }
-
-    private func restore() {
-        guard let object, plans.isEmpty, !busy else { return }
-        if let failure = drafts.failures[object] { error = failure; drafts.failures[object] = nil }
-        guard let draft = PlanImageDraft.load(object) else { return }
-        let apartment = draft.reading.apartment.flatMap { $0.isEmpty ? nil : $0 } ?? name
-        let made = PlanFromImage.plans(draft.reading, apartment: apartment)
-        guard !made.isEmpty else { return }
-        name = apartment
-        if let saved = draft.image { image = saved }
-        restored = true
-        error = nil
-        withAnimation(.snappy) { plans = made }
-    }
-
-    private func restart() {
-        if let object { PlanImageDraft.clear(object) }
-        withAnimation(.snappy) { plans = []; image = nil; pickerItem = nil }
-        restored = false
-        error = nil
-    }
-
-    private func read() async {
-        guard let image, let object, !busy else { return }
-        guard let engine = store.claudeClient else { error = "ИИ сейчас недоступен — проверьте интернет.".tr; return }
-        error = nil
-        drafts.begin(object)
-        do {
-            let answer = try await engine.structuredAnswer(system: PlanFromImage.system,
-                                                           turns: [ClaudeTurn(role: .user, text: "Прочитай этот план: все помещения с размерами, двери и окна.", image: image)],
-                                                           toolName: "floor_plan", toolDescription: "Помещения плана в метрах: контуры, двери, окна",
-                                                           schema: PlanFromImage.schema, maxTokens: 8000)
-            let reading = try JSONDecoder().decode(PlanReading.self, from: answer.data)
-            if let apartment = reading.apartment, !apartment.isEmpty { name = apartment }
-            let made = PlanFromImage.plans(reading, apartment: name)
-            guard !made.isEmpty else { error = "На картинке не удалось найти комнаты. Снимите план ровнее и крупнее.".tr; drafts.end(object, failure: error); return }
-            // Оплаченный ответ — сразу на диск: выход с экрана, звонок или закрытие приложения его не теряют.
-            PlanImageDraft.save(answer: answer.data, image: image, object: object)
-            withAnimation(.snappy) { plans = made }
-            drafts.end(object)
-            Haptics.success()
-        } catch {
-            self.error = error.localizedDescription
-            drafts.end(object, failure: error.localizedDescription)
-            // Экран открыт — ошибка уже на нём; ушли — скажет общее сообщение.
-            if drafts.watching > 0 { HelperCenter.shared.noted(error, action: "План по картинке") } else { HelperCenter.shared.failed(error, action: "План по картинке") }
-        }
-    }
-
-    private func create() {
-        let apartment = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Моя квартира".tr : name
-        let rooms = plans.map { plan -> FloorPlan in var p = plan; p.apartmentName = apartment; return p }
-        store.floorPlans.append(contentsOf: rooms.map { $0.measured(.photo) })
-        if let object { PlanImageDraft.clear(object) }
-        store.track("plan_from_image")
-        Haptics.success()
-        if let id = rooms.first?.apartmentID { store.apartmentToOpen = id }
-        dismiss()
-    }
+    func end(_ object: UUID, failure: SavedFailure? = nil) { failures[object] = failure; reading.remove(object) }
 }
 
 // MARK: - Отделка дизайна руками: цвет стен, пол и потолок — для 3D, прогулки и фотореализма.

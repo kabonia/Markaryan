@@ -735,7 +735,7 @@ private struct WorkDiarySection: View {
         VStack(alignment: .leading, spacing: 12) {
             DashHeader(title: "Фото‑дневник",
                        link: store.projectPhotos.isEmpty ? "Открыть" : String(format: "Все %lld".tr, store.projectPhotos.count)) {
-                ProjectPhotoDiaryView()
+                FilesView()
             }
             if store.projectPhotos.isEmpty {
                 Text("Скрытые работы и этапы на фото").font(.footnote).foregroundStyle(Theme.muted)
@@ -743,7 +743,7 @@ private struct WorkDiarySection: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(store.projectPhotos.prefix(12)) { photo in
-                            NavigationLink { ProjectPhotoDiaryView() } label: {
+                            NavigationLink { FilesView() } label: {
                                 LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: 300)
                                     .frame(width: 96, height: 96)
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

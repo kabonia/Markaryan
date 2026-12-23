@@ -1681,8 +1681,8 @@ struct PlanEditorView: View {
         ShareLink(item: PlanMeasurementsView.shareText(plan)) { SecondaryActionLabel(title: "Отправить размеры текстом", icon: "square.and.arrow.up") }
             .buttonStyle(PremiumPressStyle())
         MaketActionGroup {
-            NavigationLink { PlanMaterialsView(plan: plan) } label: {
-                MaketActionRowLabel(symbol: "function", title: "Посчитать материалы", detail: "размеры комнаты уже подставлены")
+            PlaceLink(place: .materialsRoom(plan.id)) {
+                MaketActionRowLabel(symbol: "function", title: "Сколько купить", detail: "размеры комнаты уже подставлены")
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
         }

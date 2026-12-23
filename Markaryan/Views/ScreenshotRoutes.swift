@@ -354,7 +354,7 @@ enum ScreenshotRoute {
             NavigationStack { HouseTwinEntry(result: Self.sampleHouse(), section: .sizes) }
         } else if route == "renderresult" { NavigationStack { RenderResultView(image: UIImage(named: "DemoPinesHero") ?? UIImage(), title: "Дом в соснах") }
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
-        } else if route == "myfiles" { NavigationStack { MyFilesView() }
+        } else if route == "myfiles" { NavigationStack { FilesView(.mine) }
         } else if route == "walkhero" { ScrollView { WalkthroughHeroCard().padding(20) }.screenBackground()
         } else if route == "siri" {
             SmetaSiriGuideView()
@@ -933,7 +933,7 @@ private struct MaketA2Route: View {
             } else {
                 switch route {
                 case "docs": NavigationStack { MaketObjectDocsView() }
-                case "renders": NavigationStack { MaketObjectRendersView() }
+                case "renders": NavigationStack { FilesView(.pictures) }
                 case "variants": NavigationStack { MaketObjectVariantsView() }
                 case "room": if let room = store.floorPlans.first { PlaceRoute(place: .room(room.id, .design)) }
                 case "flat": PlaceRoute(place: .objectMap)

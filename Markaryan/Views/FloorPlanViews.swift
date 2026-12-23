@@ -249,8 +249,8 @@ struct PlanMeasurementsView: View {
                     }
                     .padding(16).panelCard(20)
                 }
-                NavigationLink { PlanMaterialsView(plan: plan) } label: {
-                    AppTabRow(icon: "function", title: "Посчитать материалы", subtitle: "Плитка, стяжка, штукатурка, краска, гипсокартон — по размерам скана")
+                PlaceLink(place: .materialsRoom(plan.id)) {
+                    AppTabRow(icon: "function", title: "Сколько купить", subtitle: "Плитка, краска, клей и всё к ним — по размерам комнаты")
                 }
                 .buttonStyle(PremiumCardPressStyle())
                 ShareLink(item: Self.shareText(plan)) { SecondaryActionLabel(title: "Отправить обмеры текстом", icon: "square.and.arrow.up") }
@@ -278,44 +278,6 @@ struct PlanMeasurementsView: View {
         lines += ["", String(format: "Скан и обмеры — приложение %@. Перед закупкой перепроверьте ключевые размеры рулеткой.".tr, Brand.name)]
         return lines.joined(separator: "\n")
     }
-}
-
-struct PlanMaterialsView: View {
-    let plan: FloorPlan
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Размеры уже подставлены из плана: пол \(format(plan.netFloorArea)) м², стены \(format(plan.perimeter * plan.ceilingHeight)) м², окна и двери \(format(plan.openingsArea)) м².")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-                ForEach(Array(PlanMaterials.calculations(plan).enumerated()), id: \.element.id) { index, item in
-                    NavigationLink {
-                        CalculatorView(kind: item.kind, initialValues: item.values, measurementNote: "Размеры взяты из плана комнаты. Перепроверьте их перед закупкой.")
-                    } label: {
-                        HStack(spacing: 12) {
-                            GradientIconTile(item.kind.icon, palette: IconPalette.cycle(index), size: 40)
-                            Text(item.title.tr).font(.cardTitleSmall).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
-                        }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-                        .softCard(radius: 18)
-                    }
-                    .buttonStyle(PremiumCardPressStyle())
-                    .appearStagger(index: index)
-                }
-                InfoNote(text: "Перед закупкой перепроверьте ключевые размеры рулеткой.")
-            }
-            .padding(20)
-            .readableWidth()
-        }
-        .background(Theme.background)
-        .navigationTitle("Материалы и смета").helperScreen("Материалы и смета")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func format(_ value: Double) -> String { CalculationEngine.format((value * 10).rounded() / 10) }
 }
 
 extension FloorPlanCanvas {

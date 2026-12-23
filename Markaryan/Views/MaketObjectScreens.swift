@@ -5,124 +5,6 @@ import UIKit
 // Каждый — про открытый объект целиком: что уже есть и откуда сделать новое. Ничего не считают сами — ведут в
 // настоящие места: страница комнаты (дизайн, варианты, рендер), «Экспорт и отправка», смета по документам, приёмка.
 
-/// Рендеры объекта: визуализации, добавленные в объект, «как станет» по комнатам и картинки ИИ из «Фото и файлов».
-/// Ниже — комнаты: у каждой «Сделать рендер» ведёт на страницу комнаты, где рендер и запускается.
-struct MaketObjectRendersView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-
-    struct Shot: Identifiable {
-        let id: String
-        let image: UIImage
-        /// Уже переведённая подпись.
-        let caption: String
-    }
-
-    @State private var shots: [Shot] = []
-    @State private var loaded = false
-    @State private var opened: Shot?
-    @State private var room: UUID?
-    @State private var launch: ShowcaseItem?
-    @State private var watch: ShowcaseStart?
-
-    private var plans: [FloorPlan] { store.floorPlans.sorted { $0.createdAt < $1.createdAt } }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // Пункт один — правая кнопка сразу открывает «Фото 360°» и подписана, без меню «…».
-                MaketTopBar(title: "Рендер".tr, subtitle: store.projectDisplayName + (shots.isEmpty ? "" : " · \(shots.count)"),
-                            trailingSymbol: "pano", trailingCaption: "Фото 360°",
-                            trailingAction: { launch = ShowcaseItem.all.first { $0.id == "live360" } },
-                            back: { dismiss() }) {
-                    Button { launch = ShowcaseItem.all.first { $0.id == "live360" } } label: { Label("Фото 360°", systemImage: "pano") }
-                }
-                if loaded && shots.isEmpty {
-                    MaketObjectEmptyCard(icon: "render", title: "Рендеров пока нет",
-                                         text: plans.isEmpty ? "Снимите комнату — и сделайте её рендер в выбранном стиле."
-                                                             : "Выберите комнату ниже — рендер покажет, как она будет выглядеть.")
-                } else {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        ForEach(shots) { shot in
-                            Button { opened = shot } label: {
-                                Color.clear
-                                    .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                                    .overlay { Image(uiImage: shot.image).resizable().scaledToFill() }
-                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                    .overlay(alignment: .bottomLeading) {
-                                        Text(shot.caption).font(.footnote.weight(.semibold)).foregroundStyle(Color.white)
-                                            .lineLimit(1)
-                                            .padding(.horizontal, 8).padding(.vertical, 4)
-                                            .background(Theme.heroShade, in: MaketPlate())
-                                            .padding(8)
-                                    }
-                            }
-                            .buttonStyle(PressScaleStyle(scale: 0.97))
-                            .accessibilityLabel(Text(shot.caption))
-                        }
-                    }
-                }
-                if !plans.isEmpty {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("Сделать рендер комнаты").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                            .accessibilityAddTraits(.isHeader)
-                        MaketInfoButton("Что такое рендер",
-                                        text: "Картинка комнаты, похожая на фотографию: ваши стены, окна и выбранный дизайн. Делает ИИ, за кредиты — цена видна до запуска.")
-                    }
-                    .padding(.top, 6)
-                    Text("Нажмите на комнату: откроется её страница, там рендер и запускается. Без дизайна сначала подберите стиль.")
-                        .font(.footnote).foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    VStack(spacing: 10) {
-                        ForEach(plans) { plan in
-                            MaketObjectRoomRow(plan: plan, detail: plan.proposals.isEmpty ? "сначала дизайн" : "дизайн готов",
-                                               action: plan.proposals.isEmpty ? "Дизайн" : "Рендер") { room = plan.id }
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
-            .readableWidth()
-        }
-        .scrollIndicators(.hidden)
-        .background { MeshBackground().ignoresSafeArea() }
-        .toolbar(.hidden, for: .navigationBar)
-        .helperScreen("Рендер объекта")
-        .navigationDestination(item: $room) { PlaceView(.room($0, .design)) }
-        .modifier(FeatureLauncher(open: $launch, watch: $watch))
-        .sheet(item: $opened) { shot in RenderResultView(image: shot.image, title: shot.caption) }
-        .task(id: store.activeProjectID) { await load() }
-    }
-
-    /// Картинки читаются с диска в фоне, один раз на открытие экрана (и при смене объекта).
-    private func load() async {
-        let object = store.activeProjectID
-        let links = object.map { ObjectLinks.shared.items(in: $0, kind: .picture) } ?? []
-        let rooms = plans.map { ($0.id, $0.name.tr) }
-        let photos = store.projectPhotos.filter(ObjectMediaView.isAI).sorted { $0.createdAt > $1.createdAt }
-            .compactMap { photo in store.projectPhotoURL(photo).map { (photo.id, $0, photo.caption) } }
-        let found = await Task.detached(priority: .userInitiated) { () -> [Shot] in
-            var out: [Shot] = []
-            for (id, name) in rooms {
-                if let image = RoomLookStore.load(id) { out.append(Shot(id: "look-\(id)", image: image, caption: name)) }
-            }
-            for link in links {
-                if let image = ObjectPictures.load(link.itemID) {
-                    out.append(Shot(id: "link-\(link.itemID)", image: image, caption: link.title))
-                }
-            }
-            for (id, url, caption) in photos.prefix(40) {
-                if let image = UIImage(contentsOfFile: url.path) {
-                    out.append(Shot(id: "photo-\(id)", image: image, caption: caption.tr))
-                }
-            }
-            return out
-        }.value
-        shots = found
-        loaded = true
-    }
-}
-
 /// Варианты дизайна объекта: по каждой комнате — сколько вариантов и в каких стилях; касание открывает страницу
 /// комнаты, где варианты сравнивают, выбирают и делают новые.
 struct MaketObjectVariantsView: View {
@@ -313,7 +195,7 @@ struct MaketObjectDocsView: View {
         .toolbar(.hidden, for: .navigationBar)
         .helperScreen("Документы объекта")
         .navigationDestination(item: $estimate) { DocEstimateResultLoader(id: $0) }
-        .navigationDestination(isPresented: $media) { ObjectMediaView() }
+        .navigationDestination(isPresented: $media) { FilesView() }
         .modifier(FeatureLauncher(open: $launch, watch: $watch))
         .sheet(isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } })) {
             ExportSendSheet(planID: nil, formats: export ?? [.smeta, .act])
@@ -382,34 +264,5 @@ struct MaketObjectEmptyCard: View {
         .padding(22)
         .frame(maxWidth: .infinity)
         .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-    }
-}
-
-/// Строка комнаты: миниатюра, название, площадь и подпись, справа — действие капсулой.
-struct MaketObjectRoomRow: View {
-    let plan: FloorPlan
-    /// Русские ключи.
-    let detail: String
-    let action: String
-    let run: () -> Void
-
-    var body: some View {
-        Button { Haptics.tap(); run() } label: {
-            HStack(spacing: 12) {
-                MaketRoomThumb(planID: plan.id, size: 48)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plan.name.tr).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(Units.area(plan.area, digits: 1) + " · " + detail.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                Text(action.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 14).frame(height: 34)
-                    .background(Theme.accentGradient, in: MaketPlate())
-                    .fixedSize()
-            }
-            .padding(12)
-            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
     }
 }

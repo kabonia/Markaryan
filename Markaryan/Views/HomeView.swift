@@ -382,7 +382,7 @@ struct ProjectHubView: View {
                 ProjectHubRow(icon: "checklist", title: "Задачи команды", subtitle: store.projectTasks.isEmpty ? "Поставьте задачу и укажите ответственного" : "Открыто: \(store.projectTasks.filter { $0.status != .done }.count) · готово: \(store.projectTasks.filter { $0.status == .done }.count)")
             }.buttonStyle(PremiumCardPressStyle())
             NavigationLink { ProjectBudgetTrackerView() } label: { ProjectHubRow(icon: "chart.line.uptrend.xyaxis", title: "Бюджет объекта", subtitle: "План, факт и остаток по каждому этапу") }.buttonStyle(PremiumCardPressStyle())
-            NavigationLink { ProjectPhotoDiaryView() } label: { ProjectHubRow(icon: "photo.stack", title: "Фото‑дневник", subtitle: store.projectPhotos.isEmpty ? "Фиксируйте этапы и скрытые работы" : "Фото на объекте: \(store.projectPhotos.count)") }.buttonStyle(PremiumCardPressStyle())
+            NavigationLink { FilesView() } label: { ProjectHubRow(icon: "photo.stack", title: "Фото‑дневник", subtitle: store.projectPhotos.isEmpty ? "Фиксируйте этапы и скрытые работы" : "Фото на объекте: \(store.projectPhotos.count)") }.buttonStyle(PremiumCardPressStyle())
             NavigationLink { ObjectPassportView() } label: { ProjectHubRow(icon: "house.and.flag", title: "Данные объекта", subtitle: "Название, район, площадь и текущий этап") }.buttonStyle(PremiumCardPressStyle())
             NavigationLink { ConstructionDiaryView() } label: { ProjectHubRow(icon: "text.book.closed", title: "Журнал решений", subtitle: store.diary.isEmpty ? "Договорённости, даты, комментарии" : "Записей: \(store.diary.count)") }.buttonStyle(PremiumCardPressStyle())
             NavigationLink { ChecklistView() } label: { ProjectHubRow(icon: "checkmark.shield", title: "Чек‑листы контроля", subtitle: "Перед стартом, во время работ и при приёмке") }.buttonStyle(PremiumCardPressStyle())
@@ -512,76 +512,6 @@ struct ProjectBudgetTrackerView: View {
             }))
             .keyboardType(.numberPad)
             .padding(10).background(Theme.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
-
-struct ProjectPhotoDiaryView: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var item: PhotosPickerItem?
-    @State private var caption = ""
-    @State private var error: String?
-    @State private var showCamera = false
-    @State private var cameraImage: UIImage?
-    @State private var pendingDelete: ProjectPhoto?
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                SectionTitle(eyebrow: "Объект в динамике", title: "Фото‑дневник")
-                Text("Добавляйте фото выполненных этапов, скрытых работ и согласованных решений. Они останутся на вашем iPhone.").font(.subheadline).foregroundStyle(Theme.muted)
-                VStack(alignment: .leading, spacing: 12) {
-                    TextField("Подпись к фото, например: армирование плиты", text: $caption).padding(14).panelCard(14)
-                    HStack(spacing: 10) {
-                        PhotosPicker(selection: $item, matching: .images) { Label("Из галереи", systemImage: "photo.badge.plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.onAccent).background(Theme.fill, in: RoundedRectangle(cornerRadius: 15, style: .continuous)) }.buttonStyle(.plain)
-                        Button { showCamera = true } label: { Label("Снять", systemImage: "camera.fill").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(15).foregroundStyle(Theme.ink).panelCard(15, fill: Theme.panelRaised) }
-                            .buttonStyle(.plain)
-                            .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                    }
-                }
-                if let error { Label(error.tr, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Theme.danger) }
-                if store.projectPhotos.isEmpty { MaketEmptyState(clip: "photo", title: "Пока нет фото", text: "Сохраните первый этап, чтобы вести историю объекта.") }
-                else {
-                    LazyVStack(spacing: 16) {
-                        ForEach(store.projectPhotos) { photo in
-                            VStack(alignment: .leading, spacing: 10) {
-                                LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: 1000)
-                                    .frame(height: 220).frame(maxWidth: .infinity).clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) { Text(photo.caption.isEmpty ? "Этап строительства" : photo.caption).font(.headline); Text(photo.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(Theme.muted) }
-                                    Spacer()
-                                    if let url = store.projectPhotoURL(photo) { ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }.padding(.trailing, 6) }
-                                    Button(role: .destructive) { pendingDelete = photo } label: { Image(systemName: "trash").tapArea(12) }.accessibilityLabel("Удалить фото")
-                                }
-                            }.padding(12).panelCard(20)
-                        }
-                    }
-                }
-            }.padding(20)
-            .readableWidth()
-        }.background { MeshBackground() }.navigationTitle("Фото‑дневник").helperScreen("Фото‑дневник").navigationBarTitleDisplayMode(.inline)
-            .onChange(of: item) { _, selected in Task { await importPhoto(selected) } }
-            .sheet(isPresented: $showCamera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() }
-            .onChange(of: cameraImage) { _, image in
-                guard let image else { return }
-                save(image); cameraImage = nil
-            }
-            .confirmationDialog("Удалить фото из дневника?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), titleVisibility: .visible) {
-                Button("Удалить", role: .destructive) {
-                    if let photo = pendingDelete, let index = store.projectPhotos.firstIndex(where: { $0.id == photo.id }) { store.deleteProjectPhotos(at: IndexSet(integer: index)) }
-                    pendingDelete = nil
-                }
-            }
-    }
-    private func save(_ image: UIImage) {
-        do { try store.addProjectPhoto(image, caption: caption); caption = ""; error = nil; Haptics.success() }
-        catch { self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Добавить фото") }
-    }
-    private func importPhoto(_ selected: PhotosPickerItem?) async {
-        guard let selected else { return }
-        do {
-            guard let data = try await selected.loadTransferable(type: Data.self), let image = UIImage(data: data) else { throw ProjectPhotoError.encoding }
-            save(image); item = nil
-        } catch { self.error = error.localizedDescription; HelperCenter.shared.noted(error, action: "Добавить фото") }
     }
 }
 

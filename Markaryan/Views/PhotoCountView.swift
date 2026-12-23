@@ -630,6 +630,7 @@ struct LiveCountCameraView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var session: CountSession
+    @ObservedObject private var billing = BillingCenter.shared
     @StateObject private var camera = CountCameraController()
     @State private var flash = false
 
@@ -647,17 +648,13 @@ struct LiveCountCameraView: View {
                 }
             }
             Color.white.opacity(flash ? 0.6 : 0).ignoresSafeArea().allowsHitTesting(false)
-            // Framing guide
-            RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: [8, 6]))
-                .padding(.horizontal, 24).padding(.vertical, 170).allowsHitTesting(false)
-
             VStack(spacing: 12) {
                 HStack {
                     CircleGlassButton("xmark", label: "Закрыть камеру", tone: .dark) { dismiss() }
                     if camera.authorized { TorchButton() }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(session.detectedName.isEmpty ? "Итого" : session.detectedName).font(.footnote.weight(.bold))
+                        Text(session.detectedName.isEmpty ? "Итого".tr : session.detectedName).font(.footnote.weight(.bold))
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text("\(session.total)").font(.system(size: 34, weight: .bold, design: .default)).monospacedDigit().contentTransition(.numericText())
                             Text("шт.").font(.subheadline.weight(.semibold))
@@ -668,9 +665,10 @@ struct LiveCountCameraView: View {
                     .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous), tone: .dark)
                 }
                 .padding(.horizontal, 16)
-                Text(session.parts.isEmpty ? "Наведите на пачку или кучу и сделайте снимок" : "Сдвиньтесь к следующей части без перекрытия и снимите ещё").font(.footnote.weight(.medium))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 8).glassSurface(in: MaketPlate(), tone: .dark)
+                Text(hint.tr).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+                    .foregroundStyle(Theme.onScene)
+                    .padding(.horizontal, 14).padding(.vertical, 10).glassSurface(in: MaketPlate(), tone: .dark)
+                    .padding(.horizontal, 16)
                 Spacer()
                 if !session.parts.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -681,6 +679,10 @@ struct LiveCountCameraView: View {
                         }
                         .padding(.horizontal, 16)
                     }
+                }
+                if billing.me?.enabled == true {
+                    Text(verbatim: String(format: "1 снимок — %@".tr, billing.price(.photoCount).text)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.onScene)
+                        .padding(.horizontal, 12).padding(.vertical, 6).background(Theme.darkGlass, in: MaketPlate())
                 }
                 HStack {
                     Spacer().frame(width: 70)
@@ -695,7 +697,7 @@ struct LiveCountCameraView: View {
                     .accessibilityLabel("Снять часть")
                     Spacer()
                     Button { dismiss() } label: {
-                        Text("Готово").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent).frame(width: 76, height: 44).background(Theme.accentGradient, in: MaketPlate())
+                        Text("Готово").font(.headline).foregroundStyle(Theme.onAccent).frame(width: 84, height: 48).background(Theme.fill, in: MaketPlate())
                     }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 24)
@@ -703,10 +705,20 @@ struct LiveCountCameraView: View {
             .padding(.top, 8)
         }
         .onAppear {
-            camera.onPhoto = { image in session.add(image, store: store) }
+            camera.onPhoto = { image in
+                // Дороже показанного снимок не спишется.
+                let launch = AILaunch(.photoCount, price: billing.price(.photoCount))
+                Task { await launch.run { session.add(image, store: store) } }
+            }
             camera.start()
         }
         .onDisappear { camera.stop() }
+    }
+
+    /// Одна подсказка за раз: сначала то, что мешает считать.
+    private var hint: String {
+        if session.needsTopUp { return "Не хватает кредитов — снимки сохранятся, посчитаете после пополнения" }
+        return session.parts.isEmpty ? "Наведите на пачку или кучу и сделайте снимок" : "Сдвиньтесь к следующей части без перекрытия и снимите ещё"
     }
 
     private func shoot() {

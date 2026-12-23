@@ -30,6 +30,8 @@ struct SourcePicker: View {
     var limit = 1
     /// Ещё и файл: картинка или PDF — страницами.
     var files = false
+    /// Сколько страниц взять из PDF; nil — столько же, сколько снимков.
+    var pages: Int? = nil
     /// Снимок уже есть: вместо трёх кнопок — одна белая с меню («Добавить страницу»).
     var more: String? = nil
     let pick: ([PickedPhoto]) -> Void
@@ -38,7 +40,7 @@ struct SourcePicker: View {
 
     var body: some View {
         Group { if let more { menu(more) } else { buttons } }
-            .photoSource($source, limit: limit, pick: pick)
+            .photoSource($source, limit: limit, pages: pages, pick: pick)
     }
 
     private var buttons: some View {
@@ -81,14 +83,15 @@ struct PhotoSourceItems: View {
 
 extension View {
     /// Камера, галерея и файлы для своих кнопок: поставили `source` — открылось; снимки придут в `pick`, уже уменьшенные до 2 560 px.
-    func photoSource(_ source: Binding<PhotoSource?>, limit: Int = 1, pick: @escaping ([PickedPhoto]) -> Void) -> some View {
-        modifier(PhotoSourceModifier(source: source, limit: limit, pick: pick))
+    func photoSource(_ source: Binding<PhotoSource?>, limit: Int = 1, pages: Int? = nil, pick: @escaping ([PickedPhoto]) -> Void) -> some View {
+        modifier(PhotoSourceModifier(source: source, limit: limit, pages: pages ?? limit, pick: pick))
     }
 }
 
 private struct PhotoSourceModifier: ViewModifier {
     @Binding var source: PhotoSource?
     let limit: Int
+    let pages: Int
     let pick: ([PickedPhoto]) -> Void
 
     @State private var camera = false
@@ -152,7 +155,7 @@ private struct PhotoSourceModifier: ViewModifier {
 
     private func read(_ url: URL) {
         reading = true
-        let limit = limit
+        let limit = pages
         Task {
             let pages = await Task.detached(priority: .userInitiated) { HouseBuildBox(value: PickedPhoto.pages(url, limit: limit)) }.value
             reading = false

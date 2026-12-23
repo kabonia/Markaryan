@@ -1,31 +1,42 @@
 import SwiftUI
 
-/// Расчёт материалов комнаты по скану: выбираете работы — получаете плитку по раскладке, клей, затирку, маяки,
-/// штукатурку, стяжку, гидроизоляцию, краску… с упаковками и нормами; при желании — цены вашего города.
+// MARK: - «Сколько купить»: материалы одной комнаты
+// Что на полу и на стенах → упаковки, клей, грунт с нормами → по желанию цены города. Расчёт — Core/RoomMaterials.swift, купленные
+// цены живут в `MaterialPrices`: сменили работы — сумма пересчиталась, заново искать не нужно.
+
 struct RoomMaterialsView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
+    @ObservedObject private var prices = MaterialPrices.shared
     let plan: FloorPlan
-    /// Встроено в страницу комнаты (без своей прокрутки и заголовка, размеры уже показаны выше).
+    /// Внутри страницы комнаты: без своей прокрутки, шапки и закреплённых кнопок.
     var embedded = false
     @State private var works: RoomWorks
     @State private var room: RoomKind
-    @State private var estimate: MarketEstimate?
-    @State private var pricing = false
-    @State private var priceError: String?
-    @State private var addedToBudget = false
+    /// Раскрыты черновые работы, цены материалов, калькуляторы.
+    @State private var roughOpen = false
+    @State private var goodsOpen = false
+    @State private var calculatorsOpen = false
 
     private static let floorFormats = ["200×200", "300×300", "300×600", "600×600", "600×1200", "800×800"]
     private static let wallFormats = ["200×200", "200×400", "250×400", "300×600", "600×600", "600×1200"]
+    private static let kinds: [RoomKind] = [.bathroom, .kitchen, .living, .bedroom, .hall, .garage]
 
-    // Визуализация с этими материалами.
+    // Рендер с этой отделкой.
     @State private var look = RoomLook()
     @State private var rendering = false
     @State private var render: UIImage?
-    /// «Готово за 49 с» под визуализацией (только что нарисованной).
+    /// «Готово за 49 с» под только что нарисованной картинкой.
     @State private var renderTime: String?
     @State private var renderError: String?
-    @State private var openedRender = false
     @State private var before: UIImage?
+    @State private var viewing: Picture?
+
+    private struct Picture: Identifiable {
+        let id = UUID()
+        let image: UIImage
+    }
 
     init(plan: FloorPlan, embedded: Bool = false) {
         self.plan = plan
@@ -36,178 +47,389 @@ struct RoomMaterialsView: View {
         if let saved = AppStore.legacyRoomWorks(plan.id) {
             _works = State(initialValue: saved)
         } else {
-            _works = State(initialValue: RoomWorks.suggested(for: kind, design: plan.proposals.last))
+            _works = State(initialValue: RoomWorks.suggested(for: kind, design: plan.chosenProposal))
         }
     }
 
     private var groups: [MaterialGroup] { RoomMaterials.calculate(plan, works: works) }
     private var surfaces: RoomSurfaces { RoomMaterials.surfaces(plan) }
+    private var city: String? { store.projectCityOrNil }
 
     @ViewBuilder var body: some View {
+        let groups = self.groups, fit = prices.fit(plan.id, groups)
         if embedded {
-            panel
+            panel(groups, fit)
         } else {
-            ScrollView { panel.padding(20).readableWidth() }
-                .screenBackground(mesh: false)
-                .navigationTitle("Расчёт материалов")
-                .featureIntro(.roomMaterials)
-                .navigationBarTitleDisplayMode(.inline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    header
+                    panel(groups, fit)
+                }
+                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
+                .readableWidth()
+            }
+            .screenBackground()
+            .toolbar(.hidden, for: .navigationBar)
+            .hidesFloatingTabBar()
+            .helperScreen("Сколько купить")
+            .modifier(PinnedBar(shown: !groups.isEmpty) { bar(groups, fit) })
         }
     }
 
-    private var panel: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if !embedded { summary }
-            roomPicker
-            worksSection
-            results
-            actions
-            if let estimate { priceSection(estimate) }
+    private func panel(_ groups: [MaterialGroup], _ fit: MaterialPriceFit?) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            finishes
+            if groups.isEmpty {
+                MaketEmptyState(clip: "bag", title: "Выберите, что на полу и на стенах", text: "Посчитаем плитку, краску, клей и всё к ним — упаковками.")
+            } else {
+                money(groups, fit)
+                goods(groups)
+            }
+            rough
             if !groups.isEmpty { visualSection }
-            InfoNote(text: "Нормы — типовые нормы производителей (Ceresit, Knauf, Litokol) и СП 71.13330. Плитка посчитана раскладкой по вашей комнате, с запасом 10 %. Толщины слоёв зависят от кривизны стен и пола — проверьте их правилом перед закупкой.")
+            calculators
+            Text("Количество — по нормам производителей (Ceresit, Knauf, Litokol) и строительным нормам, плитка — раскладкой по комнате с запасом 10 %. Перед закупкой проверьте стены и пол правилом: от кривизны зависит толщина слоя.")
+                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            if embedded, !groups.isEmpty { bar(groups, fit) }
         }
         .onChange(of: works) { _, value in
             // Работы комнаты — в объекте (синхронизация, резервная копия, удаление вместе с комнатой).
             store.setRoomWorks(value, for: plan.id)
-            estimate = nil; addedToBudget = false
         }
         .onAppear {
             // Объект — главный источник (соавтор мог поменять работы); UserDefaults в init — запасной на один выпуск.
             if let saved = store.roomWorks(for: plan.id), saved != works { works = saved }
             if render == nil { render = RoomLookStore.load(plan.id); before = RoomLookStore.loadBase(plan.id) }
         }
-        .sheet(isPresented: $openedRender) {
-            if let render { NavigationStack { RenderResultView(image: render, title: plan.name) } }
+        .fullScreenCover(item: $viewing) { NavigationStack { RenderResultView(image: $0.image, title: plan.name) } }
+    }
+
+    // MARK: Шапка и низ
+
+    @ViewBuilder private var header: some View {
+        MaketTopBar(title: "Сколько купить".tr, subtitle: plan.name.tr + " · " + Units.area(plan.area, digits: 1), back: { dismiss() }) {
+            if let text = shareLines { ShareLink(item: text) { Label("Отправить список", systemImage: "paperplane") } }
+            Button { open(.room(plan.id)) } label: { Label("Открыть комнату", systemImage: "square.split.bottomrightquarter") }
+            if store.floorPlans.count > 1 {
+                Section("Другая комната") {
+                    ForEach(store.floorPlans.filter { $0.id != plan.id }) { other in Button(other.name.tr) { open(.materialsRoom(other.id)) } }
+                }
+            }
         }
     }
 
-    // MARK: Размеры
+    private var shareLines: String? {
+        let groups = self.groups
+        return groups.isEmpty ? nil : shareText(groups, prices.fit(plan.id, groups))
+    }
 
-    private var summary: some View {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-            PlanStat(value: Units.area(surfaces.floor), title: "Пол")
-            PlanStat(value: Units.area(surfaces.wallsNet), title: "Стены без проёмов")
-            PlanStat(value: Units.length(surfaces.height), title: "Высота")
-            PlanStat(value: Units.run(surfaces.perimeter), title: plan.columns.isEmpty ? "Периметр" : "Периметр с колоннами")
-            // Двери — только с полотном (проём без двери не дверь), как в расчёте плинтуса и смете окон и дверей.
-            PlanStat(value: "\(plan.doorLeaves.count)", title: "Двери")
-            PlanStat(value: "\(surfaces.windows)", title: "Окна")
+    @ViewBuilder private func bar(_ groups: [MaterialGroup], _ fit: MaterialPriceFit?) -> some View {
+        MaketButtonRow {
+            NavigationLink { ShoppingListView(importing: .room(plan, groups: groups, prices: fit?.estimate)) } label: { MaketButtonFace(title: "В закупку", icon: "cart") }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+            ShareLink(item: shareText(groups, fit)) { MaketButtonFace(title: "Отправить", icon: "paperplane", kind: .second) }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
         }
     }
 
-    private var roomPicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            heading("Тип помещения", icon: "square.split.bottomrightquarter.fill", palette: .blue)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Array([RoomKind.bathroom, .kitchen, .living, .bedroom, .hall, .garage].enumerated()), id: \.element) { index, kind in
-                        GlassChip(kind.purposeTitle, selected: room == kind) {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                                room = kind
-                                works = RoomWorks.suggested(for: kind, design: plan.proposals.last)
-                            }
-                        }
-                        .appearStagger(index: index, step: 0.03)
-                    }
-                }
-                .padding(.vertical, 4)
+    // MARK: Что на полу, что на стенах
+
+    private enum Floor: CaseIterable { case none, tiles, laminate }
+    private enum Walls: CaseIterable { case none, paint, wallpaper, tiles }
+
+    private var floor: Floor { works.floorTiles ? .tiles : works.laminate ? .laminate : .none }
+    private var walls: Walls { works.wallTiles ? .tiles : works.wallpaper == true ? .wallpaper : works.paintWalls ? .paint : .none }
+
+    private func set(_ value: Floor) {
+        works.floorTiles = value == .tiles
+        works.laminate = value == .laminate
+    }
+
+    private func set(_ value: Walls) {
+        works.wallTiles = value == .tiles
+        works.wallpaper = value == .wallpaper ? true : nil
+        works.paintWalls = value == .paint
+    }
+
+    private var finishes: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            kindRow
+            question("Что на полу?", Units.area(surfaces.floor)) {
+                option("Плитка", clip: "tiles", on: floor == .tiles) { set(Floor.tiles) }
+                option("Ламинат", clip: "finish", on: floor == .laminate) { set(Floor.laminate) }
+                option("Не трогаем", clip: nil, on: floor == .none) { set(Floor.none) }
             }
-            Text("Набор работ подставлен для этого помещения — включите или выключите нужное.").font(.footnote).foregroundStyle(Theme.muted)
+            if works.floorTiles { formatPicker("Размер плитки", formats: Self.floorFormats, width: $works.floorTileWidthMM, length: $works.floorTileLengthMM) }
+            Divider()
+            question("Что на стенах?", Units.area(surfaces.wallsNet)) {
+                option("Краска", clip: "roller", on: walls == .paint) { set(Walls.paint) }
+                option("Обои", clip: "template", on: walls == .wallpaper) { set(Walls.wallpaper) }
+                option("Плитка", clip: "tiles", on: walls == .tiles) { set(Walls.tiles) }
+                option("Не трогаем", clip: nil, on: walls == .none) { set(Walls.none) }
+            }
+            wallDetails
+        }
+        .font(.body).foregroundStyle(Theme.ink)
+        .padding(16).softCard()
+    }
+
+    @ViewBuilder private var wallDetails: some View {
+        if works.wallTiles {
+            formatPicker("Размер плитки", formats: Self.wallFormats, width: $works.wallTileWidthMM, length: $works.wallTileLengthMM)
+            stepper("Высота облицовки", value: $works.wallTileHeight, range: 0...max(0.5, plan.ceilingHeight), step: 0.1,
+                    text: works.wallTileHeight < 0.3 ? "до потолка".tr : Units.length(works.wallTileHeight))
+            if works.wallTileHeight >= 0.3 { Toggle("Выше плитки — краска", isOn: $works.paintWalls) }
+        }
+        if works.wallpaper == true {
+            stepper("Раппорт рисунка", value: Binding(get: { works.wallpaperRapportCm ?? 0 }, set: { works.wallpaperRapportCm = $0 > 0 ? $0 : nil }),
+                    range: 0...100, step: 1, text: rapportText)
+        }
+        if works.floorTiles || works.wallTiles {
+            stepper("Шов", value: $works.jointMM, range: 1...10, step: 0.5, text: "\(ParcelRules.format(works.jointMM, digits: 1)) " + "мм".tr)
         }
     }
 
-    // MARK: Работы
+    /// Вид помещения подставляет весь набор работ — и это можно вернуть.
+    private var kindRow: some View {
+        Menu {
+            ForEach(Self.kinds, id: \.self) { kind in
+                Button { choose(kind) } label: { if kind == room { Label(kind.purposeTitle.tr, systemImage: "checkmark") } else { Text(kind.purposeTitle.tr) } }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(room.purposeTitle.tr).font(.title3.weight(.black)).foregroundStyle(Theme.ink)
+                Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text("Тип помещения"))
+        .accessibilityValue(Text(room.purposeTitle.tr))
+    }
 
-    private var worksSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            heading("Работы", icon: "hammer.fill", palette: .orange)
-            card {
-                choice("Демонтаж пола", Binding(get: { works.demolishFloor ?? .keep }, set: { works.demolishFloor = $0 }), DemolitionFloor.allCases) { $0.title }
-                Divider()
-                choice("Демонтаж стен", Binding(get: { works.demolishWalls ?? .keep }, set: { works.demolishWalls = $0 }), DemolitionWalls.allCases) { $0.title }
+    private func choose(_ kind: RoomKind) {
+        guard kind != room else { return }
+        let old = (room, works)
+        withAnimation(.snappy) {
+            room = kind
+            works = RoomWorks.suggested(for: kind, design: plan.chosenProposal)
+        }
+        UndoCenter.shared.offer("Набор работ заменён") { withAnimation(.snappy) { (room, works) = old } }
+    }
+
+    private func question<Options: View>(_ title: String, _ area: String, @ViewBuilder _ options: () -> Options) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 6)
+                Text(verbatim: area).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
             }
-            card {
-                Toggle("Плитка на пол", isOn: $works.floorTiles)
-                if works.floorTiles { formatPicker("Формат", formats: Self.floorFormats, width: $works.floorTileWidthMM, length: $works.floorTileLengthMM) }
-                Divider()
-                Toggle("Плитка на стены", isOn: $works.wallTiles)
-                if works.wallTiles {
-                    formatPicker("Формат", formats: Self.wallFormats, width: $works.wallTileWidthMM, length: $works.wallTileLengthMM)
-                    stepper("Высота облицовки", value: $works.wallTileHeight, range: 0...max(0.5, plan.ceilingHeight), step: 0.1,
-                            text: works.wallTileHeight < 0.3 ? "до потолка".tr : Units.length(works.wallTileHeight))
-                }
-                if works.floorTiles || works.wallTiles {
-                    stepper("Шов", value: $works.jointMM, range: 1...10, step: 0.5, text: "\(ParcelRules.format(works.jointMM, digits: 1)) " + "мм".tr)
-                }
+            HStack(alignment: .top, spacing: 8) { options() }
+        }
+    }
+
+    private func option(_ title: String, clip: String?, on: Bool, _ choose: @escaping () -> Void) -> some View {
+        Button { Haptics.selection(); withAnimation(.snappy) { choose() } } label: {
+            VStack(spacing: 6) {
+                if let clip { MaketShelfClipIcon(name: clip, size: 52, playing: on) } else { GradientIconTile("minus", size: 52) }
+                Text(title.tr).font(.footnote.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
             }
-            card {
-                Toggle("Гидроизоляция (санузел)", isOn: $works.waterproofing)
-                if works.waterproofing { Toggle("Душевая зона без поддона", isOn: $works.showerZone).font(.subheadline) }
-            }
-            card {
-                Toggle("Штукатурка стен по маякам", isOn: $works.plaster)
-                if works.plaster {
-                    PillSegmented(selection: $works.plasterCement, segments: [
-                        PillSegment("Гипсовая", value: false),
-                        PillSegment("Цементная", value: true),
-                    ], style: .neutral)
-                    .accessibilityLabel("Штукатурка")
-                    stepper("Средний слой", value: $works.plasterThicknessMM, range: 5...50, step: 5, text: "\(Int(works.plasterThicknessMM)) " + "мм".tr)
-                    if !works.plasterCement {
-                        Toggle("Машинная штукатурка", isOn: Binding(get: { works.plasterMachine == true }, set: { works.plasterMachine = $0 })).font(.subheadline)
-                    }
-                }
-                Divider()
-                Toggle("Стяжка пола", isOn: $works.screed)
-                if works.screed {
-                    stepper("Толщина", value: $works.screedThicknessMM, range: 30...100, step: 5, text: "\(Int(works.screedThicknessMM)) " + "мм".tr)
-                    Toggle("Мокрая стяжка (ЦПС)", isOn: Binding(get: { works.screedWet == true }, set: { works.screedWet = $0 })).font(.subheadline)
-                }
-                Toggle("Наливной пол", isOn: $works.selfLeveling)
-                if works.selfLeveling { stepper("Толщина", value: $works.selfLevelingMM, range: 2...30, step: 1, text: "\(Int(works.selfLevelingMM)) " + "мм".tr) }
-                surveyHint
-            }
-            card {
-                choice("Шпаклёвка стен", Binding(get: { works.resolvedPutty }, set: { works.putty = $0 }), PuttyFinish.allCases) { $0.title }
-                countStepper("Грунт стен, слоёв", \.primerCoats, auto: autoPrimerCoats, autoText: "\(autoPrimerCoats) · " + "авто".tr, range: 0...4)
-                Divider()
-                choice("Потолок", Binding(get: { works.resolvedCeiling }, set: { works.ceiling = $0 }), CeilingKind.allCases) { $0.title }
-                if plan.windows.contains(where: { $0.window == nil }) {
-                    Divider()
-                    choice("Откосы окон", Binding(get: { works.slopes ?? .off }, set: { works.slopes = $0 }), SlopeKind.allCases) { $0.title }
-                }
-            }
-            card {
-                // Стены — либо краска, либо обои (обои считаются полосами по высоте с раппортом).
-                Toggle("Покраска стен", isOn: Binding(get: { works.paintWalls }, set: { (on: Bool) in
-                    works.paintWalls = on
-                    if on { works.wallpaper = nil }
-                }))
-                Toggle("Обои на стены", isOn: Binding(get: { works.wallpaper == true }, set: { (on: Bool) in
-                    works.wallpaper = on ? true : nil
-                    if on { works.paintWalls = false }
-                }))
-                if works.wallpaper == true {
-                    stepper("Раппорт рисунка", value: Binding(get: { works.wallpaperRapportCm ?? 0 }, set: { works.wallpaperRapportCm = $0 > 0 ? $0 : nil }),
-                            range: 0...100, step: 1, text: rapportText)
-                }
-                if works.resolvedCeiling == .paint { Toggle("Покраска потолка", isOn: $works.paintCeiling) }
-                Toggle("Ламинат", isOn: $works.laminate).disabled(works.floorTiles)
-                if works.floorTiles {
-                    MaketDisabledReason("Ламинат выключен: на полу уже плитка.")
-                }
-                Toggle("Плинтус", isOn: $works.skirting)
-            }
-            card {
-                if room == .bathroom || room == .kitchen || works.plumbingPoints != nil {
-                    countStepper("Сантехточек", \.plumbingPoints, auto: nil, autoText: "по дизайну".tr, range: 0...40)
-                }
-                countStepper("Электроточек", \.electricPointsOverride, auto: nil, autoText: "по плану электрики".tr, range: 0...80)
-                Text("Демонтаж, грунт, шпаклёвка, откосы и точки идут в смету «С черновыми работами».")
-                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 10).padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 100)
+            .maketChoice(on)
+        }
+        .buttonStyle(PressScaleStyle(scale: 0.97))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    // MARK: Цены
+
+    @ViewBuilder private func money(_ groups: [MaterialGroup], _ fit: MaterialPriceFit?) -> some View {
+        let asks = PriceAsk.room(groups)
+        if let count = prices.searching[plan.id] {
+            AIWaitCard(.materialPrices, stage: String(format: "Ищем цены, позиций: %lld".tr, count))
+        }
+        if let failure = prices.failures[plan.id] { FailureNote(failure) }
+        if let fit, !fit.rows.isEmpty { sum(fit, groups) }
+        if prices.searching[plan.id] == nil {
+            let missing = fit?.missing.count ?? asks.count
+            if missing > 0 { find(groups, asks: asks, missing: missing, first: fit == nil) }
+            else if let fit, let since = fit.since {
+                let batch = city.map { MaterialPrices.batch(asks, known: prices.records[plan.id]?.prices, city: $0, refresh: true).count } ?? 0
+                PriceAgeCard(since: since, city: fit.city, items: batch) { prices.search(plan, groups, city: city, refresh: true, store: store) }
             }
         }
-        .tint(Theme.accent)
+    }
+
+    private func find(_ groups: [MaterialGroup], asks: [PriceAsk], missing: Int, first: Bool) -> some View {
+        let count = city.map { MaterialPrices.batch(asks, known: prices.records[plan.id]?.prices, city: $0, refresh: false).count } ?? min(missing, FoundPrices.batch)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(first ? "Сколько это стоит в вашем городе".tr : String(format: "Новых материалов без цены: %lld".tr, missing)).font(.cardTitle).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if first || city == nil { PriceCityRow(plain: true) }
+            AIGateBox(.materialPrices, items: count, verb: "Найти цены", blocked: city == nil ? "Выберите город: цены ищем в нём" : nil, secondary: true) { _ in
+                prices.search(plan, groups, city: city, store: store)
+            }
+        }
+        .padding(16).softCard()
+    }
+
+    private func sum(_ fit: MaterialPriceFit, _ groups: [MaterialGroup]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Материалы").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            Text(verbatim: CalculationEngine.money(fit.total)).maketFont(34, .black, relativeTo: .largeTitle, digits: true).tracking(-1).foregroundStyle(Theme.ink)
+                .contentTransition(.numericText(value: fit.total)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(verbatim: String(format: "от %@ до %@".tr, CalculationEngine.money(fit.low), CalculationEngine.money(fit.high))).font(.body).foregroundStyle(Theme.inkSecondary)
+            if fit.notFound > 0 {
+                Text(verbatim: String(format: "Без цены — не нашли: %lld".tr, fit.notFound)).font(.subheadline).foregroundStyle(Theme.warning)
+            }
+            Button { Haptics.selection(); withAnimation(.snappy) { goodsOpen.toggle() } } label: {
+                HStack {
+                    Text("Цены и ссылки на магазины").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink).rotationEffect(.degrees(goodsOpen ? 180 : 0))
+                }
+                .frame(minHeight: 48).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if goodsOpen { ForEach(fit.rows) { MaterialPriceLine(row: $0) } }
+            BudgetPutRow(transfer: { store.materialsTransfer(room: plan.id, rows: fit.rows.map { (name: $0.name, sum: $0.total) }) }, separator: false)
+        }
+        .padding(16).softCard()
+    }
+
+    // MARK: Что купить
+
+    private func goods(_ groups: [MaterialGroup]) -> some View {
+        ForEach(groups) { group in
+            VStack(alignment: .leading, spacing: 0) {
+                Text(group.title.tr).font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader).padding(.bottom, 4)
+                ForEach(group.lines) { line in goodsRow(line) }
+            }
+            .padding(16).softCard()
+        }
+    }
+
+    /// Крупно — сколько нести к кассе; количество в метрах и норма — пояснением.
+    private func goodsRow(_ line: MaterialLine) -> some View {
+        let amount = ParcelRules.format(line.quantity, digits: line.quantity < 10 ? 1 : 0) + " " + line.unit.tr
+        let packs = line.packs.flatMap { count in line.pack.map { "\(count) × " + $0.trNumbers } }
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(line.name.trNumbers).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 6)
+                Text(verbatim: packs ?? amount).font(.body.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).multilineTextAlignment(.trailing)
+                    .contentTransition(.numericText(value: line.quantity))
+            }
+            Text(verbatim: packs == nil ? line.norm.trNumbers : amount + " · " + line.norm.trNumbers).font(.subheadline).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 11)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Черновые работы
+
+    /// Включённые черновые работы словами — видно и в свёрнутом виде.
+    private var roughLine: String {
+        var parts: [String] = []
+        if works.waterproofing { parts.append("гидроизоляция".tr) }
+        if works.plaster { parts.append("штукатурка".tr) }
+        if works.screed { parts.append("стяжка".tr) }
+        if works.selfLeveling { parts.append("наливной пол".tr) }
+        if works.resolvedPutty != .off { parts.append("шпаклёвка".tr) }
+        if works.skirting { parts.append("плинтус".tr) }
+        return parts.isEmpty ? "ничего не выбрано".tr : parts.joined(separator: ", ")
+    }
+
+    private var rough: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            fold("Черновые работы — для мастера", roughLine, open: $roughOpen)
+            if roughOpen { roughWorks }
+        }
+        .padding(16).softCard()
+    }
+
+    private func fold(_ title: String, _ note: String, open: Binding<Bool>) -> some View {
+        Button { Haptics.selection(); withAnimation(.snappy) { open.wrappedValue.toggle() } } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text(verbatim: note.tr).font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink).rotationEffect(.degrees(open.wrappedValue ? 180 : 0))
+            }
+            .frame(minHeight: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text(open.wrappedValue ? "Свернуть" : "Показать"))
+    }
+
+    @ViewBuilder private var roughWorks: some View {
+        Group {
+            wetWorks
+            Divider()
+            wallWorks
+            Divider()
+            floorWorks
+            Divider()
+            demolition
+            points
+        }
+        .font(.body).foregroundStyle(Theme.ink).tint(Theme.fill)
+    }
+
+    @ViewBuilder private var wetWorks: some View {
+        Toggle("Гидроизоляция (санузел)", isOn: $works.waterproofing)
+        if works.waterproofing { Toggle("Душевая зона без поддона", isOn: $works.showerZone) }
+    }
+
+    @ViewBuilder private var wallWorks: some View {
+        Toggle("Штукатурка стен по маякам", isOn: $works.plaster)
+        if works.plaster {
+            PillSegmented(selection: $works.plasterCement, segments: [PillSegment("Гипсовая", value: false), PillSegment("Цементная", value: true)], style: .neutral)
+                .accessibilityLabel("Штукатурка")
+            stepper("Средний слой", value: $works.plasterThicknessMM, range: 5...50, step: 5, text: "\(Int(works.plasterThicknessMM)) " + "мм".tr)
+            if !works.plasterCement {
+                Toggle("Машинная штукатурка", isOn: Binding(get: { works.plasterMachine == true }, set: { works.plasterMachine = $0 }))
+            }
+        }
+        choice("Шпаклёвка стен", Binding(get: { works.resolvedPutty }, set: { works.putty = $0 }), PuttyFinish.allCases) { $0.title }
+        countStepper("Грунт стен, слоёв", \.primerCoats, auto: autoPrimerCoats, autoText: "\(autoPrimerCoats) · " + "авто".tr, range: 0...4)
+        choice("Потолок", Binding(get: { works.resolvedCeiling }, set: { works.ceiling = $0 }), CeilingKind.allCases) { $0.title }
+        if works.resolvedCeiling == .paint { Toggle("Покраска потолка", isOn: $works.paintCeiling) }
+        if plan.windows.contains(where: { $0.window == nil }) {
+            choice("Откосы окон", Binding(get: { works.slopes ?? .off }, set: { works.slopes = $0 }), SlopeKind.allCases) { $0.title }
+        }
+    }
+
+    @ViewBuilder private var floorWorks: some View {
+        Toggle("Стяжка пола", isOn: $works.screed)
+        if works.screed {
+            stepper("Толщина", value: $works.screedThicknessMM, range: 30...100, step: 5, text: "\(Int(works.screedThicknessMM)) " + "мм".tr)
+            Toggle("Мокрая стяжка (ЦПС)", isOn: Binding(get: { works.screedWet == true }, set: { works.screedWet = $0 }))
+        }
+        Toggle("Наливной пол", isOn: $works.selfLeveling)
+        if works.selfLeveling { stepper("Толщина", value: $works.selfLevelingMM, range: 2...30, step: 1, text: "\(Int(works.selfLevelingMM)) " + "мм".tr) }
+        Toggle("Плинтус", isOn: $works.skirting)
+        surveyHint
+    }
+
+    @ViewBuilder private var demolition: some View {
+        choice("Демонтаж пола", Binding(get: { works.demolishFloor ?? .keep }, set: { works.demolishFloor = $0 }), DemolitionFloor.allCases) { $0.title }
+        choice("Демонтаж стен", Binding(get: { works.demolishWalls ?? .keep }, set: { works.demolishWalls = $0 }), DemolitionWalls.allCases) { $0.title }
+    }
+
+    @ViewBuilder private var points: some View {
+        if room == .bathroom || room == .kitchen || works.plumbingPoints != nil {
+            countStepper("Сантехточек", \.plumbingPoints, auto: nil, autoText: "по дизайну".tr, range: 0...40)
+        }
+        countStepper("Электроточек", \.electricPointsOverride, auto: nil, autoText: "по плану электрики".tr, range: 0...80)
+        Text("Демонтаж, грунт, шпаклёвка, откосы и точки идут в смету «С черновыми работами».")
+            .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 
     /// «32 см» или «без раппорта».
@@ -255,23 +477,6 @@ struct RoomMaterialsView: View {
                 }
             }
         }
-    }
-
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) { content() }
-            .font(.subheadline)
-            .foregroundStyle(Theme.ink)
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard(radius: 18)
-    }
-
-    /// Заголовок блока: объёмная плитка и название.
-    private func heading(_ title: String, icon: String, palette: IconPalette) -> some View {
-        HStack(spacing: 10) {
-            GradientIconTile(icon, palette: palette, size: 30)
-            Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private func formatPicker(_ title: String, formats: [String], width: Binding<Double>, length: Binding<Double>) -> some View {
@@ -336,198 +541,85 @@ struct RoomMaterialsView: View {
         }
     }
 
-    // MARK: Результат
+    // MARK: Калькуляторы с размерами комнаты
 
-    @ViewBuilder private var results: some View {
-        if groups.isEmpty {
-            InfoNote(text: "Включите хотя бы одну работу — материалы посчитаются сразу.")
-        } else {
-            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        GradientIconTile("shippingbox.fill", palette: IconPalette.cycle(index), size: 30)
-                        Text(group.title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
+    private var calculators: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            fold("Посчитать в калькуляторе", "размеры комнаты уже подставлены", open: $calculatorsOpen)
+            if calculatorsOpen {
+                let items = PlanMaterials.calculations(plan)
+                ForEach(items) { item in
+                    NavigationLink {
+                        CalculatorView(kind: item.kind, initialValues: item.values, measurementNote: "Размеры взяты из плана комнаты. Перед закупкой проверьте их рулеткой.")
+                    } label: {
+                        MaketActionRowLabel(symbol: item.kind.icon, title: item.title, separator: item.id != items.last?.id)
                     }
-                    .accessibilityAddTraits(.isHeader)
-                    ForEach(group.lines) { line in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(line.name.trNumbers).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                                Spacer(minLength: 10)
-                                Text("\(ParcelRules.format(line.quantity, digits: line.quantity < 10 ? 1 : 0)) \(line.unit.tr)")
-                                    .font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.ink)
-                                    .contentTransition(.numericText(value: line.quantity))
-                            }
-                            if let packs = line.packs, let pack = line.pack {
-                                Text("Купить: \(packs) × \(pack.trNumbers)").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-                            }
-                            Text(line.norm.trNumbers).font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        if line.id != group.lines.last?.id { Divider() }
-                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
-                .padding(16).softCard(radius: 18)
-                .animation(.spring(response: 0.4, dampingFraction: 0.85), value: group.lines.count)
             }
         }
-    }
-
-    private var actions: some View {
-        VStack(spacing: 10) {
-            if !groups.isEmpty {
-                ShareLink(item: shareText) {
-                    SecondaryActionLabel(title: estimate == nil ? "Отправить список материалов" : "Отправить расчёт с ценами", icon: "square.and.arrow.up")
-                }
-                .buttonStyle(PremiumPressStyle())
-                NavigationLink {
-                    ShoppingListView(importing: .room(plan, groups: groups, prices: estimate))
-                } label: {
-                    SecondaryActionLabel(title: "В список покупок", icon: "cart.badge.plus")
-                }
-                .buttonStyle(PremiumPressStyle())
-                if estimate == nil {
-                    PrimaryButton(title: pricing ? "Ищем цены…" : "Цены в вашем городе", icon: "rublesign.circle") { Task { await price() } }
-                        .disabled(pricing)
-                    PaidNote(kind: "priceEstimate25", items: groups.reduce(0) { $0 + $1.lines.count })
-                }
-                if let priceError { Label(priceError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
-            }
-        }
-    }
-
-    private func price() async {
-        guard let base = AIServerConfig.marketURL else { priceError = "Поиск цен работает через сервер приложения."; return }
-        pricing = true; priceError = nil
-        defer { pricing = false }
-        let items = groups.flatMap(\.lines).map { line -> MarketEstimateRequestItem in
-            if let packs = line.packs, let pack = line.pack {
-                return MarketEstimateRequestItem(name: "\(line.name) (\(pack))", kind: "material", unit: "шт", quantity: Double(packs))
-            }
-            return MarketEstimateRequestItem(name: line.name, kind: "material", unit: line.unit, quantity: (line.quantity * 10).rounded() / 10)
-        }
-        do {
-            let asked = works
-            let found = try await ServerAIClient(base: base).priceEstimate(city: store.projectCity, items: Array(items.prefix(40)))
-            // Пока искали, набор работ поменяли — цены не для этих материалов.
-            guard works == asked else { priceError = "Размеры изменились, пока искали цены. Нажмите ещё раз."; return }
-            estimate = found
-            Haptics.success()
-        } catch {
-            priceError = error.localizedDescription
-        }
-    }
-
-    /// Сумма материалов — в плановый бюджет объекта, статья «Отделка» (раздел «Проект»).
-    private func addToBudget(_ total: Double) {
-        guard total > 0 else { return }
-        if let index = store.budgetItems.firstIndex(where: { $0.title == "Отделка" }) {
-            store.budgetItems[index].planned += total.rounded()
-        } else {
-            var item = ProjectBudgetItem(id: "budget-\(UUID().uuidString)", title: "Отделка")
-            item.planned = total.rounded()
-            store.budgetItems.append(item)
-        }
-        addedToBudget = true
-        Haptics.success()
-    }
-
-    private func priceSection(_ estimate: MarketEstimate) -> some View {
-        let total = estimate.items.reduce(0) { $0 + $1.total }
-        return VStack(alignment: .leading, spacing: 10) {
-            KickerLabel(String(format: "Цены · %@".tr, estimate.city), icon: "rublesign.circle.fill")
-            Text(CalculationEngine.money(total)).font(.system(.largeTitle, design: .default, weight: .heavy)).tracking(-1).monospacedDigit()
-                .foregroundStyle(Theme.ink).contentTransition(.numericText(value: total))
-            VariantsRow(low: estimate.items.reduce(0) { $0 + $1.totalLow }, typical: total, high: estimate.items.reduce(0) { $0 + $1.totalHigh })
-            ForEach(estimate.items) { row in
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.name.tr).font(.footnote)
-                        if let example = row.example { Text(example).font(.footnote).foregroundStyle(Theme.muted) }
-                    }
-                    Spacer()
-                    Text(row.hasPrice ? CalculationEngine.money(row.total) : "—").font(.footnote.weight(.semibold).monospacedDigit())
-                }
-                PriceSourceLinks(sources: row.sources ?? [], hasPrice: row.hasPrice)
-            }
-            Button {
-                addToBudget(total)
-            } label: {
-                SecondaryActionLabel(title: addedToBudget ? "Добавлено в бюджет" : "В бюджет объекта", icon: addedToBudget ? "checkmark" : "plus.circle")
-            }
-            .buttonStyle(PremiumPressStyle())
-            .disabled(addedToBudget || total <= 0)
-            Text("Цены — реальные предложения магазинов и маркетплейсов вашего города: ссылка под каждой позицией. «Ориентир» — проверенного предложения не нашлось, цена примерная. «Отправить» перешлёт расчёт с ценами и ссылками.")
-                .font(.footnote).foregroundStyle(Theme.muted)
-        }
-        .padding(18).softCard()
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .padding(16).softCard()
     }
 
     // MARK: Отправить
 
-    private var shareText: String {
-        var text = RoomMaterials.text(plan, groups: groups) { $0.trNumbers }
-        guard let estimate else { return text + "\n\n" + Brand.shareFooter }
-        let total = estimate.items.reduce(0) { $0 + $1.total }
-        text += "\n\n" + String(format: "Цены · %@".tr, estimate.city.uppercased())
-        for row in estimate.items {
-            text += "\n• \(row.name.trNumbers): \(row.hasPrice ? CalculationEngine.money(row.total) : "нет цены".tr)"
-            if let url = row.sources?.first?.url, !url.isEmpty { text += " — \(url)" } else if row.hasPrice { text += " (" + "ориентир".tr + ")" }
+    private func shareText(_ groups: [MaterialGroup], _ fit: MaterialPriceFit?) -> String {
+        var lines = [RoomMaterials.text(plan, groups: groups) { $0.trNumbers }]
+        if let fit, !fit.rows.isEmpty {
+            lines += ["", String(format: "Цены · %@".tr, fit.city)]
+            for row in fit.rows {
+                let price = row.hasPrice ? CalculationEngine.money(row.total) : "нет цены".tr
+                var line = "• " + row.name.trNumbers + ": " + price
+                if let url = row.sources?.first?.url, !url.isEmpty { line += " — " + url } else if row.hasPrice { line += " (" + "ориентир".tr + ")" }
+                lines.append(line)
+            }
+            lines.append("Итого материалы".tr + ": " + CalculationEngine.money(fit.total))
         }
-        text += "\n" + "ИТОГО материалы".tr + ": " + CalculationEngine.money(total) + "\n\n" + Brand.shareFooter
-        return text
+        lines += ["", Brand.shareFooter]
+        return lines.joined(separator: "\n")
     }
 
-    // MARK: Визуализация с этими материалами
+    // MARK: Рендер с этой отделкой
 
     private var visualSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            heading("Визуализация с этими материалами", icon: "photo.fill", palette: .violet)
-            Text("Покажем вашу комнату — точные стены, окна и двери из скана — с отделкой из расчёта. Цвета можно поменять.")
-                .font(.footnote).foregroundStyle(Theme.muted)
+            Text("Рендер с этой отделкой").font(.title3.weight(.black)).tracking(-0.4).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text("Ваша комната с полом и стенами из расчёта. Цвета можно поменять.").font(.subheadline).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            if let render { picture(render) }
             OptionChips(RoomLook.floorTones, selection: $look.floorTone, title: works.floorTiles ? "Плитка на полу" : "Пол")
             if works.floorTiles || works.wallTiles { OptionChips(RoomLook.tileLooks, selection: $look.tileLook, title: "Вид плитки") }
             OptionChips(RoomLook.wallColors, selection: $look.wallColor, title: "Цвет стен")
-            if let render {
-                if let before {
-                    BeforeAfterSlider(before: before, after: render).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                    Text("Двигайте шторку: слева 3D‑вид из скана, справа — с отделкой. Нажмите «Открыть», чтобы увеличить.").font(.footnote).foregroundStyle(Theme.muted)
-                    Button("Открыть картинку") { openedRender = true }.font(.footnote.weight(.semibold)).buttonStyle(.quiet)
-                } else {
-                    Button { openedRender = true } label: {
-                        Image(uiImage: render).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                            .overlay(alignment: .bottomLeading) { MadeByAIBadge().padding(10) }
-                    }
-                    .buttonStyle(PremiumCardPressStyle())
-                }
-                ShareLink(item: Image(uiImage: render), preview: SharePreview(plan.name, image: Image(uiImage: render))) {
-                    SecondaryActionLabel(title: "Отправить картинку", icon: "square.and.arrow.up")
-                }
-                .buttonStyle(PremiumPressStyle())
-                if let renderTime { PerfDoneLabel(text: renderTime) }
-                SavePictureToObjectButton(image: render, title: "Комната «\(plan.name)» с отделкой")
-            }
             if rendering {
-                VStack(spacing: 10) {
-                    SkeletonBlock(height: 180, radius: 20)
-                    HStack(spacing: 10) {
-                        Image(systemName: "wand.and.stars").foregroundStyle(Theme.accent).symbolEffect(.pulse, isActive: rendering)
-                        Text("Рисуем комнату… обычно 1–2 минуты, иногда дольше. Остановить — на плашке задачи.").font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                }
-                .frame(maxWidth: .infinity)
+                AIWaitCard(.roomLook, stage: "Рисуем комнату…")
             } else if RoomMaterialsRender.running.contains(plan.id) {
                 // Рендер, начатый до того, как экран закрыли и открыли снова, ещё идёт: второй платный запуск не начинаем.
-                Label("Рендер этой комнаты ещё идёт — он появится в «Мои файлы».", systemImage: "hourglass").font(.subheadline).foregroundStyle(Theme.muted)
+                Label("Рендер этой комнаты ещё идёт — он появится в «Моих файлах».", systemImage: "hourglass").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
-                PrimaryButton(title: render == nil ? "Показать с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await visualize() } }
+                Button { Task { await visualize() } } label: { SecondaryActionLabel(title: render == nil ? "Показать с этой отделкой" : "Сделать ещё раз", icon: "wand.and.stars") }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
                     .maketDisabled(store.photorealAvailable || store.usesAIServer
                                    ? nil : "Картинки ИИ сейчас не подключены — расчёт и список материалов работают и без них.", dims: false)
                 LockedPriceNote(frames: 1)
             }
-            if let renderError { Label(renderError.tr, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.danger) }
+            if let renderError { FailureNote(SavedFailure(renderError)) }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+    }
+
+    @ViewBuilder private func picture(_ render: UIImage) -> some View {
+        let whole: () -> Void = { viewing = Picture(image: render) }
+        if let before {
+            BeforeAfterSlider(before: before, after: render, onOpen: whole).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+        } else {
+            Button(action: whole) {
+                Image(uiImage: render).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) { MadeByAIBadge().padding(10) }
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.99))
+        }
+        if let renderTime { PerfDoneLabel(text: renderTime) }
+        MaketButton(title: "Открыть картинку", icon: "arrow.up.left.and.arrow.down.right", primary: false, fill: true, action: whole)
     }
 
     /// Комната с выбранной отделкой — через общий геометрически точный конвейер: точный эскиз из 3D, ИИ меняет только
@@ -581,8 +673,28 @@ struct RoomMaterialsView: View {
             // Остановили с плашки — без извинений.
             if error is CancellationError || (error as? RenderStop) == .cancelled { return }
             renderError = error.localizedDescription
-            HelperCenter.shared.failed(error, action: "Визуализация комнаты")
+            HelperCenter.shared.noted(error, action: "Рендер")
         }
+    }
+}
+
+/// Одна строка найденных цен: сколько, по чём и где это продают.
+private struct MaterialPriceLine: View {
+    let row: MarketEstimateRow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(row.name.trNumbers).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 6)
+                Text(verbatim: row.hasPrice ? CalculationEngine.money(row.total) : "нет цены".tr).font(.body.weight(.heavy)).monospacedDigit()
+                    .foregroundStyle(row.hasPrice ? Theme.ink : Theme.muted)
+            }
+            if let example = row.example, !example.isEmpty { Text(verbatim: example).font(.subheadline).foregroundStyle(Theme.muted) }
+            PriceSourceLinks(sources: row.sources ?? [], hasPrice: row.hasPrice)
+        }
+        .padding(.vertical, 10)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 }
 
@@ -605,7 +717,7 @@ struct PriceSourceLinks: View {
                 }
             }
         } else if hasPrice {
-            Text("ориентир — без ссылки").font(.footnote.weight(.semibold)).foregroundStyle(Theme.gold)
+            Text("ориентир — без ссылки").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
         }
     }
 }
