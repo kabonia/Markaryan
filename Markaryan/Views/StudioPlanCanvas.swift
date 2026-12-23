@@ -2605,7 +2605,7 @@ final class StudioPlanModel: ObservableObject {
             // Длину меняет предыдущая стена (тянутая уходит параллельно себе) — её новый размер и показываем.
             let changed = StudioPlanMath.wallDrag(plan: original, wall: number, by: PlanPoint(x: 0, y: 0))?.previous ?? number
             if let side = PlanWalls.numbered(preview.plan).first(where: { $0.number == changed }) {
-                host.actions.notify(String(format: "Стена %lld — %@".tr, changed, host.planPrefs.length(side.length)))
+                host.actions.notify(WallNames(preview.plan).name(changed) + " — " + host.planPrefs.length(side.length))
             }
             return true
         case .opening, .column:

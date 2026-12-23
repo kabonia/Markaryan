@@ -811,6 +811,20 @@ private enum AssistantText {
 /// Стена, названная буквой: «стена Б» — сторона контура 1 → номер 101. Какая это стена плана, знает открытая комната (`WallNames`).
 enum WallLetters {
     static let base = 100
+    private static let ru = ["А", "Б", "В", "Г", "Д", "Е", "Ж", "З", "И", "К", "Л", "М", "Н", "О", "П", "Р"]
+    private static let en = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P"]
+
+    /// Номер сказанной буквы: «б» → 1, «c» → 2; nil — не буква стены.
+    static func index(_ word: String) -> Int? {
+        let letter = word.uppercased()
+        return ru.firstIndex(of: letter) ?? en.firstIndex(of: letter)
+    }
+
+    /// Как назвать стену человеку: «Б» по коду буквы, «2» — по номеру.
+    static func name(_ number: Int, en english: Bool) -> String {
+        let list = english ? en : ru
+        return list.indices.contains(number - base) ? list[number - base] : String(number)
+    }
 }
 
 private enum AssistantRules {
@@ -2566,19 +2580,10 @@ extension AssistantRules {
         return nil
     }
 
-    private static let wallLetters: [String: Int] = {
-        let ru = ["а", "б", "в", "г", "д", "е", "ж", "з", "и", "к", "л", "м", "н", "о", "п", "р"]
-        let en = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"]
-        var map: [String: Int] = [:]
-        for (index, letter) in ru.enumerated() { map[letter] = index }
-        for (index, letter) in en.enumerated() { map[letter] = index }
-        return map
-    }()
-
     /// Буква стены сразу после слова «стена». Предлог или союз («стену в гостиной») буквой не считаем: одна буква значит стену,
     /// только если она последняя или за ней число («стену В 3 метра» — нет: так говорят и про длину).
     private static func wallLetter(_ t: [String], at k: Int) -> Int? {
-        guard k < t.count, let index = wallLetters[t[k]] else { return nil }
+        guard k < t.count, let index = WallLetters.index(t[k]) else { return nil }
         let words: Set<String> = ["а", "в", "и", "к", "о", "a", "i"]
         if words.contains(t[k]), k + 1 < t.count { return nil }
         return WallLetters.base + index
@@ -2595,7 +2600,7 @@ extension AssistantRules {
             let unitAfter = next < t.count ? AssistantText.unit(t[next]) : nil
             if !["m", "cm", "mm"].contains(unitAfter ?? "") { return (Int(value), k) }
         }
-        if k < t.count, ["буква", "букву", "letter"].contains(t[k]), k + 1 < t.count, let index = wallLetters[t[k + 1]] { return (WallLetters.base + index, k + 1) }
+        if k < t.count, ["буква", "букву", "letter"].contains(t[k]), k + 1 < t.count, let index = WallLetters.index(t[k + 1]) { return (WallLetters.base + index, k + 1) }
         if let letter = wallLetter(t, at: k) { return (letter, k) }
         let ordinals: [(String, Int)] = [("перв", 1), ("втор", 2), ("трет", 3), ("четверт", 4), ("пят", 5), ("шест", 6), ("седьм", 7), ("восьм", 8),
                                          ("first", 1), ("second", 2), ("third", 3), ("fourth", 4), ("fifth", 5), ("sixth", 6)]
@@ -3810,22 +3815,23 @@ enum AssistantTitles {
             if let at, abs(at - 0.5) < 0.01 { return en ? "Splitting the room in half\(inRoom(room, en: en))" : "Делю комнату пополам\(inRoom(room, en: en))" }
             return en ? "Adding a partition wall\(inRoom(room, en: en))" : "Ставлю перегородку\(inRoom(room, en: en))"
         case .removeWall(let room, let number):
-            if let number { return en ? "Removing wall \(number)\(inRoom(room, en: en))" : "Убираю стену \(number)\(inRoom(room, en: en))" }
+            if let number = number.map({ WallLetters.name($0, en: en) }) { return en ? "Removing wall \(number)\(inRoom(room, en: en))" : "Убираю стену \(number)\(inRoom(room, en: en))" }
             return en ? "Removing the selected wall" : "Убираю выбранную стену"
-        case .setWallLength(let room, let number, let length):
+        case .setWallLength(let room, let wall, let length):
+            let number = WallLetters.name(wall, en: en)
             return en ? "Wall \(number): \(lengthText(length))\(inRoom(room, en: en))" : "Стена \(number): \(lengthText(length))\(inRoom(room, en: en))"
         case .setCeilingHeight(let room, let height):
             return en ? "Ceiling: \(lengthText(height))\(inRoom(room, en: en))" : "Потолок: \(lengthText(height))\(inRoom(room, en: en))"
         case .addOpening(let kind, let room, let wall, let width):
             let name = openingNames[kind] ?? openingNames["opening"]!
             var tail = ""
-            if let wall { tail += en ? " on wall \(wall)" : " на стену \(wall)" }
+            if let wall = wall.map({ WallLetters.name($0, en: en) }) { tail += en ? " on wall \(wall)" : " на стену \(wall)" }
             if let width { tail += en ? ", \(lengthText(width)) wide" : " шириной \(lengthText(width))" }
             return en ? "Adding \(name.1)\(tail)\(inRoom(room, en: en))" : "Добавляю \(name.0)\(tail)\(inRoom(room, en: en))"
         case .removeOpening(let kind, let room, let wall):
             let name = kind.flatMap { openingNames[$0] } ?? openingNames["opening"]!
             let english = name.1.replacingOccurrences(of: "an ", with: "the ").replacingOccurrences(of: "a ", with: "the ")
-            let onWall = wall.map { en ? " on wall \($0)" : " на стене \($0)" } ?? ""
+            let onWall = wall.map { WallLetters.name($0, en: en) }.map { en ? " on wall \($0)" : " на стене \($0)" } ?? ""
             return en ? "Removing \(english)\(onWall)\(inRoom(room, en: en))" : "Убираю \(name.0)\(onWall)\(inRoom(room, en: en))"
         case .listItems(let room):
             if let room, !room.isEmpty { return en ? "What's\(inRoom(room, en: en))" : "Что стоит\(inRoom(room, en: en))" }

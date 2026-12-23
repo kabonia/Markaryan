@@ -1871,6 +1871,7 @@ import os
             default: what = "убрать проём".tr
             }
             guard let wall else { return what }
+            if wall >= WallLetters.base { return String(format: "%@ на стене %@".tr, what, MaketWalls.letter(wall - WallLetters.base)) }
             return String(format: "%@ на стене %lld".tr, what, wall)
         case .shopRemove(let name):
             return String(format: "убрать «%@» из списка покупок".tr, name)
