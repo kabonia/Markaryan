@@ -46,7 +46,7 @@ extension AppStore {
             hasher.combine(plan.editedAt)
             hasher.combine(plan.netFloorArea)
             hasher.combine(roomWorks(for: plan.id))
-            if let design = plan.proposals.last {
+            if let design = plan.chosenProposal {
                 hasher.combine(design.id)
                 hasher.combine(design.roomKind)
                 hasher.combine([design.floor, design.walls, design.ceiling])

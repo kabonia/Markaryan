@@ -70,7 +70,7 @@ extension CalculationKind {
             let count = Double(windows.count)
             numbers = ["width": windows.reduce(0) { $0 + $1.length } / count, "height": windows.reduce(0) { $0 + $1.height } / count, "count": count]
         case .electricPoints:
-            let design = plan.proposals.last
+            let design = plan.chosenProposal
             let electric = ElectricPlanner.plan(for: plan, proposal: design, room: RoomKind.detect(plan: plan, proposal: design))
             numbers = ["sockets": Double(electric.sockets.count), "switches": Double(electric.switches.count), "lights": Double(electric.lights.count)]
         case .slab, .strip, .piles, .concreteMix, .rebar, .masonry, .roof, .insulation, .fence, .archRoof: return nil

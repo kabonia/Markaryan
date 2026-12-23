@@ -2604,7 +2604,7 @@ struct WalkthroughView: View {
         return nil
     }
 
-    /// Кнопка «Смета этого дизайна» в кино‑прогулке — только когда есть дизайн, по которому считать.
+    /// Кнопка «Цена этого дизайна» в кино‑прогулке — только когда есть дизайн, по которому считать.
     private var nextAfterCine: (() -> Void)? {
         guard estimateSource != nil else { return nil }
         return { estimateNext = true }

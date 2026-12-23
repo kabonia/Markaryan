@@ -153,7 +153,7 @@ struct CineWalkScreen: View {
     var key: String?
     /// Следующий шаг после просмотра (например, смета этого дизайна): экран закроется, затем вызовется действие.
     var onNext: (() -> Void)?
-    var nextTitle = "Смета этого дизайна"
+    var nextTitle = "Цена этого дизайна"
     /// Дом снаружи или комнаты (старые вызовы; видео 4K теперь снимается по точной 3D‑сцене или по готовым кадрам).
     var exterior: Bool?
     @State private var busy: String?

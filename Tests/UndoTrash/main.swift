@@ -118,7 +118,7 @@ DataDeletion.execute(ours.filter(\.exists), projectName: "Квартира")
 let kept = PaidArchive.list().filter { $0.projectName == "Квартира" }
 check(ours.allSatisfy { !$0.exists } && UndoTrash.entries().isEmpty, "time is up — nothing is left in the lists")
 check(Set(kept.map(\.title)) == ["Отделка · Кухня", "Рендеры · Кухня", "Презентация · Кухня", "Прогулка · Кухня", "Рендер 360° · Кухня",
-                                    "Смета по рынку · Кухня", "Цены материалов · Кухня"],
+                                    "Цена этого дизайна · Кухня", "Цены материалов · Кухня"],
       "paid pictures are in «Оплаченные», the scan is not (\(kept.map(\.title).sorted()))")
 check(kept.filter { $0.title == "Рендеры · Кухня" }.flatMap(\.files).sorted() == ["1.jpg", "2.jpg"], "and the late picture too")
 
