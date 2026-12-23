@@ -9,6 +9,11 @@ PLAN_FILES="$CORE/Calculator.swift $CORE/PlanGeometry.swift $CORE/PlanWalls.swif
 swiftc -swift-version 5 -O "$CORE/Calculator.swift" Tests/main.swift -o "$OUT/markaryan-calc-tests"
 "$OUT/markaryan-calc-tests"
 
+# Связки между разделами: код соберётся и без них, но заработает неверно (оплата дважды, «Отменить» без рендеров, две плашки).
+if command -v python3 >/dev/null 2>&1; then
+  python3 Tests/Wiring/check.py
+fi
+
 # Заставка: складной метр складывается в замкнутый дом, звенья не растягиваются, живая заставка — раз в день.
 swiftc -swift-version 5 -O "$CORE/FoldingRuler.swift" Tests/Splash/main.swift -o "$OUT/markaryan-splash-tests"
 "$OUT/markaryan-splash-tests"
