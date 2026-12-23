@@ -79,6 +79,8 @@ struct HouseEstimateParamsView: View {
     /// Оценка ИИ‑сметчика (ничего не списано): показываем цену и ждём «Запустить».
     @State private var aiQuote: (id: String, quote: DocEstimateQuote)?
     @State private var showQuote = false
+    /// На точный расчёт не хватает кредитов: рядом с ошибкой — «Пополнить».
+    @State private var needsTopUp = false
     @FocusState private var focused: String?
 
     init(prefill: HouseParams? = nil, house: String? = nil, date: Date? = nil, from saveID: String? = nil) {
@@ -343,6 +345,10 @@ struct HouseEstimateParamsView: View {
                     Task { await sendToAI() }
                 }
             }
+            if needsTopUp {
+                PlaceLink(place: .credits) { MaketButtonFace(title: "Пополнить", icon: "plus.circle", kind: .second) }
+                    .buttonStyle(PressScaleStyle(scale: 0.98))
+            }
             if store.priceCity.searchBlock != nil {
                 PlaceLink(place: .city) { Text("Выбрать город").font(.subheadline.weight(.bold)).maketWordLink() }
             }
@@ -361,7 +367,7 @@ struct HouseEstimateParamsView: View {
         guard !sendingAI else { return }
         sendingAI = true
         defer { sendingAI = false }
-        focused = nil; error = nil
+        focused = nil; error = nil; needsTopUp = false
         do {
             switch try await DocEstimateCenter.shared.quote(title: aiTitle, city: store.priceCity.city, text: p.description, docs: [], options: aiOptions) {
             case .quoted(let id, let quote):
@@ -387,6 +393,8 @@ struct HouseEstimateParamsView: View {
             aiSent = true
             Haptics.success()
         } catch {
+            needsTopUp = (error as? DocEstimateError)?.needsTopUp == true
+            if needsTopUp { Task { await BillingCenter.shared.refresh() } }
             self.error = (error as? LocalizedError)?.errorDescription ?? "Не удалось запустить. Попробуйте ещё раз."
         }
     }

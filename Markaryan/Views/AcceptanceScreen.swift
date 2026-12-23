@@ -657,7 +657,7 @@ private struct DefectPhotoSheet: View {
     @ViewBuilder private func buttons(_ gate: AIGate) -> some View {
         switch gate.action {
         case .topUp:
-            PrimaryButton(title: "Пополнить", icon: "plus") { dismiss(); AppNavigator.shared.open(.credits) }
+            PrimaryButton(title: "Пополнить", icon: "plus") { AppNavigator.shared.open(.credits) }
         case .retry:
             PrimaryButton(title: "Повторить", icon: "arrow.clockwise") { Task { await billing.refresh() } }
         case .run, .wait:
