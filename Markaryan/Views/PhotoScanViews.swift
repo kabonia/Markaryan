@@ -1169,6 +1169,7 @@ struct PhotoModelView: View {
             }
         }
         .quickLookPreview($arURL)
+        .modelLink($linkGoods) { store.track("model_link_shared") }
         .alert("Название модели", isPresented: $renaming) {
             TextField("Например, «Куча песка у ворот»", text: $newTitle)
             Button("Сохранить") { rename() }
@@ -1183,7 +1184,6 @@ struct PhotoModelView: View {
             Button("Вернуть исходную") { restoreOriginal() }
         }
         .sheet(item: $modelLink) { link in ActivityShareSheet(items: [link.url]) }
-        .modelLink($linkGoods) { store.track("model_link_shared") }
         .fullScreenCover(isPresented: $rebuilding) {
             PhotoCaptureView(rebuild: item) { _ in
                 controller.reload(url: PhotoScanStore.model(item.id))
