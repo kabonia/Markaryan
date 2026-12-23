@@ -171,7 +171,8 @@ check("Фоновое обновление", "BackgroundRefresh.register()" in S
 check("Номер фонового обновления", (re.search(r'static let identifier = "([^"]+)"', next((t for p, t in SOURCES.items() if p.endswith("BackgroundRefresh.swift")), "")) or [0, "?"])[1] in info,
       "номер задачи в коде и в Info.plist разный", when=news)
 check("Напоминания ставит одно место", not [p for p in anywhere(r"UNCalendarNotificationTrigger\(") if not p.endswith("ReminderCenter.swift")
-                                             and "ShoppingListView" not in p],
+                                             # Прежний экран закупки: раздел «Деньги» заменяет его на `MoneyReminders.syncPurchase`.
+                                             and not p.endswith("ShoppingListView.swift")],
       "экран ставит напоминание сам: пересборка о нём не знает, и придёт два", when=news)
 check("«Без подробностей» и честное примечание", bool(anywhere(r"(?<!struct )\bNotifyExtras\(\)")),
       "экран «Уведомления» без карточки NotifyExtras()", when=news and bool(anywhere(r"struct NotifyAskBar")))

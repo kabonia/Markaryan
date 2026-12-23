@@ -25,6 +25,8 @@ import UserNotifications
         set { loaded = newValue }
     }
     private var loaded: NewsLedger?
+    /// Что лежит на диске.
+    private var saved: NewsLedger?
     private static let key = "news"
 
     private var checking: Task<Void, Never>?
@@ -86,18 +88,19 @@ import UserNotifications
         ledger.opened = Date()
         look(store, silently: true)
         ledger.learn(local, now: Date())
+        ledger.asked = SupportCenter.shared.tickets.contains { $0.status != "closed" && $0.status != "answered" }
         save()
         BackgroundRefresh.schedule(waiting: isWaiting)
-        var id = UIBackgroundTaskIdentifier.invalid
-        let done = {
-            guard id != .invalid else { return }
-            UIApplication.shared.endBackgroundTask(id)
-            id = .invalid
+        var time = UIBackgroundTaskIdentifier.invalid
+        time = UIApplication.shared.beginBackgroundTask {
+            UIApplication.shared.endBackgroundTask(time)
+            time = .invalid
         }
-        id = UIApplication.shared.beginBackgroundTask(expirationHandler: done)
-        Task {
+        Task { @MainActor in
             await ReminderCenter.rebuildNow(store)
-            done()
+            guard time != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(time)
+            time = .invalid
         }
     }
 
@@ -137,6 +140,7 @@ import UserNotifications
         }
         notes += look(store, silently: isOpen)
         for note in notes { Self.tell(note) }
+        if items.contains(where: { $0.kind == "support" }) { ledger.asked = false }
         ledger.learn(items, now: Date())
         ledger.take(answer, now: Date())
         save()
@@ -242,7 +246,7 @@ import UserNotifications
     var isWaiting: Bool {
         guard let store else { return false }
         if !DocEstimateCenter.shared.running.isEmpty { return true }
-        if SupportCenter.shared.tickets.contains(where: { $0.status != "closed" && $0.status != "answered" }) { return true }
+        if ledger.asked { return true }
         if TenderCenter.shared.tenders.contains(where: { $0.stoppedAt == nil && $0.closed != true && $0.winner == nil }) { return true }
         return store.projectWorkspaces.contains { workspace in
             !MaketObjectArchive.shared.contains(workspace.id) && (workspace.works?.links ?? []).contains(where: \.isOpen)
@@ -269,8 +273,9 @@ import UserNotifications
     // MARK: Диск
 
     func save() {
-        guard !ScreenshotMode.active, let data = try? JSONEncoder().encode(ledger) else { return }
+        guard !ScreenshotMode.active, ledger != saved, let data = try? JSONEncoder().encode(ledger) else { return }
         StoreFiles.write(data, key: Self.key)
+        saved = ledger
     }
 
     /// iPhone перезагрузили и ещё не разблокировали: файлы закрыты. Прочитать их пустыми и записать поверх нельзя.

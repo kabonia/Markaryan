@@ -224,6 +224,8 @@ struct NewsLedger: Codable, Equatable {
     var tips = NikaTips()
     /// Когда человек последний раз был в приложении.
     var opened: Date?
+    /// Написал оператору, ответа ещё нет: проверяем чаще.
+    var asked = false
 
     init() {}
 
@@ -237,9 +239,10 @@ struct NewsLedger: Codable, Equatable {
         photos = (try? c.decodeIfPresent(PhotoDay.self, forKey: .photos)) ?? PhotoDay()
         tips = (try? c.decodeIfPresent(NikaTips.self, forKey: .tips)) ?? NikaTips()
         opened = (try? c.decodeIfPresent(Date.self, forKey: .opened)) ?? nil
+        asked = (try? c.decodeIfPresent(Bool.self, forKey: .asked)) ?? false
     }
 
-    private enum CodingKeys: String, CodingKey { case mark, oldAt, since, told, works, photos, tips, opened }
+    private enum CodingKeys: String, CodingKey { case mark, oldAt, since, told, works, photos, tips, opened, asked }
 
     /// Помним дольше, чем сервер отдаёт новости (30 дней): старое не вернётся новым.
     static let memory: TimeInterval = 45 * 86_400
