@@ -386663,6 +386663,52 @@
           }
         }
       }
+    },
+    "Выберите материал — покажем его на этой стене.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a material and see it on this wall."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige un material y míralo en esta pared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择材料，就能看到它在这面墙上的效果。"
+          }
+        }
+      }
+    },
+    "Студия комнаты «%@», вариант «%@». Правки сохраняются сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room studio “%@”, option “%@”. Changes save automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estudio de la habitación «%@», opción «%@». Los cambios se guardan solos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间工作室“%@”，方案“%@”。修改会自动保存。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
