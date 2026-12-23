@@ -141,6 +141,58 @@ enum AIWait: String, CaseIterable, Sendable {
         return String(format: tr("Около %lld мин."), minutes)
     }
 
+    // MARK: Ход по времени — когда настоящего нет
+
+    /// Сколько секунд обычно длится: по ним идёт линейка на карточке ожидания, пока сервер молчит.
+    var typical: TimeInterval {
+        switch self {
+        case .roomSize, .receipt, .photoCount, .defects, .ownMaterial, .scanDetails, .photoDesign, .facade, .picture: return 40
+        case .planPhoto, .materialPrices: return 60
+        case .roomDesign, .render, .renderEdit, .roomLook, .quoteCheck, .presentation, .housePhotos: return 100
+        case .houseOutside, .shopPrices: return 120
+        case .photo360, .house360, .walkVideo: return 300
+        case .smeta: return 600
+        }
+    }
+
+    /// К обычному сроку линейка почти полная, дальше ползёт всё медленнее и до конца сама не доходит: «готово» скажет ответ.
+    static func progress(elapsed: TimeInterval, expected: TimeInterval) -> Double {
+        guard elapsed.isFinite, expected.isFinite, elapsed > 0, expected > 0 else { return 0 }
+        let part = elapsed / expected
+        return part <= 1 ? part * 0.85 : 0.85 + 0.12 * (1 - 1 / part)
+    }
+
+    /// Ждут вдвое дольше обычного — сказать, что ничего не сломалось.
+    static func isLate(elapsed: TimeInterval, expected: TimeInterval) -> Bool { expected > 0 && elapsed > expected * 2 }
+    static let late = "Дольше обычного, но ответ ещё идёт — нажимать заново не нужно."
+
+    /// Живой ролик работы на карточке (`DemoRenders/shelf-<имя>.mp4`) — тот же, что на плитке функции.
+    var clip: String {
+        switch self {
+        case .photoDesign: return "dphoto"
+        case .facade: return "facade"
+        case .roomDesign: return "magic"
+        case .render, .renderEdit: return "render"
+        case .roomLook: return "finish"
+        case .presentation: return "variants"
+        case .photo360: return "tour"
+        case .walkVideo: return "reel"
+        case .house360, .housePhotos: return "house"
+        case .houseOutside: return "housescan"
+        case .planPhoto: return "planfoto"
+        case .roomSize: return "photomeasure"
+        case .scanDetails: return "scan"
+        case .smeta: return "smeta"
+        case .quoteCheck: return "quotecheck"
+        case .materialPrices, .ownMaterial: return "mats"
+        case .shopPrices: return "cart"
+        case .receipt: return "receipt"
+        case .photoCount: return "count"
+        case .defects: return "remarks"
+        case .picture: return "ai"
+        }
+    }
+
     // MARK: Узнать работу
 
     /// По запросу к серверу: адрес и инструмент (`name` в теле `/v1/ai/json`).
