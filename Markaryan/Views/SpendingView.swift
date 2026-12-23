@@ -63,13 +63,7 @@ struct SpendingView: View {
                 row(gauge.left < 0 ? "Перерасход" : "Осталось", CalculationEngine.money(abs(gauge.left)), isBad: gauge.left < 0)
             }
             Button { Haptics.tap(); sheet = .limit } label: {
-                HStack(spacing: 8) {
-                    Text("Мой бюджет").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Spacer(minLength: 8)
-                    if gauge.limit > 0 { amount(CalculationEngine.money(gauge.limit)) }
-                    Text(gauge.limit > 0 ? "Изменить" : "Указать").font(.subheadline.weight(.bold)).maketWordLink()
-                }
-                .frame(minHeight: 52).contentShape(Rectangle())
+                limitRow(gauge.limit).frame(minHeight: 52).contentShape(Rectangle())
             }
             .buttonStyle(PressScaleStyle(scale: 0.98))
         }
@@ -86,6 +80,29 @@ struct SpendingView: View {
         .frame(minHeight: 48)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Сумма и «Изменить» не помещаются рядом с названием (крупный шрифт, узкий экран) — встают под ним, а не рвутся.
+    private func limitRow(_ limit: Double) -> some View {
+        let name = Text("Мой бюджет").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+        let link = Text(limit > 0 ? "Изменить" : "Указать").font(.subheadline.weight(.bold)).maketWordLink().fixedSize()
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                name.fixedSize()
+                Spacer(minLength: 8)
+                if limit > 0 { amount(CalculationEngine.money(limit)) }
+                link
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                name
+                HStack(spacing: 8) {
+                    if limit > 0 { amount(CalculationEngine.money(limit)) }
+                    Spacer(minLength: 8)
+                    link
+                }
+            }
+            .padding(.vertical, 8)
+        }
     }
 
     private func amount(_ text: String, isBad: Bool = false) -> some View {

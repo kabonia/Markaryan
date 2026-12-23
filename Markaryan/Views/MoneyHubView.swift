@@ -231,7 +231,7 @@ private struct MoneyDealCard: View {
 
     var body: some View {
         Group {
-            if typeSize.isAccessibilitySize {
+            if typeSize > .xLarge {
                 VStack(alignment: .leading, spacing: 12) { words; button }
             } else {
                 HStack(spacing: 12) { words; button }
@@ -244,7 +244,7 @@ private struct MoneyDealCard: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: texts.caption).font(.subheadline.weight(.semibold)).foregroundStyle(isLate ? Theme.danger : Theme.muted)
-            Text(verbatim: texts.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(3)
+            Text(verbatim: texts.title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
