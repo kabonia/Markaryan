@@ -163,11 +163,15 @@ enum NotifyPermission {
     /// nil — ещё не спрашивали. «Тихое» разрешение (`quietly`) — тоже не ответ: без звука напоминание о платеже не заметят.
     static func allowed() async -> Bool? {
         switch await status() {
-        case .notDetermined, .provisional: return nil
+        case .notDetermined: return nil
+        case .provisional: return isAnswered ? true : nil
         case .denied: return false
         default: return true
         }
     }
+
+    /// Настоящий вопрос человек уже видел: второй раз не зовём, даже если iPhone оставил «тихое» разрешение.
+    static var isAnswered: Bool { UserDefaults.standard.bool(forKey: "notify.answered") }
 
     /// Дойдёт ли хоть как‑нибудь, пусть и без звука: ставить ли напоминания.
     static func reaches() async -> Bool {
@@ -191,6 +195,7 @@ enum NotifyPermission {
         if let known = await allowed() { return known }
         guard !ScreenshotMode.active else { return false }
         let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        UserDefaults.standard.set(true, forKey: "notify.answered")
         if granted { NotificationCenter.default.post(name: NotifyPrefs.changed, object: nil) }
         return granted
     }
