@@ -789,8 +789,7 @@ struct PlanSaveWhereSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Куда сохранить?").maketFont(26, .heavy, relativeTo: .title).tracking(-0.5).foregroundStyle(Theme.ink)
-                            .accessibilityAddTraits(.isHeader)
+                        Text("Куда сохранить?").windowTitleStyle()
                         Text(verbatim: what).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
                     if !objects.isEmpty {

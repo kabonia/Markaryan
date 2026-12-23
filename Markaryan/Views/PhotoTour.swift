@@ -337,16 +337,10 @@ struct RenderWalkView: View {
                 } label: {
                     // Кнопка с подписью: видео, ссылка и кадры на виду.
                     Label("Видео и ссылка", systemImage: "film.stack")
-                        .font(.footnote.weight(.bold)).foregroundStyle(Theme.ink)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .padding(.horizontal, 12).frame(minHeight: 44)
-                        .glassSurface(in: MaketPlate())
-                        .contentShape(MaketPlate())
+                        .font(.subheadline.weight(.bold)).minimumScaleFactor(0.8)
+                        .maketHeaderPill()
                 }
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
-                }
-                .accessibilityLabel("Закрыть")
+                CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
             }
             .padding(.horizontal, 16).padding(.top, 8)
             if frames.indices.contains(shown), !roomName(shown).isEmpty {
@@ -485,10 +479,7 @@ struct PhotoTourScreen: View {
                     Label(headingText, systemImage: "sparkles").font(.headline).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12).padding(.vertical, 8).glassSurface(in: MaketPlate())
                     Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
-                    }
-                    .accessibilityLabel("Закрыть")
+                    CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
                 }
                 .padding(.horizontal, 16).padding(.top, 8)
                 .padding(.leading, map == nil ? 0 : 120)
@@ -1213,10 +1204,7 @@ struct MyFileViewer: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
-            }
-            .accessibilityLabel("Закрыть").padding(16)
+            CircleGlassButton("xmark", label: "Закрыть") { dismiss() }.padding(16)
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 10) {

@@ -19,6 +19,8 @@ import AVFoundation
         case dictation
         /// Видео со звуком.
         case video
+        /// Щелчки уровня: слышны при выключенном звонке, чужая музыка играет дальше.
+        case level
     }
 
     private(set) var current: Use?
@@ -34,7 +36,7 @@ import AVFoundation
     func begin(_ use: Use, processing: Bool = true) throws {
         // Идёт звонок: речь звучит в нём, остальные берут звук на время.
         if current == .call, use != .call {
-            if use == .speech { return }
+            if use == .speech || use == .level { return }
             borrowed = true
             onBorrow?(true)
         }
@@ -63,6 +65,8 @@ import AVFoundation
             try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
         case .video:
             try session.setCategory(.playback, mode: .moviePlayback, options: [])
+        case .level:
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         }
         try session.setActive(true)
     }

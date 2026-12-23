@@ -386,7 +386,8 @@ struct SheetStack<Content: View>: View {
     }
 }
 
-/// Шапка окна: крупное название и «Закрыть» справа. Системной полосы над ней нет.
+/// Шапка окна: название 27 одной строкой и «Закрыть» справа. Системной полосы над ней нет. Длинное название сжимается
+/// (`windowTitleStyle`).
 struct WindowHeader: View {
     /// Русский ключ.
     let title: String
@@ -394,8 +395,7 @@ struct WindowHeader: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(title.tr).screenTitleStyle().frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
+            Text(title.tr).windowTitleStyle().frame(maxWidth: .infinity, alignment: .leading)
             CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
         }
         .padding(.top, 18)

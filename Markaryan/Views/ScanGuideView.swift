@@ -237,16 +237,9 @@ struct ScanGuideView<Extras: View>: View {
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
                     .frame(maxWidth: .infinity)
             }
-            HStack(spacing: 12) {
+            MaketButtonRow {
                 if let onManual {
-                    Button { Haptics.tap(); onManual() } label: {
-                        Label(manualTitle.tr, systemImage: manualIcon).font(.headline).foregroundStyle(Theme.ink)
-                            .lineLimit(1).minimumScaleFactor(0.85)
-                            .frame(minHeight: 54).padding(.horizontal, 18)
-                            .softCard(radius: 18)
-                    }
-                    .buttonStyle(PremiumPressStyle())
-                    .fixedSize(horizontal: true, vertical: false)
+                    MaketButton(title: manualTitle, icon: manualIcon, primary: false) { onManual() }
                 }
                 if let onStart {
                     PrimaryButton(title: startTitle, icon: "viewfinder") { onStart() }
@@ -546,7 +539,7 @@ struct ScanHUDTopBar<Trailing: View>: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { onClose() }
+                CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { onClose() }
                 HStack(spacing: 10) {
                     if recording { ScanRecDot() }
                     VStack(alignment: .leading, spacing: 1) {

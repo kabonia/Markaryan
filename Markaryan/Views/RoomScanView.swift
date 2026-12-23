@@ -886,7 +886,7 @@ struct RoomScanView: View {
         VStack {
             // Выход и здесь: если сборка зависла, человек не заперт на экране.
             HStack {
-                CircleGlassButton("xmark", label: "Закрыть", size: 48, tone: .dark) { close() }
+                CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { close() }
                 Spacer()
             }
             .padding(.horizontal, 14).padding(.top, 6)
@@ -907,7 +907,7 @@ struct RoomScanView: View {
     private var between: some View {
         VStack(spacing: 12) {
             ScanHUDTopBar(title: apartmentName, subtitle: String(format: "Комнат: %lld".tr, saved.count), recording: false, onClose: { close() }) {
-                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
+                CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true }
             }
             Spacer()
             VStack(alignment: .leading, spacing: 14) {
@@ -1140,7 +1140,7 @@ struct RoomScanView: View {
                           progress: capture3D.measured ? Double(capture3D.coverage.fraction) : nil, onClose: { close() }) {
                 HStack(spacing: 8) {
                     TorchButton()
-                    CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showHelp = true }
+                    CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showHelp = true }
                 }
             }
             if let problem = capture3D.problem {
@@ -3140,7 +3140,7 @@ struct ScanReviewView: View {
                     .buttonStyle(.quiet)
                 }
             }
-            Text("Проверка скана").screenTitleStyle()
+            Text("Проверка скана").windowTitleStyle()
             Label(verdict.text, systemImage: verdict.icon).font(.headline).foregroundStyle(verdict.ok ? Theme.success : Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)

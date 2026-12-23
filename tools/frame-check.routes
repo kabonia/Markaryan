@@ -1,6 +1,7 @@
 # Экраны для tools/frame-check.sh, по одному в строке; «маршрут@40» — подождать 40 секунд.
 nav-selftest@120
 splash@1
+splash-end@3
 maket-home
 maket-design
 maket-money

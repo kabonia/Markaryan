@@ -64,7 +64,7 @@ struct SupportView: View {
                     sectionTitle("Частые вопросы")
                     Spacer()
                     NavigationLink { MaketCapabilitiesView() } label: {
-                        Text("Все функции").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                        Text("Все функции").font(.subheadline.weight(.semibold)).maketWordLink()
                     }
                 }
                 VStack(spacing: 0) {

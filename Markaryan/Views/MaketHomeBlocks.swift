@@ -356,7 +356,7 @@ struct MaketHome3DView: View {
                     Spacer(minLength: 6)
                     MaketStatusDot(status: info.status, size: 26)
                 }
-                HStack(spacing: 10) {
+                MaketButtonRow {
                     MaketButton(title: "Открыть комнату", icon: "arrow.up.right", fill: true) { room = id }
                     MaketButton(title: "Править", icon: "pencil", primary: false) {
                         dismiss()

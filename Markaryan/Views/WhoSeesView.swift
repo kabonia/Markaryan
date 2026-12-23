@@ -797,8 +797,7 @@ struct ObjectInviteSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
-                    Text("Пригласить по коду").maketFont(27, .black, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink)
-                        .accessibilityAddTraits(.isHeader)
+                    Text("Пригласить по коду").windowTitleStyle()
                     Spacer(minLength: 0)
                     CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
                 }

@@ -488,18 +488,17 @@ struct WallMaterialApplySheet: View {
                 }
             }
             .padding(20)
-            .padding(.bottom, 80)
         }
         .screenBackground()
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 10) {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MaketButtonRow {
                 MaketButton(title: "В смету и закупку", icon: "cart.badge.plus", fill: true) {
                     WallMaterialApply.run(material, area: area, price: price, plan: plan, wall: wall, store: store)
                     done = true
                     celebrate = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { dismiss() }
                 }
-                .disabled(packs == 0)
+                .disabled(packs == 0 || done)
                 MaketButton(title: "Отменить", primary: false) { dismiss() }
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
