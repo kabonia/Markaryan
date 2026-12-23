@@ -32,6 +32,8 @@ struct FilesView: View {
     @State private var source: PhotoSource?
     @State private var adding: PhotoBatch?
     @State private var spot = PhotoSpot()
+    /// «Из файла» на полке 3D‑моделей.
+    @State private var importing = false
 
     /// `open` — номер вещи или имя раздела «Моих файлов» («videos»): сразу его полка.
     init(_ door: Door = .object, shelf: FileShelf? = nil, open wanted: String? = nil) {
@@ -59,9 +61,20 @@ struct FilesView: View {
     }
 
     var body: some View {
+        page
+            .task { files.load(store) }
+            .onChange(of: files.entries, initial: true) { _, entries in openWanted(entries) }
+            .onChange(of: files.loaded) { _, _ in openWanted(files.entries) }
+            .onChange(of: store.activeProjectID) { _, _ in room = nil; stopSelecting() }
+            .photoSource($source, limit: 10) { picked in adding = PhotoBatch(photos: picked, spot: spot) }
+            .modifier(FilesWindows(files: files, cover: $cover, step: $step, adding: $adding, share: $share, renaming: $renaming, name: $newName))
+            .modelImport($importing) { key in step = .imported(key) }
+    }
+
+    private var page: some View {
         let counts = FilesLibrary.counts(files.entries, scope: scope, room: room)
         let list = FilesLibrary.list(files.entries, scope: scope, shelf: shelf, room: room, search: search)
-        ScrollView {
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 header(list)
                 if files.loaded { chips(counts) }
@@ -76,27 +89,13 @@ struct FilesView: View {
         .hidesFloatingTabBar()
         .helperScreen(title)
         .modifier(PinnedBar(shown: selecting || mainAction != nil) { if selecting { selectBar(list) } else { mainBar } })
-        .task { files.load(store) }
-        .onChange(of: files.entries, initial: true) { _, entries in openWanted(entries) }
-        .onChange(of: files.loaded) { _, _ in openWanted(files.entries) }
-        .onChange(of: store.activeProjectID) { _, _ in room = nil; stopSelecting() }
-        .photoSource($source, limit: 10) { picked in adding = PhotoBatch(photos: picked, spot: spot) }
-        .fullScreenCover(item: $cover) { FileCoverView(cover: $0, files: files) }
-        .navigationDestination(item: $step) { step in step.screen }
-        .sheet(item: $adding) { batch in PhotoTagSheet(batch: batch) }
-        .sheet(item: $share) { ActivityShareSheet(items: $0.urls) }
-        .alert("Новое название", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Название", text: $newName)
-            Button("Сохранить") { if let entry = renaming { files.rename(entry, to: newName) } }
-            Button("Отмена", role: .cancel) {}
-        }
     }
 
     // MARK: Верх
 
     @ViewBuilder private func header(_ list: [FileEntry]) -> some View {
         MaketTopBar(title: title.tr, subtitle: inObject ? store.projectDisplayName : "", trailingCaption: selecting ? "Отмена" : "Выбрать",
-                    trailingAction: { selecting ? stopSelecting() : startSelecting() }, back: { dismiss() }) { EmptyView() }
+                    trailingAction: toggleSelecting, back: { dismiss() }) { EmptyView() }
         if object != nil, files.loaded {
             PillSegmented(selection: $all.animation(.snappy), segments: [PillSegment("Этот объект", value: false), PillSegment("Все", value: true)], style: .neutral)
                 .onChange(of: all) { _, _ in room = nil; stopSelecting() }
@@ -305,7 +304,10 @@ struct FilesView: View {
         case .design:
             PrimaryButton(title: "Сделать дизайн", icon: "wand.and.stars") { open(room.map { .room($0, .design) } ?? .roomDesign) }
         case .model:
-            PrimaryButton(title: "Снять предмет", icon: "rotate.3d") { open(.item3D) }
+            MaketButtonRow {
+                MaketButton(title: "Снять предмет", icon: "rotate.3d") { open(.item3D) }
+                MaketButton(title: "Из файла", icon: "doc", primary: false) { importing = true }
+            }
         case nil: EmptyView()
         }
     }
@@ -331,6 +333,7 @@ struct FilesView: View {
         if picked.isEmpty { MaketDisabledReason("Отметьте файлы") }
     }
 
+    private func toggleSelecting() { if selecting { stopSelecting() } else { startSelecting() } }
     private func startSelecting() { withAnimation(.snappy) { selecting = true; selected = [] } }
     private func stopSelecting() { withAnimation(.snappy) { selecting = false; selected = [] } }
 
@@ -420,6 +423,30 @@ struct FilesView: View {
         if Calendar.current.isDateInYesterday(day) { return "Вчера".tr }
         let year = Calendar.current.isDate(day, equalTo: Date(), toGranularity: .year)
         return year ? day.formatted(.dateTime.day().month(.wide)) : day.formatted(.dateTime.day().month(.wide).year())
+    }
+}
+
+/// Окна экрана файлов — отдельно от него: одной цепочкой компилятор Xcode их не осиливает.
+private struct FilesWindows: ViewModifier {
+    let files: FilesCenter
+    @Binding var cover: FileCover?
+    @Binding var step: FileStep?
+    @Binding var adding: PhotoBatch?
+    @Binding var share: ShareBundle?
+    @Binding var renaming: FileEntry?
+    @Binding var name: String
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(item: $cover) { item in FileCoverView(cover: item, files: files) }
+            .navigationDestination(item: $step) { item in item.screen }
+            .sheet(item: $adding) { batch in PhotoTagSheet(batch: batch) }
+            .sheet(item: $share) { bundle in ActivityShareSheet(items: bundle.urls) }
+            .alert("Новое название", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Название", text: $name)
+                Button("Сохранить") { if let entry = renaming { files.rename(entry, to: name) } }
+                Button("Отмена", role: .cancel) {}
+            }
     }
 }
 

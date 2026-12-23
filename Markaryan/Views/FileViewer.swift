@@ -1,6 +1,7 @@
 import AVKit
 import SceneKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Рендер, ролик, модель во весь экран
 // Из «Фото и файлов» — `FileViewer(shown: entry.id, among: entries, files: center)`: листать, приблизить, «Отправить», «Ещё».
@@ -375,6 +376,43 @@ struct ImportedModelScreen: View {
         made.rootNode.addChildNode(look)
         camera = look
         scene = made
+    }
+}
+
+extension View {
+    /// «Из файла» → окно «Модель из файла» → сохранённая модель; `done` — её ключ.
+    func modelImport(_ shown: Binding<Bool>, done: @escaping (String) -> Void) -> some View { modifier(ModelImporting(shown: shown, done: done)) }
+}
+
+private struct ModelImporting: ViewModifier {
+    @Binding var shown: Bool
+    let done: (String) -> Void
+    @State private var draft: ModelImportDraft?
+
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(isPresented: $shown, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { read(urls) }
+            }
+            .sheet(item: $draft) { item in
+                NavigationStack {
+                    ModelImportSheet(url: item.url) { meta in
+                        draft = nil
+                        done(meta.key)
+                    }
+                }
+            }
+    }
+
+    private func read(_ urls: [URL]) {
+        do {
+            if case .model(let url) = try ImportedModels.read(urls) { draft = ModelImportDraft(url: url); return }
+            tell("Это картинка, а нужна 3D‑модель: USDZ, GLB, OBJ, STL или PLY.".tr)
+        } catch { tell(error.localizedDescription) }
+    }
+
+    private func tell(_ text: String) {
+        HelperCenter.shared.tell(AppNotice(kind: .failure, scope: "model-file", title: "Модель не открылась".tr, text: text, buttons: [], at: Date()))
     }
 }
 

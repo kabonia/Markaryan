@@ -101,7 +101,7 @@ struct RoomMaterialsView: View {
             if let saved = store.roomWorks(for: plan.id), saved != works { works = saved }
             if render == nil { render = RoomLookStore.load(plan.id); before = RoomLookStore.loadBase(plan.id) }
         }
-        .fullScreenCover(item: $viewing) { NavigationStack { RenderResultView(image: $0.image, title: plan.name) } }
+        .fullScreenCover(item: $viewing) { picture in RenderResultView(image: picture.image, title: plan.name) }
     }
 
     // MARK: Шапка и низ
