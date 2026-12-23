@@ -302,6 +302,13 @@ extension WorkContract {
         stateAt = now
     }
 
+    /// Черновик заполнили неделю назад, а отправляют сегодня — в шапке сегодняшний день. У отправленного и подписанного
+    /// день уже не меняется: он стоит в файле, который у мастера.
+    mutating func freshenDate(_ now: Date = Date(), calendar: Calendar = .current) {
+        guard state == .draft, !calendar.isDate(date, inSameDayAs: now) else { return }
+        date = now
+    }
+
     /// Черновик, который уже отправляли: мастеру нужен новый файл.
     var needsResending: Bool { state == .draft && sentAt != nil }
 

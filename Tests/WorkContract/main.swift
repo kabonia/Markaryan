@@ -279,6 +279,12 @@ book.keepContract(life)
 life.markSent(at: now + day)
 book.keepContract(life)
 check(book.contracts[0].state == .sent && book.contracts[0].sentAt == now + day && !life.needsResending && life.step == nil, "отправлен")
+life.freshenDate(now + 9 * day, calendar: utc)
+check(life.date == now, "у отправленного день договора прежний")
+var stale = full
+stale.state = .draft
+stale.freshenDate(now + 9 * day, calendar: utc)
+check(stale.date == now + 9 * day, "черновик недельной давности — с сегодняшним днём")
 life.posted = [id(21), id(22)]
 life.works[0].labor = 1
 book.keepContract(life, now: now + 2 * day)

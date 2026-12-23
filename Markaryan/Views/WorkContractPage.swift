@@ -229,6 +229,7 @@ struct ContractPage: View {
     private func file(_ kind: Busy) async -> URL? {
         busy = kind
         problem = nil
+        if contract.state == .draft { editor.commit { $0.freshenDate() } }
         editor.flush()
         defer { busy = nil }
         if contract.isSigned, kind == .sending, let signed = signedURL, let named = ContractShare.named(signed, contract.documentTitle) { return named }
