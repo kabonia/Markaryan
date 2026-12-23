@@ -52,6 +52,7 @@ import UIKit
 
     func open(_ wanted: AppPlace) async -> Opened {
         guard !nav.busy else { return .busy }
+        NikaDiary.shared.door()
         let place = nav.named(wanted)
         // В студии «открой студию» и «прогулка» — о ней самой: та же комната, а не последняя по списку.
         if bus.studioMode != nil, place == .studio { return .shown }
@@ -110,6 +111,7 @@ import UIKit
     /// То же, что стрелка или «×» этого экрана, со всеми его вопросами; экран открыла Ника — туда, где просили.
     func back() -> Left {
         guard !nav.busy else { return .busy }
+        NikaDiary.shared.door()
         if nav.walk == nil, bus.studioMode != nil { bus.studio.send(.open("back")); return .done }
         let left = here?.key, moved = up()
         guard let step = steps.last, step.key == left else {
@@ -125,6 +127,7 @@ import UIKit
     /// «Закрой смету»: закрыть, только если открыто именно это. `nowhere` — «и так закрыто».
     func close(_ wanted: AppPlace) -> Left {
         guard !nav.busy else { return .busy }
+        NikaDiary.shared.door()
         let place = nav.named(wanted)
         if place == .studio, bus.studioMode != nil { bus.studio.send(.open("leave")); return .done }
         if here?.key == place.key { return back() }
