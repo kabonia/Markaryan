@@ -3790,28 +3790,6 @@ extension WalkthroughView {
     }
 }
 
-/// Вход в прогулку: живая картинка, одна фраза и что платно.
-struct WalkthroughHeroCard: View {
-    var subtitle = "Пройдитесь по комнатам с новым дизайном."
-    var body: some View {
-        HStack(spacing: 14) {
-            MaketClipPicture(clip: "tour").frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Прогулка").font(.cardTitle).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                Text("Ходить — бесплатно. Фото 360° и видеоролик рисует ИИ, цена — перед стартом.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
-    }
-}
-
 /// Пояснение над кадрами прогулки, когда видео не собралось: что это за кадры и как получить видео. Закрывается крестиком.
 private struct PhotoTourNoticeBar: View {
     let text: String

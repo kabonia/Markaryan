@@ -173,6 +173,8 @@ struct ShoppingListView: View {
         defer { loaded = true }
         guard demo == nil else { return }
         memory = io.loadMemory()
+        // Отметки «куплено» из прежнего экрана закупки — один раз, до чтения списка.
+        ObjectPurchase.migrateLegacyBought(store: store)
         // Новый список — без общего запаса: расчёты комнат, калькуляторы и сметы уже считают с запасом (у старых списков — как было).
         var current = io.load(projectKey) ?? ShoppingList(projectKey: projectKey, title: store.projectDisplayName, reservePercent: 0)
         current.title = store.projectDisplayName

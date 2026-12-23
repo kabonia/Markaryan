@@ -31,6 +31,7 @@ private struct HouseScanWalkView: View {
     @StateObject private var buzz = ScanBuzz()
     @ObservedObject private var center = HouseScanCenter.shared
     @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var features = AIFeatures.shared
     @State private var phase: Phase = .intro
     @State private var didBegin = false
     @State private var controlText = ""
@@ -114,7 +115,10 @@ private struct HouseScanWalkView: View {
     }
 
     /// Обойти дом можно: у iPhone есть датчик глубины, и сервер принимает сканы.
-    private var canWalk: Bool { HouseScanRecorder.canScanHouse && !serverOff }
+    private var canWalk: Bool { HouseScanRecorder.canScanHouse && !isOff }
+
+    /// Сервер сейчас не принимает сканы: видно сразу, а не после «Начать скан дома».
+    private var isOff: Bool { serverOff || !features.isEnabled("houseScan") }
 
     private var showsCamera: Bool { phase == .scanning || phase == .control }
 
@@ -374,8 +378,8 @@ private struct HouseScanWalkView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if !center.unsent.isEmpty { HouseScansInline() }
-                MaketEmptyState(clip: "housescan", title: serverOff ? "Сейчас не работает у нас" : "Нужен iPhone Pro",
-                                text: serverOff ? "Дело не в вашем iPhone. Попробуйте позже — или посчитайте дом без съёмки."
+                MaketEmptyState(clip: "housescan", title: isOff ? "Сейчас не работает у нас" : "Нужен iPhone Pro",
+                                text: isOff ? "Дело не в вашем iPhone. Попробуйте позже — или посчитайте дом без съёмки."
                                                 : "Дом снаружи снимает датчик глубины — он есть в iPhone Pro, начиная с 12 Pro. На этом iPhone дом можно собрать иначе.")
                 MaketActionGroup {
                     MaketActionRow(symbol: "square.on.square.dashed", title: "Дом из комнат", detail: "измерьте комнаты — соберём этажи, фасад и крышу", separator: true, clip: "apartment") { leave(.houseFromRooms) }

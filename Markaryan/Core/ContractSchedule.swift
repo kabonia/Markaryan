@@ -344,7 +344,7 @@ enum ContractSchedule {
             if idealLate > 0 {
                 issues.append(ScheduleIssue(severity: .critical,
                                             text: SmetaText("Даже без задержек поставок работы заканчиваются %@ — позже срока договора (%@) на %@ дн.", date(ideal.end), date(deadline), number(Double(idealLate))),
-                                            hint: SmetaText("Добавьте людей в бригаду, включите субботы или согласуйте другой срок до подписания.")))
+                                            hint: SmetaText("Добавьте людей в команду, включите субботы или согласуйте другой срок до подписания.")))
             } else if all == 0 {
                 let slack = days(expected.end, deadline)
                 if slack < 7 {

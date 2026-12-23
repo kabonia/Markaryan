@@ -196,7 +196,7 @@ enum RenderStep: Int, Equatable {
     var title: String {
         switch self {
         case .snapshot: return "Снимаем 3D в 360°"
-        case .drawing: return "ИИ рисует фотореализм"
+        case .drawing: return "ИИ рисует картинку"
         case .waiting: return "Ждём возвращения в приложение"
         case .retrying: return "Связь прервалась — продолжаем"
         case .floor: return "Дорисовываем пол"

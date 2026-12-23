@@ -365,7 +365,6 @@ enum ScreenshotRoute {
         } else if route == "renderresult" { NavigationStack { RenderResultView(image: UIImage(named: "DemoPinesHero") ?? UIImage(), title: "Дом в соснах") }
         } else if route == "phototour", let demo = DemoRenders.apartment { PhotoTourScreen(frames: demo.frames, map: demo.map, title: "Дом в соснах")
         } else if route == "myfiles" { NavigationStack { FilesView(.mine) }
-        } else if route == "walkhero" { ScrollView { WalkthroughHeroCard().padding(20) }.screenBackground()
         } else if route == "siriSnippets" {
             SmetaSiriSnippetGallery()
         } else if route == "reel" { NavigationStack { ReelMakerView(demo: true) }

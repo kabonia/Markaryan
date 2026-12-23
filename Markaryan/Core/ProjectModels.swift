@@ -521,7 +521,7 @@ enum VisualizationError: LocalizedError {
     case serverAddress, server, imagePreparation, imageDecoding, message(String)
     var errorDescription: String? { switch self {
     case .serverAddress: return "Сначала укажите адрес сервера в настройках прайса."
-    case .server: return "Сервер визуализации не ответил. Попробуйте позже."
+    case .server: return "Сервер рендеров не ответил. Попробуйте позже."
     case .imagePreparation: return "Не удалось подготовить исходное фото."
     case .imageDecoding: return "Сервер вернул повреждённое изображение."
     case .message(let text): return text

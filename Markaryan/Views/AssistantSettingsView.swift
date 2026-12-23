@@ -290,7 +290,6 @@ struct NikaSettingsView: View {
 
 /// Прежние имена экрана: на него ведут разные входы, а экран один.
 typealias AssistantSettingsView = NikaSettingsView
-typealias NikaMemoryView = NikaSettingsView
 
 // MARK: - Два голоса
 

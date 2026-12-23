@@ -630,7 +630,7 @@ struct OpenEstimateIntent: AppIntent {
 
 struct OpenDemoHouseIntent: AppIntent {
     static let title: LocalizedStringResource = "Дом в соснах"
-    static let description = IntentDescription("Открывает демо‑проект «Дом в соснах» в 3D‑студии: прогулка, мебель, отделка и смета.")
+    static let description = IntentDescription("Открывает пример «Дом в соснах» в 3D‑студии: прогулка, мебель, отделка и смета.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {
@@ -1054,10 +1054,10 @@ private struct SmetaWidgetPreview: View {
             }
             .foregroundStyle(Color.white)
             HStack(spacing: 8) {
-                tile("mic.fill", "Голос", main: true)
-                tile("camera.metering.matrix", "Скан")
+                tile("mic.fill", "Ника", main: true)
+                tile("camera.metering.matrix", "Скан комнаты")
                 tile("doc.text.fill", "Смета")
-                tile("house.lodge.fill", "Дом в соснах")
+                tile("house.lodge.fill", "Пример")
             }
         }
         .padding(14)

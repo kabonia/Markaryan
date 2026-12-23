@@ -1244,7 +1244,7 @@ import os
             switch kind {
             case .house: return .houseOutside
             case .ar: return .ruler
-            case .photo: return .panorama
+            case .photo: return .item3D
             default: return .scanRoom
             }
         case .help(let topic): return topic?.isEmpty ?? true ? .help : nil
@@ -1271,6 +1271,10 @@ import os
         let name = AppGuide.places.first { AppGuide.destination($0.id)?.key == place.key }?.ru
         let going = opening ?? name.map { AppGuide.opening($0) { $0.tr } } ?? "Открываю…".tr
         let done = opened ?? name.map { AppGuide.opened($0, male: male) { $0.tr } } ?? "Готово".tr
+        // Съёмка дома выключена на сервере: снять его сейчас нельзя — говорим сразу, а не ведём к кнопке, которая откажет.
+        if place == .houseOutside, let house = AppCatalog.function(place), house.isOff {
+            return .failed("«" + house.title.tr + "»: " + "временно не работает".tr)
+        }
         send(.opening(going))
         let result = await door.open(place)
         // Экран сменился: место шара, плашки и закреплённых кнопок — сразу, а не со следующим опросом.
@@ -1326,7 +1330,7 @@ import os
             guard result.ok else { return .failed(result.title) }
             return .made(Made(outcome: result, did: .shown, undo: result.undoable ? .studio : nil, name: result.title))
         case .calculator(let kind, let values):
-            guard let calc = CalculationKind(rawValue: kind) else { return .failed("Не нашёл такой калькулятор".tr) }
+            guard let calc = CalculationKind(rawValue: kind) else { return .failed("Такого калькулятора нет".tr) }
             send(.opening(AppGuide.opening("Калькуляторы") { $0.tr }))
             bus.presentCalculator(calc, values: values.mapValues(Self.number))
             return .made(Made(outcome: AssistantOutcome(title: done ?? "", detail: nil, ok: true, undoable: false), did: .shown))
@@ -1372,9 +1376,9 @@ import os
             } else if AssistantScreenText.match(name, in: [store.projectDisplayName]) == nil {
                 // Не комната и не открытый объект — может быть, другой: «открой проект Дача».
                 let others = store.listedObjects.filter { $0.id != store.activeProjectID }
-                guard let index = AssistantScreenText.match(name, in: others.map(\.displayName)) else { return .failed(String(format: "Не нашёл проект «%@»".tr, name)) }
+                guard let index = AssistantScreenText.match(name, in: others.map(\.displayName)) else { return .failed(String(format: "Комнаты или объекта «%@» нет".tr, name)) }
                 store.selectProject(others[index].id)
-                guard !store.floorPlans.isEmpty else { return .failed("В этом проекте нет комнат".tr) }
+                guard !store.floorPlans.isEmpty else { return .failed("В этом объекте пока нет комнат".tr) }
             }
         }
         let place = room.map { AppPlace.studioRoom($0) } ?? .studio
@@ -2021,7 +2025,7 @@ import os
             history.append(AssistantTurn(role: "user", text: question))
             if let talk = currentConversation, let name = NikaPhotos.save(photo, in: talk) { history[history.count - 1].photo = name }
         }
-        let talk = currentConversation, context = AIAssistantContext.general.withCity(store.projectCity)
+        let talk = currentConversation, context = AIAssistantContext.general.withCity(store.projectCityOrNil ?? "не выбран")
         let words = "Смотрю на снимок".tr
         send(.looking(words))
         var answer = "", shown = Date.distantPast, beat = Date()
@@ -2703,10 +2707,17 @@ extension VoiceAssistantModel {
 
     func removeAllConversations() {
         startFreshConversation()
+        let gone = conversations
         conversations.removeAll()
         if !conversationsLoaded { conversationsCleared = true }
         AssistantConversation.save(conversations)
-        NikaPhotos.sweep(keeping: [])
+        // Снимки из разговоров — насовсем, когда вернуть уже нельзя; начатый за эти секунды разговор остаётся со своими.
+        UndoCenter.shared.deleted("Разговоры удалены".tr, gone: { [self] in NikaPhotos.sweep(keeping: conversations.map(\.id)) }) { [self] in
+            conversationsCleared = false
+            let here = Set(conversations.map(\.id))
+            conversations += gone.filter { !here.contains($0.id) }
+            AssistantConversation.save(conversations)
+        }
     }
 }
 

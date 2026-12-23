@@ -507,7 +507,7 @@ struct RoomMaterialsView: View {
             if !parts.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("По лидару: ".tr + parts.joined(separator: ", "), systemImage: "ruler")
+                    Label("По скану: ".tr + parts.joined(separator: ", "), systemImage: "ruler")
                         .font(.subheadline)
                         .foregroundStyle(Theme.muted)
                     if works.selfLeveling && !works.screed && layers.needsScreed {

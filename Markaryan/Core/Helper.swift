@@ -153,7 +153,7 @@ struct HelperMessage: Identifiable {
         person.name = AssistantMemory.shared.name
         person.male = HumanVoice.voiceSetting == "male"
         person.object = (store?.objectKind.title ?? "") + (store?.passport.floor.map { ", \($0) этаж" } ?? "")
-        person.city = store?.projectCity ?? Brand.city
+        person.city = store?.projectCityOrNil ?? "не выбран"
         person.version = Brand.appVersion
         person.device = UIDevice.current.model
         person.screens = recentScreens
@@ -225,6 +225,7 @@ struct HelperMessage: Identifiable {
     /// Состояние для ответа: оплата, баланс, тариф, пакеты, цены функций, сметы в работе, недавние сбои.
     private func globalState() -> String {
         var parts: [String] = []
+        if let off = AssistantKnowledge.offline { parts.append(off) }
         let billing = BillingCenter.shared
         if let me = billing.me {
             if !me.enabled {

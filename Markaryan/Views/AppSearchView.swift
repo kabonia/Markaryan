@@ -12,6 +12,7 @@ struct AppSearchView: View {
     @StateObject private var voice = VoiceCommandRecognizer()
     /// Цены на полках приходят с сервера.
     @ObservedObject private var billing = BillingCenter.shared
+    @ObservedObject private var features = AIFeatures.shared
     @AppStorage(AppSearchRecents.key) private var recentRaw = ""
     @Environment(\.openPlace) private var open
     @FocusState private var focused: Bool
@@ -288,7 +289,9 @@ struct AppSearchView: View {
     }
 
     private func functionRow(_ item: AppFunction, last: Bool) -> some View {
-        SearchRow(clip: item.clip, symbol: "gearshape", title: item.shownTitle(whole: store.wholeTitle).tr, detail: item.note.tr, query: topic, last: last) {
+        // Выключено на сервере — видно до касания: «временно не работает» вместо обещания.
+        let detail = item.isOff ? "временно не работает" : item.note
+        return SearchRow(clip: item.clip, symbol: "gearshape", title: item.shownTitle(whole: store.wholeTitle).tr, detail: detail.tr, query: topic, last: last) {
             go(SearchTarget(object: nil, open: item.spot))
         }
     }

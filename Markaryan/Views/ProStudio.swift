@@ -3094,7 +3094,7 @@ extension ProStudioView {
             voiceMeasure()
         case .render:
             guard !studio.rooms.isEmpty || (studio.twin != nil && !houseWaiting) else { reply("Нечего рендерить".tr, ok: false); return }
-            if renderBusy { reply("Рисуем фотореалистичный рендер этого вида…".tr); return }
+            if renderBusy { reply("Рисуем рендер этого вида…".tr); return }
             // Голосом цену на кнопке не видели: бесплатно — сразу, иначе вопрос с ценой (кадр — в выбранной пропорции).
             // Цена ещё грузится — не спрашиваем «цена…», а просим повторить, когда баланс придёт.
             let hdPrice = StudioRenderPricing.hd()
@@ -3118,7 +3118,7 @@ extension ProStudioView {
             }()
             if hdPrice == .free || AssistantBus.shared.takeConfirmed(.render, credits: agreedCredits) {
                 inThreeD { startHD() }
-                reply("Рисую фотореализм…".tr)
+                reply("Рисую рендер…".tr)
             } else {
                 inThreeD { renderAsk = true }
                 reply("Подтвердите рендер на экране".tr)

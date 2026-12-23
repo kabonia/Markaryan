@@ -44,7 +44,7 @@ struct WorkScheduleView: View {
                     WorkScheduleStagesCard(schedule: plan)
                     calendarButton(plan)
                 }
-                InfoNote(text: "Ориентир 2026: выработка бригады по нормам и паузы на высыхание штукатурки, стяжки и наливного пола. Праздники и переносы выходных не учтены — сверьте даты с мастером.")
+                InfoNote(text: "Ориентир 2026: выработка мастеров по нормам и паузы на высыхание штукатурки, стяжки и наливного пола. Праздники и переносы выходных не учтены — сверьте даты с мастером.")
             }
             .padding(20)
             .readableWidth()
@@ -79,7 +79,7 @@ struct WorkScheduleView: View {
                 Text("Шумные работы в субботу во многих регионах ограничены — уточните правила дома и региона.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            Text("Электрик и сантехник работают параллельно, остальные этапы — всей бригадой по очереди.")
+            Text("Электрик и сантехник работают параллельно, остальные этапы — всей командой по очереди.")
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 15, weight: .medium))

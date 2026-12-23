@@ -769,7 +769,9 @@ struct ContractWorkSheet: View {
     }
 
     private func remove() {
+        let before = editor.contract
         editor.contract.removeWork(work.id)
+        UndoCenter.shared.offer("Работа убрана из договора") { [weak editor] in editor?.contract = before }
         dismiss()
     }
 }

@@ -130,7 +130,7 @@ struct HouseEstimateParamsView: View {
         .onChange(of: widthText) { _, v in if let x = CalculationEngine.parse(v), x > 0 { p.width = min(x, 30) } }
         .noCityDialog(isPresented: $askCity) { Task { await calculate() } }
         .confirmationDialog("Точный расчёт ИИ‑сметчиком", isPresented: $showQuote, titleVisibility: .visible) {
-            Button("Запустить") { Task { await confirmAI() } }
+            Button("Сделать") { Task { await confirmAI() } }
             Button("Отмена", role: .cancel) { aiQuote = nil }
         } message: { Text(quoteMessage) }
     }
@@ -361,7 +361,7 @@ struct HouseEstimateParamsView: View {
               contingencyPct: p.contingency, deliveryMode: "lines", taxMode: p.tax.serverValue)
     }
 
-    /// Сначала бесплатная оценка (сколько позиций и кредитов), списание — только после «Запустить» в подтверждении.
+    /// Сначала бесплатная оценка (сколько позиций и кредитов), списание — только после «Сделать» в подтверждении.
     private func sendToAI() async {
         // Второе нажатие, пока запрос уходит, не должно создавать вторую задачу.
         guard !sendingAI else { return }

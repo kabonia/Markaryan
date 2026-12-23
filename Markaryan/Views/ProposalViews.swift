@@ -37,7 +37,7 @@ struct ProposalProfileView: View {
                             Text(store.logo == nil ? "Добавить логотип" : "Заменить логотип")
                         }
                         if store.logo != nil {
-                            Button("Убрать логотип", role: .destructive) { store.setLogo(nil) }.font(.subheadline).buttonStyle(.borderless)
+                            Button("Убрать логотип", role: .destructive) { removeLogo() }.font(.subheadline).buttonStyle(.borderless)
                         }
                     }
                 }
@@ -118,6 +118,12 @@ struct ProposalProfileView: View {
                 await MainActor.run { logoItem = nil }
             }
         }
+    }
+
+    private func removeLogo() {
+        let old = store.logo
+        store.setLogo(nil)
+        UndoCenter.shared.offer("Логотип убран") { ProposalProfileStore.shared.setLogo(old) }
     }
 
     private func field(_ title: String, _ key: WritableKeyPath<ProposalProfile, String>, keyboard: UIKeyboardType = .default) -> some View {
@@ -748,6 +754,12 @@ struct PaymentStagesEditor: View {
     /// Этапы для предложения заказчику; false — график объекта: слов про реквизиты там нет.
     var isProposal = true
 
+    private func clear() {
+        let old = stages, list = $stages
+        stages = []
+        UndoCenter.shared.offer("Этапы оплаты очищены") { list.wrappedValue = old }
+    }
+
     private var sum: Double { PaymentStage.sum(stages) }
     private var amounts: [Double] { result.map { PaymentStage.amounts(stages, total: $0.totals.typical.total) } ?? [] }
 
@@ -797,7 +809,7 @@ struct PaymentStagesEditor: View {
                 Toggle("Гарантийное удержание 5 % на 30 дней", isOn: retention)
                     .disabled(stages.isEmpty)
                 if !stages.isEmpty {
-                    Button("Очистить график", role: .destructive) { stages = [] }
+                    Button("Очистить график", role: .destructive) { clear() }
                 }
             } footer: {
                 if isProposal { Text("Пусто — будет текст «Порядок оплаты» из реквизитов.") }
