@@ -366,6 +366,16 @@ final class TaskCenter: ObservableObject {
         ["walk-", "live360-", "street360-", "house360-", "housephotos-", "render-studio"].contains { id.hasPrefix($0) }
     }
 
+    /// Остановят и запустят снова — второй раз не спишем: прогулка, 360° и дом сами помнят готовое, а картинку, которую сервер
+    /// уже рисует, он отдаст по прежнему ключу (FrameKeys).
+    static func resumes(_ id: String) -> Bool {
+        if ["walk-", "live360-", "street360-", "house360-", "housephotos-"].contains(where: id.hasPrefix) { return true }
+        return FrameKeys.shared.holds { key in
+            guard let job = RenderJobKey.job(requestKey: key) else { return false }
+            return RenderJobKey.matches(taskID: id, job: job)
+        }
+    }
+
     /// «Остановить»: запросы задачи в пути отменяются сразу, готовое остаётся (повтор продолжит с того же места).
     func cancel(_ id: String) {
         PerfTrack.taskStopped(id)
@@ -616,7 +626,7 @@ struct TaskProgressBar: View {
     }
 }
 
-/// «Остановить рендер?» — готовое не теряется: повтор продолжит с того же места бесплатно.
+/// «Остановить задачу?» — и заплатят ли за повтор: по тому, что с картинкой на самом деле, а не по виду задачи.
 struct StopTaskConfirmation: ViewModifier {
     @Binding var item: TaskCenter.Item?
     func body(content: Content) -> some View {
@@ -624,12 +634,8 @@ struct StopTaskConfirmation: ViewModifier {
             Button("Остановить", role: .destructive) { LiveProgress.shared.cancel(task.id) }
             Button("Продолжить", role: .cancel) {}
         } message: { task in
-            // Рендер студии и презентация каждый раз рисуются заново — «без повторной оплаты» им не обещаем.
-            if task.id.hasPrefix("render-studio") || task.id.hasPrefix("design-pres-") {
-                Text("Кадр, который уже рисуется, будет оплачен. Новый запуск — по цене на кнопке.")
-            } else {
-            Text("Готовые кадры сохранены — запустите ещё раз, и рендер продолжится с того же места без повторной оплаты.")
-            }
+            Text((TaskCenter.resumes(task.id) ? "Запустите ещё раз — продолжим с того же места, второй раз не спишем."
+                : "Картинка, которую ИИ уже рисует, будет оплачена.").tr)
         }
     }
 }

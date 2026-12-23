@@ -49,6 +49,13 @@ struct FrameKeyBook: Codable, Equatable, Sendable {
         return key.replacingOccurrences(of: "-[0-9A-F]{6}(?=$|-|:)", with: "", options: .regularExpression)
     }
 
+    /// Метка правки готовой картинки: слова человека (не перевод — он каждый раз чуть другой), отмеченное место (доли ширины и
+    /// высоты), товар с фото и движок. Другое место — другая правка, даже если слова те же.
+    static func edit(text: String, at place: CGPoint, goods: [String] = [], engine: String? = nil, pixels: [UInt8]) -> String {
+        let spot = String(format: "%.2f:%.2f", Double(place.x), Double(place.y))
+        return mark(words: ["edit", text.trimmingCharacters(in: .whitespacesAndNewlines), spot, engine ?? ""] + goods, pixels: pixels)
+    }
+
     /// Метка содержания: слова запроса, товары и грубый отпечаток эскиза (`pixels` — серые клетки 0…255). Мелкая рябь
     /// картинки её не меняет, а если и изменит — кадр просто пойдёт с новым ключом, как раньше.
     static func mark(words: [String], pixels: [UInt8]) -> String {
@@ -102,6 +109,14 @@ final class FrameKeys: @unchecked Sendable {
     }
 
     func done(_ key: String?) { if let key { edit { $0.done(key) } } }
+
+    /// Кадр этой задачи уже просили, а он не дошёл: остановят и запустят снова — сервер отдаст его без второй оплаты.
+    /// `fits` — ключ от этой задачи.
+    func holds(now: Date = Date(), _ fits: (String) -> Bool) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let entries = (book ?? FrameKeyBook.load(url)).entries.filter { now.timeIntervalSince($0.at) <= FrameKeyBook.window }.map(\.key)
+        return entries.contains(where: fits) || paid.contains { fits($0.key) && entries.contains($0.value) }
+    }
 
     private func edit<T>(_ change: (inout FrameKeyBook) -> T) -> T {
         lock.lock(); defer { lock.unlock() }

@@ -258,6 +258,28 @@ check(after.begin("render:A:44444444", mark: look, now: t0.addingTimeInterval(70
 check(after.begin("render:A:44444444", mark: look, now: t0.addingTimeInterval(710)) == "render:A:44444444", "«Retry» keeps its key")
 check(after.begin("render:A:55555555", mark: look, now: t0.addingTimeInterval(700 + FrameKeyBook.window + 60)) == "render:A:55555555", "the server has forgotten it")
 after.done(nil)
+// Правка готовой картинки: те же слова, место, товар и картинка — прежний ключ; другое место или слова — новый.
+let picture: [UInt8] = Array(repeating: 120, count: 432), spot = CGPoint(x: 0.41, y: 0.62)
+func editMark(_ text: String = "зелёный диван", at place: CGPoint = spot, goods: [String] = [], engine: String? = nil, pixels: [UInt8] = picture) -> String {
+    FrameKeyBook.edit(text: text, at: place, goods: goods, engine: engine, pixels: pixels)
+}
+check(after.begin("render:R:AAAAAAAA", mark: editMark(), now: t0) == "render:R:AAAAAAAA", "an edit — its own key")
+let edited = FrameKeys(url: file)
+check(edited.begin("render:R:BBBBBBBB", mark: editMark(" зелёный диван "), now: t0.addingTimeInterval(300)) == "render:R:AAAAAAAA", "stopped and asked again — the old key")
+check(edited.begin("render:R:CCCCCCCC", mark: editMark("серый диван"), now: t0) == "render:R:CCCCCCCC", "other words are another edit")
+check(edited.begin("render:R:DDDDDDDD", mark: editMark(at: CGPoint(x: 0.71, y: 0.62)), now: t0) == "render:R:DDDDDDDD", "another place too")
+check(editMark(goods: ["Диван угловой"]) != editMark() && editMark(engine: "pro") != editMark() && editMark(pixels: Array(repeating: 20, count: 432)) != editMark(),
+      "so do another product, engine and picture")
+// «Остановить»: повтор бесплатный, только пока кадр этой задачи просили и он не дошёл.
+func task(_ job: String) -> (String) -> Bool { { $0.split(separator: ":").dropFirst().first.map(String.init) == job } }
+check(edited.holds(now: t0.addingTimeInterval(600), task("R")) && !edited.holds(now: t0.addingTimeInterval(600), task("другая")), "asked and not here yet")
+check(!edited.holds(now: t0.addingTimeInterval(FrameKeyBook.window + 600), task("R")), "the server has forgotten")
+let studio = FrameKeys(url: file)
+check(studio.begin("render:studio-2:EEEEEEEE", mark: editMark(), now: t0.addingTimeInterval(900)) == "render:R:AAAAAAAA"
+      && studio.holds(now: t0.addingTimeInterval(900), task("studio-2")), "this launch asked with an old key — still held")
+["render:R:AAAAAAAA", "render:R:CCCCCCCC", "render:R:DDDDDDDD"].forEach { studio.done($0) }
+check(!studio.holds(now: t0.addingTimeInterval(900), task("studio-2")) && !studio.holds(now: t0.addingTimeInterval(900), task("R")), "seen — a new one is a new purchase")
+
 // Кадры дома с одинаковыми словами — разные места.
 var book = FrameKeyBook()
 _ = book.begin("house:home:1-AAAAAA", mark: look, now: t0)

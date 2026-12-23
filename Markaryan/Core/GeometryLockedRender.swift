@@ -576,3 +576,12 @@ private struct LockedVerifyPrep: Sendable {
         }.value
     }
 }
+
+extension FrameKeys {
+    /// «Правка рендера» идёт мимо `GeometryLockedRender`: ту же правку той же картинки (`picture` — до отметки, `place` — доли
+    /// ширины и высоты), за которую уже могли заплатить, просим прежним ключом. Дошла или ответ негодный — `done(ключ)`.
+    func beginEdit(_ key: String, of picture: UIImage, text: String, at place: CGPoint, goods: [String] = [], engine: String?) -> String {
+        let pixels = RenderSketch.rgba(picture, width: 12, height: 9) ?? []
+        return begin(key, mark: FrameKeyBook.edit(text: text, at: place, goods: goods, engine: engine, pixels: pixels))
+    }
+}
