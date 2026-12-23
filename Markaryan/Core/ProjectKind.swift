@@ -161,9 +161,9 @@ extension ProjectKind {
     var checklist: [ControlChecklistGroup] {
         func item(_ key: String, _ title: String) -> ControlChecklistItem { ControlChecklistItem(key: key, title: title) }
         let acceptance = ControlChecklistGroup(title: "Перед приёмкой", items: [
-            item("finish-1", "Проверить геометрию, уровни и вертикали"),
+            item("finish-1", "Проверить, ровные ли стены, углы и полы"),
             item("finish-2", "Протестировать электрику, воду и канализацию"),
-            item("finish-3", "Собрать исполнительную и гарантийную документацию")
+            item("finish-3", "Собрать схемы проводки и труб, чеки и гарантии")
         ])
         switch self {
         case .house:
