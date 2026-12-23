@@ -1013,10 +1013,7 @@ struct MyFileViewer: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.headline).foregroundStyle(Theme.ink).frame(width: 44, height: 44).glassSurface(in: MaketPlate())
-            }
-            .accessibilityLabel("Закрыть").padding(16)
+            CircleGlassButton("xmark", label: "Закрыть") { dismiss() }.padding(16)
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 10) {

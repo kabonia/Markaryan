@@ -36,8 +36,8 @@ enum SharedObject {
         Part(title: "Фото объекта", fields: ["projectPhotos"], files: ["projectPhoto"], sent: false),
         Part(title: "Рендеры, прогулки и панорамы",
              files: ["walk", "live360", "myFile", "studioRender", "presentation", "roomLook", "objectPicture", "panorama", "photoDesign"]),
-        Part(title: "Сметы по документам и расчёты", files: ["docEstimate", "calculation"]),
-        Part(title: "Макет дома, участок и сканы в 3D", files: ["houseScan", "roomScan", "photoScan", "parcel"]),
+        Part(title: "Сметы по документам и расчёты", files: ["docEstimate", "calculation", "marketEstimate", "savedResult"]),
+        Part(title: "Макет дома, участок, сканы и свои 3D‑модели", files: ["houseScan", "roomScan", "photoScan", "parcel", "importedModel"]),
         Part(title: "Правки электрики и воды", files: ["engineering"]),
         Part(title: "Заметки о людях и скрытые телефоны", files: ["team.note", "team.private"])
     ]

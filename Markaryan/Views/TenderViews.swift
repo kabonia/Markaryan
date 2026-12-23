@@ -560,12 +560,13 @@ struct TenderDetailView: View {
                     .tint(Theme.accent)
                     Text(reviewConsent ? "Итог увидят другие заказчики на странице подрядчика." : "Без галочки итог пойдёт только в рейтинг, на странице подрядчика его не будет.")
                         .captionStyle()
+                    Text(String(format: "В норме: %lld из %lld".tr, okCount, sent.count)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Button {
                         let payload = sent.map(\.json)
                         let publish = reviewConsent
                         Task { reviewed = await center.review(t, checks: sent.count, ok: okCount, defects: defects, items: payload, publish: publish); if reviewed != nil { Haptics.success() } }
                     } label: {
-                        SecondaryActionLabel(title: String(format: "Отправить итог в рейтинг: %lld из %lld в норме".tr, okCount, sent.count), icon: "star.fill")
+                        SecondaryActionLabel(title: "Отправить итог в рейтинг", icon: "star.fill")
                     }
                     .buttonStyle(PremiumPressStyle())
                 }

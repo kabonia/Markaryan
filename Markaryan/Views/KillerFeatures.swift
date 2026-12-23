@@ -302,7 +302,7 @@ struct ReceiptScanView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                KillerHeader(symbol: "receipt.fill", palette: .orange, kicker: "Чек → в бюджет", title: "Фото чека — и трата записана",
+                KillerHeader(symbol: "doc.text.viewfinder", palette: .orange, kicker: "Чек → в бюджет", title: "Фото чека — и трата записана",
                              text: "Сфотографируйте чек из магазина — сумма сама попадёт в «Потрачено» нужной статьи бюджета объекта. Перерасход будет виден сразу.")
                 StepsBar(steps: ["Фото чека", "Чтение чека", "В бюджет"], current: stepIndex, hint: stepHint)
                 if let photo {
@@ -312,7 +312,7 @@ struct ReceiptScanView: View {
                         .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
                 if !added {
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         Button { showCamera = true } label: { SecondaryActionLabel(title: photo == nil ? "Снять чек" : "Переснять", icon: "camera.fill") }
                         PhotosPicker(selection: $pickerItem, matching: .images) { SecondaryActionLabel(title: "Из фото", icon: "photo") }
                     }

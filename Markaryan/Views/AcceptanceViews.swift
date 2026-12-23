@@ -302,7 +302,7 @@ struct FlatnessScanView: View {
                 .font(.footnote)
             Text("Зелёный — в норме, жёлтый — на грани, красный — горб, синий — яма. Точность измерений ±2 мм: спорные места проверьте 2‑метровым правилом.")
                 .font(.footnote).foregroundStyle(Theme.muted)
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button { result = nil } label: { SecondaryActionLabel(title: "Ещё раз", icon: "arrow.counterclockwise") }
                 Button {
                     let lidar = String(format: "Лидар: горб %@, яма %@, площадь %@".tr, AcceptanceUnits.text(r.bumpMM), AcceptanceUnits.text(r.dipMM), Units.area(r.areaM2))

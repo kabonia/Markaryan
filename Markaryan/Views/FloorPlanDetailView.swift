@@ -559,7 +559,7 @@ struct FloorPlanDetailView: View {
                 }
             }
             Button { openDrawings(plan) } label: { SecondaryActionLabel(title: "Открыть чертежи", icon: "doc.text.magnifyingglass") }.buttonStyle(PremiumPressStyle())
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button { shareDrawings(plan) } label: { SecondaryActionLabel(title: "PDF", icon: "square.and.arrow.down") }.buttonStyle(PremiumPressStyle())
                 Button { shareDXF(plan) } label: { SecondaryActionLabel(title: "DXF", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
             }
@@ -611,7 +611,7 @@ struct FloorPlanDetailView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .automatic))
             .frame(height: 324)
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 Button { modelURL = presentation.pdf } label: { SecondaryActionLabel(title: "PDF", icon: "doc.richtext") }.buttonStyle(PremiumPressStyle())
                 Button { shareFile = SharedFile(url: presentation.pdf) } label: { SecondaryActionLabel(title: "Отправить", icon: "square.and.arrow.up") }.buttonStyle(PremiumPressStyle())
                 Button { saveToPhotos(presentation.images.map(\.image)) } label: { SecondaryActionLabel(title: savedPictures ? "В Фото ✓" : "В Фото", icon: "square.and.arrow.down") }.buttonStyle(PremiumPressStyle())

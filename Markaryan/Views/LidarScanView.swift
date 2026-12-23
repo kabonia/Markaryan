@@ -524,7 +524,7 @@ struct LidarScanView: View {
             ScanHUDTopBar(title: model.phase == .paused ? "Пауза" : "Быстрый 3D‑скан",
                           subtitle: String(format: "%lld:%02lld · снято %lld%%".tr, model.seconds / 60, model.seconds % 60, Int((progress * 100).rounded())),
                           recording: model.phase == .scanning, progress: progress, onClose: { closeScan() }) {
-                CircleGlassButton("questionmark", label: "Как пользоваться", size: 48, tone: .dark) { showGuide = true }
+                CircleGlassButton("questionmark", label: "Как пользоваться", tone: .dark) { showGuide = true }
             }
             if let hint = model.hint, model.phase == .scanning {
                 ScanCoachPill(text: hint, icon: "exclamationmark", warning: true).transition(.move(edge: .top).combined(with: .opacity))

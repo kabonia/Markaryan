@@ -568,9 +568,9 @@ struct WallMaterialApplySheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(String(format: "Добавлено: %@ — в смету и бюджет, %lld упак. — в закупку.".tr, CalculationEngine.money(done.sum), done.packs), systemImage: "checkmark.circle.fill")
                 .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 8) {
-                MaketButton(title: "Открыть закупку", icon: "cart", primary: false, fill: true) { dismiss(); open(.shopping) }
-                MaketButton(title: "Отменить", icon: "arrow.uturn.backward", primary: false, fill: true) { WallMaterialApply.undo(done, plan: plan, wall: wall, store: store); self.done = nil }
+            MaketButtonRow {
+                MaketButton(title: "Открыть закупку", icon: "cart", primary: false) { dismiss(); open(.shopping) }
+                MaketButton(title: "Отменить", icon: "arrow.uturn.backward", primary: false) { WallMaterialApply.undo(done, plan: plan, wall: wall, store: store); self.done = nil }
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
