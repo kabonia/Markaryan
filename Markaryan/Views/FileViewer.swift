@@ -191,6 +191,22 @@ private struct FileVideo: View {
                 made.play()
             }
             .onDisappear { player?.pause() }
+            .modifier(VideoSound(url: url))
+    }
+}
+
+/// Ролик со звуком на экране: Ника на это время замолкает, а сам он слышен и при выключенном звонке. Немой разговору не мешает.
+struct VideoSound: ViewModifier {
+    let url: URL
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: url) {
+                let sound = (try? await AVURLAsset(url: url).loadTracks(withMediaType: .audio)) ?? []
+                guard !sound.isEmpty, !Task.isCancelled else { return }
+                try? VoiceSession.shared.begin(.video)
+            }
+            .onDisappear { VoiceSession.shared.end(.video) }
     }
 }
 
