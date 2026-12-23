@@ -120,8 +120,8 @@ struct DocEstimateNewView: View {
         .scrollDismissesKeyboard(.interactively)
         .maketPinned { if launched == nil { bar } }
         .screenBackground()
-        .navigationTitle("По документам").navigationBarTitleDisplayMode(.inline).featureIntro(.docEstimate)
-        .helperScreen("Новая смета по документам", details: "Документов: \(docs.count), листов: \(pages)")
+        .navigationTitle("Смета по документам").navigationBarTitleDisplayMode(.inline).featureIntro(.docEstimate)
+        .helperScreen("Смета по документам", details: "Документов: \(docs.count), листов: \(pages)")
         .showsResult(launched.map { ResultAddress(.estimate, id: $0) })
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: docs.count)
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.fileTypes, allowsMultipleSelection: true) { result in

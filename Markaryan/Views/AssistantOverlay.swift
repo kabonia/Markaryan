@@ -456,18 +456,6 @@ struct NikaPinnedRoom: View {
     }
 }
 
-/// Метка под встроенным шаром (VoiceOrbButton в студии): регистрируется, пока она в окне.
-struct AssistantOrbProbe: UIViewRepresentable {
-    func makeUIView(context: Context) -> AssistantOrbProbeView {
-        let view = AssistantOrbProbeView()
-        view.isUserInteractionEnabled = false
-        view.backgroundColor = .clear
-        return view
-    }
-
-    func updateUIView(_ uiView: AssistantOrbProbeView, context: Context) {}
-}
-
 /// Метка закреплённой внизу кнопки: шар Ники встаёт над ней (`View.nikaOrbAvoids()`). `skipsScrolled` — метка готовых кнопок
 /// приложения (`maketButtonPlate`): они бывают и в прокрутке, а там шар прыгал бы над каждой проезжающей.
 private struct NikaOrbAvoidProbe: UIViewRepresentable {
@@ -510,13 +498,6 @@ extension View {
 
     /// То же само для каждой готовой кнопки приложения, если она не в прокрутке: экрану с кнопкой внизу ничего отмечать не нужно.
     func nikaOrbAvoidsUnlessScrolled() -> some View { background { NikaOrbAvoidProbe(skipsScrolled: true).accessibilityHidden(true) } }
-}
-
-final class AssistantOrbProbeView: UIView {
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window != nil { AssistantOrbRegistry.shared.add(self) } else { AssistantOrbRegistry.shared.remove(self) }
-    }
 }
 
 /// Место шара Ники в ряду кнопок экрана: пустое. Шар, пока его не двигали, встаёт сюда — рядом с кнопками действий, а не на

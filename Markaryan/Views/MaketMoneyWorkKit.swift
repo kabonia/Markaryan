@@ -4,66 +4,6 @@ import SwiftUI
 // Три плитки-итога («720 000 ₽ · оплачено»), заголовок группы со счётчиком и подписью справа, карточка-список
 // с разделителями, нижняя панель «главная кнопка · запасная · Ника», кружок с инициалами и ярлык даты.
 
-/// Три плитки-итога в ряд: крупное значение и подпись.
-struct MWKpiRow: View {
-    /// (значение, русский ключ подписи)
-    let items: [(String, String)]
-    /// Числа для набегания от нуля (nil — показать строку как есть) и как их писать.
-    var numbers: [Double?] = []
-    var format: (Double) -> String = { CalculationEngine.money($0) }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(items.indices, id: \.self) { index in
-                VStack(alignment: .leading, spacing: 1) {
-                    Group {
-                        if index < numbers.count, let number = numbers[index] {
-                            MaketCountUp(value: number, format: format)
-                        } else {
-                            Text(items[index].0)
-                        }
-                    }
-                    .font(.title3.weight(.black)).foregroundStyle(Theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    Text(items[index].1.tr).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .softCard()
-                .accessibilityElement(children: .combine)
-                .maketAppear(index + 1)
-            }
-        }
-    }
-}
-
-/// «Впереди · 5 ……… платим по актам»: жирный заголовок слева, подпись или ссылка справа.
-struct MWGroupHeader: View {
-    let title: String
-    var trailing: String? = nil
-    var tint: Color = Theme.ink
-    var action: (() -> Void)? = nil
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.sectionTitle).foregroundStyle(tint).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            if let trailing {
-                if let action {
-                    Button { Haptics.tap(); action() } label: {
-                        Text(trailing).font(.subheadline.weight(.bold)).maketWordLink()
-                            .frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Text(trailing).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
-                }
-            }
-        }
-        .padding(.top, 6)
-    }
-}
-
 /// Белая карточка со строками; разделители ставит `MWDivider` между строками.
 struct MWListCard<Content: View>: View {
     @ViewBuilder var content: () -> Content
@@ -178,72 +118,6 @@ struct MWAvatar: View {
                 }
             }
             .accessibilityHidden(true)
-    }
-}
-
-/// Ярлык справа без подложки: «◷ пт, 26 дек», «✓ квитанция».
-struct MWWhen: View {
-    let title: String
-    var symbol: String? = nil
-    var tint: Color = Theme.muted
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(.caption.weight(.bold)) }
-            Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-        }
-        .foregroundStyle(tint)
-    }
-}
-
-/// Нижняя панель экрана: жёлтая главная кнопка, белая запасная рядом и шар Ники справа.
-struct MWFooterBar: View {
-    let primary: String
-    var primaryIcon: String? = nil
-    var primaryEnabled = true
-    let primaryAction: () -> Void
-    var secondary: String? = nil
-    var secondaryIcon: String? = nil
-    var secondaryAction: (() -> Void)? = nil
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            HStack(spacing: 8) {
-                Button { Haptics.tap(); primaryAction() } label: {
-                    HStack(spacing: 8) {
-                        if let primaryIcon { Image(systemName: primaryIcon).font(.headline.weight(.bold)) }
-                        Text(primary).maketFont(18, .heavy, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(primaryEnabled ? Theme.onAccent : Theme.muted)
-                    .padding(.horizontal, 18).frame(minHeight: 56)
-                    .frame(maxWidth: .infinity)
-                    .background(primaryEnabled ? Theme.fill : Theme.panelRaised, in: MaketPlate())
-                    .contentShape(MaketPlate())
-                }
-                .buttonStyle(MaketPressStyle())
-                .disabled(!primaryEnabled)
-                if let secondary, let secondaryAction {
-                    Button { Haptics.tap(); secondaryAction() } label: {
-                        HStack(spacing: 6) {
-                            if let secondaryIcon { Image(systemName: secondaryIcon).font(.headline) }
-                            Text(secondary).maketFont(17, .bold, relativeTo: .headline).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                        .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 56)
-                        .background(Theme.panel, in: MaketPlate())
-                        .overlay(MaketPlate().strokeBorder(Theme.outline, lineWidth: 1.5))
-                        .contentShape(MaketPlate())
-                    }
-                    .buttonStyle(MaketPressStyle())
-                }
-            }
-            NikaOrbButton()
-        }
-        .padding(.horizontal, 16).padding(.bottom, 12)
-        .background(alignment: .bottom) {
-            LinearGradient(colors: [Theme.background.opacity(0), Theme.background], startPoint: .top, endPoint: .bottom)
-                .frame(height: 110).ignoresSafeArea().allowsHitTesting(false)
-        }
     }
 }
 

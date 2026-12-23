@@ -43,35 +43,3 @@ extension MaketRoute {
 
 // MARK: - Карточка комнаты и миниатюра
 
-/// Миниатюра комнаты: «как станет» (рендер), иначе 3D‑снимок модели, иначе иконка на гипсе.
-struct MaketRoomThumb: View {
-    let planID: UUID
-    var size: CGFloat = 72
-    var height: CGFloat? = nil
-    @EnvironmentObject private var store: AppStore
-    @State private var image: UIImage?
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: min(size, height ?? size) * 0.24, style: .continuous)
-        ZStack {
-            Theme.gypsum
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Image(systemName: "square.split.bottomrightquarter")
-                    .font(.system(size: min(size, height ?? size) * 0.42, weight: .medium)).foregroundStyle(Theme.muted)
-            }
-        }
-        .frame(width: size, height: height ?? size)
-        .clipShape(shape)
-        .accessibilityHidden(true)
-        .task(id: planID) {
-            if let look = RoomLookStore.load(planID) { image = look; return }
-            if let plan = store.floorPlans.first(where: { $0.id == planID }) {
-                if let cached = ObjectModelSnapshot.cached(plan) { image = cached; return }
-                let made = await Task.detached(priority: .utility) { ObjectModelSnapshot.make(plan) }.value
-                if let made { image = made }
-            }
-        }
-    }
-}

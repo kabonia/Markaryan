@@ -6,29 +6,6 @@ import CryptoKit
 // MARK: - «Материалы»: свои образцы, мебель по фото и 3D‑модели. Одно хранилище на всё: «Отделка» студии, «Примерить отделку»,
 // «На моей стене» и рендеры берут отсюда.
 
-/// Образец материала: картинка и подпись.
-struct UserMaterialTile: View {
-    let material: UserMaterial
-    var selected = false
-    var size: CGFloat = 54
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Group {
-                if let image = UserMaterialFiles.image(material.key) { Image(uiImage: image).resizable().scaledToFill() } else { Theme.panelRaised }
-            }
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(selected ? Theme.accent : Theme.stroke, lineWidth: selected ? 3 : 1))
-            .scaleEffect(selected ? 1.04 : 1)
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: selected)
-            Text(material.name.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(Theme.ink)
-                .lineLimit(2).multilineTextAlignment(.center).frame(width: size + 12)
-        }
-        .accessibilityLabel(material.name)
-    }
-}
-
 /// Плитка «+ Свой материал» в рядах образцов.
 struct AddUserMaterialTile: View {
     var size: CGFloat = 54

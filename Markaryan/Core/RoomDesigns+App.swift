@@ -172,7 +172,13 @@ extension AppStore {
         guard let removed = plan.removeProposal(proposalID) else { return false }
         RoomRenderJobs.shared.stop(proposalID)
         updatePlanInAnyObject(plan)
-        DataDeletionCenter.purge(design: removed, before: before, after: plan, projectName: objectName(activeProjectID))
+        let index = before.proposals.firstIndex { $0.id == proposalID } ?? 0
+        DataDeletionCenter.purge(design: removed, before: before, after: plan, projectName: objectName(activeProjectID)) { [self] in
+            // Комнату за эти секунды могли поправить: возвращаем только вариант.
+            guard var now = planInAnyObject(planID) else { return }
+            now.proposals.putBack(removed, at: index)
+            updatePlanInAnyObject(now)
+        }
         return true
     }
 
@@ -460,14 +466,19 @@ extension DataDeletionCenter {
 
     /// Файлы удалённого варианта: рендеры студии, презентация, прогулка и 360° по комнате с ним. Ключи, которые нужны
     /// оставшимся вариантам (копия с той же мебелью), не трогаем.
-    static func purge(design: DesignProposal, before: FloorPlan, after: FloorPlan, projectName: String?) {
-        keepDesigns([design], of: before, projectName: projectName)
+    /// Файлы ждут в корзине отмены: «Отменить» вернёт их вместе с вариантом (`undo`).
+    static func purge(design: DesignProposal, before: FloorPlan, after: FloorPlan, projectName: String?, undo: @escaping () -> Void) {
+        let kept = keepDesigns([design], of: before, projectName: projectName)
         let title = before.name
         var targets = [DeletionTarget(kind: .studioRender, key: design.id.uuidString, title: "Рендеры · " + title),
                        DeletionTarget(kind: .presentation, key: design.id.uuidString, title: "Презентация · " + title),
                        DeletionTarget(kind: .marketEstimate, key: design.id.uuidString, title: "Цена этого дизайна · " + title)]
         targets += walkTargets(before, variants: [design.id], keeping: after)
-        remove(targets, projectName: projectName)
+        let files = targets.filter(\.exists).map { UndoTrash.put($0, projectName: projectName) }
+        UndoCenter.shared.deleted("Вариант удалён".tr, files: files, gone: { remove(targets, projectName: projectName) }, undo: {
+            undo()
+            kept.forEach { PaidArchive.delete($0) }
+        })
     }
 
     /// Комнату пересняли: файлы прежней съёмки, которые новой не нужны.

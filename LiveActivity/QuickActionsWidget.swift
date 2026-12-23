@@ -10,7 +10,7 @@ struct QuickActionsWidget: Widget {
             QuickActionsWidgetView()
         }
         .configurationDisplayName("Быстрые действия")
-        .description("Голосовой помощник, скан комнаты, смета и «Дом в соснах» — в одно касание.")
+        .description("Ника, скан комнаты, смета и пример — в одно касание.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
         .contentMarginsDisabled()
     }
@@ -103,7 +103,7 @@ struct QuickActionsWidgetView: View {
         .containerBackground(for: .widget) { QuickPalette.graphite }
         .widgetURL(QuickLink.voice)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("Голосовой помощник"))
+        .accessibilityLabel(Text("Ника"))
     }
 
     /// Средний: четыре большие плитки.
@@ -116,10 +116,10 @@ struct QuickActionsWidgetView: View {
             }
             .foregroundStyle(Color.white)
             HStack(spacing: 8) {
-                tile(QuickLink.voice, "mic.fill", "Голос", main: true)
-                tile(QuickLink.scan, "camera.metering.matrix", "Скан")
+                tile(QuickLink.voice, "mic.fill", "Ника", main: true)
+                tile(QuickLink.scan, "camera.metering.matrix", "Скан комнаты")
                 tile(QuickLink.estimate, "doc.text.fill", "Смета")
-                tile(QuickLink.demo, "house.lodge.fill", "Дом в соснах")
+                tile(QuickLink.demo, "house.lodge.fill", "Пример")
             }
             .frame(maxHeight: .infinity)
         }
@@ -155,7 +155,7 @@ struct QuickActionsWidgetView: View {
         .widgetAccentable()
         .containerBackground(for: .widget) { Color.clear }
         .widgetURL(QuickLink.voice)
-        .accessibilityLabel(Text("Голосовой помощник"))
+        .accessibilityLabel(Text("Ника"))
     }
 
     private var rectangular: some View {

@@ -3,41 +3,6 @@ import SwiftUI
 // MARK: - Мостик витрины: прежние экраны открывают функцию по id, пока их не заменили
 // Новые экраны зовут `open(место)`; ролики — страница `.clips(id)`.
 
-/// С какого ролика открыть «Смотреть все ролики».
-struct ShowcaseStart: Identifiable, Hashable {
-    var item: String? = nil
-    var step: ShowcaseStep? = nil
-    var id: String { (step?.rawValue ?? "all") + ":" + (item ?? "") }
-}
-
-/// Открывает функцию витрины её местом (`AppPlace.old`), «Пример» — её роликом.
-struct FeatureLauncher: ViewModifier {
-    @Binding var open: ShowcaseItem?
-    @Binding var watch: ShowcaseStart?
-    @Environment(\.placePage) private var page
-    /// Экран открыт по‑старому (переходом или листом) и своей страницы не держит: функция — обычным переходом поверх него.
-    @State private var push: AppPlace?
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: open) { _, item in
-                guard let item else { return }
-                open = nil
-                launch(AppPlace.old[item.id] ?? .allFunctions)
-            }
-            .onChange(of: watch) { _, start in
-                guard let start else { return }
-                watch = nil
-                launch(.clips(start.item))
-            }
-            .navigationDestination(item: $push) { PlaceView($0) }
-    }
-
-    private func launch(_ place: AppPlace) {
-        if page == nil, place.shape == .page { push = place } else { AppNavigator.shared.open(place, from: page) }
-    }
-}
-
 // MARK: - Пояснение перед примером
 
 /// Что объяснить перед тем, как открыть функцию без своей комнаты.

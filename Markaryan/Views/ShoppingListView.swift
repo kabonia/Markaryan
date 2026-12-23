@@ -165,6 +165,8 @@ struct ShoppingListView: View {
         defer { loaded = true }
         guard demo == nil else { return }
         memory = io.loadMemory()
+        // Отметки «куплено» из прежнего экрана закупки — один раз, до чтения списка.
+        ObjectPurchase.migrateLegacyBought(store: store)
         // Новый список — без общего запаса: расчёты комнат, калькуляторы и сметы уже считают с запасом (у старых списков — как было).
         var current = io.load(projectKey) ?? ShoppingList(projectKey: projectKey, title: store.projectDisplayName, reservePercent: 0)
         current.title = store.projectDisplayName
@@ -1021,55 +1023,6 @@ struct StoreSearchLinksList: View {
             }
         }
         .padding(.leading, 16).padding(.trailing, onChoose == nil ? 16 : 4).frame(minHeight: 52)
-    }
-}
-
-/// «Где купить» для позиции вне списка покупок (материал сметы, строка расчёта): поиск того же на сайтах сетей и
-/// маркетплейсов и магазины рядом на карте. Только ссылки поиска — цены и наличие человек смотрит на сайте магазина.
-struct WhereToBuyButton: View {
-    let query: String
-    var mapQuery: String = "строительный магазин"
-    @State private var open = false
-
-    init(query: String, mapQuery: String = "строительный магазин") {
-        self.query = query
-        self.mapQuery = mapQuery
-    }
-
-    var body: some View {
-        Button { open = true } label: {
-            Label("Где купить", systemImage: "magnifyingglass").font(.footnote.weight(.semibold))
-        }
-        .buttonStyle(.bordered)
-        .tint(Theme.accent)
-        .accessibilityLabel(Text(String(format: "Найти в магазине: «%@»".tr, query)))
-        .sheet(isPresented: $open) { WhereToBuyQuerySheet(query: query, mapQuery: mapQuery) }
-    }
-}
-
-private struct WhereToBuyQuerySheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let query: String
-    let mapQuery: String
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(String(format: "Найти в магазине: «%@»".tr, query))
-                        .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    StoreSearchLinksList(query: query)
-                    NearbyStoresButton(query: mapQuery, title: "Магазины рядом")
-                    InfoNote(text: "Поиск откроется на сайте магазина — цены и наличие смотрите там")
-                }
-                .padding(20)
-            }
-            .screenBackground(mesh: false)
-            .navigationTitle("Где купить")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) } }
-        }
-        .presentationDetents([.medium, .large])
     }
 }
 

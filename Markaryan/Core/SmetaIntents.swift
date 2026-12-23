@@ -1054,10 +1054,10 @@ private struct SmetaWidgetPreview: View {
             }
             .foregroundStyle(Color.white)
             HStack(spacing: 8) {
-                tile("mic.fill", "Голос", main: true)
-                tile("camera.metering.matrix", "Скан")
+                tile("mic.fill", "Ника", main: true)
+                tile("camera.metering.matrix", "Скан комнаты")
                 tile("doc.text.fill", "Смета")
-                tile("house.lodge.fill", "Дом в соснах")
+                tile("house.lodge.fill", "Пример")
             }
         }
         .padding(14)

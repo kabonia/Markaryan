@@ -275,36 +275,3 @@ struct DuoSceneView: UIViewRepresentable {
     }
 }
 
-/// Заставка поверх 3D, пока SceneKit не нарисовал первый кадр: фон карточки, круг загрузки и «Строим 3D…».
-/// Состояние живёт ровно столько, сколько вид внутри: новый вид 3D (вернулись из плана) — снова заставка до его кадра.
-/// Касания проходят к 3D. `content` получает действие «первый кадр есть» — его передают в `onFirstFrame`.
-struct SceneFirstFrameGate<Content: View>: View {
-    private let content: (@escaping () -> Void) -> Content
-    @State private var ready = false
-
-    init(@ViewBuilder content: @escaping (@escaping () -> Void) -> Content) {
-        self.content = content
-    }
-
-    var body: some View {
-        content { if !ready { withAnimation(.easeOut(duration: 0.25)) { ready = true } } }
-            .overlay {
-                if !ready {
-                    ZStack {
-                        Theme.panel
-                        VStack(spacing: 10) {
-                            ProgressView().tint(Theme.accent)
-                            Text("Строим 3D: стены, свет, мебель…")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.muted)
-                                .multilineTextAlignment(.center)
-                        }
-                        .padding(24)
-                    }
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-                    .accessibilityElement(children: .combine)
-                }
-            }
-    }
-}

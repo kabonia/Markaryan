@@ -11,9 +11,4 @@ import UIKit
 
 // MARK: - Цифры проекта
 
-/// Прежнее имя для старых экранов: слова — Core/MoneyText.swift; ноля нет — «—».
-enum LiveHomeMoney {
-    static func short(_ value: Double) -> String { value > 0 ? MoneyText.short(value) : "—" }
-}
-
 // MARK: - Большие кнопки и «Сейчас»

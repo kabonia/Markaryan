@@ -500,6 +500,8 @@ enum SiriTarget: Equatable {
         case .project(let id):
             // Назвали объект (карточка бюджета, Siri) — он уже выбран: «Дом» без списка. Без номера — сам список.
             guard let id, store.projectWorkspaces.contains(where: { $0.id == id }) else { nav.go(.objects); return }
+            // Объект из архива не открываем: правки в нём не видно ни на одном экране. Вернуть его можно в «Архиве».
+            if MaketObjectArchive.shared.contains(id) { nav.go(.archive); return }
             if id != store.activeProjectID { store.selectProject(id) }
             nav.go(.tab(.home))
         case .spending(let id):

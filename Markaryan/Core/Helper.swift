@@ -625,11 +625,6 @@ struct HelperNoticeBanner: View {
     }
 }
 
-/// Старое имя чата помощника. Теперь это «Помощник поддержки» — лист с NavigationStack (SupportAssistantView).
-struct HelperChatView: View {
-    var body: some View { SupportAssistantView() }
-}
-
 /// Переписка помощника поддержки без своего NavigationStack: подсказки, снимок экрана, диктовка, ответы потоком,
 /// «Позвать оператора» над полем ввода и под ответом с ⟦operator⟧. Заголовок, меню и само обращение — SupportAssistantChat.
 struct HelperChatContent: View {

@@ -379,44 +379,6 @@ extension AppDelegate {
     }
 }
 
-/// One look for the system parts: navigation bars with serif titles on the ivory page, lists on the same page,
-/// emerald segmented controls — so system screens do not look different from the app's own.
-enum AppAppearance {
-    static func apply() {
-        let ink = UIColor(Theme.ink), page = UIColor(Theme.background), accent = UIColor(Theme.orange)
-        func serif(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
-            let base = UIFont.systemFont(ofSize: size, weight: weight)
-            return base
-        }
-        let bar = UINavigationBarAppearance()
-        bar.configureWithDefaultBackground()
-        bar.backgroundColor = page.withAlphaComponent(0.94)
-        bar.shadowColor = UIColor.white.withAlphaComponent(0.06)
-        bar.titleTextAttributes = [.font: serif(17, .semibold), .foregroundColor: ink]
-        bar.largeTitleTextAttributes = [.font: serif(32, .bold), .foregroundColor: ink]
-        let edge = bar.copy()
-        edge.configureWithTransparentBackground()
-        edge.titleTextAttributes = bar.titleTextAttributes
-        edge.largeTitleTextAttributes = bar.largeTitleTextAttributes
-        UINavigationBar.appearance().standardAppearance = bar
-        UINavigationBar.appearance().compactAppearance = bar
-        UINavigationBar.appearance().scrollEdgeAppearance = edge
-        UINavigationBar.appearance().tintColor = accent
-
-        UICollectionView.appearance().backgroundColor = page
-        UITableView.appearance().backgroundColor = page
-
-        let segments = UISegmentedControl.appearance()
-        segments.selectedSegmentTintColor = accent
-        segments.backgroundColor = UIColor(Theme.panelRaised)
-        segments.setTitleTextAttributes([.foregroundColor: UIColor(Theme.onAccent), .font: UIFont.systemFont(ofSize: 13, weight: .semibold)], for: .selected)
-        segments.setTitleTextAttributes([.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 13, weight: .medium)], for: .normal)
-        UISwitch.appearance().onTintColor = accent
-        UIPageControl.appearance().currentPageIndicatorTintColor = accent
-        UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.panelRaised)
-    }
-}
-
 
 /// Звонок из напоминания о задаче и вопрос о разрешении. Сами напоминания ставит ReminderCenter, когда — TaskMoments.swift.
 enum TaskReminders {

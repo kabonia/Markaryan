@@ -77,25 +77,3 @@ final class TaskContactPickerDelegate: NSObject, CNContactPickerDelegate {
 
 // MARK: - Карточки, которые используют другие экраны
 
-/// Строка‑ссылка в списках: объёмная плитка, название, польза, стрелка. Палитра — по смыслу значка.
-struct AppTabRow: View {
-    let icon: String
-    let title: String
-    let subtitle: String
-    var palette: IconPalette? = nil
-
-    var body: some View {
-        HStack(spacing: 14) {
-            GradientIconTile(icon, palette: palette ?? IconPalette.forSymbol(icon), size: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title.tr).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.leading)
-                Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
-        }
-        .padding(14)
-        .panelCard(Theme.Radius.card)
-    }
-}

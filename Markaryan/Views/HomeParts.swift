@@ -166,14 +166,3 @@ struct RoomSketch: View {
     }
 }
 
-/// Пустой объект: картинка заставки вместо макета. Зовут прежние экраны этапа и обмера, пока их не заменили.
-struct MaketEmptyPlot: View {
-    var size: CGFloat = 220
-
-    var body: some View {
-        Image("SiteApartment").resizable().scaledToFill()
-            .frame(width: size * 1.6, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}

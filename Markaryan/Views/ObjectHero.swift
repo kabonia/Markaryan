@@ -5,60 +5,6 @@ import ImageIO
 // Картинка объекта — только то, что человек реально сделал: рендер, иначе снимок 3D‑модели его плана.
 // Пример «Дом в соснах» для своего объекта не показывается никогда.
 
-@MainActor enum ObjectVisuals {
-    /// Самый свежий рендер объекта: картинка, сохранённая в объект, → кадры готовых презентаций комнат →
-    /// «вид комнаты» (примерка отделки). `object == nil` — только по комнатам.
-    /// Файлы читаются и уменьшаются вне главного потока (ImageIO) и кэшируются по времени изменения файла.
-    static func latestRender(object: UUID?, plans: [FloorPlan]) async -> UIImage? {
-        let candidates = renderCandidates(object: object, plans: plans)
-        guard !candidates.isEmpty else { return nil }
-        return await Task.detached(priority: .userInitiated) { RenderThumbnails.first(of: candidates) }.value
-    }
-
-    /// Пути к кандидатам по порядку важности. Папки — те же, что у ObjectPictures и RoomLookStore.
-    private static func renderCandidates(object: UUID?, plans: [FloorPlan]) -> [URL] {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        var urls: [URL] = []
-        if let object, let support {
-            let pictures = support.appendingPathComponent("ObjectPictures", isDirectory: true)
-            for link in ObjectLinks.shared.items(in: object, kind: .picture).reversed() {
-                urls.append(pictures.appendingPathComponent("\(link.itemID).jpg"))
-            }
-        }
-        let sorted = plans.sorted { ($0.editedAt ?? $0.createdAt) > ($1.editedAt ?? $1.createdAt) }
-        // Готовые презентации: самая новая.
-        let saved = sorted.flatMap { plan in plan.proposals.compactMap(\.presentation) }
-            .sorted { $0.createdAt > $1.createdAt }
-        if !saved.isEmpty, let folder = try? AppStore.presentationsFolder() {
-            for record in saved {
-                for picture in record.pictures {
-                    urls.append(folder.appendingPathComponent(record.folder, isDirectory: true).appendingPathComponent(picture.file))
-                }
-            }
-        }
-        if let support {
-            let looks = support.appendingPathComponent("RoomLooks", isDirectory: true)
-            for plan in sorted { urls.append(looks.appendingPathComponent("\(plan.id.uuidString).jpg")) }
-        }
-        return urls
-    }
-
-    /// Чертёж плана для героя: план в верхней части листа, низ свободен под заголовок и цифры.
-    static func planDrawing(_ plan: FloorPlan, size: CGSize = CGSize(width: 360, height: 340)) -> UIImage? {
-        let paper = Theme.paper
-        let content = ZStack {
-            paper
-            FloorPlanCanvas(plan: plan, proposal: plan.proposals.last, showDimensions: false, compact: true)
-                .padding(.top, 58).padding(.bottom, 128).padding(.horizontal, 26)
-        }
-        .frame(width: size.width, height: size.height)
-        .environment(\.colorScheme, .light)
-        let renderer = ImageRenderer(content: content)
-        renderer.scale = 2
-        return renderer.uiImage
-    }
-}
-
 /// Уменьшенные копии рендеров для героя: ImageIO читает JPEG сразу в нужном размере (без полного декода),
 /// NSCache держит готовые по «путь + время изменения» — пересохранённый рендер подхватится сам.
 enum RenderThumbnails {

@@ -3,74 +3,6 @@ import PhotosUI
 
 // MARK: - Шаги функции: «1 Фото → 2 Отделка → 3 Результат» — где вы сейчас и что дальше.
 
-struct StepsBar: View {
-    let steps: [String]
-    let current: Int
-    /// Что сделать сейчас — строкой под шагами: «Шаг 2 из 3: выберите стиль».
-    var hint: String? = nil
-
-    var body: some View {
-        let safe = min(max(current, 0), max(steps.count - 1, 0))
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(String(format: "Шаг %lld из %lld".tr, safe + 1, steps.count))
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-                Spacer(minLength: 8)
-                if safe < steps.count - 1 {
-                    Text(String(format: "Дальше: %@".tr, steps[safe + 1].tr))
-                        .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                }
-            }
-            if steps.indices.contains(safe) {
-                Text(steps[safe].tr).font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 5) {
-                ForEach(steps.indices, id: \.self) { index in
-                    MaketPlate().fill(index < safe ? Theme.success : (index == safe ? Theme.fill : Theme.track))
-                        .frame(height: 5)
-                }
-            }
-            if let hint {
-                Text(hint.tr.prefix(1).uppercased() + hint.tr.dropFirst())
-                    .font(.subheadline).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
-        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: current)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(format: "Шаг %lld из %lld: %@".tr, current + 1, steps.count, steps.indices.contains(current) ? steps[current].tr : ""))
-    }
-}
-
-/// Кнопка инструмента: значок над подписью — для панелей студии и редакторов.
-struct ToolTileLabel: View {
-    let title: String
-    let icon: String
-    /// Цвет объёмной плитки; nil — по названию (у одного инструмента всегда один цвет).
-    var palette: IconPalette? = nil
-
-    private var tone: IconPalette {
-        if let palette { return palette }
-        let sum = title.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
-        return IconPalette.cycle(sum)
-    }
-
-    var body: some View {
-        VStack(spacing: 8) {
-            GradientIconTile(icon, palette: tone, size: 40)
-            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.75)
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 4)
-        .softCard(radius: 18)
-        .contentShape(Rectangle())
-    }
-}
-
 /// Вкладки студии: значок и подпись, золотая «таблетка» переезжает под выбранную.
 struct StudioTab<Value: Hashable>: Identifiable {
     let value: Value
@@ -82,79 +14,6 @@ struct StudioTab<Value: Hashable>: Identifiable {
         self.value = value
         self.title = title
         self.icon = icon
-    }
-}
-
-struct StudioTabs<Value: Hashable>: View {
-    private let tabs: [StudioTab<Value>]
-    @Binding private var selection: Value
-    /// Поверх 3D‑сцены — стекло; на странице — панель.
-    private let glass: Bool
-    /// По ширине содержимого, а не во всю ширину.
-    private let compact: Bool
-    /// Значок над подписью — когда вкладок четыре и больше.
-    private let vertical: Bool
-    @Namespace private var pill
-
-    init(_ tabs: [StudioTab<Value>], selection: Binding<Value>, glass: Bool = false, compact: Bool = false, vertical: Bool = false) {
-        self.tabs = tabs
-        self._selection = selection
-        self.glass = glass
-        self.compact = compact
-        self.vertical = vertical
-    }
-
-    private var radius: CGFloat { vertical ? 16 : 100 }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(tabs) { tab in
-                button(tab)
-            }
-        }
-        .padding(4)
-        .background(backdrop)
-        .overlay(RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
-            .strokeBorder(glass ? Theme.glassStroke : Theme.stroke, lineWidth: 1))
-    }
-
-    @ViewBuilder private var backdrop: some View {
-        let shape = RoundedRectangle(cornerRadius: radius + 4, style: .continuous)
-        shape.fill(Theme.panel)
-    }
-
-    private func button(_ tab: StudioTab<Value>) -> some View {
-        let on = tab.value == selection
-        return Button {
-            guard !on else { return }
-            Haptics.tap()
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) { selection = tab.value }
-        } label: {
-            label(tab, on: on)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(tab.title.tr)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func label(_ tab: StudioTab<Value>, on: Bool) -> some View {
-        let layout: AnyLayout = vertical ? AnyLayout(VStackLayout(spacing: 3)) : AnyLayout(HStackLayout(spacing: 6))
-        let font: Font = vertical ? .footnote.weight(.semibold) : .subheadline.weight(.semibold)
-        let ink: Color = on ? Theme.onAccent : Theme.ink.opacity(0.88)
-        return layout {
-            Image(systemName: tab.icon).font(.subheadline.weight(.semibold))
-            Text(tab.title.tr).font(font).lineLimit(1).minimumScaleFactor(0.75)
-        }
-        .foregroundStyle(ink)
-        .frame(maxWidth: compact ? nil : .infinity)
-        .padding(.horizontal, compact ? 14 : 6).padding(.vertical, vertical ? 8 : 9)
-        .background {
-            if on {
-                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.accentGradient)
-                    .matchedGeometryEffect(id: "pill", in: pill)
-            }
-        }
-        .contentShape(Rectangle())
     }
 }
 
@@ -198,27 +57,6 @@ struct StudioCoach: View {
             .glassCard(radius: 22)
             .transition(.scale(scale: 0.94).combined(with: .opacity))
         }
-    }
-}
-
-/// Нумерованный блок шага на экране функции.
-struct StepCard<Content: View>: View {
-    let number: Int
-    let title: String
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Text("\(number)").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.onAccent)
-                    .frame(width: 28, height: 28).background(Theme.accentGradient, in: MaketPlate())
-                Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
-            }
-            content
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
     }
 }
 

@@ -105,24 +105,6 @@ struct MaketStatusDot: View {
     }
 }
 
-/// Ярлык статуса: значок и слово на подложке своего цвета («✓ Готово», «◷ В работе», «! Проблема»).
-struct MaketStatusPill: View {
-    /// Русский ключ.
-    let title: String
-    let status: MaketStatus
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: status == .progress ? "clock" : (status == .idle ? "circle.dotted" : status.symbol))
-                .font(.caption.weight(.heavy))
-            Text(title.tr).font(.footnote.weight(.bold)).lineLimit(1)
-        }
-        .foregroundStyle(status.ink)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(status.plate, in: MaketPlate(limit: Theme.Radius.tag))
-    }
-}
-
 // MARK: Полоска пути из шести этапов
 
 // MARK: Кнопки
@@ -146,12 +128,6 @@ struct MaketButton: View {
 }
 
 // MARK: Ника
-
-/// Место шара Ники внизу справа (раньше — капсула «Спросить Нику»). Капсулы и подписи больше нет: шар Ники один
-/// на всех экранах (`NikaFloatingOrb` в окне помощника) и, пока его не двигали, встаёт сюда — над листом экрана.
-struct NikaCapsule: View {
-    var body: some View { NikaOrbSlot() }
-}
 
 // MARK: Шапка экранов объекта и комнаты
 
@@ -298,39 +274,6 @@ struct MaketSegments<Value: Hashable>: View {
 
 // MARK: Столбик кнопок над макетом
 
-struct MaketToolItem: Identifiable {
-    let id: String
-    /// Русский ключ.
-    let title: String
-    let symbol: String
-    let action: () -> Void
-}
-
-/// Столбик инструментов справа над макетом: белая плашка, значок и подпись 13, каждая кнопка 82×66.
-struct MaketToolColumn: View {
-    let items: [MaketToolItem]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(items) { item in
-                Button { Haptics.tap(); item.action() } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: item.symbol).font(.system(size: 21, weight: .semibold)).frame(height: 25)
-                        Text(item.title.tr).maketFont(13, .bold, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 82, height: 66)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.94))
-            }
-        }
-        .padding(.vertical, 6)
-        .softCard(raised: true)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
-}
-
 // MARK: Лист снизу
 
 /// Лист снизу на экранах объекта и комнаты: карточка со скруглением 22 и ручкой сверху.
@@ -469,39 +412,7 @@ extension MaketStatus {
 
 // MARK: - Карточка-строка «Макет»
 
-/// Строка списка: ролик функции, заголовок, подпись и что-то справа.
-struct MaketRow<Trailing: View>: View {
-    let asset: String
-    var symbol = "square"
-    let title: String
-    let subtitle: String
-    var iconSize: CGFloat = 58
-    var clip: String? = nil
-    @ViewBuilder var trailing: () -> Trailing
-
-    var body: some View {
-        HStack(spacing: 14) {
-            MaketIcon(asset: asset, symbol: symbol, size: iconSize, clip: clip)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2)
-                Text(subtitle).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            trailing()
-        }
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
-    }
-}
-
 // MARK: - Пример «Дом в соснах»
-
-/// Пример «Дом в соснах»: открыть готовый объект — всё можно нажимать, ничего не сломается.
-@MainActor enum MaketDemo {
-    static func open() {
-        AssistantBus.shared.openStudio(demo: true, mode: .inside)
-    }
-}
 
 // MARK: - Замечания на макете
 
@@ -585,8 +496,3 @@ extension WallNames {
     func mark(_ number: Int) -> String { side(number).map(MaketWalls.letter) ?? String("Перегородка".tr.prefix(1)) }
 }
 
-/// Место шара Ники в ряду плавающих кнопок действий: пустое, 54 pt. Сам шар один — в окне помощника; пока его не
-/// двигали, он встаёт сюда, рядом с кнопками, а не на них.
-struct NikaOrbButton: View {
-    var body: some View { NikaOrbSlot() }
-}
