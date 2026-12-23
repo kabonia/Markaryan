@@ -83,6 +83,23 @@ enum PaidArchive {
         return item
     }
 
+    /// Вернуть файлы туда, откуда их убрали: то, к чему они относятся, вернули. Что в папке уже есть, не трогаем. false —
+    /// такого элемента в архиве нет.
+    @discardableResult
+    static func giveBack(kind: String, ref: String, to target: URL) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let all = read(), fm = FileManager.default
+        guard let item = all.first(where: { $0.kind == kind && $0.ref == ref }), (try? fm.createDirectory(at: target, withIntermediateDirectories: true)) != nil else { return false }
+        for source in files(item) {
+            let place = target.appendingPathComponent(source.lastPathComponent)
+            if !fm.fileExists(atPath: place.path) { try? fm.moveItem(at: source, to: place) }
+        }
+        try? fm.removeItem(at: folder(item.id))
+        write(all.filter { $0.id != item.id })
+        announce()
+        return true
+    }
+
     /// Удалить навсегда.
     static func delete(_ id: String) {
         lock.lock(); defer { lock.unlock() }

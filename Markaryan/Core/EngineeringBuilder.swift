@@ -47,17 +47,17 @@ enum EngLayout {
         return out
     }
 
-    /// Только последняя концепция, уже вписанная в комнату (как на чертежах и в смете).
+    /// Только выбранный вариант дизайна, уже вписанный в комнату (как на чертежах и в смете).
     static func prepare(_ plan: FloorPlan) -> FloorPlan {
         var copy = plan
-        copy.proposals = plan.proposals.last.map { [$0.placed(in: plan)] } ?? []
+        copy.proposals = plan.chosenProposal.map { [$0.placed(in: plan)] } ?? []
         return copy
     }
 
     private static func make(original: FloorPlan, plan: FloorPlan, turn: Double, shift: PlanPoint) -> EngRoom {
-        let kind = RoomKind.detect(plan: original, proposal: original.proposals.last)
+        let kind = RoomKind.detect(plan: original, proposal: original.chosenProposal)
         return EngRoom(id: original.id, name: original.name, kind: kind, level: original.level ?? 0, plan: plan,
-                       furniture: plan.proposals.last?.furniture ?? [], turn: turn, shift: shift, label: labelPoint(plan))
+                       furniture: plan.chosenProposal?.furniture ?? [], turn: turn, shift: shift, label: labelPoint(plan))
     }
 
     /// Точка для подписи комнаты: середина, если она внутри и не у стены, иначе — самая далёкая от стен точка сетки.
@@ -333,7 +333,7 @@ enum EngElectric {
         var duties: [String: EngCircuit.Duty] = [:]
         var wet = Set<String>()
         for room in rooms {
-            let electric = ElectricPlanner.plan(for: room.plan, proposal: room.plan.proposals.last, room: room.kind)
+            let electric = ElectricPlanner.plan(for: room.plan, proposal: room.plan.chosenProposal, room: room.kind)
             var counters: [String: Int] = [:]
             let prefix = room.id.uuidString
             for point in electric.points {

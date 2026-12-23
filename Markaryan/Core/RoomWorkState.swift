@@ -1,7 +1,7 @@
 import Foundation
 
 // MARK: - Что с комнатой
-// По делам, где комната названа, и по подписанному акту. Чем комнату обмерили — камерой, рулеткой или по фото плана —
+// По делам комнаты (`RoomTasks`, RoomSteps.swift) и по подписанному акту. Чем комнату обмерили — камерой, рулеткой или по фото плана —
 // на это не влияет: раньше каждая комната «не с датчика» сразу получала красный «!» и слова «снять трассы».
 // Чистый Foundation, проверяется тестами (Tests/HomePath).
 
@@ -21,24 +21,25 @@ enum RoomWorkState: String, CaseIterable, Equatable {
     /// Состояние каждой комнаты объекта. Акт подписан владельцем — «принята»; что‑то идёт или сделано не всё —
     /// «в работе»; все дела закрыты — «готово»; дел нет — «не начато».
     static func all(plans: [FloorPlan], tasks: [ProjectTask], works: ObjectWorks? = nil) -> [UUID: RoomWorkState] {
-        let names = RoomNames(plans)
-        let texts = tasks.map { RoomTaskText($0) }
-        let jobs = (works?.schedule ?? []).filter { $0.kind == .work }
-        let jobTexts = jobs.map { RoomTaskText($0.place + " " + $0.title) }
-        let accepted = Set((works?.acts ?? []).filter(\.acceptsRoom).compactMap(\.roomID))
+        let rooms = RoomTasks.Rooms(plans)
+        var total: [UUID: Int] = [:], done: [UUID: Int] = [:], going = Set<UUID>()
+        func count(_ text: String, _ link: UUID?, isDone: Bool, isGoing: Bool) {
+            for id in RoomTasks.rooms(text: text, link: link, in: rooms) {
+                total[id, default: 0] += 1
+                if isDone { done[id, default: 0] += 1 }
+                if isGoing { going.insert(id) }
+            }
+        }
+        for task in tasks { count(task.title + " " + task.notes, task.roomID, isDone: task.status == .done, isGoing: task.status == .inProgress) }
+        for job in works?.schedule ?? [] where job.kind == .work {
+            count(job.place + " " + job.title, nil, isDone: job.status == .done, isGoing: job.status == .inProgress)
+        }
         var out: [UUID: RoomWorkState] = [:]
         for plan in plans {
-            if accepted.contains(plan.id) { out[plan.id] = .accepted; continue }
-            var total = 0, done = 0, going = false
-            for (index, text) in texts.enumerated() where names.matches(plan, text) {
-                total += 1
-                if tasks[index].status == .done { done += 1 } else if tasks[index].status == .inProgress { going = true }
-            }
-            for (index, text) in jobTexts.enumerated() where names.matches(plan, text) {
-                total += 1
-                if jobs[index].status == .done { done += 1 } else if jobs[index].status == .inProgress { going = true }
-            }
-            out[plan.id] = going || (done > 0 && done < total) ? .inProgress : (total > 0 && done == total ? .done : .notStarted)
+            let id = plan.id, all = total[id] ?? 0, ready = done[id] ?? 0
+            if works?.isAccepted(id) == true { out[id] = .accepted }
+            else if going.contains(id) || (ready > 0 && ready < all) { out[id] = .inProgress }
+            else { out[id] = all > 0 && ready == all ? .done : .notStarted }
         }
         return out
     }
@@ -60,75 +61,18 @@ enum RoomWorkState: String, CaseIterable, Equatable {
     }
 }
 
-// MARK: - Комната в тексте дела
+// MARK: - Дела комнаты
 
-/// Дела с комнатой не связаны, поэтому комнату ищем по названию в тексте: «Плитка в ванной» → «Ванная»,
-/// «Устранить: … (Кухня)» → «Кухня». Две «Спальни» — основа общая, тогда нужно полное имя: «спальня 2».
-struct RoomNames {
-    private let counts: [String: Int]
-
-    init(_ plans: [FloorPlan]) {
-        var counts: [String: Int] = [:]
-        for plan in plans {
-            let base = Self.firstWord(plan.name)
-            if !base.isEmpty { counts[base, default: 0] += 1 }
-        }
-        self.counts = counts
-    }
-
-    func matches(_ plan: FloorPlan, _ text: RoomTaskText) -> Bool {
-        let base = Self.firstWord(plan.name)
-        if !base.isEmpty, counts[base] == 1 { return text.mentions(base) }
-        let full = RoomTaskText.fold(plan.name).trimmingCharacters(in: .whitespacesAndNewlines)
-        return full.count >= 3 && text.text.contains(full)
-    }
-
+extension RoomTasks {
     /// Задачи комнаты — для её вкладки «Работы» и замечаний.
     static func tasks(of planID: UUID, plans: [FloorPlan], tasks: [ProjectTask]) -> [ProjectTask] {
-        guard let plan = plans.first(where: { $0.id == planID }) else { return [] }
-        let names = RoomNames(plans)
-        return tasks.filter { names.matches(plan, RoomTaskText($0)) }
-    }
-
-    /// Первое слово названия строчными: «Кухня‑столовая» → «кухня»; короче трёх букв («WC») — пусто.
-    static func firstWord(_ name: String) -> String {
-        let word = RoomTaskText.fold(name).split(whereSeparator: { !$0.isLetter }).first.map { String($0) } ?? ""
-        return word.count >= 3 ? word : ""
+        let rooms = Rooms(plans)
+        return tasks.filter { belongs(text: $0.title + " " + $0.notes, link: $0.roomID, to: planID, in: rooms) }
     }
 }
 
-/// Текст дела для поиска комнаты: название и заметки строчными и по словам, «ё» и «е» — одна буква.
-struct RoomTaskText {
-    let text: String
-    let words: [String]
-
-    init(_ raw: String) {
-        text = Self.fold(raw)
-        words = text.split(whereSeparator: { !$0.isLetter }).map { String($0) }
-    }
-
-    init(_ task: ProjectTask) { self.init(task.title + " " + task.notes) }
-
-    static func fold(_ raw: String) -> String { raw.lowercased().replacingOccurrences(of: "ё", with: "е") }
-
-    /// Упомянута ли комната: слово начинается с основы названия («гостиная» → «гостин…», «кухня» → «кухн…»).
-    /// Короткое название («зал», «холл») — только само слово или с одной буквой окончания: «залить» — не зал.
-    func mentions(_ base: String) -> Bool {
-        let count = base.count
-        guard count > 4 else {
-            return words.contains { $0 == base || ($0.count == count + 1 && $0.hasPrefix(base)) }
-        }
-        let stem = Self.stem(base)
-        return words.contains { $0.hasPrefix(stem) }
-    }
-
-    /// Что в названии не меняется. У «кухни» и «гостиной» уходит окончание, а «гараж», «подвал» и «балкон» остаются целиком:
-    /// по четырём буквам «Гарантия на окна» становилась делом гаража, «Подвести воду» — подвала. У «санузла» беглая «е».
-    static func stem(_ base: String) -> String {
-        guard base.count > 4, let last = base.last else { return base }
-        if "аеиоуыэюяйь".contains(last) { return String(base.prefix(max(4, base.count - 2))) }
-        return base.hasSuffix("ел") ? String(base.dropLast(2)) : base
-    }
+extension RoomTasks.Rooms {
+    init(_ plans: [FloorPlan]) { self.init(plans.map { (id: $0.id, name: $0.name) }) }
 }
 
 // MARK: - Трубы и провода

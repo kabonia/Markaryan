@@ -81,6 +81,9 @@ struct WorksTabView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .helperScreen("Работы")
+        // Что мастера прислали по ссылкам: при открытии и потянув вниз.
+        .task { await CrewInbox.shared.refresh() }
+        .refreshable { await CrewInbox.shared.refresh(force: true) }
         .sheet(isPresented: $newTask) {
             NewProjectTaskSheet { title, assignee, dueDate, notes in
                 store.addProjectTask(title: title, assignee: assignee, dueDate: dueDate, notes: notes)
@@ -287,6 +290,10 @@ struct WorksTabView: View {
             out.append(Waiting(id: "r\(remark.id)", symbol: "exclamationmark.bubble", tint: Theme.danger,
                                title: String(format: "Замечание %lld исправлено".tr, remark.number),
                                subtitle: remark.title, button: "Проверить", primary: true) { open(.remark(remark.id)) })
+        }
+        for item in store.waiting() where item.kind == .workCheck {
+            out.append(Waiting(id: item.id, symbol: item.kind.symbol, tint: Theme.accent, title: item.title, subtitle: item.subtitle, button: item.button,
+                               primary: true) { open(AppPlace(item.target)) })
         }
         for report in book.reports where !report.accepted {
             out.append(Waiting(id: "p\(report.id)", symbol: "doc.text", tint: Theme.warning,

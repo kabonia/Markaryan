@@ -134,10 +134,12 @@ protocol RoomCaptureSessionDelegate: AnyObject { }
 protocol RoomCaptureViewDelegate: AnyObject { }
 @MainActor @preconcurrency class RoomCaptureView: UIView { init(frame: CGRect, arSession: ARSession? = nil); var captureSession: RoomCaptureSession { get }; var delegate: (any RoomCaptureViewDelegate)?; var isModelEnabled: Bool }
 class RoomBuilder { struct ConfigurationOptions: OptionSet { let rawValue: UInt64; init(rawValue: UInt64); static let beautifyObjects: ConfigurationOptions }; init(options: ConfigurationOptions); func capturedRoom(from: CapturedRoomData) async throws -> CapturedRoom }
-class PDFDocument: NSObject { init?(data: Data); init?(url: URL); var pageCount: Int { get }; func page(at: Int) -> PDFPage?; func dataRepresentation() -> Data? }
+@MainActor @preconcurrency class VNDocumentCameraViewController: UIViewController { init(); weak var delegate: (any VNDocumentCameraViewControllerDelegate)?; class var isSupported: Bool { get } }
+class VNDocumentCameraScan: NSObject { var pageCount: Int { get }; var title: String { get }; func imageOfPage(at: Int) -> UIImage }
+@MainActor @preconcurrency protocol VNDocumentCameraViewControllerDelegate: NSObjectProtocol { }
+class PDFDocument: NSObject { override init(); init?(data: Data); init?(url: URL); var isLocked: Bool { get }; var documentURL: URL? { get }; var pageCount: Int { get }; func page(at: Int) -> PDFPage?; func insert(_ page: PDFPage, at index: Int); func write(to: URL) -> Bool; func dataRepresentation() -> Data? }
 class PDFPage: NSObject { func thumbnail(of: CGSize, for: PDFDisplayBox) -> UIImage; func bounds(for: PDFDisplayBox) -> CGRect; func draw(with: PDFDisplayBox, to: CGContext) }
 enum PDFDisplayBox: Int { case mediaBox, cropBox }
-extension PDFDocument { var isLocked: Bool { get } }
 enum PDFDisplayMode: Int { case singlePage, singlePageContinuous, twoUp }
 enum PDFDisplayDirection: Int { case vertical, horizontal }
 extension Notification.Name { static let PDFViewPageChanged: Notification.Name }
@@ -205,7 +207,8 @@ let MKLaunchOptionsDirectionsModeDriving: String
 class MKLocalSearch: NSObject { class Request: NSObject { init(completion: MKLocalSearchCompletion); init(); var naturalLanguageQuery: String?; var region: MKCoordinateRegion; var resultTypes: ResultType }; struct ResultType: OptionSet { let rawValue: UInt; init(rawValue: UInt); static let address: ResultType; static let pointOfInterest: ResultType }; class Response: NSObject { var mapItems: [MKMapItem] { get } }; init(request: Request); func start() async throws -> Response; func start(completionHandler: @escaping (Response?, Error?) -> Void); func cancel() }
 struct CMAcceleration { var x: Double; var y: Double; var z: Double }
 class CMAttitude: NSObject { var roll: Double { get }; var pitch: Double { get }; var yaw: Double { get } }
-class CMDeviceMotion: NSObject { var gravity: CMAcceleration { get }; var attitude: CMAttitude { get } }
+struct CMRotationRate { var x: Double; var y: Double; var z: Double }
+class CMDeviceMotion: NSObject { var timestamp: TimeInterval { get }; var gravity: CMAcceleration { get }; var rotationRate: CMRotationRate { get }; var attitude: CMAttitude { get } }
 class CMMotionManager: NSObject { var isDeviceMotionAvailable: Bool { get }; var isDeviceMotionActive: Bool { get }; var deviceMotionUpdateInterval: TimeInterval; func startDeviceMotionUpdates(to: OperationQueue, withHandler: @escaping (CMDeviceMotion?, Error?) -> Void); func startDeviceMotionUpdates(); func stopDeviceMotionUpdates(); var deviceMotion: CMDeviceMotion? { get } }
 class AVCaptureInput: NSObject { }
 class AVCaptureOutput: NSObject { }
