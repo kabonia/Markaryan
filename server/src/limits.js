@@ -34,7 +34,7 @@ const OWN_BURST = { tts: () => config.limits.ttsPerMinute };
  * установки меняется бесплатно, поэтому лимит «на установку» сам по себе их не держит. Озвучка: 300 фраз в сутки на
  * адрес (не ×4) и не больше LIMIT_TTS_GLOBAL на всех.
  */
-const GLOBAL = { tts: () => Number(process.env.LIMIT_TTS_GLOBAL || 5000) };
+const GLOBAL = { tts: () => Number(process.env.LIMIT_TTS_GLOBAL || 5000) }; // голос ответов на бесплатные вопросы — тоже сюда
 const IP_MULTIPLIER = { tts: 1 };
 
 /** Оплаченных вызовов в минуту с одной установки — защита от зацикливания (бот, ошибка в приложении), не лимит. */
@@ -84,6 +84,25 @@ export function consume(kind, installId, ip) {
   state.counts[byInstall] = (state.counts[byInstall] || 0) + 1;
   state.counts[byIP] = (state.counts[byIP] || 0) + 1;
   if (GLOBAL[kind]) state.counts[byAll] = (state.counts[byAll] || 0) + 1;
+  dirty = true;
+}
+
+/**
+ * Голос ответа Ники (answer-voice.js): фраза входит в вопрос, поэтому дневного лимита на установку и адрес у неё нет —
+ * только защита от зацикливания в минуту и, пока вопрос бесплатный, общий потолок озвучки суток.
+ */
+export function consumeAnswerVoice(installId, { paid = false } = {}) {
+  if (state.day !== today()) state = { day: today(), counts: {} };
+  burst(`${installId}:tts`, OWN_BURST.tts());
+  if (paid) return;
+  if ((state.counts['tts:all'] || 0) >= GLOBAL.tts()) throw new ApiError(429, `Сегодня лимит ${LABELS.tts} исчерпан у всех. Попробуйте завтра.`);
+  state.counts['tts:all'] = (state.counts['tts:all'] || 0) + 1;
+  dirty = true;
+}
+/** Фраза ответа не озвучилась — общий счётчик суток назад. */
+export function refundAnswerVoice({ paid = false } = {}) {
+  if (paid || !(state.counts['tts:all'] > 0)) return;
+  state.counts['tts:all'] -= 1;
   dirty = true;
 }
 

@@ -314904,6 +314904,29 @@
         }
       }
     },
+    "%@ в день бесплатно, дальше %@ за ответ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a day free, then %@ per answer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ al día gratis; después, %@ por respuesta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天免费 %@，之后每次回答 %@"
+          }
+        }
+      }
+    },
     "Ваши пакеты": {
       "extractionState": "manual",
       "localizations": {
@@ -316330,6 +316353,282 @@
         }
       }
     },
+    "Точную цену покажем до запуска. Выйдет дешевле — разницу вернём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll see the exact price before you start. If it costs less, we return the difference."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verás el precio exacto antes de empezar. Si cuesta menos, devolvemos la diferencia."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始前会显示准确价格。如果实际更便宜，差额会退回。"
+          }
+        }
+      }
+    },
+    "Бесплатно: калькуляторы, рулетка, скан комнаты, расчёт материалов, сметы по ценам города": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free: calculators, tape measure, room scan, material quantities, estimates at your city's prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis: calculadoras, cinta métrica, escaneo de habitaciones, cálculo de materiales, presupuestos con precios de tu ciudad"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费：计算器、卷尺、房间扫描、材料用量、按城市价格编制的预算"
+          }
+        }
+      }
+    },
+    "Если ИИ не справился — кредиты возвращаются сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the AI fails, your credits come back automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si la IA falla, los créditos vuelven solos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果 AI 未完成，积分会自动退回。"
+          }
+        }
+      }
+    },
+    "Меня пригласили": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I was invited"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me invitaron"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我收到了邀请"
+          }
+        }
+      }
+    },
+    "Только посмотреть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just looking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo mirar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只是看看"
+          }
+        }
+      }
+    },
+    "ремонт в квартире или комнате": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "renovating an apartment or a room"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reforma de un departamento o una habitación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修公寓或房间"
+          }
+        }
+      }
+    },
+    "строю или ремонтирую": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "building or renovating"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "construyo o reformo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在建造或装修"
+          }
+        }
+      }
+    },
+    "есть код от хозяина объекта": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I have a code from the project owner"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tengo un código del dueño del proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我有项目业主给的代码"
+          }
+        }
+      }
+    },
+    "откроем готовый дом с дизайном и сметой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "we'll open a finished house with design and estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abriremos una casa lista con diseño y presupuesto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开一栋带设计和预算的样板房"
+          }
+        }
+      }
+    },
+    "камерой · 2 минуты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "with the camera · 2 minutes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con la cámara · 2 minutos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用相机 · 2 分钟"
+          }
+        }
+      }
+    },
+    "отметьте углы — подойдёт любой iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mark the corners — any iPhone will do"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "marca las esquinas: sirve cualquier iPhone"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标出墙角——任何 iPhone 都可以"
+          }
+        }
+      }
+    },
+    "длина, ширина и высота": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "length, width and height"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "largo, ancho y alto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长、宽、高"
+          }
+        }
+      }
+    },
     "%@ за кредит": {
       "extractionState": "manual",
       "localizations": {
@@ -316602,6 +316901,1317 @@
           "stringUnit": {
             "state": "translated",
             "value": "标签栏上方的黄色圆球就是语音助手。点一下，然后输入或说出要做什么：“把沙发放到窗边”、“算一下浴室的瓷砖”。圆球可以拖到另一侧。"
+          }
+        }
+      }
+    },
+    "%lld дизайн по фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld design from a photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld diseño a partir de una foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 次照片设计"
+          }
+        }
+      }
+    },
+    "%lld дизайнов по фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld designs from photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld diseños a partir de fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 次照片设计"
+          }
+        }
+      }
+    },
+    "%lld план по фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld plan from a photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld plano desde foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 张照片平面图"
+          }
+        }
+      }
+    },
+    "%lld планов по фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld plans from photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld planos desde fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 张照片平面图"
+          }
+        }
+      }
+    },
+    "%lld рендер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld render"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 张渲染图"
+          }
+        }
+      }
+    },
+    "%lld рендеров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld renders"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld renders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 张渲染图"
+          }
+        }
+      }
+    },
+    "1 кредит %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 credit %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 crédito %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 积分 %@。"
+          }
+        }
+      }
+    },
+    "1 смета по документам до %lld позиций": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 estimate from documents, up to %lld items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 presupuesto a partir de documentos, hasta %lld partidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 份按项目文件编制的预算，最多 %lld 项"
+          }
+        }
+      }
+    },
+    "и цены материалов на %lld позиций": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plus material prices for %lld items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "y precios de materiales para %lld partidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以及 %lld 项材料的价格"
+          }
+        }
+      }
+    },
+    "Кредиты не нужны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No credits needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se necesitan créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需积分。"
+          }
+        }
+      }
+    },
+    "App Store не ответил": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The App Store didn't respond"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El App Store no respondió"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store 未响应"
+          }
+        }
+      }
+    },
+    "App Store не провёл оплату": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The App Store didn't process the payment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El App Store no procesó el pago"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store 未完成付款"
+          }
+        }
+      }
+    },
+    "Баланс не загрузился": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balance didn't load"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se cargó el saldo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余额未加载"
+          }
+        }
+      }
+    },
+    "Сейчас всё бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything is free right now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora todo es gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前全部免费"
+          }
+        }
+      }
+    },
+    "Бесплатные вопросы на сегодня закончились": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's free questions are used up"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se acabaron las preguntas gratis de hoy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天的免费提问已用完"
+          }
+        }
+      }
+    },
+    "Бесплатные вопросы на сегодня закончились. Дальше %@ за ответ. Продолжить?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's free questions are used up. From here it's %@ per answer. Shall I go on?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se acabaron las preguntas gratis de hoy. A partir de ahora, %@ por respuesta. ¿Continúo?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天的免费提问已用完，之后每次回答 %@。要继续吗？"
+          }
+        }
+      }
+    },
+    "Бесплатные на сегодня закончились · дальше %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's free ones are used up · now %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se acabaron las gratis de hoy · ahora %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日免费次数已用完 · 之后每次 %@"
+          }
+        }
+      }
+    },
+    "Дальше %@ за ответ, ответ вслух входит. На балансе %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From here it's %@ per answer, spoken answers included. Your balance: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A partir de ahora, %@ por respuesta, con la voz incluida. Tu saldo: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后每次回答 %@，已含语音朗读。余额：%@。"
+          }
+        }
+      }
+    },
+    "Да, продолжить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yes, continue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sí, continuar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "是，继续"
+          }
+        }
+      }
+    },
+    "Ответ вслух входит в вопрос — отдельно голос не считается.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The spoken answer is part of the question — voice isn't counted separately."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La respuesta en voz alta va incluida en la pregunta: la voz no se cuenta aparte."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音回答包含在提问中，不另外计次。"
+          }
+        }
+      }
+    },
+    "Хорошо, продолжаем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK, let's go on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bien, seguimos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好的，我们继续。"
+          }
+        }
+      }
+    },
+    "Хорошо, кредиты не трачу. Бесплатные вопросы вернутся завтра.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK, I won't spend credits. Free questions are back tomorrow."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bien, no gasto créditos. Las preguntas gratis vuelven mañana."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好的，不消耗积分。免费提问明天恢复。"
+          }
+        }
+      }
+    },
+    "Хорошо, фото не отправлено и кредиты не списаны. Можно спросить словами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK, the photo wasn't sent and no credits were charged. You can ask in words."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bien, la foto no se envió y no se cobraron créditos. Puedes preguntar con palabras."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "好的，照片未发送，也未扣积分。您可以用文字提问。"
+          }
+        }
+      }
+    },
+    "Вопрос с фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Question with a photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregunta con foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带照片的提问"
+          }
+        }
+      }
+    },
+    "Вопрос с фото — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Question with a photo — %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregunta con foto: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带照片的提问 — %@"
+          }
+        }
+      }
+    },
+    "Ника посмотрит на снимок": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika looks at the picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika mira la foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika 会查看照片"
+          }
+        }
+      }
+    },
+    "Ника посмотрит на снимок и ответит. На балансе %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika will look at the picture and answer. Your balance: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika mirará la foto y responderá. Tu saldo: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika 会查看照片并回答。余额：%@。"
+          }
+        }
+      }
+    },
+    "Вопросы ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI questions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntas a la IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 提问"
+          }
+        }
+      }
+    },
+    "Вопросы Нике": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questions to Nika"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntas a Nika"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向 Nika 提问"
+          }
+        }
+      }
+    },
+    "Вопросы Нике — бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questions to Nika are free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las preguntas a Nika son gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向 Nika 提问免费"
+          }
+        }
+      }
+    },
+    "В подарок %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A gift of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De regalo, %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "赠送 %@"
+          }
+        }
+      }
+    },
+    "Подарок — %@ — придёт в ближайшие дни": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your gift of %@ will arrive in the next few days"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu regalo de %@ llegará en los próximos días"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "赠送的 %@ 将在几天内到账"
+          }
+        }
+      }
+    },
+    "хватит на %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "enough for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "alcanza para %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "够用于 %@"
+          }
+        }
+      }
+    },
+    "Хватит на %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enough for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcanza para %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "够用于 %@"
+          }
+        }
+      }
+    },
+    "Хватит на %@ или %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enough for %@ or %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcanza para %@ o %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "够用于 %@或 %@"
+          }
+        }
+      }
+    },
+    "Кредит — не заём: это монета, которой платят только за работу ИИ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits aren't a loan: they're coins you use to pay only for the AI's work."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un crédito no es un préstamo: es una moneda con la que solo se paga el trabajo de la IA."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分不是贷款，而是只用来支付 AI 服务的代币。"
+          }
+        }
+      }
+    },
+    "Восстанавливать нечего": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to restore"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay nada que restaurar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可恢复的购买"
+          }
+        }
+      }
+    },
+    "Всё, что вы покупали, снова здесь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything you bought is back here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo que compraste vuelve a estar aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您购买的内容都已恢复。"
+          }
+        }
+      }
+    },
+    "Второй раз платить не нужно: покупка дойдёт, как только появится связь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't pay again: the purchase will arrive as soon as there's a connection."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pagues otra vez: la compra llegará en cuanto haya conexión."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需再次付款：恢复网络后购买会自动到账。"
+          }
+        }
+      }
+    },
+    "Деньги не списаны или вернутся. Попробуйте ещё раз или напишите оператору.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You weren't charged, or the money will come back. Try again or message an operator."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se te cobró, o el dinero volverá. Inténtalo de nuevo o escribe a un operador."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "款项未扣除或将退回。请重试，或给客服留言。"
+          }
+        }
+      }
+    },
+    "Деньги не списаны. Лимит тестовых покупок на сегодня исчерпан.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You weren't charged. Today's test purchase limit is reached."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se te cobró. Se alcanzó el límite de compras de prueba de hoy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未扣款。今天的测试购买次数已用完。"
+          }
+        }
+      }
+    },
+    "Деньги не списаны. Проверьте способ оплаты в Apple ID и попробуйте ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You weren't charged. Check the payment method in your Apple ID and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se te cobró. Revisa el método de pago de tu ID de Apple e inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未扣款。请检查 Apple ID 的付款方式后重试。"
+          }
+        }
+      }
+    },
+    "Как только её одобрят, кредиты придут сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once it's approved, the credits will arrive on their own."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cuanto se apruebe, los créditos llegarán solos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "批准后积分会自动到账。"
+          }
+        }
+      }
+    },
+    "Купленные кредиты хранятся на сервере и уже на балансе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The credits you bought are kept on the server and are already in your balance."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los créditos comprados se guardan en el servidor y ya están en tu saldo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已购积分保存在服务器上，并已计入余额。"
+          }
+        }
+      }
+    },
+    "Например, на старом iPhone. Напишите оператору — перенесём.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On your old iPhone, for example. Message an operator and we'll move it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por ejemplo, en tu iPhone anterior. Escribe a un operador y la pasaremos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如在旧 iPhone 上。给客服留言，我们会为您转移。"
+          }
+        }
+      }
+    },
+    "Нет связи с сервером": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach the server"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión con el servidor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接服务器"
+          }
+        }
+      }
+    },
+    "Оплата прошла, кредиты придут сами": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment went through, credits are on the way"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El pago se realizó, los créditos llegarán solos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款成功，积分会自动到账"
+          }
+        }
+      }
+    },
+    "Оплата — с баланса Apple ID: карты российских банков App Store не принимает.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment is taken from your Apple ID balance: the App Store doesn't accept Russian bank cards."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El pago se hace con el saldo del ID de Apple: el App Store no acepta tarjetas de bancos rusos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 Apple ID 余额付款：App Store 不接受俄罗斯银行卡。"
+          }
+        }
+      }
+    },
+    "Оформить подписку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscribe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suscribirse"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅"
+          }
+        }
+      }
+    },
+    "Купить %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprar %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购买 %@"
+          }
+        }
+      }
+    },
+    "Купить «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprar «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购买“%@”"
+          }
+        }
+      }
+    },
+    "Купить смету по проекту": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy a project estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprar un presupuesto por proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购买按图纸报价"
+          }
+        }
+      }
+    },
+    "Покупка ждёт подтверждения": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The purchase is awaiting approval"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La compra está pendiente de confirmación"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购买正在等待确认"
+          }
+        }
+      }
+    },
+    "Покупка не прошла проверку Apple": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple couldn't verify the purchase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La compra no pasó la verificación de Apple"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购买未通过 Apple 验证"
+          }
+        }
+      }
+    },
+    "Покупка — на другом аккаунте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The purchase is on another account"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La compra está en otra cuenta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购买记录在另一个账号上"
+          }
+        }
+      }
+    },
+    "Покупки восстановлены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchases restored"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compras restauradas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购买已恢复"
+          }
+        }
+      }
+    },
+    "Попробуйте восстановить ещё раз, когда появится связь.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try restoring again when you're back online."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intenta restaurar de nuevo cuando haya conexión."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复网络后请再次尝试恢复购买。"
           }
         }
       }
@@ -317802,6 +319412,52 @@
         }
       }
     },
+    "Скан есть на любом iPhone: на Pro обойдите комнату с камерой, на обычном отметьте углы пола. Нужны свет и доступ к камере. Не выходит — «По размерам».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning works on any iPhone: on a Pro, walk around the room with the camera; on other models, mark the corners of the floor. You need light and camera access. If it doesn't work, choose “By dimensions”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo funciona en cualquier iPhone: en un Pro, recorre la habitación con la cámara; en los demás, marca las esquinas del suelo. Hacen falta luz y acceso a la cámara. Si no sale, elige «Por medidas»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任何 iPhone 都能扫描：Pro 机型拿着相机绕房间一圈，其他机型标出地面的角即可。需要光线充足并允许使用相机。如果不行，请选「按尺寸」。"
+          }
+        }
+      }
+    },
+    "Близкому — код: он видит и правит всё, деньги тоже. Мастеру и подрядчику — ссылка: без бюджета и трат. Кто видит объект — в «Команде».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give family a code: they see and edit everything, money included. Give a tradesman or contractor a link: no budget or spending. Who can see the project is listed in “Team”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A tu familia, un código: ve y edita todo, también el dinero. Al profesional o contratista, un enlace: sin presupuesto ni gastos. Quién ve el proyecto está en «Equipo»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给家人用代码：可查看和修改全部内容，包括资金。给师傅或承包商用链接：看不到预算和支出。谁能查看项目，请看「团队」。"
+          }
+        }
+      }
+    },
     "с бумаги или картинки": {
       "extractionState": "manual",
       "localizations": {
@@ -317848,6 +319504,29 @@
         }
       }
     },
+    "ваша комната в новом стиле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your room in a new style"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu habitación con un nuevo estilo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的房间换上新风格"
+          }
+        }
+      }
+    },
     "обойдите дом с камерой": {
       "extractionState": "manual",
       "localizations": {
@@ -317867,6 +319546,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "拿着相机绕房子走一圈"
+          }
+        }
+      }
+    },
+    "ваш дом с новой отделкой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your house with a new finish"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu casa con acabados nuevos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的房子换上新外墙"
+          }
+        }
+      }
+    },
+    "Обвести пол": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trace the floor"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar el piso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描出地面"
+          }
+        }
+      }
+    },
+    "Выбрать план": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir un plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择平面图"
+          }
+        }
+      }
+    },
+    "1. Скачайте %1$@: %2$@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Download %1$@: %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Descarga %1$@: %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 下载 %1$@：%2$@"
           }
         }
       }
@@ -318074,6 +319845,535 @@
           "stringUnit": {
             "state": "translated",
             "value": "放大镜可查找任何功能、房间和文件。旁边的小球是 Nika：点一下，说出要做的事。"
+          }
+        }
+      }
+    },
+    "Сроки задач": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task deadlines"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechas de tareas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务期限"
+          }
+        }
+      }
+    },
+    "Готово: рендер, смета, макет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready: render, estimate, model"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo: render, presupuesto, maqueta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成：渲染、预算、模型"
+          }
+        }
+      }
+    },
+    "накануне срока, в 9:00": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the day before, at 9:00"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el día anterior, a las 9:00"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到期前一天 9:00"
+          }
+        }
+      }
+    },
+    "в час, который вы выбрали в списке": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at the time you set in the list"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a la hora que elegiste en la lista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在您为清单设定的时间"
+          }
+        }
+      }
+    },
+    "когда ИИ закончил, а приложение свёрнуто": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "when the AI is done and the app is in the background"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cuando la IA termina y la app está en segundo plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 完成而应用在后台时"
+          }
+        }
+      }
+    },
+    "Акты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "验收文件"
+          }
+        }
+      }
+    },
+    "Без названия": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin nombre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未命名"
+          }
+        }
+      }
+    },
+    "Архив приложения %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ archive"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivo de %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 归档"
+          }
+        }
+      }
+    },
+    "«Объекты» — копии ваших объектов (%lld). Откройте файл на iPhone, где есть приложение, — объект вернётся с комнатами, сметой, задачами и фото.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Projects” holds copies of your projects (%lld). Open a file on an iPhone with the app, and the project comes back with its rooms, estimate, tasks and photos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Proyectos» contiene copias de tus proyectos (%lld). Abre un archivo en un iPhone con la app y el proyecto volverá con sus habitaciones, presupuesto, tareas y fotos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“项目”文件夹中是您的项目副本（%lld 个）。在装有本应用的 iPhone 上打开文件，项目会连同房间、预算、任务和照片一起恢复。"
+          }
+        }
+      }
+    },
+    "«Фото», «Видео», «Рендеры» и «Прогулки» — обычные файлы, они открываются на любом компьютере. «Остальное» — служебные файлы приложения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Photo”, “Videos”, “Renders” and “Walkthroughs” hold ordinary files that open on any computer. “Other” holds the app's own files."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Foto», «Vídeos», «Renders» y «Recorridos» contienen archivos normales que se abren en cualquier computadora. «Resto» contiene archivos internos de la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“照片”、“视频”、“渲染图”和“漫游”中是普通文件，可在任何电脑上打开。“其他”是应用的内部文件。"
+          }
+        }
+      }
+    },
+    "Прочтите": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read me"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Léeme"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请阅读"
+          }
+        }
+      }
+    },
+    "Как всё устроено": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How it all works"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo funciona todo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整体介绍"
+          }
+        }
+      }
+    },
+    "Ремонт и стройка в одном месте: обмер камерой, дизайн, смета, закупка и работы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovation and construction in one place: camera measuring, design, estimate, procurement and work."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reforma y construcción en un solo lugar: medición con cámara, diseño, presupuesto, compras y obra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "装修与建造一站完成：相机测量、设计、预算、采购和施工。"
+          }
+        }
+      }
+    },
+    "Кредит — не заём: это монета, которой платят только за работу ИИ. Калькуляторы, скан и рулетка — бесплатно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits aren't a loan: they're coins you use to pay only for the AI's work. Calculators, scanning and the tape measure are free."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un crédito no es un préstamo: es una moneda con la que solo se paga el trabajo de la IA. Las calculadoras, el escaneo y la cinta métrica son gratis."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分不是贷款，而是只用来支付 AI 服务的代币。计算器、扫描和卷尺免费。"
+          }
+        }
+      }
+    },
+    "Ника ответит сразу. Не помогло — напишите оператору: ответ придёт сюда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika answers right away. Didn't help? Message an operator and the reply will arrive here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika responde al momento. ¿No sirvió? Escribe a un operador: la respuesta llegará aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika 会立即回答。没有帮助？给客服留言，回复会显示在这里。"
+          }
+        }
+      }
+    },
+    "Цена работы видна до запуска — на самой кнопке.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You see the price before you start — right on the button."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El precio se ve antes de empezar, en el propio botón."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始前即可在按钮上看到价格。"
+          }
+        }
+      }
+    },
+    "ИИ не справился — кредиты возвращаются сами. Вышло дешевле — вернём разницу.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the AI fails, your credits come back automatically. If it costs less, we return the difference."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si la IA falla, los créditos vuelven solos. Si cuesta menos, devolvemos la diferencia."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果 AI 未完成，积分会自动退回。如果实际更便宜，差额会退回。"
+          }
+        }
+      }
+    },
+    "Пополнить — на этом экране, через App Store. Купленные кредиты не сгорают.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top up on this screen through the App Store. Credits you buy don't expire."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recarga en esta pantalla a través del App Store. Los créditos comprados no caducan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此页面通过 App Store 充值。已购积分不会过期。"
+          }
+        }
+      }
+    },
+    "Спросите своими словами — ответ сразу, днём и ночью.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask in your own words — you get an answer right away, day or night."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregunta con tus palabras: la respuesta llega al momento, de día y de noche."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用您自己的话提问，昼夜随时即时回答。"
+          }
+        }
+      }
+    },
+    "Ниже — видеоуроки, инструкции и частые вопросы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Below are video lessons, guides and common questions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abajo hay videotutoriales, instrucciones y preguntas frecuentes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下方是视频教程、说明和常见问题。"
+          }
+        }
+      }
+    },
+    "«Написать оператору» — вопрос и переписка уйдут вместе, можно приложить снимок экрана. Ответ придёт сюда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Message an operator” sends your question with the chat, and you can attach a screenshot. The reply arrives here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Escribir a un operador» envía tu pregunta con la conversación y puedes adjuntar una captura. La respuesta llega aquí."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“给客服留言”会把问题和对话一并发送，还可附上截图。回复会显示在这里。"
+          }
+        }
+      }
+    },
+    "Функция сломалась по нашей вине — вернём кредиты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If a feature broke on our side, we'll return your credits."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si una función falló por nuestra culpa, devolvemos los créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如因我们的原因导致功能出错，我们会退回积分。"
+          }
+        }
+      }
+    },
+    "Открыть ещё раз — кнопка «Как работает» вверху экрана": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open it again with the “How it works” button at the top of the screen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ábrelo de nuevo con el botón «Cómo funciona» en la parte superior"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次打开：点击屏幕顶部的“使用说明”按钮"
           }
         }
       }
@@ -319366,6 +321666,512 @@
         }
       }
     },
+    "ответим за 2 часа, 9:00–21:00 по Москве": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "we reply within 2 hours, 9 a.m.–9 p.m. Moscow time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "respondemos en 2 horas, de 9:00 a 21:00, hora de Moscú"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2 小时内回复，莫斯科时间 9:00–21:00"
+          }
+        }
+      }
+    },
+    "Для скана нужен iPhone Pro. На любом другом — «Обвести пол камерой» или «По размерам»: тоже бесплатно, и план выйдет такой же.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning needs an iPhone Pro. On any other iPhone use “Trace the floor with the camera” or “By dimensions”: also free, and you get the same plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo necesita un iPhone Pro. En cualquier otro usa «Marcar el piso con la cámara» o «Por medidas»: también es gratis y el plano sale igual."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描需要 iPhone Pro。其他机型请用“用相机描出地面”或“按尺寸”：同样免费，得到的平面图也一样。"
+          }
+        }
+      }
+    },
+    "Списались кредиты, а результата нет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits were charged but there's no result"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cobraron créditos, pero no hay resultado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扣了积分却没有结果"
+          }
+        }
+      }
+    },
+    "ИИ не справился — кредиты возвращаются сами, обычно сразу. В списке видно, что вернулось. Не вернулись — напишите оператору.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the AI fails, your credits come back automatically, usually right away. The list shows what was returned. If something is missing, message an operator."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si la IA falla, los créditos vuelven solos, normalmente al momento. En la lista se ve lo devuelto. Si falta algo, escribe a un operador."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果 AI 未完成，积分会自动退回，通常立即到账。清单中可查看退回情况。如未退回，请给客服留言。"
+          }
+        }
+      }
+    },
+    "Скан, рулетка, калькуляторы, чертежи и сметы по ценам города — бесплатно. Кредиты — только за работу ИИ, цена видна до запуска.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning, the tape measure, calculators, drawings and estimates at your city's prices are free. Credits pay only for the AI's work, and you see the price before you start."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El escaneo, la cinta métrica, las calculadoras, los planos y los presupuestos con precios de tu ciudad son gratis. Los créditos pagan solo el trabajo de la IA y el precio se ve antes de empezar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描、卷尺、计算器、图纸和按城市价格编制的预算均免费。积分只用于 AI 服务，开始前即可看到价格。"
+          }
+        }
+      }
+    },
+    "Кредиты и цены": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits and prices"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créditos y precios"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分与价格"
+          }
+        }
+      }
+    },
+    "Как дать доступ мастеру или семье?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How do I share with a contractor or family?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cómo doy acceso al contratista o a la familia?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如何让工人或家人访问？"
+          }
+        }
+      }
+    },
+    "Отправьте код объекта: по нему откроются план, смета и работы. Правки видны всем, закрыть доступ можно в любой момент.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send the project code: it opens the plan, estimate and work. Everyone sees the changes, and you can turn access off at any time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía el código del proyecto: abre el plano, el presupuesto y la obra. Todos ven los cambios y puedes cerrar el acceso cuando quieras."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送项目代码：对方即可打开平面图、预算和施工。所有人都能看到修改，您可随时关闭访问。"
+          }
+        }
+      }
+    },
+    "Открыть доступ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dar acceso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开放访问"
+          }
+        }
+      }
+    },
+    "Смета и закупка считаются по ценам вашего города. Сменили город — пересчитаются сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The estimate and procurement use your city's prices. Change the city and they recalculate on their own."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El presupuesto y las compras usan los precios de tu ciudad. Si cambias de ciudad, se recalculan solos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预算和采购按您所在城市的价格计算。更换城市后会自动重新计算。"
+          }
+        }
+      }
+    },
+    "В настройках Ники. Ответы останутся на экране, без звука.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Nika's settings. Answers stay on the screen, without sound."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En los ajustes de Nika. Las respuestas seguirán en pantalla, sin sonido."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Nika 的设置中关闭。回答仍会显示在屏幕上，但没有声音。"
+          }
+        }
+      }
+    },
+    "Настройки Ники": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika's settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes de Nika"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nika 设置"
+          }
+        }
+      }
+    },
+    "Не приходят уведомления": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications don't arrive"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No llegan las notificaciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收不到通知"
+          }
+        }
+      }
+    },
+    "Проверьте, что они разрешены на iPhone и что нужный вид включён.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that they're allowed on your iPhone and that the type you need is on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba que estén permitidas en el iPhone y que el tipo que necesitas esté activado."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查 iPhone 是否允许通知，以及所需类型是否已开启。"
+          }
+        }
+      }
+    },
+    "Где хранятся мои объекты?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where are my projects stored?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Dónde se guardan mis proyectos?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的项目保存在哪里？"
+          }
+        }
+      }
+    },
+    "На этом iPhone и в его копии iCloud. Объект по коду видят только те, кому вы его дали.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this iPhone and in its iCloud backup. Only the people you gave the code to can see a shared project."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En este iPhone y en su copia de iCloud. Un proyecto compartido solo lo ven quienes tienen el código que les diste."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在这台 iPhone 及其 iCloud 备份中。共享项目只有您给过代码的人能看到。"
+          }
+        }
+      }
+    },
+    "У квартиры за окнами — вид с вашего этажа. У дома — участок, фасад, кровля и макет снаружи.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An apartment gets the view from your floor outside the windows. A house gets a plot, facade, roof and an exterior model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En un departamento, tras las ventanas se ve la vista desde tu piso. En una casa hay parcela, fachada, tejado y maqueta exterior."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公寓窗外是您所在楼层的景色；独栋房屋则有地块、外立面、屋顶和外观模型。"
+          }
+        }
+      }
+    },
+    "Нужно согласие на передачу данных ИИ‑сервисам: запрос не отправлен, кредиты не списаны. Дать его можно в «Данные и аккаунт», строка «Согласие на ИИ».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consent to send data to AI services is needed: nothing was sent and no credits were charged. You can give it in “Data and account”, under “AI consent”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se necesita tu consentimiento para enviar datos a los servicios de IA: no se envió nada ni se cobraron créditos. Puedes darlo en «Datos y cuenta», en «Consentimiento para la IA»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要您同意向 AI 服务传输数据：请求未发送，也未扣积分。可在“数据与账户”的“AI 使用同意”中授权。"
+          }
+        }
+      }
+    },
+    "Согласие на ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI consent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consentimiento para la IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 使用同意"
+          }
+        }
+      }
+    },
+    "Не скопировались объекты: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These projects weren't copied: %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se copiaron estos proyectos: %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以下项目未能复制：%@。"
+          }
+        }
+      }
+    },
+    "Не скопировалось файлов: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files not copied: %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos sin copiar: %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能复制的文件：%lld 个。"
+          }
+        }
+      }
+    },
+    "Освободите место на iPhone и соберите архив ещё раз.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free up space on your iPhone and build the archive again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libera espacio en el iPhone y vuelve a crear el archivo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 iPhone 上腾出空间，然后重新生成归档。"
+          }
+        }
+      }
+    },
     "Скан дома не отправлен": {
       "extractionState": "manual",
       "localizations": {
@@ -319730,6 +322536,1041 @@
           "stringUnit": {
             "state": "translated",
             "value": "计算"
+          }
+        }
+      }
+    },
+    "Сделать ещё раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacer otra vez"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再做一次"
+          }
+        }
+      }
+    },
+    "Точную цену покажем до запуска": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll see the exact price before you start"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verás el precio exacto antes de empezar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始前会显示准确价格"
+          }
+        }
+      }
+    },
+    "У вас %@ — может не хватить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %@ — it may not be enough"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienes %@: puede que no alcance"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您有 %@——可能不够"
+          }
+        }
+      }
+    },
+    "У вас %@ — останется %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %@ — %lld will be left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienes %@: quedarán %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您有 %@——将剩 %lld"
+          }
+        }
+      }
+    },
+    "У вас %@ — останется не меньше %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %@ — at least %lld will be left"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienes %@: quedarán al menos %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您有 %@——至少剩 %lld"
+          }
+        }
+      }
+    },
+    "У вас %@, не хватает %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %@ — %lld short"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienes %@, faltan %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您有 %@，还差 %lld"
+          }
+        }
+      }
+    },
+    "У вас %@. Точную цену покажем до запуска": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %@. You'll see the exact price before you start"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tienes %@. Verás el precio exacto antes de empezar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您有 %@。开始前会显示准确价格"
+          }
+        }
+      }
+    },
+    "Цена загружается…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading the price…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando el precio…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载价格…"
+          }
+        }
+      }
+    },
+    "Цена не загрузилась: сервер не ответил": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The price didn't load: the server didn't respond"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se cargó el precio: el servidor no respondió"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格未加载：服务器未响应"
+          }
+        }
+      }
+    },
+    "цена загружается…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "loading price…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cargando precio…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载价格…"
+          }
+        }
+      }
+    },
+    "цена не загрузилась": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "price didn't load"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no se cargó el precio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格未加载"
+          }
+        }
+      }
+    },
+    "цену покажем до запуска": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "price shown before you start"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "precio antes de empezar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始前显示价格"
+          }
+        }
+      }
+    },
+    "Это стоит %@. Ничего не списано.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This costs %@. Nothing was charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto cuesta %@. No se ha cobrado nada."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此操作需要 %@。未扣任何积分。"
+          }
+        }
+      }
+    },
+    "от %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desde %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 积分起"
+          }
+        }
+      }
+    },
+    "до %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "up to %lld credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hasta %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 %lld 积分"
+          }
+        }
+      }
+    },
+    "потрачено в январе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in January"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en enero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1月已使用"
+          }
+        }
+      }
+    },
+    "вернули в январе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in January"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en enero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в феврале": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in February"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en febrero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2月已使用"
+          }
+        }
+      }
+    },
+    "вернули в феврале": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in February"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en febrero"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в марте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in March"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en marzo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3月已使用"
+          }
+        }
+      }
+    },
+    "вернули в марте": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in March"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en marzo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в апреле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in April"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en abril"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4月已使用"
+          }
+        }
+      }
+    },
+    "вернули в апреле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in April"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en abril"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в мае": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in May"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en mayo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5月已使用"
+          }
+        }
+      }
+    },
+    "вернули в мае": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in May"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en mayo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в июне": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in June"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en junio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6月已使用"
+          }
+        }
+      }
+    },
+    "вернули в июне": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in June"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en junio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в июле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in July"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en julio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7月已使用"
+          }
+        }
+      }
+    },
+    "вернули в июле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in July"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en julio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в августе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in August"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en agosto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8月已使用"
+          }
+        }
+      }
+    },
+    "вернули в августе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in August"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en agosto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "8月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в сентябре": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in September"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en septiembre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9月已使用"
+          }
+        }
+      }
+    },
+    "вернули в сентябре": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in September"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en septiembre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "9月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в октябре": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in October"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en octubre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10月已使用"
+          }
+        }
+      }
+    },
+    "вернули в октябре": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in October"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en octubre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в ноябре": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in November"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en noviembre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "11月已使用"
+          }
+        }
+      }
+    },
+    "вернули в ноябре": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in November"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en noviembre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "11月已退回"
+          }
+        }
+      }
+    },
+    "потрачено в декабре": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "spent in December"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gastados en diciembre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12月已使用"
+          }
+        }
+      }
+    },
+    "вернули в декабре": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "returned in December"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "devueltos en diciembre"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12月已退回"
+          }
+        }
+      }
+    },
+    "3D‑копия предмета": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D copy of an object"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia 3D de un objeto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "物体的 3D 模型"
+          }
+        }
+      }
+    },
+    "Не хватает %lld кредита": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You need %lld more credit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta %lld crédito"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还差 %lld 积分"
+          }
+        }
+      }
+    },
+    "Не хватает %lld кредитов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You need %lld more credits"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faltan %lld créditos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还差 %lld 积分"
+          }
+        }
+      }
+    },
+    "Кредит — не заём: это монета, которой платят только за работу ИИ. Калькуляторы, скан комнаты, планы и сметы по ценам города — бесплатно. Если ИИ не справился, кредиты возвращаются сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits aren't a loan: they're coins you use to pay only for the AI's work. Calculators, room scans, plans and estimates at your city's prices are free. If the AI fails, your credits come back automatically."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un crédito no es un préstamo: es una moneda con la que solo se paga el trabajo de la IA. Las calculadoras, el escaneo de habitaciones, los planos y los presupuestos con precios de tu ciudad son gratis. Si la IA falla, los créditos vuelven solos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分不是贷款，而是只用来支付 AI 服务的代币。计算器、房间扫描、平面图和按城市价格编制的预算均免费。如果 AI 未完成，积分会自动退回。"
+          }
+        }
+      }
+    },
+    "Кредиты или смета по проекту": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits or a project estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créditos o presupuesto por proyecto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分或按图纸报价"
+          }
+        }
+      }
+    },
+    "Кредиты — на любую работу ИИ: дизайн, рендер, план по фото. «Смета по проекту» — отдельно: одна большая смета по чертежам, кредиты на неё не тратятся. Срок не ограничен.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credits work for anything the AI does: design, render, plan from a photo. “Project estimate” is separate: one large estimate from drawings that uses no credits. Neither expires."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los créditos sirven para cualquier trabajo de la IA: diseño, render, plano desde foto. «Presupuesto por proyecto» va aparte: un presupuesto grande a partir de planos que no gasta créditos. No caducan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分可用于任何 AI 服务：设计、渲染、照片生成平面图。“按图纸报价”单独计算：根据图纸编制一份大型预算，不消耗积分。均不过期。"
           }
         }
       }
@@ -321505,6 +325346,52 @@
         }
       }
     },
+    "макет с размерами стен и крыши": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a model with wall and roof dimensions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "maqueta con medidas de muros y tejado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "带墙面和屋顶尺寸的模型"
+          }
+        }
+      }
+    },
+    "по фото: сколько штук на снимке": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "from a photo: how many items are in it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por foto: cuántas piezas hay en ella"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "凭照片：图中有多少件"
+          }
+        }
+      }
+    },
     "по фото: трубы, доски, арматура": {
       "extractionState": "manual",
       "localizations": {
@@ -321695,13 +325582,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What the remodel costs"
+            "value": "What the renovation costs"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cuánto cuesta la remodelación"
+            "value": "Cuánto cuesta la reforma"
           }
         },
         "zh-Hans": {
@@ -322467,6 +326354,236 @@
           "stringUnit": {
             "state": "translated",
             "value": "请检查网络后重试。"
+          }
+        }
+      }
+    },
+    "Разовая покупка. Сама не продлевается.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-time purchase. It doesn't renew."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compra única. No se renueva."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次性购买，不会自动续费。"
+          }
+        }
+      }
+    },
+    "Уже можно пользоваться.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready to use."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya puedes usarlo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在就可以使用。"
+          }
+        }
+      }
+    },
+    "Уже на балансе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in your balance."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya están en tu saldo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已计入余额。"
+          }
+        }
+      }
+    },
+    "Это тестовая покупка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a test purchase"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es una compra de prueba"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是测试购买"
+          }
+        }
+      }
+    },
+    "Листы к большой смете": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets for a large estimate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hojas para un presupuesto grande"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大型预算的图纸张数"
+          }
+        }
+      }
+    },
+    "Цены материалов, позиций": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Material prices, items"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precios de materiales, partidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材料价格（项）"
+          }
+        }
+      }
+    },
+    "Дизайн комнаты или план по фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room design or plan from photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseño de una habitación o plano desde foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间设计或照片平面图"
+          }
+        }
+      }
+    },
+    "Рендер или дизайн по фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render or design from a photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Render o diseño a partir de una foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染或照片设计"
+          }
+        }
+      }
+    },
+    "Разбор фото: чек, размеры, штуки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo reading: receipt, sizes, counts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lectura de fotos: ticket, medidas, unidades"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片识别：收据、尺寸、数量"
+          }
+        }
+      }
+    },
+    "Другие функции ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other AI features"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otras funciones de IA"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他 AI 功能"
           }
         }
       }
@@ -328911,6 +333028,190 @@
         }
       }
     },
+    "Сообщения мастеров": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages from tradesmen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mensajes de los profesionales"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅的消息"
+          }
+        }
+      }
+    },
+    "Готово у ИИ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI results ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resultados de la IA listos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 已完成"
+          }
+        }
+      }
+    },
+    "когда мастер закончил работу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "when a tradesman finishes the work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cuando el profesional termina el trabajo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "师傅完工时"
+          }
+        }
+      }
+    },
+    "что сделали и что нужно от вас": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "what was done and what is needed from you"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "qué se hizo y qué se necesita de ti"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "做了什么、需要您做什么"
+          }
+        }
+      }
+    },
+    "рендер, смета, макет — когда приложение свёрнуто": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "render, estimate, 3D model — while the app is in the background"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "render, presupuesto, maqueta: con la app en segundo plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染图、预算、模型——应用在后台时"
+          }
+        }
+      }
+    },
+    "«Фото», «Видео», «Рендеры», «Прогулки» и «Сметы» — обычные файлы, они открываются на любом компьютере. «Остальное» — служебные файлы приложения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Photo”, “Videos”, “Renders”, “Walkthroughs” and “Estimates” hold ordinary files that open on any computer. “Other” holds the app's own files."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Foto», «Vídeos», «Renders», «Recorridos» y «Presupuestos» contienen archivos normales que se abren en cualquier computadora. «Resto» contiene archivos internos de la app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“照片”、“视频”、“渲染图”、“漫游”和“工程估算”中是普通文件，可在任何电脑上打开。“其他”是应用的内部文件。"
+          }
+        }
+      }
+    },
+    "Оплаченное не пропадёт: оно останется в «Кредитах», в списке «Удалённые».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you paid for isn't lost: it stays in “Credits”, in the “Deleted” list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que pagaste no se pierde: queda en «Créditos», en la lista «Eliminados»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已付费的内容不会丢失：它保留在「积分」的「已删除」列表中。"
+          }
+        }
+      }
+    },
+    "Удалённые": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除"
+          }
+        }
+      }
+    },
     "Что войдёт в график": {
       "extractionState": "manual",
       "localizations": {
@@ -331556,6 +335857,581 @@
         }
       }
     },
+    "вид дома со всех сторон": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the house from every side"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la casa vista por todos los lados"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从各个方向看房屋"
+          }
+        }
+      }
+    },
+    "голосом или текстом, с ответом вслух": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by voice or text, with a spoken answer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "por voz o texto, con respuesta en voz alta"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音或文字提问，语音回答"
+          }
+        }
+      }
+    },
+    "длина, ширина и высота по снимку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "length, width and height from a picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "largo, ancho y alto a partir de una foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从照片得出长、宽、高"
+          }
+        }
+      }
+    },
+    "до 25 позиций со ссылками": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "up to 25 items with links"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hasta 25 partidas con enlaces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多 25 项，附链接"
+          }
+        }
+      }
+    },
+    "каждая строка — с ценой рынка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "every line with a market price"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cada línea con su precio de mercado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每一行都附市场价"
+          }
+        }
+      }
+    },
+    "комнаты, стены, двери и окна с картинки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rooms, walls, doors and windows from a picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "habitaciones, paredes, puertas y ventanas de una imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从图片识别房间、墙、门窗"
+          }
+        }
+      }
+    },
+    "мебель, отделка и цвета по размерам комнаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "furniture, finishes and colors for your room's size"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "muebles, acabados y colores según las medidas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按房间尺寸搭配家具、饰面和颜色"
+          }
+        }
+      }
+    },
+    "одна картинка в выбранном стиле": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "one picture in the style you pick"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "una imagen en el estilo que elijas"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一张所选风格的图片"
+          }
+        }
+      }
+    },
+    "одна картинка дома с новым фасадом": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "one picture of the house with a new facade"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "una imagen de la casa con fachada nueva"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一张新外立面的房屋图片"
+          }
+        }
+      }
+    },
+    "одна картинка по словам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "one picture from your words"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "una imagen a partir de tus palabras"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按文字生成一张图片"
+          }
+        }
+      }
+    },
+    "одна картинка, похожая на фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "one picture that looks like a photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "una imagen que parece una foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一张像照片一样的图片"
+          }
+        }
+      }
+    },
+    "одно место, вид во все стороны": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "one spot, a view in every direction"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "un punto, vista en todas direcciones"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个位置，环视四周"
+          }
+        }
+      }
+    },
+    "плинтусы, трубы и розетки со снимков": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "baseboards, pipes and outlets from photos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rodapiés, tuberías y enchufes de las fotos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从照片识别踢脚线、管道和插座"
+          }
+        }
+      }
+    },
+    "плитка или обои с вашего фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tile or wallpaper from your photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "azulejo o papel pintado de tu foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您照片中的瓷砖或壁纸"
+          }
+        }
+      }
+    },
+    "сколько штук на снимке": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "how many items are in the picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cuántas unidades hay en la foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片中有多少件"
+          }
+        }
+      }
+    },
+    "стены, окна, двери и крыша": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "walls, windows, doors and roof"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "paredes, ventanas, puertas y tejado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙体、门窗和屋顶"
+          }
+        }
+      }
+    },
+    "сумма и товары, если на чеке нет кода": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "total and items when the receipt has no code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "total y artículos si el ticket no lleva código"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收据没有二维码时识别金额和商品"
+          }
+        }
+      }
+    },
+    "цена по длине — покажем до съёмки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "price depends on length — shown before filming"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el precio depende de la duración: se muestra antes de grabar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按时长计价，拍摄前显示"
+          }
+        }
+      }
+    },
+    "цена по числу позиций — покажем до запуска": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "price depends on the number of items — shown before you start"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el precio depende del número de partidas: se muestra antes de empezar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按项目数计价，开始前显示"
+          }
+        }
+      }
+    },
+    "что исправить — с местом на снимке": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "what to fix, marked on the picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "qué corregir, señalado en la foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需整改之处，在照片上标出"
+          }
+        }
+      }
+    },
+    "Кредитов нет, нужно %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No credits left, you need %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No quedan créditos, se necesitan %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有积分了，需要 %@"
+          }
+        }
+      }
+    },
+    "Кредиты не тратятся — это последнее из пакета": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No credits used — this is the last one in the pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No gasta créditos: es lo último del paquete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不消耗积分——这是套餐中的最后一份"
+          }
+        }
+      }
+    },
+    "Кредиты не тратятся, в пакете останется %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No credits used, %lld left in the pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No gasta créditos, quedarán %lld en el paquete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不消耗积分，套餐还剩 %lld"
+          }
+        }
+      }
+    },
+    "Не хватает кредитов: нужно %lld, на балансе %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough credits: you need %lld and have %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay créditos suficientes: se necesitan %lld y tienes %lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "积分不足：需要 %lld，余额 %lld。"
+          }
+        }
+      }
+    },
+    "Нет интернета — запустите, когда связь вернётся": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet — start when you're back online"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin internet: empieza cuando vuelva la conexión"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有网络——恢复连接后再开始"
+          }
+        }
+      }
+    },
     "Замечания по фото": {
       "extractionState": "manual",
       "localizations": {
@@ -331575,6 +336451,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "按照片找问题"
+          }
+        }
+      }
+    },
+    "Посчитать штуки по фото": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count items in a photo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contar piezas en una foto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按照片数数量"
           }
         }
       }

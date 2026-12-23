@@ -129,8 +129,16 @@ swiftc -swift-version 5 -O "$CORE/WowMath.swift" Tests/Wow/main.swift -o "$OUT/m
 swiftc -swift-version 5 -O "$CORE/BudgetActivityAttributes.swift" Tests/BudgetActivity/main.swift -o "$OUT/markaryan-budget-activity-tests"
 "$OUT/markaryan-budget-activity-tests"
 # История кредитов и архив «Оплаченные»: ответ сервера, статусы, фильтры, дни, итоги, «Открыть» → файл или архив.
-swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/AIWork.swift" "$CORE/AIPrices.swift" "$CORE/AILaunch.swift" "$CORE/BillingModel.swift" "$CORE/NikaPay.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" Tests/Credits/Stubs.swift Tests/CreditsHistory/main.swift -o "$OUT/markaryan-credits-history-tests"
 "$OUT/markaryan-credits-history-tests"
+# Кредиты: ответ нынешнего и прежнего сервера, цены функций словами, наборы и пакет сметы, «перед запуском ИИ», подарок,
+# согласие на платные вопросы Нике, запуск (потолок цены, ключ повтора, комната) и переводы всех этих слов.
+swiftc -swift-version 5 -O "$CORE/AIWork.swift" "$CORE/AIPrices.swift" "$CORE/AILaunch.swift" "$CORE/BillingModel.swift" "$CORE/CreditOffers.swift" "$CORE/StoreOffers.swift" "$CORE/NikaPay.swift" Tests/Credits/Stubs.swift Tests/Credits/main.swift -o "$OUT/markaryan-credits-tests"
+"$OUT/markaryan-credits-tests"
+# Первый запуск: кому показать знакомство, что советовать на этом iPhone, код приглашения, экскурсия, уведомления и тихие часы,
+# частые вопросы «Помощи», имена в архиве «Выгрузить всё».
+swiftc -swift-version 5 -O "$CORE/FirstRun.swift" "$CORE/AIWork.swift" "$CORE/AppTour.swift" "$CORE/NotifyPrefs.swift" "$CORE/AccountArchive.swift" "$CORE/HelpContent.swift" "$CORE/UserName.swift" Tests/Credits/Stubs.swift Tests/FirstRun/main.swift -o "$OUT/markaryan-first-run-tests"
+"$OUT/markaryan-first-run-tests"
 # «Подписки и кредиты»: загрузка → загружено или «не удалось» с «Повторить», встроенный список ID, итог «Восстановить покупки».
 swiftc -swift-version 5 -O "$CORE/StoreOffers.swift" Tests/StoreOffers/main.swift -o "$OUT/markaryan-store-offers-tests"
 "$OUT/markaryan-store-offers-tests"
@@ -171,7 +179,7 @@ echo "== Cine (keyframes along the real tour) =="
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Walkthrough.swift" "$CORE/WalkSite.swift" "$CORE/CinePath.swift" Tests/Cine/main.swift -o "$OUT/markaryan-cine-tests"
 "$OUT/markaryan-cine-tests"
 # Удаление: что принадлежит объекту, оплаченное — в «Оплаченные», журнал «кто что сделал», скрытые сканы, сводка подтверждения.
-swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
+swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/AIWork.swift" "$CORE/AIPrices.swift" "$CORE/AILaunch.swift" "$CORE/BillingModel.swift" "$CORE/NikaPay.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" Tests/Credits/Stubs.swift Tests/DataDeletion/main.swift -o "$OUT/markaryan-data-deletion-tests"
 "$OUT/markaryan-data-deletion-tests"
 # Корзина отмены: удалённое уходит сразу и возвращается по «Отменить»; вышло время — оплаченное в «Оплаченных» (UndoTrash).
 swiftc -swift-version 5 -O "$CORE/AIActionLog.swift" "$CORE/CreditsHistory.swift" "$CORE/PaidArchive.swift" "$CORE/DataDeletion.swift" "$CORE/UndoTrash.swift" Tests/UndoTrash/main.swift -o "$OUT/markaryan-undo-trash-tests"

@@ -104,6 +104,8 @@ enum AIErrorText {
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         // Функцию выключили на сервере: кнопка прячется сразу.
         if let kind = json?["disabled"] as? String { Task { @MainActor in AIFeatures.shared.markOff(kind) } }
+        // Не хватает кредитов: сколько нужно и сколько есть — на языке приложения.
+        if status == 402, let shortage = AIPaymentRefusal(data)?.shortage { return shortage }
         return make(json?["error"] as? String ?? fallback, status: status, refunded: json?["refunded"] as? Bool == true)
     }
 

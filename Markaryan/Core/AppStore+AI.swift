@@ -110,12 +110,15 @@ extension AppStore {
     /// Image models understand English best: the AI translates the brief when it is available.
     func englishPrompt(_ text: String) async -> String {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, let claude = helperEngine else { return clean }
+        guard !clean.isEmpty, clean.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil, var claude = helperEngine else { return clean }
+        // Перевод не показан в цене: бесплатные вопросы кончились — рендер идёт с русским текстом, кредит молча не тратим.
+        if var server = claude as? ServerAIClient { server.pay = .freeOnly; claude = server }
+        let translator = claude
         // Перевод — подготовка к рендеру, а не рендер: медленный сервер не держит человека минутами до начала кадра.
         // Не успел за 30 секунд — идёт русский текст (модели картинок его понимают, хоть и хуже).
         let translated = await withTaskGroup(of: String?.self) { group -> String? in
             group.addTask {
-                try? await claude.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
+                try? await translator.complete(system: "Translate the user's text into a concise English prompt for a photorealistic image model. Output only the prompt, no quotes.", turns: [ClaudeTurn(role: .user, text: clean)], maxTokens: 300)
             }
             group.addTask {
                 try? await Task.sleep(nanoseconds: Self.translateLimit)

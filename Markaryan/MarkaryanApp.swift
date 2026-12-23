@@ -110,33 +110,43 @@ import Combine
 /// Запуск: короткая заставка (`SplashView`), затем приложение. Цены обновляются в фоне — медленная сеть запуск не держит.
 struct LaunchGateView: View {
     @EnvironmentObject private var store: AppStore
-    @AppStorage("onboardingCompleted") private var onboardingCompleted = false
-    /// Новый онбординг (версия 2) показывается один раз и тем, кто уже пользовался приложением.
+    @AppStorage(FirstRun.doneKey) private var onboardingCompleted = false
+    /// Какое знакомство прошли; у обновившихся прежнее засчитывается, заново не показываем.
     @AppStorage("onboardingVersion") private var onboardingVersion = 0
+    @AppStorage(FirstRun.movedHintKey) private var movedHintSeen = false
     /// Текущая версия онбординга (её же проверяет подсказка над шаром помощника: не показываться поверх онбординга).
     static let onboardingCurrent = 3
     /// Живая заставка в этот запуск — раз в день; в остальные разы сразу готовая картинка и приложение без ожидания.
     @State private var playsSplash = SplashView.isDue
     @State private var revealsSplash = false
     @State private var opensApp = false
+    /// В объектах уже что‑то есть: приложением пользовались, а отметки нет (данные приехали из копии iCloud).
+    private var used: Bool {
+        !store.calculations.isEmpty || store.projectWorkspaces.contains { !$0.floorPlans.isEmpty || !$0.tasks.isEmpty || !$0.projectPhotos.isEmpty }
+    }
+    private func finishOnboarding() {
+        onboardingCompleted = true
+        onboardingVersion = Self.onboardingCurrent
+    }
+    /// Новичок прошёл знакомство: «Ваши объекты теперь здесь» — не ему, у него ничего не переезжало.
+    private func greeted() {
+        movedHintSeen = true
+        finishOnboarding()
+    }
+    /// Знакомство — только новичкам. Экскурсию «Что где» следом не предлагаем: человек выбрал, с чего начать; она — в «Помощи».
     private var mainApp: some View {
         RootView()
             .transition(.opacity.combined(with: .scale(scale: 1.015)))
-            .fullScreenCover(isPresented: Binding(get: { !onboardingCompleted || onboardingVersion < Self.onboardingCurrent },
-                                                  set: { if !$0 { onboardingCompleted = true; onboardingVersion = Self.onboardingCurrent } })) {
-                MaketOnboardingView {
-                    let firstTime = !onboardingCompleted
-                    onboardingCompleted = true
-                    onboardingVersion = Self.onboardingCurrent
-                    if firstTime { HelperCenter.shared.offerTour() }
-                }
-                .environmentObject(store)
+            .fullScreenCover(isPresented: Binding(get: { onboarding },
+                                                  set: { if !$0 { greeted() } })) {
+                MaketOnboardingView { greeted() }.environmentObject(store)
             }
             // Идёт знакомство — ссылка или Siri откроются после него.
             .onChange(of: onboarding, initial: true) { _, on in AppNavigator.shared.hold(Self.gate, on) }
+            .onAppear { if onboardingVersion < Self.onboardingCurrent, !onboarding { finishOnboarding() } }
     }
     private static let gate = UUID()
-    private var onboarding: Bool { !onboardingCompleted || onboardingVersion < Self.onboardingCurrent }
+    private var onboarding: Bool { FirstRun.shows(done: onboardingCompleted, used: used) }
     var body: some View {
         ZStack {
             if opensApp {

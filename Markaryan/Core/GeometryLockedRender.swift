@@ -253,8 +253,6 @@ private struct LockedVerifyPrep: Sendable {
 }
 
 @MainActor enum GeometryLockedRender {
-    /// Запас на перерисовки — четверть кадров задачи: цена на экране подтверждения включает его.
-    nonisolated static let retryShare = 0.25
     /// Меньше этого на попытку не остаётся смысла: кадр 2K у движков — 10–95 с плюс отправка и проверка.
     nonisolated static let minAttemptTime: TimeInterval = 30
     /// Пометка у кадра, где показан точный 3D (экран показывает через .tr).
@@ -262,31 +260,22 @@ private struct LockedVerifyPrep: Sendable {
 
     /// Перерисовок на задачу из `frames` кадров: четверть кадров, округлённая вверх, но не меньше одной.
     /// Тот же запас и в цене (`credits`), и в работе (`RenderJobState.begin`) — списать больше показанного нельзя.
-    nonisolated static func retryBudget(frames: Int) -> Int {
-        max(1, Int((Double(max(1, frames)) * retryShare).rounded(.up)))
-    }
+    nonisolated static func retryBudget(frames: Int) -> Int { BillingMe.retryBudget(frames: frames) }
 
     /// Наибольшая цена задачи из `frames` кадров (nil — оплата выключена, 0 — рисовать нечего). Больше этого задача
     /// не списывает. Перерисовки после проверки геометрии сервер делает за свой счёт (`redrawsFree`): цена — только
     /// кадры. Сервер без этого (старый) берёт за перерисовку как за кадр — тогда в цене и запас `retryBudget`.
     static func credits(frames: Int, resolution: String = "2K", engine: String? = nil) -> Int? {
-        guard let frame = BillingCenter.shared.frameCredits(resolution: resolution, engine: engine) else { return nil }
-        guard frames > 0 else { return 0 }
-        let count = BillingCenter.shared.me?.pricing?.redrawsFree == true ? frames : frames + retryBudget(frames: frames)
         // Верхняя граница: сервер берёт за кадр не больше его целой цены, а дробь кредита копится между кадрами,
         // поэтому обычно выходит меньше. Точная цена (`frameCreditsExact`) — только как «≈», не как «до/не больше»:
         // если ответил запасной движок, кадры честно стоят дороже оценки, и «до N» по точной цене было бы превышено.
-        return count * frame
+        BillingCenter.shared.me?.framesCredits(frames, resolution: resolution, engine: engine)?.top
     }
 
     /// Ожидаемая цена той же задачи по точной цене кадра (дробь кредита копится между кадрами) — для «≈ N».
     /// nil — точной цены нет или она не меньше верхней границы (тогда показываем только «до M»).
     static func approxCredits(frames: Int, resolution: String = "2K", engine: String? = nil) -> Int? {
-        guard frames > 0, let top = credits(frames: frames, resolution: resolution, engine: engine),
-              let exact = BillingCenter.shared.frameCreditsExact(resolution: resolution, engine: engine), exact > 0 else { return nil }
-        let count = BillingCenter.shared.me?.pricing?.redrawsFree == true ? frames : frames + retryBudget(frames: frames)
-        let approx = max(1, Int((Double(count) * exact - 1e-6).rounded(.up)))
-        return approx < top ? approx : nil
+        BillingCenter.shared.me?.framesCredits(frames, resolution: resolution, engine: engine)?.approx
     }
 
     /// Проверка одной попытки.

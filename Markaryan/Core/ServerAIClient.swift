@@ -273,6 +273,10 @@ struct ServerAIClient: AIEngine {
     var designModel: String? = nil
     /// "helper": the server answers with its cheap, fast model (the in-app helper).
     var tier: String? = nil
+    /// Вопросы помощнику (`tier`): что делать, когда бесплатные кончились, — спросить согласие на кредит или обойтись.
+    var pay: NikaPayMode = .ask
+    /// Ключ вопроса помощнику: поток оборвался — тихий повтор тем же ключом отдаёт тот же ответ, а не второй вопрос.
+    private let questionKey = UUID().uuidString
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
@@ -369,8 +373,19 @@ struct ServerAIClient: AIEngine {
         status == 401 && ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["attest"] as? Bool == true
     }
 
-    private func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 200, renewed: Bool = false, pinnedEngine: Bool = false) async throws -> [String: Any] {
-        guard await AIConsent.require(forPath: path, body: body) else { throw AIConsentDeclined() }
+    /// Вопрос помощнику одного содержания — один ключ (переписка могла вырасти — ключ другой).
+    private func key(for turns: [ClaudeTurn]) -> String {
+        questionKey + "-" + AILaunch.mark(turns.flatMap { [$0.role.rawValue, $0.text] })
+    }
+
+    private func post(_ path: String, _ sent: [String: Any], timeout: TimeInterval = 200, renewed: Bool = false, pinnedEngine: Bool = false) async throws -> [String: Any] {
+        guard await AIConsent.require(forPath: path, body: sent) else { throw AIConsentDeclined() }
+        var body = sent
+        if let launch = AILaunch.current {
+            // Цена, которую человек видел на кнопке: дороже неё сервер не спишет, а спросит (`AIPayNeeded`).
+            if body["maxCredits"] == nil, let shown = launch.maxCredits { body["maxCredits"] = shown }
+            if let key = body["requestKey"] as? String { AILaunchLog.remember(key, launch) }
+        }
         let data: Data
         let status: Int
         if let title = Self.backgroundTitle(path) {
@@ -387,6 +402,7 @@ struct ServerAIClient: AIEngine {
             return try await post(path, body, timeout: timeout, renewed: true, pinnedEngine: pinnedEngine)
         }
         guard (200...299).contains(status) else {
+            if let need = AIPayNeeded(data, status: status) { throw need }
             // Закреплённый движок не подошёл (сервер его не знает, выключил или отверг запрос) — конвейер рендера
             // снимет закрепление и повторит ту же попытку движками сервера по порядку.
             if pinnedEngine, Self.engineRejected(data, status: status) {
@@ -411,12 +427,17 @@ struct ServerAIClient: AIEngine {
                     if let tier { body["tier"] = tier }
                     // Вид содержимого — по телу: с фото в разговоре окно скажет «ваши фото», а не «текст вашего запроса».
                     guard await AIConsent.require(forPath: "v1/ai/chat", body: body) else { throw AIConsentDeclined() }
-                    let (bytes, response) = try await Self.session.bytes(for: try request("v1/ai/chat", body: body, accept: "text/event-stream"))
-                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    guard (200...299).contains(status) else {
-                        var data = Data()
-                        for try await byte in bytes { data.append(byte) }
-                        throw Self.failure(data, status: status)
+                    let bytes: URLSession.AsyncBytes
+                    if tier == "helper" {
+                        body["requestKey"] = key(for: turns)
+                        let question = body
+                        bytes = try await NikaPayGate.question(pay, photo: turns.contains { $0.image != nil }) { maxCredits in
+                            var agreed = question
+                            agreed["maxCredits"] = maxCredits
+                            return try await openStream(agreed)
+                        }
+                    } else {
+                        bytes = try await openStream(body)
                     }
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data:") else { continue }
@@ -424,7 +445,10 @@ struct ServerAIClient: AIEngine {
                         guard let event = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { continue }
                         if let delta = event["delta"] as? String { continuation.yield(delta) }
                         if let error = event["error"] as? String { throw ClaudeError.api(AIErrorText.make(error, status: 503, refunded: event["refunded"] as? Bool == true)) }
-                        if event["done"] as? Bool == true { break }
+                        if event["done"] as? Bool == true {
+                            if tier == "helper" { await NikaPayGate.answered(Data(payload.utf8)) }
+                            break
+                        }
                     }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }
@@ -433,15 +457,41 @@ struct ServerAIClient: AIEngine {
         }
     }
 
+    /// Поток ответа; отказ сервера — ошибкой, до первого слова.
+    private func openStream(_ body: [String: Any]) async throws -> URLSession.AsyncBytes {
+        let (bytes, response) = try await Self.session.bytes(for: try request("v1/ai/chat", body: body, accept: "text/event-stream"))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else {
+            var data = Data()
+            for try await byte in bytes { data.append(byte) }
+            if let need = AIPayNeeded(data, status: status) { throw need }
+            throw Self.failure(data, status: status)
+        }
+        return bytes
+    }
+
     func complete(system: String, turns: [ClaudeTurn], maxTokens: Int) async throws -> String {
         var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "maxTokens": maxTokens]
         if let tier { body["tier"] = tier }
-        body["requestKey"] = UUID().uuidString
+        body["requestKey"] = tier == "helper" ? key(for: turns) : UUID().uuidString
+        func answer(_ body: [String: Any]) async throws -> [String: Any] {
+            do {
+                return try await post("v1/ai/chat", body)
+            } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
+                return try await post("v1/ai/chat", body) // тот же ключ — сервер не спишет второй раз
+            }
+        }
         let json: [String: Any]
-        do {
-            json = try await post("v1/ai/chat", body)
-        } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
-            json = try await post("v1/ai/chat", body) // тот же ключ — сервер не спишет второй раз
+        if tier == "helper" {
+            let question = body
+            json = try await NikaPayGate.question(pay, photo: turns.contains { $0.image != nil }) { maxCredits in
+                var agreed = question
+                agreed["maxCredits"] = maxCredits
+                return try await answer(agreed)
+            }
+            if let data = try? JSONSerialization.data(withJSONObject: ["question": json["question"] ?? NSNull()]) { await NikaPayGate.answered(data) }
+        } else {
+            json = try await answer(body)
         }
         guard let text = json["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ClaudeError.emptyAnswer }
         return text
@@ -453,10 +503,13 @@ struct ServerAIClient: AIEngine {
 
     /// The server says which model answered (the picked one or its fallback); an older server says nothing.
     func structuredAnswer(system: String, turns: [ClaudeTurn], toolName: String, toolDescription: String, schema: [String: Any], maxTokens: Int) async throws -> (data: Data, model: String?) {
-        var body: [String: Any] = ["system": system, "messages": Self.messages(turns), "name": toolName, "description": toolDescription, "schema": schema, "maxTokens": maxTokens]
+        let messages = Self.messages(turns)
+        var body: [String: Any] = ["system": system, "messages": messages, "name": toolName, "description": toolDescription, "schema": schema, "maxTokens": maxTokens]
         if let designModel { body["model"] = designModel }
-        // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания.
-        body["requestKey"] = UUID().uuidString
+        // Ключ запроса: если связь оборвалась после списания, повтор вернёт тот же ответ без второго списания. Внутри запуска
+        // (`AILaunch`) ключ — от него и от содержания: «Повторить» на экране — тоже повтор, а не новая покупка.
+        let content = [toolName, designModel ?? "", system] + messages.flatMap { m in ["role", "text", "image"].map { m[$0] as? String ?? "" } }
+        body["requestKey"] = AILaunch.current?.requestKey(content) ?? UUID().uuidString
         func answer(_ json: [String: Any]) throws -> (data: Data, model: String?) {
             guard let result = json["json"] else { throw ClaudeError.badResponse }
             return (try JSONSerialization.data(withJSONObject: result), json["model"] as? String)
