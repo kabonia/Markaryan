@@ -123,7 +123,7 @@ struct ModelImportSheet: View {
                         PillSegmented(selection: $unit, segments: Self.units.map { PillSegment($0.1, value: $0.0) }, style: .neutral)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 8) {
+                        MaketButtonRow {
                             Button { tilt = (tilt + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Поставить ровно", icon: "rotate.3d") }
                                 .buttonStyle(PremiumPressStyle())
                             Button { turn = (turn + 1) % 4; rebuild() } label: { SecondaryActionLabel(title: "Передом ко мне", icon: "arrow.triangle.2.circlepath") }

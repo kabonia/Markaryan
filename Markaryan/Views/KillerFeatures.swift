@@ -370,7 +370,7 @@ struct ReceiptScanView: View {
                         .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
                 if !added {
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         Button { showCamera = true } label: { SecondaryActionLabel(title: photo == nil ? "Снять чек" : "Переснять", icon: "camera.fill") }
                         PhotosPicker(selection: $pickerItem, matching: .images) { SecondaryActionLabel(title: "Из фото", icon: "photo") }
                     }

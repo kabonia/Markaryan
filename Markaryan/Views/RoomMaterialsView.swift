@@ -452,7 +452,7 @@ struct RoomMaterialsView: View {
             Button {
                 addToBudget(total)
             } label: {
-                SecondaryActionLabel(title: addedToBudget ? "Добавлено в бюджет «Отделка»" : "В бюджет объекта", icon: addedToBudget ? "checkmark" : "plus.circle")
+                SecondaryActionLabel(title: addedToBudget ? "Добавлено в бюджет" : "В бюджет объекта", icon: addedToBudget ? "checkmark" : "plus.circle")
             }
             .buttonStyle(PremiumPressStyle())
             .disabled(addedToBudget || total <= 0)
@@ -520,7 +520,7 @@ struct RoomMaterialsView: View {
                 // Рендер, начатый до того, как экран закрыли и открыли снова, ещё идёт: второй платный запуск не начинаем.
                 Label("Рендер этой комнаты ещё идёт — он появится в «Мои файлы».", systemImage: "hourglass").font(.subheadline).foregroundStyle(Theme.muted)
             } else {
-                PrimaryButton(title: render == nil ? "Показать комнату с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await visualize() } }
+                PrimaryButton(title: render == nil ? "Показать с этой отделкой" : "Нарисовать заново", icon: "wand.and.stars") { Task { await visualize() } }
                     .maketDisabled(store.photorealAvailable || store.usesAIServer
                                    ? nil : "Картинки ИИ сейчас не подключены — расчёт и список материалов работают и без них.", dims: false)
                 LockedPriceNote(frames: 1)

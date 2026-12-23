@@ -62,7 +62,7 @@ struct StageScreenView: View {
                 .frame(height: sheetHeight)
                 .maketSheet()
                 .overlay(alignment: .bottom) {
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         MaketButton(title: actions.0.title, icon: actions.0.icon, fill: true) {
                             if stage == .dizain { askAI = true } else { actions.0.run() }
                         }
@@ -520,7 +520,7 @@ struct MaketAIPriceSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if !aiOff {
-                    HStack(spacing: 10) {
+                    MaketButtonRow {
                         if short != nil {
                             MaketButton(title: "Пополнить", icon: "plus", fill: true) { topUp = true }
                         } else {
@@ -662,12 +662,7 @@ struct MaketCameraView: View {
                 ZStack {
                     Text("Скан комнаты").font(.headline).foregroundStyle(Theme.ink)
                     HStack {
-                        Button { close() } label: {
-                            Image(systemName: "xmark").font(.headline.weight(.bold)).foregroundStyle(Theme.ink)
-                                .frame(width: 48, height: 48).glassPanel(in: MaketPlate(), chip: true)
-                                .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
-                        }
-                        .accessibilityLabel(Text("Закрыть"))
+                        CircleGlassButton("xmark", label: "Закрыть") { close() }
                         Spacer()
                     }
                 }

@@ -82,7 +82,7 @@ struct MaketOnboardingView: View {
                 }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: page)
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 if page > 0 {
                     MaketButton(title: "Назад", icon: "chevron.left", primary: false) { withAnimation { page -= 1 } }
                 }

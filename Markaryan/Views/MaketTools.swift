@@ -657,10 +657,12 @@ enum MaketTileMath {
         .background { MeshBackground() }
         .overlay(alignment: .bottom) {
             HStack(spacing: 10) {
-                MaketButton(title: "В закупку", icon: "cart.badge.plus", fill: true) { addToShopping(result) }
-                    .disabled(result.packs == 0)
-                MaketButton(title: "Сохранить", primary: false) { addToShopping(result); dismiss() }
-                    .disabled(result.packs == 0)
+                MaketButtonRow {
+                    MaketButton(title: "В закупку", icon: "cart.badge.plus", fill: true) { addToShopping(result) }
+                        .disabled(result.packs == 0)
+                    MaketButton(title: "Сохранить", primary: false) { addToShopping(result); dismiss() }
+                        .disabled(result.packs == 0)
+                }
                 NikaOrbButton()
             }
             .padding(.horizontal, 16).padding(.bottom, 8)

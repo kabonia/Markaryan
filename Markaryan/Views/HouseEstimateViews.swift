@@ -429,7 +429,7 @@ struct HouseEstimateParamsView: View {
         if aiSent {
             Label("Готово через 10–30 минут — пришлём уведомление. Смета появится в «Смета по документам».", systemImage: "checkmark.circle.fill")
                 .font(.footnote).foregroundStyle(Theme.success)
-            NavigationLink { DocEstimateHubView() } label: { SecondaryActionLabel(title: "Открыть «Смета по документам»", icon: "doc.text") }
+            NavigationLink { DocEstimateHubView() } label: { SecondaryActionLabel(title: "Открыть смету", icon: "doc.text") }
                 .buttonStyle(PremiumPressStyle())
         } else {
             MaketChoiceCard(symbol: "doc.text.magnifyingglass", title: "Точный расчёт ИИ‑сметчиком",

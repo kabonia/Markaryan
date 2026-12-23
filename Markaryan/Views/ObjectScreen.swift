@@ -692,14 +692,9 @@ struct ObjectScreenView: View {
                     }
                 }
                 Spacer(minLength: 4)
-                Button { withAnimation(.snappy) { selected = nil } } label: {
-                    Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 40, height: 40).quietPlate()
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.92))
-                .accessibilityLabel(Text("Закрыть"))
+                CircleGlassButton("xmark", label: "Закрыть") { withAnimation(.snappy) { selected = nil } }
             }
-            HStack(spacing: 10) {
+            MaketButtonRow {
                 MaketButton(title: "Открыть комнату", fill: true) { route = .room(plan.id) }
                 MaketButton(title: "Как станет", icon: "sparkles", primary: false) { after = plan }
             }
@@ -822,11 +817,7 @@ struct MaketAfterSheet: View {
                     Text(plan.name.tr).font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 Spacer()
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                        .frame(width: 40, height: 40).glassPanel(in: MaketPlate(), chip: true)
-                }
-                .accessibilityLabel(Text("Закрыть"))
+                CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
             }
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
