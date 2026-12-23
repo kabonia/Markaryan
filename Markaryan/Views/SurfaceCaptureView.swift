@@ -277,21 +277,22 @@ struct SurfaceCaptureView: View {
     }
 
     private var intro: some View {
-        VStack(spacing: 20) {
-            GradientIconTile("viewfinder", palette: .blue, size: 92)
-            Text(model.supported ? "Измерим форму\nкамерой." : "AR недоступен на этом устройстве")
-                .font(.screenTitle).tracking(-1.1).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-            Text(model.supported ? "Приложение подскажет, куда навести: края, несколько точек по дуге, верх. Дугу, купол или шатёр оно подберёт само." : "Введите размеры вручную — расчёт по форме работает и без камеры.")
-                .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            if model.denied {
-                Text("Разрешите камеру в «Настройках» — потом продолжим отсюда же.").font(.footnote).foregroundStyle(Theme.ink)
-                Button { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } } label: { SecondaryActionLabel(title: "Открыть настройки", icon: "gear") }
-            } else if model.supported {
-                PrimaryButton(title: "Включить камеру", icon: "camera") { model.requestAccess() }
+        VStack(spacing: 14) {
+            if model.supported {
+                MaketEmptyState(clip: "ruler", title: "Измерим форму камерой",
+                                text: "Приложение подскажет, куда навести: края, несколько точек по дуге, верх. Дугу, купол или шатёр оно подберёт само.",
+                                button: model.denied ? "Открыть настройки" : "Включить камеру", icon: "camera") {
+                    guard model.denied else { model.requestAccess(); return }
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                if model.denied { Text("Разрешите камеру в «Настройках» — потом продолжим отсюда же.").captionStyle() }
+                Text("Камера ничего не записывает. Перед закупкой проверьте размеры рулеткой.").captionStyle()
+            } else {
+                MaketEmptyState(clip: "ruler", title: "Камера здесь не меряет", text: "Введите размеры вручную — расчёт по форме работает и без камеры.",
+                                button: "Ввести вручную", icon: "pencil") { dismiss() }
             }
-            Text("Камера не записывается. AR-замеры приблизительны; перед закупкой перепроверьте размеры рулеткой.").font(.footnote).foregroundStyle(Theme.muted)
-                .multilineTextAlignment(.center)
         }
+        .multilineTextAlignment(.center)
         .padding(24)
         .readableWidth(560)
     }
