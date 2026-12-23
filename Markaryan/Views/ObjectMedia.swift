@@ -1,538 +1,281 @@
 import SwiftUI
 import UIKit
-import PhotosUI
 
-// MARK: - «Фото и файлы» объекта
-// Все фото объекта в одном месте: по дням, с фильтрами «Все / Документы / Фото / Скрытые работы / Как станет» и по комнатам. Фото скрытых работ
-// привязаны к комнате и стене — по ним видно, где идут трассы. Снизу — «Снять» и «Добавить» (сразу с привязкой).
+// MARK: - Детали экрана файлов: плитки и строки, скрытые работы по стенам, «Куда привязать фото», фото комнаты
+// Сам экран — FilesView.swift.
 
-struct ObjectMediaView: View {
-    @EnvironmentObject private var store: AppStore
-    @Environment(\.dismiss) private var dismiss
+/// Вещи одного дня или одной комнаты: картинки — плитками по три, прогулки — во всю ширину, остальное — строками.
+struct FileGroup<Actions: View>: View {
+    let entries: [FileEntry]
+    /// Чьё — в списке «Все»; nil — и так понятно.
+    let ownerName: ((FileEntry) -> String)?
+    /// Режим «Выбрать»: отмеченные; nil — обычный список.
+    let selected: Set<String>?
+    let open: (FileEntry) -> Void
+    @ViewBuilder let actions: (FileEntry) -> Actions
 
-    enum Filter: Hashable { case all, photos, hidden, after, docs }
+    @Environment(\.dynamicTypeSize) private var type
 
-    @State private var filter: Filter = .all
-
-    /// `filter` — с какого фильтра открыть (с главной «Документы» — сразу документы).
-    init(filter: Filter = .all) { _filter = State(initialValue: filter) }
-    @State private var room: UUID?
-    @State private var viewing: ProjectPhoto?
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var camera = false
-    @State private var cameraImage: UIImage?
-    @State private var tagging: TaggedImage?
-    /// Лист «Выгрузка»: что отметить сразу; nil — лист закрыт.
-    @State private var export: Set<ExportSendSheet.Format>? = nil
-    /// Просмотр листов чертежей объекта.
-    @State private var drawings: DrawingRequest? = nil
-    /// Картинка «как станет», открытая крупно.
-    @State private var lookShown: Look? = nil
-    @State private var selecting = false
-    @State private var selected: Set<UUID> = []
-    @State private var looks: [Look] = []
-
-    struct Look: Identifiable {
-        let id: UUID
-        let image: UIImage
-    }
-    @State private var openedWall: WallRef?
-
-    struct WallRef: Identifiable, Hashable {
-        let plan: UUID
-        let wall: Int
-        var id: String { plan.uuidString + "-\(wall)" }
-    }
-
-    /// Картинки ИИ: визуализации и дизайн по фото.
-    static func isAI(_ photo: ProjectPhoto) -> Bool {
-        ["Визуализация", "Дизайн по фото", "Рендер HD", "Черновик", "Фасад и участок", "Примерка отделки"].contains {
-            photo.caption.hasPrefix($0) || photo.caption.hasPrefix($0.tr)
-        }
-    }
-
-    private var all: [ProjectPhoto] { store.projectPhotos }
-    private var shown: [ProjectPhoto] {
-        all.filter { photo in
-            let kind: Bool
-            switch filter {
-            case .all: kind = true
-            case .photos: kind = photo.hidden != true && !Self.isAI(photo)
-            case .hidden: kind = photo.hidden == true
-            case .after: kind = Self.isAI(photo)
-            case .docs: kind = false
-            }
-            return kind && (room == nil || photo.roomID == room)
-        }
-    }
-
-    struct Day: Identifiable {
-        let id: Date
-        let photos: [ProjectPhoto]
-    }
-
-    /// По дням, свежие сверху.
-    private var days: [Day] {
-        let calendar = Calendar.current
-        let groups = Dictionary(grouping: shown) { calendar.startOfDay(for: $0.createdAt) }
-        return groups.keys.sorted(by: >).map { key in Day(id: key, photos: (groups[key] ?? []).sorted { $0.createdAt > $1.createdAt }) }
-    }
+    private var tiles: [FileEntry] { entries.filter { $0.shelf != .checks && $0.kind != .walk && ($0.preview != nil || $0.isVideo) } }
+    private var walks: [FileEntry] { entries.filter { $0.kind == .walk } }
+    private var rows: [FileEntry] { entries.filter { $0.shelf == .checks || ($0.kind != .walk && $0.preview == nil && !$0.isVideo) } }
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: type.isAccessibilitySize ? 2 : 3) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                // Справа — прямой вход в «Выгрузку» с подписью: пункт один, прятать его в меню незачем.
-                MaketTopBar(title: "Фото и файлы".tr, subtitle: store.projectDisplayName + " · \(all.count)",
-                            trailingSymbol: "arrow.down.doc", trailingCaption: "Выгрузка",
-                            trailingAction: { export = [.smeta, .act] }, back: { dismiss() }) {
-                    EmptyView()
-                }
-                filters
-                if filter == .hidden {
-                    MWNote(text: "Скрытые работы — трубы, провода и гидроизоляция, которые потом закроют плиткой и штукатуркой. Снимите их, пока видно.".tr,
-                           symbol: "info.circle")
-                }
-                HStack {
-                    roomMenu
-                    Spacer()
-                    if filter != .docs && filter != .hidden {
-                        Button {
-                            Haptics.selection()
-                            withAnimation(.snappy) { selecting.toggle(); selected = [] }
-                        } label: {
-                            Text(selecting ? "Отмена" : "Выбрать").font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent)
-                                .padding(.horizontal, 14).frame(minHeight: 36)
-                                .background(Theme.accentTint, in: MaketPlate())
-                        }
-                        .buttonStyle(PressScaleStyle(scale: 0.95))
-                    }
-                }
-                if filter == .hidden {
-                    hiddenByRoom
-                }
-                if filter == .after && !looks.isEmpty {
-                    afterLooks
-                }
-                if shown.isEmpty && filter != .docs && filter != .hidden && !(filter == .after && !looks.isEmpty) {
-                    emptyState
-                }
-                if filter != .hidden { ForEach(days) { group in
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(dayTitle(group.id, photos: group.photos)).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                            Spacer(minLength: 6)
-                            Text(roomsLine(group.photos)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
-                        }
-                        MaketPhotoGrid(photos: group.photos, selected: selecting ? selected : nil) { photo in
-                            if selecting {
-                                Haptics.selection()
-                                if selected.contains(photo.id) { selected.remove(photo.id) } else { selected.insert(photo.id) }
-                            } else {
-                                viewing = photo
-                            }
-                        }
-                    }
-                } }
-                if filter == .all || filter == .docs { documents }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
-            .padding(.bottom, 110)
-            .readableWidth()
-        }
-        .background { MeshBackground() }
-        .overlay(alignment: .bottom) {
-            HStack(alignment: .bottom) {
-                if selecting { selectBar } else { addBar }
-                Spacer(minLength: 8)
-                NikaOrbButton().padding(.bottom, 12)
-            }
-            .padding(.horizontal, 16)
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .hidesFloatingTabBar()
-        .helperScreen("Фото и файлы")
-        .fullScreenCover(item: $viewing) { MaketPhotoViewer(photoID: $0.id, among: shown.map(\.id)) }
-        .sheet(item: $lookShown) { look in
-            MaketImageViewer(image: look.image, title: store.floorPlans.first(where: { $0.id == look.id })?.name.tr ?? "Как станет".tr)
-        }
-        .fullScreenCover(item: $drawings) { request in
-            DrawingSetView(source: request.source, objectName: request.name, address: request.address, engineering: request.engineering)
-        }
-        .navigationDestination(item: $openedWall) { ref in WallUnderTileView(planID: ref.plan, wall: ref.wall) }
-        .task {
-            var found: [Look] = []
-            for plan in store.floorPlans {
-                if let image = RoomLookStore.load(plan.id) { found.append(Look(id: plan.id, image: image)) }
-            }
-            looks = found
-        }
-        .sheet(isPresented: Binding(get: { export != nil }, set: { if !$0 { export = nil } })) {
-            ExportSendSheet(planID: nil, formats: export ?? [.smeta, .act])
-        }
-        .sheet(isPresented: $camera) { CameraCaptureView(image: $cameraImage).ignoresSafeArea() }
-        .sheet(item: $tagging) { item in
-            MaketPhotoTagSheet(image: item.image, room: room, hidden: filter == .hidden)
-                .presentationDetents([.medium, .large])
-        }
-        .onChange(of: cameraImage) { _, image in
-            guard let image else { return }
-            cameraImage = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { tagging = TaggedImage(image) }
-        }
-        .onChange(of: pickerItem) { _, item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { tagging = TaggedImage(image) }
-                pickerItem = nil
-            }
-        }
-    }
-
-    private var filters: some View {
-        let hidden = all.filter { $0.hidden == true }.count
-        let ai = all.filter { Self.isAI($0) }.count
-        let plain = all.filter { $0.hidden != true && !Self.isAI($0) }.count
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                // «Документы» — вторым: иначе чип уезжает за край экрана и выгрузку не видно.
-                chip("Все", count: all.count, on: filter == .all) { filter = .all }
-                chip("Документы", count: DocKind.allCases.count, on: filter == .docs) { filter = .docs }
-                chip("Фото", count: plain, on: filter == .photos) { filter = .photos }
-                chip("Скрытые работы", count: hidden, on: filter == .hidden) { filter = .hidden }
-                chip("Как станет", count: ai + looks.count, on: filter == .after) { filter = .after }
-            }
-            .padding(.vertical, 4)
-        }
-    }
-
-    private func chip(_ title: String, count: Int, on: Bool, action: @escaping () -> Void) -> some View {
-        Button { Haptics.selection(); withAnimation(.snappy) { action() } } label: {
-            HStack(spacing: 6) {
-                if on { Image(systemName: "checkmark").font(.footnote.weight(.heavy)) }
-                Text(title.tr).font(.subheadline.weight(.bold))
-                Text(verbatim: "\(count)").font(.subheadline).opacity(0.75)
-            }
-            .foregroundStyle(on ? Theme.onSelectedChip : Theme.ink)
-            .padding(.horizontal, 16).frame(minHeight: 44)
-            .background(on ? Theme.selectedChip : Theme.panel, in: MaketPlate())
-            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.95))
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private var roomMenu: some View {
-        Menu {
-            Button("Все комнаты") { room = nil }
-            ForEach(store.floorPlans) { plan in
-                Button(plan.name.tr) { room = plan.id }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(room.flatMap { id in store.floorPlans.first { $0.id == id }?.name.tr } ?? "Все комнаты".tr)
-                    .font(.headline).foregroundStyle(Theme.ink)
-                Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
-            }
-        }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            MaketIcon(asset: "i3d_photo_diary", symbol: filter == .after ? "wand.and.stars" : "camera", size: 84)
-            Text(emptyTitle.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-            Text(emptyText.tr)
-                .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(22)
-        .frame(maxWidth: .infinity)
-        .softCard(radius: 26)
-    }
-
-    /// Пустой экран — по фильтру (русские ключи).
-    private var emptyTitle: String {
-        switch filter {
-        case .hidden: return "Скрытых работ пока нет"
-        case .after: return "Картинок «как станет» пока нет"
-        default: return "Пока нет фото"
-        }
-    }
-
-    private var emptyText: String {
-        switch filter {
-        case .hidden: return "Снимайте трубы, провода и гидроизоляцию, пока их не закрыли, — с привязкой к комнате и стене."
-        case .after: return "Сделайте дизайн комнаты — картинки появятся здесь."
-        default: return "Снимайте ход работ кнопкой «Снять» внизу — фото лягут по дням и комнатам."
-        }
-    }
-
-    /// Документы объекта: собираются из данных сразу. «Чертежи» открывают просмотр листов, остальные — лист «Выгрузка»
-    /// с этим документом, уже отмеченным.
-    enum DocKind: CaseIterable {
-        case estimate, drawings, dxf, act
-
-        var badge: String {
-            switch self {
-            case .estimate, .drawings, .act: return "PDF"
-            case .dxf: return "DXF"
-            }
-        }
-
-        /// Русские ключи.
-        var title: String {
-            switch self {
-            case .estimate: return "Смета"
-            case .drawings: return "Чертежи"
-            case .dxf: return "Чертёж для AutoCAD (DXF)"
-            case .act: return "Акт скрытых работ"
-            }
-        }
-    }
-
-    private var documents: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Документы").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                Spacer()
-                Text(String(format: "%lld · все".tr, DocKind.allCases.count)).font(.subheadline).foregroundStyle(Theme.muted)
+            ForEach(walks) { entry in wide(entry) }
+            if !tiles.isEmpty {
+                LazyVGrid(columns: columns, spacing: 8) { ForEach(tiles) { entry in tile(entry) } }
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(DocKind.allCases, id: \.self) { kind in
-                    let noRooms = kind != .estimate && kind != .act && store.floorPlans.isEmpty
-                    Button { open(kind) } label: {
-                        HStack(spacing: 10) {
-                            Text(verbatim: kind.badge).font(.footnote.weight(.heavy)).foregroundStyle(Theme.accent)
-                                .frame(width: 38, height: 44)
-                                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(kind.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                                    .lineLimit(2).minimumScaleFactor(0.85)
-                                Text(docNote(kind, noRooms: noRooms).tr).font(.footnote).foregroundStyle(Theme.muted)
-                                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(10)
-                        .glassPanel(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.75))
-                    }
-                    .buttonStyle(PressScaleStyle(scale: 0.97))
-                    .disabled(noRooms)
-                    .opacity(noRooms ? 0.65 : 1)
+            if !rows.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(rows) { entry in row(entry, last: entry.id == rows.last?.id) }
                 }
-            }
-            Button { export = [.smeta, .act] } label: {
-                MaketRow(asset: "i3d_docs", symbol: "arrow.down.doc", title: "Выгрузка".tr,
-                         subtitle: "чертежи, смета, 3D‑модель, акт — себе или мастеру".tr) {
-                    Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-                }
-                .padding(.horizontal, 14).softCard(radius: 22)
-            }
-            .buttonStyle(PremiumCardPressStyle())
-        }
-    }
-
-    /// Плитка документа: «Чертежи» — просмотр листов, остальное — «Выгрузка» с одним отмеченным документом.
-    private func open(_ kind: DocKind) {
-        switch kind {
-        case .drawings: drawings = DrawingRequest.forObject(store)
-        case .estimate: export = [.smeta]
-        case .dxf: export = [.dxf]
-        case .act: export = [.act]
-        }
-    }
-
-    /// Строка под названием документа: что будет по нажатию или почему недоступно (русский ключ).
-    private func docNote(_ kind: DocKind, noRooms: Bool) -> String {
-        if noRooms { return "появятся, когда будет хотя бы одна комната" }
-        return kind == .drawings ? "посмотреть и распечатать" : "нажмите — сохранить или отправить"
-    }
-
-    /// «Как станет»: картинки комнат из 3D‑студии (сделаны ИИ); нажатие — крупно, с увеличением и «Поделиться».
-    private var afterLooks: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-            ForEach(looks) { look in
-                Button { Haptics.tap(); lookShown = look } label: { lookTile(look) }
-                    .buttonStyle(PressScaleStyle(scale: 0.97))
-                    .accessibilityLabel(Text(store.floorPlans.first(where: { $0.id == look.id })?.name.tr ?? "Как станет".tr))
-                    .accessibilityHint(Text("Открыть крупно"))
+                .padding(.horizontal, 14).padding(.vertical, 2)
+                .softCard()
             }
         }
     }
 
-    private func lookTile(_ look: Look) -> some View {
+    // MARK: Плитка
+
+    private func tile(_ entry: FileEntry) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button { open(entry) } label: { face(entry) }
+                .buttonStyle(PressScaleStyle(scale: 0.97))
+                .accessibilityLabel(Text(verbatim: spoken(entry)))
+                .accessibilityAddTraits(isOn(entry) ? .isSelected : [])
+                .overlay(alignment: .topTrailing) { corner(entry, onPicture: true) }
+                .contextMenu { if selected == nil { actions(entry) } }
+            if let ownerName {
+                Text(verbatim: ownerName(entry)).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func face(_ entry: FileEntry) -> some View {
         Color.clear
-            .aspectRatio(4.0 / 3.0, contentMode: .fit)
-            .overlay { Image(uiImage: look.image).resizable().scaledToFill() }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(alignment: .bottomLeading) {
-                HStack(spacing: 6) {
-                    Text("Сделано ИИ").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
-                        .padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(Theme.fill, in: MaketPlate())
-                    if let name = store.floorPlans.first(where: { $0.id == look.id })?.name {
-                        Text(name.tr).font(.footnote.weight(.bold)).foregroundStyle(Color.white)
-                            .padding(.horizontal, 9).padding(.vertical, 5)
-                            .background(Theme.heroShade, in: MaketPlate())
-                    }
-                }
-                .padding(6)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .aspectRatio(1, contentMode: .fit)
+            .overlay { picture(entry, pixel: 500) }
+            .overlay { if entry.isVideo { FilePlayMark() } }
+            .overlay(alignment: .bottomLeading) { tag(entry).padding(6) }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+            .overlay { frame(entry) }
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
     }
 
-    /// «Скрытые работы»: по комнатам и стенам; у каких стен нет фото — видно сразу, и можно доснять.
-    private var hiddenByRoom: some View {
-        let plans = store.floorPlans.filter { room == nil || $0.id == room }
-        return VStack(alignment: .leading, spacing: 18) {
-            ForEach(plans) { plan in
-                let sides = MaketWalls.sides(plan)
-                let photos = all.filter { $0.hidden == true && $0.roomID == plan.id }
-                let missing = sides.indices.filter { index in !photos.contains { $0.wall == index } }
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(plan.name.tr).font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                        Spacer()
-                        Text(String(format: "%lld фото".tr, photos.count)).font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                    if !missing.isEmpty && !sides.isEmpty {
-                        HStack(spacing: 12) {
-                            Image(systemName: "camera").font(.headline).foregroundStyle(Theme.warning)
-                                .frame(width: 40, height: 40).background(Theme.panel, in: MaketPlate())
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(String(format: "Снимите стены: %@".tr, missing.map(MaketWalls.letter).joined(separator: ", ")))
-                                    .font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                Text("трубы и кабель — пока их видно").font(.footnote).foregroundStyle(Theme.muted)
-                            }
-                            Spacer(minLength: 4)
-                            Button { if let first = missing.first { openedWall = WallRef(plan: plan.id, wall: first) } } label: {
-                                Text("Снять").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                                    .padding(.horizontal, 14).frame(minHeight: 44)
-                                    .background(Theme.fill, in: MaketPlate())
-                            }
-                            .buttonStyle(PressScaleStyle(scale: 0.95))
-                        }
-                        .padding(12)
-                        .background(Theme.warningTint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    }
-                    VStack(spacing: 0) {
-                        ForEach(Array(sides.indices), id: \.self) { index in
-                            let wallPhotos = photos.filter { $0.wall == index }
-                            Button { openedWall = WallRef(plan: plan.id, wall: index) } label: {
-                                HStack(spacing: 12) {
-                                    Text(MaketWalls.letter(index)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-                                        .frame(width: 34, height: 34)
-                                        .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(MaketWalls.title(index)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                                        Text(wallPhotos.isEmpty ? "нет фото".tr : String(format: "%lld фото".tr, wallPhotos.count))
-                                            .font(.footnote).foregroundStyle(wallPhotos.isEmpty ? Theme.warning : Theme.muted)
-                                    }
-                                    Spacer(minLength: 6)
-                                    HStack(spacing: -8) {
-                                        ForEach(wallPhotos.prefix(2)) { photo in
-                                            LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: 200)
-                                                .frame(width: 30, height: 30)
-                                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.panel, lineWidth: 2))
-                                        }
-                                    }
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.faint)
-                                }
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        // Номер стены, которой у комнаты нет (фото перенесли из другой комнаты), — показываем со всей комнатой.
-                        let floor = photos.filter { photo in photo.wall.map { !sides.indices.contains($0) } ?? true }
-                        if !floor.isEmpty {
-                            MaketPhotoGrid(photos: floor) { viewing = $0 }.padding(12)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                }
-            }
-            let known = Set(store.floorPlans.map(\.id))
-            let loose = all.filter { photo in photo.hidden == true && (photo.roomID.map { !known.contains($0) } ?? true) }
-            if !loose.isEmpty && room == nil {
-                Text("Без комнаты").font(.title3.weight(.heavy)).foregroundStyle(Theme.ink)
-                MaketPhotoGrid(photos: loose) { viewing = $0 }
-            }
-            if plans.isEmpty && loose.isEmpty { emptyState }
+    @ViewBuilder private func picture(_ entry: FileEntry, pixel: CGFloat) -> some View {
+        if entry.preview == nil, entry.isVideo, let url = entry.file { VideoThumbnail(url: url) } else { LocalThumbnail(url: entry.preview, maxPixel: pixel) }
+    }
+
+    @ViewBuilder private func tag(_ entry: FileEntry) -> some View {
+        if entry.kind == .hidden {
+            MaketTag(entry.note.isEmpty ? "Скрытые работы" : entry.note, kind: .photo)
+        } else if entry.ai, !entry.isVideo {
+            MaketTag("Сделано ИИ", kind: .photo)
         }
     }
 
-    private var selectBar: some View {
-        let urls = all.filter { selected.contains($0.id) }.compactMap { store.projectPhotoURL($0) }
-        return HStack(spacing: 6) {
-            ShareLink(items: urls) {
-                Label(String(format: "Поделиться · %lld".tr, urls.count), systemImage: "square.and.arrow.up")
-                    .font(.headline).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 22).frame(minHeight: 52)
-                    .background(Theme.accentGradient, in: MaketPlate())
-            }
-            .disabled(urls.isEmpty)
-            Button { withAnimation(.snappy) { selecting = false; selected = [] } } label: {
-                Text("Отмена").font(.headline).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 22).frame(minHeight: 52)
-            }
-        }
-        .padding(6)
-        .glassPanel(in: MaketPlate(), chip: true)
-        .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
-        .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 8)
-        .padding(.bottom, 12)
+    @ViewBuilder private func frame(_ entry: FileEntry) -> some View {
+        if isOn(entry) { RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(Theme.fill, lineWidth: 4) }
     }
 
-    private var addBar: some View {
+    private func isOn(_ entry: FileEntry) -> Bool { selected?.contains(entry.id) == true }
+
+    /// «Ещё» видно на каждой вещи; в режиме «Выбрать» на том же месте — отметка.
+    @ViewBuilder private func corner(_ entry: FileEntry, onPicture: Bool) -> some View {
+        if selected != nil {
+            Image(systemName: isOn(entry) ? "checkmark.circle.fill" : "circle")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(isOn(entry) ? Theme.onAccent : onPicture ? Theme.onScene : Theme.muted, isOn(entry) ? Theme.fill : Theme.darkGlass)
+                .frame(width: 44, height: 44)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else {
+            Menu { actions(entry) } label: {
+                Image(systemName: "ellipsis").font(.subheadline.weight(.black))
+                    .foregroundStyle(onPicture ? Theme.onScene : Theme.ink)
+                    .frame(width: 30, height: 30)
+                    .background { if onPicture { Circle().fill(Theme.darkGlass) } }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(verbatim: "Ещё".tr + ": " + entry.title))
+        }
+    }
+
+    // MARK: Прогулка
+
+    private func wide(_ entry: FileEntry) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { open(entry) } label: {
+                Color.clear
+                    .frame(height: 190).frame(maxWidth: .infinity)
+                    .overlay { picture(entry, pixel: 1000) }
+                    .overlay { FilePlayMark(large: true) }
+                    .clipped()
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.99))
+            .accessibilityLabel(Text(verbatim: spoken(entry)))
+            .overlay(alignment: .topTrailing) { if selected != nil { corner(entry, onPicture: true) } }
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: entry.title).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(verbatim: about(entry)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                if selected == nil { corner(entry, onPicture: false) }
+            }
+            .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 10)
+            .accessibilityElement(children: .combine)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .softCard()
+        .overlay { if isOn(entry) { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.fill, lineWidth: 4) } }
+    }
+
+    // MARK: Строка
+
+    private func row(_ entry: FileEntry, last: Bool) -> some View {
         HStack(spacing: 6) {
-            Button { camera = true } label: {
-                Label("Снять", systemImage: "camera").font(.headline).foregroundStyle(Theme.onAccent)
-                    .padding(.horizontal, 22).frame(minHeight: 52)
-                    .background(Theme.accentGradient, in: MaketPlate())
-            }
-            .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-            PhotosPicker(selection: $pickerItem, matching: .images) {
-                Label("Добавить", systemImage: "plus").font(.headline).foregroundStyle(Theme.ink)
-                    .padding(.horizontal, filter == .hidden ? 12 : 22).frame(minHeight: 52)
-            }
-            if filter == .hidden {
-                Button { export = [.act] } label: {
-                    Label("Акт · PDF", systemImage: "doc.text").font(.headline).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 12).frame(minHeight: 52)
+            Button { open(entry) } label: {
+                HStack(spacing: 12) {
+                    if entry.preview != nil {
+                        LocalThumbnail(url: entry.preview, maxPixel: 200).frame(width: 52, height: 52)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    } else {
+                        GradientIconTile(entry.shelf.symbol, size: 52)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: entry.title).font(.cardTitle).foregroundStyle(Theme.ink).lineLimit(2)
+                        Text(verbatim: about(entry)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(3)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
                 }
+                .padding(.vertical, 10).frame(minHeight: 64)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(PressScaleStyle(scale: 0.99))
+            .accessibilityLabel(Text(verbatim: spoken(entry)))
+            corner(entry, onPicture: false)
         }
-        .padding(6)
-        .glassPanel(in: MaketPlate(), chip: true)
-        .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
-        .shadow(color: Theme.raisedShadow, radius: 16, x: 0, y: 8)
-        .padding(.bottom, 12)
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 64) } }
     }
 
-    private func dayTitle(_ day: Date, photos: [ProjectPhoto]) -> String {
-        let date = Calendar.current.isDateInToday(day) ? "Сегодня".tr + " · " + day.formatted(.dateTime.day().month(.abbreviated))
-            : day.formatted(.dateTime.day().month(.abbreviated))
-        return photos.allSatisfy({ $0.hidden == true }) ? date + " · " + "до закрытия стен".tr : date
+    // MARK: Слова
+
+    private func about(_ entry: FileEntry) -> String {
+        var parts = [entry.note]
+        if entry.date > Date(timeIntervalSince1970: 0) { parts.append(entry.date.formatted(date: .abbreviated, time: .omitted)) }
+        if let ownerName { parts.append(ownerName(entry)) }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func roomsLine(_ photos: [ProjectPhoto]) -> String {
-        let ids = Array(Set(photos.compactMap(\.roomID)))
-        let names = ids.compactMap { id in store.floorPlans.first { $0.id == id }?.name.tr.lowercased() }
-        return names.prefix(3).joined(separator: ", ")
-    }
+    private func spoken(_ entry: FileEntry) -> String { [entry.title, about(entry)].filter { !$0.isEmpty }.joined(separator: ", ") }
+}
 
-    struct TaggedImage: Identifiable {
-        let id = UUID()
-        let image: UIImage
-        init(_ image: UIImage) { self.image = image }
+/// ▶ на ролике.
+struct FilePlayMark: View {
+    var large = false
+    var body: some View {
+        Image(systemName: "play.fill").font(large ? .title2 : .headline).foregroundStyle(Theme.onAccent)
+            .frame(width: large ? 60 : 40, height: large ? 60 : 40)
+            .background(Theme.fill, in: Circle())
+            .accessibilityHidden(true)
     }
 }
 
-/// Сетка фото: три в ряд; у скрытых работ — стена или «Пол», у остальных — подпись коротко.
+// MARK: - «Скрытые работы» по стенам
+
+/// По комнатам и стенам; у каких стен нет фото — видно сразу, и можно доснять: снимок ляжет на эту стену.
+struct HiddenWorkRooms: View {
+    let plans: [FloorPlan]
+    let entries: [FileEntry]
+    /// Снимки без комнаты — только когда смотрят весь объект.
+    let showLoose: Bool
+    let shoot: (UUID, Int) -> Void
+    let show: (FileEntry) -> Void
+    @EnvironmentObject private var store: AppStore
+
+    private func photo(_ entry: FileEntry) -> ProjectPhoto? { entry.photo.flatMap { id in store.projectPhotos.first { $0.id == id } } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(plans) { plan in room(plan) }
+            let known = Set(store.floorPlans.map(\.id))
+            let loose = entries.filter { entry in entry.room.map { !known.contains($0) } ?? true }
+            if !loose.isEmpty, showLoose {
+                SectionHeader("Без комнаты", inCard: true)
+                grid(loose)
+            }
+        }
+    }
+
+    private func room(_ plan: FloorPlan) -> some View {
+        let sides = MaketWalls.sides(plan)
+        let photos = entries.filter { $0.room == plan.id }
+        let walls = Dictionary(grouping: photos) { photo($0)?.wall ?? -1 }
+        let missing = sides.indices.filter { walls[$0] == nil }
+        // Номер стены, которой у комнаты нет (фото перенесли, комнату пересняли), — со всей комнатой.
+        let whole = photos.filter { entry in !sides.indices.contains(photo(entry)?.wall ?? -1) }
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(plan.name.tr, note: String(format: "%lld фото".tr, photos.count), inCard: true)
+            if let first = missing.first { reminder(plan, missing, first) }
+            VStack(spacing: 0) {
+                ForEach(Array(sides.indices), id: \.self) { index in wall(plan, index, walls[index] ?? [], last: index == sides.count - 1 && whole.isEmpty) }
+                if !whole.isEmpty { grid(whole).padding(.vertical, 12) }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 2)
+            .softCard()
+        }
+    }
+
+    private func reminder(_ plan: FloorPlan, _ missing: [Int], _ first: Int) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(format: "Снимите стены: %@".tr, missing.map(MaketWalls.letter).joined(separator: ", "))).font(.cardTitle).foregroundStyle(Theme.ink)
+                Text("трубы и кабель — пока их видно").font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 4)
+            MaketButton(title: "Снять", primary: false) { shoot(plan.id, first) }
+        }
+        .padding(14)
+        .background(Theme.warningTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+    }
+
+    private func wall(_ plan: FloorPlan, _ index: Int, _ photos: [FileEntry], last: Bool) -> some View {
+        PlaceLink(place: .wall(plan.id, index)) {
+            HStack(spacing: 12) {
+                Text(MaketWalls.letter(index)).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(MaketWalls.title(index)).font(.cardTitle).foregroundStyle(Theme.ink)
+                    Text(photos.isEmpty ? "нет фото".tr : String(format: "%lld фото".tr, photos.count))
+                        .font(.subheadline).foregroundStyle(photos.isEmpty ? Theme.warning : Theme.muted)
+                }
+                Spacer(minLength: 6)
+                HStack(spacing: -8) {
+                    ForEach(photos.prefix(2)) { entry in
+                        LocalThumbnail(url: entry.preview, maxPixel: 200).frame(width: 36, height: 36)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.panel, lineWidth: 2))
+                    }
+                }
+                Image(systemName: "chevron.right").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.faint)
+            }
+            .padding(.vertical, 9).frame(minHeight: 60)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 52) } }
+        }
+    }
+
+    private func grid(_ list: [FileEntry]) -> some View { MaketPhotoGrid(photos: list.compactMap(photo)) { picked in if let entry = list.first(where: { $0.photo == picked.id }) { show(entry) } } }
+}
+
+/// Сетка фото: три в ряд; у скрытых работ — стена или «Пол», у картинок ИИ — пометка.
 struct MaketPhotoGrid: View {
     @EnvironmentObject private var store: AppStore
     let photos: [ProjectPhoto]
@@ -543,132 +286,183 @@ struct MaketPhotoGrid: View {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
             ForEach(photos) { photo in
-                Button { open(photo) } label: {
-                    Color.clear
-                        .aspectRatio(1, contentMode: .fit)
-                        .overlay { LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: 500) }
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(alignment: .bottomLeading) { tag(photo) }
-                        .overlay(alignment: .topTrailing) {
-                            if let selected {
-                                let on = selected.contains(photo.id)
-                                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3.weight(.bold))
-                                    .foregroundStyle(on ? Theme.fill : Color.white)
-                                    .background(Circle().fill(on ? Theme.photoTag : Theme.heroShade))
-                                    .padding(6)
-                            }
-                        }
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.97))
-                .accessibilityLabel(Text(photo.caption.isEmpty ? "Фото".tr : photo.caption))
+                Button { open(photo) } label: { face(photo) }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
+                    .accessibilityLabel(Text(photo.caption.isEmpty ? "Фото".tr : photo.caption))
             }
         }
+    }
+
+    private func face(_ photo: ProjectPhoto) -> some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay { LocalThumbnail(url: store.projectPhotoURL(photo), maxPixel: 500) }
+            .overlay(alignment: .bottomLeading) { tag(photo).padding(6) }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                if let selected {
+                    let on = selected.contains(photo.id)
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2.weight(.bold))
+                        .foregroundStyle(on ? Theme.onAccent : Theme.onScene, on ? Theme.fill : Theme.darkGlass)
+                        .padding(8)
+                }
+            }
     }
 
     @ViewBuilder private func tag(_ photo: ProjectPhoto) -> some View {
         if photo.hidden == true {
-            Label(photo.wall.map(MaketWalls.title) ?? "Пол".tr, systemImage: "square.3.layers.3d")
-                .font(.footnote.weight(.bold)).foregroundStyle(Color.white)
-                .padding(.horizontal, 9).padding(.vertical, 5)
-                .background(Theme.heroShade, in: MaketPlate())
-                .padding(6)
-        } else if ObjectMediaView.isAI(photo) {
-            Text("Сделано ИИ").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
-                .padding(.horizontal, 9).padding(.vertical, 5)
-                .background(Theme.fill, in: MaketPlate())
-                .padding(6)
+            MaketTag(photo.wall.map(MaketWalls.title) ?? "Пол", kind: .photo)
+        } else if photo.madeByAI {
+            MaketTag("Сделано ИИ", kind: .photo)
         }
     }
 }
 
-/// Фото комнаты (экран комнаты): сетка и «Добавить» сразу с привязкой к этой комнате.
+// MARK: - Фото комнаты
+
+/// Комната → «Фото»: снимки и рендеры этой комнаты и «Снять», «Из галереи» — сразу с привязкой к ней.
 struct RoomPhotoGrid: View {
     @EnvironmentObject private var store: AppStore
     let planID: UUID
-    @State private var viewing: ProjectPhoto?
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var tagging: UIImage?
+    @StateObject private var files = FilesCenter()
+    @State private var cover: FileCover?
+    @State private var source: PhotoSource?
+    @State private var adding: PhotoBatch?
 
     var body: some View {
-        let photos = store.projectPhotos.filter { $0.roomID == planID }
+        let list = FilesLibrary.sorted(FilesLibrary.list(files.entries, scope: .all, room: planID)).filter { $0.preview != nil && $0.shelf != .checks }
         VStack(alignment: .leading, spacing: 12) {
-            if photos.isEmpty {
-                Text("Фото этой комнаты пока нет. Снимите скрытые работы до закрытия — с привязкой к стене.")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
+            if list.isEmpty, files.loaded {
+                MaketEmptyState(symbol: "camera", title: "Фото пока нет", text: "Снимите комнату до ремонта и стены до закрытия: потом будет видно, где трубы и провода.")
             } else {
-                MaketPhotoGrid(photos: photos) { viewing = $0 }
+                FileGroup(entries: list, ownerName: nil, selected: nil, open: { show($0, in: list) }) { entry in
+                    Button(role: .destructive) { files.remove(entry) } label: { Label("Удалить", systemImage: "trash") }
+                }
             }
-            PhotosPicker(selection: $pickerItem, matching: .images) {
-                Label("Добавить фото комнаты", systemImage: "plus").font(.headline).foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .glassPanel(in: MaketPlate(), chip: true)
-            }
-        }
-        .fullScreenCover(item: $viewing) { MaketPhotoViewer(photoID: $0.id, among: photos.map(\.id)) }
-        .sheet(isPresented: Binding(get: { tagging != nil }, set: { if !$0 { tagging = nil } })) {
-            if let tagging {
-                MaketPhotoTagSheet(image: tagging, room: planID, hidden: false).presentationDetents([.medium, .large])
+            MaketButtonRow {
+                if PhotoSource.hasCamera { MaketButton(title: "Снять", icon: "camera", primary: false) { source = .camera } }
+                MaketButton(title: "Из галереи", icon: "photo", primary: false) { source = .gallery }
             }
         }
-        .onChange(of: pickerItem) { _, item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { tagging = image }
-                pickerItem = nil
-            }
+        .task { files.load(store) }
+        .photoSource($source, limit: 10) { adding = PhotoBatch(photos: $0, spot: PhotoSpot(room: planID)) }
+        .sheet(item: $adding) { PhotoTagSheet(batch: $0) }
+        .fullScreenCover(item: $cover) { FileCoverView(cover: $0, files: files) }
+    }
+
+    private func show(_ entry: FileEntry, in list: [FileEntry]) {
+        if let photo = entry.photo, entry.kind == .photo || entry.kind == .hidden {
+            cover = .photo(photo, list.filter { $0.kind == .photo || $0.kind == .hidden }.compactMap(\.photo))
+        } else {
+            cover = entry.kind == .presentation ? .entry(entry) : .files(entry.id, FileCover.pictures(list, with: entry))
         }
     }
 }
 
-/// Куда привязать новое фото: комната, стена, «скрытые работы», подпись.
-struct MaketPhotoTagSheet: View {
+// MARK: - Куда привязать новое фото
+
+struct PhotoSpot: Equatable {
+    var room: UUID?
+    var wall: Int?
+    var hidden = false
+}
+
+/// Только что снятые или выбранные: одна подпись и одно место на все.
+struct PhotoBatch: Identifiable {
+    let id = UUID()
+    let photos: [PickedPhoto]
+    var spot = PhotoSpot()
+}
+
+/// Комната, стена, «скрытые работы», подпись и когда снято — если этого не знает сам снимок.
+struct PhotoTagSheet: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    let image: UIImage
-    @State var room: UUID?
-    @State var hidden: Bool
+    let batch: PhotoBatch
+    @State private var room: UUID?
     @State private var wall: Int?
+    @State private var hidden: Bool
     @State private var caption = ""
+    @State private var date = Date()
+    /// Дату выбрал человек; не трогал — она остаётся неизвестной («добавлено …»).
+    @State private var dated = false
+    @State private var saving = false
+
+    init(batch: PhotoBatch) {
+        self.batch = batch
+        _room = State(initialValue: batch.spot.room)
+        _wall = State(initialValue: batch.spot.wall)
+        _hidden = State(initialValue: batch.spot.hidden)
+    }
+
+    private var undated: Bool { batch.photos.contains { $0.takenAt == nil } }
 
     var body: some View {
         NavigationStack {
             MaketForm {
-                Section {
-                    Image(uiImage: image).resizable().scaledToFill().frame(height: 160).frame(maxWidth: .infinity).clipped()
-                        .listRowInsets(EdgeInsets())
-                }
+                Section { preview.listRowInsets(EdgeInsets()) }
                 Section {
                     TextField("Подпись, например: трассы за раковиной", text: $caption)
-                    Picker("Комната", selection: $room) {
-                        Text("Весь объект").tag(UUID?.none)
-                        ForEach(store.floorPlans) { plan in Text(plan.name.tr).tag(Optional(plan.id)) }
+                    PhotoPlaceFields(room: $room, wall: $wall, hidden: $hidden)
+                }
+                if undated {
+                    Section {
+                        DatePicker("Когда снято", selection: Binding(get: { date }, set: { date = $0; dated = true }), in: ...Date(), displayedComponents: .date)
+                    } footer: {
+                        Text("В снимке даты нет. Снято раньше — поставьте день: он попадёт в список и в акт.")
                     }
-                    if let plan = room.flatMap({ id in store.floorPlans.first { $0.id == id } }) {
-                        Picker("Стена", selection: $wall) {
-                            Text("Комната целиком").tag(Int?.none)
-                            ForEach(Array(MaketWalls.sides(plan).enumerated()), id: \.offset) { index, side in
-                                Text(MaketWalls.title(index) + " · " + Units.length(side.length)).tag(Optional(index))
-                            }
-                        }
-                    }
-                    Toggle("Скрытые работы — снято до закрытия стен", isOn: $hidden)
                 }
             }
-            // Стена — номер в своей комнате: сменили комнату — стену выбирают заново.
-            .onChange(of: room) { _, _ in wall = nil }
-            .navigationTitle(Text("Куда привязать фото"))
+            .maketPinned { PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }.disabled(saving) }
+            .navigationTitle(batch.photos.count > 1 ? Text(verbatim: String(format: "%lld фото".tr, batch.photos.count)) : Text("Куда привязать фото"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Сохранить") {
-                        if (try? store.addProjectPhoto(image, caption: caption, roomID: room, wall: room == nil ? nil : wall,
-                                                       hidden: hidden ? true : nil)) != nil { Haptics.success() }
-                        dismiss()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+        }
+        .presentationDetents([.large])
+        .interactiveDismissDisabled(!caption.isEmpty)
+    }
+
+    @ViewBuilder private var preview: some View {
+        if batch.photos.count == 1, let photo = batch.photos.first {
+            Image(uiImage: photo.image).resizable().scaledToFill().frame(height: 170).frame(maxWidth: .infinity).clipped()
+                .accessibilityLabel(Text("Фото"))
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(batch.photos) { photo in
+                        Image(uiImage: photo.image).resizable().scaledToFill().frame(width: 110, height: 110)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 }
+                .padding(12)
             }
+            .accessibilityLabel(Text(verbatim: String(format: "%lld фото".tr, batch.photos.count)))
         }
+    }
+
+    private func save() {
+        guard !saving else { return }
+        saving = true
+        do {
+            for photo in batch.photos {
+                try store.addProjectPhoto(photo.image, caption: caption, roomID: room, wall: room == nil ? nil : wall, hidden: hidden ? true : nil,
+                                          takenAt: photo.takenAt ?? (dated ? date : nil))
+            }
+            Haptics.success()
+            dismiss()
+        } catch {
+            saving = false
+            HelperCenter.shared.failed(error, action: "Фото")
+        }
+    }
+}
+
+/// Одно готовое фото — тем же листом.
+struct MaketPhotoTagSheet: View {
+    let image: UIImage
+    let room: UUID?
+    let hidden: Bool
+    var body: some View {
+        PhotoTagSheet(batch: PhotoBatch(photos: [PickedPhoto(image: image, takenAt: Date())], spot: PhotoSpot(room: room, hidden: hidden)))
     }
 }

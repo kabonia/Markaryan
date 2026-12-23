@@ -19,6 +19,13 @@ struct PhotoDesignView: View {
     @MainActor static var startWith: Start?
     /// Стиль, выбранный заранее (из «Галереи идей»).
     var initialStyle: DesignStyle? = nil
+    /// Сохранённый дизайн (`PhotoDesignRecord.id`) — открыть сразу.
+    private var openRecord: UUID?
+
+    init(initialStyle: DesignStyle? = nil, open record: UUID? = nil) {
+        self.initialStyle = initialStyle
+        openRecord = record
+    }
     @State private var source: UIImage?
     @State private var results: [UIImage] = []
     /// Which model drew each variant (the picked one, or the next one when it failed).
@@ -114,6 +121,7 @@ struct PhotoDesignView: View {
             library = PhotoDesignLibrary.all()
             restoreChoices()
             startIfAsked()
+            if record == nil, source == nil, let saved = library.first(where: { $0.id == openRecord }) { open(saved) }
         }
         .confirmationDialog("Удалить этот дизайн с iPhone?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
