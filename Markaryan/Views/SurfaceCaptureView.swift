@@ -4,7 +4,7 @@ import RealityKit
 import AVFoundation
 import Combine
 
-// MARK: - «Измерить камерой»: обмер кривой или плоской поверхности в AR, в стиле AR‑рулетки (ARMeasureView):
+// MARK: - «Измерить камерой»: обмер кривой или плоской поверхности камерой, в стиле «Рулетки» (ARMeasureView):
 // тот же прицел, подсказка‑капсула, стеклянная панель, «Добавить точку», «Отменить точку», «Сбросить».
 // Шаги и подбор формы — Core/SurfaceCapture.swift; сетка лидара — только через SurfaceMeshAdapter.
 
@@ -157,7 +157,7 @@ enum SurfaceCaptureOutcome: Equatable {
         catch { outcome = .failure(error); status = "Не получилось — отмените точку или начните заново" }
     }
 
-    // Метки точек — маленькие шарики, как в AR‑рулетке.
+    // Метки точек — маленькие шарики, как в «Рулетке».
     private func placeMarker(_ p: P3) {
         guard let arView else { return }
         let anchor = AnchorEntity(world: SIMD3<Float>(Float(p.x), Float(p.y), Float(p.z)))

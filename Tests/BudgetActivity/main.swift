@@ -7,6 +7,8 @@ let day: TimeInterval = 86400
 typealias T = BudgetActivityPlan.TaskInput
 check(BudgetActivityPlan.cap(planned: 100, limit: 0) == 100, "cap planned")
 check(BudgetActivityPlan.cap(planned: 100, limit: 250) == 250, "cap limit")
+check(BudgetActivityPlan.cap(planned: 300, limit: 250) == 250, "cap: own budget first, even when the estimate is higher")
+check(BudgetActivityPlan.cap(planned: -5, limit: 0) == 0, "cap neg")
 check(BudgetActivityPlan.share(spent: 50, cap: 0) == 0, "share no cap")
 check(BudgetActivityPlan.share(spent: 150, cap: 100) == 1.5, "share over")
 check(BudgetActivityPlan.share(spent: -5, cap: 100) == 0, "share neg")
@@ -33,5 +35,10 @@ s.spent = 10
 check(BudgetActivityPlan.changed(s2, s) && BudgetActivityPlan.changed(nil, s), "changed")
 let data = try! JSONEncoder().encode(s); let back = try! JSONDecoder().decode(BudgetActivityAttributes.ContentState.self, from: data)
 check(back == s, "codable")
-check(BudgetActivityAttributes.url("ABC").absoluteString == "smetapro://project?id=ABC", "url")
+check(BudgetActivityAttributes.url("ABC").absoluteString == "smetapro://spending?id=ABC", "url")
+// Смахнули — выключаем; iOS закончила по времени или приложение перезапустили — нет.
+check(BudgetActivityPlan.isSwiped(hasEnded: false, startedAt: now - 3600, now: now), "swiped after an hour")
+check(!BudgetActivityPlan.isSwiped(hasEnded: true, startedAt: now - 3600, now: now), "ended by the system")
+check(!BudgetActivityPlan.isSwiped(hasEnded: false, startedAt: now - 9 * 3600, now: now), "gone overnight")
+check(!BudgetActivityPlan.isSwiped(hasEnded: false, startedAt: nil, now: now), "started before a restart")
 print(failures == 0 ? "budget live activity tests OK" : "FAILED \(failures)"); exit(failures == 0 ? 0 : 1)

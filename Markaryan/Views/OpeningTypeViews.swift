@@ -1101,7 +1101,7 @@ struct OpeningHints: View {
                         .foregroundStyle(hint.warning ? Theme.danger : Theme.accent)
                 }
             }
-            Text("Размеры по скану ±2–3 см. Окна и двери заказывают только после замера мастером.".tr)
+            Text(verbatim: MeasureWords.title(MeasureReport(plan)) + ". " + MeasureWords.orderNote.tr)
                 .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)

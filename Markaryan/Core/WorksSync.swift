@@ -31,7 +31,7 @@ struct WorksMerge {
             // У одного «Работ» ещё нет — берём те, что есть, но удалённое не возвращаем.
             guard var only = local ?? remote else { return Result(works: nil) }
             only = kept(only)
-            return Result(works: only.isEmpty ? nil : only)
+            return Result(works: only.isBlank ? nil : only)
         }
         var out = ObjectWorks()
         out.schedule = list(WorksKey.work, local.schedule, remote.schedule, key: { $0.id.uuidString }) { $0.adopt(from: $1) }
@@ -44,7 +44,7 @@ struct WorksMerge {
         out.lastNumber = max(local.lastNumber, remote.lastNumber)
         let renumbered = out.renumber()
         out.tidy()
-        return Result(works: out.isEmpty ? nil : out, renumbered: renumbered)
+        return Result(works: out.isBlank ? nil : out, renumbered: renumbered)
     }
 
     /// Чья копия записи новее. Своих отметок нет или они одинаковы (правил соавтор на прошлой версии) — решает
@@ -86,12 +86,13 @@ struct WorksMerge {
     private func acts(_ local: [RoomAcceptanceAct], _ remote: [RoomAcceptanceAct]) -> [RoomAcceptanceAct] {
         let mine = Dictionary(local.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let theirs = Dictionary(remote.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return list(WorksKey.act, local, remote, key: { $0.id.uuidString }) { _, _ in }.map { picked in
+        return list(WorksKey.act, local, remote, key: { $0.id.uuidString }) { $0.adopt(from: $1) }.map { picked in
             guard let l = mine[picked.id], let r = theirs[picked.id] else { return picked }
             func signs(_ act: RoomAcceptanceAct) -> Int { (act.ownerSignature == nil ? 0 : 1) + (act.executorSignature == nil ? 0 : 1) }
             guard signs(l) + signs(r) > 0 else { return picked }
-            var best = signs(l) == signs(r) ? picked : (signs(l) > signs(r) ? l : r)
-            let other = best == l ? r : l
+            let mineWins = signs(l) == signs(r) ? pick(WorksKey.act + picked.id.uuidString).local : signs(l) > signs(r)
+            var best = mineWins ? l : r
+            let other = mineWins ? r : l
             guard best.works == other.works, best.executor == other.executor, best.verdict == other.verdict else { return best }
             if best.ownerSignature == nil, let png = other.ownerSignature {
                 best.ownerSignature = png
@@ -101,7 +102,7 @@ struct WorksMerge {
                 best.executorSignature = png
                 best.executorSignedAt = other.executorSignedAt
             }
-            if best.lines == nil { best.lines = other.lines }
+            best.adopt(from: other)
             return best
         }
     }
@@ -119,6 +120,23 @@ struct WorksMerge {
         out.tidy()
         return out
     }
+}
+
+private extension RoomAcceptanceAct {
+    /// Прошлая версия не знает, что акт — «Не принято», и какие слова в нём составило приложение: сохранит — и подписанный
+    /// отказ стал бы приёмкой. Слова акта при этом те же — берём недостающее со второй стороны.
+    mutating func adopt(from other: RoomAcceptanceAct) {
+        guard works == other.works, executor == other.executor, verdict == other.verdict else { return }
+        if autoVerdict == nil { autoVerdict = other.autoVerdict }
+        if autoWorks == nil { autoWorks = other.autoWorks }
+        if autoExecutor == nil { autoExecutor = other.autoExecutor }
+        if lines == nil, let kept = other.lines { (lines, refused) = (kept, other.refused) }
+    }
+}
+
+private extension Remark {
+    /// Мастер уже получил это замечание и знает его по номеру.
+    var isKnownToMaster: Bool { sentAt != nil || status == .sent || log.contains { $0.kind == .sent } }
 }
 
 private extension WorkItem {
@@ -142,14 +160,16 @@ private extension Remark {
 }
 
 extension ObjectWorks {
-    /// Два участника записали по замечанию одновременно — у обоих номер 3. Номер остаётся у того, что появилось
-    /// раньше, второе получает следующий. Возвращает, кому номер сменили.
+    /// Два участника записали по замечанию одновременно — у обоих номер 3. Номер остаётся у того, которое мастер уже
+    /// получил, а если он не видел ни одного или видел оба — у того, что появилось раньше; второе получает следующий.
+    /// Возвращает, кому номер сменили.
     mutating func renumber() -> [UUID] {
         var changed: [UUID] = []
         var used = Set<Int>()
         var next = max(remarks.map(\.number).max() ?? 0, lastNumber)
         let order = remarks.indices.sorted { a, b in
             let x = remarks[a], y = remarks[b]
+            if x.isKnownToMaster != y.isKnownToMaster { return x.isKnownToMaster }
             return x.createdAt != y.createdAt ? x.createdAt < y.createdAt : x.id.uuidString < y.id.uuidString
         }
         for index in order {
@@ -166,10 +186,30 @@ extension ObjectWorks {
     /// Книга для копии объекта: у копии свои номера комнат и фото. `plan` — копия скана (свои файлы); nil — скан не берём.
     func remapped(room: (UUID) -> UUID?, photo: (UUID) -> UUID?, plan: (FloorPlan) -> FloorPlan?) -> ObjectWorks {
         var book = self
-        func newRoom(_ id: UUID?) -> UUID? { id.flatMap(room) }
+        // Записи копии — новые: напоминание о сроке ставится по номеру замечания, и копия перебила бы напоминание оригинала.
+        let ids = Dictionary((remarks.map(\.id) + checks.map(\.id) + acts.map(\.id)).map { ($0, UUID()) }, uniquingKeysWith: { first, _ in first })
+        func fresh(_ id: UUID?) -> UUID? { id.map { ids[$0] ?? $0 } }
+        for index in book.remarks.indices {
+            book.remarks[index].id = fresh(book.remarks[index].id) ?? UUID()
+            book.remarks[index].checkID = fresh(book.remarks[index].checkID)
+        }
+        for index in book.checks.indices {
+            book.checks[index].id = fresh(book.checks[index].id) ?? UUID()
+            book.checks[index].remarkID = fresh(book.checks[index].remarkID)
+        }
+        for index in book.acts.indices {
+            book.acts[index].id = fresh(book.acts[index].id) ?? UUID()
+            book.acts[index].remarkIDs = book.acts[index].remarkIDs.map { fresh($0) ?? $0 }
+            book.acts[index].lines = book.acts[index].lines?.map { line in
+                var next = line
+                next.remarkID = fresh(line.remarkID)
+                return next
+            }
+        }
         func newPhoto(_ id: UUID?) -> UUID? { id.flatMap(photo) }
         for index in book.remarks.indices {
-            book.remarks[index].roomID = newRoom(book.remarks[index].roomID)
+            // Замечание удалённой комнаты остаётся её замечанием, а не становится замечанием «на весь объект».
+            if let id = book.remarks[index].roomID { book.remarks[index].roomID = room(id) ?? id }
             book.remarks[index].beforePhoto = newPhoto(book.remarks[index].beforePhoto)
             book.remarks[index].afterPhoto = newPhoto(book.remarks[index].afterPhoto)
             for step in book.remarks[index].log.indices { book.remarks[index].log[step].photo = newPhoto(book.remarks[index].log[step].photo) }
@@ -213,5 +253,17 @@ extension ObjectWorks {
             return reset
         }
         return clean
+    }
+
+    /// Прошедшие даты графика сдвигаются так, чтобы первая работа началась в этот день: иначе новый объект по шаблону сразу
+    /// «опаздывал» бы по всему графику. График, который ещё впереди, не трогаем.
+    func starting(on now: Date, calendar: Calendar = .current) -> ObjectWorks {
+        let today = calendar.startOfDay(for: now)
+        let first = schedule.map(\.start).min().map { calendar.startOfDay(for: $0) } ?? today
+        guard let shift = calendar.dateComponents([.day], from: first, to: today).day, shift > 0 else { return self }
+        func moved(_ date: Date) -> Date { calendar.date(byAdding: .day, value: shift, to: date) ?? date }
+        var next = self
+        for index in next.schedule.indices { (next.schedule[index].start, next.schedule[index].end) = (moved(schedule[index].start), moved(schedule[index].end)) }
+        return next
     }
 }

@@ -25,8 +25,9 @@ check(ops[5].date != .distantPast, "date without fraction")
 check(ops[0].units?.resolution == "4K", "units")
 
 // Названия, значки, палитры.
-check(CreditHistory.title(ops[0]) == "Рендер 360°", "title 360")
-check(CreditHistory.title(ops[1]) == "Фото‑рендер", "title render")
+check(CreditHistory.title(ops[0]) == "Фото 360°", "title 360")
+check(CreditHistory.title(ops[1]) == "Рендер", "title render")
+check(CreditHistory.title(ops[4]) == "Вопросы Нике" && CreditHistory.title(ops[5]) == "Дизайн комнаты", "words from the buttons")
 check(CreditHistory.title(ops[2]) == "Квартира на Ленина", "own smeta title")
 check(CreditHistory.title(ops[3]) == "Смета по документам", "default smeta title")
 check(CreditHistory.title(ops[6]) == "100 кредитов", "purchase title")
@@ -64,6 +65,42 @@ let more = try! JSONDecoder().decode(CreditHistoryPage.self, from: Data("""
 """.utf8))
 let merged = CreditHistory.merge(ops, more.operations)
 check(merged.count == 9 && merged.last?.id == "b1" && more.next == nil && more.month == nil, "merge pages")
+
+// Слово с кнопки: его присылает сервер, прежнему подсказывает запись этого iPhone, а комнату знает только iPhone.
+func spend(_ kind: String, feature: String? = nil, ref: String? = nil) -> CreditOperation {
+    CreditOperation(id: UUID().uuidString, at: "2026-12-06T10:00:00.000Z", type: "spend", kind: kind, title: "Дизайн‑концепция", credits: 7, refunded: 0, net: 7, status: "done", ref: ref, feature: feature)
+}
+check(CreditHistory.title(spend("json", feature: "planPhoto")) == "План по фото", "feature from the server")
+check(CreditHistory.title(spend("vision", feature: "receipt")) == "Снять чек" && CreditHistory.title(spend("vision")) == "Разбор фото", "photo with and without a feature")
+check(CreditHistory.title(spend("json", feature: "новое")) == "Дизайн комнаты", "unknown feature → by kind")
+check(CreditHistory.title(spend("priceEstimate", ref: "quote:7F:1a")) == "Проверить смету мастера" && CreditHistory.title(spend("priceEstimate", ref: "prices:7F:1a")) == "Цены материалов"
+      && CreditHistory.title(spend("vision", ref: "count:7F:1:0")) == "Посчитать штуки" && CreditHistory.title(spend("vision", ref: "sizes:7F")) == "Размеры по фото", "saved results: the word from the key")
+check(CreditHistory.title(spend("photo3d")) == "Предмет в 3D" && CreditHistory.title(spend("нечто")) == "Дизайн‑концепция", "kinds without a word")
+check(CreditHistory.target(spend("json", feature: "planPhoto")) == .tab(0) && CreditHistory.target(spend("vision", feature: "receipt")) == .tab(1)
+      && CreditHistory.target(spend("vision", feature: "defects")) == .tab(3) && CreditHistory.target(spend("vision", feature: "photoCount")) == .none, "where the result is")
+let kitchen = AIPlace(title: "Кухня", planID: UUID())
+let launches = [AILaunchLog.Entry(key: "k7", work: "planPhoto", place: kitchen, at: Date()), AILaunchLog.Entry(key: "render:room:9F", work: "render", place: nil, at: Date())]
+let marked = CreditHistory.marked([spend("json", ref: "k7"), spend("json", feature: "roomDesign", ref: "k7"), spend("imageEdit", ref: "render:room:9F:a2"), spend("json", ref: "k70"), ops[6]], launches: launches)
+check(CreditHistory.title(marked[0]) == "План по фото" && marked[0].place == kitchen, "word and room from this iPhone")
+check(CreditHistory.title(marked[1]) == "Дизайн комнаты" && marked[1].place == kitchen, "server's word wins")
+check(marked[2].feature == "render" && marked[3].feature == nil && marked[3].place == nil && marked[4] == ops[6], "retry of the same task; another key — no mark")
+// Вопросы Нике — строка за день: перевод пожеланий внутри рендера её рендером и комнатой не делает.
+let nika = CreditHistory.marked(["helper", "assistant", "tts"].map { spend($0, ref: "k7") }, launches: launches)
+check(nika.allSatisfy { $0.place == nil && $0.feature == nil } && CreditHistory.title(nika[0]) == "Вопросы Нике", "questions keep their name")
+let captions = CreditHistory.monthCaptions(from: "2026-12-01T00:00:00.000Z", now: Date(timeIntervalSince1970: 0))
+check(captions.spent == "потрачено в декабре" && captions.returned == "вернули в декабре", "month in words \(captions)")
+check(CreditHistory.monthCaptions(now: CreditHistory.date("2026-05-15T12:00:00Z")!).spent == "потрачено в мае", "current month")
+// Эти слова есть на всех языках приложения.
+for language in ["en", "es", "zh-Hans"] {
+    AppLanguage.code = language
+    for month in 1...12 {
+        let words = CreditHistory.monthCaptions(from: String(format: "2026-%02d-01T00:00:00Z", month))
+        _ = words.spent.tr; _ = words.returned.tr
+    }
+    for kind in ["chat", "vision", "houseRoof", "photo3d", "enhance", "finish", "helper", "json", "imageEdit", "image", "smeta", "houseScan", "material", "priceEstimate", "walk"] { _ = CreditHistory.title(spend(kind)).tr }
+}
+AppLanguage.code = "ru"
+for line in badStrings.sorted() { check(false, line) }
 
 // «Открыть»: куда и какой файл.
 check(CreditHistory.target(ops[0]) == .file(section: "walks", window: 1200), "target 360")

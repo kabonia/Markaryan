@@ -488,7 +488,7 @@ struct MaketOnboardingView: View {
 struct MaketPermissionsView: View {
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
-    @State private var photos = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    @State private var photos = PHPhotoLibrary.authorizationStatus(for: .addOnly)
     @State private var notifications: UNAuthorizationStatus = .notDetermined
 
     var body: some View {
@@ -497,7 +497,7 @@ struct MaketPermissionsView: View {
                 card {
                     row("camera", "Камера", "скан, фото работ, чеки", state(camera)) { request(.video) }
                     row("bell", "Уведомления", "платежи, приёмка, доставки", notificationState) { askNotifications() }
-                    row("photo", "Фото", "только выбранные снимки", photosState) { requestPhotos() }
+                    row("photo", "Фото", PhoneAccess.photos.note, photosState) { requestPhotos() }
                     row("mic", "Микрофон", "чтобы говорить с Никой", state(microphone)) { request(.audio) }
                 }
                 Text("Не просим").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
@@ -527,8 +527,7 @@ struct MaketPermissionsView: View {
 
     private var photosState: String {
         switch photos {
-        case .authorized: "все"
-        case .limited: "выбранные"
+        case .authorized, .limited: "есть"
         case .denied, .restricted: "выключено"
         default: "Включить"
         }
@@ -581,7 +580,7 @@ struct MaketPermissionsView: View {
     private func reload() async {
         camera = AVCaptureDevice.authorizationStatus(for: .video)
         microphone = AVCaptureDevice.authorizationStatus(for: .audio)
-        photos = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        photos = PHPhotoLibrary.authorizationStatus(for: .addOnly)
         notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
@@ -590,7 +589,7 @@ struct MaketPermissionsView: View {
     }
 
     private func requestPhotos() {
-        PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in Task { @MainActor in await reload() } }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { _ in Task { @MainActor in await reload() } }
     }
 
     private func askNotifications() {

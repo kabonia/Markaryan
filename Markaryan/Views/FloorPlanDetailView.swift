@@ -320,7 +320,7 @@ struct FloorPlanDetailView: View {
         // Цветная 3D‑модель комнаты как есть («Скан комнаты» → «План + 3D как есть»): собирается в фоне, открывается здесь.
         RoomScan3DTile(plan: plan)
         mainButton(flow.main(on: .measure), plan: plan)
-        Text(plan.source == .lidar ? "Скан iPhone Pro: точность около 1–2 см на метр." : "Контур AR: окна и двери добавьте в «Исправить».")
+        Text(verbatim: MeasureWords.short(plan) + ". " + MeasureWords.orderNote.tr)
             .font(.footnote).foregroundStyle(Theme.muted)
         Button { editPlan = true } label: {
             Label("Редактор плана списком", systemImage: "list.bullet.rectangle.portrait").font(.footnote.weight(.semibold))
@@ -364,7 +364,7 @@ struct FloorPlanDetailView: View {
             counts.append(AppLanguage.isRussian ? "\(doors) " + CraftText.plural(doors, "дверь", "двери", "дверей") : String(format: "Двери: %lld".tr, doors))
         }
         var text = counts.joined(separator: ", ")
-        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city ?? store.projectCity)
+        let factor = RegionPriceFactor.factor(regionName: store.userRegion?.region, city: store.userRegion?.city)
         let total = OpeningCatalog.lines(for: [plan], factor: factor).reduce(0) { $0 + $1.total }
         if total > 0 {
             let guide: String = "ориентир 2026".tr
@@ -654,7 +654,7 @@ struct FloorPlanDetailView: View {
             .padding(8)
             .softCard(radius: 24)
             .overlay(alignment: .topLeading) {
-                Text(plan.source == .lidar ? "Лидар‑скан" : "Контур AR").font(.footnote.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
+                Text(verbatim: MeasureWords.short(plan)).font(.footnote.weight(.bold)).padding(.horizontal, 9).padding(.vertical, 5)
                     .foregroundStyle(.white).glassSurface(in: MaketPlate(), tone: .dark).padding(16)
             }
     }

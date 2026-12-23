@@ -512,8 +512,7 @@ struct PlanFromImageView: View {
     private func create() {
         let apartment = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Моя квартира".tr : name
         let rooms = plans.map { plan -> FloorPlan in var p = plan; p.apartmentName = apartment; return p }
-        for room in rooms { MaketMeasureLog.set(.photo, for: room.id) }
-        store.floorPlans.append(contentsOf: rooms)
+        store.floorPlans.append(contentsOf: rooms.map { $0.measured(.photo) })
         if let object { PlanImageDraft.clear(object) }
         store.track("plan_from_image")
         Haptics.success()

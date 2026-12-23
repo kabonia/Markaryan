@@ -26,7 +26,8 @@ struct HomeRootView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .helperScreen("Дом")
-        .refreshable { await store.refreshPriceBook(silent: true) }
+        // Потянули вниз — цены, возможности ИИ и остаток кредитов сразу; что обновилось, говорит плашка.
+        .refreshable { if let text = await store.pullPrices() { UndoCenter.shared.saved(text) } }
         .task { await countScans() }
         .onAppear {
             guard !hintSeen else { return }

@@ -1,92 +1,9 @@
 import SwiftUI
 import UserNotifications
-import Security
 import StoreKit
 
-// MARK: - «Макет · Профиль и поддержка»: профиль, настройки, данные и аккаунт (выгрузка архивом, удаление),
-// уведомления по важности. Прежний подробный профиль — «Все настройки».
-
-// MARK: Уведомления по важности
-
-/// Что приходит уведомлением. «Ждут вас» — со звуком (платежи, приёмка, доставки), «Для сведения» — без звука.
-enum NotifyKind: String, CaseIterable, Identifiable {
-    case payments, acceptance, deliveries, photoOfDay, crew, nika
-
-    var id: String { rawValue }
-
-    /// Русские ключи.
-    var title: String {
-        switch self {
-        case .payments: "Платежи и акты"
-        case .acceptance: "Приёмка"
-        case .deliveries: "Доставки"
-        case .photoOfDay: "Фото дня от бригады"
-        case .crew: "Сообщения бригады"
-        case .nika: "Советы Ники"
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .payments: "за день до срока и в день"
-        case .acceptance: "когда бригада закончила этап"
-        case .deliveries: "перенос, «везут сегодня»"
-        case .photoOfDay: "в 19:00 — одним уведомлением"
-        case .crew: ""
-        case .nika: "не чаще раза в день"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .payments: "banknote"
-        case .acceptance: "checkmark.shield"
-        case .deliveries: "truck.box"
-        case .photoOfDay: "photo.on.rectangle"
-        case .crew: "bubble.left"
-        case .nika: "sparkles"
-        }
-    }
-
-    /// Со звуком.
-    var important: Bool { self == .payments || self == .acceptance || self == .deliveries }
-}
-
-enum NotifyPrefs {
-    private static func key(_ kind: NotifyKind) -> String { "notify." + kind.rawValue }
-    static let quietKey = "notify.quiet"
-    static let quietFrom = 22
-    static let quietTo = 8
-
-    static func isOn(_ kind: NotifyKind) -> Bool {
-        let defaults = UserDefaults.standard
-        guard defaults.object(forKey: key(kind)) != nil else { return kind != .nika }
-        return defaults.bool(forKey: key(kind))
-    }
-
-    static func set(_ kind: NotifyKind, _ on: Bool) { UserDefaults.standard.set(on, forKey: key(kind)) }
-
-    static var quiet: Bool {
-        get { UserDefaults.standard.object(forKey: quietKey) == nil ? true : UserDefaults.standard.bool(forKey: quietKey) }
-        set { UserDefaults.standard.set(newValue, forKey: quietKey) }
-    }
-
-    /// Тихие часы 22:00–8:00 (кроме «везут сегодня»).
-    static func isQuiet(_ date: Date, calendar: Calendar = .current) -> Bool {
-        let hour = calendar.component(.hour, from: date)
-        return hour >= quietFrom || hour < quietTo
-    }
-
-    /// Звук и важность уведомления по его виду; false — этот вид выключен в «Уведомлениях».
-    @discardableResult
-    static func configure(_ content: UNMutableNotificationContent, _ kind: NotifyKind, at date: Date? = nil) -> Bool {
-        let silent = !kind.important || (quiet && kind != .deliveries && date.map { isQuiet($0) } == true)
-        content.sound = silent ? nil : .default
-        content.interruptionLevel = silent ? .passive : .timeSensitive
-        content.threadIdentifier = kind.rawValue
-        return isOn(kind)
-    }
-}
+// MARK: - «Макет · Профиль и поддержка»: профиль, настройки, данные и аккаунт, уведомления. Что присылать — Core/NotifyPrefs.swift,
+// архив и удаление — Core/AccountData.swift. Прежний подробный профиль — «Все настройки».
 
 // MARK: Профиль
 
@@ -461,7 +378,6 @@ struct MaketSettingsView: View {
     @State private var imperial = Units.imperial
     @State private var pickRegion = false
     @AppStorage(HumanVoice.speakKey) private var speaks = true
-    @State private var tips = NotifyPrefs.isOn(.nika)
     @State private var hintsReset = false
 
     var body: some View {
@@ -519,8 +435,6 @@ struct MaketSettingsView: View {
                 header("Ника")
                 card {
                     toggleRow("mic", "Отвечать голосом", "Ника читает ответы вслух", isOn: $speaks)
-                    toggleRow("sparkles", "Советы Ники", "не чаще раза в день",
-                              isOn: Binding(get: { tips }, set: { tips = $0; NotifyPrefs.set(.nika, $0); Haptics.selection() }))
                     NavigationLink { AssistantSettingsView() } label: {
                         MaketProfileRow(symbol: "brain", title: "Память, голос и ответы", detail: "что Ника помнит об объекте и как отвечает",
                                         value: "\(memory.memory.facts.count)")
@@ -610,8 +524,7 @@ struct MaketNotificationsView: View {
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
                     }
                 }
-                section("Ждут вас", "со звуком", kinds: NotifyKind.allCases.filter(\.important))
-                section("Для сведения", "без звука", kinds: NotifyKind.allCases.filter { !$0.important })
+                section("Ждут вас", "со звуком", kinds: NotifyKind.shown)
                 Text("Тихие часы").font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
                 HStack(spacing: 14) {
                     Image(systemName: "moon").font(.body).foregroundStyle(Theme.ink)
@@ -633,7 +546,7 @@ struct MaketNotificationsView: View {
         .navigationTitle(Text("Уведомления"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            for kind in NotifyKind.allCases { states[kind] = NotifyPrefs.isOn(kind) }
+            for kind in NotifyKind.shown { states[kind] = NotifyPrefs.isOn(kind) }
         }
         .task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -663,7 +576,8 @@ struct MaketNotificationsView: View {
                                                  set: { value in
                                                      states[kind] = value
                                                      NotifyPrefs.set(kind, value)
-                                                     if kind == .payments { if value { store.syncAllPaymentReminders() } else { PaymentReminders.cancelAll() } }
+                                                     if kind == .tasks { store.syncReminders() }
+                                                     if kind == .payments || kind == .deliveries { store.syncMoneyReminders() }
                                                      Haptics.selection()
                                                  }))
                             .labelsHidden().tint(Theme.accent)
@@ -678,78 +592,6 @@ struct MaketNotificationsView: View {
 }
 
 // MARK: Данные и аккаунт
-
-/// Выгрузить всё одним архивом (zip) и удалить данные приложения. Входа по логину нет — «аккаунт» это данные этой установки:
-/// объекты, фото, сметы, ID установки с кредитами. Удаление стирает их при следующем запуске, до чтения данных.
-enum AccountData {
-    static let wipeKey = "account.wipePending"
-
-    /// Папки с данными приложения.
-    static var folders: [URL] {
-        let fm = FileManager.default
-        return [fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
-                fm.urls(for: .documentDirectory, in: .userDomainMask).first].compactMap { $0 }
-    }
-
-    /// Сколько места занимают данные, байт.
-    static func size() -> Int64 {
-        var total: Int64 = 0
-        for folder in folders {
-            guard let items = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) else { continue }
-            for case let url as URL in items {
-                total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-            }
-        }
-        return total
-    }
-
-    /// Архив всех данных: копия папок → zip средствами системы (NSFileCoordinator .forUploading).
-    static func archive() throws -> URL {
-        let fm = FileManager.default
-        let stamp = Date().formatted(.iso8601.year().month().day())
-        let root = fm.temporaryDirectory.appendingPathComponent("Export-\(UUID().uuidString)", isDirectory: true)
-        let folder = root.appendingPathComponent(Brand.name.replacingOccurrences(of: " ", with: "-") + "-" + stamp, isDirectory: true)
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        for source in folders where fm.fileExists(atPath: source.path) {
-            try? fm.copyItem(at: source, to: folder.appendingPathComponent(source.lastPathComponent, isDirectory: true))
-        }
-        var result: URL?
-        var failure: Error?
-        var coordinationError: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &coordinationError) { zipped in
-            let target = root.appendingPathComponent(folder.lastPathComponent + ".zip")
-            do {
-                try fm.copyItem(at: zipped, to: target)
-                result = target
-            } catch {
-                failure = error
-            }
-        }
-        try? fm.removeItem(at: folder)
-        if let coordinationError { throw coordinationError }
-        if let failure { throw failure }
-        guard let result else { throw CocoaError(.fileWriteUnknown) }
-        return result
-    }
-
-    /// Стереть всё при следующем запуске (из `MarkaryanApp.init`, до чтения данных).
-    static func scheduleWipe() { UserDefaults.standard.set(true, forKey: wipeKey) }
-
-    /// Вызывается до создания AppStore: папки, настройки, связка ключей приложения.
-    static func wipeIfPending() {
-        guard UserDefaults.standard.bool(forKey: wipeKey) else { return }
-        let fm = FileManager.default
-        // И временная папка: там остаются выгрузки «Выгрузить всё», PDF и снимки.
-        for folder in folders + [fm.urls(for: .cachesDirectory, in: .userDomainMask).first, fm.temporaryDirectory].compactMap({ $0 }) {
-            for item in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] { try? fm.removeItem(at: item) }
-        }
-        for kind in [kSecClassGenericPassword, kSecClassInternetPassword, kSecClassKey] {
-            SecItemDelete([kSecClass as String: kind] as CFDictionary)
-        }
-        if let domain = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: domain) }
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
-    }
-}
 
 struct MaketDataAccountView: View {
     @EnvironmentObject private var store: AppStore
@@ -865,8 +707,10 @@ struct MaketDataAccountView: View {
         error = nil
         defer { preparing = false }
         do {
-            archive = try await Task.detached(priority: .userInitiated) { try AccountData.archive() }.value
-            Haptics.success()
+            let made = try await AccountData.archive(store)
+            archive = made.url
+            error = made.warning
+            made.warning == nil ? Haptics.success() : Haptics.warning()
         } catch {
             self.error = "Не удалось собрать архив: ".tr + error.localizedDescription
         }

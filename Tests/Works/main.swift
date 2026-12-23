@@ -114,7 +114,7 @@ check(second.number == 2 && book.remarks.count == 2 && book.acceptance(of: bath)
 // Пункт «в порядке» закрывает его замечания, снова плохо — возвращает.
 book.record(point("tile", ok: true, at: t0 + 90), in: bath)
 check(book.remarks.allSatisfy(\.isClosed) && book.acceptance(of: bath).state == .clean, "«в порядке» закрыло замечания пункта")
-check(book.checks.filter { $0.point == "tile" }.count == 1, "у пункта одна отметка")
+check(book.checks.filter { $0.point == "tile" && $0.ok }.count == 1 && book.acceptance(of: bath).checked == 2 && book.acceptance(of: bath).passed == 2, "у пункта одна отметка, исправленное — в истории")
 let back = book.record(point("tile", ok: false, at: t0 + 100), in: bath)!
 check(back.id == second.id && back.status == .returned && book.remarks.count == 2, "снова плохо — последнее замечание пункта вернулось в работу")
 
@@ -155,7 +155,7 @@ slip.markSent([crack.id], at: t0 + 60)
 slip.record(point("walls", ok: true, at: t0 + 120), in: kitchen)
 check(slip.remark(crack.id)?.isClosed == true && slip.acceptance(of: kitchen).state == .clean, "«В порядке» закрыло замечание")
 slip.uncheck(AcceptancePoint.point("walls")!, in: kitchen)
-check(slip.remark(crack.id)?.status == .sent && slip.remark(crack.id)?.closedAt == nil && slip.remark(crack.id)?.log.count == 1 && slip.acceptance(of: kitchen).points.first?.state == .empty, "отметку сняли — замечание у мастера")
+check(slip.remark(crack.id)?.status == .sent && slip.remark(crack.id)?.closedAt == nil && slip.remark(crack.id)?.log.count == 1 && slip.acceptance(of: kitchen).points.first?.state == .problem, "отметку сняли — замечание у мастера")
 for (setup, status) in [({ (_: inout Remark) in }, Remark.Status.open), ({ $0.fix(at: t0) }, .fixed), ({ $0.send(at: t0); $0.giveBack(at: t0 + 1) }, .returned), ({ $0.send(at: t0); $0.giveBack(at: t0 + 1); $0.send(at: t0 + 2) }, .returned)] as [((inout Remark) -> Void, Remark.Status)] {
     var one = Remark(number: 1, title: "x")
     setup(&one)
@@ -168,9 +168,12 @@ for (setup, status) in [({ (_: inout Remark) in }, Remark.Status.open), ({ $0.fi
 // Строка и жёлтая кнопка приёмки — по состоянию.
 var road = ObjectWorks()
 func place(_ book: ObjectWorks) -> (String, RoomAcceptance.Action) { let a = book.acceptance(of: kitchen); return (a.line(day: dm), a.action) }
-check(place(road) == ("ещё не проверяли", .check), "сначала — проверить")
+check(place(road) == ("ещё не проверяли", .check(done: 0, total: 9)) && RoomAcceptance.Action.check(done: 0, total: 9).title == "Начать проверку", "сначала — проверить")
 let chip = road.record(point("walls", ok: false, at: t0), in: kitchen, draft: RemarkDraft(title: "Скол"), worker: ivan)!
-check(place(road) == ("замечаний: 1", .sendRemarks(1)), "нашли — отправить мастеру")
+check(place(road) == ("замечаний: 1", .check(done: 1, total: 9)) && place(road).1.title == "Продолжить проверку · 1 из 9", "нашли — идём по списку дальше")
+check(road.acceptance(of: kitchen).signQuestion == .unfinished(done: 1, total: 9), "подписать раньше можно, но спросим")
+for item in AcceptancePoint.list(for: kitchen) where item.id != "walls" { road.record(point(item.id, ok: true, at: t0), in: kitchen) }
+check(place(road) == ("замечаний: 1", .sendRemarks(1)) && road.acceptance(of: kitchen).signQuestion == nil, "список пройден — отправить мастеру")
 road.markSent([chip.id], at: t0 + 1)
 check(place(road).1 == .sign, "замечание у мастера — можно подписать с замечанием")
 road.change(chip.id) { $0.fix(at: t0 + 2) }
@@ -181,6 +184,18 @@ let roadAct = road.sign(road.act(for: kitchen, sources: sources), by: .owner, pn
 check(place(road) == ("ждём подпись мастера", .askSign), "хозяин подписал")
 road.sign(roadAct, by: .executor, png: Data([2]), at: t0 + day)
 check(place(road) == ("принято 18.12", .sendAct) && RoomAcceptance.Action.verify(2).title == "Проверить исправленное: 2", "принято — отправить акт")
+
+// С плитки «Приёмка» открывается комната, где пора.
+var tour = ObjectWorks()
+let hallway = AcceptancePlace(roomID: id(103), name: "Прихожая")
+func opens(_ planned: Set<String> = []) -> String? { RoomAcceptance.first([bath, kitchen, hallway].map { tour.acceptance(of: $0) }, planned: planned)?.name }
+check(opens() == bath.name && opens([kitchen.id]) == kitchen.name && RoomAcceptance.first([]) == nil, "ничего не начато — первая; приёмка по графику — она")
+tour.record(point("walls", ok: true, at: t0), in: hallway)
+check(opens() == hallway.name && opens([bath.id]) == bath.name, "начатую — раньше новых")
+let door = tour.add({ var d = RemarkDraft(title: "Дверь", roomID: id(102)); d.assignee = "Иван"; return d }(), at: t0)
+tour.change(door.id) { $0.fix(at: t0 + 1) }
+tour.record(point("floor", ok: true, at: t0), in: kitchen)
+check(opens([bath.id]) == kitchen.name, "мастер исправил — первой эта комната")
 
 // Сравнение с планом: одна проверка и одно замечание; пересняли после исправления — закрылось.
 var planBook = ObjectWorks()
@@ -313,6 +328,11 @@ remarkBook.edit(one.id, with: form, at: t0 + 240)
 check(remarkBook.remark(one.id)!.status == .open && remarkBook.remark(one.id)!.sentAt == nil, "другой мастер — отправить заново")
 remarkBook.edit(one.id, with: RemarkDraft(), at: t0 + 300)
 check(remarkBook.remark(one.id)!.title == "Нет затирки", "пустую правку не сохраняем")
+var roomless = remarkBook
+form = RemarkDraft(roomless.remark(one.id)!)
+form.roomID = nil
+roomless.edit(one.id, with: form, at: t0 + 300)
+check(roomless.remark(one.id)!.roomID == nil && roomless.remark(one.id)!.room.isEmpty, "перенесли на весь объект — имени прежней комнаты нет")
 remarkBook.markSent([one.id], at: t0 + 300)
 // Исправил → вернули → исправил снова → приняли: фото первой попытки осталось в истории.
 remarkBook.change(one.id) { $0.fix(photo: id(302), note: "сделал", at: t0 + day) }
@@ -399,6 +419,24 @@ check(filled.fill(estimate, .addMissing) == 0, "переименованная �
 check(filled.fill(estimate, .replace) == 2 && filled.schedule.map(\.kind).filter { $0 == .event }.count == 1, "заменили, доставка осталась")
 check(filled.fill([], .replace) == 0 && filled.schedule.count == 3, "из пустой сметы график не стираем")
 
+// Дела одного мастера: по участнику, а вписанного руками — по имени.
+var crew = ObjectWorks()
+crew.schedule = [WorkItem(title: "Плитка", start: t0, end: t0, assigneeID: id(201), assignee: "Иван"), WorkItem(title: "Свет", start: t0, end: t0, assignee: " иван "),
+                 WorkItem(title: "Готово", start: t0, end: t0, status: .done, assigneeID: id(201)), WorkItem(title: "Чужая", start: t0, end: t0, assigneeID: id(202), assignee: "Иван")]
+for who in [id(201), id(202)] { var d = RemarkDraft(title: "Скол"); d.assigneeID = who; d.assignee = "Иван"; crew.add(d, at: t0) }
+check(crew.duties(of: id(201), name: "Иван").works.map(\.title) == ["Плитка", "Свет"] && crew.duties(of: id(201), name: "Иван").remarks.count == 1, "тёзка — другой человек")
+check(crew.duties(of: nil, name: "").works.isEmpty, "без имени — ничьё")
+
+// Участника переименовали: новое имя — в его работах и замечаниях, а мастеру заново ничего не уходит.
+var called = ObjectWorks()
+called.schedule = [WorkItem(title: "Плитка", start: t0, end: t0, assigneeID: id(201), assignee: "Иван"), WorkItem(title: "Свет", start: t0, end: t0, assignee: "Иван")]
+let his = called.add({ var d = RemarkDraft(title: "Скол"); d.assigneeID = id(201); d.assignee = "Иван"; return d }(), at: t0)
+called.markSent([his.id], at: t0 + 1)
+called.namePeople([id(201): "Иван Петров", id(202): "Пётр"])
+check(called.schedule.map(\.assignee) == ["Иван Петров", "Иван"] && called.remarks[0].assignee == "Иван Петров" && called.remarks[0].isDelivered, "новое имя мастера — везде, где он сам")
+called.namePeople([id(201): " "])
+check(called.remarks[0].assignee == "Иван Петров", "пустым именем не затираем")
+
 // «Комната» и «Комната 2»: точное имя другой комнаты — это она.
 var twins = ObjectWorks()
 twins.schedule = [WorkItem(title: "Обои", place: "Комната", start: t0, end: t0, assignee: "Иван"), WorkItem(title: "Пол", place: "комната 2", start: t0, end: t0 + day, assignee: "Пётр")]
@@ -465,6 +503,14 @@ var straight = ObjectStagePath(facts: StageFacts(works: 3, worksDone: 0, worksSt
 check(straight.current == .works && straight.status(.design) == .passed && straight.passed == 4, "ремонт уже идёт")
 straight.marks = [StageMark(stage: .works, state: .done, date: t0)]
 check(straight.current == .acceptance && straight.status(.works) == .marked, "«Уже сделано» про ремонт")
+// «Мы уже здесь»: всё до этапа — позади, одной кнопкой; каждую отметку можно вернуть.
+var here = ObjectStagePath(facts: StageFacts(rooms: 1))
+check(here.offers(.design) == [.done, .skip] && here.offers(.acceptance) == [.here] && here.offers(.measure).isEmpty && here.note(.acceptance) == nil, "у будущего этапа — «Мы уже здесь»")
+let jumped = here.marks(before: .acceptance)
+check(jumped.map(\.stage) == [.design, .estimate, .purchase, .works] && jumped.last?.state == .done && jumped.first?.state == .skipped, "до приёмки: ремонт сделан, остальное пропущено")
+here.marks = jumped
+check(here.current == .acceptance && here.note(.design) == "этап пропущен" && here.note(.works) == "отметили сами" && here.offers(.design) == [.undo] && here.passed == 5, "сейчас — приёмка")
+check(straight.offers(.design) == [.done] && straight.note(.design) == "этап пропущен", "ремонт шёл без дизайна — его можно отметить")
 check(ObjectStage.allCases.allSatisfy { ObjectStage(index: $0.index) == $0 } && ObjectStage(index: 6) == nil, "номер этапа туда и обратно")
 var marks = ObjectWorks()
 marks.markStage(.design, .skipped, at: t0)
@@ -571,7 +617,8 @@ check(merged.works?.remark(a.id) == nil, "удалили позже — нет")
 merged = WorksMerge(localStamps: stamps([(WorksKey.remark, a.id, 40)]), remoteStamps: [:], deleted: buried).merge(mine, theirs)
 check(merged.works?.remark(a.id)?.title == "А мой", "поправили позже удаления — есть")
 buried = [WorksKey.remark + a.id.uuidString: t0 + 30, WorksKey.remark + b.id.uuidString: t0 + 30, WorksKey.work + id(1).uuidString: t0 + 30]
-check(WorksMerge(localStamps: [:], remoteStamps: [:], deleted: buried).merge(nil, base).works == nil, "удалённое целиком не возвращается")
+let emptied = WorksMerge(localStamps: [:], remoteStamps: [:], deleted: buried).merge(nil, base).works
+check(emptied?.isEmpty == true && emptied?.nextRemarkNumber == 3, "удалённое целиком не возвращается, а номера помнятся")
 // Соавтор на прошлой версии: одна отметка на книгу, новых полей и проверок он не знает.
 mine = base
 mine.change(a.id) { $0.detail = "подробно"; $0.room = "Санузел"; $0.log = [RemarkEvent(.sent, date: t0)] }
@@ -662,5 +709,229 @@ scan.ask("4603"); scan.skip(now: t0 + 21)
 check(scan.asking == nil && scan.marked.count == 2, "пропустили")
 let shelf = [BarcodeSession.Item(id: id(1), name: "Клей плиточный", hasCode: true), .init(id: id(2), name: "Затирка чёрная"), .init(id: id(3), name: "Плитка")]
 check(BarcodeSession.suggestions(shelf).map(\.id) == [id(2), id(3), id(1)] && BarcodeSession.suggestions(shelf, query: "черн").map(\.id) == [id(2)], "подсказки: без кода — первыми, «ё» не важна")
+
+// MARK: 12. Объект целиком и крайние случаи приёмки
+
+let flatPlace = AcceptancePlace(roomID: nil, name: "Вся квартира", kind: .whole, rooms: [bath, kitchen])
+var partly = ObjectWorks()
+partly.record(point("water", ok: true, at: t0), in: kitchen)
+check(partly.acceptance(of: flatPlace).state == .notChecked && partly.acceptance(of: flatPlace).verdict(day: dm) == "Объект ещё не проверяли"
+      && partly.acceptance(of: flatPlace).checkedAt == nil, "галочка на кухне — ещё не проверка всей квартиры")
+partly.record(point("water", ok: true, at: t0 + 60), in: bath)
+check(partly.acceptance(of: flatPlace).state == .clean && partly.acceptance(of: flatPlace).checkedAt == t0 + 60 && !partly.acceptance(of: flatPlace).looked, "осмотрена каждая комната — проверен и объект")
+var eye = AcceptanceCheck.looked(room: "")
+eye.date = t0
+var glance = ObjectWorks()
+glance.record(eye, in: kitchen)
+check(glance.acceptance(of: kitchen).isListDone && !glance.acceptance(of: flatPlace).looked && glance.acceptance(of: flatPlace).state == .notChecked, "осмотрел кухню — не всю квартиру")
+eye.id = id(951)
+glance.record(eye, in: bath)
+check(glance.acceptance(of: flatPlace).looked && glance.acceptance(of: flatPlace).state == .clean, "осмотрел все комнаты — и объект")
+var byRooms = ObjectWorks()
+for place in [bath, kitchen] {
+    byRooms.record(point("floor", ok: true, at: t0), in: place)
+    let act = byRooms.sign(byRooms.act(for: place, sources: sources, day: dm), by: .owner, png: Data([1]), at: t0 + day)
+    byRooms.sign(act, by: .executor, png: Data([2]), at: t0 + day)
+}
+check(byRooms.acceptance(of: flatPlace).looked && byRooms.acceptance(of: flatPlace).signQuestion == nil, "все комнаты приняты — весь объект второй раз не обходим")
+// Приняли, а потом подписали «Не принято»: верно последнее слово хозяина.
+var reversed = byRooms
+reversed.record(point("water", ok: false, at: t0 + 2 * day), in: kitchen, draft: reject)
+let refusedLater = reversed.act(for: kitchen, sources: sources, renewed: true, day: dm)
+reversed.sign(refusedLater, by: .owner, png: Data([1]), at: t0 + 3 * day)
+check(byRooms.isAccepted(id(102)) && byRooms.allAccepted(rooms: [id(101), id(102)]) && !reversed.isAccepted(id(102)) && !reversed.allAccepted(rooms: [id(101), id(102)]) && !byRooms.isAccepted(nil),
+      "«Не принято» после приёмки — комната снова не принята")
+
+// Одна отметка закрыла два замечания; закрытое раньше — не её дело.
+var many = ObjectWorks()
+let m1 = many.record(point("walls", ok: false, at: t0), in: kitchen, draft: RemarkDraft(title: "Трещина"))!
+let m2 = many.record(point("walls", ok: false, at: t0 + 1), in: kitchen, draft: RemarkDraft(title: "Пятно"))!
+let m0 = many.record(point("walls", ok: false, at: t0 + 2), in: kitchen, draft: RemarkDraft(title: "Вмятина"))!
+many.change(m0.id) { $0.accept(at: t0 + 5) }
+check(many.acceptance(of: kitchen).points.first?.marked == false, "отметки ещё нет — снимать нечего")
+many.record(point("walls", ok: true, at: t0 + 10), in: kitchen)
+let marked = many
+many.record(point("walls", ok: true, at: t0 + 20), in: kitchen)
+check(many == marked && many.remarks.allSatisfy(\.isClosed) && many.acceptance(of: kitchen).points.first?.marked == true, "вторая такая же отметка ничего не меняет")
+many.uncheck(AcceptancePoint.point("walls")!, in: kitchen)
+check([m1, m2].allSatisfy { many.remark($0.id)?.status == .open } && many.remark(m0.id)?.isClosed == true && many.acceptance(of: kitchen).points.first?.state == .problem
+      && many.acceptance(of: kitchen).points.first?.marked == false, "сняли отметку — вернулись оба её замечания и только они")
+var reopened = marked
+reopened.change(m1.id) { $0.giveBack(at: t0 + 30) }
+check(reopened.acceptance(of: kitchen).points.first?.state == .problem && reopened.acceptance(of: kitchen).state == .remarks && reopened.acceptance(of: kitchen).passed == 0, "замечание вернули в работу — пункт снова с проблемой")
+var pruned = marked
+_ = pruned.removeRemark(m1.id)
+check(pruned.checks.contains { $0.ok && $0.point == "walls" } && pruned.acceptance(of: kitchen).state == .clean, "удалили закрытое замечание — «В порядке» осталось")
+// Проблема соавтора без своего замечания: отметка «В порядке» снимается без потерь.
+var foreign = ObjectWorks()
+var bare = point("walls", ok: false, at: t0)
+bare.roomID = id(102)
+foreign.checks = [bare]
+foreign.record(point("walls", ok: true, at: t0 + 1), in: kitchen)
+foreign.uncheck(AcceptancePoint.point("walls")!, in: kitchen)
+check(foreign.acceptance(of: kitchen).state == .remarks && foreign.remarks.count == 1 && !foreign.remarks[0].isClosed, "чужая проблема вернулась вместе с отметкой")
+
+// Та же проблема или другая: название, место и снимок.
+var twinsBook = ObjectWorks()
+var chipDraft = RemarkDraft(title: "Скол")
+chipDraft.place = "у окна"
+let c1 = twinsBook.record(point("tile", ok: false, at: t0), in: bath, photo: id(501), draft: chipDraft)!
+var atDoor = chipDraft
+atDoor.place = "у двери"
+let c2 = twinsBook.record(point("tile", ok: false, at: t0 + 1), in: bath, photo: id(502), draft: atDoor)!
+let c3 = twinsBook.record(point("tile", ok: false, at: t0 + 2), in: bath, photo: id(503), draft: chipDraft)!
+check(Set([c1.id, c2.id, c3.id]).count == 3 && c3.beforePhoto == id(503), "другое место или другой снимок — отдельное замечание")
+var more = RemarkDraft(title: " скол ")
+more.place = "У окна"; more.detail = "Заменить плитку"; more.due = t0 + 5 * day
+let c4 = twinsBook.record(point("tile", ok: false, at: t0 + 3), in: bath, draft: more)!
+check(c4.id == c3.id && c4.detail == "Заменить плитку" && c4.due == t0 + 5 * day && twinsBook.remarks.count == 3, "то же самое ещё раз — подробности и срок не потерялись")
+var harsh = ObjectWorks()
+let h1 = harsh.record(point("water", ok: false, at: t0), in: bath, photo: id(504), draft: reject)!
+harsh.record(point("water", ok: false, at: t0 + 1), in: bath, draft: RemarkDraft(title: "Течёт труба"))
+check(harsh.remark(h1.id)?.severity == .reject && harsh.remarks.count == 1, "«Не принимать» не становится обычным")
+harsh.change(h1.id) { $0.accept(at: t0 + 2) }
+let h2 = harsh.record(point("water", ok: false, at: t0 + 3), in: bath, photo: id(505), draft: reject)!
+check(h2.id == h1.id && h2.status == .returned && h2.log.last?.photo == id(505) && h2.photosToSend == [id(505), id(504)], "снова течёт — то же замечание с новым снимком")
+
+// Правка: комната, пробел, номер.
+var moving = ObjectWorks()
+let mv = moving.record(point("walls", ok: false, at: t0), in: kitchen, draft: RemarkDraft(title: "Трещина"))!
+var toBath = RemarkDraft(moving.remark(mv.id)!)
+(toBath.roomID, toBath.room) = (id(101), "Санузел")
+moving.edit(mv.id, with: toBath, at: t0 + 1)
+check(moving.checks[0].roomID == id(101) && moving.acceptance(of: kitchen).state == .notChecked && moving.acceptance(of: bath).state == .remarks, "замечание перенесли — проверка с ним")
+moving.markSent([mv.id], to: ivan, at: t0 + 2)
+var spaced = RemarkDraft(moving.remark(mv.id)!)
+spaced.title += "  "; spaced.detail += "\n"
+let beforeSpace = moving
+moving.edit(mv.id, with: spaced, at: t0 + 3)
+check(moving == beforeSpace, "лишний пробел — не правка: мастеру заново не отправляем")
+var issued = ObjectWorks()
+let only1 = issued.add(RemarkDraft(title: "х"), at: t0)
+_ = issued.removeRemark(only1.id)
+check(issued.isEmpty && !issued.isBlank && issued.nextRemarkNumber == 2, "единственное замечание удалили — номер помним")
+// Вернули то, чего мастер не видел: «не принято» ему ни к чему. История старого замечания цела.
+var unseen = Remark(number: 5, title: "Щель", createdAt: t0)
+unseen.accept(at: t0 + 1)
+unseen.giveBack(at: t0 + 2)
+check(!RemarkMessage.text([unseen], object: "", room: { $0.room }, day: dm).contains("не принято"), "мастер этого замечания ещё не видел")
+var oldClosed = old.remarks[2]
+oldClosed.giveBack(at: t0 + 40 * day)
+check(oldClosed.path.map(\.title).contains("закрыто") && oldClosed.path.last?.title != "закрыто" && oldClosed.closedAt == nil, "когда закрывали — осталось в пути: \(oldClosed.path.map(\.title))")
+
+// Этап по вехе «Плана стройки» — отметка человека: её можно вернуть.
+let ticked = ObjectStagePath(facts: StageFacts(rooms: 1, milestones: ["contract"]))
+check(ticked.status(.purchase) == .marked && ticked.offers(.purchase) == [.undo] && ticked.current == .design, "веху отметил человек — «Вернуть этап»")
+
+// MARK: 13. Давно ждёт, приёмка по графику уже прошла
+
+var waitsLong = WaitingSource()
+waitsLong.rooms = rooms
+var halfDone = RoomAcceptanceAct(roomID: id(102), room: "Кухня")
+halfDone.ownerSignature = Data([1]); halfDone.ownerSignedAt = t0
+waitsLong.works.acts = [halfDone]
+waitsLong.works.reports = [DailyReport(date: t0, author: "Иван", authorID: id(201))]
+var lonely = RemarkDraft(title: "Скол", roomID: id(101))
+lonely.assignee = "Иван"
+waitsLong.works.add(lonely, at: t0)
+items = WorksWaiting.items(waitsLong, now: t0 + day, calendar: utc, day: dm)
+check(items.count == 3 && items.allSatisfy(\.isPressing), "вчерашнее — на сейчас: \(items.map(\.title))")
+items = WorksWaiting.items(waitsLong, now: t0 + 20 * day, calendar: utc, day: dm)
+check(items.count == 3 && items.allSatisfy(\.isStale) && !items.contains(where: \.isPressing), "двадцать дней без ответа — «Дом» этим не загораживаем")
+waitsLong.works.remarks[0].due = t0 + 25 * day
+check(!WorksWaiting.items(waitsLong, now: t0 + 20 * day, calendar: utc).contains { $0.kind == .remarkSend && $0.isStale }, "срок ещё впереди — не забытое")
+var held = WaitingSource()
+held.rooms = rooms
+held.works.schedule = [WorkItem(title: "Приёмка", place: "санузел", start: t0, end: t0, kind: .event)]
+check(WorksWaiting.items(held, now: t0, calendar: utc).map(\.kind) == [.acceptance], "приёмка сегодня")
+var heldAct = RoomAcceptanceAct(roomID: id(101), room: "Санузел")
+(heldAct.ownerSignature, heldAct.ownerSignedAt) = (Data([1]), t0 + 3600)
+(heldAct.executorSignature, heldAct.executorSignedAt) = (Data([2]), t0 + 3600)
+held.works.acts = [heldAct]
+check(WorksWaiting.items(held, now: t0 + 7200, calendar: utc).isEmpty, "акт подписан — приёмка сегодня уже прошла")
+check(WorksDigest(works: held.works, rooms: rooms, team: 0, jobs: [], now: t0 + 7200, calendar: utc, day: dm, weekday: { _ in "чт" }).acceptance == "принято 1 из 2", "и на плитке — тоже")
+// Час, о котором договорились, виден в строке.
+var calls = WaitingSource()
+calls.jobs = [.init(id: id(81), title: "Перезвонить: Иван", due: t0, done: false, clock: "18:30")]
+check(WorksWaiting.items(calls, now: t0, calendar: utc, day: dm).first?.subtitle == "17.12, 18:30", "«Перезвонить» — с часом")
+
+// Состояние акта словами и отчёт со снимками.
+var oneRoom = ObjectWorks()
+oneRoom.record(point("water", ok: true, at: t0), in: kitchen)
+check(heldAct.stateTitle == "подписан" && halfDone.stateTitle == "ждём подпись мастера" && no.stateTitle == "не принято" && RoomAcceptanceAct(roomID: nil, room: "").stateTitle == "не подписан", "акт — одним словом")
+check(partly.acceptance(of: kitchen).opensAtSign && !oneRoom.acceptance(of: flatPlace).opensAtSign && !ObjectWorks().acceptance(of: bath).opensAtSign, "проверку начали — «Акт приёмки» открывает подпись")
+var daily = DailyReport(date: t0, author: "Иван", authorID: id(201))
+daily.lines = [.init(title: "Плитка", note: "санузел", share: 0.6), .init(title: "Вынесли мусор", share: nil), .init(title: "Стяжка", share: 7)]
+daily.needs = "затирка"
+check(ReportMessage.text(daily, day: dm) == "Отчёт за 17.12 · Иван\n• Плитка — 60 % (санузел)\n• Вынесли мусор\n• Стяжка — 100 %\nНужно: затирка", "отчёт словами: \(ReportMessage.text(daily, day: dm))")
+
+// MARK: 14. Перенос старых задач, комнаты «Приёмка: …», комната в другом объекте
+
+func defect(_ n: Int, _ room: String) -> AcceptanceCheck {
+    var check = AcceptanceCheck(kind: .defect, room: room, title: "1. Скол", detail: "", norm: "", ok: false)
+    (check.id, check.date) = (id(n), t0)
+    return check
+}
+var byTask = ObjectWorks()
+byTask.adopt([defect(601, "Кухня"), defect(602, "Кухня"), defect(603, "Комната")], rooms: [id(102): "Кухня"], tasks: [
+    id(601): OldDefectTask(worker: ivan, due: t0 + 5 * day, words: "заменить две плитки", started: true, date: t0 + day),
+    id(602): OldDefectTask(worker: ivan, done: true)])
+let adopted = byTask.remarks.first { $0.checkID == id(601) }!
+check(adopted.assignee == "Иван" && adopted.due == t0 + 5 * day && adopted.detail.contains("заменить две плитки") && adopted.status == .sent && adopted.isDelivered, "задача «Устранить…» стала тем же замечанием: мастер, срок, слова")
+check(!byTask.remarks.contains { $0.checkID == id(602) } && byTask.checks.first { $0.id == id(602) }?.fixed == true, "задача сделана — проблема исправлена")
+check(byTask.checks.first { $0.id == id(603) }?.roomID == id(102), "«Комната» при единственной комнате — она")
+var stray = ObjectWorks()
+stray.record(point("walls", ok: false, at: t0), in: AcceptancePlace(roomID: id(701), name: "Приёмка: Кухня"), draft: RemarkDraft(title: "Трещина"))
+stray.reassign(room: id(701), to: id(102), name: "Кухня")
+check(stray.remarks[0].room == "Кухня" && stray.acceptance(of: kitchen).state == .remarks, "записи лишней комнаты — в настоящей")
+var home = ObjectWorks(), other = ObjectWorks()
+let away = home.record(point("walls", ok: false, at: t0), in: kitchen, photo: id(511), draft: RemarkDraft(title: "Из кухни"))!
+home.add(RemarkDraft(title: "Про объект"), at: t0)
+let local1 = other.add(RemarkDraft(title: "Свой"), at: t0)
+let part = home.take(room: id(102))
+other.join(part)
+check(home.remarks.map(\.title) == ["Про объект"] && home.checks.isEmpty && home.nextRemarkNumber == 3, "комната уехала со своими записями")
+check(other.remark(local1.id)?.number == 1 && other.remark(away.id)?.number == 2 && other.checks.first?.remarkID == away.id && part.photoIDs == [id(511)], "приехала — свой номер занят, приезжее получило следующий")
+let joined = other
+other.join(part)
+check(other == joined && part.syncKeys.contains(WorksKey.remark + away.id.uuidString), "второй раз ничего не задваивается")
+
+// MARK: 15. Соавтор на прошлой версии, номера, копия, шаблон
+
+// Прошлая версия сохранила подписанный отказ без «не принято»: он не становится приёмкой.
+var stripped = no
+(stripped.refused, stripped.lines, stripped.autoVerdict, stripped.autoWorks, stripped.autoExecutor) = (false, nil, nil, nil, nil)
+var here1 = ObjectWorks(), there1 = ObjectWorks()
+here1.acts = [no]; there1.acts = [stripped]
+let healed = WorksMerge(localStamps: [WorksKey.book: t0], remoteStamps: [WorksKey.book: t0 + 99], deleted: [:]).merge(here1, there1).works!
+check(healed.acts[0].refused && healed.acts[0].lines == no.lines && !healed.isAccepted(id(102)), "отказ остался отказом")
+// Номер, который мастер уже знает, не меняется.
+mine = base; theirs = base
+let known = mine.add(RemarkDraft(title: "у мастера"), at: t0 + 100)
+mine.markSent([known.id], to: ivan, at: t0 + 110)
+let early = theirs.add(RemarkDraft(title: "раньше"), at: t0 + 50)
+merged = WorksMerge(localStamps: stamps([(WorksKey.remark, known.id, 110)]), remoteStamps: stamps([(WorksKey.remark, early.id, 50)]), deleted: [:]).merge(mine, theirs)
+check(merged.works?.remark(known.id)?.number == 3 && merged.works?.remark(early.id)?.number == 4, "отправленному мастеру номер не меняем")
+// Копия объекта: свои номера записей, связи целы.
+var source1 = photoBook
+source1.sign(source1.act(for: kitchen, sources: sources, day: dm), by: .owner, png: Data([1]), at: t0)
+let twin1 = source1.remapped(room: { $0 }, photo: { $0 }, plan: { $0 })
+check(Set(twin1.remarks.map(\.id)).isDisjoint(with: source1.remarks.map(\.id)) && Set(twin1.acts.map(\.id)).isDisjoint(with: source1.acts.map(\.id)), "у копии свои записи")
+check(twin1.checks.allSatisfy { item in item.remarkID == nil || twin1.remarks.contains { $0.id == item.remarkID && $0.checkID == item.id } }
+      && Set(twin1.acts[0].remarkIDs).isSubset(of: twin1.remarks.map(\.id)) && (twin1.acts[0].lines ?? []).allSatisfy { line in twin1.remarks.contains { $0.id == line.remarkID } }, "проверки, замечания и акт копии ссылаются друг на друга")
+// Шаблон начинается сегодня; будущий график не сдвигается.
+let shifted = plan.template.starting(on: t0 + 100 * day, calendar: utc)
+let starts = zip(plan.schedule, shifted.schedule).map { utc.dateComponents([.day], from: $0.start, to: $1.start).day! }
+check(shifted.schedule.map(\.start).min().map { utc.isDate($0, inSameDayAs: t0 + 100 * day) } == true && Set(starts).count == 1, "новый объект по шаблону не опаздывает с первого дня")
+check(plan.template.starting(on: t0 - 100 * day, calendar: utc) == plan.template && ObjectWorks().starting(on: t0).isEmpty, "график впереди — даты прежние")
+
+// Два кода рядом в кадре и график на тридцать лет.
+var pair = BarcodeSession()
+check(pair.accept("1111", now: t0) == "1111", "первый код")
+pair.mark("Клей", now: t0)
+check(pair.accept("2222", now: t0 + 1) == "2222", "второй код")
+pair.mark("Плитка", now: t0 + 1)
+check(pair.accept("1111", now: t0 + 1.5) == nil && pair.accept("2222", now: t0 + 2) == nil && pair.marked.count == 2, "оба в кадре — по одному разу")
+check(!scale(365 * 30, 230).ticks.isEmpty && scale(365 * 30, 230).ticks.count <= 5, "очень длинный график — даты не налезают: \(scale(365 * 30, 230).ticks.count)")
 
 print("Works tests passed: \(passed)")
