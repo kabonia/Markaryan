@@ -58,7 +58,7 @@ extension View {
     func screenTitleStyle() -> some View { font(.screenTitle).tracking(-1.1).foregroundStyle(Theme.ink) }
     /// Название листа снизу: 27, одной строкой — лист уже экрана, а справа от названия крестик. Длинное сжимается до 0,8,
     /// на самом крупном шрифте приложения (xxxLarge) — до 0,7, чтобы не обрезалось на узком iPhone.
-    func windowTitleStyle() -> some View { modifier(MaketWindowTitle()) }
+    func windowTitleStyle(lines: Int = 1) -> some View { modifier(MaketWindowTitle(lines: lines)) }
     /// Заголовок раздела: 22, самый жирный и плотный, цвет ink.
     func sectionTitleStyle() -> some View { font(.sectionTitle).tracking(-0.6).foregroundStyle(Theme.ink) }
     /// Подпись под заголовком или в карточке: 15, цвет muted.
@@ -67,14 +67,31 @@ extension View {
 
 /// Название листа — см. `windowTitleStyle()`.
 private struct MaketWindowTitle: ViewModifier {
+    let lines: Int
     @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
         content
             .maketFont(27, .black, relativeTo: .title).tracking(-0.9).foregroundStyle(Theme.ink)
-            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+            .lineLimit(typeSize.isAccessibilitySize ? max(lines, 2) : lines)
             .minimumScaleFactor(typeSize >= .xxxLarge ? 0.7 : 0.8)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension String {
+    /// Сколько строк дать надписи плитки: одному слову — одну (оно сожмётся), а не две — иначе система рвёт его по слогам.
+    var wordLines: Int { contains { $0.isWhitespace || $0 == "-" || $0 == "‑" || $0 == "/" } ? 2 : 1 }
+}
+
+extension View {
+    /// Слова в узкой строке целиком, без переноса по слогам. Своего выключателя у SwiftUI нет: переносы он берёт из словаря
+    /// языка набора, поэтому называем язык с другим алфавитом — в нём этих слов нет. Китайский не трогаем: там от языка
+    /// зависит начертание. `spoken` — тот же текст: VoiceOver читает его на языке приложения.
+    func wholeWords(_ spoken: String) -> some View {
+        let code = AppLanguage.code
+        return typesettingLanguage(Locale.Language(identifier: code.hasPrefix("ru") ? "en" : "ru"), isEnabled: !code.hasPrefix("zh"))
+            .accessibilityLabel(Text(verbatim: spoken))
     }
 }
 
@@ -643,7 +660,7 @@ struct IconTileLabel: View {
                 .font(.footnote.weight(.heavy)).tracking(-0.2)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.ink)
-                .lineLimit(2).minimumScaleFactor(0.85)
+                .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
             if hasCaption {
                 TileCaption(caption ?? "", lead: lead, style: .tile)
@@ -690,9 +707,9 @@ struct MaketTile: View {
                 .overlay(alignment: .topLeading) { label.padding(8) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-                    .lineLimit(2).minimumScaleFactor(0.85)
+                    .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85)
                 Text(note.tr).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
-                    .lineLimit(2).minimumScaleFactor(0.85)
+                    .lineLimit(note.tr.wordLines).minimumScaleFactor(0.85)
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 13).padding(.top, 10).padding(.bottom, 12)
@@ -851,14 +868,24 @@ struct PillSegmented<Value: Hashable>: View {
     }
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(segments) { segment in
-                segmentButton(segment)
+        Group {
+            if style == .neutral {
+                ViewThatFits(in: .horizontal) {
+                    SegmentRow { buttons(stacked ? 13 : 15) }
+                    SegmentRow { buttons(stacked ? 12.5 : 14) }
+                    SegmentRow { buttons(stacked ? 12 : 13) }
+                }
+            } else {
+                HStack(spacing: 2) { buttons(15) }
             }
         }
         .padding(5)
         .background(Theme.bar, in: MaketPlate(limit: 15))
         .sensoryFeedback(.selection, trigger: selection)
+    }
+
+    private func buttons(_ size: CGFloat) -> some View {
+        ForEach(segments) { segment in segmentButton(segment, size) }
     }
 
     private var sidePadding: CGFloat { stacked ? 3 : (style == .neutral ? 8 : 14) }
@@ -868,26 +895,26 @@ struct PillSegmented<Value: Hashable>: View {
         style == .neutral && segments.count > 3 && segments.contains { $0.icon != nil }
     }
 
-    @ViewBuilder private func segmentFace(_ segment: PillSegment<Value>) -> some View {
+    @ViewBuilder private func segmentFace(_ segment: PillSegment<Value>, _ size: CGFloat) -> some View {
         if stacked {
             VStack(spacing: 3) {
                 if let icon = segment.icon { Image(systemName: icon).font(.body.weight(.bold)) }
-                Text(segment.title.tr).font(.footnote.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.75)
+                Text(segment.title.tr).maketFont(size, .heavy, relativeTo: .footnote).lineLimit(1).minimumScaleFactor(0.75)
             }
         } else {
             HStack(spacing: 5) {
                 if let icon = segment.icon { Image(systemName: icon).font(.footnote.weight(.bold)) }
-                Text(segment.title.tr).font(.subheadline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(segment.title.tr).maketFont(size, .heavy, relativeTo: .subheadline).lineLimit(1).minimumScaleFactor(0.8)
             }
         }
     }
 
-    private func segmentButton(_ segment: PillSegment<Value>) -> some View {
+    private func segmentButton(_ segment: PillSegment<Value>, _ size: CGFloat) -> some View {
         let on = segment.value == selection
         return Button {
             withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.82)) { selection = segment.value }
         } label: {
-            segmentFace(segment)
+            segmentFace(segment, size)
                 .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
                 .padding(.horizontal, sidePadding)
                 .frame(minHeight: stacked ? 56 : 44)
@@ -1092,7 +1119,7 @@ struct MaketButtonFace: View {
     }
 
     private var wrapped: some View {
-        words(0.85).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.vertical, 6)
+        words(0.85).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.vertical, 6)
     }
 
     private func words(_ scale: CGFloat) -> some View {

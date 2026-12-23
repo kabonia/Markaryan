@@ -31,14 +31,20 @@ import Combine
         Self.applyAppearance()
         QAPerf.mark("app_init_done")
     }
-    /// Системные части в тон вида: крупные заголовки навигации — 34, самые жирные и плотные, точки страниц — цвета
+    /// Системные части в тон вида: названия в системной полосе — тем же шрифтом, что в своих шапках (страница — 21, как
+    /// `MaketTopBar`; окно — 27, как `WindowHeader`), точки страниц — цвета
     /// действия, выбранный системный сегмент — жёлтый с чёрным. Цвет заголовков не задаём: его берёт система (на тёмных
     /// экранах камеры они остаются светлыми).
     private static func applyAppearance() {
         let nav = UINavigationBar.appearance()
-        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: UIFont.systemFont(ofSize: 34, weight: .black))
-        nav.largeTitleTextAttributes = [.font: large, .kern: -1.1]
-        nav.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .bold)]
+        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: UIFont.systemFont(ofSize: 27, weight: .black), maximumPointSize: 34)
+        nav.largeTitleTextAttributes = [.font: large, .kern: -0.9]
+        let small = UIFontMetrics(forTextStyle: .title3).scaledFont(for: UIFont.systemFont(ofSize: 21, weight: .black), maximumPointSize: 25)
+        nav.titleTextAttributes = [.font: small, .kern: -0.6]
+        // Длинное название сжимается, как в своих шапках, а не обрывается многоточием.
+        let label = UILabel.appearance(whenContainedInInstancesOf: [UINavigationBar.self])
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.7
         UIPageControl.appearance().currentPageIndicatorTintColor = UIColor(Theme.accent)
         UIPageControl.appearance().pageIndicatorTintColor = UIColor(Theme.track)
         let segments = UISegmentedControl.appearance()
@@ -472,7 +478,7 @@ struct RootView: View {
         .modifier(PlanSaveWhereHost())
         .sheet(item: $store.arTransfer) { transfer in
             NavigationStack { CalculatorView(kind: transfer.kind, initialValues: transfer.extra.merging([transfer.key: transfer.value]) { _, main in main }.mapValues { String(format: "%.2f", $0) }, measurementNote: "Размер передан из AR и является приблизительным. Перепроверьте его рулеткой перед закупкой.")
-                    .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { store.arTransfer = nil } } } }
+                    .windowBar { store.arTransfer = nil } }
         }
     }
 

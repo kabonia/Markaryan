@@ -111,8 +111,8 @@ struct UserMaterialEditor: View {
             .scrollDismissesKeyboard(.interactively)
             .screenBackground()
             .maketPinned { bar }
-            .navigationTitle((editing == nil ? "Свой материал" : "Изменить материал").tr).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { close() } } }
+            .navigationTitle((editing == nil ? "Свой материал" : "Изменить материал").tr)
+            .windowBar { close() }
             .onAppear(perform: load)
             .photosPicker(isPresented: $showGallery, selection: $picked, matching: .images)
             .onChange(of: picked) { _, item in Task { await open(item) } }

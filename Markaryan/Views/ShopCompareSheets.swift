@@ -11,17 +11,7 @@ struct ShopSheetHeader: View {
     let note: String
     let close: () -> Void
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: title).font(.title2.weight(.black)).tracking(-0.6).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                if !note.isEmpty { Text(verbatim: note).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted) }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            CircleGlassButton("xmark", label: "Закрыть", action: close)
-        }
-    }
+    var body: some View { WindowHeader(title: title, note: note, lines: 2, close: close) }
 }
 
 // MARK: Позиция
@@ -84,7 +74,7 @@ struct ShopItemSheet: View {
                     prices
                     sites
                 }
-                .padding(16)
+                .padding(.horizontal, 20).padding(.bottom, 24)
                 .readableWidth()
             }
             .onChange(of: draft != nil) { _, shown in
@@ -350,7 +340,7 @@ struct ShopStoreSheet: View {
                     group(missing)
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.bottom, 24)
             .readableWidth()
         }
         .screenBackground()
@@ -437,7 +427,7 @@ struct ShopInfoSheet: View {
                 MaketStep(3, title: "Лишняя поездка — только ради выгоды", text: tripText)
                 MaketStep(4, title: "Цены меняются", text: "У каждой видно, откуда она и когда. Старше двух недель — проверьте на сайте перед поездкой.")
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.bottom, 24)
             .readableWidth()
         }
         .screenBackground()

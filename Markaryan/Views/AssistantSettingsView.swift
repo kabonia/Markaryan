@@ -49,7 +49,6 @@ struct NikaSettingsView: View {
     private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: title, subtitle: "", back: { leave() }) { moreMenu }
                 SectionHeader("Голос и имя")
                 AssistantVoicePicker(trial: trial)
                 speechCard
@@ -63,9 +62,12 @@ struct NikaSettingsView: View {
                 consentCard
                 details
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 30)
+        }
+        .maketHeader {
+            MaketTopBar(title: title, subtitle: "", back: { leave() }) { moreMenu }
         }
     }
 
@@ -234,7 +236,7 @@ struct NikaSettingsView: View {
     // MARK: Согласие на ИИ
 
     private var consentCard: some View {
-        NavigationLink { AIConsentSettingsView() } label: {
+        NavigationLink { AIConsentSettingsView().environment(\.windowTop, false) } label: {
             HStack(spacing: 12) {
                 Text("Передача данных ИИ‑сервисам")
                     .font(.cardTitle)

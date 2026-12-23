@@ -29,17 +29,14 @@ struct RegionPickerView: View {
                     SectionHeader("Города")
                     citiesList.appearStagger(index: 1)
                 }
-                .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24)
                 .readableWidth(680)
             }
             .scrollDismissesKeyboard(.interactively)
             .screenBackground()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Город")
             .navigationTitle("Город для цен").helperScreen("Город для цен")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !embedded { ToolbarItem(placement: .topBarTrailing) { Button("Закрыть") { dismiss() }.fontWeight(.semibold) } }
-            }
+            .windowBar(shown: !embedded) { dismiss() }
         }
         .tint(Theme.accent)
     }

@@ -2556,8 +2556,8 @@ extension ProStudioView {
         Color.clear
             .sheet(item: openingsSheet) { target in
                 NavigationStack {
+                    // «Закрыть» — своя: с несохранёнными правками она сначала спросит.
                     PlanEditorView(planID: target.id)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { editOpenings = nil } } }
                 }
                     .onDisappear { studio.reloadEdited(store.floorPlans, target: target.id) }
             }
@@ -2732,7 +2732,7 @@ extension ProStudioView {
                     FurnitureShoppingListView(rooms: shopRooms, persist: persist && !isDemo) { roomID, index, value in
                         if let room = studio.rooms.firstIndex(where: { $0.id == roomID }) { studio.replaceFurniture(room: room, item: index, with: value) }
                     }
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { furnitureList = false } } }
+                    .windowBar { furnitureList = false }
                 }
             })
     }

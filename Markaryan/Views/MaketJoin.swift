@@ -19,12 +19,12 @@ struct MaketJoinByCodeSheet: View {
     private var left: Int { ObjectCode.length - code.count }
 
     var body: some View {
-        ScrollView { content.padding(16).readableWidth(720) }
+        ScrollView { content.padding(.horizontal, 20).padding(.vertical, 16).readableWidth(720) }
             .scrollDismissesKeyboard(.interactively)
             .maketPinned { openButton }
             .screenBackground()
             .navigationTitle(Text("Открыть по коду"))
-            .navigationBarTitleDisplayMode(.inline)
+            .pageTitleMode()
             .helperScreen("Открыть по коду")
             .opensBackupFile($pickingFile)
             .holdsScreen(busy)

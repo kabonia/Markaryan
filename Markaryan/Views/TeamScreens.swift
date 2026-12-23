@@ -17,7 +17,6 @@ struct WorksTeamMaketView: View {
         let today = store.onSite()
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Команда".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu }
                 if store.projectTeam.isEmpty {
                     MaketEmptyState(clip: "team", title: "Кто делает ремонт?", text: "Добавьте мастера, прораба, дизайнера или магазин: позвонить и отправить чертежи можно будет в одно касание.")
                 } else {
@@ -35,6 +34,9 @@ struct WorksTeamMaketView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Команда".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu }
         }
         .screenBackground()
         .maketPinned {
@@ -147,8 +149,6 @@ struct TeamMemberPage: View {
     private func content(_ member: ObjectTeamMember) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: member.name, subtitle: TeamWords.role(member), trailingCaption: "Изменить", trailingAction: { editing = true },
-                            back: { dismiss() }) { EmptyView() }
                 head(member)
                 deals(member)
                 duties(member)
@@ -166,6 +166,10 @@ struct TeamMemberPage: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: member.name, subtitle: TeamWords.role(member), trailingCaption: "Изменить", trailingAction: { editing = true },
+                        back: { dismiss() }) { EmptyView() }
         }
         .screenBackground()
         .maketPinned { footer(member) }
@@ -373,8 +377,7 @@ struct TeamMemberEditor: View {
                 if cleanName.isEmpty { MaketDisabledReason("Впишите имя") }
             }
             .navigationTitle((isNew ? "Новый человек" : "Изменить").tr)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .windowBar("Отмена") { dismiss() }
             .holdsScreen(member != start)
             .interactiveDismissDisabled(member != start)
             .confirmationDialog("Изменить и в «Моих мастерах»?", isPresented: $askBook, titleVisibility: .visible) {
@@ -459,8 +462,7 @@ struct MasterPicker: View {
             }
             .searchable(text: $query, prompt: "Имя, специальность или номер")
             .navigationTitle(title.tr)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .windowBar { dismiss() }
         }
         .tint(Theme.accent)
     }
@@ -481,10 +483,6 @@ struct InviteScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Кого пригласить".tr, subtitle: store.projectDisplayName, back: { dismiss() }) {
-                    Button { open(.whoSees) } label: { Label("Кто видит объект", systemImage: "eye") }
-                    Button { open(.joinByCode) } label: { Label("Открыть по коду", systemImage: "key") }
-                }
                 if store.inObject {
                     ForEach(ObjectAccess.allCases) { way in card(way) }
                     if let object = store.activeProjectID { MaketActionGroup { WhoSeesRow(object: object) { open(.whoSees) } } }
@@ -494,6 +492,12 @@ struct InviteScreen: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Кого пригласить".tr, subtitle: store.projectDisplayName, back: { dismiss() }) {
+                Button { open(.whoSees) } label: { Label("Кто видит объект", systemImage: "eye") }
+                Button { open(.joinByCode) } label: { Label("Открыть по коду", systemImage: "key") }
+            }
         }
         .screenBackground()
         .toolbar(.hidden, for: .navigationBar)

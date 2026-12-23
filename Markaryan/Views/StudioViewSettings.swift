@@ -199,8 +199,7 @@ struct StudioSettingsSheet: View {
                     section("Привязки") { snapRows }
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 22)
+            .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
@@ -213,12 +212,7 @@ struct StudioSettingsSheet: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text("Вид").maketFont(27, .black, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            CircleGlassButton("xmark", label: "Закрыть", size: 44) { dismiss() }
-        }
+        WindowHeader(title: "Вид")
     }
 
     // MARK: Откуда смотрим
@@ -271,9 +265,9 @@ struct StudioSettingsSheet: View {
                     .accessibilityAddTraits(item.on ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
         }
-        .padding(.horizontal, -18)
+        .padding(.horizontal, -20)
     }
 
     /// «Камера»: ближе, дальше, повернуть — кнопками, если жесты неудобны.

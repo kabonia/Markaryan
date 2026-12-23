@@ -17,9 +17,8 @@ struct ApartmentPage: View {
             } else {
                 MaketEmptyState(clip: "apartment", title: "Комнат пока нет", text: "Добавьте первую — макет и план соберутся сами.",
                                 button: "Добавить комнату", icon: "plus", page: true) { open(.addRoom) }
-                    .safeAreaInset(edge: .top) {
+                    .maketHeader {
                         MaketTopBar(title: store.objectKind.wholeTitle.tr, subtitle: store.projectDisplayName, back: { dismiss() }) { EmptyView() }
-                            .padding(.horizontal, 16).padding(.top, 4)
                     }
             }
         }
@@ -56,7 +55,6 @@ private struct ApartmentPageBody: View {
         let floor = summary.floors.first { $0.level == level } ?? summary.floors.first
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                topBar(summary)
                 maket(floor)
                 if summary.floors.count > 1, let floor { floors(summary, now: floor.level) }
                 if let room = summary.rooms.first(where: { $0.id == selected }) { picked(room) }
@@ -66,6 +64,9 @@ private struct ApartmentPageBody: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .readableWidth()
+        }
+        .maketHeader {
+            topBar(summary)
         }
         .scrollIndicators(.hidden)
         .screenBackground()

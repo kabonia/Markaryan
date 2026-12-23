@@ -452,8 +452,8 @@ struct SketchDimensionsSheet: View {
                 .padding(20)
             }
             .screenBackground(mesh: false)
-            .navigationTitle("По размерам").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .navigationTitle("По размерам")
+            .windowBar("Отмена") { dismiss() }
         }
     }
 
@@ -633,8 +633,8 @@ struct SketchSettingsSheet: View {
                 .padding(20)
             }
             .screenBackground(mesh: false)
-            .navigationTitle("Настройки рисунка").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .navigationTitle("Настройки рисунка")
+            .windowBar { dismiss() }
             .onAppear {
                 name = sketch.name
                 ceiling = Sketch.lengthText(sketch.ceilingHeight, imperial: Units.imperial)
@@ -650,7 +650,7 @@ struct SketchSettingsSheet: View {
     private func chip(_ title: String, icon: String, danger: Bool = false, action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Label(title.tr, systemImage: icon).font(.subheadline.weight(.bold)).foregroundStyle(danger ? Theme.danger : Theme.ink)
-                .lineLimit(2).minimumScaleFactor(0.8)
+                .lineLimit(title.tr.wordLines).minimumScaleFactor(0.8)
                 .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 48)
                 .quietPlate(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }

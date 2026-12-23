@@ -243,7 +243,7 @@ struct ExportSendSheet: View {
     private func tileFace(_ symbol: String, _ title: String, on: Bool) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol).font(.title3.weight(.bold)).frame(height: 26).accessibilityHidden(true)
-            Text(title.tr).font(.subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+            Text(title.tr).font(.subheadline.weight(.bold)).lineLimit(title.tr.wordLines).minimumScaleFactor(0.8).multilineTextAlignment(.center)
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 78, maxHeight: .infinity)

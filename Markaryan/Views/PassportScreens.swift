@@ -479,8 +479,7 @@ private struct DiaryEditor: View {
                 PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }.disabled(clean.isEmpty)
             }
             .navigationTitle(draft.entry == nil ? "Новая запись" : "Изменить запись")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отменить") { dismiss() } } }
+            .windowBar("Отменить") { dismiss() }
             .interactiveDismissDisabled(clean != draft.text)
             .onAppear { if draft.entry == nil { typing = true } }
         }

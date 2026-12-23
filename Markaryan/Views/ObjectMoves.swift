@@ -123,8 +123,7 @@ struct ObjectPickerSheet: View {
         }
         .screenBackground()
         .navigationTitle(title.tr)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+        .windowBar("Отмена") { dismiss() }
     }
 }
 
@@ -209,7 +208,7 @@ struct LooseWorkPage: View {
         }
         .screenBackground()
         .navigationTitle("Без объекта")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Без объекта")
         .maketPinned {
             if !contents.isEmpty { PrimaryButton(title: "Перенести в объект", icon: "arrow.right") { moving = true } }

@@ -50,13 +50,13 @@ struct CreditsHistoryView: View {
                 if showArchive { archiveSection } else { historySection }
                 complainRow
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .screenBackground(mesh: false)
         .navigationTitle("На что ушли")
         .sheet(isPresented: $complain) { NavigationStack { SupportComposeView(topic: "paid", feature: lastSeen ?? "Кредиты") } }
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("На что ушли")
         .task { await start() }
         .refreshable { await reload() }

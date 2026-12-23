@@ -412,7 +412,7 @@ private struct HomeRoomTile<Picture: View>: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(verbatim: title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(2).minimumScaleFactor(0.85)
+            Text(verbatim: title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink).lineLimit(title.wordLines).minimumScaleFactor(0.85)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if let dot { Circle().fill(dot).frame(width: 8, height: 8).accessibilityLabel(Text(state.title.tr)) }
                 Text(verbatim: line).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(2)

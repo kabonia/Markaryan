@@ -78,7 +78,7 @@ struct LevelView: View {
     private func tall(_ size: CGSize) -> some View {
         let roomy = size.height >= 690
         return VStack(spacing: 0) {
-            topBar.padding(.bottom, 10)
+            topBar.padding(.horizontal, -4).padding(.bottom, 10)
             HStack(spacing: 8) { modes(row: false); soundButton }
                 .padding(.bottom, 14)
             instrument(wide: false)
@@ -89,22 +89,18 @@ struct LevelView: View {
             slopes.padding(.horizontal, -20).padding(.bottom, 12)
             HStack(spacing: 10) { buttons }.frame(maxWidth: 620)
         }
-        .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 10)
+        .padding(.horizontal, 20).padding(.bottom, 10)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func wide(_ size: CGSize) -> some View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                CircleGlassButton("chevron.left", label: "Назад", size: 52, action: leave)
+                CircleGlassButton("chevron.left", label: "Назад", action: leave)
                 modes(row: true)
                 soundButton
                 Button { Haptics.tap(); open(.accuracy) } label: {
-                    Text("Настроить").font(.callout.weight(.heavy)).foregroundStyle(Theme.ink)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.horizontal, 12).frame(minHeight: 52)
-                        .glassPanel(in: MaketPlate(), chip: true)
-                        .contentShape(Rectangle())
+                    Text("Настроить").font(.callout.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7).maketHeaderPill()
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.96))
             }
@@ -358,13 +354,7 @@ struct LevelView: View {
     /// Датчика нет или он молчит: честно и с выходом.
     private var noSensor: some View {
         VStack(spacing: 14) {
-            HStack(spacing: 10) {
-                CircleGlassButton("chevron.left", label: "Назад", size: 52, action: leave)
-                Text("Уровень").maketFont(21, .black, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityAddTraits(.isHeader)
-                Color.clear.frame(width: 52, height: 1)
-            }
+            MaketTopBar(title: "Уровень".tr, subtitle: "", back: leave) { EmptyView() }
             if model.sensor == .missing {
                 MaketEmptyState(symbol: "level.fill", title: "Здесь нет датчика наклона",
                                 text: "Уровень работает на iPhone: он сам чувствует, как лежит. На этом устройстве такого датчика нет.",

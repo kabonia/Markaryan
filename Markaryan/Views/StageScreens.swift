@@ -183,12 +183,6 @@ struct StageScreenView: View {
         let deal = blank ? Deal(title: "Добавить комнату", icon: "plus", place: .addRoom) : main(path)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: stage.title.tr, subtitle: String(format: "Этап %lld из %lld".tr, stage.number, MaketStage.allCases.count),
-                            back: { dismiss() }) {
-                    Button { open(.repairPath) } label: { Label("Путь ремонта", systemImage: "list.number") }
-                    Button { open(.send) } label: { Label("Отправить", systemImage: "square.and.arrow.up") }
-                    Button { open(.files) } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
-                }
                 MaketStageDots(path: path, selected: $stage)
                     .padding(14)
                     .softCard()
@@ -205,6 +199,14 @@ struct StageScreenView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: stage.title.tr, subtitle: String(format: "Этап %lld из %lld".tr, stage.number, MaketStage.allCases.count),
+                        back: { dismiss() }) {
+                Button { open(.repairPath) } label: { Label("Путь ремонта", systemImage: "list.number") }
+                Button { open(.send) } label: { Label("Отправить", systemImage: "square.and.arrow.up") }
+                Button { open(.files) } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
+            }
         }
         .screenBackground()
         .maketPinned { PrimaryButton(title: deal.title, icon: deal.icon) { open(deal.place) } }

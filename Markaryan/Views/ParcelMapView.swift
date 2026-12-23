@@ -225,12 +225,12 @@ struct ParcelMapView: View {
     private var header: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                CircleGlassButton("chevron.left", label: "Назад", size: 50, tone: .dark) { if changed { asksLeave = true } else { dismiss() } }
+                CircleGlassButton("chevron.left", label: "Назад", tone: .dark) { if changed { asksLeave = true } else { dismiss() } }
                 Text(shape == nil ? "Границы на карте" : "Поставьте участок на место")
                     .font(.headline.weight(.heavy)).foregroundStyle(Theme.onScene).lineLimit(2).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(Theme.darkGlass, in: MaketPlate(limit: 14))
-                CircleGlassButton("magnifyingglass", label: "Найти адрес", size: 50, tone: .dark) {
+                CircleGlassButton("magnifyingglass", label: "Найти адрес", tone: .dark) {
                     withAnimation(.snappy) { searching.toggle() }
                     typing = searching
                 }

@@ -40,14 +40,10 @@ struct SharedObjectSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    Text("Что видно по коду").windowTitleStyle()
-                    Spacer(minLength: 0)
-                    CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-                }
+                WindowHeader(title: "Что видно по коду")
                 SharedObjectLists(mine: mine)
             }
-            .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.bottom, 24)
             .readableWidth()
         }
         .screenBackground()

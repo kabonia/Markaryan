@@ -106,8 +106,8 @@ struct SpendForm: View {
         .scrollDismissesKeyboard(.interactively)
         .modifier(PinnedWhen(on: !isFix) { MoneySaveBar(title: isRest ? "Выделить трату" : "Сохранить", reason: reason) { save() } })
         .screenBackground()
-        .navigationTitle(title.tr).navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+        .navigationTitle(title.tr)
+        .windowBar("Отмена") { dismiss() }
         .navigationBarBackButtonHidden()
         .holdsScreen(isDirty)
         .interactiveDismissDisabled(isDirty)
@@ -318,8 +318,8 @@ struct ArticleForm: View {
             }
         }
         .maketPinned { MoneySaveBar(reason: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Впишите название" : nil) { save() } }
-        .navigationTitle(item.displayTitle).navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+        .navigationTitle(item.displayTitle)
+        .windowBar("Отмена") { dismiss() }
         .onAppear { load(item) }
         .navigationDestination(item: $editing) { SpendForm(line: $0, article: $0.record.itemID) }
         .navigationDestination(isPresented: $adding) { SpendForm(line: nil, article: id) }

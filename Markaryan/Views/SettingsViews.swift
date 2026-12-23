@@ -39,12 +39,12 @@ struct MaketSettingsView: View {
                     .buttonStyle(PressScaleStyle(scale: 0.98))
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .screenBackground()
         .navigationTitle(Text("Настройки"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Настройки")
         .sheet(isPresented: $showTextSize) { TextSizeHint() }
         .onChange(of: imperial) { _, value in Units.imperial = value; Haptics.selection() }
@@ -128,13 +128,13 @@ struct MaketNotificationsView: View {
                 quietCard
                 NotifyExtras()
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .screenBackground()
         .modifier(NotifyAskBar(shown: !asked) { ask() })
         .navigationTitle(Text("Уведомления"))
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Уведомления")
         .task { await reload() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in Task { await reload() } }
@@ -240,7 +240,7 @@ struct MaketPermissionsView: View {
                     .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 MaketButton(title: "Открыть Настройки", icon: "gearshape", primary: false, fill: true) { openPhoneSettings() }
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth(720)
         }
         .screenBackground()

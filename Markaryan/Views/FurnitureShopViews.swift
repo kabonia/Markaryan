@@ -134,14 +134,11 @@ struct FurnitureShopSheet: View {
                 actionSection
             }
             .navigationTitle("Подобрать товар")
-            .navigationBarTitleDisplayMode(.inline)
             .maketPinned {
                 PrimaryButton(title: "Сохранить", icon: "checkmark") { save(applySize: false) }
                     .maketDisabled(draft.hasProduct || photo != nil ? nil : "Вставьте ссылку, название или фото товара.", dims: false)
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
-            }
+            .windowBar { dismiss() }
             .onAppear(perform: load)
             .onChange(of: pickerItem) { _, value in loadPhoto(value) }
             .onChange(of: draft.url) { _, _ in guessStore() }
@@ -621,7 +618,7 @@ struct FurnitureShoppingListView: View {
             if !chosen.isEmpty { actions }
         }
         .navigationTitle("Мебель к покупке")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .overlay {
             if rooms.isEmpty {
                 MaketEmptyState(clip: "studio", title: "Мебели пока нет",

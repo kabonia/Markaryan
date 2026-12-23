@@ -81,12 +81,14 @@ struct WhoSeesView: View {
     private var scroll: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                header
                 messages
                 content
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
+        }
+        .maketHeader {
+            header
         }
         .refreshable { await access.load(id, store: store) }
     }
@@ -796,18 +798,14 @@ struct ObjectInviteSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    Text("Пригласить по коду").windowTitleStyle()
-                    Spacer(minLength: 0)
-                    CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
-                }
+                WindowHeader(title: "Пригласить по коду")
                 if let code { ready(code) } else { before }
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.bottom, 24)
             .readableWidth()
         }
         .maketPinned { mainButton }

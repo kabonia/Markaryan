@@ -145,7 +145,7 @@ struct RoomRenderViewer: View {
     private func dark(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
         Button { Haptics.tap(); action() } label: {
             Label(title.tr, systemImage: icon).font(.headline.weight(.bold)).foregroundStyle(Theme.onScene)
-                .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
+                .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85).multilineTextAlignment(.center)
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 52)
                 .background(Theme.darkGlass, in: MaketPlate())
                 .overlay(MaketPlate().strokeBorder(Theme.onScene.opacity(0.35), lineWidth: 1))
@@ -221,7 +221,6 @@ struct RoomVariantPage: View {
         let design = variant.proposal
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: String(format: "Вариант %lld".tr, variant.number), subtitle: plan.name.tr + " · " + design.style.tr, back: { dismiss() }) { menu(plan) }
                 RoomVariantPictures(variant: variant) { shown = $0 }
                 about(design)
                 RoomVariantFinishes(design: design)
@@ -232,6 +231,9 @@ struct RoomVariantPage: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: String(format: "Вариант %lld".tr, variant.number), subtitle: plan.name.tr + " · " + design.style.tr, back: { dismiss() }) { menu(plan) }
         }
         .scrollIndicators(.hidden)
         .screenBackground()
@@ -553,7 +555,6 @@ struct RoomComparePage: View {
         let result = DesignComparison.make(a.proposal, b.proposal) { prices[$0.id] }
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Сравнить".tr, subtitle: plan.name.tr, back: { dismiss() }) { EmptyView() }
                 HStack(alignment: .top, spacing: 10) {
                     column(a, plan, other: b) { left = $0 }
                     column(b, plan, other: a) { right = $0 }
@@ -568,6 +569,9 @@ struct RoomComparePage: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Сравнить".tr, subtitle: plan.name.tr, back: { dismiss() }) { EmptyView() }
         }
         .scrollIndicators(.hidden)
         .screenBackground()

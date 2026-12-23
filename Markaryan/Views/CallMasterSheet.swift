@@ -210,7 +210,7 @@ struct CallMasterSheet: View {
                     }
                     if searching { NoMasterSection(scope: scope, trade: trade, message: partnerMessage) }
                 }
-                .padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 28)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 28)
                 .readableWidth(720)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -218,10 +218,7 @@ struct CallMasterSheet: View {
             .maketPinned { sendBar }
             .holdsScreen(custom != nil || (useNew && !(newName + newPhone).isEmpty))
             .navigationTitle("Задание мастеру")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
-            }
+            .windowBar(shown: !embedded) { dismiss() }
             .task { await locateArea() }
         }
         .tint(Theme.accent)

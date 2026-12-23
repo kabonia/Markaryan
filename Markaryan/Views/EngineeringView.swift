@@ -547,7 +547,6 @@ struct EngineeringScreen: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 4)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             // Раскрытая карточка и подсказка режима не должны каждый раз менять масштаб плана: берём верх без них.
             if mode == .look && selection == nil && free { topHeight = height }

@@ -386,7 +386,7 @@ struct MaketManualRoomView: View {
             MaketStageProgress(count: Step.allCases.count, current: step.rawValue)
             if step == .shape { shapeStep } else { drawing; bottom }
         }
-        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
+        .padding(.horizontal, 16).padding(.bottom, 8)
         .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()

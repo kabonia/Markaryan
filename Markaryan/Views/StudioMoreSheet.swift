@@ -24,23 +24,13 @@ struct StudioMoreSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Ещё").maketFont(27, .black, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.ink)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(subtitle).maketFont(15, .regular, relativeTo: .subheadline).foregroundStyle(Theme.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 8)
-                    CircleGlassButton("xmark", label: "Закрыть", size: 44) { dismiss() }
-                }
+                WindowHeader(title: "Ещё", note: subtitle)
                 MaketClipShelf(items: tiles, columns: tiles.count)
                 if rooms { furnitureRows }
                 fileRows
                 studioRows
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 22)
+            .padding(.horizontal, 20)
             .padding(.bottom, 28)
         }
         .scrollIndicators(.hidden)

@@ -598,8 +598,7 @@ struct RoomScanView: View {
                 }
             }
             .navigationTitle("Что нашли")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { showFound = false } } }
+            .windowBar { showFound = false }
         }
         .presentationDetents([.medium, .large])
     }

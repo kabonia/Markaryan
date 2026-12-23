@@ -113,8 +113,7 @@ struct PriceRequestSheet: View {
         .screenBackground()
         .maketPinned { bar }
         .navigationTitle("Что увидят мастера")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() }.disabled(busy) } }
+        .windowBar("Отмена", disabled: busy) { dismiss() }
         .holdsScreen(busy || (source == .own && !(draft?.lines.isEmpty ?? true)))
         .helperScreen("Что увидят мастера")
     }
@@ -306,7 +305,6 @@ struct TendersListView: View {
         let groups = board
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Сравнить цены мастеров".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu }
                 if center.isOffline { TenderOfflineNote() }
                 if center.tenders.isEmpty && groups.isEmpty {
                     MaketEmptyState(clip: "crew", title: "Кто сколько возьмёт за работу?",
@@ -322,6 +320,9 @@ struct TendersListView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Сравнить цены мастеров".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu }
         }
         .screenBackground()
         .maketPinned { PrimaryButton(title: "Новый запрос цен", icon: "plus") { request = PriceRequest() } }
@@ -642,7 +643,6 @@ struct TenderDetailView: View {
     private var loading: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Цены мастеров".tr, subtitle: "", trailingCaption: "Закрыть", trailingAction: leave, back: leave) { EmptyView() }
                 if center.error == nil { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) } else {
                     MaketEmptyState(symbol: "wifi.slash", title: "Не загрузилось", text: center.error ?? "", button: "Повторить", icon: "arrow.clockwise") {
                         Task { _ = await center.load(tenderID) }
@@ -651,6 +651,9 @@ struct TenderDetailView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Цены мастеров".tr, subtitle: "", trailingCaption: "Закрыть", trailingAction: leave, back: leave) { EmptyView() }
         }
         .screenBackground()
     }
@@ -676,7 +679,6 @@ struct TenderDetailView: View {
     private func page(_ tender: Tender) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Цены мастеров".tr, subtitle: tender.title.tr, back: leave) { menu(tender) }
                 if center.isOffline { TenderOfflineNote() }
                 head(tender)
                 if let error = center.error, !center.isOffline { Text(error.tr).font(.subheadline).foregroundStyle(Theme.danger) }
@@ -685,6 +687,9 @@ struct TenderDetailView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Цены мастеров".tr, subtitle: tender.title.tr, back: leave) { menu(tender) }
         }
         .screenBackground()
         .refreshable { _ = await center.load(tenderID) }

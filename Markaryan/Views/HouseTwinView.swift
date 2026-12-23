@@ -177,7 +177,7 @@ struct HouseOutsideView: View {
     var body: some View {
         GeometryReader { box in
             VStack(spacing: 0) {
-                topBar.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
+                topBar.padding(.horizontal, 16).padding(.bottom, 8)
                 hero.frame(height: heroHeight(box.size.height))
                 content
             }

@@ -101,7 +101,6 @@ struct AcceptanceActView: View {
         let lines = store.objectWorks.lines(of: act)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Акт приёмки".tr, subtitle: act.room + " · " + (act.signedAt.map(WorksWaiting.day) ?? "не подписан".tr), back: { dismiss() }) { menu(act) }
                 if act.refused { refused(act) }
                 sheet(act)
                 if !lines.isEmpty { remarks(lines, act) }
@@ -116,6 +115,9 @@ struct AcceptanceActView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Акт приёмки".tr, subtitle: act.room + " · " + (act.signedAt.map(WorksWaiting.day) ?? "не подписан".tr), back: { dismiss() }) { menu(act) }
         }
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()

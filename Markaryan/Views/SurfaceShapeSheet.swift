@@ -167,8 +167,7 @@ struct SurfaceShapeSheet: View {
             .screenBackground()
             .helperScreen("Площадь по форме")
             .navigationTitle(Text("Площадь по форме"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .windowBar { dismiss() }
             .fullScreenCover(isPresented: $camera) { SurfaceCaptureView(kind: kind) { apply($0) } }
             .onChange(of: texts) { _, _ in meshArea = nil; captureNote = nil }
             .onChange(of: pointsText) { _, _ in meshArea = nil }

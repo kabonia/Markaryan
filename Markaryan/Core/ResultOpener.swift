@@ -395,7 +395,7 @@ struct ResultScreen: View {
                 PhotoTourScreen(frames: frames, map: nil, title: title)
             }
         case .walk(let map, let title): WalkthroughView(map: map, bodies: nil, title: title)
-        case .gone: closable { ContentUnavailableView("Результат удалён", systemImage: "trash") }
+        case .gone: closable { MaketEmptyState(symbol: "trash", title: "Результат удалён", page: true) }
         }
     }
 
@@ -404,7 +404,7 @@ struct ResultScreen: View {
             DrawingPDFView(url: url)
                 .ignoresSafeArea(edges: .bottom)
                 .navigationTitle(Text(verbatim: title))
-                .navigationBarTitleDisplayMode(.inline)
+                .pageTitleMode()
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel(Text("Отправить"))
@@ -415,7 +415,7 @@ struct ResultScreen: View {
 
     private func closable<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         NavigationStack {
-            content().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            content().windowBar { dismiss() }
         }
     }
 }

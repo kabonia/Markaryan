@@ -373,7 +373,7 @@ private struct RoomFrame<Bar: View, Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            bar.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 2)
+            bar.padding(.horizontal, 16).padding(.bottom, 6)
             GeometryReader { box in
                 let full = tab == .dims ? Self.tall(box.size.height) : RoomHead.strip
                 ScrollViewReader { page in

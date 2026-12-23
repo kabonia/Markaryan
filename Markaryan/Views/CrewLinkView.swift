@@ -58,13 +58,13 @@ struct CrewLinkView: View {
 
     private func gone(title: String, text: String) -> some View {
         VStack(spacing: 16) {
-            CrewBar(subtitle: "", back: back)
             Spacer(minLength: 0)
             MaketEmptyState(symbol: "person.crop.circle.badge.questionmark", title: title, text: text)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16).padding(.top, 4)
+        .padding(.horizontal, 20)
         .readableWidth()
+        .maketHeader { CrewBar(subtitle: "", back: back) }
         .screenBackground()
     }
 }
@@ -74,21 +74,7 @@ private struct CrewBar: View {
     let subtitle: String
     let back: () -> Void
 
-    var body: some View {
-        HStack(spacing: 10) {
-            CircleGlassButton("chevron.left", label: "Назад", size: 52, action: back)
-            VStack(spacing: 0) {
-                Text("Ссылка мастеру").maketFont(21, .black, relativeTo: .title3).tracking(-0.6).foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                if !subtitle.isEmpty { Text(verbatim: subtitle).font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted) }
-            }
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            Color.clear.frame(width: 52, height: 1)
-        }
-        .frame(minHeight: 54)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    }
+    var body: some View { MaketTopBar(title: "Ссылка мастеру".tr, subtitle: subtitle, back: back) { EmptyView() } }
 }
 
 // MARK: - Кому ссылка
@@ -105,7 +91,6 @@ private struct CrewLinkPeople: View {
         let masters = store.masters
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                CrewBar(subtitle: store.projectDisplayName, back: back)
                 if masters.isEmpty {
                     MaketEmptyState(clip: "crew", title: "Мастера пока нет",
                                     text: "Добавьте мастера в команду — и отправьте ему ссылку: он пришлёт фото и отметит «Готово» прямо из браузера.",
@@ -123,9 +108,10 @@ private struct CrewLinkPeople: View {
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 30)
             .readableWidth()
         }
+        .maketHeader { CrewBar(subtitle: store.projectDisplayName, back: back) }
         .screenBackground()
     }
 }
@@ -180,17 +166,27 @@ private struct CrewLinkPage: View {
         let inside = content()
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) { inside }
-                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 30)
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 30)
                 .readableWidth()
         }
+        .maketHeader { header }
         .screenBackground()
+    }
+
+    /// «Обновить» — когда ссылка уже есть: до неё обновлять нечего.
+    @ViewBuilder private var header: some View {
+        if let link, inbox.memory[link.key] != nil {
+            MaketTopBar(title: "Ссылка мастеру".tr, subtitle: member.name, trailingCaption: "Обновить",
+                        trailingAction: { Task { await inbox.update(link) } }, back: back) { EmptyView() }
+        } else {
+            CrewBar(subtitle: member.name, back: back)
+        }
     }
 
     // MARK: До создания
 
     @ViewBuilder private var before: some View {
         let old = inbox.support == .old
-        CrewBar(subtitle: member.name, back: back)
         if closed { CrewNotice(symbol: "checkmark", text: "Ссылка закрыта. Всё, что мастер прислал, осталось в объекте.", tint: Theme.success) }
         CrewHero(clip: "crew",
                  title: old ? "Мастер увидит свои работы в браузере" : "Мастер ответит прямо с телефона",
@@ -249,11 +245,6 @@ private struct CrewLinkPage: View {
         let reports = store.objectWorks.reports.filter { $0.crew == link.id }.sorted { $0.date > $1.date }
         let first = handed.first { store.waitsForOwner($0) }?.id
 
-        if known == nil {
-            CrewBar(subtitle: member.name, back: back)
-        } else {
-            MaketTopBar(title: "Ссылка мастеру".tr, subtitle: member.name, trailingCaption: "Обновить", trailingAction: { Task { await inbox.update(link) } }, back: back) { EmptyView() }
-        }
         status(link, known, quiet: first != nil || !fixed.isEmpty)
         if known?.closing == true, !closing {
             CrewNotice(symbol: "wifi.slash", text: "Ссылка закроется, как только появится интернет.", tint: Theme.warning, button: "Не закрывать") { inbox.keepOpen(link) }

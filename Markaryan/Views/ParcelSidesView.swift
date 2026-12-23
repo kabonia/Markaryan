@@ -62,7 +62,7 @@ struct ParcelSidesView: View {
                 }
                 mirror
             }
-            .padding(.horizontal, 16).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.bottom, 24)
             .readableWidth()
         }
         .scrollDismissesKeyboard(.interactively)
@@ -78,16 +78,7 @@ struct ParcelSidesView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Стороны участка").screenTitleStyle().accessibilityAddTraits(.isHeader)
-                Text("Идите вдоль забора от угла к углу и записывайте длины.").captionStyle()
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            CircleGlassButton("xmark", label: "Закрыть") { if draft != first { asksLeave = true } else { dismiss() } }
-        }
-        .padding(.top, 18)
+        WindowHeader(title: "Стороны участка", note: "Идите вдоль забора от угла к углу и записывайте длины.") { if draft != first { asksLeave = true } else { dismiss() } }
     }
 
     // MARK: Чертёж

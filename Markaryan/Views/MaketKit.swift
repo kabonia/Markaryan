@@ -157,6 +157,8 @@ struct NikaCapsule: View {
 
 /// Шапка внутреннего экрана: «‹», по центру название со стрелкой («Гостиная · 18,4 м² ⌄») и подпись, справа «Ещё».
 /// «Назад» — круг 44, «Ещё» — капсула той же высоты, как системные кнопки iOS 26; название — прямо на фоне, без плашки.
+/// Стоит там же, где системная шапка: сразу под строкой состояния, в листе — ниже его ручки. Своих отступов сверху экран не
+/// добавляет; над прокруткой её ставит `maketHeader`.
 struct MaketTopBar<Menu: View>: View {
     let title: String
     let subtitle: String
@@ -168,17 +170,29 @@ struct MaketTopBar<Menu: View>: View {
     let back: () -> Void
     var titleAction: (() -> Void)? = nil
     @ViewBuilder var menu: () -> Menu
+    @State private var inSheet = false
+    @Environment(\.openIntro) private var openIntro
 
     var body: some View {
         MaketTopBarLayout(gap: 8) {
             CircleGlassButton("chevron.left", label: "Назад", action: back)
-            Button { titleAction?() } label: { titleFace }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-                .disabled(titleAction == nil)
+            titleControl
             trailingControl
         }
-        .frame(minHeight: 54)
+        .frame(minHeight: MaketRound.side)
+        .padding(.top, inSheet ? 16 : 0)
+        .background { SheetProbe { inSheet = $0 }.accessibilityHidden(true) }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    /// Название с ⌄ нажимается, без неё — просто заголовок.
+    @ViewBuilder private var titleControl: some View {
+        if let titleAction {
+            Button { Haptics.tap(); titleAction() } label: { titleFace }
+                .buttonStyle(PressScaleStyle(scale: 0.98))
+        } else {
+            titleFace.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+        }
     }
 
     private var titleFace: some View {
@@ -195,7 +209,7 @@ struct MaketTopBar<Menu: View>: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .frame(minHeight: 48)
+        .frame(minHeight: MaketRound.side)
         .contentShape(Rectangle())
     }
 
@@ -208,7 +222,10 @@ struct MaketTopBar<Menu: View>: View {
             // Дел справа нет — и пустой кнопки «Ещё» нет.
             Color.clear.frame(width: 48, height: 48).accessibilityHidden(true)
         } else {
-            SwiftUI.Menu { menu() } label: { trailingFace }
+            SwiftUI.Menu {
+                menu()
+                if let openIntro { Button { openIntro() } label: { Label("Как работает", systemImage: "questionmark.circle") } }
+            } label: { trailingFace }
         }
     }
 
@@ -217,6 +234,58 @@ struct MaketTopBar<Menu: View>: View {
             .font(.callout.weight(.heavy))
             .maketHeaderPill()
             .fixedSize()
+    }
+}
+
+/// «Ещё» в системной полосе — словом, как в своих шапках, а не значком с точками.
+struct MaketMoreLabel: View {
+    var body: some View { Text("Ещё").font(.callout.weight(.heavy)).foregroundStyle(Theme.ink).frame(minWidth: 44, minHeight: 44) }
+}
+
+extension View {
+    /// Шапка страницы над прокруткой: «Назад» и «Ещё» всегда под рукой, содержимое уезжает под неё. Ставится на саму
+    /// прокрутку: `ScrollView { … }.maketHeader { MaketTopBar(…) }`.
+    func maketHeader<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            bar()
+                .padding(.horizontal, 16).padding(.bottom, 8)
+                .readableWidth()
+                .background { Theme.background.ignoresSafeArea(edges: .top) }
+        }
+    }
+}
+
+/// Стоит ли вид в листе: безопасной зоны сверху там нет, и шапке нужен свой отступ.
+private struct SheetProbe: UIViewRepresentable {
+    let found: (Bool) -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.found = found
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) { view.found = found }
+
+    final class ProbeView: UIView {
+        var found: (Bool) -> Void = { _ in }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            let sheet = isInSheet
+            DispatchQueue.main.async { [weak self] in self?.found(sheet) }
+        }
+
+        private var isInSheet: Bool {
+            var step: UIResponder? = self
+            while let now = step, !(now is UIViewController) { step = now.next }
+            guard var top = step as? UIViewController else { return false }
+            while let parent = top.parent { top = parent }
+            guard top.presentingViewController != nil else { return false }
+            return top.modalPresentationStyle == .pageSheet || top.modalPresentationStyle == .formSheet
+        }
     }
 }
 
@@ -249,9 +318,32 @@ private struct MaketTopBarLayout: Layout {
     }
 }
 
+/// Сегменты во всю ширину: поровну, пока каждое слово помещается; иначе длинному — больше места (`SegmentWidths`).
+struct SegmentRow: Layout {
+    var gap: CGFloat = 2
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes: [CGSize] = subviews.map { $0.sizeThatFits(.unspecified) }
+        let height = sizes.map(\.height).max() ?? 0
+        let ideal = sizes.map(\.width).reduce(0, +) + gap * CGFloat(max(0, sizes.count - 1))
+        return CGSize(width: proposal.width ?? ideal, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let ideals: [CGFloat] = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let widths = SegmentWidths.split(ideals, total: bounds.width - gap * CGFloat(max(0, ideals.count - 1)))
+        var x = bounds.minX
+        for (view, width) in zip(subviews, widths) {
+            view.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + gap
+        }
+    }
+}
+
 // MARK: Сегменты «2D | 3D», «3D | Фото | Как станет»
 
-/// Графитовая плашка с сегментами; выбранный — жёлтый с чёрным. `fill` — во всю ширину (вкладки страницы комнаты).
+/// Графитовая плашка с сегментами; выбранный — жёлтый с чёрным. `fill` — во всю ширину (вкладки страницы комнаты): место
+/// делится по длине слов, размер букв у всех сегментов один.
 struct MaketSegments<Value: Hashable>: View {
     @Binding var selection: Value
     /// (значение, русский ключ, значок)
@@ -260,10 +352,15 @@ struct MaketSegments<Value: Hashable>: View {
     @Namespace private var space
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(items.indices, id: \.self) { index in
-                let item = items[index]
-                segment(item.0, title: item.1, icon: item.2)
+        Group {
+            if fill {
+                ViewThatFits(in: .horizontal) {
+                    SegmentRow { segments(15) }
+                    SegmentRow { segments(14) }
+                    SegmentRow { segments(13) }
+                }
+            } else {
+                HStack(spacing: 2) { segments(16) }
             }
         }
         .padding(5)
@@ -271,7 +368,14 @@ struct MaketSegments<Value: Hashable>: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
-    private func segment(_ value: Value, title: String, icon: String?) -> some View {
+    private func segments(_ size: CGFloat) -> some View {
+        ForEach(items.indices, id: \.self) { index in
+            let item = items[index]
+            segment(item.0, title: item.1, icon: item.2, size: size)
+        }
+    }
+
+    private func segment(_ value: Value, title: String, icon: String?, size: CGFloat) -> some View {
         let on = value == selection
         return Button {
             Haptics.selection()
@@ -279,7 +383,7 @@ struct MaketSegments<Value: Hashable>: View {
         } label: {
             HStack(spacing: 6) {
                 if let icon { Image(systemName: icon).font(.subheadline.weight(.bold)) }
-                Text(title.tr).font((fill ? Font.subheadline : Font.callout).weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title.tr).maketFont(size, .heavy, relativeTo: fill ? .subheadline : .callout).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(on ? Theme.onAccent : Theme.onBar)
             .padding(.horizontal, fill ? 4 : 16)

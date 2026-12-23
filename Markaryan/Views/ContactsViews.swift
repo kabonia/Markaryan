@@ -562,8 +562,7 @@ struct CallRecapSheet: View {
                 if isEmpty { MaketDisabledReason("Впишите, о чём договорились, или отметьте срок") }
             }
             .navigationTitle(Text(verbatim: call.name))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Не нужно") { skip() } } }
+            .windowBar("Не нужно") { skip() }
             .holdsScreen(!isEmpty)
             .interactiveDismissDisabled(!isEmpty)
             .task {
@@ -698,8 +697,7 @@ struct ContactEditorView: View {
                 }
             }
             .navigationTitle((isNew ? "Новый контакт" : "Изменить контакт").tr)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .windowBar("Отмена") { dismiss() }
             .maketPinned {
                 PrimaryButton(title: "Сохранить", icon: "checkmark") { save() }.disabled(!canSave)
                 if !canSave { MaketDisabledReason("Впишите имя или телефон") }

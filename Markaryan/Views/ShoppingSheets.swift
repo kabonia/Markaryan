@@ -206,8 +206,8 @@ struct ShoppingAddSheet: View {
                 }
             }
             .maketPinned { MoneySaveBar(title: code == nil ? "Добавить в список" : "Положить в корзину", icon: code == nil ? "plus" : "cart", reason: reason) { save() } }
-            .navigationTitle("Новый товар").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .navigationTitle("Новый товар")
+            .windowBar("Отмена") { dismiss() }
             .onAppear { focused = true }
         }
         .presentationDetents([.medium, .large])
@@ -266,8 +266,8 @@ struct ShoppingItemEditor: View {
                 }
             }
             .maketPinned { MoneySaveBar(reason: hasName ? nil : "Впишите название") { save() } }
-            .navigationTitle("Товар").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .navigationTitle("Товар")
+            .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.large])
     }

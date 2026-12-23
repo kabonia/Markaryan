@@ -33,8 +33,7 @@ struct VoiceContactSheet: View {
             }
             .screenBackground(mesh: false)
             .navigationTitle(title(one))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { close() } } }
+            .windowBar { close() }
             .sheet(isPresented: $findMaster) { CallMasterSheet(scope: scope) }
         }
     }

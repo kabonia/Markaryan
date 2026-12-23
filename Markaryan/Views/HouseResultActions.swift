@@ -178,8 +178,7 @@ struct HouseSendSheet: View {
             }
             .screenBackground()
             .navigationTitle("Отправить дом")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .windowBar { dismiss() }
             .sheet(item: $file) { ActivityShareSheet(items: [$0.url]) }
         }
         .presentationDetents([.medium, .large])

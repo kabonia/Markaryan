@@ -44,11 +44,6 @@ struct RoomWallPage: View {
         let photos = store.projectPhotos.filter { $0.roomID == planID && $0.wall == wall }
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: MaketWalls.title(wall, length: shown.length), subtitle: plan.name.tr + " · " + shown.mark.title.tr, back: { dismiss() }) {
-                    Button { send(plan, shown) } label: { Label("Отправить схему", systemImage: "paperplane") }
-                    Button { open(.room(planID)) } label: { Label("Открыть комнату", systemImage: "square.split.bottomrightquarter") }
-                    Button { open(.networksRoom(planID)) } label: { Label("Электрика и трубы", systemImage: "bolt.horizontal") }
-                }
                 drawing(plan, shown)
                 MaketSegments(selection: $side, items: [(.wall, "Стена", nil), (.inside, "Внутри стены", nil)], fill: true)
                 if side == .wall { outside(plan, shown) } else { inside(shown) }
@@ -56,6 +51,13 @@ struct RoomWallPage: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: MaketWalls.title(wall, length: shown.length), subtitle: plan.name.tr + " · " + shown.mark.title.tr, back: { dismiss() }) {
+                Button { send(plan, shown) } label: { Label("Отправить схему", systemImage: "paperplane") }
+                Button { open(.room(planID)) } label: { Label("Открыть комнату", systemImage: "square.split.bottomrightquarter") }
+                Button { open(.networksRoom(planID)) } label: { Label("Электрика и трубы", systemImage: "bolt.horizontal") }
+            }
         }
         .scrollIndicators(.hidden)
         .screenBackground()

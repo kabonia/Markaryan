@@ -842,7 +842,7 @@ private struct StudioCatalogTile: View {
         VStack(alignment: .leading, spacing: 4) {
             picture
             Text(title.tr).maketFont(13, .semibold, relativeTo: .footnote).foregroundStyle(selected ? Theme.accent : Theme.ink)
-                .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                .lineLimit(title.tr.wordLines).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let subtitle {
                 Text(subtitle.tr).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted).lineLimit(2)
@@ -958,7 +958,7 @@ private struct StudioPickView: View {
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(selected ? Theme.accent : Theme.hairline, lineWidth: selected ? 2 : 1))
                 Text(StudioPickText.name(pick)).maketFont(13, .semibold, relativeTo: .footnote)
                     .foregroundStyle(selected ? Theme.accent : Theme.ink)
-                    .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    .lineLimit(StudioPickText.name(pick).wordLines).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(StudioPickText.gridLine(pick)).maketFont(13, .medium, relativeTo: .footnote).foregroundStyle(Theme.muted)
                     .lineLimit(1).minimumScaleFactor(0.8)

@@ -17,10 +17,6 @@ struct DocumentsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                MaketTopBar(title: "Документы".tr, subtitle: store.projectDisplayName, back: { dismiss() }) {
-                    Button { open(.files) } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
-                    Button { open(.requisites) } label: { Label("Реквизиты", systemImage: "building.columns") }
-                }
                 if store.floorPlans.isEmpty { needRoom }
                 ForEach(ObjectDocs.sections(input), id: \.section) { part in
                     section(part.section, part.rows)
@@ -28,6 +24,12 @@ struct DocumentsView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Документы".tr, subtitle: store.projectDisplayName, back: { dismiss() }) {
+                Button { open(.files) } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
+                Button { open(.requisites) } label: { Label("Реквизиты", systemImage: "building.columns") }
+            }
         }
         .scrollIndicators(.hidden)
         .screenBackground()

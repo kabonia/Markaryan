@@ -203,8 +203,7 @@ private struct ModelRoomPicker: View {
             }
             .screenBackground()
             .navigationTitle("В какую комнату?")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .windowBar("Отмена") { dismiss() }
         }
         .presentationDetents([.medium, .large])
     }
@@ -1334,7 +1333,7 @@ struct PhotoModelView: View {
                 more
                 SaveToObjectButton(kind: .photoScan, id: item.id.uuidString, title: title, subtitle: item.createdAt.formatted(date: .abbreviated, time: .omitted))
             }
-            .padding(16)
+            .padding(.horizontal, 20).padding(.vertical, 16)
             .readableWidth()
         }
         .scrollIndicators(.hidden)
@@ -1350,7 +1349,7 @@ struct PhotoModelView: View {
                         Button { confirmRestore = true } label: { Label("Вернуть исходную модель", systemImage: "arrow.uturn.backward") }
                     }
                     Button(role: .destructive) { UndoCenter.shared.deleteModel(item, changed: onChange); dismiss() } label: { Label("Удалить модель", systemImage: "trash") }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: { MaketMoreLabel() }
                 .accessibilityLabel("Ещё")
             }
         }

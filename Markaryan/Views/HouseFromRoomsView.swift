@@ -488,7 +488,7 @@ struct HouseFromRoomsView: View {
             HouseRoomsStepper(step: step, done: model.progress.done) { target in
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { go(to: target) }
             }
-            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 10)
+            .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 10)
             content
                 .frame(maxHeight: .infinity)
                 .id(step)
@@ -556,7 +556,7 @@ struct HouseFromRoomsView: View {
                     HouseRoomsStepIntro(step: 3, showHow: $showHow)
                     HouseRoomsFacadeStep(model: model) { scanningHouse = true }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.bottom, 24)
                 .readableWidth()
             }
         case 4:
@@ -565,7 +565,7 @@ struct HouseFromRoomsView: View {
                     HouseRoomsStepIntro(step: 4, showHow: $showHow)
                     HouseRoomsStudioStep(model: model)
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.bottom, 24)
                 .readableWidth()
             }
         default:
@@ -574,7 +574,7 @@ struct HouseFromRoomsView: View {
                     HouseRoomsStepIntro(step: 1, showHow: $showHow)
                     HouseRoomsListStep(model: model, onAdd: { adding = true; open(.addRoom) }, onDemo: { model.loadDemo(assembled: false) })
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.bottom, 24)
                 .readableWidth()
             }
         }

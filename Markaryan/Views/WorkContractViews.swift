@@ -33,8 +33,6 @@ struct WorkContractsView: View {
         let contracts = store.contracts
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                MaketTopBar(title: "Договоры".tr, subtitle: store.inObject ? store.projectDisplayName : "", trailingCaption: "Образец",
-                            trailingAction: { showSample = true }, back: { dismiss() }) { EmptyView() }
                 if !store.inObject {
                     noObject
                 } else if contracts.isEmpty {
@@ -45,8 +43,12 @@ struct WorkContractsView: View {
                         .padding(.horizontal, 4)
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 28)
+            .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 28)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Договоры".tr, subtitle: store.inObject ? store.projectDisplayName : "", trailingCaption: "Образец",
+                        trailingAction: { showSample = true }, back: { dismiss() }) { EmptyView() }
         }
         .screenBackground()
         // На пустом экране жёлтая кнопка уже в карточке: второй такой же не ставим.
@@ -512,7 +514,7 @@ private struct ContractScreen: View {
                         .padding(.horizontal, 2)
                         fields(step)
                     }
-                    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 28)
+                    .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 28)
                     .readableWidth()
                 }
                 .scrollDismissesKeyboard(.interactively)
@@ -541,7 +543,7 @@ private struct ContractScreen: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 6)
+        .padding(.horizontal, 16).padding(.bottom, 6)
         .readableWidth()
     }
 

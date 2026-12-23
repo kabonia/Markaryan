@@ -216,7 +216,7 @@ private struct PlacePageModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             // Прямая привязка, без Binding(get:set:): со своей SwiftUI теряет анимацию перехода.
-            .navigationDestination(item: $page.next) { PlaceScreen(page: $0) }
+            .navigationDestination(item: $page.next) { PlaceScreen(page: $0).environment(\.windowTop, false).environment(\.openIntro, nil) }
             .environment(\.placePage, page)
             // VoiceOver, жест «Z»: у экранов со своей шапкой системной кнопки «Назад» нет.
             .accessibilityAction(.escape) { dismiss() }
@@ -244,7 +244,7 @@ struct OpenPlace {
 struct PlaceView: View {
     @StateObject private var page: PlacePage
     init(_ place: AppPlace) { _page = StateObject(wrappedValue: PlacePage(AppNavigator.shared.named(place))) }
-    var body: some View { PlaceScreen(page: page) }
+    var body: some View { PlaceScreen(page: page).environment(\.windowTop, false) }
 }
 
 /// Строка, плитка или кнопка, которая открывает место. На экране, открытом по‑старому (NavigationLink), страницы нет —
@@ -356,7 +356,7 @@ struct PlaceWindow: View {
 }
 
 /// Первая страница окна: у окон со своей крупной шапкой («Мои объекты», «Добавить комнату», «Отправить») системной полосы
-/// нет, у остальных — «Закрыть» слева.
+/// нет, у остальных — та же шапка системной полосой (`windowBar`).
 private struct WindowRoot: View {
     let page: PlacePage
     @Environment(\.dismiss) private var dismiss
@@ -364,15 +364,14 @@ private struct WindowRoot: View {
     private var ownHeader: Bool {
         switch page.place {
         case .objects, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad: return true
+        case .myFiles, .nikaSettings: return true // шапка страницы: «Назад» закрывает окно
         default: return false
         }
     }
 
     var body: some View {
         PlaceScreen(page: page)
-            .toolbar {
-                if !ownHeader { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
-            }
+            .windowBar(shown: !ownHeader) { dismiss() }
             .toolbar(ownHeader ? .hidden : .automatic, for: .navigationBar)
             // Жест «назад» внутри окна — тот же, что во вкладках (EdgeSwipe).
             .background(FloatingTabBarStackInset(enabled: false).frame(width: 0, height: 0).accessibilityHidden(true))
@@ -421,19 +420,91 @@ private struct NextStepModifier<Screen: View>: ViewModifier {
     }
 }
 
-/// Шапка окна: название 27 одной строкой и «Закрыть» справа. Системной полосы над ней нет. Длинное название сжимается
-/// (`windowTitleStyle`).
+/// Шапка окна: название 27 одной строкой и «Закрыть» справа. Системной полосы над ней нет. Длинное название сжимается само
+/// (`windowTitleStyle`). У окон с системной полосой тот же вид даёт `windowBar`.
 struct WindowHeader: View {
     /// Русский ключ.
     let title: String
+    /// Пояснение под названием — русский ключ или уже готовая строка.
+    var note = ""
+    /// Имя товара или комнаты бывает длинным — ему две строки.
+    var lines = 1
+    /// Своё «Закрыть» (спросить про несохранённое); nil — просто закрыть окно.
+    var close: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(title.tr).windowTitleStyle().frame(maxWidth: .infinity, alignment: .leading)
-            CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 12) {
+                Text(title.tr).windowTitleStyle(lines: lines).frame(maxWidth: .infinity, alignment: .leading)
+                CircleGlassButton("xmark", label: "Закрыть") { if let close { close() } else { dismiss() } }
+            }
+            if !note.isEmpty { Text(note.tr).captionStyle().fixedSize(horizontal: false, vertical: true) }
         }
-        .padding(.top, 18)
+        .padding(.top, 16)
+    }
+}
+
+private struct WindowTopKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Первый экран окна: название крупно слева. У следующих страниц оно по центру, рядом с «Назад».
+    var windowTop: Bool {
+        get { self[WindowTopKey.self] }
+        set { self[WindowTopKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Шапка окна системной полосой — тот же вид, что у `WindowHeader`: название крупно слева, крестик справа.
+    /// `label` — что скажет VoiceOver («Отмена» у анкеты); `shown: false` — экран стоит страницей, у него обычная шапка.
+    /// `navigationBarTitleDisplayMode` рядом не ставить: вид названия выбирается здесь.
+    func windowBar(_ label: String = "Закрыть", shown: Bool = true, disabled: Bool = false, close: @escaping () -> Void) -> some View {
+        modifier(WindowBar(label: label, shown: shown, disabled: disabled, close: close))
+    }
+
+    /// Название экрана, который бывает и первым в окне, и обычной страницей.
+    func pageTitleMode() -> some View { modifier(PageTitleMode()) }
+}
+
+private struct WindowBar: ViewModifier {
+    let label: String
+    let shown: Bool
+    let disabled: Bool
+    let close: () -> Void
+    /// Крестик уже поставило само окно, а экран в нём — первый.
+    @Environment(\.windowTop) private var top
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.windowTop, shown || top)
+            .toolbarTitleDisplayMode(shown || top ? .inlineLarge : .inline)
+            .toolbar {
+                if shown {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { Haptics.tap(); close() } label: { WindowCloseFace() }
+                            .disabled(disabled)
+                            .accessibilityLabel(Text(label.tr))
+                    }
+                }
+            }
+    }
+}
+
+private struct PageTitleMode: ViewModifier {
+    @Environment(\.windowTop) private var top
+    func body(content: Content) -> some View { content.toolbarTitleDisplayMode(top ? .inlineLarge : .inline) }
+}
+
+/// Крестик в системной полосе: на iOS 26 круг под ним рисует сама система, раньше — мы.
+private struct WindowCloseFace: View {
+    var body: some View {
+        if #available(iOS 26, *) {
+            Image(systemName: "xmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.ink)
+        } else {
+            Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.ink)
+                .frame(width: 34, height: 34).background(Theme.panel, in: MaketRound())
+        }
     }
 }
 

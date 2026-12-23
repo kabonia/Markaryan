@@ -20,7 +20,6 @@ struct WorkScheduleMaketView: View {
         let items = self.items
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "График".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu(items) }
                 if items.isEmpty {
                     MaketEmptyState(clip: "cal", title: "Графика пока нет", text: "Соберём его из сметы комнат: этапы и сроки встанут сами. Или добавьте работы вручную.")
                 } else {
@@ -39,6 +38,9 @@ struct WorkScheduleMaketView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "График".tr, subtitle: store.projectDisplayName, back: { dismiss() }) { menu(items) }
         }
         .screenBackground()
         .maketPinned {
@@ -464,8 +466,7 @@ struct WorkItemEditor: View {
                 if empty { MaketDisabledReason("Напишите, что делаем") }
             }
             .navigationTitle(Text(isNew ? "Новая работа" : "Изменить работу"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .windowBar("Отмена") { dismiss() }
             .holdsScreen(item != start)
             .interactiveDismissDisabled(item != start)
         }
@@ -559,10 +560,6 @@ struct WorkItemDetailView: View {
     private func content(_ item: WorkItem) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: item.title, subtitle: [item.place, days(item)].filter { !$0.isEmpty }.joined(separator: " · "), back: { dismiss() }) {
-                    Button { editing = item } label: { Label("Изменить", systemImage: "pencil") }
-                    Button(role: .destructive) { dismiss(); store.deleteWorkItem(itemID) } label: { Label("Удалить из графика", systemImage: "trash") }
-                }
                 // Мастер сдал работу по ссылке: «Принять» или «Ещё не готово»; сдавать нечего — места не занимает.
                 CrewDoneCard(id: item.id, titled: false)
                 state(item)
@@ -572,6 +569,12 @@ struct WorkItemDetailView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: item.title, subtitle: [item.place, days(item)].filter { !$0.isEmpty }.joined(separator: " · "), back: { dismiss() }) {
+                Button { editing = item } label: { Label("Изменить", systemImage: "pencil") }
+                Button(role: .destructive) { dismiss(); store.deleteWorkItem(itemID) } label: { Label("Удалить из графика", systemImage: "trash") }
+            }
         }
         .screenBackground()
         .maketPinned { footer(item) }

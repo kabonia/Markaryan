@@ -48,7 +48,7 @@ struct MaketObjectArchiveView: View {
         }
         .screenBackground()
         .navigationTitle("Архив")
-        .navigationBarTitleDisplayMode(.inline)
+        .pageTitleMode()
         .helperScreen("Архив")
         .deleteProjectSheet(item: $deleting)
         .onChange(of: store.objects.count) { _, _ in

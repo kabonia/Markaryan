@@ -51,7 +51,6 @@ struct ProjectTasksView: View {
         let groups = store.taskGroups()
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Задачи".tr, subtitle: store.projectDisplayName, trailingCaption: "Добавить", trailingAction: { create() }, back: { dismiss() }) { EmptyView() }
                 input
                 TaskReminderRow()
                 if people.count > 1 {
@@ -64,6 +63,9 @@ struct ProjectTasksView: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 40)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Задачи".tr, subtitle: store.projectDisplayName, trailingCaption: "Добавить", trailingAction: { create() }, back: { dismiss() }) { EmptyView() }
         }
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
@@ -220,11 +222,6 @@ struct TaskPage: View {
     private func content(_ task: ProjectTask) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: "Задача".tr, subtitle: task.status.title.tr, back: { dismiss() }) {
-                    Button { editing = true } label: { Label("Изменить", systemImage: "pencil") }
-                    Button { ContactActions.share([message(task)]) } label: { Label("Отправить", systemImage: "square.and.arrow.up") }
-                    Button(role: .destructive) { dismiss(); store.deleteTask(taskID) } label: { Label("Удалить задачу", systemImage: "trash") }
-                }
                 // Мастер сдал задачу по ссылке: «Принять» или «Ещё не готово».
                 CrewDoneCard(id: taskID, titled: false)
                 VStack(alignment: .leading, spacing: 10) {
@@ -242,6 +239,13 @@ struct TaskPage: View {
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
             .readableWidth()
+        }
+        .maketHeader {
+            MaketTopBar(title: "Задача".tr, subtitle: task.status.title.tr, back: { dismiss() }) {
+                Button { editing = true } label: { Label("Изменить", systemImage: "pencil") }
+                Button { ContactActions.share([message(task)]) } label: { Label("Отправить", systemImage: "square.and.arrow.up") }
+                Button(role: .destructive) { dismiss(); store.deleteTask(taskID) } label: { Label("Удалить задачу", systemImage: "trash") }
+            }
         }
         .screenBackground()
         .maketPinned {
@@ -437,8 +441,7 @@ struct ProjectTaskEditor: View {
                 if cleanTitle.isEmpty { MaketDisabledReason("Напишите, что сделать") }
             }
             .navigationTitle(isNew ? "Новая задача" : "Изменить задачу")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } } }
+            .windowBar("Отмена") { dismiss() }
             .holdsScreen(changed)
             .interactiveDismissDisabled(changed)
         }
