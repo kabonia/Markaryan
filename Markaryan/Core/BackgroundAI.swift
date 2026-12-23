@@ -46,7 +46,8 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
         configuration.sessionSendsLaunchEvents = true
         configuration.isDiscretionary = false
         configuration.timeoutIntervalForRequest = 330
-        configuration.timeoutIntervalForResource = 900
+        // Смету и макет дома ждём одним запросом до конца — до 15 минут.
+        configuration.timeoutIntervalForResource = 1200
         return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }()
 
@@ -208,16 +209,18 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
     // MARK: Notifications
 
     private static var asked = false
+    /// Запустили работу ИИ. Окном не спрашиваем: о готовом скажет карточка на экране блокировки, а «тихое» разрешение iPhone
+    /// даёт без вопроса — уведомление ляжет в список без звука. Вопрос — когда человек сам включит вид или поставит дату.
     static func askForNotificationsOnce() {
         guard !asked, !ScreenshotMode.active else { return }
         asked = true
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        Task { await NotifyPermission.quietly() }
     }
 
     /// Уведомление прямо сейчас; касание ведёт к самой вещи (`result`, nil — просто откроет приложение) — это весь путь для любой
     /// новости: ответ оператора, мастер прислал фото или назвал цену. `id` — номер события: то же ещё раз заменит прежнее, а не
-    /// придёт вторым. `kind` — вид из «Уведомлений» (Core/NotifyPrefs.swift); `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
-    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = nil, kind: NotifyKind = .ready, silent: Bool = false) {
+    /// придёт вторым. `kind` — вид из «Уведомлений» (Core/NotifyPrefs.swift), nil — ответ оператора; `silent` — без звука в любое время. У задач ИИ — `TaskNotice`.
+    static func notify(id: String = UUID().uuidString, title: String, body: String, result: ResultAddress? = nil, kind: NotifyKind? = .ready, silent: Bool = false) {
         let content = UNMutableNotificationContent()
         content.title = title.tr
         content.body = body.tr
@@ -238,6 +241,7 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
     /// `stage` — чем кончилось («Рендер готов · за 42 с»), уже переведено; nil — общими словами. `quiet` — без звука: о том же
     /// только что сказала карточка процесса на экране блокировки, а это останется в списке уведомлений.
     static func post(task id: String, title: String, stage: String?, failed: Bool, address: ResultAddress?, quiet: Bool = false) {
+        forgetPromise(id)
         guard UIApplication.shared.applicationState != .active else { return }
         let advice = (failed ? "Откройте — там причина и что можно сделать." : "Нажмите, чтобы открыть результат.").tr
         BackgroundAI.notify(id: ResultAddress.readyID(id), title: String(format: (failed ? "%@: не получилось" : "%@: готово").tr, title),
@@ -246,7 +250,36 @@ final class BackgroundAI: NSObject, URLSessionDataDelegate {
 
     /// Результат открыли или увидели в приложении — уведомление о нём больше не нужно.
     static func remove(task id: String) {
+        forgetPromise(id)
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [ResultAddress.readyID(id)])
+    }
+
+    // MARK: Запасное: «Смета, наверное, уже готова»
+
+    /// Когда встанет запасное уведомление задачи.
+    private static var promised: [String: Date] = [:]
+
+    /// Долгую работу считает сервер, а iOS может принести ответ поздно: на ожидаемое время с запасом ставим «наверное, готово —
+    /// проверьте». Настоящее уведомление встаёт на его место: номер у них один.
+    static func promise(task id: String, title: String, remaining: TimeInterval) {
+        guard SpareNotice.fits(id), !ScreenshotMode.active else { return }
+        let now = Date(), date = SpareNotice.date(remaining: remaining, now: now)
+        guard SpareNotice.moves(promised[id], to: date) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = SpareNotice.title(id).tr
+        content.body = title.isEmpty ? "Откройте — проверим.".tr : title + ". " + "Откройте — проверим.".tr
+        content.userInfo = [ResultAddress.notificationKey: ResultAddress(.process, id: id).url.absoluteString]
+        guard NotifyPrefs.configure(content, .ready, at: date) else { forgetPromise(id); return }
+        promised[id] = date
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(60, date.timeIntervalSince(now)), repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: ResultAddress.readyID(id), content: content, trigger: trigger))
+    }
+
+    /// Кончилось, остановили или удалили: обещать нечего. Приложение могли перезапустить — снимаем, даже если сами не ставили.
+    static func forgetPromise(_ id: String) {
+        guard SpareNotice.fits(id) else { return }
+        promised[id] = nil
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [ResultAddress.readyID(id)])
     }
 }
 
@@ -257,6 +290,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         defer { QAPerf.mark("delegate_launch_done") }
         UNUserNotificationCenter.current().delegate = self
         BackgroundAI.shared.reconnect()
+        BackgroundRefresh.register()
         // Удалённое, чьё «Отменить» не успело погаснуть до закрытия приложения, — доделать: оплаченное в «Оплаченные».
         DispatchQueue.global(qos: .utility).async { UndoTrash.sweep() }
         // Ответы ИИ, которые пришли без нас: разложить по местам, когда приложение на экране (сообщения — людям, а не фону).
@@ -300,7 +334,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     /// Уведомление пришло в открытое приложение. То, о чём оно, уже перед глазами (та самая переписка, тот самый платёж) — не мешаем.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let address = Self.address(notification.request)
-        Task { @MainActor in completionHandler(ShownResults.shows(address) ? [] : [.banner, .sound]) }
+        let id = notification.request.identifier
+        Task { @MainActor in
+            // «Смета, наверное, готова», а она на глазах ещё считается: ход видно на плашке.
+            let isRunning = TaskCenter.shared.running.contains { ResultAddress.readyID($0.id) == id }
+            completionHandler(isRunning || ShownResults.shows(address) ? [] : [.banner, .list, .sound])
+        }
     }
 
     private static func address(_ request: UNNotificationRequest) -> ResultAddress? {
@@ -371,99 +410,19 @@ enum AppAppearance {
 }
 
 
-/// Напоминания о задачах: накануне срока в 9:00, а у «Перезвонить» и «Приедет» — в свой час (когда — TaskMoments.swift).
+/// Звонок из напоминания о задаче и вопрос о разрешении. Сами напоминания ставит ReminderCenter, когда — TaskMoments.swift.
 enum TaskReminders {
-    private static var pending: DispatchWorkItem?
-    /// Последний список задач — чтобы поставить напоминания сразу после «Разрешить».
-    private static var last: [ProjectTask] = []
+    static let phoneKey = "phone"
 
-    /// Пересобирает напоминания по открытым задачам; частые правки склеиваются в один проход.
-    static func sync(_ tasks: [ProjectTask]) {
-        pending?.cancel()
-        last = tasks
-        let work = DispatchWorkItem { schedule(tasks) }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
-    }
-
-    /// Человек сам поставил срок задаче: тут и спросить разрешение (один раз). После ответа напоминания пересоберутся.
-    static func askIfNeeded() {
-        guard !ScreenshotMode.active else { return }
-        let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { settings in
-            guard settings.authorizationStatus == .notDetermined else { return }
-            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-                guard granted else { return }
-                DispatchQueue.main.async { sync(last) }
-            }
-        }
-    }
-
-    private static func schedule(_ tasks: [ProjectTask]) {
-        let center = UNUserNotificationCenter.current()
-        let now = Date()
-        let next = TaskMoments.nearest(tasks.filter { $0.status != .done }.map { task in
-            (item: task, moments: TaskMoments.list(due: task.dueDate, remindAt: task.remindAt, timed: task.timed == true,
-                                                   since: task.timeSetAt ?? task.createdAt, now: now))
-        })
-        center.getPendingNotificationRequests { requests in
-            // «maket.nikaHint.…» ставила подсказка на «Доме» — вторым уведомлением о той же задаче, и снять его было некому.
-            center.removePendingNotificationRequests(withIdentifiers: requests.map(\.identifier).filter {
-                $0.hasPrefix(prefix) || $0.hasPrefix("maket.nikaHint.")
-            })
-            guard !next.isEmpty else { return }
-            // Без вопроса: разрешения ещё не спрашивали — молча пропускаем (спросим, когда человек сам поставит срок).
-            center.getNotificationSettings { settings in
-                let status = settings.authorizationStatus
-                guard status == .authorized || status == .provisional || status == .ephemeral else { return }
-                center.setNotificationCategories([UNNotificationCategory(identifier: callCategory, actions: [
-                    UNNotificationAction(identifier: callAction, title: "Позвонить".tr, options: [.foreground])
-                ], intentIdentifiers: [])])
-                for entry in next { if let reminder = request(entry.item, entry.moment) { center.add(reminder) } }
-            }
-        }
-    }
-
-    private static let prefix = "task-"
-    private static let callCategory = "task.call", callAction = "task.call.phone", phoneKey = "phone"
-
-    /// nil — «Сроки задач» выключены в «Уведомлениях».
-    private static func request(_ task: ProjectTask, _ moment: TaskMoment) -> UNNotificationRequest? {
-        let content = UNMutableNotificationContent()
-        content.title = title(task, moment)
-        content.body = task.title
-        guard NotifyPrefs.configure(content, .tasks, at: moment.date) else { return nil }
-        // Позвонить можно прямо из уведомления — номер есть у «Перезвонить» и «Приедет».
-        if let phone = task.assigneePhone, PhoneRU.telURL(phone) != nil {
-            content.categoryIdentifier = callCategory
-            content.userInfo = [phoneKey: phone]
-        }
-        let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: moment.date)
-        // У приезда два напоминания: у второго свой номер, иначе оно заменило бы первое.
-        let id = prefix + task.id.uuidString + (moment.kind == .hourBefore ? "-hour" : "")
-        return UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
-    }
-
-    private static func title(_ task: ProjectTask, _ moment: TaskMoment) -> String {
-        let clock = task.clock.map { $0.formatted(date: .omitted, time: .shortened) }
-        switch moment.kind {
-        case .eve: return clock.map { String(format: "Завтра в %@".tr, $0) } ?? "Завтра срок задачи".tr
-        case .day: return "Сегодня срок задачи".tr
-        case .hourBefore: return clock.map { String(format: "Сегодня в %@".tr, $0) } ?? "Сегодня срок задачи".tr
-        case .exact:
-            // Слова общие: в общем объекте напоминание приходит и второму участнику, который его не ставил.
-            if task.remindAt == nil || task.remindAt == task.dueDate, let clock { return String(format: "Сегодня в %@".tr, clock) }
-            return "Напоминание".tr
-        }
-    }
+    /// Человек сам поставил срок задаче: тут и спросить разрешение (один раз). Разрешат — напоминания встанут сами.
+    static func askIfNeeded() { Task { await NotifyPermission.ask() } }
 
     /// Нажали «Позвонить» в уведомлении — номер для звонка; обычное касание — nil.
     static func callURL(_ response: UNNotificationResponse) -> URL? {
-        guard response.actionIdentifier == callAction else { return nil }
+        guard response.actionIdentifier == NotifyCategories.callAction else { return nil }
         return (response.notification.request.content.userInfo[phoneKey] as? String).flatMap(PhoneRU.telURL)
     }
 }
-
 
 /// Снимки экранов в CI (`-screenshotRoute`, только отладочная сборка): системный вопрос про уведомления не задаём —
 /// он закрывал бы экран на снимке. В выпуске всегда false.

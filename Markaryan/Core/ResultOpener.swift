@@ -35,7 +35,7 @@ import UIKit
         case .shops: return address.object == nil || address.object == AppStore.looseWorkID || workspace(address.object) != nil
         case .task: return id.flatMap(owner(ofTask:)) != nil
         case .work, .remark, .report, .act: return id.flatMap { owner(ofRecord: $0, address.place) } != nil
-        case .photos: return address.object == nil || workspace(address.object) != nil
+        case .photos, .screen: return address.object == nil || workspace(address.object) != nil
         case .houseScans, .ticket, .priceRequest, .process, .section: return true
         }
     }
@@ -82,6 +82,7 @@ import UIKit
         case .ticket: return .ticket(key)
         case .houseScans: return address.id.map { .house($0) }
         case .process: return .process(key)
+        case .screen: return address.screen
         case .section: return key == "smeta" ? .estimate : .tab(.design)
         case .answer: return answerPlace(key)
         case .task, .file, .render, .roomLook, .presentation, .film, .walk, .house: return nil
@@ -159,6 +160,7 @@ import UIKit
         case .photos, .saved: place = .files
         case .priceRequest: place = .comparePrices
         case .ticket: place = .support
+        case .screen: place = .tab(.home)
         default: place = .tab(.design)
         }
         go(place, object: address.object)

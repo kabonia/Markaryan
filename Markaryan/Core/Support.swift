@@ -73,10 +73,13 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         guard let at = t.lastManagerAt else { return false }
         return (seen[t.id] ?? "") < at
     }
+    /// Читал ли человек ответ оператора от этого времени.
+    func hasSeen(_ id: String, _ at: String) -> Bool { (seen[id] ?? "") >= at }
     func markSeen(_ t: SupportTicket) {
         var map = seen; map[t.id] = t.messages.last?.at ?? t.updatedAt
         seenRaw = (try? String(data: JSONEncoder().encode(map), encoding: .utf8)) ?? "{}"
         TaskCenter.shared.dismiss(Self.replyID(t))
+        NewsCenter.read(ResultAddress(.ticket, id: t.id))
         objectWillChange.send()
     }
 

@@ -536,6 +536,13 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C16A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift */; };
+		C15147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift */; };
+		C1D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift */; };
+		C18F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift */; };
+		C14D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift */; };
+		C18F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift */; };
+		C1F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift */; };
 		C190CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */; };
 		C17229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift */; };
 		C14BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift */; };
@@ -1068,6 +1075,13 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C26A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NotifyExtras.swift; sourceTree = "<group>"; };
+		C25147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReminderCenter.swift; sourceTree = "<group>"; };
+		C2D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/BackgroundRefresh.swift; sourceTree = "<group>"; };
+		C28F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NewsCenter.swift; sourceTree = "<group>"; };
+		C24D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ReminderPlan.swift; sourceTree = "<group>"; };
+		C28F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaTips.swift; sourceTree = "<group>"; };
+		C2F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NewsRules.swift; sourceTree = "<group>"; };
 		C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/AppTour.swift; sourceTree = "<group>"; };
 		C27229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/DesignRoot.swift; sourceTree = "<group>"; };
 		C24BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/HomeRoot.swift; sourceTree = "<group>"; };
@@ -1675,6 +1689,13 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C26A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift */,
+				C25147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift */,
+				C2D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift */,
+				C28F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift */,
+				C24D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift */,
+				C28F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift */,
+				C2F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift */,
 				C290CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift */,
 				C27229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift */,
 				C24BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift */,
@@ -2663,6 +2684,13 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C16A20C6A9B540F312C5FBD2 /* Markaryan/Views/NotifyExtras.swift in Sources */,
+				C15147BF3D890DDCBCD02042 /* Markaryan/Core/ReminderCenter.swift in Sources */,
+				C1D12A1CC772540763F44EE7 /* Markaryan/Core/BackgroundRefresh.swift in Sources */,
+				C18F2828BDD6F9FAF1A243A5 /* Markaryan/Core/NewsCenter.swift in Sources */,
+				C14D480C366394B7A67C71B0 /* Markaryan/Core/ReminderPlan.swift in Sources */,
+				C18F87812A32149A8B7FF3A6 /* Markaryan/Core/NikaTips.swift in Sources */,
+				C1F10AAABEDF03957A3D04DD /* Markaryan/Core/NewsRules.swift in Sources */,
 				C190CCBD0310AD89B1349859 /* Markaryan/Core/AppTour.swift in Sources */,
 				C17229B9291E123378CBEC8E /* Markaryan/Views/DesignRoot.swift in Sources */,
 				C14BE359D28C28FE28FB4CAF /* Markaryan/Views/HomeRoot.swift in Sources */,

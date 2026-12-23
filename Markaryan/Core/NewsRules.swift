@@ -185,6 +185,21 @@ struct WorksNews: Equatable {
     }
 
     private static func stamp(_ date: Date) -> Int { Int(date.timeIntervalSince1970) }
+
+    /// Больше стольких новостей сразу — телефон не дребезжит десять раз подряд.
+    static let limit = 4
+    static let moreID = "news-more"
+
+    /// Несколько новостей — каждая своим уведомлением; много — первые и одно на остальные, оно ведёт в «Работы».
+    static func digest(_ notes: [NewsNote], limit: Int = limit) -> [NewsNote] {
+        guard notes.count > limit else { return notes }
+        let rest = Array(notes.dropFirst(limit - 1))
+        // Остались одни сообщения — это «Сообщения мастеров»; есть сданная работа — «Приёмка».
+        let kind: NotifyKind = rest.contains { $0.kind == .acceptance } ? .acceptance : .crew
+        let more = NewsNote(id: moreID, kind: kind, title: String(format: "Ещё новости от мастеров: %lld".tr, rest.count),
+                            body: rest.map(\.title).joined(separator: ". ").crewShort(160), link: ResultAddress(.screen, id: "works"))
+        return Array(notes.prefix(limit - 1)) + [more]
+    }
 }
 
 extension DailyReport.Line {
@@ -263,6 +278,7 @@ struct NewsLedger: Codable, Equatable {
     /// Номера уведомлений о делах, которых больше нет: приняли, закрыли, прочитали — здесь или на другом телефоне.
     static func over(_ delivered: [String], current: [WorksNews]) -> [String] {
         let alive = Set(current.map(\.note.id))
+        if alive.isEmpty, delivered.contains(WorksNews.moreID) { return [WorksNews.moreID] + over(delivered.filter { $0 != WorksNews.moreID }, current: current) }
         return delivered.filter { id in ["news-done-", "news-fixed-", "news-say-"].contains(where: id.hasPrefix) && !alive.contains(id) }
     }
 }
@@ -283,6 +299,16 @@ enum RefreshPlan {
         let hour = calendar.component(.hour, from: date)
         guard hour >= night.from || hour < night.to else { return date }
         return calendar.nextDate(after: date, matching: DateComponents(hour: night.to, minute: 0, second: 0), matchingPolicy: .nextTime) ?? date
+    }
+}
+
+// MARK: Ответ на «дождись до конца»
+
+enum WaitAnswer {
+    /// Код сервер отправляет сразу, а чем кончилось, узнаёт потом: ошибку он пишет в самом ответе (`httpStatus`).
+    static func status(_ data: Data, http: Int) -> Int {
+        struct Late: Decodable { var httpStatus: Int? }
+        return (try? JSONDecoder().decode(Late.self, from: data))?.httpStatus ?? http
     }
 }
 

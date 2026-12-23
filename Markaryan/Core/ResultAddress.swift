@@ -54,6 +54,8 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case photos
         /// Что сейчас происходит с задачей (не получилось — причина и «Повторить»): id — номер задачи.
         case process
+        /// Экран без своей вещи — куда ведёт совет: id — имя из `ResultAddress.screens`, part — комната, object — объект.
+        case screen
         /// Честный раздел, когда самого результата нет: id — вид задачи (smeta, render, walk).
         case section
     }
@@ -88,7 +90,7 @@ struct ResultAddress: Codable, Hashable, Sendable {
         case .film: return "Смотреть ролик"
         case .walk: return "Гулять"
         case .planImage: return "Открыть план"
-        case .answer, .saved, .work, .remark, .report, .act, .priceRequest, .photos, .shops: return "Открыть"
+        case .answer, .saved, .work, .remark, .report, .act, .priceRequest, .photos, .shops, .screen: return "Открыть"
         case .payment: return "Открыть платёж"
         case .task: return "Открыть задачу"
         case .shopping: return "Открыть закупку"

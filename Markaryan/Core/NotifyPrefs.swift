@@ -82,6 +82,10 @@ enum NotifyPrefs {
     /// Своего переключателя у ответа оператора нет: человек сам спросил.
     static let operatorNote = "Ответ оператора приходит всегда, когда вы ему написали."
 
+    /// «Обновление контента» выключено в настройках iPhone.
+    static let refreshOffTitle = "Обновление в фоне выключено"
+    static let refreshOffDetail = "Новое от мастеров придёт, когда откроете приложение. Чтобы приходило само, включите «Обновление контента»."
+
     static let discreetTitle = "Без подробностей"
     static let discreetDetail = "без имён, сумм и текста — их видно только в приложении"
     /// Что написано в уведомлении, когда подробности скрыты.
@@ -156,13 +160,29 @@ enum NotifyPrefs {
 /// Разрешение iPhone. Спрашиваем, только когда человек сам включил вид уведомлений или поставил дату, — не при запуске и не
 /// вместе с работой ИИ.
 enum NotifyPermission {
-    /// nil — ещё не спрашивали.
+    /// nil — ещё не спрашивали. «Тихое» разрешение (`quietly`) — тоже не ответ: без звука напоминание о платеже не заметят.
     static func allowed() async -> Bool? {
-        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
-        case .notDetermined: return nil
+        switch await status() {
+        case .notDetermined, .provisional: return nil
         case .denied: return false
         default: return true
         }
+    }
+
+    /// Дойдёт ли хоть как‑нибудь, пусть и без звука: ставить ли напоминания.
+    static func reaches() async -> Bool {
+        let now = await status()
+        return now != .notDetermined && now != .denied
+    }
+
+    private static func status() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    /// Без окна на экране: iPhone кладёт такие уведомления в список молча, а под первым сам предлагает оставить или выключить.
+    static func quietly() async {
+        guard !ScreenshotMode.active, await status() == .notDetermined else { return }
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge, .provisional])
     }
 
     /// Спросить, если ещё не спрашивали. Разрешили — напоминания, которые ждали, встанут сразу. false — уведомления выключены.
