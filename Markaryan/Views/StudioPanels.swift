@@ -372,6 +372,8 @@ struct StudioFinishPanel: View {
                         }
                     }
             }
+            // Линия — край прокрутки: образцы уходят под «Кисть», а не обрываются сами.
+            Rectangle().fill(Theme.hairline).frame(height: 1).padding(.top, -12)
             Toggle(isOn: $studio.brush) {
                 Label {
                     VStack(alignment: .leading, spacing: 1) {

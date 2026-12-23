@@ -118,7 +118,7 @@ struct AppSearchView: View {
         let own = AppCatalog.calculatorShelf.map { item -> MaketGlassFunction in
             MaketGlassFunction(id: "calc-" + item.clip, icon: item.clip, title: item.title, note: "") { open(.calculator(item.kind.rawValue)) }
         }
-        return own + [MaketGlassFunction(id: "calc-all", icon: "calc", title: "Все калькуляторы", note: "") { open(.calculators) }]
+        return own + [MaketGlassFunction(id: "calc-all", icon: "calc", title: "Все", note: "") { open(.calculators) }]
     }
 
     /// Примеры — пока человек ещё ничего не искал: каждый что‑то находит и на новом телефоне.

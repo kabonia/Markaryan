@@ -558,13 +558,17 @@ struct HouseScanRow: View {
 struct HouseStatesDemo: View {
     private var scans: [HouseScanRemote] {
         let day = "2026-12-14T10:00:00Z"
-        var working = HouseScanRemote(id: "demo-1", status: "processing", createdAt: day)
+        var working = HouseScanRemote(id: "demo-1", status: "processing", createdAt: Date().addingTimeInterval(-70).ISO8601Format())
         working.progress = 0.4
         return [working, HouseScanRemote(id: "demo-2", status: "ready", createdAt: day, result: DemoContent.house()),
                 HouseScanRemote(id: "demo-3", status: "failed", createdAt: day)]
     }
 
     var body: some View {
+        NavigationStack { page.navigationTitle("Дом снаружи").windowBar {} }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HouseWaitCard(scan: scans[0])

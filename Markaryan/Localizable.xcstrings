@@ -445290,6 +445290,29 @@
           }
         }
       }
+    },
+    "Идёт больше суток": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running for over a day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lleva más de un día en curso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已进行超过一天"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

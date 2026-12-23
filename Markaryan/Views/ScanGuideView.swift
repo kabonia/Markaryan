@@ -110,7 +110,7 @@ struct ScanGuideView<Extras: View>: View {
             .readableWidth(620)
         }
         .scrollIndicators(.hidden)
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .maketPinned { bottomBar }
         .screenBackground()
         .sheet(isPresented: $showVideo) { FeatureIntroSheet(intro: .roomScan) }
         .onAppear { showSteps = !compact }
@@ -248,12 +248,7 @@ struct ScanGuideView<Extras: View>: View {
                 }
             }
         }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
-        .readableWidth(620)
-        .background {
-            LinearGradient(colors: [Theme.meshBase.opacity(0), Theme.meshBase.opacity(0.92), Theme.meshBase], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-        }
+        .readableWidth(580)
     }
 }
 

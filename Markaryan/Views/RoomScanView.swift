@@ -3083,7 +3083,7 @@ struct ScanReviewView: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .maketPinned { bottomBar }
         .screenBackground()
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.message)
         // «Переснять» выбрасывает этот скан — сначала спросить.
@@ -3492,12 +3492,7 @@ struct ScanReviewView: View {
             PrimaryButton(title: "Сохранить комнату", icon: "checkmark") { onSave(named(model.plan)) }
                 .disabled(model.stage == .cleaning || model.stage == .columns)
         }
-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 6)
-        .readableWidth(680)
-        .background {
-            LinearGradient(colors: [Theme.meshBase.opacity(0), Theme.meshBase.opacity(0.94), Theme.meshBase], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-        }
+        .readableWidth(640)
     }
 }
 

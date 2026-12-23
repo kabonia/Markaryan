@@ -434,7 +434,14 @@ struct RoomWallDrawing: View {
                 context.stroke(cross, with: .color(Theme.Model.drain), lineWidth: 1.5)
             }
             let text = label(Units.length(opening.width), size: 13)
-            if box.width > 40, box.height > 22 { context.draw(text, at: CGPoint(x: box.midX, y: box.midY)) }
+            if box.width > 40, box.height > 22 {
+                let drawn = context.resolve(text)
+                let middle = CGPoint(x: box.midX, y: box.midY), size = drawn.measure(in: box.size)
+                // Переплёт под числом прерывается: линия окна перечёркивала «0,70 м».
+                let gap = CGRect(x: middle.x - size.width / 2 - 1, y: middle.y - size.height / 2 - 3, width: size.width + 2, height: size.height + 6)
+                if window { context.fill(Path(gap.intersection(box.insetBy(dx: 2, dy: 2))), with: .color(Theme.Model.wallTop)) }
+                context.draw(drawn, at: middle)
+            }
         }
     }
 

@@ -366,6 +366,7 @@ private struct RoomFrame<Bar: View, Content: View>: View {
     let bar: Bar
     let content: Content
     @State private var fold = RoomFold()
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// Вкладки с полями.
     private static var tabs: CGFloat { 54 + 14 }
@@ -373,15 +374,18 @@ private struct RoomFrame<Bar: View, Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            bar.padding(.horizontal, 16).padding(.bottom, 6)
+            bar.padding(.horizontal, 16).padding(.bottom, 6).readableWidth()
             GeometryReader { box in
+                // iPad: макет и «Макет и размеры» — в той же колонке, что вкладки и карточки (`readableWidth`).
+                let column = sizeClass == .regular ? min(box.size.width, 820) : box.size.width
                 let full = tab == .dims ? Self.tall(box.size.height) : RoomHead.strip
                 ScrollViewReader { page in
                     ZStack(alignment: .top) {
                         scroll(full)
                         VStack(spacing: 0) {
-                            RoomHead(fold: fold, full: full, width: box.size.width, plan: plan, pins: pins, openWall: openWall, openPin: openPin,
+                            RoomHead(fold: fold, full: full, width: column, plan: plan, pins: pins, openWall: openWall, openPin: openPin,
                                      expand: { expand(page) }, swipe: { up in go(up ? .folded : .top, page) })
+                                .frame(maxWidth: .infinity)
                             segments
                         }
                         .background(Theme.background)

@@ -284,11 +284,11 @@ struct PanoramaCaptureView: View {
             } else if demo {
                 Color(white: 0.25).ignoresSafeArea()
                 if model.phase != .intro { aim.allowsHitTesting(false) }
-            } else {
-                Text("Этот iPhone не поддерживает съёмку панорам.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .padding(14).glassCard(radius: 18)
+            } else if !showsSteps {
+                unsupported
             }
-            if model.phase == .intro { intro } else { controls }
+            // Снимать нечем — вместо советов и «Начать» одна причина: раньше она выглядывала из‑под карточки с советами.
+            if model.phase != .intro { controls } else if showsSteps { intro }
             if model.processing {
                 VStack(spacing: 12) {
                     ProgressView().tint(Theme.fill).controlSize(.large)
@@ -330,6 +330,24 @@ struct PanoramaCaptureView: View {
                     .offset(x: CGFloat(cos(arrow)) * 82, y: CGFloat(sin(arrow)) * 82)
                     .animation(.easeOut(duration: 0.15), value: arrow)
             }
+        }
+    }
+
+    /// Советы и «Начать» — там, где снять получится; снимкам экрана камера не нужна.
+    private var showsSteps: Bool {
+        #if DEBUG
+        if ScreenshotRoute.current != nil { return true }
+        #endif
+        return ARWorldTrackingConfiguration.isSupported || demo
+    }
+
+    private var unsupported: some View {
+        VStack {
+            HStack { Spacer(); cancelButton }.padding(.horizontal, 16).padding(.top, 8)
+            Spacer()
+            Text("Этот iPhone не поддерживает съёмку панорам.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center).padding(14).glassCard(radius: 18).padding(.horizontal, 16)
+            Spacer()
         }
     }
 

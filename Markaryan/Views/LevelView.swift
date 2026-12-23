@@ -90,6 +90,8 @@ struct LevelView: View {
             HStack(spacing: 10) { buttons }.frame(maxWidth: 620)
         }
         .padding(.horizontal, 20).padding(.bottom, 10)
+        // iPad: «назад», режимы, прибор и кнопки — одной колонкой.
+        .readableWidth(660)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
@@ -284,10 +286,11 @@ struct LevelView: View {
         .accessibilityLabel(Text("Нужный уклон"))
     }
 
-    /// Выбранный уклон всегда на виду — и после поворота телефона.
+    /// Выбранный уклон всегда на виду — и после поворота телефона. Сдвигаем ряд, только если уклон за краем, и ровно на сколько нужно:
+    /// иначе ряд открывался с обрезанного слова.
     private func show(_ slope: LevelSlope, in reader: ScrollViewProxy) {
         guard !slope.isLevel else { return }
-        reader.scrollTo(slope.isCustom ? .custom(0) : slope, anchor: .center)
+        reader.scrollTo(slope.isCustom ? LevelSlope.custom(0) : slope)
     }
 
     private func slopeChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {

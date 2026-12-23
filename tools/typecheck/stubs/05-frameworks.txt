@@ -186,7 +186,8 @@ struct MapPolyline: MapContent { init(coordinates: [CLLocationCoordinate2D]) }
 struct MapCircle: MapContent { init(center: CLLocationCoordinate2D, radius: Double) }
 struct MapInteractionModes: OptionSet { let rawValue: Int; init(rawValue: Int); static let pan: MapInteractionModes; static let zoom: MapInteractionModes; static let pitch: MapInteractionModes; static let rotate: MapInteractionModes; static let all: MapInteractionModes }
 struct MapCameraUpdateFrequency { static let onEnd: MapCameraUpdateFrequency; static let continuous: MapCameraUpdateFrequency }
-struct MapCameraUpdateContext { let region: MKCoordinateRegion }
+struct MapCamera: Equatable { var centerCoordinate: CLLocationCoordinate2D; var distance: Double; var heading: Double; var pitch: Double }
+struct MapCameraUpdateContext { let camera: MapCamera; let region: MKCoordinateRegion }
 extension View { nonisolated func onMapCameraChange(frequency: MapCameraUpdateFrequency = .onEnd, _ action: @escaping (MapCameraUpdateContext) -> Void) -> some View }
 struct MapProxy { func convert(_ point: CGPoint, from space: some CoordinateSpaceProtocol) -> CLLocationCoordinate2D?; func convert(_ coordinate: CLLocationCoordinate2D, to space: some CoordinateSpaceProtocol) -> CGPoint? }
 struct MapReader<Content: View>: View { typealias Body = Never; var body: Never { get }; nonisolated init(@ViewBuilder content: @escaping (MapProxy) -> Content) }

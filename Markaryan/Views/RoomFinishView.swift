@@ -270,6 +270,7 @@ struct RoomTapeRow: View {
     let report: MeasureReport
     var note: String? = nil
     let check: (Int) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Способ неизвестен и ничего не сверяли — просьба уже стоит первой строкой, второй раз её не пишем.
     private var hint: String? {
@@ -278,18 +279,24 @@ struct RoomTapeRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: report.isVerified ? "checkmark.seal.fill" : "ruler").font(.title3.weight(.semibold))
-                .foregroundStyle(report.isVerified ? Theme.success : Theme.accentDeep)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(note ?? MeasureWords.lead(report)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                if let hint { Text(hint).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
+        // С крупным шрифтом «Сверить» — под словами: рядом им оставалась узкая колонка.
+        let large = typeSize > .xLarge
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            HStack(spacing: 12) {
+                Image(systemName: report.isVerified ? "checkmark.seal.fill" : "ruler").font(.title3.weight(.semibold))
+                    .foregroundStyle(report.isVerified ? Theme.success : Theme.accentDeep)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(note ?? MeasureWords.lead(report)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                    if let hint { Text(hint).font(.subheadline).foregroundStyle(Theme.inkSecondary) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
             if let next = report.next, MeasureWords.hint(report) != nil {
-                Button("Сверить") { check(next) }.font(.subheadline.weight(.bold)).buttonStyle(.quiet)
+                Button("Сверить") { check(next) }.font(.subheadline.weight(.bold)).buttonStyle(.quiet).fixedSize()
+                    .padding(.leading, large ? 34 : 0)
             }
         }
         .padding(14)

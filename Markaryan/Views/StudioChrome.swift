@@ -790,7 +790,8 @@ struct StudioObjectMenuLayer: View {
         .animation(.easeOut(duration: 0.15), value: anchor.rect == nil)
     }
 
-    /// Середина меню: над рамкой, иначе под ней; внутри свободной области.
+    /// Середина меню: над рамкой, иначе под ней; внутри свободной области. Длинный предмет (лестница) не оставил места ни там,
+    /// ни там — меню у верхнего края: внизу подпись размеров и ручка поворота.
     static func place(_ box: CGRect, in size: CGSize, limits: EdgeInsets) -> CGPoint {
         let half = CGSize(width: Self.size.width / 2, height: Self.size.height / 2)
         let gap: CGFloat = 10
@@ -799,7 +800,10 @@ struct StudioObjectMenuLayer: View {
         let top = limits.top + half.height
         let bottom = max(top, size.height - limits.bottom - half.height)
         var y = box.minY - gap - half.height
-        if y < top { y = box.maxY + below + half.height }
+        if y < top {
+            let under = box.maxY + below + half.height
+            y = under <= bottom ? under : top
+        }
         y = min(max(y, top), bottom)
         let left = limits.leading + half.width
         let right = max(left, size.width - limits.trailing - half.width)

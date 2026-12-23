@@ -439,7 +439,7 @@ struct FeatureGuideCard: View {
                     GradientIconTile("list.number", palette: .teal, size: 36)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Как это работает").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(intro.summary.tr).font(.footnote).lineLimit(expanded ? nil : 1).multilineTextAlignment(.leading).foregroundStyle(Theme.muted)
+                        Text(intro.summary.tr).font(.footnote).lineLimit(expanded ? nil : 2).multilineTextAlignment(.leading).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)

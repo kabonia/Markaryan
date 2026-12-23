@@ -119,9 +119,16 @@ struct WaitCard: View {
                 Text(verbatim: title.tr)
                     .font(.cardTitle).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 4) {
-                    Text("Идёт")
-                    Text(began, style: .timer).monospacedDigit()
+                Group {
+                    if Date().timeIntervalSince(began) < 86_400 {
+                        HStack(spacing: 4) {
+                            Text("Идёт")
+                            Text(began, style: .timer).monospacedDigit()
+                        }
+                    } else {
+                        // Часы и секунды после суток ничего не говорят.
+                        Text("Идёт больше суток")
+                    }
                 }
                 .font(.subheadline).foregroundStyle(Theme.muted)
             }

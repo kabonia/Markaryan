@@ -469,14 +469,15 @@ struct HowItWorksCard: View {
         ZStack(alignment: .bottomLeading) {
             Theme.gypsum
             HowToPlayerLayer(step: $step, jump: jump, playing: onScreen && phase == .active && runs)
-            LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.64)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Как это работает").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.9))
                 Text(current.title.tr).font(.title3.weight(.black)).foregroundStyle(Color.white)
-                Text(current.text.tr).font(.subheadline).foregroundStyle(Color.white.opacity(0.94)).lineLimit(2)
+                Text(current.text.tr).font(.subheadline).foregroundStyle(Color.white.opacity(0.94)).lineLimit(3).minimumScaleFactor(0.85)
             }
             .multilineTextAlignment(.leading)
-            .padding(14)
+            .padding(14).padding(.top, 26)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { Self.shade }
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
         .overlay(alignment: .topTrailing) {
@@ -487,6 +488,10 @@ struct HowItWorksCard: View {
         .clipped()
         .contentShape(Rectangle())
     }
+
+    /// Затемнение — по высоте слов, а не с середины кадра: первая строка на светлом макете не читалась.
+    private static let shade = LinearGradient(stops: [.init(color: Color.black.opacity(0), location: 0), .init(color: Color.black.opacity(0.58), location: 0.26),
+                                                      .init(color: Color.black.opacity(0.76), location: 1)], startPoint: .top, endPoint: .bottom)
 
     /// Полоска на сюжет; касаться можно с запасом — 44 точки в высоту.
     private var bars: some View {
