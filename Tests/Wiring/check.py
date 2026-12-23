@@ -159,5 +159,22 @@ check("Чья это ссылка", "X-Object-ID" in request, "ссылка не
 check("Удалили объект — доступ закрыт", bool(anywhere(r"ObjectSync\.closeDeleted\(")), "код и ссылки удалённого объекта остаются открытыми")
 check("Удалили аккаунт — доступ закрыт", bool(anywhere(r"ObjectSync\.farewell\(")), "общие объекты и ссылки остаются открытыми")
 
+# --- Уведомления ------------------------------------------------------------------------------------------------------
+
+news = bool(anywhere(r"class NewsCenter"))
+info = open(os.path.join(ROOT, "Markaryan/Info.plist"), encoding="utf-8").read()
+check("Напоминания и новости", "NewsCenter.shared.start(self)" in SOURCES["Markaryan/Core/AppStore.swift"],
+      "AppStore.init не запускает NewsCenter — напоминания не переставляются после правок", when=news)
+check("Фоновое обновление", "BackgroundRefresh.register()" in SOURCES["Markaryan/Core/BackgroundAI.swift"]
+      and "BGTaskSchedulerPermittedIdentifiers" in info and "<string>fetch</string>" in info,
+      "iPhone не разбудит приложение: нет регистрации или разрешения в Info.plist (без номера задачи приложение ещё и упадёт)", when=news)
+check("Номер фонового обновления", (re.search(r'static let identifier = "([^"]+)"', next((t for p, t in SOURCES.items() if p.endswith("BackgroundRefresh.swift")), "")) or [0, "?"])[1] in info,
+      "номер задачи в коде и в Info.plist разный", when=news)
+check("Напоминания ставит одно место", not [p for p in anywhere(r"UNCalendarNotificationTrigger\(") if not p.endswith("ReminderCenter.swift")
+                                             and "ShoppingListView" not in p],
+      "экран ставит напоминание сам: пересборка о нём не знает, и придёт два", when=news)
+check("«Без подробностей» и честное примечание", bool(anywhere(r"(?<!struct )\bNotifyExtras\(\)")),
+      "экран «Уведомления» без карточки NotifyExtras()", when=news and bool(anywhere(r"struct NotifyAskBar")))
+
 print("\n".join("✗ " + f for f in failed) if failed else f"Связки на месте: {passed}, ждут своей функции: {skipped}")
 sys.exit(1 if failed else 0)
