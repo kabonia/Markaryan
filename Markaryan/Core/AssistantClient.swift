@@ -146,7 +146,7 @@ enum AssistantClientError: LocalizedError, Equatable {
         case .noServer: return "Умный помощник сейчас недоступен — работаю без сети.".tr
         case .server(_, let message): return message
         case .badReply: return "Помощник ответил непонятно. Попробуйте ещё раз.".tr
-        case .notAudio: return "Не удалось получить голос — прочитаю системным.".tr
+        case .notAudio: return "Живой голос не успел — ответ текстом".tr
         }
     }
 
@@ -166,7 +166,11 @@ enum AssistantClient {
     @MainActor static func warmUp() {
         guard let base = AIServerConfig.baseURL, Date().timeIntervalSince(warmedAt) > 20 else { return }
         warmedAt = Date()
-        Task.detached(priority: .utility) { await ServerAIClient.warmUp(base) }
+        Task.detached(priority: .utility) {
+            // Заодно — метки голоса: сменился голос — прежние готовые фразы не прозвучат ни разу.
+            let labels = await ServerAIClient.warmUp(base)
+            SpeechCache.update(labels, language: AssistantRequest.deviceLanguage)
+        }
     }
 
     /// Понять фразу и ответить. Действия — только из присланных инструментов (имена приводятся к именам каталога).
@@ -227,48 +231,63 @@ enum AssistantClient {
         return data
     }
 
-    /// Живой голос для текста (до 700 знаков): MP3 или WAV. Не звук или ошибка — бросает (приложение скажет системным голосом).
-    /// speed — 0,8…1,3; emotion — neutral, good, sorry, excited.
-    static func speech(text: String, voice: String, emotion: String?, speed: Double, prefer: String? = nil) async throws -> AssistantSpeechAudio {
+    /// Голос для текста (до 700 знаков) по мере готовности: звук начинается через доли секунды, а не когда готова вся фраза.
+    /// Старый сервер поля `stream` не знает и отдаёт фразу целиком — читается так же, только позже.
+    static func speech(text: String, voice: String, speed: Double, timeout: TimeInterval = speechTimeout) async throws -> AssistantSpeechAudio {
         guard let base = AIServerConfig.baseURL else { throw AssistantClientError.noServer }
+        guard !text.isEmpty else { throw AssistantClientError.notAudio }
         // Обещали кредит за ответ, а не за фразу: прежний сервер берёт за голос отдельно — тогда ответ текстом.
         guard await NikaPayGate.voiceIsFree else {
             throw AssistantClientError.server(status: 429, message: "Живой голос на сегодня исчерпан — отвечаю текстом".tr)
         }
-        let spoken = AssistantLimits.clip(SpeechChunker.clean(text, language: AssistantRequest.deviceLanguage), AssistantLimits.say)
-        guard !spoken.isEmpty else { throw AssistantClientError.notAudio }
-        var payload: [String: Any] = [
-            "text": spoken,
+        let payload: [String: Any] = [
+            "text": text,
             "voice": voice == "male" ? "male" : "female",
             "speed": min(1.3, max(0.8, speed.isFinite ? speed : 1)),
             "language": AssistantRequest.deviceLanguage,
+            "stream": true,
+            // Только голос помощника — для сервера, который ещё умеет запасной.
+            "lock": true,
         ]
-        if let emotion, AssistantReply.emotions.contains(emotion) { payload["emotion"] = emotion }
-        // Голос, которым идёт разговор (X-TTS-Voice прошлого ответа): сервер говорит им, пока может.
-        if let prefer, !prefer.isEmpty, prefer.count <= 32 { payload["prefer"] = prefer }
-        // Только голос помощника: ни запасной модели, ни другого провайдера — голос не меняется никогда.
-        payload["lock"] = true
         let body = try JSONSerialization.data(withJSONObject: payload)
-        let (data, response) = try await ServerAIClient.send(base, "v1/ai/tts", body: body, timeout: speechTimeout,
-                                                             accept: "audio/mpeg, audio/wav;q=0.9, audio/*;q=0.8")
-        guard (200...299).contains(response.statusCode) else {
-            throw AssistantClientError.server(status: response.statusCode, message: AIErrorText.server(data, status: response.statusCode))
+        let (bytes, failure, response) = try await ServerAIClient.open(base, "v1/ai/tts", body: body, timeout: timeout, accept: "audio/mpeg")
+        guard let bytes else {
+            throw AssistantClientError.server(status: response.statusCode, message: AIErrorText.server(failure, status: response.statusCode))
         }
-        // X-TTS-Cache (hit / miss) и X-TTS-Provider — только для журнала сервера; X-TTS-Voice и X-TTS-Fallback — чей голос.
-        let type = (response.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
-        let declared = type.hasPrefix("audio/") // audio/mpeg, audio/wav и родственные
-        let unknown = type.isEmpty || type.hasPrefix("application/octet-stream")
-        guard data.count > 64, declared || unknown && AssistantAudio.looksLikeAudio(data) else { throw AssistantClientError.notAudio }
-        let tag = response.value(forHTTPHeaderField: "X-TTS-Voice")?.trimmingCharacters(in: .whitespaces) ?? ""
-        return AssistantSpeechAudio(data: data, voice: tag.isEmpty ? nil : tag,
-                                    fallback: response.value(forHTTPHeaderField: "X-TTS-Fallback") == "1")
+        func header(_ name: String) -> String { response.value(forHTTPHeaderField: name)?.trimmingCharacters(in: .whitespaces) ?? "" }
+        guard header("Content-Type").lowercased().hasPrefix("audio/") else { throw AssistantClientError.notAudio }
+        let tag = header("X-TTS-Voice")
+        return AssistantSpeechAudio(voice: tag.isEmpty ? nil : tag, fallback: header("X-TTS-Fallback") == "1",
+                                    keep: header("X-TTS-Cache") != "once", chunks: chunks(bytes))
+    }
+
+    /// Байты ответа → куски по 1 КБ (≈0,06 с звука). Обрыв связи или сервера — ошибка: оборванный звук не считается целым.
+    private static func chunks(_ bytes: URLSession.AsyncBytes) -> AsyncThrowingStream<Data, Error> {
+        AsyncThrowingStream { out in
+            let reading = Task.detached(priority: .userInitiated) {
+                do {
+                    var part = Data()
+                    for try await byte in bytes {
+                        part.append(byte)
+                        if part.count >= 1_024 {
+                            out.yield(part)
+                            part = Data()
+                        }
+                    }
+                    if !part.isEmpty { out.yield(part) }
+                    out.finish()
+                } catch { out.finish(throwing: error) }
+            }
+            out.onTermination = { _ in reading.cancel() }
+        }
     }
 }
 
-/// Звук фразы с сервера: метка голоса (X-TTS-Voice; nil — сервер её не прислал) и запасной ли это голос (X-TTS-Fallback:
-/// голос помощника не ответил). Приложение кэширует только голос помощника — голос не скачет от фразы к фразе.
+/// Звук фразы с сервера: метка голоса (X-TTS-Voice; nil — сервер её не прислал), чужой ли это голос (X-TTS-Fallback, только у
+/// старого сервера: такой звук не играем), хранить ли фразу и сам звук mp3 по мере прихода.
 struct AssistantSpeechAudio: Sendable {
-    let data: Data
     let voice: String?
     let fallback: Bool
+    var keep = true
+    let chunks: AsyncThrowingStream<Data, Error>
 }
