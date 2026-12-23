@@ -19,6 +19,7 @@ func guideTests() {
     statusTests()
     wallTests()
     moneyTests()
+    estimateTests()
 }
 
 private func planned(_ plans: [FloorPlan], _ edits: EngineeringEdits = EngineeringEdits(), _ options: EngineeringOptions = EngineeringOptions(),
@@ -379,10 +380,13 @@ private func moneyTests() {
     let money = EngineeringMoney(flat)
     check(money.missing == ["отопление", "вентиляция"] && money.missingText == "Отопление и вентиляция не входят", "What is not in the sum is said")
     check(money.floorHeating > 0 && money.floorHeatingNote == "Учтён тёплый пол в санузлах", "The app added floor heating — it says so")
-    check(money.lines.contains { $0.code == "el.panel" && $0.quantity == 1 } && money.lines.contains { $0.code == "pl.collector" } && money.lines.allSatisfy { $0.quantity > 0 }, "Panel and collector are counted")
-    check(money.points == Int(money.lines.first { $0.code == "el.point" }?.quantity ?? 0) && money.fixtures == 4, "Points and fixtures: \(money.points), \(money.fixtures)")
-    let sum = money.total(work: { $0 == "el.panel" ? 1000 : 0 }, material: { $0 == "el.point" ? 10 : 0 })
-    check(sum.work == 1000 && sum.materials == Double(money.points) * 10, "The sum is price × quantity")
+    func count(_ code: String) -> Double { money.takeoff.work.filter { $0.code == code }.reduce(0) { $0 + $1.quantity } }
+    check(count("el.panel") == 1 && count("pl.collector") == 1 && money.takeoff.work.allSatisfy { $0.quantity > 0 }, "Panel and collector are counted once")
+    check(Double(money.points) == count("el.point") && Double(money.waterPoints) == count("pl.point") && money.fixtures == 4,
+          "Points and fixtures: \(money.points), \(money.waterPoints), \(money.fixtures)")
+    let sum = money.total(StudioEstimate.Options(overrides: ["el.panel": ownPrice("el.panel", 1000, 0)]))
+    let cheaper = money.total(StudioEstimate.Options(overrides: ["el.panel": ownPrice("el.panel", 0, 0)]))
+    check(sum.work - cheaper.work == 1000 && sum.materials == cheaper.materials, "The sum is price × quantity")
     var plain = EngineeringOptions()
     plain.floorHeating = false
     check(EngineeringMoney(planned([hall, kitchen, bath], EngineeringEdits(), plain)).floorHeatingNote == nil, "No floor heating — no line about it")
@@ -391,5 +395,6 @@ private func moneyTests() {
     check(!flat.devices.contains { $0.kind == .alarmSensor || $0.kind == .doorContact }, "No alarm sensors until asked")
     var guarded = EngineeringOptions()
     guarded.alarm = true
-    check(planned([hall, kitchen, bath], EngineeringEdits(), guarded).devices.contains { $0.kind == .alarmSensor }, "The switch brings them back")
+    let watched = planned([hall, kitchen, bath], EngineeringEdits(), guarded)
+    check(watched.devices.contains { $0.kind == .alarmSensor } && EngineeringMoney(watched).missing.last == "сигнализация", "The switch brings them back; the sum says it has no alarm")
 }

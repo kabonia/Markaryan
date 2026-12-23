@@ -1873,6 +1873,56 @@ extension AppStore {
         }
     }
 
+    /// Цены объекта по его номеру: «Отменить» могли нажать, когда открыт уже другой.
+    private func editPriceSettings(of object: UUID, _ edit: (inout ObjectPriceSettings) -> Void) {
+        guard object != activeProjectID else { edit(&objectPriceSettings); return }
+        guard let index = projectWorkspaces.firstIndex(where: { $0.id == object }) else { return }
+        var settings = projectWorkspaces[index].priceSettings ?? ObjectPriceSettings()
+        edit(&settings)
+        guard projectWorkspaces[index].priceSettings != settings else { return }
+        projectWorkspaces[index].priceSettings = settings
+        scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+    }
+
+    // MARK: «В смету» на схеме «Электрика и трубы» (Core/EngineeringMoney.swift)
+
+    /// Сумма под схемой, ₽ — ценами сметы открытого объекта; электрика — точками или по видам работ, как выбрано в смете.
+    func networksTotal(_ money: EngineeringMoney) -> (work: Double, materials: Double) {
+        money.total(studioEstimateOptions(), itemized: objectPriceSettings.electricItemized == true)
+    }
+
+    /// Схема уже в смете, ещё нет или с тех пор что‑то поправили — по этому кнопка под суммой.
+    func networksInEstimate(_ money: EngineeringMoney) -> EngineeringMoney.InEstimate {
+        money.inEstimate(objectPriceSettings) { roomWorks(for: $0) }
+    }
+
+    /// «В смету» и «Обновить в смете»: группы «Электрика» и «Сантехника» сметы — по этой схеме, той же суммой. Возвращает
+    /// «Отменить» — прежний расчёт этого объекта; nil — объекта ещё нет, хранить смету негде.
+    func putNetworksInEstimate(_ money: EngineeringMoney) -> (() -> Void)? {
+        guard let object = activeProjectID else { return nil }
+        let before = objectPriceSettings
+        editPriceSettings(of: object) { $0.take(money.takeoff) }
+        // Точки, вписанные руками, главнее схемы: пока они стоят, сумма сметы другая.
+        var typed: [(room: UUID, electric: Int?, plumbing: Int?)] = []
+        for room in money.takeoff.rooms {
+            guard var works = roomWorks(for: room.id), works.typedPoints else { continue }
+            typed.append((room.id, works.electricPointsOverride, works.plumbingPoints))
+            works.electricPointsOverride = nil
+            works.plumbingPoints = nil
+            setRoomWorks(works, for: room.id)
+        }
+        return { [weak self] in
+            guard let self else { return }
+            editPriceSettings(of: object) { $0.returnNetworks(from: before) }
+            for item in typed {
+                guard var works = roomWorks(for: item.room) else { continue }
+                works.electricPointsOverride = item.electric
+                works.plumbingPoints = item.plumbing
+                setRoomWorks(works, for: item.room)
+            }
+        }
+    }
+
     /// «Цены: Воронеж, ориентир ×0,8» — чип в заголовке смет (уже переведено).
     var priceRegionLabel: String { RegionPriceFactor.label(regionName: userRegion?.region, city: userRegion?.city) }
 
