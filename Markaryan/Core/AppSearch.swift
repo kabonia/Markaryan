@@ -82,9 +82,9 @@ enum SearchText {
             break
         }
         var out = [stem]
-        // «плиток» ~ «плитка», «точек» ~ «точка», «потолок» ~ «потолка».
+        // «плиток» ~ «плитка», «точек» ~ «точка», «потолок» ~ «потолка», «Павел» ~ «Павлу».
         let tail: [Character] = Array(stem.suffix(2))
-        if stem.count >= 5, "ое".contains(tail[0]), "кцн".contains(tail[1]) {
+        if stem.count >= 5, "ое".contains(tail[0]), "кцнл".contains(tail[1]) {
             var short = String(stem.dropLast(2))
             short.append(tail[1])
             out.append(short)

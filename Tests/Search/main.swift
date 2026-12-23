@@ -34,6 +34,16 @@ for (text, spot) in first {
     check(result.items.first?.spot == spot && result.match == .exact, "«\(text)» → \(names(result))")
 }
 
+// Слово открывает своё, а не соседнее: «График» — не задачи, «Договор» — не настройки объекта, «Уровень» — не приёмка.
+let own: [(String, AppSpot)] = [
+    ("график", .schedule), ("договор", .contracts), ("акт", .acceptance), ("договоры и акты", .documents), ("сколько купить", .roomMaterials), ("материалы комнаты", .roomMaterials),
+    ("цена дизайна", .designPrice), ("цены дизайн‑проекта", .designPrice), ("штрихкод", .barcode), ("уровень", .bubbleLevel), ("ровность", .level), ("площадь", .area),
+    ("найти мастера", .findMaster), ("раскрой навеса", .metalEstimate), ("моя смета", .estimate), ("мои файлы", .myFiles), ("рендеры", .pictures),
+]
+for (text, spot) in own { check(search.functions(text).items.first?.spot == spot, "«\(text)» открывает своё: \(names(search.functions(text)))") }
+// Просто «Комната» — не ответ: у функции в комнате есть своё место.
+check(!AppCatalog.all.contains { if case .room = $0.spot { return true } else { return false } }, "функция ведёт в комнату без нужного экрана")
+
 // MARK: «ё», печать по буквам, опечатки
 
 for item in AppCatalog.all where item.title.lowercased().contains("ё") {
@@ -135,6 +145,33 @@ if !ids.isEmpty {
     check(Set(ids).subtracting(covered).isEmpty, "в каталоге нет функций витрины: \(Set(ids).subtracting(covered).sorted())")
     check(covered.subtracting(ids).isEmpty, "каталог ссылается на то, чего в витрине нет: \(covered.subtracting(ids).sorted())")
 }
+
+// «Смотреть все ролики»: каждый пример один раз, доиграл — следующий сам, касание — пауза.
+for pro in [true, false] {
+    let list = AppCatalog.reel(pro: pro)
+    check(Set(list.compactMap(\.showcase)) == covered && list.count == covered.count, "в ленте роликов — все примеры по одному")
+    check(pro || list.suffix(list.filter(\.needsPro).count).allSatisfy(\.needsPro), "чего этот iPhone не умеет — в конце ленты")
+}
+var reel = ClipReel(pro: true)
+check(reel.current.showcase == AppCatalog.reel(pro: true).first?.showcase && reel.counter == "1 из \(covered.count)", "лента с начала: \(reel.counter)")
+reel.ended()
+check(reel.index == 1, "доиграл — следующий сам")
+reel.pause(); reel.ended()
+check(reel.isPaused && reel.index == 1, "на паузе стоим")
+reel.next()
+check(!reel.isPaused && reel.index == 2, "«Дальше» снимает с паузы")
+reel.back(); reel.back(); reel.back()
+check(reel.index == 0, "раньше первого не уходим")
+while !reel.isLast { reel.ended() }
+reel.ended()
+check(reel.isLast && reel.index == covered.count - 1, "на последнем останавливаемся")
+reel.next()
+check(reel.index == 0, "после последнего — сначала")
+var still = ClipReel(pro: false, byHand: true, start: "receipt")
+check(still.current.showcase == "receipt", "лента с выбранного ролика")
+still.ended()
+check(still.current.showcase == "receipt", "движение уменьшено — сами не листаем")
+check(ClipReel(pro: true, start: "такого нет").index == 0, "неизвестный ролик — с начала")
 
 // Полки: ровно четыре разные функции из каталога; чего на этом iPhone нет — на полке не стоит.
 for kind in ProjectKind.allCases {

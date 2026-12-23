@@ -41,6 +41,14 @@ enum AppSpot: Hashable, Sendable {
     case payment(UUID)
     /// Цены мастеров по одному запросу.
     case priceRequest(String)
+    /// Карточка из книги мастеров.
+    case contact(UUID)
+    case contract(UUID)
+    /// Сохранённая смета и расчёт из «Моих расчётов».
+    case savedEstimate(String)
+    case calculation(UUID)
+    /// Одна вещь из «Фото и файлов»: «вид:файл».
+    case file(String)
     /// `CalculationKind.rawValue`.
     case calculator(String)
 
@@ -57,6 +65,11 @@ enum AppSpot: Hashable, Sendable {
         case .work(let id): return "work-\(id.uuidString)"
         case .payment(let id): return "payment-\(id.uuidString)"
         case .calculator(let kind): return "calculator-\(kind)"
+        case .contact(let id): return "contact-\(id.uuidString)"
+        case .contract(let id): return "contract-\(id.uuidString)"
+        case .savedEstimate(let id): return "estimate-\(id)"
+        case .calculation(let id): return "calculation-\(id.uuidString)"
+        case .file(let key): return "file-\(key)"
         case .priceRequest(let id): return "request-\(id)"
         case .newRemark(let room): return "newRemark" + (room.map { "-" + $0.uuidString } ?? "")
         default: return String(describing: self)
@@ -109,6 +122,36 @@ struct AppFunction: Identifiable {
     var id: String { spot.name }
 }
 
+/// «Смотреть все ролики»: где стоим и что дальше. Экран только показывает; ушли по «Попробовать» и вернулись — тот же ролик.
+struct ClipReel {
+    let items: [AppFunction]
+    private(set) var index: Int
+    private(set) var isPaused = false
+    /// Включено «Уменьшение движения» или выключено автовоспроизведение: сами не листаем, ждём «Дальше».
+    var byHand: Bool
+
+    /// `start` — с какой функции начать: id примера (`AppFunction.showcase`).
+    init(pro: Bool, byHand: Bool = false, start: String? = nil) {
+        let list = AppCatalog.reel(pro: pro)
+        items = list
+        index = start.flatMap { id in list.firstIndex { $0.showcase == id } } ?? 0
+        self.byHand = byHand
+    }
+
+    var current: AppFunction { items[index] }
+    /// На последнем вместо «Дальше» — «Сначала».
+    var isLast: Bool { index == items.count - 1 }
+    /// «3 из 34».
+    var counter: String { String(format: "%lld из %lld".tr, index + 1, items.count) }
+
+    /// Ролик доиграл: следующий сам. На паузе, на последнем и по кнопке — стоим.
+    mutating func ended() { if !byHand, !isPaused, !isLast { index += 1 } }
+    /// Касание ролика.
+    mutating func pause() { isPaused.toggle() }
+    mutating func next() { index = isLast ? 0 : index + 1; isPaused = false }
+    mutating func back() { index = max(0, index - 1); isPaused = false }
+}
+
 enum AppCatalog {
     /// Функции раздела — для «Всех функций». `pro` — этот iPhone с датчиком (`RoomScanView.lidarAvailable`): на обычном то, что
     /// на нём не работает, стоит в конце.
@@ -125,6 +168,12 @@ enum AppCatalog {
     /// Дом снаружи обычный iPhone не снимет — там «Попробовать: Фасад дома»: тоже дом до стройки, по одному фото.
     static func howItWorks(pro: Bool) -> [AppSpot] {
         [.scanRoom, .planPhoto, .drawRoom, .designPhoto, .studio, .walk, pro ? .houseOutside : .facade, .drawings]
+    }
+
+    /// «Смотреть все ролики»: все примеры подряд, каждый один раз; чего этот iPhone не умеет — последним. Идут — `ClipReel`.
+    static func reel(pro: Bool) -> [AppFunction] {
+        let list = all.filter { $0.showcase != nil }
+        return pro ? list : list.filter { !$0.needsPro } + list.filter(\.needsPro)
     }
 
     // MARK: Полки: ровно по четыре функции, имя и ролик — из каталога
@@ -201,7 +250,7 @@ enum AppCatalog {
         AppFunction(spot: .ruler, section: .measure, title: "Рулетка", note: "длина камерой", clip: "ruler", showcase: "ar",
                     ru: "измерить, замерить, померить, измерить длину, измерить стену, длина стены, высота потолка, расстояние, линейка, ar рулетка, метр",
                     en: "measure, measure length, ceiling height, distance, ar ruler, ruler", es: "medir, medir longitud, distancia, regla", zh: "测量, 测长度, 距离, 尺子"),
-        AppFunction(spot: .area, section: .measure, title: "Площадь", note: "обвести пол или стену камерой", clip: "calc",
+        AppFunction(spot: .area, section: .measure, title: "Площадь", note: "обвести пол камерой", clip: "calc",
                     ru: "площадь комнаты, площадь пола, площадь стены, квадратура, квадратные метры, сколько квадратов, измерить площадь",
                     en: "room area, floor area, wall area, square metres, square feet", es: "superficie, metros cuadrados, área del suelo", zh: "房间面积, 平方米"),
         AppFunction(spot: .bubbleLevel, section: .measure, title: "Уровень", note: "приложите телефон: ровно или нет", clip: "shield",
@@ -211,7 +260,7 @@ enum AppCatalog {
                     needsPro: true,
                     ru: "3d копия, 3d копия предмета, скан предмета, скан участка, отсканировать мебель, 3d модель предмета, куча песка, объём кучи, двор, котлован",
                     en: "3d copy of an object, scan an object, 3d copy, pile volume, yard", es: "objeto en 3d, escanear objeto, copia 3d, volumen del montón", zh: "物体三维, 扫描物体, 沙堆体积"),
-        AppFunction(spot: .parcel, section: .measure, title: "Участок", note: "границы и можно ли строить", clip: "facadesite", showcase: "parcel",
+        AppFunction(spot: .parcel, section: .measure, title: "Участок", note: "площадь, выписка, можно ли строить", clip: "facadesite", showcase: "parcel",
                     ru: "участок по егрн, егрн, кадастр, кадастровый номер, выписка, земля, границы участка, снт, можно ли строить",
                     en: "land plot, parcel, land registry, cadastre, can i build", es: "parcela, catastro, terreno, límites", zh: "地块, 地籍, 土地边界"),
     ]
@@ -241,8 +290,8 @@ enum AppCatalog {
         AppFunction(spot: .pictures, section: .design, title: "Мои рендеры", note: "все рендеры объекта", clip: "render",
                     ru: "рендер, рендеры, готовые картинки, картинки, картинка, визуализация, визуализации, фотореализм, как будет, как станет, мои картинки",
                     en: "renders, render, pictures, visualisation, visualization, images", es: "renders, imágenes, visualización", zh: "渲染图, 图片, 效果图"),
-        AppFunction(spot: .materials, section: .design, title: "Материалы", note: "ваша плитка, обои и мебель — в рендер", clip: "mats", showcase: "materials", price: "materials",
-                    ru: "мои материалы, свои материалы, своя плитка, свои обои, текстура, каталог материалов, добавить материал, своя мебель, usdz, glb",
+        AppFunction(spot: .materials, section: .design, title: "Материалы", note: "ваша плитка, обои и пол — в рендер", clip: "mats", showcase: "materials", price: "materials",
+                    ru: "мои материалы, свои материалы, своя плитка, свои обои, текстура, каталог материалов, добавить материал",
                     en: "my materials, own materials, texture, catalogue, catalog, own tiles", es: "mis materiales, textura, catálogo, azulejo propio", zh: "我的材料, 纹理, 材料目录"),
         AppFunction(spot: .furniture, section: .design, title: "Мебель", note: "каталог и подбор в магазинах", clip: "finish",
                     ru: "диван, кровать, шкаф, стол, стул, кухонный гарнитур, купить мебель, где купить мебель, подобрать мебель, каталог мебели, встанет ли",
@@ -251,7 +300,7 @@ enum AppCatalog {
                     ru: "идеи для ремонта, идеи для дома, вдохновение, примеры интерьеров, стили, скандинавский, лофт, современный, классика",
                     en: "inspiration, interiors, styles, scandinavian, loft, modern", es: "inspiración, interiores, estilos, escandinavo, loft", zh: "灵感, 室内风格, 北欧, 工业风, 现代"),
         AppFunction(spot: .studio, section: .design, title: "3D‑студия", note: "мебель, стены и отделка в 3D", clip: "studio", showcase: "studio",
-                    ru: "студия, открыть в 3d, 3d, в 3d, комната в 3d, квартира в 3d, редактор, двигать мебель, перенести стену, планировщик, расставить мебель",
+                    ru: "своя мебель, usdz, glb, 3d модель из файла, студия, открыть в 3d, 3d, в 3d, комната в 3d, квартира в 3d, редактор, двигать мебель, перенести стену, планировщик, расставить мебель",
                     en: "3d studio, studio, open in 3d, editor, move furniture, move a wall, planner", es: "estudio 3d, abrir en 3d, editor, mover muebles", zh: "3d 工作室, 三维, 编辑器, 移动家具"),
         AppFunction(spot: .walk, section: .design, title: "Прогулка", note: "пройтись по дому как вживую", clip: "tour", showcase: "live360",
                     ru: "прогулка по дому, прогулка по квартире, пройтись, 3d тур, тур, виртуальный тур, фото 360, 360, внутри дома",
