@@ -238,6 +238,9 @@ priced.price = 60_000
 check(priced.workPrices == nil && priced.canShowPrices, "цены по работам — только если попросили")
 priced.showsPrices = true
 check(priced.workPrices == [15_140, 44_860], "сумма поделена как в смете: \(priced.workPrices ?? [])")
+var dear = priced
+dear.price = 480_000
+check(dear.workPrices == [121_100, 358_900], "большая — ровными сотнями: \(dear.workPrices ?? [])")
 priced.works.append(.init(title: "Своя"))
 check(priced.workPrices == nil && !priced.canShowPrices, "у своей работы цены нет — делить не по чему")
 priced.works = [.init(title: "Плитка", price: 44_000), .init(title: "Затирка", price: 17_300)]
@@ -401,8 +404,9 @@ func format(_ code: String, app: String) -> ContractFormat {
                           day: { let c = utc.dateComponents([.day, .month, .year], from: $0); return code == "ru" ? "\(c.day!) января \(c.year!) года" : "\(c.year!)-\(c.month!)-\(c.day!)" },
                           short: { let c = utc.dateComponents([.day, .month, .year], from: $0); return String(format: "%02d.%02d.%d", c.day!, c.month!, c.year!) }, app: app)
 }
-/// Весь текст документа — построчно.
-func lines(_ doc: ContractDocument) -> [String] {
+/// Весь текст документа — построчно; неразрывные пробелы — обычными: их проверяем отдельно.
+func lines(_ doc: ContractDocument) -> [String] { rawLines(doc).map { $0.replacingOccurrences(of: "\u{00A0}", with: " ") } }
+func rawLines(_ doc: ContractDocument) -> [String] {
     [doc.title, doc.subtitle, doc.place, doc.date, doc.preamble, doc.signature, doc.signDate, doc.warning]
         + doc.sections.flatMap { section in
             [section.title] + section.blocks.flatMap { block -> [String] in
@@ -433,7 +437,7 @@ deal.extra = "Шумные работы — до 19 часов.\n\n  Ключи 
 let russian = format("ru", app: "СтройПлан 3D")
 var doc = ContractDocument.make(deal, masterPhone: "+7 999 000-00-02", format: russian)
 check(doc.title == "Договор подряда № 1" && doc.place == "г. Москва" && doc.date == "11 января 2027 года", "шапка: \(doc.title), \(doc.place)")
-check(doc.preamble == "Иванова Елена (далее — Заказчик) и ИП Петров Олег (далее — Подрядчик) договорились о следующем.", "стороны: \(doc.preamble)")
+check(lines(doc)[4] == "Иванова Елена (далее — Заказчик) и ИП Петров Олег (далее — Подрядчик) договорились о следующем.", "стороны: \(doc.preamble)")
 check(doc.sections.map(\.title) == ["Предмет договора", "Цена и оплата", "Сроки", "Материалы и порядок на объекте", "Приёмка работ", "Гарантия", "Ответственность", "Расторжение договора", "Прочие условия"], "разделы на месте")
 check(doc.sections.map(\.number) == Array(1...9) && doc.sections.map(\.step) == [.works, .money, .dates, .terms, .terms, .terms, .terms, nil, .terms], "и где их править")
 for section in doc.sections {
@@ -444,12 +448,15 @@ check(tables(doc).map(\.kind) == [.works, .payments] && tables(doc).allSatisfy {
 check(tables(doc)[0].columns.map(\.title) == ["№", "Наименование", "Где", "Сколько"] && tables(doc)[0].rows[0] == ["1", "Укладка ламината", "Гостиная, Спальня", "30\u{00A0}м²"], "строка работ: \(tables(doc)[0].rows[0])")
 check(tables(doc)[0].total == nil && tables(doc)[1].rows[0] == ["1", "Аванс", "до начала работ, 12.01.2027", "30\u{00A0}%", "18\u{00A0}000\u{00A0}₽"], "строка платежа: \(tables(doc)[1].rows[0])")
 let text = lines(doc).joined(separator: "\n")
-check(text.contains("60\u{00A0}000\u{00A0}₽ (шестьдесят тысяч рублей 00 копеек)"), "цена цифрами и словами")
+check(text.contains("60 000 ₽ (шестьдесят тысяч рублей 00 копеек)"), "цена цифрами и словами")
 check(text.contains("Начало работ — 12 января 2027 года. Окончание — 25 января 2027 года."), "сроки")
-check(text.contains("0,5\u{00A0}% цены договора, то есть 300\u{00A0}₽ в день, но не больше 10\u{00A0}% цены — 6\u{00A0}000\u{00A0}₽"), "неустойка в процентах и рублях")
+check(text.contains("0,5 % цены договора, то есть 300 ₽ в день, но не больше 10 % цены — 6 000 ₽"), "неустойка в процентах и рублях")
 check(text.contains("Гарантия на работы — 24 месяца со дня") && text.contains("бесплатно в течение 7 дней") && text.contains("за 1 день, зовёт"), "формы дней и месяцев")
 check(text.contains("9.1 Шумные работы — до 19 часов.") && text.contains("9.2 Ключи возвращает в последний день."), "свои условия — первыми пунктами")
 check(text.contains("главой 37 Гражданского кодекса РФ") && text.contains("защите прав потребителей") && text.contains("СП 71.13330.2017"), "по‑русски — на нормы подряда")
+check(rawLines(doc).contains { $0.contains("в\u{00A0}течение 7\u{00A0}дней") } && rawLines(doc).contains { $0.contains("СП\u{00A0}71.13330.2017") }, "число с единицей и предлог не рвутся между строками")
+check(ContractFormat.typeset("ул. Лесная, д. 5, кв. 12, с лентой до 20 мм") == "ул.\u{00A0}Лесная, д.\u{00A0}5, кв.\u{00A0}12, с\u{00A0}лентой до 20\u{00A0}мм", "адрес не рвётся: \(ContractFormat.typeset("ул. Лесная, д. 5, кв. 12, с лентой до 20 мм"))")
+check(russian.unit("точка", 47) == "точек" && russian.unit("точка", 21) == "точка" && russian.unit("рейс", 2) == "рейса" && russian.unit("точка", 4.5) == "точки" && russian.unit("м²", 2) == "м²", "единицы склоняются")
 check(doc.warning == "Это образец. Перед подписанием покажите юристу.", "предупреждение в конце")
 check(doc.parties.map(\.role) == ["Заказчик", "Подрядчик"] && doc.parties[1].lines == ["Телефон: +7 999 000-00-02", "ИНН: 770000000000"], "подписи сторон: \(doc.parties[1].lines)")
 check(!text.contains("Паспорт"), "паспорт — только если вписали")
@@ -507,6 +514,33 @@ row.price = 0
 check(note(row) == "подписан 12.12", "подписан: \(note(row))")
 check(ContractOffer(name: "Олег", company: "ИП Петров").party == .init(kind: .entrepreneur, name: "ИП Петров") && ContractOffer(name: "Олег", company: "Ремонт+").party.kind == .company
       && ContractOffer(name: "Олег").party == .init(name: "Олег"), "сторона — фирма, если она есть")
+// Отметить и снять работу: порядок списка держится, свои — в конце, сумма и этапы — следом.
+var ticks = WorkContract(number: 1, date: now)
+ticks.works = [.init(title: "Своя", price: 5_000)]
+let order = options.map(\.key)
+ticks.setWork(options[2], on: true, order: order)
+ticks.setWork(options[0], on: true, order: order)
+check(ticks.works.map(\.title) == ["Укладка ламината", "Электроточка под ключ", "Своя"] && ticks.worksTouched, "порядок — как в списке: \(ticks.works.map(\.title))")
+check(ticks.price == 78_000 && ticks.unpriced.isEmpty, "цена своей работы входит в сумму: \(ticks.price)")
+ticks.setWorks(options, on: true, order: order)
+check(ticks.works.count == 4 && ticks.works[1].title == "Плитка на стены", "отметить весь этап — без повторов")
+ticks.setWorks(Array(options.prefix(2)), on: false, order: order)
+check(ticks.works.map(\.title) == ["Электроточка под ключ", "Своя"], "снять — остальные на месте")
+ticks.keepWork(.init(title: "Без цены"))
+check(ticks.unpriced.map(\.title) == ["Без цены"] && !ticks.canShowPrices, "работа без цены видна")
+var renamed = ticks.works[0]
+renamed.title = "Электрика под ключ"
+ticks.keepWork(renamed)
+check(ticks.works[0].title == "Электрика под ключ" && ticks.works.count == 3, "поправленная работа — на своём месте")
+ticks.removeWork(ticks.works[2].id)
+check(ticks.works.count == 2, "убрали свою")
+// Из предложения мастера убрали строку — сумма по его ценам.
+var trimmed = WorkContract.draft(number: 1, master: ContractMaster(name: "Олег"), from: offered, now: now, calendar: utc, dayOff: dayOff)
+trimmed.setWork(offered.options[.offer]![1], on: false, order: ["o1", "o2"])
+check(trimmed.price == 44_000 && trimmed.priceFrom == .works, "без затирки — 44 000: \(trimmed.price)")
+// Образец — полный договор на любом языке.
+let sample = WorkContract.sample(now: now, calendar: utc, dayOff: dayOff)
+check(sample.missing(money: money) == nil && sample.price == 334_000 && sample.payments.count == 5 && sample.workPrices?.reduce(0, +) == sample.price, "образец заполнен: \(sample.price), платежей \(sample.payments.count)")
 // Платежи — без копеек, если цена целая.
 var whole = WorkContract(number: 1, date: now)
 whole.price = 100_001
@@ -549,6 +583,8 @@ for code in ["en", "es", "zh-Hans"] {
             }
         }
     }
+    let model = ContractDocument.make(.sample(now: now, calendar: utc, dayOff: dayOff), format: local)
+    check(!lines(model).contains { $0.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil }, "\(code): образец переведён")
     for state in WorkContract.State.allCases { check(state.title.tr != state.title, "\(code): состояние переведено") }
     for kind in WorkContract.Party.Kind.allCases { check(kind.title.tr != kind.title, "\(code): вид стороны переведён") }
     var blankContract = WorkContract(number: 1, date: now)

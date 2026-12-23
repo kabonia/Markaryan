@@ -81,7 +81,8 @@ final class ContractSheet {
     func draw() {
         newPage()
         heading()
-        for section in document.sections { draw(section) }
+        for section in document.sections.dropLast() { draw(section) }
+        if let last = document.sections.last { draw(last, keepingEnd: true) }
         parties()
         warning()
     }
@@ -174,7 +175,8 @@ final class ContractSheet {
 
     // MARK: Разделы
 
-    private func draw(_ section: ContractDocument.Section) {
+    /// `keepingEnd` — последние пункты раздела держатся вместе с подписями: лист с одними подписями можно приложить к чужому тексту.
+    private func draw(_ section: ContractDocument.Section, keepingEnd: Bool = false) {
         let head = look(12.5, .heavy, nil, .left, spacing: 0)
         let title = "\(section.number). " + section.title
         let tall = height(title, head, width)
@@ -182,7 +184,9 @@ final class ContractSheet {
         ensure(tall + 16 + first(section))
         y += 11
         y += put(title, head, x: left, y: y, width: width) + 5
-        for block in section.blocks {
+        let tail = keepingEnd ? section.blocks.suffix(2) : []
+        for (index, block) in section.blocks.enumerated() {
+            if keepingEnd, index == section.blocks.count - tail.count { ensure(tail.reduce(0) { $0 + tallness($1) } + partiesHeight + warningHeight) }
             switch block {
             case .clause(let number, let text): clause(number, text)
             case .table(let table): draw(table)
@@ -190,10 +194,14 @@ final class ContractSheet {
         }
     }
 
+    private func tallness(_ block: ContractDocument.Block) -> CGFloat {
+        guard case .clause(_, let text) = block else { return 60 }
+        return height(text, look(10.5), width - gutter) + 4
+    }
+
     /// Сколько места нужно началу раздела: первый пункт целиком.
     private func first(_ section: ContractDocument.Section) -> CGFloat {
-        guard case .clause(_, let text)? = section.blocks.first else { return 60 }
-        return min(200, height(text, look(10.5), width - gutter))
+        section.blocks.first.map { min(200, tallness($0)) } ?? 0
     }
 
     private func clause(_ number: String, _ text: String) {
@@ -268,15 +276,22 @@ final class ContractSheet {
 
     // MARK: Подписи
 
-    private func parties() {
-        let gap: CGFloat = 24, half = (width - gap) / 2
-        let name = look(11.5, .bold), detail = look(9.8)
+    private let gap: CGFloat = 24
+    private var half: CGFloat { (width - gap) / 2 }
+
+    /// Данные сторон и место для подписи — вместе с отступом сверху.
+    private var partiesHeight: CGFloat {
         let texts = document.parties.map { party in
-            height(party.name, name, half) + party.lines.reduce(0) { $0 + height($1, detail, half) + 2 }
+            height(party.name, look(11.5, .bold), half) + party.lines.reduce(0) { $0 + height($1, look(9.8), half) + 2 }
         }
-        let tall = 18 + (texts.max() ?? 0) + 74
+        return 16 + 18 + (texts.max() ?? 0) + 66
+    }
+
+    private func parties() {
+        let name = look(11.5, .bold), detail = look(9.8)
+        let tall = partiesHeight - 16
         // Подписи обеих сторон — на одной странице и рядом.
-        ensure(tall + 16)
+        ensure(partiesHeight)
         y += 16
         fill(style.signal, left, y - 6, width, 1)
         for (index, party) in document.parties.enumerated() {
@@ -296,10 +311,12 @@ final class ContractSheet {
         y += tall
     }
 
+    private var warningHeight: CGFloat { height(document.warning, look(9.8, .semibold), width - 24) + 22 }
+
     private func warning() {
         let text = look(9.8, .semibold)
         let tall = height(document.warning, text, width - 24)
-        ensure(tall + 26)
+        ensure(warningHeight)
         y += 8
         fill(style.signalTint, left, y, width, tall + 14)
         fill(style.signal, left, y, 4, tall + 14)

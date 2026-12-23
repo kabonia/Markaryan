@@ -338,11 +338,16 @@ extension WorkContract {
 // MARK: - Цена и платежи
 
 extension WorkContract {
-    /// Сумма за выбранные работы: цены мастера, если он их назвал, иначе — по смете; с материалами, если они входят в цену.
-    static func sum(_ works: [Work], materials: Materials) -> Double {
-        if !works.isEmpty, works.allSatisfy({ ($0.price ?? 0) > 0 }) { return works.reduce(0) { $0 + ($1.price ?? 0) } }
-        return works.reduce(0) { $0 + $1.labor + (materials == .included ? $1.material : 0) }
+    /// Сколько стоит работа: цена, о которой договорились, иначе — по смете; с материалами, если они входят в цену.
+    static func cost(_ work: Work, materials: Materials) -> Double {
+        if let price = work.price, price > 0 { return price }
+        return work.labor + (materials == .included ? work.material : 0)
     }
+
+    static func sum(_ works: [Work], materials: Materials) -> Double { works.reduce(0) { $0 + cost($1, materials: materials) } }
+
+    /// Работы, о цене которых не знает ни смета, ни вы: в сумму по смете они не вошли.
+    var unpriced: [Work] { works.filter { Self.cost($0, materials: materials) <= 0 } }
 
     /// Круглая сумма для договора: 412 380 → 412 000, 18 640 → 18 500, 4 320 → 4 300.
     static func roundSum(_ value: Double) -> Double {
@@ -353,6 +358,7 @@ extension WorkContract {
     /// Работы или материалы поменялись: сумма по смете — следом. Свою, из предложения и из «Платежей» не трогаем.
     mutating func recount() {
         guard priceFrom == .works else { return }
+        // Мастер назвал цену каждой работы — складываем как есть, оценку по смете округляем.
         let hasPrices = !works.isEmpty && works.allSatisfy { ($0.price ?? 0) > 0 }
         let total = Self.sum(works, materials: materials)
         price = hasPrices ? total.rounded() : Self.roundSum(total)
@@ -360,8 +366,40 @@ extension WorkContract {
 
     /// Список работ поменяли: следом — сумма по смете и платежи «по этапам».
     mutating func worksChanged() {
+        // Из предложения мастера убрали работу — сумма теперь по его же ценам строк.
+        if priceFrom == .offer, worksTouched, !works.isEmpty, works.allSatisfy({ ($0.price ?? 0) > 0 }) { priceFrom = .works }
         recount()
         if plan == .stages { apply(.stages) }
+    }
+
+    /// Отметить работу из списка или снять её. Порядок — как в списке (`order` — номера его строк), свои работы — в конце.
+    mutating func setWork(_ option: ContractOption, on: Bool, order: [String]) { setWorks([option], on: on, order: order) }
+
+    mutating func setWorks(_ options: [ContractOption], on: Bool, order: [String]) {
+        worksTouched = true
+        let keys = Set(options.map(\.key)), present = Set(works.map(\.source))
+        if on {
+            let place = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+            let own = works.filter { $0.source.isEmpty }
+            let listed = works.filter { !$0.source.isEmpty } + options.filter { !present.contains($0.key) }.map(\.work)
+            works = listed.sorted { place[$0.source] ?? order.count < place[$1.source] ?? order.count } + own
+        } else {
+            works.removeAll { keys.contains($0.source) }
+        }
+        worksChanged()
+    }
+
+    /// Записать работу: своя новая — в конец, поправленная — на место.
+    mutating func keepWork(_ work: Work) {
+        worksTouched = true
+        if let index = works.firstIndex(where: { $0.id == work.id }) { works[index] = work } else { works.append(work) }
+        worksChanged()
+    }
+
+    mutating func removeWork(_ id: UUID) {
+        worksTouched = true
+        works.removeAll { $0.id == id }
+        worksChanged()
     }
 
     /// Сколько выбранные работы стоят по смете; nil — сметы на них нет.
@@ -451,7 +489,7 @@ extension WorkContract {
         for work in works {
             let name = work.stage.isEmpty ? work.title : work.stage
             if weights[name] == nil { order.append(name) }
-            weights[name, default: 0] += work.price ?? (work.labor + (materials == .included ? work.material : 0))
+            weights[name, default: 0] += cost(work, materials: materials)
         }
         guard !order.isEmpty else { return [("Работы сделаны", 1)] }
         let total = weights.values.reduce(0, +)
@@ -519,7 +557,7 @@ extension WorkContract {
     // MARK: Цена каждой работы
 
     /// Можно ли показать цену каждой работы: известно, как делить общую.
-    var canShowPrices: Bool { !works.isEmpty && works.allSatisfy { ($0.price ?? 0) > 0 || $0.labor > 0 } }
+    var canShowPrices: Bool { !works.isEmpty && unpriced.isEmpty }
 
     /// Цена каждой работы в документе, ₽ — в сумме ровно цена договора. nil — цены по работам не показываем.
     var workPrices: [Double]? {
@@ -527,9 +565,11 @@ extension WorkContract {
         let own = works.map { $0.price ?? 0 }
         if own.allSatisfy({ $0 > 0 }), abs(own.reduce(0, +) - price) < 0.5 { return own }
         // Договорились не о той сумме, что по смете: делим её так же, как стоят работы.
-        let weights = works.map { work in (work.price ?? 0) > 0 ? work.price ?? 0 : work.labor + (materials == .included ? work.material : 0) }
+        let weights = works.map { Self.cost($0, materials: materials) }
         let sum = weights.reduce(0, +)
-        var out = weights.map { (price * $0 / sum).rounded() }
+        // Ровными сотнями (у небольших сумм — рублями); остаток — у самой дорогой работы.
+        let step: Double = price >= 100_000 ? 100 : 1
+        var out = weights.map { max(step, (price * $0 / sum / step).rounded() * step) }
         if let top = out.indices.max(by: { out[$0] < out[$1] }) { out[top] += price - out.reduce(0, +) }
         return out
     }
@@ -826,6 +866,37 @@ extension WorkContract {
             date = calendar.date(byAdding: .day, value: 1, to: date) ?? last.addingTimeInterval(1)
         }
         return count
+    }
+}
+
+// MARK: - Образец
+
+extension WorkContract {
+    /// Заполненный договор с вымышленными людьми: показать, что получится, пока своего ещё нет.
+    static func sample(now: Date = Date(), calendar: Calendar = .current, dayOff: (Date) -> Bool = WorkContract.weekend) -> WorkContract {
+        var out = WorkContract(number: 1, date: now)
+        out.owner = Party(name: "Иванова Елена Сергеевна".tr)
+        out.ownerPhone = "+7 900 000-00-01"
+        out.master = Party(kind: .selfEmployed, name: "Петров Олег Николаевич".tr)
+        out.address = "ул. Лесная, д. 5, кв. 12".tr
+        let bath = "Санузел".tr, kitchen = "Кухня".tr, all = "Все комнаты".tr
+        out.works = [
+            Work(title: "Демонтаж плитки", place: bath, quantity: 24.6, unit: "м²", stage: "Демонтаж", labor: 11_100),
+            Work(title: "Гипсовая штукатурка по маякам до 20 мм", place: all, quantity: 96.4, unit: "м²", stage: "Черновые работы", labor: 67_500),
+            Work(title: "Полусухая стяжка до 60 мм", place: all, quantity: 54.2, unit: "м²", stage: "Черновые работы", labor: 35_200),
+            Work(title: "Электроточка под ключ", place: all, quantity: 47, unit: "точка", stage: "Электрика", labor: 103_400),
+            Work(title: "Сантехточка: разводка воды и канализации", place: bath + ", " + kitchen, quantity: 9, unit: "точка", stage: "Сантехника", labor: 40_500),
+            Work(title: "Плитка на стены", place: bath, quantity: 21.4, unit: "м²", stage: "Отделка", labor: 42_800),
+            Work(title: "Покраска стен в 2 слоя", place: all, quantity: 88.1, unit: "м²", stage: "Отделка", labor: 33_500),
+        ]
+        out.worksFrom = .rooms
+        out.recount()
+        let start = firstMonday(after: now, calendar: calendar, dayOff: dayOff)
+        out.setDates(start: start, finish: finish(from: start, workdays: 31, calendar: calendar, dayOff: dayOff), calendar: calendar)
+        out.apply(.stages)
+        out.showsPrices = true
+        out.step = nil
+        return out
     }
 }
 

@@ -39,6 +39,25 @@ struct ContractFormat {
     private func form(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
         isRussian ? AmountWords.plural(n, one, few, many) : (n == 1 ? one : many)
     }
+
+    /// Единица после числа: «47 точек», «3 рейса», «18,4 м²».
+    func unit(_ unit: String, _ quantity: Double) -> String {
+        let forms = ["точка": ("точки", "точек"), "мешок": ("мешка", "мешков"), "рейс": ("рейса", "рейсов")]
+        guard let (few, many) = forms[unit] else { return unit.tr }
+        // Дробное — «4,5 точки».
+        guard quantity == quantity.rounded(), quantity < 1e9 else { return (isRussian ? few : many).tr }
+        return form(Int(quantity), unit, few, many).tr
+    }
+
+    /// Чтобы строка не рвалась посреди «кв. 12», «7 дней» и «с лентой»: неразрывные пробелы после числа, сокращения и
+    /// однобуквенного слова.
+    static func typeset(_ text: String) -> String {
+        var out = text
+        for pattern in ["(?<=[0-9]) (?=\\p{L})", "(?<=(?:^|[^\\p{L}])(?:кв|ул|пр|пер|корп|стр|СП|г|д|№)\\.?) (?=[\\p{L}0-9])", "(?<=(?:^|[^\\p{L}0-9])[А-Яа-яЁё]) (?=\\S)"] {
+            out = out.replacingOccurrences(of: pattern, with: "\u{00A0}", options: .regularExpression)
+        }
+        return out
+    }
 }
 
 /// Собранный документ: шапка, пункты, таблицы и подписи — без вида. Рисуют его экран и PDF.
@@ -206,9 +225,14 @@ extension ContractDocument {
             // Номера пунктов — только у текста: таблица стоит внутри своего пункта.
             var clause = 0
             let numbered = blocks.map { block -> Block in
-                guard case .clause(_, let text) = block else { return block }
-                clause += 1
-                return .clause(number: "\(number).\(clause)", text: text)
+                switch block {
+                case .clause(_, let text):
+                    clause += 1
+                    return .clause(number: "\(number).\(clause)", text: ContractFormat.typeset(text))
+                case .table(var table):
+                    table.rows = table.rows.map { $0.map(ContractFormat.typeset) }
+                    return .table(table)
+                }
             }
             sections.append(Section(number: number, title: title.tr, blocks: numbered, step: step))
         }
@@ -230,7 +254,7 @@ extension ContractDocument {
             // Название города приложение знает только по‑русски.
             place: city.isEmpty || !format.isRussian ? "" : "г. " + city,
             date: format.day(contract.date),
-            preamble: String(format: "%@ (далее — Заказчик) и %@ (далее — Подрядчик) договорились о следующем.".tr, owner, master),
+            preamble: ContractFormat.typeset(String(format: "%@ (далее — Заказчик) и %@ (далее — Подрядчик) договорились о следующем.".tr, owner, master)),
             sections: sections,
             parties: [party("Заказчик", contract.owner, phone: contract.ownerPhone, passport: papers.owner),
                       party("Подрядчик", contract.master, phone: masterPhone, passport: papers.master)],
@@ -278,7 +302,7 @@ extension ContractDocument {
     static func volume(_ work: WorkContract.Work, _ format: ContractFormat) -> String {
         guard let quantity = work.quantity, quantity > 0 else { return "—" }
         let value = format.number((quantity * 10).rounded() / 10)
-        return work.unit.isEmpty ? value : value + "\u{00A0}" + work.unit.tr
+        return work.unit.isEmpty ? value : value + "\u{00A0}" + format.unit(work.unit, quantity)
     }
 
     private static func money(_ contract: WorkContract, _ format: ContractFormat, say: (String) -> Block) -> [Block] {
