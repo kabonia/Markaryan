@@ -350,6 +350,7 @@
 		C148C904C16905D176971276 /* Markaryan/Views/PanoramaViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C248C904C16905D176971276 /* Markaryan/Views/PanoramaViews.swift */; };
 		C1B981B0684513F8BF476CBD /* Markaryan/Core/Panorama.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B981B0684513F8BF476CBD /* Markaryan/Core/Panorama.swift */; };
 		C1DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift */; };
+		C1506CEFD1D3B7ACD981DC6E /* Markaryan/Core/ModelLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2506CEFD1D3B7ACD981DC6E /* Markaryan/Core/ModelLink.swift */; };
 		C10B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift */; };
 		C1B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */; };
 		C1BC39E90ABC9AD3E58C6E57 /* Markaryan/Views/CIChecksStudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BC39E90ABC9AD3E58C6E57 /* Markaryan/Views/CIChecksStudio.swift */; };
@@ -549,6 +550,7 @@
 		C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */; };
 		C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */; };
 		C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */; };
+		C1D312874488EBF081D0FCE8 /* Markaryan/Views/ModelLinkSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2D312874488EBF081D0FCE8 /* Markaryan/Views/ModelLinkSheet.swift */; };
 		C1ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift */; };
 		C16EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = C26EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift */; };
 		C1ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift */; };
@@ -902,6 +904,7 @@
 		C248C904C16905D176971276 /* Markaryan/Views/PanoramaViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/PanoramaViews.swift; sourceTree = "<group>"; };
 		C2B981B0684513F8BF476CBD /* Markaryan/Core/Panorama.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/Panorama.swift; sourceTree = "<group>"; };
 		C2DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ModelShare.swift; sourceTree = "<group>"; };
+		C2506CEFD1D3B7ACD981DC6E /* Markaryan/Core/ModelLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/ModelLink.swift; sourceTree = "<group>"; };
 		C20B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/RoomCreators.swift; sourceTree = "<group>"; };
 		C2B0DCDB9AB0C719A15F17AD /* Markaryan/Views/CIChecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CIChecks.swift; sourceTree = "<group>"; };
 		C2BC39E90ABC9AD3E58C6E57 /* Markaryan/Views/CIChecksStudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/CIChecksStudio.swift; sourceTree = "<group>"; };
@@ -1101,6 +1104,7 @@
 		C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureModels.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureSoft.swift; sourceTree = "<group>"; };
 		C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/FurnitureCase.swift; sourceTree = "<group>"; };
+		C2D312874488EBF081D0FCE8 /* Markaryan/Views/ModelLinkSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/ModelLinkSheet.swift; sourceTree = "<group>"; };
 		C2ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Views/NikaDoor.swift; sourceTree = "<group>"; };
 		C26EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaPlacement.swift; sourceTree = "<group>"; };
 		C2ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markaryan/Core/NikaStage.swift; sourceTree = "<group>"; };
@@ -1527,6 +1531,7 @@
 				C248C904C16905D176971276 /* Markaryan/Views/PanoramaViews.swift */,
 				C2B981B0684513F8BF476CBD /* Markaryan/Core/Panorama.swift */,
 				C2DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift */,
+				C2506CEFD1D3B7ACD981DC6E /* Markaryan/Core/ModelLink.swift */,
 				C20B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift */,
 				AA2000000000000000005Q02 /* Markaryan/Views/GlassMotion.swift */,
 				AA2000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift */,
@@ -1730,6 +1735,7 @@
 				C20FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift */,
 				C20FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift */,
 				C20FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift */,
+				C2D312874488EBF081D0FCE8 /* Markaryan/Views/ModelLinkSheet.swift */,
 				C2ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift */,
 				C26EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift */,
 				C2ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift */,
@@ -2537,6 +2543,7 @@
 				C148C904C16905D176971276 /* Markaryan/Views/PanoramaViews.swift in Sources */,
 				C1B981B0684513F8BF476CBD /* Markaryan/Core/Panorama.swift in Sources */,
 				C1DB7B63FEC41236C28C1D32 /* Markaryan/Core/ModelShare.swift in Sources */,
+				C1506CEFD1D3B7ACD981DC6E /* Markaryan/Core/ModelLink.swift in Sources */,
 				C10B6CECADF86DAF369CC6A4 /* Markaryan/Views/RoomCreators.swift in Sources */,
 				AA1000000000000000005Q02 /* Markaryan/Views/GlassMotion.swift in Sources */,
 				AA1000000000000000005C03 /* Markaryan/Views/PlanSketchPanels.swift in Sources */,
@@ -2739,6 +2746,7 @@
 				C10FBC1B2E342972F1EE8601 /* Markaryan/Views/FurnitureModels.swift in Sources */,
 				C10FBC1B2E342972F1EE8602 /* Markaryan/Views/FurnitureSoft.swift in Sources */,
 				C10FBC1B2E342972F1EE8603 /* Markaryan/Views/FurnitureCase.swift in Sources */,
+				C1D312874488EBF081D0FCE8 /* Markaryan/Views/ModelLinkSheet.swift in Sources */,
 				C1ABC4D3C6024CA0F57C70CF /* Markaryan/Views/NikaDoor.swift in Sources */,
 				C16EFA340118DB150D38EC70 /* Markaryan/Core/NikaPlacement.swift in Sources */,
 				C1ADE521B19B5030BE533850 /* Markaryan/Core/NikaStage.swift in Sources */,

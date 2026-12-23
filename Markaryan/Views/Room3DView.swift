@@ -2223,8 +2223,7 @@ struct Room3DView: View {
     @State private var controller = Room3DController()
     @State private var shareFile: SharedFile?
     @State private var mode: Room3DViewMode = .interior
-    @State private var linkFile: LinkItem?
-    struct LinkItem: Identifiable { let id = UUID(); let url: URL }
+    @State private var linkGoods: ModelGoods?
     /// Подсказка о видах и жестах — один раз, при первом открытии 3D‑просмотра.
     @AppStorage("coach.room3d") private var coachSeen = false
     @State private var coachShown = false
@@ -2271,7 +2270,7 @@ struct Room3DView: View {
         .navigationTitle(proposal?.title ?? plan.name).helperScreen(proposal?.title ?? plan.name)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
-        .sheet(item: $linkFile) { link in ActivityShareSheet(items: [link.url]) }
+        .modelLink($linkGoods) { store.track("room_link_shared") }
         .task {
             // Первая сцена — не на главном потоке: экран выезжает сразу (с заставкой), анимация перехода не замирает.
             guard scene == nil else { return }
@@ -2311,7 +2310,7 @@ struct Room3DView: View {
             // Варианты по разделам: «кому отправить» видно до выбора формата. Бесплатно.
             Menu {
                 Section("Заказчику — без приложения") {
-                    Button { Task { await shareModelLink() } } label: { Label("Ссылка: открыть в AR без приложения", systemImage: "link") }
+                    Button { shareModelLink() } label: { Label("Ссылка: откроется в браузере", systemImage: "link") }
                 }
                 Section("Файл для программ · бесплатно") {
                     Button { exportModel("usdz") } label: { Label("USDZ — Blender, 3ds Max, AR", systemImage: "arkit") }
@@ -2357,19 +2356,9 @@ struct Room3DView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Ссылка на модель комнаты: заказчик откроет её в AR на своём iPhone.
-    private func shareModelLink() async {
-        guard !exporting else { return }
-        exporting = true
-        defer { exporting = false }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("room-\(UUID().uuidString).usdz")
-        guard await Self.writeModel(plan: plan, proposal: proposal, ext: "usdz", to: file) else { return }
-        defer { try? FileManager.default.removeItem(at: file) }
-        if let url = try? await ModelShare.upload(model: file, title: proposal?.title ?? plan.name, poster: controller.snapshot()) {
-            Haptics.success()
-            linkFile = LinkItem(url: url)
-            store.track("room_link_shared")
-        }
+    /// Ссылка на модель комнаты: заказчик покрутит её в браузере и поставит в комнату через камеру.
+    private func shareModelLink() {
+        linkGoods = ModelGoods(title: (proposal?.title ?? plan.name).tr, plan: plan, proposal: proposal)
     }
 
     /// Выгрузить модель комнаты с мебелью (вид «сверху», без потолка) в файл для других программ.

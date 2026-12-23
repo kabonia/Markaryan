@@ -381,6 +381,9 @@ else
   echo "CrewLink: договор с сервером не проверен — нужен node"
   "$OUT/markaryan-crew-tests"
 fi
+# «3D‑модель ссылкой»: порядок отправки, повтор после обрыва без второй ссылки, прежний сервер, отмена, честные слова.
+swiftc -swift-version 5 -O "$CORE/ModelLink.swift" Tests/ModelLink/main.swift -o "$OUT/markaryan-model-link-tests"
+"$OUT/markaryan-model-link-tests"
 # «Договор с мастером»: сумма словами, заполнение из сметы и графика, платежи и сроки, черновик → отправлен → подписан, связь с
 # «Платежами», слияние двух телефонов, паспорта только на iPhone, текст документа на четырёх языках по каталогу приложения.
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/CrewLink.swift" "$CORE/AmountWords.swift" "$CORE/WorkContractText.swift" "$CORE/WorkContractFiles.swift" Tests/WorkContract/Stubs.swift Tests/WorkContract/main.swift -o "$OUT/markaryan-contract-tests"

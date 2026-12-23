@@ -380109,6 +380109,604 @@
         }
       }
     },
+    "3D‑модель ссылкой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D model by link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelo 3D por enlace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用链接分享 3D 模型"
+          }
+        }
+      }
+    },
+    "Крутить модель можно на iPhone и iPad. На Android и компьютере откроется снимок, а файл можно скачать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model can be turned on iPhone and iPad. On Android and computers a picture opens, and the file can be downloaded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo se puede girar en iPhone y iPad. En Android y en el ordenador se abre una imagen y el archivo se puede descargar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 iPhone 和 iPad 上可以旋转模型。在安卓手机和电脑上会显示图片，并可下载文件。"
+          }
+        }
+      }
+    },
+    "Модель большая: крутить её можно на iPhone и iPad. На Android и компьютере откроется снимок, а файл можно скачать.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model is large: it can be turned on iPhone and iPad. On Android and computers a picture opens, and the file can be downloaded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo es grande: se puede girar en iPhone y iPad. En Android y en el ordenador se abre una imagen y el archivo se puede descargar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型较大：在 iPhone 和 iPad 上可以旋转。在安卓手机和电脑上会显示图片，并可下载文件。"
+          }
+        }
+      }
+    },
+    "Модель откроется в браузере на любом телефоне и компьютере. Её можно крутить пальцем или мышью.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model opens in the browser on any phone or computer. Turn it with a finger or a mouse."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo se abre en el navegador de cualquier teléfono u ordenador. Se gira con el dedo o con el ratón."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任何手机和电脑的浏览器都能打开模型，用手指或鼠标即可旋转。"
+          }
+        }
+      }
+    },
+    "Можно отправить и так: на iPhone и iPad модель откроется целиком.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can send it as is: on iPhone and iPad the full model opens."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes enviarlo así: en iPhone y iPad el modelo se abre completo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "也可以直接发送：在 iPhone 和 iPad 上能打开完整模型。"
+          }
+        }
+      }
+    },
+    "Можно поставить модель в комнату через камеру телефона.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model can be placed in a room through the phone camera."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo se puede colocar en la habitación con la cámara del teléfono."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以通过手机相机把模型放进房间里看。"
+          }
+        }
+      }
+    },
+    "Не закрывайте приложение, пока модель уходит.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the app open while the model is being sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No cierres la aplicación mientras se envía el modelo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型发送期间请不要关闭应用。"
+          }
+        }
+      }
+    },
+    "Нет связи. Проверьте интернет и нажмите «Повторить».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection. Check the internet and tap “Retry”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión. Revisa tu conexión a internet y toca «Reintentar»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有网络。请检查网络后点按“重试”。"
+          }
+        }
+      }
+    },
+    "Отправить как есть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send as is"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar así"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直接发送"
+          }
+        }
+      }
+    },
+    "Отправляем модель…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending the model…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviando el modelo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送模型…"
+          }
+        }
+      }
+    },
+    "Получатель откроет модель в браузере — приложение не нужно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipient opens the model in a browser — no app needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El destinatario abre el modelo en el navegador, sin instalar la aplicación."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对方用浏览器就能打开模型，无需安装应用。"
+          }
+        }
+      }
+    },
+    "Работает до %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works until %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funciona hasta el %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有效期至 %@。"
+          }
+        }
+      }
+    },
+    "Связь прервалась. Ссылка уже есть, но на Android и компьютере модель пока не повернуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection dropped. The link is ready, but the model cannot be turned on Android and computers yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cortó la conexión. El enlace ya existe, pero en Android y en el ordenador aún no se puede girar el modelo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网络中断。链接已生成，但在安卓手机和电脑上还不能旋转模型。"
+          }
+        }
+      }
+    },
+    "Сделать ссылку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear enlace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成链接"
+          }
+        }
+      }
+    },
+    "Собираем модель…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing the model…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando el modelo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在生成模型…"
+          }
+        }
+      }
+    },
+    "Ссылка готова и скопирована": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link is ready and copied"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace listo y copiado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接已生成并复制"
+          }
+        }
+      }
+    },
+    "Ссылка работает 30 дней, потом закроется сама.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link works for 30 days, then closes by itself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace funciona 30 días y luego se cierra solo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接有效期 30 天，到期自动关闭。"
+          }
+        }
+      }
+    },
+    "Цен и сметы по ссылке не видно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link shows no prices and no estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace no muestra precios ni presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过链接看不到价格和预算。"
+          }
+        }
+      }
+    },
+    "Эту ссылку уже закрыли. Нажмите «Повторить» — сделаем новую.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This link has already been closed. Tap “Retry” to create a new one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este enlace ya se cerró. Toca «Reintentar» y crearemos uno nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此链接已关闭。点按“重试”即可生成新链接。"
+          }
+        }
+      }
+    },
+    "все ссылки, закрыть раньше срока": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "all links, close one early"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "todos los enlaces, cerrar antes de tiempo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有链接，可提前关闭"
+          }
+        }
+      }
+    },
+    "страница в браузере": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the page in a browser"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la página en el navegador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览器页面"
+          }
+        }
+      }
+    },
+    "Это не модель USDZ.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a USDZ model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto no es un modelo USDZ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是 USDZ 模型。"
+          }
+        }
+      }
+    },
+    "Это не модель GLB.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not a GLB model."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto no es un modelo GLB."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是 GLB 模型。"
+          }
+        }
+      }
+    },
+    "Загрузка прервалась — повторите.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The upload was interrupted — try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carga se interrumpió: inténtalo de nuevo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传中断，请重试。"
+          }
+        }
+      }
+    },
+    "Ссылка: откроется в браузере": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link: opens in a browser"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace: se abre en el navegador"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接：在浏览器中打开"
+          }
+        }
+      }
+    },
+    "Как увидит получатель": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See it as the recipient"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo lo verá el destinatario"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以对方视角查看"
+          }
+        }
+      }
+    },
     "Отправить итог в рейтинг": {
       "extractionState": "manual",
       "localizations": {
