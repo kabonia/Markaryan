@@ -199,42 +199,70 @@ do {
     list.setStatus(.bought, of: socket, now: days(4))
     var plug = list.item(socket)!
     plug.plannedPrice = 300
-    plug.purchaseID = purchase
-    plug.recordedCount = 6
     list.update(plug, now: now)
+    list.markSpendRecorded([socket], purchase: purchase, now: days(4))
     item.plannedPrice = 489
     list.update(item, now: now)
     money.receipts[0].total = 2445 + 1800
-    check(ShopHistory.prices(list, money).count == 2, "сумма чека сошлась с ценами списка")
+    check(ShopHistory.read(list, money).prices.count == 2, "сумма чека сошлась с ценами списка")
     money.receipts[0].total = 9000
-    check(ShopHistory.prices(list, money).isEmpty, "не сошлась — почём брали, не знаем")
+    check(ShopHistory.read(list, money).prices.isEmpty, "не сошлась — почём брали, не знаем")
 
-    // Строки чека, который прочитал ИИ.
-    money = ObjectMoney(receipts: [ReceiptRecord(photoID: nil, total: 7000, date: days(2), storeName: "Петрович", lines: [
-        ReceiptLine(name: "Клей плит. Ceresit CM11 25кг", count: 3, sum: 1500), ReceiptLine(name: "Кабель ВВГнг(А) 3х2,5 100 м", count: 1, sum: 5000),
-        ReceiptLine(name: "Розетка белая", count: nil, sum: 500)])])
-    let found = ShopHistory.prices(list, money).filter { $0.source == .receipt }
-    check(found.count == 2 && found.allSatisfy { $0.shop == petrovich }, "две строки узнали, третья — без количества")
+    // Строки чека: три покупки — две узнали, третья не похожа ни на что.
+    let market = ReceiptRecord(photoID: nil, total: 7000, date: days(2), storeName: "Петрович")
+    money = ObjectMoney(receipts: [market])
+    var lines = [ShopReceiptLine(name: "Клей плит. Ceresit CM11 25кг", count: 3, unit: "шт", sum: 1500),
+                 ShopReceiptLine(name: "Кабель ВВГнг(А) 3х2,5 100 м", count: 1, sum: 5000), ShopReceiptLine(name: "Пакет майка", count: 1, sum: 8)]
+    func read(_ list: ShoppingList) -> ShopHistory.Known { ShopHistory.read(list, money, lines: { $0.id == market.id ? lines : [] }) }
+    let found = read(list).prices.filter { !$0.product.isEmpty }
+    check(found.count == 2 && found.allSatisfy { $0.shop == petrovich && $0.seen == days(2) }, "две покупки узнали, магазин и день — с чека")
     check(found.contains { $0.item == item.key && $0.price == 500 && $0.size == 25 }, "клей по 500 за мешок")
     check(found.contains { $0.item == list.items[1].key && $0.size == 100 }, "кабель 3×2,5, а не 3×1,5")
-    check(ShopHistory.item(for: "Краска фасадная", in: list) == nil, "чужой товар не приписываем")
-    let twins = makeList([("Смесь для пола", 10, "кг", nil), ("Смесь для стен", 10, "кг", nil)])
-    check(ShopHistory.item(for: "Смесь сухая 25 кг", in: twins) == nil, "подходят двое — не подходит никто")
-    let data = try! JSONEncoder().encode(money)
-    check(try! JSONDecoder().decode(ObjectMoney.self, from: data) == money, "строки чека хранятся")
+    check(read(list).questions.isEmpty, "пакет — ничей, и спрашивать о нём нечего")
+    check(ShopHistory.read(list, money).prices.allSatisfy(\.product.isEmpty), "строк в чеке нет — работаем без них")
+    lines = [ShopReceiptLine(name: "Кабель ВВГнг 3х2,5", count: 45, unit: "м", sum: 4500), ShopReceiptLine(name: "Клей плиточный", count: nil, sum: 500)]
+    check(read(list).prices.first { !$0.product.isEmpty }.map { $0.size == 1 && $0.price == 100 } == true, "45 м на 4 500 — по 100 за метр")
+    check(read(list).prices.filter { !$0.product.isEmpty }.count == 1, "без количества почём брали, не узнать")
+
+    // Похоже, но не наверняка — спрашиваем; «да» — цена есть, «нет» — больше не спрашиваем.
+    var asked = makeList([("Плиточный клей", 118, "кг", "мешок 25 кг"), ("Керамогранит 600×600", 5, "м²", nil), ("Смесь для пола", 10, "кг", nil), ("Смесь для стен", 10, "кг", nil)])
+    lines = [ShopReceiptLine(name: "Клей монтажный 25 кг", count: 2, unit: "шт", sum: 1000)]
+    var known = read(asked)
+    check(known.prices.isEmpty && known.questions.count == 1 && known.questions[0].item == asked.named("Плиточный").key, "другой клей — спросим, а не подставим")
+    let table = ShopTable.make(asked, money: money, city: city, now: now, lines: { _ in lines })
+    check(table.questions == known.questions && table.priced.isEmpty, "вопрос — в сравнении, цены до ответа нет")
+    let question = known.questions[0]
+    var no = asked
+    no.shops.remove(question.id, now: now)
+    check(read(no).questions.isEmpty && read(no).prices.isEmpty, "«нет» — не спрашиваем снова")
+    asked.shops.put(question)
+    check(read(asked).questions.isEmpty && ShopTable.make(asked, money: money, city: city, now: now, lines: { _ in lines }).row("Плиточный").best?.price == question, "«да» — цена из чека")
+    lines = [ShopReceiptLine(name: "Смесь сухая 25 кг", count: 1, sum: 400)]
+    known = read(asked)
+    check(known.prices.isEmpty && known.questions.count == 1, "похожи две — спрашиваем об одной")
+    asked.shops.remove(known.questions[0].id, now: now)
+    check(read(asked).questions.count == 1 && read(asked).questions[0].item != known.questions[0].item, "не эта — может, вторая")
+    lines = [ShopReceiptLine(name: "Клей плиточный", count: 1, sum: 90)]
+    var small = makeList([("Плиточный клей", 118, "кг", "мешок 25 кг")])
+    small.items[0].plannedPrice = 520
+    check(read(small).prices.isEmpty && read(small).questions.count == 1, "90 ₽ за «мешок» — похоже на маленькую пачку: спросим")
+    lines[0].sum = 480
+    check(read(small).prices.first?.size == 25, "480 ₽ при 520 в списке — тот же мешок")
+    check(ShopHistory.match("Краска фасадная", in: small) == .none, "чужой товар не приписываем")
+    check(ShopHistory.match("Плитка настенная белая", in: small) == .none, "плитка — не плиточный клей")
 
     // Чека нет, но человек вписал, почём взял.
     var paid = makeList([("Розетка", 6, "шт", nil)])
     paid.setStatus(.bought, of: paid.items[0].id, now: days(1))
     paid.items[0].actualPrice = 310
     paid.items[0].storeName = "Рынок у дома"
-    check(ShopHistory.prices(paid, ObjectMoney()).first?.source == .paid, "вписанный факт: где и почём уже брали")
-    let gone = ShopHistory.prices(paid, ObjectMoney())[0]
+    check(ShopHistory.read(paid, ObjectMoney()).prices.first?.source == .paid, "вписанный факт: где и почём уже брали")
+    let gone = ShopHistory.read(paid, ObjectMoney()).prices[0]
     paid.shops.remove(gone.id, now: now)
-    check(ShopHistory.prices(paid, ObjectMoney()).isEmpty, "убрали из сравнения — не возвращается")
+    check(ShopHistory.read(paid, ObjectMoney()).prices.isEmpty, "убрали из сравнения — не возвращается")
     var again = paid
     again.items[0].boughtAt = now.addingTimeInterval(60)
-    check(ShopHistory.prices(again, ObjectMoney()).count == 1, "купили ещё раз — цена снова есть")
+    check(ShopHistory.read(again, ObjectMoney()).prices.count == 1, "купили ещё раз — цена снова есть")
     paid.shops.restore(gone, now: now)
     check(paid.shops.prices == [gone].map { price in var back = price; back.saved = paid.shops.prices[0].saved; return back }, "«Отменить» вернула")
 }

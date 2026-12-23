@@ -230,12 +230,39 @@ struct ShopOffer: Identifiable, Equatable, Sendable {
 
 // MARK: - Чеки объекта: где и почём уже брали
 
+/// Строка чека: что, сколько и на какую сумму.
+struct ShopReceiptLine: Equatable, Sendable {
+    var name: String
+    /// nil — количество не разобрали: почём одна штука, не узнать.
+    var count: Double?
+    /// «шт», «кг», «м» — как напечатано; пусто — не сказано.
+    var unit = ""
+    var sum: Double
+
+    var each: Double? { count.flatMap { $0 > 0 && sum > 0 ? sum / $0 : nil } }
+}
+
+extension ReceiptRecord {
+    /// Товары чека. Пока чек хранит только сумму — пусто, и почём брали, узнаём по всей покупке; будет хранить строки — они
+    /// придут отсюда.
+    var shopLines: [ShopReceiptLine] { [] }
+}
+
 enum ShopHistory {
-    static func prices(_ list: ShoppingList, _ money: ObjectMoney, known: [Shop] = []) -> [ShopPrice] {
-        var found: [String: ShopPrice] = [:]
-        func keep(_ price: ShopPrice) {
-            guard price.isSane, price.seen >= found[price.id]?.seen ?? .distantPast else { return }
-            found[price.id] = price
+    /// Что говорят чеки: цены, в которых уверены, и похожие строки — о них надо спросить: «это тот же товар?».
+    struct Known: Equatable, Sendable {
+        var prices: [ShopPrice] = []
+        var questions: [ShopPrice] = []
+    }
+
+    static func read(_ list: ShoppingList, _ money: ObjectMoney, known: [Shop] = [],
+                     lines: (ReceiptRecord) -> [ShopReceiptLine] = { $0.shopLines }) -> Known {
+        var found: [String: ShopPrice] = [:], asked: [String: ShopPrice] = [:]
+        func keep(_ price: ShopPrice, sure: Bool = true) {
+            // «Нет, это другой товар» и убранная цена: снова — только из более нового чека.
+            guard price.isSane, !list.shops.isRemoved(price) else { return }
+            if sure { if price.seen >= found[price.id]?.seen ?? .distantPast { found[price.id] = price } }
+            else if price.seen >= asked[price.id]?.seen ?? .distantPast { asked[price.id] = price }
         }
         let receipts = Dictionary(money.receipts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for item in list.items where item.boughtCount > 1e-9 {
@@ -252,17 +279,33 @@ enum ShopHistory {
                 keep(ShopPrice(item: item.key, shop: shop, price: paid, size: size, source: .paid, seen: seen))
             }
         }
-        // Строки чека, который прочитал ИИ, — точная цена, даже если покупку не отмечали в закупке.
+        // Строки чека — точная цена, даже если покупку в закупке не отмечали.
         for receipt in money.receipts where receipt.total > 0 {
-            guard let lines = receipt.lines, !lines.isEmpty, let shop = ShopNames.shop(receipt.storeName, known: known) else { continue }
-            for line in lines {
-                guard let paid = line.each, let item = item(for: line.name, in: list) else { continue }
-                let size = packSize(in: line.name, unit: item.package?.unit ?? item.unit) ?? item.package?.size ?? 1
-                keep(ShopPrice(item: item.key, shop: shop, price: paid, size: size, product: line.name, source: .receipt,
-                               seen: receipt.date ?? receipt.createdAt))
+            guard let shop = ShopNames.shop(receipt.storeName, known: known) else { continue }
+            for line in lines(receipt) {
+                guard let paid = line.each else { continue }
+                func written(_ item: ShoppingItem) -> (price: ShopPrice, sure: Bool) {
+                    let pack = packing(of: line, for: item)
+                    let price = ShopPrice(item: item.key, shop: shop, price: paid, size: pack.size, product: line.name, source: .receipt,
+                                          seen: receipt.date ?? receipt.createdAt)
+                    return (price, pack.sure || looksRight(price, item))
+                }
+                switch match(line.name, in: list) {
+                case .sure(let item):
+                    let one = written(item)
+                    keep(one.price, sure: one.sure)
+                case .maybe(let items):
+                    // Уже ответили «да» — строка занята; «нет» — спросим о следующей похожей позиции.
+                    guard !list.shops.prices.contains(where: { $0.source == .receipt && $0.shop.id == shop.id && $0.product == line.name }),
+                          let next = items.map({ written($0).price }).first(where: { !list.shops.isRemoved($0) }) else { continue }
+                    keep(next, sure: false)
+                case .none: continue
+                }
             }
         }
-        return found.values.filter { !list.shops.isRemoved($0) }.sorted { $0.id < $1.id }
+        let answered = Set(found.keys).union(list.shops.prices.map(\.id))
+        return Known(prices: found.values.sorted { $0.id < $1.id },
+                     questions: asked.values.filter { !answered.contains($0.id) }.sorted { ($1.seen, $0.id) < ($0.seen, $1.id) })
     }
 
     /// Почём взяли по чеку: вписанный факт, вся сумма чека за один товар или цена списка, если чек с ней сошёлся.
@@ -277,26 +320,53 @@ enum ShopHistory {
 
     // MARK: Строка чека → позиция
 
-    /// Какая это позиция закупки: «Клей плит. CM11 25кг» → «Плиточный клей». Числа (3×2,5) обязаны совпасть; похожих две —
-    /// ни одной: чужая цена хуже, чем никакой.
-    static func item(for line: String, in list: ShoppingList) -> ShoppingItem? {
+    enum Match: Equatable {
+        case sure(ShoppingItem)
+        /// Похоже, но не наверняка: самые похожие первыми.
+        case maybe([ShoppingItem])
+        case none
+    }
+
+    /// Какая это позиция закупки: «Клей плит. CM11 25кг» → «Плиточный клей». Числа (3×2,5) обязаны совпасть; похожих две или
+    /// общее только одно слово — не решаем сами: чужая цена хуже, чем никакой.
+    static func match(_ line: String, in list: ShoppingList) -> Match {
         let words = stems(line), digits = numbers(line)
-        guard !words.isEmpty else { return nil }
-        let scored = list.items.compactMap { item -> (ShoppingItem, Double)? in
+        let scored = list.items.compactMap { item -> (item: ShoppingItem, share: Double)? in
             let name = ShoppingClassifier.baseName(item.name), need = stems(name)
             guard !need.isEmpty, numbers(name).isSubset(of: digits) else { return nil }
-            let share = Double(need.filter { words.contains($0) }.count) / Double(need.count)
-            return share >= 0.6 ? (item, share) : nil
+            return (item, Double(need.filter { words.contains($0) }.count) / Double(need.count))
         }
-        guard let top = scored.map(\.1).max() else { return nil }
-        let best = scored.filter { $0.1 >= top - 1e-9 }
-        return best.count == 1 ? best[0].0 : nil
+        guard let top = scored.map(\.share).max(), top > 0 else { return .none }
+        let best = scored.filter { $0.share >= top - 1e-9 }
+        if top >= 0.6, best.count == 1 { return .sure(best[0].item) }
+        // Спрашиваем только о товаре из того же отдела: «Плитка» — это не «Плиточный клей».
+        let section = ShoppingClassifier.section(for: line)
+        let similar = scored.filter { $0.share >= 0.3 && $0.item.section == section }.enumerated()
+            .sorted { ($1.element.share, $0.offset) < ($0.element.share, $1.offset) }.map(\.element.item)
+        return similar.isEmpty ? .none : .maybe(similar)
     }
+
+    /// Сколько единиц позиции в том, что пробито одной штукой: «45 м» — цена за метр, «мешок 25 кг» — за 25 кг. Не сказано —
+    /// считаем упаковкой списка, но без уверенности.
+    private static func packing(of line: ShopReceiptLine, for item: ShoppingItem) -> (size: Double, sure: Bool) {
+        let unit = item.package?.unit ?? item.unit
+        if unit != "шт", !line.unit.isEmpty, ShoppingUnits.normalize(line.unit) == unit { return (1, true) }
+        if let size = packSize(in: line.name, unit: unit) { return (size, true) }
+        return unit == "шт" ? (1, true) : (item.package?.size ?? 1, false)
+    }
+
+    /// Фасовку угадали верно, если цена за единицу похожа на ту, что стоит в списке.
+    private static func looksRight(_ price: ShopPrice, _ item: ShoppingItem) -> Bool {
+        guard let listed = item.plannedPrice.map({ $0 / (item.package?.size ?? 1) }), listed > 0 else { return false }
+        return price.perUnit < listed * 2.5 && price.perUnit > listed / 2.5
+    }
+
+    private static let small: Set<String> = ["для", "под", "при", "над", "без", "или", "цвет"]
 
     /// Начала слов: на чеке их режут («штукатурка гипс.»), поэтому хватает четырёх букв.
     private static func stems(_ text: String) -> Set<String> {
         let words = ShoppingClassifier.normalized(text).split { !$0.isLetter }.map(String.init)
-        return Set(words.filter { $0.count >= 3 }.map { String($0.prefix(4)) })
+        return Set(words.filter { $0.count >= 3 && !small.contains($0) }.map { String($0.prefix(4)) })
     }
 
     /// Числа названия: «3×2,5» → 3 и 2.5; «25кг» → 25.
@@ -359,14 +429,18 @@ struct ShopTable: Equatable, Sendable {
     var rows: [Row] = []
     /// Доставка: номер магазина → ₽.
     var delivery: [String: Double] = [:]
+    /// Строки чеков, похожие на то, что ещё купить: «это тот же товар?». Не больше трёх за раз.
+    var questions: [ShopPrice] = []
 
     /// Собрать всё, что известно о ценах на этот список. `city` — цены поиска другого города не берём.
-    static func make(_ list: ShoppingList, money: ObjectMoney = ObjectMoney(), city: String?, now: Date = Date()) -> ShopTable {
+    static func make(_ list: ShoppingList, money: ObjectMoney = ObjectMoney(), city: String?, now: Date = Date(),
+                     lines: (ReceiptRecord) -> [ShopReceiptLine] = { $0.shopLines }) -> ShopTable {
         let place = city.map(normalizedCity)
         let known = list.shops.prices.map(\.shop)
         var byItem: [String: [ShopPrice]] = [:]
         let saved = list.shops.prices.filter { $0.source != .search || ($0.city.map(normalizedCity) == place && place != nil) }
-        for price in saved + ShopHistory.prices(list, money, known: known) { byItem[price.item, default: []].append(price) }
+        let history = ShopHistory.read(list, money, known: known, lines: lines)
+        for price in saved + history.prices { byItem[price.item, default: []].append(price) }
         let needs = list.queue().filter { $0.id != "bought" }.flatMap(\.items)
         let rows = needs.compactMap { item -> Row? in
             guard let need = ShopNeed(item, reserve: list.reserve) else { return nil }
@@ -377,7 +451,8 @@ struct ShopTable: Equatable, Sendable {
         let shops = Set(rows.flatMap { $0.offers.map(\.shop.id) })
         var delivery: [String: Double] = [:]
         for shop in shops { delivery[shop] = list.shops.deliveryPrice(shop) }
-        return ShopTable(rows: rows, delivery: delivery)
+        let needed = Set(rows.map(\.need.key))
+        return ShopTable(rows: rows, delivery: delivery, questions: Array(history.questions.filter { needed.contains($0.item) }.prefix(3)))
     }
 
     static func normalizedCity(_ city: String) -> String { ShoppingClassifier.normalized(city) }

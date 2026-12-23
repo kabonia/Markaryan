@@ -110,17 +110,6 @@ struct SpendRecord: Codable, Identifiable, Equatable {
     var purchaseID: UUID { groupID ?? id }
 }
 
-/// Строка чека: что, сколько и почём. Есть, когда чек прочитал ИИ: в QR‑коде товаров нет.
-struct ReceiptLine: Codable, Equatable {
-    var name: String
-    /// Сколько штук или упаковок; nil — не разобрали.
-    var count: Double?
-    var sum: Double
-
-    /// Почём одна.
-    var each: Double? { count.flatMap { $0 > 0 && sum > 0 ? sum / $0 : nil } }
-}
-
 /// Чек объекта: фото, сумма, когда, где и что куплено, фискальные данные из QR и в какую статью ушёл.
 struct ReceiptRecord: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -142,13 +131,11 @@ struct ReceiptRecord: Codable, Identifiable, Equatable {
     /// К какому платежу по договору приложен (`PaymentStage.id`) — «квитанция».
     var stageID: UUID?
     var createdAt = Date()
-    /// Товары с ценами — по ним «Сравнить магазины» помнит, где и почём уже брали.
-    var lines: [ReceiptLine]?
 
     init(id: UUID = UUID(), photoID: UUID?, total: Double, date: Date?, storeName: String = "", what: String = "",
-         fn: String = "", fd: String = "", fp: String = "", budgetItemID: String? = nil, stageID: UUID? = nil, lines: [ReceiptLine]? = nil) {
+         fn: String = "", fd: String = "", fp: String = "", budgetItemID: String? = nil, stageID: UUID? = nil) {
         self.id = id; self.photoID = photoID; self.total = total; self.date = date; self.storeName = storeName; self.what = what
-        self.fn = fn; self.fd = fd; self.fp = fp; self.budgetItemID = budgetItemID; self.stageID = stageID; self.lines = lines
+        self.fn = fn; self.fd = fd; self.fp = fp; self.budgetItemID = budgetItemID; self.stageID = stageID
     }
 
     init(from decoder: Decoder) throws {
@@ -165,11 +152,10 @@ struct ReceiptRecord: Codable, Identifiable, Equatable {
         budgetItemID = try? c.decodeIfPresent(String.self, forKey: .budgetItemID)
         stageID = try? c.decodeIfPresent(UUID.self, forKey: .stageID)
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
-        lines = (try? c.decodeIfPresent([ReceiptLine].self, forKey: .lines)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, photoID, total, date, storeName, what, fn, fd, fp, budgetItemID, stageID, createdAt, lines
+        case id, photoID, total, date, storeName, what, fn, fd, fp, budgetItemID, stageID, createdAt
     }
 }
 
