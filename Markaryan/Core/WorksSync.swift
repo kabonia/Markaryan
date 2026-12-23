@@ -98,6 +98,7 @@ struct WorksMerge {
             let mineWins = signs(l) == signs(r) ? pick(WorksKey.act + picked.id.uuidString).local : signs(l) > signs(r)
             var best = mineWins ? l : r
             let other = mineWins ? r : l
+            best.adopt(from: other)
             guard best.works == other.works, best.executor == other.executor, best.verdict == other.verdict else { return best }
             if best.ownerSignature == nil, let png = other.ownerSignature {
                 best.ownerSignature = png
@@ -107,7 +108,6 @@ struct WorksMerge {
                 best.executorSignature = png
                 best.executorSignedAt = other.executorSignedAt
             }
-            best.adopt(from: other)
             return best
         }
     }
@@ -167,13 +167,14 @@ struct WorksMerge {
 
 private extension RoomAcceptanceAct {
     /// Прошлая версия не знает, что акт — «Не принято», и какие слова в нём составило приложение: сохранит — и подписанный
-    /// отказ стал бы приёмкой. Слова акта при этом те же — берём недостающее со второй стороны.
+    /// отказ стал бы приёмкой. Итог тот же — берём недостающее со второй стороны, даже если там поправили работы или имя мастера.
     mutating func adopt(from other: RoomAcceptanceAct) {
-        guard works == other.works, executor == other.executor, verdict == other.verdict else { return }
+        guard verdict == other.verdict else { return }
+        if lines == nil, let kept = other.lines { (lines, refused) = (kept, other.refused) }
+        guard works == other.works, executor == other.executor else { return }
         if autoVerdict == nil { autoVerdict = other.autoVerdict }
         if autoWorks == nil { autoWorks = other.autoWorks }
         if autoExecutor == nil { autoExecutor = other.autoExecutor }
-        if lines == nil, let kept = other.lines { (lines, refused) = (kept, other.refused) }
     }
 }
 

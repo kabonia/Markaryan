@@ -804,6 +804,11 @@ struct SpendMerge {
             // Сумма уже в списке трат — это не отменяется; фото у каждого iPhone своё.
             if own.listed == true || receipt.listed == true { last.listed = true }
             if last.items.isEmpty { last.items = own.items.isEmpty ? receipt.items : own.items }
+            // Своей отметки у чека соавтора нет — его версия прежняя: ни платежа, ни «что купили» она не знает.
+            if stamp(remote, receipt.id) == nil {
+                last.stageID = last.stageID ?? own.stageID
+                if last.what.isEmpty { last.what = own.what }
+            }
             last.photoID = own.photoID ?? last.photoID
             out.append(last)
         }

@@ -341,6 +341,20 @@ extension FloorPlan {
         }
         return out
     }
+
+    /// Свои цены окон и дверей после слияния: `known` — какая из двух верна (проём, здесь, у соавтора).
+    mutating func price(from mine: FloorPlan, _ theirs: FloorPlan, known: (UUID, OpeningOwnPrice?, OpeningOwnPrice?) -> OpeningOwnPrice?) {
+        func prices(_ plan: FloorPlan) -> [UUID: OpeningOwnPrice] {
+            Dictionary(plan.segments.compactMap { item in item.ownPrice.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        }
+        let here = prices(mine), there = prices(theirs)
+        guard !here.isEmpty || !there.isEmpty else { return }
+        for index in segments.indices {
+            let id = segments[index].id, price = known(id, here[id], there[id])
+            guard price != segments[index].ownPrice else { continue }
+            if segments[index].kind == .window { segments[index].window?.ownPrice = price } else { segments[index].door?.ownPrice = price }
+        }
+    }
 }
 
 // MARK: - Building plans

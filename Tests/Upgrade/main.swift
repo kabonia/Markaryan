@@ -304,7 +304,146 @@ check((try? fm.contentsOfDirectory(atPath: support.appendingPathComponent("Backu
 settings.set(Data("[{}, 1]".utf8), forKey: "objectLinks.v1")
 check(StoreFiles.list(ObjectLinks.Link.self, defaultsKey: "objectLinks.v1").isEmpty && (try? fm.contentsOfDirectory(atPath: support.appendingPathComponent("Backups").path))?.contains { $0.hasPrefix("objectLinks.v1-") } == true, "настройки — тоже")
 
-// MARK: 5. Много данных: сотня комнат, тысяча фото
+// MARK: 5. Общий объект: у одного прежняя сборка, у другого эта
+
+/// Что прежняя сборка знает об объекте — поля её образца. Остальное она читает мимо и отправляет объект уже без него.
+/// Ключи «1» и «2» — словарь: у людей там свои ключи (отметки правок, работы комнат), их она хранит все.
+indirect enum Known {
+    case value, map(Known), list(Known), fields([String: Known])
+    init(_ samples: [Any]) {
+        let maps = samples.compactMap { $0 as? [String: Any] }, lists = samples.compactMap { $0 as? [Any] }
+        if !lists.isEmpty { self = .list(Known(lists.flatMap { $0 })) } else if maps.isEmpty { self = .value } else if maps.allSatisfy({ Set($0.keys).isSubset(of: ["1", "2"]) }) {
+            self = .map(Known(maps.flatMap(\.values)))
+        } else {
+            self = .fields(Dictionary(grouping: maps.flatMap { $0 }, by: \.key).mapValues { Known($0.map(\.value)) })
+        }
+    }
+    func keep(_ value: Any) -> Any {
+        switch self {
+        case .value: return value
+        case .map(let known): return (value as? [String: Any])?.mapValues(known.keep) ?? value
+        case .list(let known): return (value as? [Any])?.map(known.keep) ?? value
+        case .fields(let known):
+            guard let map = value as? [String: Any] else { return value }
+            return Dictionary(uniqueKeysWithValues: map.compactMap { key, item in known[key].map { (key, $0.keep(item)) } })
+        }
+    }
+}
+let oldKnows = Known(records["Store/projectWorkspaces"] as? [Any] ?? [])
+let early = Date(timeIntervalSinceReferenceDate: 820_000_000), later = early.addingTimeInterval(3600), now = early.addingTimeInterval(7200)
+
+/// Телефон с прежней сборкой: получил объект, человек поправил, приложение поставило свою отметку и отправило.
+func oldPhone(_ object: ProjectWorkspace, _ key: String = "", _ edit: (inout ProjectWorkspace) -> Void = { _ in }) -> ProjectWorkspace {
+    func pass(_ value: ProjectWorkspace) -> ProjectWorkspace {
+        try! JSONDecoder().decode(ProjectWorkspace.self, from: JSONSerialization.data(withJSONObject: oldKnows.keep(plain(value))))
+    }
+    var sent = object
+    sent.stampSpends()
+    var mine = pass(sent)
+    edit(&mine)
+    if !key.isEmpty { mine.touch(key, at: later) }
+    return pass(mine)
+}
+/// Чего не стало после слияния — без служебных отметок.
+func missing(_ before: ProjectWorkspace, _ after: ProjectWorkspace) -> [String] {
+    func body(_ value: ProjectWorkspace) -> [String: Any] { (plain(value) as! [String: Any]).filter { !["stamps", "deletedIDs"].contains($0.key) } }
+    return lost(body(before), body(after))
+}
+/// Объект, где заполнено всё, что умеет эта сборка, а записи ссылаются друг на друга, как в жизни.
+func sharedObject() throws -> ProjectWorkspace {
+    var object = try Fill.make(ProjectWorkspace.self, seed: 100, cases: enumCases, given: angles)
+    (object.stamps, object.deletedIDs) = (nil, nil)
+    object.diary.sort { $0.date > $1.date }
+    object.team = object.team?.map { var member = $0; member.shared = true; member.note = nil; return member }
+    object.roomWorks = Dictionary(uniqueKeysWithValues: object.floorPlans.map { ($0.id.uuidString, RoomWorks.suggested(for: .kitchen)) })
+    for index in object.floorPlans.indices {
+        for at in object.floorPlans[index].segments.indices {
+            let kind = object.floorPlans[index].segments[at].kind
+            if kind != .window { object.floorPlans[index].segments[at].window = nil }
+            if kind != .door { object.floorPlans[index].segments[at].door = nil }
+        }
+    }
+    var money = object.money ?? ObjectMoney(), works = object.works ?? ObjectWorks()
+    for index in 0..<2 {
+        money.receipts[index].budgetItemID = object.budgetItems[index].id
+        money.spends[index].itemID = object.budgetItems[index].id
+        money.spends[index].receiptID = money.receipts[index].id
+        money.spends[index].stageID = nil
+        money.spends[index].carried = 0
+        works.checks[index].remarkID = works.remarks[index].id
+    }
+    works.tidy()
+    (object.money, object.works) = (money, works)
+    return object
+}
+let bare = try sharedObject()
+var stamped = bare
+stamped.recordChanges(from: ProjectWorkspace(id: bare.id), plansChanged: true, at: early)
+let room = bare.floorPlans[0].id.uuidString
+let edits: [(name: String, key: String, paths: [String], edit: (inout ProjectWorkspace) -> Void)] = [
+    ("ничего", "", [], { _ in }),
+    ("название", "passport", ["passport.name"], { $0.passport.name = "Правка" }),
+    ("задачу", "task:" + bare.tasks[0].id.uuidString, ["tasks[0].title"], { $0.tasks[0].title = "Правка" }),
+    ("статью", "budget:" + bare.budgetItems[0].id, ["budgetItems[0].planned", "budgetItems[0].shares"], { $0.budgetItems[0].planned = 4242 }),
+    ("журнал", "diary:" + bare.diary[0].id.uuidString, ["diary[0].text"], { $0.diary[0].text = "Правка" }),
+    ("комнату", "plan:" + room, ["floorPlans[0].name"], { $0.floorPlans[0].name = "Правка" }),
+    ("команду", "team:" + bare.team![0].id.uuidString, ["team[0].phone"], { $0.team?[0].phone = "Правка" }),
+    ("работы комнаты", "works:" + room, ["roomWorks." + room], { $0.roomWorks?[room]?.electricPointsOverride = 42 }),
+    ("бюджет", "budgetLimit", ["budgetLimit"], { $0.budgetLimit = 4242 }),
+    ("цены", "priceSettings", ["priceSettings.floor"], { $0.priceSettings?.floor = 42 }),
+    ("платежи", "payments", ["paymentStages[0].title"], { $0.paymentStages?[0].title = "Правка" }),
+    ("замечание", "worksBook", ["works.remarks[0].title"], { $0.works?.remarks[0].title = "Правка" }),
+    ("график", "worksBook", ["works.schedule[0].title"], { $0.works?.schedule[0].title = "Правка" }),
+    ("акт", "worksBook", ["works", "autoWorks", "autoExecutor", "autoVerdict"].map { "works.acts[0]." + $0 }, { $0.works?.acts[0].works = "Правка" }),
+    ("отчёт", "worksBook", ["works.reports[0].needs"], { $0.works?.reports[0].needs = "Правка" }),
+]
+for (kind, object) in [("без отметок", bare), ("с отметками", stamped)] {
+    for item in edits {
+        let back = oldPhone(object, item.key, item.edit), merged = ProjectWorkspace.merged(local: object, remote: back, now: now)
+        let gone = missing(object, merged).filter { line in !item.paths.contains { line.hasPrefix($0) } }
+        check(gone.isEmpty, "на прежней поправили «\(item.name)» (\(kind)) — на новой пропало \(gone.count): \(gone.prefix(6))")
+        let unseen = lost(oldKnows.keep(plain(back)), oldKnows.keep(plain(merged))).filter { !$0.hasPrefix("stamps") && !$0.hasPrefix("deletedIDs") }
+        check(unseen.isEmpty, "на прежней поправили «\(item.name)» (\(kind)) — на новую не дошло: \(unseen.prefix(6))")
+        let twice = ProjectWorkspace.merged(local: merged, remote: oldPhone(merged), now: now)
+        check(missing(merged, twice).isEmpty, "следующий обмен ничего не меняет: «\(item.name)» (\(kind)) \(missing(merged, twice).prefix(6))")
+    }
+    // Чек добавили на прежней: на новой он есть, а сумма статьи выросла ровно на него.
+    let article = object.budgetItems[0].id
+    var bought = oldPhone(object, "moneyBook") {
+        $0.money?.receipts.append(ReceiptRecord(photoID: nil, total: 500, date: nil, storeName: "Правка", budgetItemID: article))
+        $0.budgetItems[0].actual += 500
+    }
+    bought.touch("budget:" + article, at: later)
+    let paid = ProjectWorkspace.merged(local: object, remote: bought, now: now), grown = (paid.budgetItem(article)?.actual ?? 0) - (object.budgetItem(article)?.actual ?? 0)
+    check(paid.money?.receipts.count == 3 && paid.money?.spends.count == 2 && abs(grown - 500) < 0.01, "чек с прежней (\(kind)): чеков \(paid.money?.receipts.count ?? 0), сумма выросла на \(grown)")
+    let kept = object.money?.receipts.allSatisfy { paid.money?.receipts.contains($0) == true } == true
+    check(kept, "у прежних чеков платёж и «что купили» на месте (\(kind))")
+}
+// Свою цену окна на новой убрали — уходит и у второй новой, даже если посередине прежняя.
+extension ProjectWorkspace {
+    var windowPrices: Int { floorPlans.flatMap(\.segments).filter { $0.kind == .window && $0.ownPrice != nil }.count }
+    func budgetItem(_ id: String) -> ProjectBudgetItem? { budgetItems.first { $0.id == id } }
+}
+var cleared = stamped
+for index in cleared.floorPlans.indices {
+    for at in cleared.floorPlans[index].segments.indices { cleared.floorPlans[index].segments[at].window?.ownPrice = nil }
+}
+cleared.priceSettings?.networks = nil
+cleared.recordChanges(from: stamped, plansChanged: true, at: later)
+check(stamped.windowPrices > 0 && stamped.priceSettings?.networks != nil, "в образце есть своя цена окна и схема сетей")
+for sent in [cleared, oldPhone(cleared)] {
+    let got = ProjectWorkspace.merged(local: stamped, remote: sent, now: now)
+    check(got.windowPrices == 0 && got.priceSettings?.networks == nil, "убранная цена не возвращается")
+}
+// Третий вошёл по коду, когда последней отправляла прежняя: нового у него нет, у первого оно остаётся.
+let given3 = oldPhone(stamped)
+var third = given3
+third.tasks[0].title = "Правка"
+third.recordChanges(from: given3, plansChanged: true, at: later)
+let first3 = ProjectWorkspace.merged(local: stamped, remote: third, now: now)
+check(missing(stamped, first3) == ["tasks[0].title: «\(stamped.tasks[0].title)» → «Правка»"], "третий участник ничего не стёр: \(missing(stamped, first3).prefix(6))")
+
+// MARK: 6. Много данных: сотня комнат, тысяча фото
 
 unpack()
 var big = SavedObjects.all()[0]
