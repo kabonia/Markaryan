@@ -226,7 +226,7 @@ struct StudioNetworksCard: View {
                 Spacer(minLength: 4)
                 Button { Haptics.tap(); studio.layers.networks = false } label: {
                     Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkSecondary)
-                        .frame(width: 26, height: 26).quietPlate()
+                        .frame(width: 26, height: 26).quietPlate(in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Скрыть сети"))

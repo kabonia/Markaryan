@@ -599,7 +599,7 @@ struct FurnitureEditorView: View {
                     if item.use != "wall" { PrimaryButton(title: "На пол", icon: "square.grid.3x3.fill") { applyFinish(item, wall: false) } }
                     if let selected, furniture.indices.contains(selected) {
                         Button { applyToItem(item, index: selected) } label: {
-                            SecondaryActionLabel(title: String(format: "На выбранный предмет: %@".tr, furniture[selected].name), icon: "sofa")
+                            SecondaryActionLabel(title: String(format: "На предмет: %@".tr, furniture[selected].name), icon: "sofa")
                         }
                         .buttonStyle(PremiumPressStyle())
                     }
@@ -934,7 +934,7 @@ struct FurnitureEditorView: View {
                     }
                 } else {
                     Button { photoForRender = true; photoAfterEdit = true; renderEdit = false } label: {
-                        SecondaryActionLabel(title: "По вашему фото: стул, раковина, обои…", icon: "camera.viewfinder")
+                        SecondaryActionLabel(title: "Вставить с вашего фото", icon: "camera.viewfinder")
                     }
                     .buttonStyle(PremiumPressStyle())
                 }
@@ -1714,7 +1714,7 @@ struct PlanEditorView: View {
                     Text("Нажмите на дверь или окно — поменяете тип и размеры. Скан мог принять окно за проём.").font(.footnote).foregroundStyle(Theme.muted)
                 }
                 ForEach(rows) { item in openingRow(item) }
-                HStack(spacing: 10) {
+                MaketButtonRow {
                     Button { newOpening(.door, walls: walls) } label: { SecondaryActionLabel(title: "Дверь", icon: "plus") }
                     Button { newOpening(.window, walls: walls) } label: { SecondaryActionLabel(title: "Окно", icon: "plus") }
                 }
@@ -1860,7 +1860,7 @@ struct PlanEditorView: View {
                 .buttonStyle(PremiumPressStyle())
             }
             if item.spec.kind == .opening {
-                HStack(spacing: 8) {
+                MaketButtonRow {
                     Button { convert(item, to: .window) } label: { SecondaryActionLabel(title: "Это окно", icon: "window.vertical.closed") }
                         .buttonStyle(PremiumPressStyle())
                     Button { convert(item, to: .door) } label: { SecondaryActionLabel(title: "Это дверь", icon: "door.left.hand.open") }

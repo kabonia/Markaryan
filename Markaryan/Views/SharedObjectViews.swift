@@ -41,8 +41,7 @@ struct SharedObjectSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 12) {
-                    Text("Что видно по коду").maketFont(27, .black, relativeTo: .title).tracking(-0.8).foregroundStyle(Theme.ink)
-                        .accessibilityAddTraits(.isHeader)
+                    Text("Что видно по коду").windowTitleStyle()
                     Spacer(minLength: 0)
                     CircleGlassButton("xmark", label: "Закрыть") { dismiss() }
                 }
