@@ -282,6 +282,7 @@ struct ProjectDeletionPreview: Identifiable {
     static func announce() {
         NotificationCenter.default.post(name: DataDeletion.changed, object: nil)
         NotificationCenter.default.post(name: MyFiles.changed, object: nil)
+        NotificationCenter.default.post(name: SavedResults.changed, object: nil)
     }
 
     // MARK: Внутреннее

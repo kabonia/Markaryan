@@ -49,7 +49,10 @@ struct PaidAnswer {
         guard let raw = vault.answer(ticket.id), let answer = PaidAnswer(raw, images: vault.images(ticket.id)) else { return refuse(ticket) }
         var stage = "Готово"
         let outcome: Outcome
-        if let rule = rules[ticket.tool ?? ""] ?? rules[ticket.path] { outcome = rule(ticket, answer) } else {
+        if SavedResults.owner(ofRequest: ticket.id) != nil {
+            // Проверка сметы, счёт, размеры, цены: у них своя запись — ответ ложится прямо в неё.
+            outcome = saved(ticket, answer)
+        } else if let rule = rules[ticket.tool ?? ""] ?? rules[ticket.path] { outcome = rule(ticket, answer) } else {
             // Своего места у такого ответа пока нет — он ждёт экрана.
             outcome = .waits(ResultAddress(.answer, id: ticket.id, object: ticket.owner.object))
             if !answer.images.isEmpty { stage = "Готово: выберите то же фото" }
@@ -133,6 +136,13 @@ struct PaidAnswer {
     }
 
     // MARK: Правила
+
+    /// Платный разбор со своей записью (Core/SavedResults.swift). Записи уже нет — удалили, пока ИИ работал.
+    private static func saved(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {
+        let body = vault.body(ticket.id) ?? [:]
+        guard let entry = SavedResults.take(answer.data, request: ticket.id, body: body, store: AppStore.main()) else { return .nowhere }
+        return .stored(ResultAddress(.saved, id: entry, object: ticket.owner.object))
+    }
 
     /// Вариант дизайна — в свою комнату, в каком бы объекте она ни была.
     private static func design(_ ticket: PaidTicket, _ answer: PaidAnswer) -> Outcome {

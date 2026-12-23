@@ -258,6 +258,9 @@ let kCGImageSourceCreateThumbnailWithTransform: CFString
 let kCGImageSourceCreateThumbnailFromImageAlways: CFString
 let kCGImagePropertyPixelWidth: CFString
 let kCGImagePropertyPixelHeight: CFString
+let kCGImagePropertyExifDictionary: CFString
+let kCGImagePropertyExifDateTimeOriginal: CFString
+let kCGImagePropertyExifOffsetTimeOriginal: CFString
 let kSecClass: CFString
 let kSecClassKey: CFString
 let kSecClassInternetPassword: CFString

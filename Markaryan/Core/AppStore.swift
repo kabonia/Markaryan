@@ -981,14 +981,14 @@ extension SmetaProBackup {
         try addProjectPhoto(image, caption: caption, roomID: nil, wall: nil, hidden: nil)
     }
 
-    /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены). Возвращает id фото — оно появится
-    /// в списке, когда файл запишется.
+    /// Фото с привязкой: комната, стена и «скрытые работы» (фото до закрытия стены). `takenAt` — когда снято: с камеры — сейчас,
+    /// из галереи — `PhotoDate.of`; nil — неизвестно. Возвращает id фото — оно появится в списке, когда файл запишется.
     @discardableResult
-    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?) throws -> UUID {
+    func addProjectPhoto(_ image: UIImage, caption: String, roomID: UUID?, wall: Int?, hidden: Bool?, takenAt: Date? = nil) throws -> UUID {
         let folder = try Self.projectImageFolder()
         let id = UUID(), filename = "project-\(id.uuidString).jpg"
         let photo = ProjectPhoto(id: id, createdAt: .now, caption: caption.trimmingCharacters(in: .whitespacesAndNewlines), filename: filename,
-                                 roomID: roomID, wall: wall, hidden: hidden)
+                                 roomID: roomID, wall: wall, hidden: hidden, takenAt: takenAt)
         let object = activeProjectID
         let input = HouseBuildBox(value: image)
         let url = folder.appendingPathComponent(filename)
@@ -1046,13 +1046,34 @@ extension SmetaProBackup {
     }
     /// Перепривязать фото: комната, стена, «скрытые работы», подпись.
     func updateProjectPhoto(_ id: UUID, roomID: UUID?, wall: Int?, hidden: Bool?, caption: String? = nil) {
-        guard let index = projectPhotos.firstIndex(where: { $0.id == id }) else { return }
-        var photo = projectPhotos[index]
-        photo.roomID = roomID
-        photo.wall = wall
-        photo.hidden = hidden
-        if let caption { photo.caption = caption.trimmingCharacters(in: .whitespacesAndNewlines) }
-        projectPhotos[index] = photo
+        changeProjectPhoto(id) { photo in
+            photo.roomID = roomID
+            photo.wall = wall
+            photo.hidden = hidden
+            if let caption { photo.caption = caption.trimmingCharacters(in: .whitespacesAndNewlines) }
+        }
+    }
+
+    /// Поправить подпись или «Когда снято» — у фото любого объекта: «Мои файлы» показывают их все.
+    func changeProjectPhoto(_ id: UUID, _ change: (inout ProjectPhoto) -> Void) {
+        if let index = projectPhotos.firstIndex(where: { $0.id == id }) {
+            change(&projectPhotos[index])
+        } else if let index = projectWorkspaces.firstIndex(where: { $0.projectPhotos.contains { $0.id == id } }),
+                  let at = projectWorkspaces[index].projectPhotos.firstIndex(where: { $0.id == id }) {
+            change(&projectWorkspaces[index].projectPhotos[at])
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        }
+    }
+
+    /// Удалить фото любого объекта по имени файла: «Мои файлы» показывают фото всех объектов, а не только открытого.
+    func deleteProjectPhoto(file: String) {
+        if let index = projectPhotos.firstIndex(where: { $0.filename == file }) {
+            deleteProjectPhotos(at: IndexSet(integer: index))
+        } else if let index = projectWorkspaces.firstIndex(where: { $0.projectPhotos.contains { $0.filename == file } }) {
+            projectWorkspaces[index].projectPhotos.removeAll { $0.filename == file }
+            if let folder = try? Self.projectImageFolder() { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
+            scheduleSave(projectWorkspaces, key: "projectWorkspaces")
+        }
     }
 
     func deleteProjectPhotos(at offsets: IndexSet) {
@@ -2046,18 +2067,22 @@ extension SmetaProBackup {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    /// Файлы презентации удалили из «Моих файлов» — вариант дизайна о ней больше не помнит.
+    func forgetPresentation(_ proposal: UUID) {
+        let plans = floorPlans + projectWorkspaces.filter { $0.id != activeProjectID }.flatMap(\.floorPlans)
+        guard var plan = plans.first(where: { $0.proposals.contains { $0.id == proposal } }),
+              let index = plan.proposals.firstIndex(where: { $0.id == proposal }) else { return }
+        plan.proposals[index].presentation = nil
+        updatePlanInAnyObject(plan)
+    }
+
     /// Counts bar/board/pipe ends on a photo with Claude vision.
     /// Returns centres in 0…1 image coordinates; the user then corrects them by tapping.
     /// - Parameter object: what to count, or nil to let the AI recognise the material itself.
-    func countObjectsOnPhoto(_ image: UIImage, object: String?) async throws -> (points: [CGPoint], note: String, kind: String, name: String) {
-        guard let claude = claudeClient else { throw ClaudeError.api("ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist.") }
-        struct Result: Decodable {
-            struct Point: Decodable { let x: Double; let y: Double }
-            let points: [Lossy<Point>]
-            let note: String?
-            let kind: String?
-            let objectName: String?
-        }
+    /// `requestKey` — ключ этого счёта: повтор после обрыва связи или закрытия приложения сервер отдаёт без второй оплаты.
+    func countObjectsOnPhoto(_ image: UIImage, object: String?, requestKey: String? = nil) async throws -> CountAnswer {
+        guard var claude = claudeClient else { throw ClaudeError.api("ИИ не подключён: впишите OPENROUTER_API_KEY в AIServer.plist.") }
+        if var server = claude as? ServerAIClient { server.requestKey = requestKey; claude = server }
         let target = object ?? "сначала сам определи, что изображено (арматура, трубы, доски, брус или другие предметы — гайки, болты, кирпичи, мешки и т.п.), и считай именно эти предметы"
         let system = """
         Ты точно считаешь предметы на фото. Что считать: \(target).
@@ -2075,13 +2100,10 @@ extension SmetaProBackup {
           "note":{"type":"string"}},"required":["kind","objectName","points","note"]}
         """#.utf8))) as? [String: Any] ?? [:]
         let data = try await claude.structured(system: system, turns: [ClaudeTurn(role: .user, text: "Посчитай торцы на фото и верни центр каждого.", image: image)], toolName: "count_result", toolDescription: "Центры всех найденных торцов", schema: schema, maxTokens: 16000)
-        let result = try JSONDecoder().decode(Result.self, from: data)
+        let answer = try JSONDecoder().decode(CountAnswer.self, from: data)
         track("photo_count")
         registerMeaningfulAction()
-        let points = result.points.compactMap(\.value)
-            .filter { (0...1000).contains($0.x) && (0...1000).contains($0.y) }
-            .map { CGPoint(x: $0.x / 1000, y: $0.y / 1000) }
-        return (points, result.note ?? "", result.kind ?? "other", result.objectName ?? "")
+        return answer
     }
 
     // MARK: Analytics (anonymous)

@@ -271,6 +271,9 @@ struct ServerAIClient: AIEngine {
     let base: URL
     /// The model the user picked for the design (OpenRouter id): the server tries it first. Nil — the server's order.
     var designModel: String? = nil
+    /// Свой ключ платного разбора (`structured`): повтор с ним — и после закрытия приложения — сервер отдаёт без второй
+    /// оплаты. nil — новый на каждый вызов.
+    var requestKey: String? = nil
     /// "helper": the server answers with its cheap, fast model (the in-app helper).
     var tier: String? = nil
     /// Вопросы помощнику (`tier`): что делать, когда бесплатные кончились, — спросить согласие на кредит или обойтись.
@@ -530,6 +533,7 @@ struct ServerAIClient: AIEngine {
             guard let result = json["json"] else { throw ClaudeError.badResponse }
             return (try JSONSerialization.data(withJSONObject: result), json["model"] as? String)
         }
+        if let requestKey { body["requestKey"] = requestKey }
         do {
             return try answer(try await post("v1/ai/json", body))
         } catch let error as URLError where [.networkConnectionLost, .timedOut].contains(error.code) {
