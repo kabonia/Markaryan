@@ -53,6 +53,17 @@ struct WallMaterial: Identifiable, Equatable {
         return Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
     }
 
+    /// Сколько стены закрывает один повтор рисунка, м: примерка на стене — в настоящем масштабе.
+    var span: CGSize {
+        if custom { return UserMaterialFiles.material(id)?.sizeMeters ?? CGSize(width: 0.3, height: 0.3) }
+        switch id {
+        case "tile-metro-white", "tile-azulejo": return CGSize(width: 0.4, height: 0.4)
+        case "tile-checker": return CGSize(width: 0.6, height: 0.6)
+        case "tile-marble", "tile-grey": return CGSize(width: 1.2, height: 1.2)
+        default: return CGSize(width: 2, height: 2)
+        }
+    }
+
     /// Что ещё нужно к материалу (на м² с запасом): плитке — клей и затирка, краске — грунт.
     var companions: [WallCompanion] {
         switch kind {
@@ -248,10 +259,9 @@ struct WallMaterialView: View {
                 MaketSegments(selection: $zone, items: WallMaterialArea.allCases.map { item -> (WallMaterialArea, String, String?) in (item, item.title, nil) })
                     .frame(maxWidth: .infinity)
                 if searching {
-                    TextField("Название материала", text: $search)
-                        .padding(12)
-                        .glassPanel(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    TextField("Название материала", text: $search).padding(14).fieldSurface()
                 }
+                if let plan { WallTryOn(plan: plan, wall: wall, zone: zone, material: selected) }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(WallMaterial.Kind.allCases) { item in
@@ -265,7 +275,8 @@ struct WallMaterialView: View {
                         MaketActionRow(symbol: "plus", title: "Добавить свой материал", detail: "сфотографируйте плитку, обои или краску", clip: "mats") { adding = true }
                     }
                 }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                if items.isEmpty, !search.isEmpty { MaketEmptyState.nothingFound(search) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     ForEach(items) { material in
                         Button { Haptics.selection(); selected = material } label: {
                             WallMaterialCard(material: material, area: area, on: selected?.id == material.id)
@@ -279,7 +290,7 @@ struct WallMaterialView: View {
         .scrollIndicators(.hidden)
         .screenBackground()
         .maketPinned {
-            PrimaryButton(title: "Примерить", icon: "checkmark") { applying = selected }
+            PrimaryButton(title: "Посчитать", icon: "plus.forwardslash.minus") { applying = selected }
                 .maketDisabled(selected == nil ? "Выберите материал." : nil, dims: false)
         }
         .onAppear { mine.adoptWallPhotos() }
@@ -295,16 +306,94 @@ struct WallMaterialView: View {
 
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button { Haptics.selection(); action() } label: {
-            HStack(spacing: 5) {
-                if on { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
-                Text(title.tr).font(.subheadline.weight(.semibold))
-            }
-            .foregroundStyle(on ? Theme.onSelectedChip : Theme.ink)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(on ? Theme.selectedChip : Theme.panel, in: MaketPlate())
-            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
+            Text(title.tr).font(.subheadline.weight(.bold)).padding(.horizontal, 15).frame(minHeight: 44).maketChoice(on)
         }
         .buttonStyle(PressScaleStyle(scale: 0.96))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Примерка: эта стена с окнами и дверями, на ней выбранный материал в настоящем масштабе.
+struct WallTryOn: View {
+    let plan: FloorPlan
+    let wall: Int
+    let zone: WallMaterialArea
+    let material: WallMaterial?
+
+    /// Проём на стене: от левого угла и от пола, м.
+    private struct Hole { var from: Double; var to: Double; var bottom: Double; var top: Double; var door: Bool }
+
+    private var length: Double {
+        let sides = MaketPlanBuilder.sides(plan)
+        return sides.indices.contains(wall) ? sides[wall].a.distance(to: sides[wall].b) : 0
+    }
+
+    private var holes: [Hole] {
+        let sides = MaketPlanBuilder.sides(plan)
+        let long = length
+        guard sides.indices.contains(wall), long > 0.01 else { return [] }
+        let a = sides[wall].a, along = (sides[wall].b - a) * (1 / long)
+        return plan.segments.filter { $0.kind != .wall && MaketWallEdit.sideIndex(of: $0, in: sides) == wall }.map { item -> Hole in
+            let x = (item.start - a).dot(along), y = (item.end - a).dot(along)
+            let bottom = item.elevation ?? (item.kind == .window ? 0.85 : 0)
+            return Hole(from: min(x, y), to: max(x, y), bottom: bottom, top: bottom + item.height, door: bottom < 0.05)
+        }
+    }
+
+    var body: some View {
+        let long = max(0.5, length), high = max(1.5, plan.ceilingHeight)
+        let holes = holes
+        let picture = material?.image.map { Image(uiImage: $0) }
+        VStack(alignment: .leading, spacing: 8) {
+            Canvas { context, size in draw(&context, size, long: long, high: high, holes: holes, picture: picture) }
+                .aspectRatio(CGFloat(min(3.2, max(0.9, long / high))), contentMode: .fit)
+                .frame(maxHeight: 240)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+                .frame(maxWidth: .infinity)
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: MaketWalls.title(wall) + (material.map { ". " + ($0.custom ? $0.name : $0.name.tr) } ?? "")))
+            if material == nil { Text("Выберите материал — покажем его на этой стене.").captionStyle() }
+        }
+    }
+
+    private func draw(_ context: inout GraphicsContext, _ size: CGSize, long: Double, high: Double, holes: [Hole], picture: Image?) {
+        let k = min(size.width / long, size.height / high)
+        let left = (size.width - long * k) / 2, bottom = size.height
+        func rect(_ from: Double, _ to: Double, _ low: Double, _ up: Double) -> CGRect {
+            CGRect(x: left + from * k, y: bottom - up * k, width: (to - from) * k, height: (up - low) * k)
+        }
+        let whole = rect(0, long, 0, high)
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.panelRaised))
+        context.fill(Path(whole), with: .color(Theme.rgb(0xEFEDE7)))
+        // Фартук — полоса 0,6 м над столешницей.
+        let covered = zone == .apron ? rect(0, long, 0.85, min(high, 1.45)) : whole
+        if let material {
+            var tiles = context
+            tiles.clip(to: Path(covered))
+            if let picture {
+                let stepX = max(4, material.span.width * k), stepY = max(4, material.span.height * k)
+                let face = tiles.resolve(picture)
+                var y = covered.maxY - stepY
+                while y > covered.minY - stepY {
+                    var x = covered.minX
+                    while x < covered.maxX {
+                        tiles.draw(face, in: CGRect(x: x, y: y, width: stepX + 0.5, height: stepY + 0.5))
+                        x += stepX
+                    }
+                    y -= stepY
+                }
+            } else if let color = material.color {
+                tiles.fill(Path(covered), with: .color(color))
+            }
+        }
+        for hole in holes {
+            let box = Path(rect(hole.from, hole.to, hole.bottom, hole.top))
+            context.fill(box, with: .color(hole.door ? Theme.rgb(0xB9B2A6) : Theme.rgb(0xD6E4EE)))
+            context.stroke(box, with: .color(Theme.rgb(0x6B6860)), lineWidth: 1.5)
+        }
+        let floor = Path(CGRect(x: 0, y: bottom - 3, width: size.width, height: 3))
+        context.fill(floor, with: .color(Theme.rgb(0x8C877C)))
     }
 }
 
@@ -343,19 +432,18 @@ struct WallMaterialCard: View {
             }
             .padding(10)
         }
-        .glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(on ? Theme.accent : Theme.hairline, lineWidth: on ? 2 : 0.75)
-        }
-        .shadow(color: Theme.cardShadow, radius: 8, x: 0, y: 4)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        .softCard()
+        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(on ? Theme.fill : Color.clear, lineWidth: 4) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
 // MARK: «Примерка»: площадь, запас, упаковки — и в смету и закупку одним шагом
 
 struct WallMaterialApplySheet: View {
-        @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
     let material: WallMaterial
     let plan: FloorPlan
@@ -395,11 +483,9 @@ struct WallMaterialApplySheet: View {
                     Text(price > 0 ? CalculationEngine.money(Double(packs) * price) : "—")
                         .font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink)
                 }
-                Picker("Где", selection: $zone) {
-                    ForEach(WallMaterialArea.allCases) { item in Text(item.title.tr).tag(item) }
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: zone) { _, _ in customArea = nil }
+                WallTryOn(plan: plan, wall: wall, zone: zone, material: material)
+                MaketSegments(selection: $zone, items: WallMaterialArea.allCases.map { item -> (WallMaterialArea, String, String?) in (item, item.title, nil) }, fill: true)
+                    .onChange(of: zone) { _, _ in customArea = nil; done = nil }
                 VStack(spacing: 0) {
                     row(zone == .apron ? "Площадь фартука" : "Площадь стены", Units.area(area, digits: 1)) { areaSheet = true }
                     Divider().overlay(Theme.hairline)
@@ -417,6 +503,7 @@ struct WallMaterialApplySheet: View {
                         Spacer()
                         TextField("0", text: $priceText).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                             .font(.body.weight(.semibold).monospacedDigit()).frame(maxWidth: 110)
+                            .onChange(of: priceText) { old, _ in if !old.isEmpty { done = nil } }
                     }
                     .padding(.vertical, 12)
                 }
@@ -465,6 +552,7 @@ struct WallMaterialApplySheet: View {
             MaketNumberSheet(title: "Площадь".tr, hint: "сколько закрыть материалом", initial: area, unit: "м²") { value in
                 guard value > 0, value < 500 else { return false }
                 customArea = value
+                done = nil
                 return true
             }
         }
@@ -480,13 +568,10 @@ struct WallMaterialApplySheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(String(format: "Добавлено: %@ — в смету и бюджет, %lld упак. — в закупку.".tr, CalculationEngine.money(done.sum), done.packs), systemImage: "checkmark.circle.fill")
                 .font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                Button { Haptics.tap(); dismiss(); open(.shopping) } label: { MaketButtonFace(title: "Открыть закупку", icon: nil, kind: .second) }
-                Button { Haptics.tap(); WallMaterialApply.undo(done, plan: plan, wall: wall, store: store); self.done = nil } label: {
-                    MaketButtonFace(title: "Отменить", icon: nil, kind: .second)
-                }
+            MaketButtonRow {
+                MaketButton(title: "Открыть закупку", icon: nil, primary: false) { dismiss(); open(.shopping) }
+                MaketButton(title: "Отменить", icon: nil, primary: false) { WallMaterialApply.undo(done, plan: plan, wall: wall, store: store); self.done = nil }
             }
-            .buttonStyle(PressScaleStyle(scale: 0.97))
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.successTint, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
