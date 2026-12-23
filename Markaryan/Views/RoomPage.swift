@@ -275,6 +275,7 @@ private struct RoomPageBody: View {
                 window = nil
                 switch choice {
                 case .whole: open(.objectMap)
+                case .apartment(let id): open(.apartment(id))
                 case .room(let id): if id != plan.id { open(.room(id, tab)) }
                 case .add: open(.addRoom)
                 }

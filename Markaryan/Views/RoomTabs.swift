@@ -275,7 +275,6 @@ struct RoomWorksTab: View {
     let plan: FloorPlan
     let addWork: () -> Void
     @EnvironmentObject private var store: AppStore
-    @Environment(\.openPlace) private var open
 
     var body: some View {
         let deals = store.roomDeals(plan.id)
@@ -283,7 +282,7 @@ struct RoomWorksTab: View {
         MaketActionGroup {
             PlaceRow(.acceptRoom(plan.id), "checkmark.shield", "Приёмка", "чек‑лист и акт", clip: "shield")
             if !remarks.isEmpty {
-                PlaceRow(.remarks, "exclamationmark.bubble", "Замечания", open(remarks), clip: "remarks")
+                PlaceRow(.remarks, "exclamationmark.bubble", "Замечания", left(remarks), clip: "remarks")
             }
             PlaceRow(.newRemark(plan.id), "camera", "Добавить замечание", "снимите, что исправить", clip: "photo", last: true)
         }
@@ -300,9 +299,9 @@ struct RoomWorksTab: View {
         }
     }
 
-    private func open(_ remarks: [Remark]) -> String {
-        let left = remarks.filter { !$0.isClosed }.count
-        return left == 0 ? "все исправлены".tr : String(format: "открыто %lld".tr, left)
+    private func left(_ remarks: [Remark]) -> String {
+        let count = remarks.filter { !$0.isClosed }.count
+        return count == 0 ? "все исправлены".tr : String(format: "открыто %lld".tr, count)
     }
 
     private func row(_ job: WorkItem) -> some View {
