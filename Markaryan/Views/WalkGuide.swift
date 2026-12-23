@@ -122,15 +122,15 @@ struct WalkCoachCard: View {
                         .font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
                     dots
                 }
-                Text(goal.title.tr).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                Text(goal.title.tr).font(.headline).foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.trailing, 28)   // не под крестиком
-                Text(goal.hint.tr).font(.footnote).foregroundStyle(Theme.muted)
+                Text(goal.hint.tr).font(.subheadline).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 if goal != .look {
                     HStack(spacing: 10) {
                         Button { Haptics.tap(); model.travel(to: goal.stop) } label: {
-                            Label("Провести", systemImage: "arrow.turn.up.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                            Label("Провести", systemImage: "arrow.turn.up.right").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                                 .padding(.horizontal, 14).frame(minHeight: 44)
                                 .background(Theme.accentGradient, in: MaketPlate())
                                 .contentShape(MaketPlate())
@@ -158,16 +158,16 @@ struct WalkCoachCard: View {
                 Text("Маршрут пройден").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
             }
             Text("Вы посмотрели дом изнутри и снаружи. Гуляйте свободно: внизу — быстрые переходы, на плане — любая точка.")
-                .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button { Haptics.tap(); model.travel(to: .inside) } label: {
-                    Label("В дом", systemImage: "sofa.fill").font(.footnote.weight(.bold)).foregroundStyle(Theme.onAccent)
+                    Label("В дом", systemImage: "sofa.fill").font(.subheadline.weight(.bold)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.accentGradient, in: MaketPlate())
                         .contentShape(MaketPlate())
                 }
                 .buttonStyle(.plain)
                 Button { Haptics.tap(); model.restartGuide() } label: {
-                    Label("Ещё раз", systemImage: "arrow.counterclockwise").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
+                    Label("Ещё раз", systemImage: "arrow.counterclockwise").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 14).frame(minHeight: 44).background(Theme.accentTint, in: MaketPlate())
                         .contentShape(MaketPlate())
                 }
@@ -211,15 +211,10 @@ struct WalkStopsBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                // На подложке, как остановки: белый текст с тенью терялся на светлом полу.
-                Text("Перейти:").font(.footnote.weight(.semibold)).foregroundStyle(model.hudInkSecondary)
-                    .lineLimit(1).fixedSize()
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .glassSurface(in: MaketPlate(), tone: model.hudTone)
                 ForEach(stops) { stop in
                     let here = stop == .inside ? !model.outside : false
                     Button { Haptics.tap(); model.travel(to: stop) } label: {
-                        Label(stop.title.tr, systemImage: stop.icon).font(.footnote.weight(.bold))
+                        Label(stop.title.tr, systemImage: stop.icon).font(.subheadline.weight(.bold))
                             .foregroundStyle(here ? Theme.onAccent : model.hudInk)
                             .padding(.horizontal, 12).frame(minHeight: 44)   // палец попадает с первого раза
                             .background(here ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.clear), in: MaketPlate())

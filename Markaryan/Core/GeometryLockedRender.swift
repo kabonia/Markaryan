@@ -501,7 +501,7 @@ private struct LockedVerifyPrep: Sendable {
         let image = finished.image
         if keepsAnchor, let anchor = finished.anchor { job.keepAnchor(anchor, for: request.recipe.view) }
         if let library = request.library {
-            let title = request.libraryTitle ?? (library == .walks ? "Прогулка".tr : "Визуализация".tr)
+            let title = request.libraryTitle ?? (library == .walks ? "Прогулка".tr : "Рендер".tr)
             Task.detached(priority: .utility) { MyFiles.add(image, to: library, title: title) }
         }
         step(.done)
