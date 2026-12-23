@@ -276,7 +276,7 @@ check(copied.id != life.id && copied.number == 7 && copied.state == .draft && co
 check(copied.works.map(\.title) == life.works.map(\.title) && copied.payments.map(\.percent) == life.payments.map(\.percent) && copied.payments[0].id != life.payments[0].id, "а условия те же, платежи — со своими номерами")
 life.unmarkSigned(at: now + 6 * day)
 check(life.state == .sent && life.signedAt == nil && life.signedCopy != nil, "отметку сняли — снова отправлен")
-check(WorkContract.State.allCases.map(\.title) == ["черновик", "отправлен", "подписан"], "слова состояний")
+check(WorkContract.State.allCases.map(\.title) == ["Черновик", "Отправлен", "Подписан"], "слова состояний")
 check(WorkContract.Step.master.next == .works && WorkContract.Step.terms.next == nil && WorkContract.Step.master.previous == nil && WorkContract.Step.terms.previous == .dates && WorkContract.Step.money.number == 3, "шаги по порядку")
 
 // MARK: 7. Связь с «Платежами»
@@ -354,29 +354,181 @@ check(mine.template.contracts.isEmpty, "в шаблон договоры не и
 
 ContractFiles.rootOverride = FileManager.default.temporaryDirectory.appendingPathComponent("contract-tests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
 let papers = ContractPapers(masterPhone: "+7 999 000-00-00", owner: .init(number: "4500 000000", issued: "ОВД «Лесной», 01.02.2010", address: "Москва, Лесная, 5"))
-check(ContractFiles.papers(id(1)).isEmpty, "личного ещё нет")
-check(ContractFiles.save(papers, for: id(1)) && ContractFiles.papers(id(1)) == papers, "записали и прочитали")
+let files = ContractFiles(object: id(500))
+check(files.papers(id(1)).isEmpty, "личного ещё нет")
+check(files.save(papers, for: id(1)) && files.papers(id(1)) == papers, "записали и прочитали")
 let shared = String(decoding: try! JSONEncoder().encode(mine), as: UTF8.self)
 check(!shared.contains("4500") && !shared.contains("000-00-00") && shared.contains("Петров"), "в записи объекта ни паспорта, ни телефона мастера")
 let paper = WorkContract.SignedCopy(id: id(31), pages: 2, addedAt: now)
 var withCopy = full
 withCopy.signedCopy = paper
-check(ContractFiles.signedURL(withCopy) == nil, "копию приложили на другом телефоне")
-check(ContractFiles.keepSigned(Data("pdf".utf8), copy: paper, for: id(1)) && ContractFiles.signedURL(withCopy) != nil, "копия на месте")
+check(files.signedURL(withCopy) == nil, "копию приложили на другом телефоне")
+check(files.keepSigned(Data("pdf".utf8), copy: paper, for: id(1)) && files.signedURL(withCopy) != nil, "копия на месте")
 let newer = WorkContract.SignedCopy(id: id(32), pages: 1, addedAt: now)
-_ = ContractFiles.keepSigned(Data("new".utf8), copy: newer, for: id(1))
-ContractFiles.dropSigned(of: id(1), except: newer)
-check(ContractFiles.signedURL(withCopy) == nil && ContractFiles.papers(id(1)) == papers, "прежняя копия ушла, паспорт остался")
+_ = files.keepSigned(Data("new".utf8), copy: newer, for: id(1))
+files.dropSigned(of: id(1), except: newer)
+check(files.signedURL(withCopy) == nil && files.papers(id(1)) == papers, "прежняя копия ушла, паспорт остался")
 withCopy.signedCopy = newer
 var twin = withCopy
 twin.id = id(3)
-ContractFiles.carry(from: [withCopy], to: [twin])
-check(ContractFiles.papers(id(3)) == papers && ContractFiles.signedURL(twin) != nil, "копия объекта: личное и бумага — к новому номеру")
-ContractFiles.sweep(keeping: [id(3)])
-check(ContractFiles.papers(id(1)).isEmpty && !ContractFiles.papers(id(3)).isEmpty, "папки удалённых договоров убраны")
-ContractFiles.save(ContractPapers(), for: id(3))
-check(ContractFiles.papers(id(3)).isEmpty && ContractFiles.signedURL(twin) != nil, "паспорт стёрли — файла нет, бумага на месте")
-ContractFiles.remove(id(3))
-check(ContractFiles.signedURL(twin) == nil, "удалили договор — и всё его")
+let other500 = ContractFiles(object: id(501))
+files.carry([withCopy], to: other500, [twin])
+check(other500.papers(id(3)) == papers && other500.signedURL(twin) != nil && files.signedURL(withCopy) != nil, "копия объекта: личное и бумага — к новому номеру")
+files.save(papers, for: id(4))
+files.sweep(keeping: [id(4)])
+check(files.papers(id(1)).isEmpty && !files.papers(id(4)).isEmpty && !other500.papers(id(3)).isEmpty, "договор удалили на другом телефоне — его папки нет, соседние целы")
+other500.save(ContractPapers(), for: id(3))
+check(other500.papers(id(3)).isEmpty && other500.signedURL(twin) != nil, "паспорт стёрли — файла нет, бумага на месте")
+other500.remove(id(3))
+check(other500.signedURL(twin) == nil, "удалили договор — и всё его")
+files.removeAll()
+check(files.papers(id(4)).isEmpty, "удалили объект — и всё его")
 check(try! JSONDecoder().decode(ContractPapers.self, from: Data(#"{"owner":{"number":7},"x":1}"#.utf8)).isEmpty, "испорченный файл личного — пусто, а не ошибка")
 try? FileManager.default.removeItem(at: ContractFiles.root)
+
+// MARK: 10. Документ на четырёх языках
+
+/// Числа и даты — как их даёт приложение, только без зависимости от настроек машины.
+func format(_ code: String, app: String) -> ContractFormat {
+    AppLanguage.code = code
+    func grouped(_ value: Double) -> String {
+        var digits = String(Int(value.rounded())), out = ""
+        while digits.count > 3 { out = "\u{00A0}" + digits.suffix(3) + out; digits.removeLast(3) }
+        return digits + out
+    }
+    return ContractFormat(language: code, money: { grouped($0) + "\u{00A0}₽" },
+                          number: { $0 == $0.rounded() ? "\(Int($0))" : String($0).replacingOccurrences(of: ".", with: code == "ru" ? "," : ".") },
+                          day: { let c = utc.dateComponents([.day, .month, .year], from: $0); return code == "ru" ? "\(c.day!) января \(c.year!) года" : "\(c.year!)-\(c.month!)-\(c.day!)" },
+                          short: { let c = utc.dateComponents([.day, .month, .year], from: $0); return String(format: "%02d.%02d.%d", c.day!, c.month!, c.year!) }, app: app)
+}
+/// Весь текст документа — построчно.
+func lines(_ doc: ContractDocument) -> [String] {
+    [doc.title, doc.subtitle, doc.place, doc.date, doc.preamble, doc.signature, doc.signDate, doc.warning]
+        + doc.sections.flatMap { section in
+            [section.title] + section.blocks.flatMap { block -> [String] in
+                switch block {
+                case .clause(let number, let text): return [number + " " + text]
+                case .table(let table): return table.columns.map(\.title) + table.rows.flatMap { $0 } + (table.total ?? [])
+                }
+            }
+        }
+        + doc.parties.flatMap { [$0.role, $0.name] + $0.lines }
+}
+func tables(_ doc: ContractDocument) -> [ContractDocument.Table] {
+    doc.sections.flatMap(\.blocks).compactMap { if case .table(let table) = $0 { return table } else { return nil } }
+}
+
+var deal = WorkContract(number: 1, date: on(2027, 1, 11))
+deal.owner = .init(name: "Иванова  Елена ")
+deal.ownerPhone = "+7 999 000-00-01"
+deal.master = .init(kind: .entrepreneur, name: "Петров Олег", taxID: "770000000000")
+deal.address = "Лесная, 5"
+deal.city = "Москва"
+deal.works = options.prefix(2).map(\.work)
+deal.price = 60_000
+deal.priceFrom = .own
+deal.setDates(start: on(2027, 1, 12), finish: on(2027, 1, 25), calendar: utc)
+deal.apply(.thirds)
+deal.extra = "Шумные работы — до 19 часов.\n\n  Ключи возвращает в последний день. "
+let russian = format("ru", app: "СтройПлан 3D")
+var doc = ContractDocument.make(deal, masterPhone: "+7 999 000-00-02", format: russian)
+check(doc.title == "Договор подряда № 1" && doc.place == "г. Москва" && doc.date == "11 января 2027 года", "шапка: \(doc.title), \(doc.place)")
+check(doc.preamble == "Иванова Елена (далее — Заказчик) и ИП Петров Олег (далее — Подрядчик) договорились о следующем.", "стороны: \(doc.preamble)")
+check(doc.sections.map(\.title) == ["Предмет договора", "Цена и оплата", "Сроки", "Материалы и порядок на объекте", "Приёмка работ", "Гарантия", "Ответственность", "Расторжение договора", "Прочие условия"], "разделы на месте")
+check(doc.sections.map(\.number) == Array(1...9) && doc.sections.map(\.step) == [.works, .money, .dates, .terms, .terms, .terms, .terms, nil, .terms], "и где их править")
+for section in doc.sections {
+    let numbers = section.blocks.compactMap { block -> String? in if case .clause(let number, _) = block { return number } else { return nil } }
+    check(numbers == (1...numbers.count).map { "\(section.number).\($0)" }, "пункты раздела \(section.number) по порядку: \(numbers)")
+}
+check(tables(doc).map(\.kind) == [.works, .payments] && tables(doc).allSatisfy { table in table.rows.allSatisfy { $0.count == table.columns.count } }, "таблицы работ и платежей ровные")
+check(tables(doc)[0].columns.map(\.title) == ["№", "Наименование", "Где", "Сколько"] && tables(doc)[0].rows[0] == ["1", "Укладка ламината", "Гостиная, Спальня", "30\u{00A0}м²"], "строка работ: \(tables(doc)[0].rows[0])")
+check(tables(doc)[0].total == nil && tables(doc)[1].rows[0] == ["1", "Аванс", "до начала работ, 12.01.2027", "30\u{00A0}%", "18\u{00A0}000\u{00A0}₽"], "строка платежа: \(tables(doc)[1].rows[0])")
+let text = lines(doc).joined(separator: "\n")
+check(text.contains("60\u{00A0}000\u{00A0}₽ (шестьдесят тысяч рублей 00 копеек)"), "цена цифрами и словами")
+check(text.contains("Начало работ — 12 января 2027 года. Окончание — 25 января 2027 года."), "сроки")
+check(text.contains("0,5\u{00A0}% цены договора, то есть 300\u{00A0}₽ в день, но не больше 10\u{00A0}% цены — 6\u{00A0}000\u{00A0}₽"), "неустойка в процентах и рублях")
+check(text.contains("Гарантия на работы — 24 месяца со дня") && text.contains("бесплатно в течение 7 дней") && text.contains("за 1 день, зовёт"), "формы дней и месяцев")
+check(text.contains("9.1 Шумные работы — до 19 часов.") && text.contains("9.2 Ключи возвращает в последний день."), "свои условия — первыми пунктами")
+check(text.contains("главой 37 Гражданского кодекса РФ") && text.contains("защите прав потребителей") && text.contains("СП 71.13330.2017"), "по‑русски — на нормы подряда")
+check(doc.warning == "Это образец. Перед подписанием покажите юристу.", "предупреждение в конце")
+check(doc.parties.map(\.role) == ["Заказчик", "Подрядчик"] && doc.parties[1].lines == ["Телефон: +7 999 000-00-02", "ИНН: 770000000000"], "подписи сторон: \(doc.parties[1].lines)")
+check(!text.contains("Паспорт"), "паспорт — только если вписали")
+for bad in ["..", "  ", "%@", "%lld", " ,", " .", ",.", "nil"] { check(!text.contains(bad), "в тексте нет «\(bad)»") }
+let withPassport = ContractDocument.make(deal, papers: ContractPapers(owner: .init(number: "4500 000000", issued: "ОВД «Лесной», 01.02.2010", address: "Москва, Лесная, 5")), masterPhone: "", format: russian)
+check(withPassport.parties[0].lines == ["Телефон: +7 999 000-00-01", "Паспорт: 4500 000000, ОВД «Лесной», 01.02.2010", "Адрес регистрации: Москва, Лесная, 5"], "паспорт вписан: \(withPassport.parties[0].lines)")
+check(withPassport.parties[1].lines[0] == "Телефон: " + ContractDocument.blank, "нет телефона — линейка")
+
+// Условия меняют текст.
+func clauses(_ contract: WorkContract) -> String { lines(ContractDocument.make(contract, format: russian)).joined(separator: "\n") }
+var other = deal
+other.materials = .included
+other.waste = .owner
+other.penaltyPercent = 0
+other.extra = ""
+other.showsPrices = true
+var changed = clauses(other)
+check(changed.contains("В цену входят работа и материалы.") && changed.contains("Материалы покупает Подрядчик. Он отвечает"), "материалы мастера")
+check(changed.contains("Вывозит его Заказчик.") && !changed.contains("неустойку") && changed.contains("стороны отвечают по закону"), "мусор за хозяином, без неустойки")
+check(changed.contains("9.1 Сообщения с телефонов"), "своих условий нет — раздел начинается с общих")
+let pricedTable = tables(ContractDocument.make(other, format: russian))[0]
+check(pricedTable.columns.last?.title == "Цена" && pricedTable.total?.last == "60\u{00A0}000\u{00A0}₽" && pricedTable.total?[1] == "Итого", "цена каждой работы и итог: \(pricedTable.total ?? [])")
+other.materials = .receipts
+check(clauses(other).contains("по списку, который согласовал с Заказчиком") && clauses(other).contains("оплачивает их в течение 3 дней"), "по чекам")
+other.works = [.init(title: "Повесить люстру")]
+check(tables(ContractDocument.make(other, format: russian))[0].columns.map(\.title) == ["№", "Наименование"], "пустых колонок нет")
+// Пустой договор — образец с линейками, а не с дырами.
+let hollow = lines(ContractDocument.make(WorkContract(number: 1, date: now), format: russian)).joined(separator: "\n")
+check(hollow.contains("Адрес: " + ContractDocument.blank) && hollow.contains(ContractDocument.blank + " (далее — Заказчик)") && !hollow.contains("%@"), "пустые места — линейками")
+check(russian.days(1) == "1 день" && russian.days(22) == "22 дня" && russian.days(11) == "11 дней" && russian.within(21) == "21 дня" && russian.within(2) == "2 дней" && russian.months(3) == "3 месяца", "русские формы")
+check(WorkContract.Party(kind: .entrepreneur, name: "ИП Сидоров").legalName == "ИП Сидоров" && WorkContract.Party(kind: .selfEmployed, name: "Ян").legalName == "Ян, самозанятый" && WorkContract.Party(name: "  ").legalName == nil, "«ИП» дважды не пишем")
+check(deal.brief == "Укладка ламината, Плитка на стены" && pay.title == "Договор № 1", "строка в списке договоров")
+
+// Другие языки: простое соглашение без российских законов и без непереведённых слов.
+var abroad = deal
+abroad.owner = .init(name: "Elena Ivanova")
+abroad.master = .init(kind: .selfEmployed, name: "Oleg Petrov", taxID: "770000000000")
+abroad.address = "Lesnaya 5"
+abroad.city = "Москва"
+abroad.extra = ""
+let laws = ["71.13330", "РФ", "37", "Russia", "rusa", "俄罗斯"]
+for code in ["en", "es", "zh-Hans"] {
+    let local = format(code, app: "StroyPlan 3D")
+    Catalog.missing = []
+    for materials in WorkContract.Materials.allCases {
+        for waste in WorkContract.Waste.allCases {
+            for penalty in [0.5, 0] {
+                for plan in [WorkContract.Plan.thirds, .stages, .after] {
+                    var one = abroad
+                    one.materials = materials
+                    one.waste = waste
+                    one.penaltyPercent = penalty
+                    one.showsPrices = penalty == 0
+                    one.apply(plan)
+                    let made = ContractDocument.make(one, papers: ContractPapers(owner: .init(number: "1", issued: "2", address: "3")), masterPhone: "+7 999", format: local)
+                    let whole = lines(made).joined(separator: "\n")
+                    let cyrillic = lines(made).filter { $0.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil }
+                    check(cyrillic.isEmpty, "\(code): всё переведено: \(cyrillic.prefix(3))")
+                    check(!laws.contains { whole.contains($0) }, "\(code): без российских законов")
+                    check(!["..", "  ", "%@", "%lld", "。。"].contains { whole.contains($0) }, "\(code): без опечаток вставки")
+                }
+            }
+        }
+    }
+    for state in WorkContract.State.allCases { check(state.title.tr != state.title, "\(code): состояние переведено") }
+    for kind in WorkContract.Party.Kind.allCases { check(kind.title.tr != kind.title, "\(code): вид стороны переведён") }
+    var blankContract = WorkContract(number: 1, date: now)
+    for step in WorkContract.Step.allCases { _ = blankContract.problem(in: step, money: money) }
+    blankContract.master.name = "Oleg"
+    blankContract.price = 100
+    blankContract.apply(.thirds)
+    blankContract.payments[2].percent = 10
+    _ = blankContract.problem(in: .money, money: money)
+    blankContract.payments[2].percent = 60
+    _ = blankContract.problem(in: .money, money: money)
+    blankContract.payments = [.init(title: "Аванс", percent: 0), .init(title: "После приёмки", percent: 100)]
+    _ = blankContract.problem(in: .money, money: money)
+    check(Catalog.missing.isEmpty, "\(code): в каталоге есть всё: \(Catalog.missing.sorted().prefix(5))")
+}
+AppLanguage.code = "ru"
+
+print("WorkContract tests passed: \(passed)")

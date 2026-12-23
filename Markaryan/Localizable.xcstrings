@@ -321327,7 +321327,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "after the final acceptance certificate"
+            "value": "after the final acceptance report"
           }
         },
         "es": {
@@ -321339,7 +321339,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "签署最终验收单后"
+            "value": "签署最终验收报告后"
           }
         }
       }
@@ -321777,52 +321777,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "合同 %lld 号"
-          }
-        }
-      }
-    },
-    "черновик": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "draft"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "borrador"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "草稿"
-          }
-        }
-      }
-    },
-    "отправлен": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sent"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "enviado"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已发送"
           }
         }
       }
@@ -322730,7 +322684,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Work is accepted in writing: stage by stage and at the end. The certificate is signed on paper or on the phone screen in the “%@” app — both parties accept such a signature."
+            "value": "Work is accepted by signed reports: stage by stage and at the end. A report is signed on paper or on the phone screen in the “%@” app — both parties accept such a signature."
           }
         },
         "es": {
@@ -322742,7 +322696,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工程按阶段及竣工时签署验收单。验收单可在纸上或在“%@”应用的手机屏幕上签署，双方均认可该签名。"
+            "value": "工程按阶段及竣工时签署验收报告。报告可在纸上或在“%@”应用的手机屏幕上签署，双方均认可该签字。"
           }
         }
       }
@@ -322776,7 +322730,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Client inspects the work within %@ of being told it is ready. Defects are written into the certificate."
+            "value": "The Client inspects the work within %@ of being told it is ready. Issues are written into the report."
           }
         },
         "es": {
@@ -322788,7 +322742,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "客户在接到完工通知后 %@内检查工程。发现的问题写入验收单。"
+            "value": "客户在接到完工通知后 %@内检查工程。发现的问题写入验收报告。"
           }
         }
       }
@@ -322799,7 +322753,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Contractor fixes defects free of charge within %@. If not, the Client may reduce the price or have someone else fix them at the Contractor’s expense."
+            "value": "The Contractor fixes the issues free of charge within %@. If not, the Client may reduce the price or have someone else fix them at the Contractor’s expense."
           }
         },
         "es": {
@@ -322822,7 +322776,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The work is guaranteed for %@ from the day the final certificate is signed. The Contractor fixes defects found in that time free of charge within %@."
+            "value": "The warranty on the work is %@ from the day the final report is signed. The Contractor fixes defects found in that time free of charge within %@."
           }
         },
         "es": {
@@ -322834,7 +322788,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工程保修期为 %@，自签署最终验收单之日起计算。期间发现的缺陷，承包方须在 %@内免费修复。"
+            "value": "工程质保期为 %@，自签署最终验收报告之日起计算。期间发现的缺陷，承包方须在 %@内免费修复。"
           }
         }
       }
@@ -322845,7 +322799,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The guarantee does not cover normal wear, misuse or repairs by others."
+            "value": "The warranty does not cover normal wear, misuse or repairs by others."
           }
         },
         "es": {
@@ -322857,7 +322811,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正常磨损、使用不当或他人维修造成的问题不在保修范围内。"
+            "value": "正常磨损、使用不当或他人维修造成的问题不在质保范围内。"
           }
         }
       }
@@ -323006,7 +322960,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When the contract ends early, the parties record what has been done and settle up within %@. The Contractor returns the unused part of the deposit, the keys and the Client’s materials."
+            "value": "When the contract ends early, the parties record what has been done and settle up within %@. The Contractor returns the unearned part of the advance, the keys and the Client’s materials."
           }
         },
         "es": {
@@ -323226,6 +323180,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "登记地址：%@"
+          }
+        }
+      }
+    },
+    "Отправлен": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发送"
+          }
+        }
+      }
+    },
+    "Подписан": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firmado"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已签字"
           }
         }
       }

@@ -186,8 +186,12 @@ swiftc -swift-version 5 -O "$CORE/AcceptanceMeasure.swift" Tests/Acceptance/main
 "$OUT/markaryan-acceptance-tests"
 # «Работы и приёмка»: старые сохранения, проверка → замечание → акт → подписи, путь замечания, этапы объекта, «Ждёт вас»,
 # график, скан после ремонта и слияние двух участников (Fixtures/works-284.json записан кодом прошлой версии).
-swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/BarcodeSession.swift" Tests/Works/Stubs.swift Tests/Works/main.swift -o "$OUT/markaryan-works-tests"
 "$OUT/markaryan-works-tests"
+# «Договор с мастером»: сумма словами, заполнение из сметы и графика, платежи и сроки, черновик → отправлен → подписан, связь с
+# «Платежами», слияние двух телефонов, паспорта только на iPhone, текст документа на четырёх языках по каталогу приложения.
+swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/AcceptanceMeasure.swift" "$CORE/ObjectWorks.swift" "$CORE/WorkContract.swift" "$CORE/RoomAcceptance.swift" "$CORE/RemarkFlow.swift" "$CORE/WorksPlan.swift" "$CORE/ObjectStages.swift" "$CORE/WorksWaiting.swift" "$CORE/WorksSync.swift" "$CORE/AmountWords.swift" "$CORE/WorkContractText.swift" "$CORE/WorkContractFiles.swift" Tests/WorkContract/Stubs.swift Tests/WorkContract/main.swift -o "$OUT/markaryan-contract-tests"
+"$OUT/markaryan-contract-tests"
 # Комплект объекта и ссылка подрядчику: без бюджета, смет и итогов; мастеру — только своё; что обещано до создания кода.
 swiftc -swift-version 5 -O "$CORE/ContractorKit.swift" "$CORE/ObjectAccess.swift" Tests/ContractorKit/main.swift -o "$OUT/markaryan-contractor-kit-tests"
 "$OUT/markaryan-contractor-kit-tests"

@@ -119,9 +119,9 @@ extension WorkContract.State {
     /// Русские ключи.
     var title: String {
         switch self {
-        case .draft: return "черновик"
-        case .sent: return "отправлен"
-        case .signed: return "подписан"
+        case .draft: return "Черновик"
+        case .sent: return "Отправлен"
+        case .signed: return "Подписан"
         }
     }
 }
@@ -211,7 +211,7 @@ extension ContractDocument {
         let works = contract.works, prices = contract.workPrices
         // Пустых колонок не печатаем: у работ «своими словами» часто нет ни места, ни объёма.
         let hasPlaces = works.contains { !$0.place.isEmpty }, hasVolume = works.contains { $0.quantity != nil }
-        var columns = [Column(title: "№", size: .number), Column(title: "Работа".tr, size: .wide)]
+        var columns = [Column(title: "№", size: .number), Column(title: "Наименование".tr, size: .wide)]
         if hasPlaces { columns.append(Column(title: "Где".tr, size: .medium)) }
         if hasVolume { columns.append(Column(title: "Сколько".tr, size: .narrow, isRight: true)) }
         if prices != nil { columns.append(Column(title: "Цена".tr, size: .narrow, isRight: true)) }
