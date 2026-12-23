@@ -370,7 +370,7 @@ enum AppCatalog {
                     en: "task, to do, to do list, assign, new task, reminder", es: "tarea, pendientes, asignar, nueva tarea, recordatorio", zh: "待办, 新任务, 分配, 提醒"),
         AppFunction(spot: .findMaster, section: .works, title: "Найти мастера", note: "контакты и вызов", clip: "crew",
                     ru: "мастер, мастера, найти бригаду, вызвать мастера, позвонить мастеру, телефон мастера, мои мастера, рабочие, строители, контакты, электрик, сантехник, плиточник, маляр, штукатур, отделочник, ремонтная бригада, муж на час",
-                    en: "find a contractor, call a master, contacts, electrician, plumber, tiler, painter, plasterer, handyman",
+                    en: "find a contractor, find a craftsman, tradesperson, call a master, contacts, electrician, plumber, tiler, painter, plasterer, handyman",
                     es: "buscar profesional, llamar, contactos, electricista, fontanero, alicatador, pintor", zh: "找施工队, 电工, 水管工, 瓦工, 油漆工, 联系人"),
         AppFunction(spot: .invite, section: .works, title: "Пригласить", note: "близкого, подрядчика или мастера", clip: "team", listed: false,
                     ru: "пригласить жену, пригласить мужа, пригласить мастера, позвать мастера, дать доступ, открыть доступ, совместный доступ, код приглашения, поделиться объектом",

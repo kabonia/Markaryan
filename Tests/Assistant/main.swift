@@ -1331,6 +1331,14 @@ opens("help", ["video lessons"], english)
 opens("live360", ["walkthrough", "virtual tour"], english)
 opens("settings", ["settings", "dark mode"], english)
 opens("allFunctions", ["all features"], english)
+opens("walk", ["walkthrough video", "open the walkthrough video", "walk video"], english)
+opens("comparePrices", ["compare tradesmen's prices", "compare craftsmen by price"], english)
+// Мастера по-английски зовут по-разному, а прежнее имя места («Find a craftsman») знают те, кто приложением уже пользуется.
+for context in [english, englishOpen] { opens("findMaster", ["find a tradesman", "find a craftsman", "I need a tradesperson", "find good craftsmen"], context) }
+one("call the tradesman", .contact(role: "master", trade: nil, message: false), english)
+one("text the craftsman", .contact(role: "master", trade: nil, message: true), english)
+check(plan("call the tradesman", english).steps.first?.title == "Calling a tradesman", "en contact title: \(plan("call the tradesman", english).steps.first?.title ?? "")")
+check(cmds("need to pay the tradesman", english) != [.openFeature("findMaster")], "a debt is not a search")
 
 print("passed \(passed)")
 if failed > 0 { print("failed \(failed)"); exit(1) }
