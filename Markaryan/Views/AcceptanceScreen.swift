@@ -396,7 +396,7 @@ struct AcceptanceChecklist: View {
 }
 
 /// Закреплённый низ — только когда есть что нажать.
-private struct PinnedWhen<Bar: View>: ViewModifier {
+struct PinnedWhen<Bar: View>: ViewModifier {
     let on: Bool
     @ViewBuilder let bar: () -> Bar
 

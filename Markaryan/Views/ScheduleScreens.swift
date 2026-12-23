@@ -80,8 +80,10 @@ struct WorkScheduleMaketView: View {
         let first = items.map(\.start).min() ?? Date(), last = items.map(\.end).max() ?? Date()
         let weeks = max(1, Int((last.timeIntervalSince(first) / 86_400 / 7).rounded(.up)))
         let late = store.objectWorks.lateWorks().count
-        let fourth: (value: String, label: String) = late > 0 ? ("\(late)", "опаздывает".tr) : ("\(store.projectTeam.count)", "в команде".tr)
-        return MaketNumbers(items: [(WorksWaiting.day(last), "сдача".tr), ("\(done)/\(works.count)", "готово".tr), ("\(weeks)", "недель".tr), fourth])
+        let lateWord = ShoppingText.plural(late, "опаздывает", "опаздывают", "опаздывают").tr
+        let fourth: (value: String, label: String) = late > 0 ? ("\(late)", lateWord) : ("\(store.projectTeam.count)", "в команде".tr)
+        let weekWord = ShoppingText.plural(weeks, "неделя", "недели", "недель").tr
+        return MaketNumbers(items: [(WorksWaiting.day(last), "сдача".tr), ("\(done)/\(works.count)", "готово".tr), ("\(weeks)", weekWord), fourth])
     }
 
     /// Перенесли доставку — что сдвинулось и держится ли сдача.

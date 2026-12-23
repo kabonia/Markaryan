@@ -418,7 +418,7 @@ struct TendersListView: View {
         }
     }
 
-    private func price(_ row: PriceRow) -> some View {
+    private func price(_ row: MasterPrice) -> some View {
         HStack(spacing: 10) {
             Button { Haptics.tap(); show(row) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -445,14 +445,14 @@ struct TendersListView: View {
         .padding(.vertical, 11)
     }
 
-    private func about(_ row: PriceRow) -> String {
+    private func about(_ row: MasterPrice) -> String {
         let how: String
         if case .offer = row.source { how = "по ссылке".tr } else { how = "по телефону".tr }
         let days = row.days.map { String(format: "срок, дней: %lld".tr, $0) }
         return [row.scope.tr, how, days, row.date.map(WorksWaiting.day)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private func show(_ row: PriceRow) {
+    private func show(_ row: MasterPrice) {
         switch row.source {
         case .call(let contact, _): open(.contact(contact))
         case .offer(let tender, _): open(.priceRequest(tender))
@@ -688,7 +688,7 @@ struct TenderDetailView: View {
         }
         .screenBackground()
         .refreshable { _ = await center.load(tenderID) }
-        .modifier(TenderBar(show: hasBar(tender)) { bar(tender) })
+        .modifier(PinnedWhen(on: hasBar(tender)) { bar(tender) })
         .navigationDestination(item: $contract) { start in PlaceStep { ContractStep(start: start) } }
         .confirmationDialog(askTitle(tender), isPresented: $asking, titleVisibility: .visible) { askButtons(tender) } message: { Text(askText(tender)) }
         .confirmationDialog("Закрыть запрос?", isPresented: $closing, titleVisibility: .visible) {
@@ -1018,21 +1018,6 @@ struct TenderDetailView: View {
             case .failed: Haptics.warning()
             }
         }
-    }
-}
-
-/// Закреплённый низ — только когда есть главное дело.
-private struct TenderBar<Bar: View>: ViewModifier {
-    let show: Bool
-    private let bar: Bar
-
-    init(show: Bool, @ViewBuilder bar: () -> Bar) {
-        self.show = show
-        self.bar = bar()
-    }
-
-    func body(content: Content) -> some View {
-        if show { content.maketPinned { bar } } else { content }
     }
 }
 

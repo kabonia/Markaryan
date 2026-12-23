@@ -303,7 +303,8 @@ struct ContactCardView: View {
     private func content(_ contact: CraftContact) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: contact.name.isEmpty ? "Без имени".tr : contact.name, subtitle: contact.role.title.tr, back: { dismiss() }) { menu(contact) }
+                MaketTopBar(title: contact.name.isEmpty ? "Без имени".tr : contact.name, subtitle: contact.role.title.tr,
+                            trailingCaption: "Изменить", trailingAction: { edit(contact) }, back: { dismiss() }) { EmptyView() }
                 head(contact)
                 deals(contact)
                 quotes(contact)
@@ -331,11 +332,7 @@ struct ContactCardView: View {
         .callSummaryHost()
     }
 
-    @ViewBuilder private func menu(_ contact: CraftContact) -> some View {
-        Button { editing = ContactDraft(contact: contact, isNew: false) } label: { Label("Изменить", systemImage: "pencil") }
-        Button { ContactVCard.share(contact) } label: { Label("Отправить контакт", systemImage: "square.and.arrow.up") }
-        Button(role: .destructive) { delete(contact) } label: { Label("Удалить контакт", systemImage: "trash") }
-    }
+    private func edit(_ contact: CraftContact) { editing = ContactDraft(contact: contact, isNew: false) }
 
     // MARK: Кто это
 
@@ -395,9 +392,12 @@ struct ContactCardView: View {
 
     private func join(_ contact: CraftContact) {
         let member = ObjectTeamMember(name: contact.name, role: contact.role.rawValue, phone: contact.phone, telegram: contact.telegram, contactID: contact.id)
+        let object = store.activeProjectID
         withAnimation(.snappy) { store.projectTeam.append(member) }
         Haptics.success()
-        UndoCenter.shared.offer("Добавлен в команду объекта") { store.projectTeam.removeAll { $0.id == member.id } }
+        UndoCenter.shared.offer("Добавлен в команду объекта") { [store] in
+            if store.activeProjectID == object { store.projectTeam.removeAll { $0.id == member.id } }
+        }
     }
 
     // MARK: Названные цены
@@ -486,7 +486,6 @@ struct ContactCardView: View {
 
     private func manage(_ contact: CraftContact) -> some View {
         MaketActionGroup {
-            MaketActionRow(symbol: "pencil", title: "Изменить", detail: "имя, телефон, специальность, ИНН", separator: true) { editing = ContactDraft(contact: contact, isNew: false) }
             MaketActionRow(symbol: "square.and.arrow.up", title: "Отправить контакт", detail: "без ваших заметок и оценки", separator: true) { ContactVCard.share(contact) }
             MaketActionRow(symbol: "trash", title: "Удалить контакт", detail: "из команд объектов он не пропадёт", destructive: true, chevron: false) { delete(contact) }
         }
@@ -509,7 +508,7 @@ struct ContactCardView: View {
             }
             write
         } else {
-            PrimaryButton(title: "Добавить телефон", icon: "phone.badge.plus") { editing = ContactDraft(contact: contact, isNew: false) }
+            PrimaryButton(title: "Добавить телефон", icon: "phone.badge.plus") { edit(contact) }
             if contact.telegram != nil || max != nil || mail != nil { write }
         }
     }

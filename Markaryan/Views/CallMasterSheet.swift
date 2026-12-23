@@ -381,7 +381,7 @@ struct CallMasterSheet: View {
                 }
                 Spacer(minLength: 0)
             }
-            .contentShape(Rectangle())
+            .frame(minHeight: 48).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -399,7 +399,7 @@ struct CallMasterSheet: View {
                     Text("Новый мастер").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                     Spacer(minLength: 0)
                 }
-                .contentShape(Rectangle())
+                .frame(minHeight: 48).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(useNew ? .isSelected : [])

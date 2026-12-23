@@ -147,10 +147,8 @@ struct TeamMemberPage: View {
     private func content(_ member: ObjectTeamMember) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                MaketTopBar(title: member.name, subtitle: TeamWords.role(member), back: { dismiss() }) {
-                    Button { editing = true } label: { Label("Изменить", systemImage: "pencil") }
-                    Button(role: .destructive) { remove(member) } label: { Label("Убрать из команды", systemImage: "person.badge.minus") }
-                }
+                MaketTopBar(title: member.name, subtitle: TeamWords.role(member), trailingCaption: "Изменить", trailingAction: { editing = true },
+                            back: { dismiss() }) { EmptyView() }
                 head(member)
                 deals(member)
                 duties(member)
@@ -163,7 +161,6 @@ struct TeamMemberPage: View {
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
                 }
                 MaketActionGroup {
-                    MaketActionRow(symbol: "pencil", title: "Изменить", detail: "имя, роль, телефон, заметка", separator: true) { editing = true }
                     MaketActionRow(symbol: "person.badge.minus", title: "Убрать из команды", detail: "его работы и замечания останутся", destructive: true, chevron: false) { remove(member) }
                 }
             }
@@ -479,6 +476,7 @@ struct InviteScreen: View {
     @Environment(\.openPlace) private var open
     @State private var chosen: ObjectAccess?
     @State private var family = false
+    @State private var adding = false
 
     var body: some View {
         ScrollView {
@@ -502,6 +500,7 @@ struct InviteScreen: View {
         .hidesFloatingTabBar()
         .helperScreen("Кого пригласить")
         .sheet(isPresented: $family) { if let object = store.activeProjectID { ObjectInviteSheet(object: object) } }
+        .addsMaster($adding) { open(.crewLink($0.id)) }
     }
 
     private func card(_ way: ObjectAccess) -> some View {
@@ -563,8 +562,8 @@ struct InviteScreen: View {
 
     @ViewBuilder private var masterLinks: some View {
         if store.masters.isEmpty {
-            Text("Сначала добавьте мастера в «Команду».").captionStyle()
-            MaketButton(title: "Добавить мастера", icon: "person.badge.plus", primary: false, fill: true) { open(.team) }
+            Text("Сначала добавьте мастера: ссылка — на его работы и замечания.").captionStyle()
+            MaketButton(title: "Добавить мастера", icon: "person.badge.plus", primary: false, fill: true) { adding = true }
         } else {
             ForEach(store.masters) { member in
                 MaketButton(title: String(format: "Ссылка: %@".tr, member.name), icon: "link", primary: false, fill: true) { open(.crewLink(member.id)) }

@@ -10,6 +10,7 @@ import PhotosUI
 struct DailyReportsView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     @State private var creating = false
 
     var body: some View {
@@ -49,9 +50,9 @@ struct DailyReportsView: View {
 
     @ViewBuilder private var menu: some View {
         ForEach(store.masters) { member in
-            Button { AppNavigator.shared.open(.crewLink(member.id)) } label: { Label(String(format: "Ссылка мастеру: %@".tr, member.name), systemImage: "link") }
+            Button { open(.crewLink(member.id)) } label: { Label(String(format: "Ссылка мастеру: %@".tr, member.name), systemImage: "link") }
         }
-        Button { AppNavigator.shared.open(.files) } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
+        Button { open(.files) } label: { Label("Фото и файлы", systemImage: "photo.on.rectangle") }
     }
 
     private var links: some View {
@@ -93,6 +94,7 @@ struct DailyReportsView: View {
 struct DailyReportView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
     let reportID: UUID
     @State private var editing = false
 
@@ -189,11 +191,24 @@ struct DailyReportView: View {
                     Haptics.success()
                 }
                 .disabled(listed)
-                MaketButton(title: "В закупку", icon: "cart", primary: false) { AppNavigator.shared.open(.shopping) }
+                MaketButton(title: "В закупку", icon: "cart", primary: false) { buy(report) }
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .softCard(fill: Theme.warningTint)
+    }
+
+    /// Каждая строка — своей позицией закупки; всё уже там — просто откроем список.
+    private func buy(_ report: DailyReport) {
+        let key = (store.activeProjectID ?? AppStore.looseWorkID).uuidString, io = ShoppingListStore()
+        var list = io.load(key) ?? ShoppingList(projectKey: key, title: store.projectDisplayName, reservePercent: 0)
+        let names = report.needs.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        let fresh = names.filter { name in !name.isEmpty && !list.items.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame } }
+        guard !fresh.isEmpty else { open(.shopping); return }
+        for name in fresh { list.addCustom(name: name) }
+        do { try io.save(list) } catch { HelperCenter.shared.failed(error); return }
+        Haptics.success()
+        UndoCenter.shared.saved("Добавили в закупку", button: "Открыть") { [open] in open(.shopping) }
     }
 
     @ViewBuilder private func footer(_ report: DailyReport) -> some View {

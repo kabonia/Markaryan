@@ -168,7 +168,9 @@ struct RemarksListView: View {
                         section("У мастера", atMaster)
                     }
                     if filter == .all || filter == .closed { section("Закрыты", closed) }
-                    if filter == .check && check.isEmpty { MaketEmptyState(symbol: "checkmark.circle", title: "Проверять нечего", plain: true) }
+                    if let nothing = nothing(check: check.isEmpty, open: unsent.isEmpty && atMaster.isEmpty, closed: closed.isEmpty) {
+                        MaketEmptyState(symbol: "checkmark.circle", title: nothing, plain: true)
+                    }
                 }
             }
             .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
@@ -179,6 +181,16 @@ struct RemarksListView: View {
         .toolbar(.hidden, for: .navigationBar)
         .hidesFloatingTabBar()
         .helperScreen("Замечания")
+    }
+
+    /// Выбрали отбор, в котором пусто.
+    private func nothing(check: Bool, open: Bool, closed: Bool) -> String? {
+        switch filter {
+        case .check: return check ? "Проверять нечего" : nil
+        case .open: return open ? "Открытых замечаний нет" : nil
+        case .closed: return closed ? "Закрытых замечаний нет" : nil
+        case .all: return nil
+        }
     }
 
     @ViewBuilder private func menu(_ open: [Remark]) -> some View {
@@ -236,7 +248,6 @@ extension String {
 /// Замечания карточкой со строками — в списке, в приёмке, у мастера и у работы.
 struct RemarkRows: View {
     @EnvironmentObject private var store: AppStore
-    @Environment(\.openPlace) private var open
     let remarks: [Remark]
 
     var body: some View {
@@ -414,9 +425,10 @@ struct RemarkEditor: View {
                     .padding(14).frame(minHeight: 52).fieldSurface(focused: focused)
                 Button { Haptics.tap(); dictate() } label: {
                     Image(systemName: voice.listening ? "stop.fill" : "mic.fill").font(.headline)
-                        .foregroundStyle(voice.listening ? Theme.onStatus : Theme.onAccent)
+                        .foregroundStyle(voice.listening ? Theme.onStatus : Theme.ink)
                         .frame(width: 52, height: 52)
-                        .background(voice.listening ? Theme.danger : Theme.fill, in: MaketPlate())
+                        .background { if voice.listening { MaketPlate().fill(Theme.danger) } }
+                        .quietPlate()
                 }
                 .buttonStyle(PressScaleStyle(scale: 0.94))
                 .accessibilityLabel(voice.listening ? "Остановить запись" : "Надиктовать")
@@ -788,13 +800,17 @@ struct RemarkDetailView: View {
         }
     }
 
-    private func accept() {
+    /// `was` — каким замечание было до фото «стало»: «Отменить» вернёт его таким же, а не «исправлено, проверьте».
+    private func accept(was: Remark? = nil) {
         store.changeRemark(remarkID) { $0.accept() }
         Haptics.success()
         let id = remarkID, object = store.activeProjectID
         UndoCenter.shared.offer("Замечание закрыто") { [store] in
             guard store.activeProjectID == object else { return }
-            store.changeRemark(id) { $0.undoAccept() }
+            store.changeRemark(id) { now in
+                guard now.isClosed else { return }
+                if let was { now = was } else { now.undoAccept() }
+            }
         }
     }
 
@@ -808,7 +824,7 @@ struct RemarkDetailView: View {
     private func close(photo: UIImage) {
         guard let remark, let id = keep(photo, remark, words: "стало") else { return }
         store.changeRemark(remarkID) { $0.fix(photo: id) }
-        accept()
+        accept(was: remark)
     }
 
     private func giveBack(_ remark: Remark, step: RemarkStep, note: String, photo: UIImage?) {
@@ -963,19 +979,21 @@ private struct RemarkCompareScreen: View {
     @State private var from: CGSize = .zero
 
     var body: some View {
-        GeometryReader { box in
-            let wide = box.size.width > box.size.height
-            let layout = wide ? AnyLayout(HStackLayout(spacing: 3)) : AnyLayout(VStackLayout(spacing: 3))
-            layout {
-                side(before, "Было")
-                side(after, "Стало")
+        ZStack(alignment: .topTrailing) {
+            GeometryReader { box in
+                let wide = box.size.width > box.size.height
+                let layout = wide ? AnyLayout(HStackLayout(spacing: 3)) : AnyLayout(VStackLayout(spacing: 3))
+                layout {
+                    side(before, "Было")
+                    side(after, "Стало")
+                }
             }
-        }
-        .ignoresSafeArea()
-        .background(Color.black.ignoresSafeArea())
-        .gesture(zoom.simultaneously(with: move))
-        .onTapGesture(count: 2) { withAnimation(.snappy) { reset(scale > 1 ? 1 : 2.5) } }
-        .overlay(alignment: .topTrailing) {
+            .background(Color.black)
+            .contentShape(Rectangle())
+            .gesture(zoom.simultaneously(with: move))
+            .onTapGesture(count: 2) { withAnimation(.snappy) { reset(scale > 1 ? 1 : 2.5) } }
+            .ignoresSafeArea()
+            // Крестик — внутри безопасной области: под «островком» его не нажать.
             CircleGlassButton("xmark", label: "Закрыть", tone: .dark) { dismiss() }.padding(16)
         }
         .statusBarHidden()
