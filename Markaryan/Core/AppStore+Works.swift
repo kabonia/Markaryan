@@ -594,9 +594,9 @@ struct LocalAcceptance {
     /// nil — переносить нечего.
     init?(object: UUID?) {
         key = "acceptance." + (object?.uuidString ?? "loose")
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let list = try? JSONDecoder().decode([AcceptanceCheck].self, from: data) else { return nil }
-        checks = list
+        // Одна испорченная проверка не держит остальные (исходная запись — в копии); не прочиталось ничего — остаётся на месте.
+        checks = StoreFiles.list(AcceptanceCheck.self, defaultsKey: key)
+        if checks.isEmpty { return nil }
     }
 
     /// Проверки — в «Работы» объекта, снимки — в его фото. Имя файла зависит только от проверки: если приложение закрыли

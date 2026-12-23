@@ -345,11 +345,13 @@ final class PaidAnswers: @unchecked Sendable {
     private func read(now: Date) -> [String: PaidTicket] {
         if let loaded { return loaded }
         let files = FileManager.default
-        var all: [String: PaidTicket] = [:]
+        var all: [String: PaidTicket] = [:], isClosed = false
         for name in (try? files.contentsOfDirectory(atPath: root.path)) ?? [] {
-            let folder = root.appendingPathComponent(name, isDirectory: true)
-            guard let data = try? Data(contentsOf: folder.appendingPathComponent("ticket.json")),
-                  let ticket = try? JSONDecoder().decode(PaidTicket.self, from: data), !expired(ticket, now: now) else {
+            let folder = root.appendingPathComponent(name, isDirectory: true), note = folder.appendingPathComponent("ticket.json")
+            let data = try? Data(contentsOf: note)
+            // Билет есть, а прочитать его нельзя: iPhone включили и ещё не разблокировали. Это не мусор — за ответ заплачено.
+            if data == nil, files.fileExists(atPath: note.path) { isClosed = true; continue }
+            guard let data, let ticket = try? JSONDecoder().decode(PaidTicket.self, from: data), !expired(ticket, now: now) else {
                 try? files.removeItem(at: folder)
                 continue
             }
@@ -359,7 +361,8 @@ final class PaidAnswers: @unchecked Sendable {
             all[old.id] = nil
             try? files.removeItem(at: folder(old.id))
         }
-        loaded = all
+        // Закрытое прочитаем при следующем обращении.
+        if !isClosed { loaded = all }
         return all
     }
 

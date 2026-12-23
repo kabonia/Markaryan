@@ -202,8 +202,12 @@ struct ProjectWorkspace: Codable, Identifiable {
         deletedIDs = (try? values.decodeIfPresent([String: Date].self, forKey: .deletedIDs)) ?? nil
         paymentStages = LossyDecoding.list(values, .paymentStages)
         paymentContractSum = (try? values.decodeIfPresent(Double.self, forKey: .paymentContractSum)) ?? nil
-        works = (try? values.decodeIfPresent(ObjectWorks.self, forKey: .works)) ?? nil
-        money = (try? values.decodeIfPresent(ObjectMoney.self, forKey: .money)) ?? nil
+        works = LossyDecoding.book(values, .works, lists: ["schedule", "remarks", "reports", "acts", "checks", "scans", "links", "handovers", "contracts"]) {
+            (book: ObjectWorks) in
+            let plans = book.schedule.count + book.remarks.count + book.reports.count + book.acts.count
+            return plans + book.checks.count + book.scans.count + book.links.count + book.handovers.count + book.contracts.count
+        }
+        money = LossyDecoding.book(values, .money, lists: ["receipts", "spends"]) { (book: ObjectMoney) in book.receipts.count + book.spends.count }
         shopping = (try? values.decodeIfPresent(ShoppingList.self, forKey: .shopping)) ?? nil
     }
 
@@ -582,6 +586,25 @@ enum LossyDecoding {
         (try? container.decodeIfPresent(T.self, forKey: key)) ?? nil
     }
 
+    /// Книга из нескольких списков («Работы», «Деньги») читает себя сама и испорченную запись пропускает молча: сверяем, сколько записей
+    /// лежало в списках и сколько прочиталось.
+    static func book<T: Decodable, K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K, lists: [String], read: (T) -> Int) -> T? {
+        guard container.contains(key), (try? container.decodeNil(forKey: key)) != true else { return nil }
+        guard let value = try? container.decode(T.self, forKey: key) else { dropped += 1; return nil }
+        if let raw = try? container.nestedContainer(keyedBy: Name.self, forKey: key) {
+            let stored = lists.reduce(0) { $0 + ((try? raw.nestedUnkeyedContainer(forKey: Name(stringValue: $1)))?.count ?? 0) }
+            dropped += max(0, stored - read(value))
+        }
+        return value
+    }
+
+    private struct Name: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
     /// Словарь поштучно (работы комнат: id комнаты → значение): испорченная запись — пропуск, а не потеря всех.
     static func dictionary<T: Decodable, K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> [String: T]? {
         guard container.contains(key) else { return nil }
@@ -715,6 +738,8 @@ extension ProjectWorkspace {
         static let check = "check:", team = "team:", works = "works:", ownWork = "own:"
         static let passport = "passport", passportKind = "passport.kind", budgetLimit = "budgetLimit", priceSettings = "priceSettings"
         static let payments = "payments", worksBook = "worksBook", shopping = "shopping"
+        /// Чего прежняя версия приложения не знает и присылает пустым: своя цена окна и двери (по проёму), схема сетей в ценах.
+        static let ownPrice = "ownPrice:", networks = "networks"
     }
 
     /// Надгробия старше 90 дней забываем.
@@ -743,6 +768,8 @@ extension ProjectWorkspace {
     /// а вернувшийся («Отменить») снова живой.
     mutating func recordPlan(from before: FloorPlan?, to plan: FloorPlan, at now: Date = Date()) {
         touch(SyncKey.plan + plan.id.uuidString, at: now)
+        let prices = Dictionary((before?.segments ?? []).map { ($0.id, $0.ownPrice) }, uniquingKeysWith: { first, _ in first })
+        for opening in plan.segments where opening.ownPrice != (prices[opening.id] ?? nil) { touch(SyncKey.ownPrice + opening.id.uuidString, at: now) }
         let left = Set(plan.proposals.map(\.id))
         for id in left where deletedIDs?[Self.designKey + id.uuidString] != nil { touch(Self.designKey + id.uuidString, at: now) }
         for proposal in before?.proposals ?? [] where !left.contains(proposal.id) { bury(Self.designKey + proposal.id.uuidString, at: now) }
@@ -780,6 +807,7 @@ extension ProjectWorkspace {
         recordList(SyncKey.team, from: old.team ?? [], to: team ?? [], key: { $0.id.uuidString }, at: now)
         if old.budgetLimit != budgetLimit { touch(SyncKey.budgetLimit, at: now) }
         if old.priceSettings != priceSettings { touch(SyncKey.priceSettings, at: now) }
+        if old.priceSettings?.networks != priceSettings?.networks { touch(SyncKey.networks, at: now) }
         recordList(SyncKey.ownWork, from: old.priceSettings?.ownWorks ?? [], to: priceSettings?.ownWorks ?? [], key: { $0.id.uuidString }, at: now)
         if old.paymentStages != paymentStages || old.paymentContractSum != paymentContractSum { touch(SyncKey.payments, at: now) }
         if old.works != works {
@@ -859,6 +887,11 @@ extension ProjectWorkspace {
             if lt == nil && rt == nil { return fallback(l, r) }
             return (lt ?? .distantPast) > (rt ?? .distantPast) ? l : r
         }
+        // Поле, о котором прежняя версия не знает: отметки одинаковые, а с одной стороны пусто — его потеряла она, верно то, что есть.
+        func known<T>(_ key: String, _ l: T?, _ r: T?) -> T? {
+            let lt = localStamps[key] ?? .distantPast, rt = remoteStamps[key] ?? .distantPast
+            return lt == rt ? r ?? l : lt > rt ? l : r
+        }
         func alive(_ key: String) -> Bool {
             guard let buried = deleted[key] else { return true }
             return (stamps[key] ?? .distantPast) > buried
@@ -931,7 +964,9 @@ extension ProjectWorkspace {
         let theirs = Dictionary(remote.floorPlans.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         out.floorPlans = out.floorPlans.map { plan in
             guard let own = mine[plan.id], let other = theirs[plan.id] else { return plan }
-            return [own, other].reduce(plan) { $0.joining($1, mine: own) { alive(designKey + $0.uuidString) } }
+            var next = [own, other].reduce(plan) { $0.joining($1, mine: own) { alive(designKey + $0.uuidString) } }
+            next.price(from: own, other) { known(SyncKey.ownPrice + $0.uuidString, $1, $2) }
+            return next
         }
 
         // Команда: соавтор видит только общих участников и без заметок — свои заметки и личные участники остаются.
@@ -976,6 +1011,7 @@ extension ProjectWorkspace {
         } else {
             out.priceSettings = remote.priceSettings ?? local.priceSettings
         }
+        out.priceSettings?.networks = known(SyncKey.networks, local.priceSettings?.networks, remote.priceSettings?.networks)
         // Свои работы — построчно: один добавил строку, другой в это время сменил уровень ремонта — остаётся и то, и другое.
         let ownWorks = list(SyncKey.ownWork, local.priceSettings?.ownWorks ?? [], remote.priceSettings?.ownWorks ?? [], key: { $0.id.uuidString }) { _, r in r }
         out.priceSettings?.ownWorks = ObjectOwnWork.onePerWall(ownWorks) { stamps[SyncKey.ownWork + $0.id.uuidString] ?? .distantPast }
@@ -1001,6 +1037,12 @@ extension ProjectWorkspace {
 extension ProjectWorkspace {
     /// Статьи расходов, траты и чеки — одним целым (MoneyLedger.swift).
     var ledger: MoneyLedger { MoneyLedger(items: budgetItems, money: money ?? ObjectMoney()) }
+
+    /// Траты без отметок (объект из резервной копии, «Дублировать») получают их перед отправкой соавторам. Прежняя версия списка трат не
+    /// хранит, но отметки возвращает — по ним видно, что в её суммах эти траты уже есть. Без отметки деньги прибавились бы второй раз.
+    mutating func stampSpends() {
+        for spend in money?.spends ?? [] where stamps?[SpendMerge.key(spend)] == nil { touch(SpendMerge.key(spend), at: spend.createdAt) }
+    }
 
     fileprivate var moneySide: SpendMerge.Side {
         SpendMerge.Side(items: budgetItems, money: money ?? ObjectMoney(), stamps: stamps ?? [:], deleted: deletedIDs ?? [:])

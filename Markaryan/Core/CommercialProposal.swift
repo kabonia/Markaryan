@@ -303,7 +303,7 @@ final class ProposalHistoryStore: ObservableObject {
     @Published private(set) var records: [ProposalRecord] { didSet { save() } }
 
     private init() {
-        records = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([ProposalRecord].self, from: $0) } ?? []
+        records = StoreFiles.list(ProposalRecord.self, defaultsKey: Self.key)
     }
 
     private func save() {

@@ -43,7 +43,7 @@ struct UserFurniture: Codable, Identifiable, Hashable {
     }()
 
     private init() {
-        items = (try? Data(contentsOf: Self.list)).flatMap { try? JSONDecoder().decode([UserFurniture].self, from: $0) } ?? []
+        items = StoreFiles.list(UserFurniture.self, at: Self.list)
     }
 
     private func save() { if let data = try? JSONEncoder().encode(items) { try? data.write(to: Self.list, options: .atomic) } }

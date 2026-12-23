@@ -79,6 +79,8 @@ enum AIServerConfig {
             UserDefaults.standard.set(true, forKey: "install-id-portable")
             return copy
         }
+        // iPhone включили и ещё не разблокировали: номер есть, но не читается. Временный не сохраняем — он стёр бы настоящий.
+        if InstallIDBackup.isClosed { return UUID().uuidString }
         let id = UUID().uuidString
         KeychainStore.save(id, account: "ai-install-id", portable: true)
         UserDefaults.standard.set(true, forKey: "install-id-portable")
@@ -1076,6 +1078,12 @@ enum InstallIDBackup {
         guard let file, let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
         let id = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return id.count >= 16 && id.count <= 64 ? id : nil
+    }
+
+    /// Копия на месте, а прочитать её сейчас нельзя.
+    static var isClosed: Bool {
+        guard let file, FileManager.default.fileExists(atPath: file.path) else { return false }
+        return (try? Data(contentsOf: file)) == nil
     }
 
     static func write(_ id: String) {

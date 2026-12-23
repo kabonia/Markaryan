@@ -419,6 +419,8 @@ enum DataLedger {
 
     private static func mutate(_ change: (inout State) -> Void) {
         lock.lock(); defer { lock.unlock() }
+        // Журнал есть, а прочитать его пока нельзя (iPhone ещё не разблокировали) — пустой поверх не пишем.
+        guard cache != nil || !StoreFiles.isClosed(fileURL) else { return }
         var state = load()
         change(&state)
         cache = state
@@ -431,7 +433,8 @@ enum DataLedger {
     /// Под замком.
     private static func load() -> State {
         if let cache { return cache }
-        let state = (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode(State.self, from: $0) } ?? State()
+        guard !StoreFiles.isClosed(fileURL) else { return State() }
+        let state = StoreFiles.value(State.self, at: fileURL) ?? State()
         cache = state
         return state
     }

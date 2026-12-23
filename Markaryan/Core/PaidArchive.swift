@@ -131,10 +131,10 @@ enum PaidArchive {
     // MARK: Внутреннее
 
     private static func read() -> [PaidArchiveItem] {
-        guard let data = try? Data(contentsOf: indexURL) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([PaidArchiveItem].self, from: data)) ?? []
+        // Одна испорченная строка не прячет остальное оплаченное.
+        return StoreFiles.list(PaidArchiveItem.self, at: indexURL, decoder: decoder)
     }
 
     private static func write(_ items: [PaidArchiveItem]) {

@@ -1027,8 +1027,7 @@ enum SketchDraft {
 
     static func load(_ object: UUID) -> PlanSketch? {
         adoptShared(object)
-        guard let url = url(object), let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(PlanSketch.self, from: data)
+        return url(object).flatMap { StoreFiles.value(PlanSketch.self, at: $0) }
     }
 
     static func save(_ sketch: PlanSketch, object: UUID) {
