@@ -383144,6 +383144,98 @@
           }
         }
       }
+    },
+    "Дизайн этой комнаты уже делается": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This room’s design is already in progress"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El diseño de esta habitación ya está en marcha"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个房间的设计正在进行中"
+          }
+        }
+      }
+    },
+    "Комнаты на этом этаже нет — откройте её этаж и повторите": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This room is not on this floor. Open its floor and try again"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La habitación no está en esta planta. Abra su planta y repita"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该房间不在当前楼层，请打开它所在的楼层后重试"
+          }
+        }
+      }
+    },
+    "Простой вариант готов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simple option is ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La opción sencilla está lista"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简单方案已完成"
+          }
+        }
+      }
+    },
+    "Его собрал сам iPhone, без ИИ. Кредиты не списаны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone put it together without AI. No credits were charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo ha montado el propio iPhone, sin IA. No se han cobrado créditos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 iPhone 自行生成，未使用 AI，也没有扣除积分。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

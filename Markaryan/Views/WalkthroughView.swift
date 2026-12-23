@@ -2454,6 +2454,7 @@ struct WalkthroughView: View {
                 Self.startStop = nil
                 Self.startCine = false
                 Self.startEvening = false
+                StudioWalkWish.ways = false
                 return
             }
             // Сцена прогулки — для 4K и пересъёмки видео кино‑прогулки по точной геометрии.
@@ -2474,6 +2475,8 @@ struct WalkthroughView: View {
                 Self.startEvening = false
                 model.evening = true
             }
+            // «Фото 360°» из студии: сразу виды прогулки с ценой, а не просто комната.
+            if StudioWalkWish.takeWays() { showWays = true }
         }
         .onDisappear {
             model.stop()
@@ -2485,7 +2488,7 @@ struct WalkthroughView: View {
             if let aiShot { NavigationStack { RenderResultView(image: aiShot, title: title, done: aiShotTime) } }
         }
         // Открыли ради кино‑прогулки — сразу её окно, памятка не всплывает поверх.
-        .featureIntro(.walkthrough, auto: !Self.startCine)
+        .featureIntro(.walkthrough, auto: !Self.startCine && !StudioWalkWish.ways)
         .sheet(isPresented: $showHelp) { FeatureIntroSheet(intro: .walkthrough) }
         .fullScreenCover(item: $photoTour) { cover in
             PhotoTourScreen(frames: cover.frames, map: model.map, title: title)

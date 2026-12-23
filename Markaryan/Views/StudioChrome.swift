@@ -687,9 +687,17 @@ struct StudioProblem: Identifiable {
     /// Сколько кредитов спишет повтор; nil — бесплатно или цену не знаем.
     var price: Int? = nil
     let retry: (() -> Void)?
+    /// Второй путь, бесплатный: «Простой вариант» вместо дизайна ИИ.
+    var other: StudioProblemWay? = nil
 
     /// «Повторить · 4 кредита»: цена — на кнопке, до запуска.
     var retryTitle: String { price.map { "Повторить".tr + " · " + CreditsText.count($0) } ?? "Повторить".tr }
+}
+
+/// Ещё одна кнопка на карточке ошибки. `title` — русский ключ.
+struct StudioProblemWay {
+    let title: String
+    let run: () -> Void
 }
 
 /// Короткий ответ студии: графитовая плашка с белым текстом 15 — целиком, сколько бы строк ни было. Касание прячет.
