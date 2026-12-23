@@ -96,7 +96,11 @@ extension RoomSizesRecord {
         func add(_ item: SeenOpening, _ count: Int, _ order: [SeenOpening.Wall], room: Double) {
             let places = order.map { Self.wall($0, long: long) }
             for _ in 0..<max(0, count) {
-                walls[places.first { Double(walls[$0].count + 1) * room + 0.1 <= sides[$0] } ?? places[0]].append(item)
+                let free = places.first { place -> Bool in
+                    let needed: Double = Double(walls[place].count + 1) * room + 0.1
+                    return needed <= sides[place]
+                }
+                walls[free ?? places[0]].append(item)
             }
         }
         let windows = walls.joined().filter { $0.kind == .window }.count, doors = walls.joined().count - windows
@@ -127,8 +131,9 @@ extension RoomSizesRecord {
         }
         let ends = zip(drafts, drafts.dropFirst()).allSatisfy { $0.offset + $0.width <= $1.offset }
         guard drafts.count > 1, !ends || items.contains(where: { $0.offset == nil }) else { return drafts }
-        let gaps = 0.1 * Double(drafts.count + 1), wide = drafts.reduce(0) { $0 + $1.width }, scale = min(1, (length - gaps) / wide)
-        let gap = (length - wide * scale) / Double(drafts.count + 1)
+        let count = Double(drafts.count + 1), wide: Double = drafts.reduce(0) { $0 + $1.width }
+        let scale: Double = min(1, (length - 0.1 * count) / wide)
+        let gap: Double = (length - wide * scale) / count
         var place = gap
         for index in drafts.indices {
             drafts[index].width *= scale

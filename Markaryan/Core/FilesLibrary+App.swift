@@ -49,8 +49,10 @@ import UIKit
     nonisolated private static func seen(_ workspaces: [ProjectWorkspace]) -> [String] {
         workspaces.flatMap { workspace -> [String] in
             let rooms = workspace.floorPlans.map { $0.id.uuidString + $0.name + $0.proposals.map(\.id.uuidString).joined() }
-            let photos = workspace.projectPhotos.map { photo in
-                photo.filename + photo.caption + (photo.roomID?.uuidString ?? "") + (photo.hidden == true ? "+" : "") + String(Int(photo.date.timeIntervalSince1970))
+            let photos = workspace.projectPhotos.map { photo -> String in
+                let day = String(Int(photo.date.timeIntervalSince1970))
+                let parts: [String] = [photo.filename, photo.caption, photo.roomID?.uuidString ?? "", photo.hidden == true ? "+" : "", day]
+                return parts.joined(separator: "|")
             }
             return [workspace.id.uuidString + workspace.passport.name] + rooms + photos
         }

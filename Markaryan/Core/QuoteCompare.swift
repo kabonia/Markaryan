@@ -89,14 +89,18 @@ struct QuoteComparison: Equatable {
                   let group = home[best.t] else { continue }
             groups[group]?.mine.append(m)
         }
-        rows = groups.values.map { group in
-            let a = group.theirs.sorted().map { theirs[$0] }, b = group.mine.sorted().map { mine[$0] }
-            let units = Set(a.map { Self.unit($0.unit) } + b.map { Self.unit($0.unit) })
+        rows = groups.values.map { group -> Row in
+            let a: [QuoteLine] = group.theirs.sorted().map { theirs[$0] }, b: [OwnLine] = group.mine.sorted().map { mine[$0] }
+            let units = Set(a.map { Self.unit($0.unit) }).union(b.map { Self.unit($0.unit) })
             let same = units.count == 1 && units.first != ""
+            let left = Self.side(a.map { ($0.quantity, $0.total) }, same), right = Self.side(b.map { ($0.quantity, $0.total) }, same)
             return Row(id: group.theirs.min() ?? 0, title: a[0].name, ownTitle: b[0].name, kind: a[0].kind, unit: same ? a[0].unit : "",
-                       theirs: Self.side(a.map { ($0.quantity, $0.total) }, same), mine: Self.side(b.map { ($0.quantity, $0.total) }, same))
-        }.sorted { max($0.theirs.total, $0.mine.total) != max($1.theirs.total, $1.mine.total)
-            ? max($0.theirs.total, $0.mine.total) > max($1.theirs.total, $1.mine.total) : $0.id < $1.id }
+                       theirs: left, mine: right)
+        }
+        rows.sort { a, b in
+            let x = max(a.theirs.total, a.mine.total), y = max(b.theirs.total, b.mine.total)
+            return x != y ? x > y : a.id < b.id
+        }
         let met = Set(groups.values.flatMap(\.mine))
         missing = mine.indices.filter { !met.contains($0) }.map { mine[$0] }
         extra = theirs.indices.filter { home[$0] == nil }.map { theirs[$0] }.sorted { $0.total > $1.total }
@@ -145,13 +149,17 @@ struct QuoteComparison: Equatable {
         func section(_ title: String, _ lines: [String]) { if !lines.isEmpty { out += ["", tr(title)] + lines.map { "• " + $0 } } }
         section("Этого нет в вашей смете. Входит в цену?", missing.map { $0.name + ", " + amount($0.quantity, $0.unit) })
         if ownMaterials != nil { out += ["", tr("Материалов в вашей смете нет. Кто их покупает?")] }
-        section("Объём больше, чем по моим размерам", rows.filter { ($0.morePercent ?? 0) > Self.muchMore }.map { row in
-            row.title + ": " + String(format: tr("%@, по моим размерам %@"), amount(row.theirs.quantity ?? 0, row.unit), amount(row.mine.quantity ?? 0, row.unit))
+        section("Объём больше, чем по моим размерам", rows.filter { ($0.morePercent ?? 0) > Self.muchMore }.map { row -> String in
+            let his = amount(row.theirs.quantity ?? 0, row.unit), my = amount(row.mine.quantity ?? 0, row.unit)
+            return row.title + ": " + String(format: tr("%@, по моим размерам %@"), his, my)
         })
-        section("Дороже, чем в моей смете", rows.filter { ($0.dearerPercent ?? 0) > Self.muchDearer }.map { row in
-            row.title + ": " + String(format: tr("%@, в моей смете %@"), each(row.theirs.price ?? 0, row.unit), each(row.mine.price ?? 0, row.unit))
+        section("Дороже, чем в моей смете", rows.filter { ($0.dearerPercent ?? 0) > Self.muchDearer }.map { row -> String in
+            let his = each(row.theirs.price ?? 0, row.unit), my = each(row.mine.price ?? 0, row.unit)
+            return row.title + ": " + String(format: tr("%@, в моей смете %@"), his, my)
         })
-        section("Этого нет в моей смете. Зачем это нужно?", extra.map { $0.name + ($0.total > 0 ? ", " + text.money($0.total) : "") })
+        section("Этого нет в моей смете. Зачем это нужно?", extra.map { line -> String in
+            line.total > 0 ? line.name + ", " + text.money(line.total) : line.name
+        })
         return out.isEmpty ? nil : tr("Вопросы по смете") + "\n" + out.joined(separator: "\n")
     }
 }
@@ -203,7 +211,9 @@ private struct Topic {
             // Предмет назван только в одной строке: «Монтаж инсталляции» и «Инсталляция для унитаза».
             base = words >= 0.6 ? 0.6 : 0
         }
-        return base <= 0 ? 0 : base + 0.15 * words + (!places.isEmpty && places == other.places ? 0.1 : 0)
+        guard base > 0 else { return 0 }
+        if !places.isEmpty, places == other.places { base += 0.1 }
+        return base + 0.15 * words
     }
 
     private static func share(_ a: Set<String>, _ b: Set<String>) -> Double {
