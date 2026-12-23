@@ -31,7 +31,8 @@ enum AmountWords {
 
     private static func russian(_ whole: Int, _ rest: Int) -> String {
         let two = rest < 10 ? "0\(rest)" : "\(rest)"
-        return russianNumber(whole) + " " + plural(whole, "рубль", "рубля", "рублей") + " " + two + " " + plural(rest, "копейка", "копейки", "копеек")
+        let rubles = plural(whole, "рубль", "рубля", "рублей"), kopecks = plural(rest, "копейка", "копейки", "копеек")
+        return [russianNumber(whole), rubles, two, kopecks].joined(separator: " ")
     }
 
     private static func russianNumber(_ n: Int) -> String {
@@ -71,7 +72,8 @@ enum AmountWords {
         func group(_ n: Int) -> String {
             let low = n % 100
             let small = low < 20 ? ones[low] : [tens[low / 10], ones[low % 10]].filter { !$0.isEmpty }.joined(separator: "-")
-            return [n >= 100 ? ones[n / 100] + " hundred" : "", small].filter { !$0.isEmpty }.joined(separator: " ")
+            let hundreds = n >= 100 ? ones[n / 100] + " hundred" : ""
+            return [hundreds, small].filter { !$0.isEmpty }.joined(separator: " ")
         }
         var parts: [String] = []
         for (scale, name) in [(1_000_000_000, " billion"), (1_000_000, " million"), (1000, " thousand"), (1, "")] {
@@ -101,7 +103,8 @@ enum AmountWords {
         func group(_ n: Int) -> String {
             if n == 100 { return "cien" }
             let low = n % 100
-            let small = low < 30 ? ones[low] : tens[low / 10] + (low % 10 == 0 ? "" : " y " + ones[low % 10])
+            let tail = low % 10 == 0 ? "" : " y " + ones[low % 10]
+            let small = low < 30 ? ones[low] : tens[low / 10] + tail
             return [hundreds[n / 100], small].filter { !$0.isEmpty }.joined(separator: " ")
         }
         func below(_ n: Int) -> String {

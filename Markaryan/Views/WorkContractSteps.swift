@@ -468,13 +468,22 @@ struct ContractWorksStep: View {
                 Text("Откуда взять работы").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.horizontal, 2)
                 ContractFlow() {
                     ForEach(all) { item in
-                        ContractChip(title(item) + " · \((sources.options[item] ?? []).count)", selected: item == now) { take(item) }
+                        ContractChip(chip(item, count: sources.options[item]?.count ?? 0), selected: item == now) { take(item) }
                     }
                 }
             }
         } else {
-            Text(String(format: "Список — %@.".tr, title(now).prefix(1).lowercased() + title(now).dropFirst())).captionStyle().padding(.horizontal, 2)
+            Text(only(now)).captionStyle().padding(.horizontal, 2)
         }
+    }
+
+    private func chip(_ origin: WorkContract.Origin, count: Int) -> String { "\(title(origin)) · \(count)" }
+
+    /// «Список — из сметы комнат.»
+    private func only(_ origin: WorkContract.Origin) -> String {
+        let name = title(origin)
+        let small = name.prefix(1).lowercased() + String(name.dropFirst())
+        return String(format: "Список — %@.".tr, small)
     }
 
     private func title(_ origin: WorkContract.Origin) -> String {
@@ -533,7 +542,7 @@ struct ContractWorksStep: View {
     }
 
     private func stageHead(_ stage: Stage, count: Int, order: [String], folds: Bool, isOpen: Bool) -> some View {
-        let all = count == stage.options.count
+        let all = count == stage.options.count, spoken = all ? "Снять все".tr : "Отметить все".tr
         let face = HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(stage.id.tr).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
@@ -560,7 +569,7 @@ struct ContractWorksStep: View {
                 withAnimation(.snappy) { editor.contract.setWorks(stage.options, on: !all, order: order) }
             }
             .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
-            .accessibilityLabel((all ? "Снять все".tr : "Отметить все".tr) + ": " + stage.id.tr)
+            .accessibilityLabel("\(spoken): \(stage.id.tr)")
         }
     }
 
@@ -793,7 +802,7 @@ struct ContractMoneyStep: View {
     private var price: some View {
         ContractCard(title: "Цена договора", why: "Твёрдая: посреди ремонта она не вырастет, пока вы сами не согласитесь.") {
             ContractNumberField(title: "Цена договора", value: amount, suffix: "₽", size: 32)
-            MaketModeSwitch(ContractTerms.materials(short: true), selection: materials)
+            MaketModeSwitch(ContractChoices.materials(short: true), selection: materials)
             hint
         }
     }
@@ -857,8 +866,8 @@ struct ContractMoneyStep: View {
         let sources = editor.sources
         var choices: [MaketChoice<WorkContract.Plan>] = []
         if !sources.payments.isEmpty {
-            choices.append(.init(id: .existing, symbol: "banknote", title: "Как в «Платежах»",
-                                 detail: ContractWords.payments(sources.payments.count) + " · " + CalculationEngine.money(sources.paymentsTotal)))
+            let count = ContractWords.payments(sources.payments.count), total = CalculationEngine.money(sources.paymentsTotal)
+            choices.append(.init(id: .existing, symbol: "banknote", title: "Как в «Платежах»", detail: "\(count) · \(total)"))
         }
         choices += [
             .init(id: .thirds, symbol: "chart.pie", title: "30, 40 и 30 процентов", detail: "Аванс, половина работ и расчёт после приёмки. Подходит большинству ремонтов.",
@@ -913,6 +922,7 @@ struct ContractMoneyStep: View {
 
     private func paymentRow(_ index: Int, _ payment: WorkContract.Payment, amount: Double) -> some View {
         let when = [payment.condition.tr, payment.due.map(WorksWaiting.day) ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        let percent = (payment.percent * 10).rounded() / 10, share = CalculationEngine.format(percent)
         return Button { Haptics.tap(); editing = payment } label: {
             HStack(alignment: .top, spacing: 12) {
                 Text("\(index + 1)").font(.subheadline.weight(.black)).foregroundStyle(Theme.ink).frame(width: 30, height: 30).quietPlate().accessibilityHidden(true)
@@ -924,7 +934,7 @@ struct ContractMoneyStep: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(CalculationEngine.money(amount)).maketFont(17, .black, relativeTo: .headline, digits: true).foregroundStyle(amount < 1 ? Theme.danger : Theme.ink)
-                    Text(CalculationEngine.format((payment.percent * 10).rounded() / 10) + " %").captionStyle()
+                    Text(verbatim: "\(share) %").captionStyle()
                 }
                 Image(systemName: "chevron.right").font(.footnote.weight(.bold)).foregroundStyle(Theme.faint).padding(.top, 5).accessibilityHidden(true)
             }
@@ -1143,7 +1153,7 @@ struct ContractDatesStep: View {
 // MARK: - 5. О чём ещё договоримся?
 
 /// Варианты условий — одни и те же на шагах «Сколько платить» и «О чём ещё договоримся».
-enum ContractTerms {
+enum ContractChoices {
     static func materials(short: Bool) -> [MaketChoice<WorkContract.Materials>] {
         [.init(id: .owner, symbol: "cart", title: short ? "Покупаю я" : "Материалы покупаю я", detail: "В цене только работа. Цены и чеки видите сами, мастер на материалах не зарабатывает."),
          .init(id: .included, symbol: "shippingbox", title: short ? "В цене" : "Материалы входят в цену", detail: "Мастер привозит всё сам и отвечает за качество. Попросите чеки."),
@@ -1177,7 +1187,7 @@ struct ContractTermsStep: View {
     private var materials: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader("Материалы")
-            MaketChoiceList(ContractTerms.materials(short: false), selection: Binding { editor.contract.materials } set: { value in
+            MaketChoiceList(ContractChoices.materials(short: false), selection: Binding { editor.contract.materials } set: { value in
                 let before = editor.contract
                 var next = before
                 next.materials = value
@@ -1193,7 +1203,7 @@ struct ContractTermsStep: View {
 
     private var waste: some View {
         ContractCard(title: "Кто вывозит мусор", why: "Мешки в подъезде — частая ссора под конец ремонта.") {
-            MaketModeSwitch(ContractTerms.waste(), selection: $editor.contract.waste)
+            MaketModeSwitch(ContractChoices.waste(), selection: $editor.contract.waste)
         }
     }
 
@@ -1256,6 +1266,9 @@ struct ContractTermsStep: View {
     }
 
     private func percents(_ values: [Double], now: Double, zero: String?) -> [(value: Double, title: String)] {
-        Set(values + [now]).sorted().map { ($0, $0 == 0 ? (zero ?? "0 %").tr : CalculationEngine.format($0) + " %") }
+        Set(values + [now]).sorted().map { value -> (value: Double, title: String) in
+            if value == 0, let zero { return (value, zero.tr) }
+            return (value, "\(CalculationEngine.format(value)) %")
+        }
     }
 }

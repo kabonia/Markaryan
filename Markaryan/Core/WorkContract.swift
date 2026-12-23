@@ -360,8 +360,10 @@ extension WorkContract {
 
     /// Круглая сумма для договора: 412 380 → 412 000, 18 640 → 18 500, 4 320 → 4 300.
     static func roundSum(_ value: Double) -> Double {
+        guard value > 0, value.isFinite else { return 0 }
         let step: Double = value >= 100_000 ? 1000 : (value >= 10_000 ? 500 : 100)
-        return value <= 0 || !value.isFinite ? 0 : max(step, (value / step).rounded() * step)
+        let rounded = (value / step).rounded() * step
+        return max(step, rounded)
     }
 
     /// Работы или материалы поменялись: сумма по смете — следом. Свою, из предложения и из «Платежей» не трогаем.
@@ -423,14 +425,18 @@ extension WorkContract {
         let unit: Double = price == price.rounded() ? 1 : 100
         func whole(_ value: Double) -> Double { (value * unit).rounded() / unit }
         var out = payments.map { whole(price * $0.percent / 100) }
-        if isComplete(payments) { out[out.count - 1] = whole(price - out.dropLast().reduce(0, +)) }
+        let others = out.dropLast().reduce(0, +)
+        if isComplete(payments) { out[out.count - 1] = whole(price - others) }
         return out
     }
 
     var amounts: [Double] { Self.amounts(payments, price: price) }
 
     /// Доли в сумме — 100 %.
-    static func isComplete(_ payments: [Payment]) -> Bool { !payments.isEmpty && abs(payments.reduce(0) { $0 + $1.percent } - 100) < 0.05 }
+    static func isComplete(_ payments: [Payment]) -> Bool {
+        let total = payments.reduce(0.0) { $0 + $1.percent }
+        return !payments.isEmpty && abs(total - 100) < 0.05
+    }
 
     /// Поправили сумму платежа: доля считается сама, последний платёж забирает остаток — сойдётся всегда.
     mutating func setAmount(_ amount: Double, of id: UUID) {
@@ -442,7 +448,8 @@ extension WorkContract {
 
     private mutating func balance() {
         guard !payments.isEmpty else { return }
-        payments[payments.count - 1].percent = 100 - payments.dropLast().reduce(0) { $0 + $1.percent }
+        let others = payments.dropLast().reduce(0.0) { $0 + $1.percent }
+        payments[payments.count - 1].percent = 100 - others
     }
 
     /// Ещё один платёж — перед последним, половиной от него.
@@ -522,17 +529,20 @@ extension WorkContract {
             let names = group.names
             if names.count == 1 { return (names[0], group.weight) }
             let first = names[0].trNumbers
-            return (names.count == 2 ? first + ", " + names[1].trNumbers : first + " " + String(format: "и ещё %lld".tr, names.count - 1), group.weight)
+            if names.count == 2 { return ([first, names[1].trNumbers].joined(separator: ", "), group.weight) }
+            let rest = String(format: "и ещё %lld".tr, names.count - 1)
+            return ([first, rest].joined(separator: " "), group.weight)
         }
     }
 
     /// `total` целыми процентами по весам: остаток — самым большим дробным частям, каждому — не меньше 5 %.
     static func shares(of total: Int, weights: [Double]) -> [Double] {
         guard !weights.isEmpty else { return [] }
-        let sum = weights.reduce(0, +)
-        let raw = weights.map { sum > 0 ? Double(total) * $0 / sum : Double(total) / Double(weights.count) }
+        let sum = weights.reduce(0, +), all = Double(total), equal = all / Double(weights.count)
+        let raw = weights.map { weight -> Double in sum > 0 ? all * weight / sum : equal }
         var out = raw.map { max(5, Int($0)) }
-        let order = raw.indices.sorted { raw[$0] - raw[$0].rounded(.down) > raw[$1] - raw[$1].rounded(.down) }
+        let tails = raw.map { value -> Double in value - value.rounded(.down) }
+        let order = raw.indices.sorted { tails[$0] > tails[$1] }
         var rest = total - out.reduce(0, +), turn = 0
         while rest > 0 { out[order[turn % order.count]] += 1; rest -= 1; turn += 1 }
         while rest < 0, let top = out.indices.max(by: { out[$0] < out[$1] }), out[top] > 1 { out[top] -= 1; rest += 1 }
@@ -578,7 +588,10 @@ extension WorkContract {
         let sum = weights.reduce(0, +)
         // Ровными сотнями (у небольших сумм — рублями); остаток — у самой дорогой работы.
         let step: Double = price >= 100_000 ? 100 : 1
-        var out = weights.map { max(step, (price * $0 / sum / step).rounded() * step) }
+        var out = weights.map { weight -> Double in
+            let share = price * weight / sum
+            return max(step, (share / step).rounded() * step)
+        }
         if let top = out.indices.max(by: { out[$0] < out[$1] }) { out[top] += price - out.reduce(0, +) }
         return out
     }

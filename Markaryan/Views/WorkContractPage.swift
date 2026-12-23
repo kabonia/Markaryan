@@ -145,7 +145,8 @@ struct ContractPage: View {
 
     private var copyWords: String {
         guard let copy = contract.signedCopy else { return "" }
-        return ContractWords.pages(copy.pages) + " · " + String(format: "подписан %@".tr, WorksWaiting.day(contract.signedAt ?? copy.addedAt))
+        let day = WorksWaiting.day(contract.signedAt ?? copy.addedAt), signed = String(format: "подписан %@".tr, day)
+        return [ContractWords.pages(copy.pages), signed].joined(separator: " · ")
     }
 
     /// Одна главная кнопка — следующий шаг договора.
@@ -176,8 +177,7 @@ struct ContractPage: View {
             case .none:
                 if !contract.isSigned {
                     MaketActionGroup {
-                        MaketActionRow(symbol: "banknote", title: "Поставить платежи из договора",
-                                       detail: ContractWords.payments(contract.payments.count) + " · " + "встанут в раздел «Платежи»".tr) { post() }
+                        MaketActionRow(symbol: "banknote", title: "Поставить платежи из договора", detail: postWords) { post() }
                     }
                 }
             case .same:
@@ -198,6 +198,10 @@ struct ContractPage: View {
                 .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
             }
         }
+    }
+
+    private var postWords: String {
+        [ContractWords.payments(contract.payments.count), "встанут в раздел «Платежи»".tr].joined(separator: " · ")
     }
 
     private func post() {
@@ -321,12 +325,13 @@ struct ContractHero: View {
         case .included: materials = "работа с материалами".tr
         case .receipts: materials = "работа, материалы — по чекам".tr
         }
-        return contract.payments.isEmpty ? materials : materials + " · " + ContractWords.payments(contract.payments.count)
+        guard !contract.payments.isEmpty else { return materials }
+        return [materials, ContractWords.payments(contract.payments.count)].joined(separator: " · ")
     }
 
     private var dates: String {
         guard let start = contract.start, let finish = contract.finish else { return "" }
-        return WorksWaiting.day(start) + " — " + WorksWaiting.day(finish)
+        return "\(WorksWaiting.day(start)) — \(WorksWaiting.day(finish))"
     }
 
     private var track: some View {

@@ -186,7 +186,10 @@ final class ContractSheet {
         y += put(title, head, x: left, y: y, width: width) + 5
         let tail = keepingEnd ? section.blocks.suffix(2) : []
         for (index, block) in section.blocks.enumerated() {
-            if keepingEnd, index == section.blocks.count - tail.count { ensure(tail.reduce(0) { $0 + tallness($1) } + partiesHeight + warningHeight) }
+            if keepingEnd, index == section.blocks.count - tail.count {
+                let clauses = tail.map { tallness($0) }.reduce(0, +)
+                ensure(clauses + partiesHeight + warningHeight)
+            }
             switch block {
             case .clause(let number, let text): clause(number, text)
             case .table(let table): draw(table)
@@ -267,7 +270,8 @@ final class ContractSheet {
             y += tall + 9
         }
         // Короткую таблицу (платежи) не рвём между страницами; у длинной шапка — вместе хотя бы с одной строкой.
-        let whole = 30 + table.rows.reduce(0) { $0 + rowHeight($1) + 9 } + (table.total == nil ? 0 : 24)
+        let rows = table.rows.map { rowHeight($0) + 9 }.reduce(0, +), total: CGFloat = table.total == nil ? 0 : 24
+        let whole = rows + total + 30
         ensure(whole < 240 ? whole : 56)
         y += 3
         head()
@@ -285,10 +289,12 @@ final class ContractSheet {
 
     /// Данные сторон и место для подписи — вместе с отступом сверху.
     private var partiesHeight: CGFloat {
-        let texts = document.parties.map { party in
-            height(party.name, look(11.5, .bold), half) + party.lines.reduce(0) { $0 + height($1, look(9.8), half) + 2 }
+        let name = look(11.5, .bold), detail = look(9.8)
+        let texts = document.parties.map { party -> CGFloat in
+            let lines = party.lines.map { height($0, detail, half) + 2 }.reduce(0, +)
+            return height(party.name, name, half) + lines
         }
-        return 16 + 18 + (texts.max() ?? 0) + 66
+        return 100 + (texts.max() ?? 0)
     }
 
     private func parties() {

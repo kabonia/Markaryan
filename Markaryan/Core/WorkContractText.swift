@@ -315,8 +315,11 @@ extension ContractDocument {
         case .receipts: scope = "В цену входит работа. Материалы Заказчик оплачивает отдельно, по чекам.".tr
         }
         let rows = zip(contract.payments, contract.amounts).enumerated().map { index, item -> [String] in
-            let when = [item.0.condition.tr, item.0.due.map(format.short) ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
-            return ["\(index + 1)", item.0.title.tr, when.isEmpty ? "—" : when, format.number((item.0.percent * 10).rounded() / 10) + "\u{00A0}%", format.money(item.1)]
+            let (payment, amount) = item
+            let when = [payment.condition.tr, payment.due.map(format.short) ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+            let percent = (payment.percent * 10).rounded() / 10
+            let share = format.number(percent) + "\u{00A0}%"
+            return ["\(index + 1)", payment.title.tr, when.isEmpty ? "—" : when, share, format.money(amount)]
         }
         let table = Table(kind: .payments, columns: [Column(title: "№".tr, size: .number), Column(title: "Платёж".tr, size: .medium), Column(title: "Когда".tr, size: .wide),
                                                      Column(title: "Доля".tr, size: .number, isRight: true), Column(title: "Сумма".tr, size: .narrow, isRight: true)],
