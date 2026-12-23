@@ -186,6 +186,17 @@ extension AppStore {
         return spare.id
     }
 
+    /// Объект под новое имя, не открывая его: «Новый объект» в списках выбора («В какой объект», «Куда сохранить?»). Пустой
+    /// безымянный получает это имя, второй не заводится.
+    func namedObject(_ name: String, kind: ProjectKind? = nil) -> UUID {
+        guard let spare = objects.first(where: { $0.id != activeProjectID && isSpare($0) }) else { return addObject(name: name, kind: kind) }
+        var fresh = Self.newWorkspace(name: name, address: "", kind: kind, floor: nil)
+        fresh.id = spare.id
+        fresh.touch(ProjectWorkspace.SyncKey.passport)
+        replaceWorkspace(fresh)
+        return spare.id
+    }
+
     /// Объект ничей: в нём пусто и снаружи — в закупке, приёмке, среди смет и картинок — тоже ничего его нет.
     private func isSpare(_ object: ProjectWorkspace) -> Bool {
         guard object.canBecomeNew(outside: MaketPath.Outside.of(object.id, store: self), shared: ObjectSync.code(object.id) != nil),

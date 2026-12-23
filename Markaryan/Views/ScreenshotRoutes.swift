@@ -48,6 +48,8 @@ enum ScreenshotRoute {
         "maket-home": .tab(.home), "maket-design": .tab(.design), "maket-money": .tab(.money), "maket-works": .tab(.works), "search": .tab(.search),
         "maket-objects": .objects, "objects-sheet": .objects, "add-room": .addRoom, "price-question": .price, "acceptance": .acceptance,
         "maket-profile": .profile, "repair-path": .repairPath, "passport": .passport,
+        "home": .tab(.home), "features": .allFunctions, "showcase": .clips(), "example": .example, "new-object": .newObject, "archive": .archive,
+        "loose": .library(AppStore.looseWorkID),
     ]
 
     @MainActor @ViewBuilder static func screen(_ route: String) -> some View {
@@ -74,8 +76,6 @@ enum ScreenshotRoute {
         } else if route.hasPrefix("maket-a2-") {
             // Зона A2: главная и экраны объекта на заполненном примере (комнаты, задачи, бригада, имя).
             MaketA2Route(route: String(route.dropFirst("maket-a2-".count)))
-        } else if route == "maket-object" {
-            ObjectScreenView()
         } else if route.hasPrefix("eng-") {
             // «Инженерные сети» на примере «Дом в соснах» (первый этаж): план со слоями, щиток, проверка, материалы.
             NavigationStack {
@@ -103,14 +103,10 @@ enum ScreenshotRoute {
             SupportAssistantView()
         } else if route == "tour" {
             RootView().onAppear { HelperCenter.shared.startTour() }
-        } else if route == "home" {
-            HomeView()
         } else if route == "calcs" {
             CalculatorsView()
         } else if route == "design" {
             FloorPlansView()
-        } else if route == "projects" {
-            ProjectsTabView()
         } else if route == "profile" {
             ProfileTabView()
         } else if route.hasPrefix("calc:"), let kind = CalculationKind(rawValue: String(route.dropFirst(5))) {
@@ -267,20 +263,8 @@ enum ScreenshotRoute {
             NavigationStack { PerfTimingsView(demo: PerfTimingsView.demoEntries(), showRecent: true) }
         } else if route == "modelimport" {
             NavigationStack { ModelImportDemoRoute() }
-        } else if route == "showcase" {
-            LiveShowcaseView()
-        } else if route == "showcase-auto" {
-            LiveShowcaseView(autoplay: true)
-        } else if route == "showcase-steps-auto" {
-            LiveShowcaseView(step: .measure, autoplay: true)
-        } else if route.hasPrefix("showcase-step-"), let step = ShowcaseStep(rawValue: String(route.dropFirst(14))) {
-            LiveShowcaseView(step: step)
-        } else if route == "features" {
-            AllFeaturesView()
-        } else if route == "home-progress" {
-            HomeProgressDemoRoute()
         } else if route.hasPrefix("showcase-") {
-            LiveShowcaseView(start: String(route.dropFirst(9)))
+            NavigationStack { LiveShowcaseView(start: String(route.dropFirst(9))) }
         } else if route.hasPrefix("prostudio") {
             ProStudioDemoRoute(state: String(route.dropFirst(9).drop { $0 == "-" }))
         } else if route == "studiomodel" {
@@ -292,29 +276,6 @@ enum ScreenshotRoute {
             CineWalkScreen(video: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, title: "Дом в соснах")
         } else if route == "demoframes" {
             DemoFramesRoute()
-        } else if route == "home-nav" {
-            NavigationStack { HomeView() }
-        } else if route == "home-p1" {
-            let _ = (HomeView.screenshotShift = 600)
-            NavigationStack { HomeView() }
-        } else if route == "home-p2" {
-            let _ = (HomeView.screenshotShift = 1200)
-            NavigationStack { HomeView() }
-        } else if route == "home-p3" {
-            let _ = (HomeView.screenshotShift = 1800)
-            NavigationStack { HomeView() }
-        } else if route == "home-p4" {
-            let _ = (HomeView.screenshotShift = 2400)
-            NavigationStack { HomeView() }
-        } else if route == "home-p5" {
-            let _ = (HomeView.screenshotShift = 3000)
-            NavigationStack { HomeView() }
-        } else if route == "home-p6" {
-            let _ = (HomeView.screenshotShift = 3600)
-            NavigationStack { HomeView() }
-        } else if route == "home-p7" {
-            let _ = (HomeView.screenshotShift = 4200)
-            NavigationStack { HomeView() }
         } else if route == "home-pines-estimate" {
             PinesEstimateSheet()
         } else if route == "quote-check" {
@@ -477,21 +438,11 @@ enum ScreenshotRoute {
             StudioShotRoute(state: "render-draft")
         } else if route == "studio-3d-render-eye" {
             StudioShotRoute(state: "render-eye")
-        } else if route == "wow-home" { HomeView()
-        } else if route == "wow-home-mid" { let _ = (WowLaunch.debugFreeze = 0.3); HomeView()
         } else if route == "wow-scan" { ScanReviewDemoView()
         } else if route == "wow-scan-mid" { let _ = (WowScanReveal.debugFreeze = 0.45); ScanReviewDemoView()
         } else if route == "wow-studio" { WowStudioDemo()
         } else if route == "credits-history" {
             NavigationStack { CreditsHistoryView(demo: CreditOperation.demo()) }
-        } else if route == "project-hero-model" {
-            ProjectHeroDemoRoute(state: "model")
-        } else if route == "project-hero-empty" {
-            ProjectHeroDemoRoute(state: "empty")
-        } else if route == "home-carousel" {
-            HomeCarouselsDemo()
-        } else if route == "tools-carousel" {
-            HomeCarouselsDemo(tools: true)
         } else if route == "delete-confirm" {
             DeleteConfirmDemoRoute()
         } else if route == "tiles-wow" {
@@ -638,30 +589,6 @@ struct FloorsDemoRoute: View {
             store.floorPlans.append(contentsOf: rooms)
             apartmentID = id
         }
-    }
-}
-/// Главная «с проектом»: обмер и дизайн готовы (пример квартиры), сейчас — смета.
-struct HomeProgressDemoRoute: View {
-    @EnvironmentObject private var store: AppStore
-    @State private var ready = false
-
-    var body: some View {
-        Group { if ready { HomeView() } else { Color.clear } }
-            .onAppear {
-                guard !ready else { return }
-                if store.floorPlans.isEmpty {
-                    let id = UUID()
-                    store.floorPlans.append(contentsOf: DemoContent.apartment().rooms.map { plan -> FloorPlan in
-                        var copy = plan
-                        copy.id = UUID()
-                        copy.apartmentID = id
-                        copy.apartmentName = "Дом в соснах"
-                        return copy
-                    })
-                }
-                if store.passport.name.isEmpty { store.passport.name = "Дом в соснах" }
-                ready = true
-            }
     }
 }
 /// Образцы «своих материалов» для проверочных кадров: шахматная плитка 30 × 30 (пол) и полосатые обои 53 см (стены).
@@ -994,6 +921,7 @@ private struct MaketA2Route: View {
     static let places: [String: AppPlace] = [
         "home": .tab(.home), "design": .tab(.design), "money": .tab(.money), "works": .tab(.works), "search": .tab(.search),
         "objects": .objects, "add-room": .addRoom, "path": .repairPath, "price": .price, "passport": .passport,
+        "features": .allFunctions, "example": .example, "archive": .archive, "loose": .library(AppStore.looseWorkID),
     ]
     let route: String
     @EnvironmentObject private var store: AppStore
@@ -1005,7 +933,6 @@ private struct MaketA2Route: View {
                 Theme.background.ignoresSafeArea()
             } else {
                 switch route {
-                case "3d": MaketHome3DView(walk: {}, studio: { _ in })
                 case "docs": NavigationStack { MaketObjectDocsView() }
                 case "renders": NavigationStack { MaketObjectRendersView() }
                 case "variants": NavigationStack { MaketObjectVariantsView() }

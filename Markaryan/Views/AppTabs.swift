@@ -383,32 +383,6 @@ struct ProjectHubLinkCard: View {
     }
 }
 
-/// A tile of the project tab: one number that matters and where it leads.
-struct ProjectStatTile: View {
-    let icon: String
-    let title: String
-    let value: String
-    let caption: String
-    let accent: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                GradientIconTile(icon, palette: IconPalette.forAccent(accent), size: 36)
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(Theme.faint)
-            }
-            Text(title.tr).font(.captionSmall).foregroundStyle(Theme.muted)
-            Text(value).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                .contentTransition(.numericText())
-            Text(caption.tr).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard()
-    }
-}
-
 private struct ProjectWorkspaceSelectionCard: View {
     let workspace: ProjectWorkspace
     let isActive: Bool
@@ -985,81 +959,6 @@ struct VoiceListenCard: View {
     }
 }
 
-struct ObjectVisualizerHero: View {
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            Image("DemoPinesHero").resizable().scaledToFill()
-            LinearGradient(stops: [.init(color: Theme.heroShade.opacity(0), location: 0.3), .init(color: Theme.heroShade, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 7) {
-                    GradientIconTile("wand.and.stars", palette: .violet, size: 30)
-                    Text("Визуализатор объекта").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.85))
-                }
-                Text("Покажем будущее\nдо начала работ.")
-                    .font(.title3.weight(.heavy))
-                    .foregroundStyle(Color.white)
-                Text("Дом · фасад · интерьер · мебель · участок")
-                    .font(.footnote)
-                    .foregroundStyle(Color.white.opacity(0.8))
-                HStack(spacing: 7) {
-                    Text("Создать по фото или идее").font(.footnote.weight(.semibold)).foregroundStyle(Theme.paperInk)
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.paperInk)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(Color.white, in: MaketPlate())
-                .padding(.top, 2)
-            }
-            .padding(20)
-        }
-        .frame(maxWidth: .infinity, minHeight: 268, alignment: .bottomLeading)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .shadow(color: Theme.raisedShadow, radius: 20, y: 14)
-    }
-}
-
-struct AICenterAssistCard: View {
-    var body: some View {
-        HStack(spacing: 14) {
-            GradientIconTile("hardhat.fill", palette: .green, size: 48)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("СтройПомощник").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                Text("Смета без непонятных строк").font(.cardTitle).foregroundStyle(Theme.ink)
-                Text("Материалы, этапы, объёмы и наша цена — простым языком.").font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
-        }
-        .padding(17)
-        .softCard()
-    }
-}
-
-struct ToolFeatureCard: View {
-    let icon: String
-    let eyebrow: String
-    let title: String
-    let subtitle: String
-    let accent: Color
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            GradientIconTile(icon, palette: IconPalette.forAccent(accent), size: 48)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(eyebrow.tr).font(.footnote.weight(.bold)).foregroundStyle(accent)
-                Text(title.tr).font(.cardTitle).foregroundStyle(Theme.ink)
-                Text(subtitle.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(Theme.faint).padding(.top, 6)
-        }
-        .padding(17)
-        .softCard()
-    }
-}
-
 /// Строка‑ссылка в списках: объёмная плитка, название, польза, стрелка. Палитра — по смыслу значка.
 struct AppTabRow: View {
     let icon: String
@@ -1080,43 +979,5 @@ struct AppTabRow: View {
         }
         .padding(14)
         .panelCard(Theme.Radius.card)
-    }
-}
-
-struct ProjectFocusCard: View {
-    let name: String
-    let stage: String
-    let area: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Текущий объект").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.75))
-                Spacer()
-                Image(systemName: "arrow.up.right").foregroundStyle(Color.white)
-            }
-            Text(name).font(.title3.weight(.heavy)).foregroundStyle(Color.white)
-            Text(area.isEmpty ? stage : "\(stage) · \(area) м²").font(.subheadline).foregroundStyle(Color.white.opacity(0.8))
-            HStack(spacing: 7) {
-                LiveDot(color: Theme.mint, size: 7)
-                Text("Данные сохранены").font(.footnote.weight(.semibold)).foregroundStyle(Color.white.opacity(0.9))
-            }
-            .padding(.top, 2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.card + 2, style: .continuous))
-    }
-}
-
-struct ProfileQuickAction: View {
-    let icon: String
-    let title: String
-    var body: some View {
-        VStack(spacing: 8) {
-            GradientIconTile(icon, palette: IconPalette.forSymbol(icon), size: 46)
-            Text(title.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 14).softCard()
     }
 }

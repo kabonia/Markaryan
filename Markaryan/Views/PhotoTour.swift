@@ -869,41 +869,6 @@ enum DemoRenders {
     }()
 }
 
-/// Фотореалистичный пример «Дом в соснах»: кино‑прогулка по первому этажу (готовое видео, кадр k — ракурс k) с живой мини‑картой;
-/// без видео — фото‑тур по 8 кадрам; без кадров — живой 3D.
-struct DemoApartmentVisual: View {
-    var showMap = true
-    var paused = false
-    var restart = false
-    var body: some View {
-        if let demo = DemoRenders.apartment {
-            if let video = DemoCine.video("demo-walk") {
-                CineWalkPlayer(url: video, track: DemoCine.track("demo-walk"), map: demo.map, frames: demo.frames, showMap: showMap, captions: false, paused: paused)
-                    .id(restart)
-            } else {
-                PhotoTourPlayer(frames: demo.frames, map: demo.map, showMap: showMap, captions: false, paused: paused)
-                    .id(restart)
-            }
-        } else {
-            LiveWalkDemo(showMap: showMap, paused: paused, restart: restart)
-        }
-    }
-}
-
-/// Фотореалистичный дом: облёт (готовое видео); без видео — фото дома; без кадров — живой 3D‑двойник.
-struct DemoHouseVisual: View {
-    var paused = false
-    var body: some View {
-        if let video = DemoCine.video("demo-house") {
-            CineWalkPlayer(url: video, track: nil, map: nil, frames: [], showMap: false, captions: false, paused: paused)
-        } else if let frames = DemoRenders.house {
-            PhotoTourPlayer(frames: frames, map: nil, showMap: false, captions: false, duration: 5, paused: paused)
-        } else {
-            LiveTwinDemo(paused: paused)
-        }
-    }
-}
-
 // MARK: - «Мои файлы»: всё оплаченное и снятое — кадры, рендеры, видео, фото 4K — сохраняется само,
 // даже если человек не нажал «Сохранить». Отсюда — в «Фото», отправить или удалить.
 

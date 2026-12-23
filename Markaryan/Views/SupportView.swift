@@ -63,7 +63,7 @@ struct SupportView: View {
                 HStack(alignment: .firstTextBaseline) {
                     sectionTitle("Частые вопросы")
                     Spacer()
-                    NavigationLink { MaketCapabilitiesView() } label: {
+                    NavigationLink { AllFunctionsView() } label: {
                         Text("Все функции").font(.subheadline.weight(.semibold)).maketWordLink()
                     }
                 }

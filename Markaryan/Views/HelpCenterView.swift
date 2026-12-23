@@ -61,7 +61,7 @@ struct HelpCenterView: View {
                 }
             }
         }
-        .navigationDestination(isPresented: $showAll) { AllFeaturesView() }
+        .navigationDestination(isPresented: $showAll) { AllFunctionsView() }
         .navigationDestination(item: $askSupport) { question in SupportAssistantChat(question: question.isEmpty ? nil : question) }
         .fullScreenCover(item: $lesson) { item in
             ShowcaseHowto(item: item) {
