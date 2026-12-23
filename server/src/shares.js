@@ -6,13 +6,17 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import { folderLinks, linkMeta, seenScript } from './link-kit.js';
 
 const DAYS = 30;
 const dir = () => path.join(config.dataDir, 'shares');
+/** Ссылки этого вида для «Кто видит объект» (links.js). */
+export const links = folderLinks({ dir, file: 'share.json', days: DAYS });
 const recent = new Map();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export function create(installId, body) {
+/** `object` — номер объекта, о котором ссылка; `body.to` — кому: имя мастера или «contractor». */
+export function create(installId, body, { object } = {}) {
   const now = Date.now();
   const list = (recent.get(installId) || []).filter((t) => now - t < 86_400_000);
   if (list.length >= 20) throw new ApiError(429, 'Сегодня уже 20 ссылок — попробуйте завтра.');
@@ -25,30 +29,20 @@ export function create(installId, body) {
   const folder = path.join(dir(), id);
   fs.mkdirSync(folder, { recursive: true });
   images.forEach((b, i) => fs.writeFileSync(path.join(folder, `${i}.jpg`), b));
-  fs.writeFileSync(path.join(folder, 'share.json'), JSON.stringify({ title, text, images: images.length, createdAt: new Date().toISOString() }));
+  fs.writeFileSync(path.join(folder, 'share.json'), JSON.stringify({ title, text, images: images.length, createdAt: new Date().toISOString(), ...linkMeta(installId, { object, to: body?.to }) }));
   list.push(now); recent.set(installId, list);
   const base = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
   return { id, url: `${base}/s/${id}`, days: DAYS };
 }
 
-function read(id) {
-  if (!/^[A-Za-z0-9_-]{12}$/.test(id)) return null;
-  const file = path.join(dir(), id, 'share.json');
-  try {
-    const share = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (Date.now() - Date.parse(share.createdAt) > DAYS * 86_400_000) return null;
-    return share;
-  } catch { return null; }
-}
-
 export function image(id, index) {
-  if (!read(id) || !/^[0-3]$/.test(String(index))) return null;
+  if (!links.alive(id) || !/^[0-3]$/.test(String(index))) return null;
   const file = path.join(dir(), id, `${index}.jpg`);
   return fs.existsSync(file) ? fs.readFileSync(file) : null;
 }
 
 export function page(id) {
-  const share = read(id);
+  const share = links.alive(id);
   if (!share) return null;
   const lines = esc(share.text).split('\n').map((l) => {
     const linked = l.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" rel="nofollow noopener">$1</a>');
@@ -63,7 +57,7 @@ h1{margin:6px 0 0;font:700 26px Georgia,serif}main{max-width:760px;margin:0 auto
 h2{font:700 15px/1.3 -apple-system,sans-serif;color:#946F28;letter-spacing:1px;margin:22px 0 6px}p{margin:2px 0}
 img{width:100%;border-radius:14px;margin:10px 0}a{color:#0F6B55;word-break:break-all}footer{color:#66645C;font-size:13px;margin-top:30px}</style></head>
 <body><header><small>СТРОЙПЛАН 3D · ОБЪЕКТ</small><h1>${esc(share.title)}</h1></header><main>${pictures}${lines}
-<footer>Подготовлено в приложении СтройПлан 3D ${esc(share.createdAt.slice(0, 10))}. Ссылка действует ${DAYS} дней.</footer></main></body></html>`;
+<footer>Подготовлено в приложении СтройПлан 3D ${esc(share.createdAt.slice(0, 10))}. Ссылка действует ${DAYS} дней.</footer></main>${seenScript(`/s/${id}`)}</body></html>`;
 }
 
 /** Просроченные ссылки (старше DAYS) удаляются с диска — раньше они только переставали открываться. */

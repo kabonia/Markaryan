@@ -208,6 +208,7 @@ struct WorkItemDetailView: View {
 struct WorksTeamMaketView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openPlace) private var open
 
     var body: some View {
         let onSite = store.projectTeam.first { ["master", "brigade", "foreman"].contains($0.role) }
@@ -245,6 +246,9 @@ struct WorksTeamMaketView: View {
                     MWGroupHeader(title: String(format: "Все · %lld".tr, store.projectTeam.count))
                 }
                 ObjectTeamCard()
+                if let object = store.activeProjectID {
+                    MaketActionGroup { WhoSeesRow(object: object) { open(.whoSees) } }
+                }
                 // Код объекта: сюда ведёт приглашение «Работы → Команда → «Открыть объект по коду»».
                 ObjectShareCard()
             }

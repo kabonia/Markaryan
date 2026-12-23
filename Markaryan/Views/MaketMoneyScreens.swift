@@ -172,6 +172,7 @@ struct SmetaMaketView: View {
                 }
                 // Три режима видны сразу и с пояснением выбранного — вместо чипов, где третий обрезался.
                 MaketModeSwitch(modeChoices, selection: $mode)
+                if let object = store.activeProjectID { HostEstimateCard(object: object) }
                 if planned > 0 {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {

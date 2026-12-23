@@ -91,6 +91,8 @@ enum ScreenshotRoute {
             SmetaMaketView()
         } else if route == "maket-team" {
             WorksTeamMaketView()
+        } else if route.hasPrefix("who-sees") {
+            WhoSeesRoute(route: route)
         } else if route == "helper" {
             SupportAssistantView()
         } else if route == "tour" {
@@ -1141,6 +1143,8 @@ struct NavSelfTestRoute: View {
         await check("комната прячет панель") { !FloatingTabBarState.shared.isVisible }
         nav.tap(.home)
         await check("панель вернулась") { FloatingTabBarState.shared.isVisible && home.depth == 1 }
+        await nav.go(.materialsRoom(store.floorPlans.first?.id ?? UUID())).value
+        await check("ссылка на экран комнаты: под ним сама комната") { home.depth == 3 && home.root.count == 3 }
         finished = true
         print("NAV-SELFTEST", failed == 0 ? "OK" : "FAILED \(failed)")
     }
