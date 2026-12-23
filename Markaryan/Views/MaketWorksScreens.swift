@@ -216,7 +216,7 @@ struct WorksTeamMaketView: View {
             VStack(alignment: .leading, spacing: 12) {
                 // Правая кнопка — сразу к Нике (пункт был один, прятать его в меню незачем); добавить участника — в карточке ниже.
                 MaketTopBar(title: "Команда".tr, subtitle: store.projectDisplayName + " · " + "\(store.projectTeam.count)",
-                            trailingSymbol: "sparkles", trailingCaption: "Найти мастера",
+                            trailingSymbol: "sparkles", trailingCaption: "Найти",
                             trailingAction: { VoiceOrbButton.openVoice() }, back: { dismiss() }) {
                     EmptyView()
                 }

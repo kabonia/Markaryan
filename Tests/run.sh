@@ -231,6 +231,9 @@ swiftc -swift-version 5 -O "$CORE/AIWait.swift" Tests/AIWait/main.swift -o "$OUT
 # Место шара Ники и плашек: шар не стоит на закреплённых кнопках, «Удалено · Отменить» — над шаром.
 swiftc -swift-version 5 -O "$CORE/OrbPlacement.swift" Tests/OrbPlacement/main.swift -o "$OUT/markaryan-orb-placement-tests"
 "$OUT/markaryan-orb-placement-tests"
+# Кнопки в ряд по длине подписи, название в шапке, высота листа по содержимому (ButtonRow).
+swiftc -swift-version 5 -O "$CORE/ButtonRow.swift" Tests/ButtonRow/main.swift -o "$OUT/markaryan-button-row-tests"
+"$OUT/markaryan-button-row-tests"
 # Дом из сканов комнат: комнаты по дверям и стенам, этажи, контур, фасад, крыша, скан с улицы (HouseAssembly).
 swiftc -swift-version 5 -O "$CORE/FloorPlan.swift" "$CORE/PlanFeatures.swift" "$CORE/PlanGeometry.swift" "$CORE/DesignProposal.swift" "$CORE/RoomKind.swift" "$CORE/LayoutCheck.swift" "$CORE/PlanWalls.swift" "$CORE/Apartment.swift" "$CORE/FurnitureEditor.swift" "$CORE/WallBody.swift" "$CORE/PlanEditor.swift" "$CORE/Walkthrough.swift" "$CORE/RoomMaterials.swift" "$CORE/Calculator.swift" "$CORE/TileLayout.swift" "$CORE/StudioPriceBook.swift" "$CORE/DemoVilla.swift" "$CORE/Parcel.swift" "$CORE/HouseResult.swift" "$CORE/HouseTwin.swift" "$CORE/HouseAssembly.swift" Tests/HouseAssembly/main.swift -o "$OUT/markaryan-houseassembly-tests"
 "$OUT/markaryan-houseassembly-tests"

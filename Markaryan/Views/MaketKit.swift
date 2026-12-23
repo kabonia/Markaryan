@@ -178,7 +178,7 @@ struct NikaCapsule: View {
 // MARK: Шапка экранов объекта и комнаты
 
 /// Шапка внутреннего экрана: «‹», по центру название со стрелкой («Гостиная · 18,4 м² ⌄») и подпись, справа «Ещё».
-/// Кнопки — плитки 52; название стоит прямо на фоне, без плашки.
+/// «Назад» — круг 44, «Ещё» — капсула той же высоты, как системные кнопки iOS 26; название — прямо на фоне, без плашки.
 struct MaketTopBar<Menu: View>: View {
     let title: String
     let subtitle: String
@@ -192,8 +192,8 @@ struct MaketTopBar<Menu: View>: View {
     @ViewBuilder var menu: () -> Menu
 
     var body: some View {
-        HStack(spacing: 10) {
-            CircleGlassButton("chevron.left", label: "Назад", size: 52, action: back)
+        MaketTopBarLayout(gap: 8) {
+            CircleGlassButton("chevron.left", label: "Назад", action: back)
             Button { titleAction?() } label: { titleFace }
                 .buttonStyle(PressScaleStyle(scale: 0.98))
                 .disabled(titleAction == nil)
@@ -217,7 +217,7 @@ struct MaketTopBar<Menu: View>: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
-        .frame(maxWidth: .infinity, minHeight: 48)
+        .frame(minHeight: 48)
         .contentShape(Rectangle())
     }
 
@@ -234,13 +234,37 @@ struct MaketTopBar<Menu: View>: View {
     private var trailingFace: some View {
         Text((trailingCaption ?? "Ещё").tr)
             .font(.callout.weight(.heavy))
-            .foregroundStyle(Theme.ink)
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .padding(.horizontal, 6)
-            .frame(minWidth: 52, maxWidth: 92, minHeight: 52)
-            .fixedSize(horizontal: true, vertical: false)
-            .glassPanel(in: MaketPlate(), chip: true)
-            .contentShape(Rectangle())
+            .maketHeaderPill()
+            .fixedSize()
+    }
+}
+
+/// Шапка: кнопки по краям, название — по центру экрана, а не между кнопками (справа слово, слева значок — середина между ними
+/// сдвинута). Не помещается — прижимается к свободной стороне и сжимается; место считает `HeaderRow`.
+private struct MaketTopBarLayout: Layout {
+    let gap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes: [CGSize] = subviews.map { $0.sizeThatFits(.unspecified) }
+        let height = sizes.map(\.height).max() ?? 0
+        let wide = sizes.map(\.width).reduce(0, +) + gap * 2
+        return CGSize(width: proposal.width ?? wide, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else {
+            for view in subviews { view.place(at: bounds.origin, proposal: proposal) }
+            return
+        }
+        let left = subviews[0].sizeThatFits(.unspecified).width
+        let right = subviews[2].sizeThatFits(.unspecified).width
+        let ideal = subviews[1].sizeThatFits(.unspecified).width
+        let title = HeaderRow.title(ideal: ideal, total: bounds.width, left: left, right: right, gap: gap)
+        let height = bounds.height
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        subviews[1].place(at: CGPoint(x: bounds.minX + title.x, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: title.width, height: height))
     }
 }
 

@@ -335,6 +335,7 @@ struct FloatingTabBar: View {
     /// Ширина экрана: от неё — поля и размер плашки поиска.
     @State private var width: CGFloat = 390
     @Namespace private var namespace
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let visible = state.isVisible
@@ -356,6 +357,7 @@ struct FloatingTabBar: View {
         .padding(.bottom, Self.bottomPadding)
         .frame(maxWidth: .infinity)
         .background(ScreenFrameReader { width = $0.width })
+        .background { melt }
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: current)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .offset(y: visible ? 0 : Self.height + Self.bottomPadding + 24)
@@ -365,11 +367,35 @@ struct FloatingTabBar: View {
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: visible)
     }
 
-    /// Графитовая плашка вкладок и поиска.
+    /// Графитовая плашка вкладок и поиска. Вечером она почти того же цвета, что карточка под ней, — край держит тонкая линия.
     private func plate(_ color: Color) -> some View {
-        RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous).fill(color)
+        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        return shape.fill(color)
+            .overlay { if scheme == .dark { shape.strokeBorder(Theme.stroke, lineWidth: 1) } }
             .shadow(color: Theme.raisedShadowTight, radius: 6, x: 0, y: 2)
     }
+
+    /// Содержимое под панелью тает в цвет страницы: плашек две, и без этого между ними и под ними торчали куски подписей и
+    /// карточек. Тает в зазоре над панелью (`contentGap` и верхнее поле) — последнюю строку страницы, которая заканчивается
+    /// выше зазора, не задевает; за самими плашками и ниже — уже ровный фон. Касаний не ловит.
+    private var melt: some View {
+        let fade = Self.contentGap + Self.topPadding
+        return VStack(spacing: 0) {
+            LinearGradient(stops: Self.meltStops, startPoint: .top, endPoint: .bottom).frame(height: fade)
+            Theme.background
+        }
+        .padding(.top, -Self.contentGap)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Мягкое начало и конец — без видимой границы.
+    private static let meltStops: [Gradient.Stop] = [
+        .init(color: Theme.background.opacity(0), location: 0),
+        .init(color: Theme.background.opacity(0.35), location: 0.35),
+        .init(color: Theme.background.opacity(0.85), location: 0.75),
+        .init(color: Theme.background, location: 1)
+    ]
 
     // MARK: Вкладки
 
