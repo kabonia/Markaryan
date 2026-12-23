@@ -769,7 +769,7 @@ struct ContractRiskView: View {
     private func stageDaysCard(_ risk: ContractRisk) -> some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Срок этапа считается по стоимости работ: работы ÷ день мастера ÷ бригада. Знаете точнее — задайте сами.")
+                Text("Срок этапа считается по стоимости работ: работы ÷ день мастера ÷ людей в команде. Знаете точнее — задайте сами.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 ForEach(risk.ideal.stages) { stage in
                     let key = stage.stage.rawValue

@@ -2025,7 +2025,7 @@ import os
             history.append(AssistantTurn(role: "user", text: question))
             if let talk = currentConversation, let name = NikaPhotos.save(photo, in: talk) { history[history.count - 1].photo = name }
         }
-        let talk = currentConversation, context = AIAssistantContext.general.withCity(store.projectCity)
+        let talk = currentConversation, context = AIAssistantContext.general.withCity(store.projectCityOrNil ?? "не выбран")
         let words = "Смотрю на снимок".tr
         send(.looking(words))
         var answer = "", shown = Date.distantPast, beat = Date()

@@ -444048,6 +444048,351 @@
           }
         }
       }
+    },
+    "Комната по нескольким фото — дальше материалы, цены и рендер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A room from a few photos — then materials, prices and a render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La habitación a partir de unas fotos; después, materiales, precios y render"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "几张照片还原房间——接着是材料、价格和渲染图"
+          }
+        }
+      }
+    },
+    "Стиль, рендеры, чертежи и смета — по вашему плану": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Style, renders, drawings and an estimate — from your plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estilo, renders, planos y presupuesto según su plano"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风格、渲染图、图纸和预算——按您的平面图"
+          }
+        }
+      }
+    },
+    "Ровность стен, замечания по фото и акт приёмки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wall flatness, issues from photos and an acceptance report"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planitud de paredes, defectos por foto y acta de recepción"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "墙面平整度、照片查问题和验收单"
+          }
+        }
+      }
+    },
+    "Рисуем рендер этого вида…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawing a render of this view…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creando el render de esta vista…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在绘制该视角的渲染图…"
+          }
+        }
+      }
+    },
+    "Рисую рендер…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawing the render…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creando el render…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在绘制渲染图…"
+          }
+        }
+      }
+    },
+    "ИИ рисует картинку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI is drawing the picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA está dibujando la imagen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 正在绘制图片"
+          }
+        }
+      }
+    },
+    "Сервер рендеров не ответил. Попробуйте позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The render server didn’t respond. Try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor de renders no respondió. Inténtelo más tarde."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "渲染服务器无响应，请稍后重试。"
+          }
+        }
+      }
+    },
+    "Срок этапа считается по стоимости работ: работы ÷ день мастера ÷ людей в команде. Знаете точнее — задайте сами.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage duration is based on labor cost: work ÷ worker's day rate ÷ people on the team. If you know better, set it yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La duración de la etapa se calcula por el coste de los trabajos: trabajos ÷ jornada del operario ÷ personas del equipo. Si lo sabe con más precisión, indíquelo usted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阶段工期按人工费计算：工程款 ÷ 工人日薪 ÷ 团队人数。如有更准确的数据，可自行设置。"
+          }
+        }
+      }
+    },
+    "Ориентир 2026: выработка мастеров по нормам и паузы на высыхание штукатурки, стяжки и наливного пола. Праздники и переносы выходных не учтены — сверьте даты с мастером.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2026 guide: tradesmen's output by standard rates plus drying pauses for plaster, screed and self-levelling floor. Public holidays and moved days off are not included — check the dates with your contractor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Referencia 2026: rendimiento de los operarios según normas y pausas de secado del enlucido, la solera y el autonivelante. No se tienen en cuenta festivos ni traslados de días libres: confirme las fechas con el maestro de obra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2026年参考：按定额计算师傅产量，并计入抹灰、找平层和自流平的干燥等待。未考虑节假日和调休——请与师傅核对日期。"
+          }
+        }
+      }
+    },
+    "Электрик и сантехник работают параллельно, остальные этапы — всей командой по очереди.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The electrician and plumber work in parallel; the other stages are done by the whole team one after another."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El electricista y el fontanero trabajan en paralelo; las demás etapas las hace todo el equipo una tras otra."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电工和水管工同时施工，其余阶段由整个团队依次完成。"
+          }
+        }
+      }
+    },
+    "Ориентир 2026: работы ×0,8 / ×1 / ×1,35, материалы классом ниже или выше выбранных в дизайне. Срок — для команды из %lld чел.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2026 guide: labor ×0.8 / ×1 / ×1.35, materials one class below or above those in the design. Duration is for a team of %lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Referencia 2026: mano de obra ×0,8 / ×1 / ×1,35, materiales una gama por debajo o por encima de los del diseño. Plazo para un equipo de %lld personas."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2026 年参考：人工 ×0.8 / ×1 / ×1.35，材料比设计所选低一档或高一档。工期按 %lld 人团队计算。"
+          }
+        }
+      }
+    },
+    "Добавьте людей в команду, включите субботы или согласуйте другой срок до подписания.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add people to the team, enable Saturdays or agree on a different deadline before signing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añada personas al equipo, active los sábados o acuerde otro plazo antes de firmar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在签约前增加团队人员、启用周六工作或商定其他工期。"
+          }
+        }
+      }
+    },
+    "По скану: ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the scan: "
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Según el escaneo: "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描测得："
+          }
+        }
+      }
+    },
+    "Открывает пример «Дом в соснах» в 3D‑студии: прогулка, мебель, отделка и смета.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the Pine House sample in the 3D studio: walkthrough, furniture, finishes and estimate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre el ejemplo «Casa entre pinos» en el estudio 3D: recorrido, muebles, acabados y presupuesto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 3D 工作室中打开“松林之家”示例：漫游、家具、装修和预算。"
+          }
+        }
+      }
+    },
+    "Настройки, раздел «Голос Ники». Ответы останутся на экране, без звука.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings, “Nika’s voice” section. Answers stay on screen, without sound."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes, sección «Voz de Nika». Las respuestas seguirán en pantalla, sin sonido."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置中的“妮卡的声音”。回答仍会显示在屏幕上，但没有声音。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

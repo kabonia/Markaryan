@@ -630,7 +630,7 @@ struct OpenEstimateIntent: AppIntent {
 
 struct OpenDemoHouseIntent: AppIntent {
     static let title: LocalizedStringResource = "Дом в соснах"
-    static let description = IntentDescription("Открывает демо‑проект «Дом в соснах» в 3D‑студии: прогулка, мебель, отделка и смета.")
+    static let description = IntentDescription("Открывает пример «Дом в соснах» в 3D‑студии: прогулка, мебель, отделка и смета.")
     static let openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {

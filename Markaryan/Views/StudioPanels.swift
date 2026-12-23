@@ -1569,7 +1569,7 @@ struct TierCompareCard: View {
             .accessibilityHint(Text("Эконом, Стандарт и Премиум"))
             if open {
                 ForEach(tiers) { item in row(item) }
-                Text(String(format: "Ориентир 2026: работы ×0,8 / ×1 / ×1,35, материалы классом ниже или выше выбранных в дизайне. Срок — для бригады из %lld чел.".tr,
+                Text(String(format: "Ориентир 2026: работы ×0,8 / ×1 / ×1,35, материалы классом ниже или выше выбранных в дизайне. Срок — для команды из %lld чел.".tr,
                             store.objectPriceSettings.crew))
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }

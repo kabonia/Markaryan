@@ -1090,7 +1090,7 @@ struct StudioRenderRun {
         RenderJobs.clear(run.jobID)
         let title = (run.redrawn ? "Перерисовка" : "Рендер").tr
         LiveProgress.shared.start(run.liveID, kind: "render", title: title, symbol: "sparkles",
-                                  stage: "Рисуем фотореалистичный рендер этого вида…".tr, place: run.title,
+                                  stage: "Рисуем рендер этого вида…".tr, place: run.title,
                                   expected: RenderSpeed.hdSeconds(fast: store.renderFast),
                                   stop: { RenderJobs.stop(run.jobID) },
                                   // «Повторить» — тот же ключ кадра: дорисованный за время обрыва сервер отдаёт готовым.
