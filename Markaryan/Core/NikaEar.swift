@@ -8,6 +8,9 @@ import UIKit
 // Микрофон, распознавание, конец фразы, перебивание, звонок телефона и наушники. Ничего не решает и не показывает: сообщает `News`,
 // а включается и выключается по действиям Core/NikaStage.swift. Звук телефона трогает только через VoiceSession, речь Ники — только
 // через HumanVoice. Проверка — Tests/NikaEar на поддельном микрофоне.
+// • Фраза с паузой не теряется: слово в первые 2,5 с после её конца — продолжение, следующая `phrase` содержит обе части.
+// • Шум Нику не перебивает: поверх громкого звука она притихает, а замолкает, только когда распозналось слово не из её ответа.
+// • Долгая тишина: распознавание спит, микрофон меряет громкость; голос будит его, и первое слово не пропадает.
 
 @MainActor final class NikaEar {
     static let shared = NikaEar()
@@ -46,6 +49,10 @@ import UIKit
         case waiting
         /// Ждём фразу или слышим её.
         case listening
+        /// Фраза ушла, но человек мог не договорить: ещё 2,5 с слушаем продолжение.
+        case tail
+        /// Поверх речи Ники громко: она притихла, распознавание проверяет, слова это или шум.
+        case probing
     }
     private var state = State.off
     /// Номер включения: всё, что пришло для прежнего (разрешения, распознавание), не в счёт.
@@ -76,6 +83,12 @@ import UIKit
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var recognition: SFSpeechRecognitionTask?
     private var recognitionSerial = 0
+    /// Микрофон ставит звук в `tap`: движок может ещё идти, а слух — уже нет.
+    private var tapped = false
+    /// Слух выключен, движок доигрывает короткий звук «пауза».
+    private var closing: Task<Void, Never>?
+    /// Наушники вынули и ещё не вернули · звонок телефона ещё не кончился.
+    private var unplugged = false, onPhone = false
     /// Распознаватель для языка речи — один на разговор (создать заново — лишние миллисекунды на каждой фразе).
     private var recognizerCache: SFSpeechRecognizer?
     /// Текущее распознавание идёт на устройстве: слова приходят сразу (на сервере Apple — с запаздыванием, пауза длиннее).
@@ -99,6 +112,13 @@ import UIKit
     private var lastChangeAt: TimeInterval = 0
     private var lastLoudAt: TimeInterval = -.infinity
     private var ambient = 0.2
+    /// Сколько секунд и с какой секунды в этой фразе слышно голос, а слов нет: «Не расслышала». Не чаще двух раз подряд.
+    private var voiced = 0.0
+    private var voicedFrom: TimeInterval = 0
+    private var levelAt: TimeInterval = 0
+    private var unclearInARow = 0
+    /// До какой секунды новое слово — продолжение прежней фразы.
+    private var tailUntil: TimeInterval = 0
     /// Долгая тишина: распознавание остановлено, микрофон меряет только громкость; голос — будит. Снаружи это всё ещё «Слушаю».
     private(set) var dozing = false
 
@@ -106,7 +126,13 @@ import UIKit
     private var echoFloor = 0.0
     private var loudSince: TimeInterval?
     private var speechStartedAt: TimeInterval = 0
-    private var wasSpeaking = false
+    private var wasSpeaking = false, wasSounding = false
+    /// Ника заговорила, пока ждали фразу («Вернула», напоминание): договорит — слушаем дальше сами.
+    private var pausedByVoice = false
+    /// Когда она притихла и когда шум был слышен в последний раз.
+    private var probeAt: TimeInterval = 0
+    private var noisyAt: TimeInterval = 0
+    private var hushed = false
     /// Перебивать голосом можно: есть эхоподавление или звук в наушниках (иначе она «перебьёт» сама себя).
     private var bargeInAllowed = false
 
@@ -117,14 +143,28 @@ import UIKit
             Task { @MainActor in self?.receive(level: level) }
         }
         VoiceSession.shared.onBorrow = { [weak self] taken in self?.soundBorrowed(taken) }
+        HumanVoice.shared.onUnplugged = { [weak self] spoke in self?.headphonesLost(spoke) }
+        HumanVoice.shared.onCallStopped = { [weak self] in self?.engineConfigurationChanged() }
         let center = NotificationCenter.default
-        // Звонок телефона, Siri, будильник: микрофон отпускаем; кончилось — разговор может продолжиться.
+        // Звонок телефона, Siri, будильник: микрофон отпускаем; кончилось — разговор может продолжиться. Отключились наушники —
+        // тоже перерыв, но не звонок: о них скажет `onUnplugged`.
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let reason = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
+            guard reason != AVAudioSession.InterruptionReason.routeDisconnected.rawValue else { return }
             MainActor.assumeIsolated { self?.interrupted(raw == AVAudioSession.InterruptionType.began.rawValue) }
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.soundReset() }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            guard raw == AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue else { return }
+            MainActor.assumeIsolated { self?.headphonesBack() }
+        })
+        // О конце звонка iOS говорит не всегда: приложение снова на экране — пробуем продолжить.
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.returned() }
         })
     }
 
@@ -141,6 +181,7 @@ import UIKit
         guard state == .off else { return }
         state = .opening
         serial += 1
+        unplugged = false
         let mine = serial
         watchNetwork()
         Task { await open(mine) }
@@ -152,29 +193,60 @@ import UIKit
         guard allowed else { return fail(.denied) }
         guard let recognizer = speechRecognizer() else { return fail(.unavailable) }
         guard recognizer.isAvailable || recognizesOnDevice(recognizer) else { return fail(online ? .unavailable : .noNetwork) }
+        if !engineRunning {
+            // Звук включается на главном потоке и занимает доли секунды: сначала — кадр с панелью, касание видно сразу.
+            try? await Task.sleep(for: .milliseconds(30))
+            guard mine == serial, state == .opening else { return }
+        }
         do { try startAudio() } catch { return fail(.busy) }
         quickFailures = 0
+        // Звук снова наш: прежний звонок кончился, даже если iOS об этом промолчала.
+        onPhone = false
         state = .waiting
         report?(.on)
     }
 
     /// Не вышло или больше не выходит: микрофон отпущен.
     private func fail(_ why: Refusal) {
-        close()
+        hang()
+        linger()
         report?(.failed(why))
     }
 
     /// Замолчать сразу; сам движок останавливается не на главном потоке. Повтор — ничего.
     func stop() {
         guard state != .off else { return }
-        close()
+        hang()
+        linger()
     }
 
+    /// Слышать перестали уже сейчас, а движок живёт ещё мгновение: в нём прозвучит «пауза» или «ошибка», и шар уедет без рывка.
+    /// Понадобился звук раньше — `callEnding` или `soundBorrowed` гасят его сразу.
+    private func linger() {
+        guard engineRunning else { return stopAudio() }
+        voice.callEnding = { [weak self] in self?.stopAudio() }
+        closing?.cancel()
+        closing = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            self?.stopAudio()
+        }
+    }
+
+    /// Выключить сразу и слух, и движок.
     private func close() {
+        hang()
+        stopAudio()
+    }
+
+    /// Слышать перестали: ни распознавания, ни громкости.
+    private func hang() {
         serial += 1
         state = .off
+        calm()
+        pausedByVoice = false
         stopRecognition()
-        stopAudio()
+        removeTap()
         recognizerCache = nil
     }
 
@@ -207,14 +279,28 @@ import UIKit
     /// Ждать следующую фразу. Уже ждёт — только обновить подсказки.
     func listen(_ hints: Hints = Hints()) {
         self.hints = hints
-        guard state == .waiting else { return }
-        beginPhrase()
+        switch state {
+        case .off, .opening, .listening: return
+        case .probing where transcript.isEmpty:
+            // Человек заговорил под самый конец её речи: распознавание уже идёт с его первых слов.
+            calm()
+            hear()
+        case .waiting, .tail, .probing:
+            calm()
+            beginPhrase(from: loudSince.map { $0 - 0.15 })
+        }
     }
 
     /// Касание большого шара: фраза кончена, паузы не ждать.
     func finish() {
         guard state == .listening else { return }
-        finishUtterance()
+        finishUtterance(more: false)
+    }
+
+    /// Ответ пришёл, просьба выполняется: дальше — новая фраза, а не продолжение прежней. Иначе «…и ещё пять тысяч» записало бы
+    /// прежнюю трату второй раз. Заговорила Ника — то же самое, и без вызова.
+    func answered() {
+        if state == .tail { endTail() }
     }
 
     /// `from` — перебили: распознавание получит и звук с этой секунды, первые слова не теряются.
@@ -230,9 +316,17 @@ import UIKit
         listenStartedAt = now()
         lastChangeAt = now()
         lastLoudAt = -.infinity
-        state = .listening
-        bus.assistantListening = true
+        voiced = 0
         startRecognition(recognizer, onDevice: onDevice, replay: from != nil, from: from)
+        hear()
+    }
+
+    /// Ждём конец фразы: распознавание уже идёт.
+    private func hear() {
+        state = .listening
+        pausedByVoice = false
+        loudSince = nil
+        bus.assistantListening = true
         startWatchdog()
     }
 
@@ -271,19 +365,20 @@ import UIKit
     }
 
     private func recognized(_ text: String?, final isFinal: Bool, failed: Bool, serial: Int) {
-        guard serial == recognitionSerial, state == .listening else { return }
+        guard serial == recognitionSerial else { return }
+        followVoice()
+        guard serial == recognitionSerial, state == .listening || state == .tail || state == .probing else { return }
         if let text, !text.isEmpty {
             quickFailures = 0
             let full = carried.isEmpty ? text : carried + " " + text
-            if full != transcript {
-                transcript = full
-                lastChangeAt = now()
-                if !spoke {
-                    spoke = true
-                    report?(.heard)
-                    guard serial == recognitionSerial, state == .listening else { return }
-                }
-            }
+            guard told(full), serial == recognitionSerial else { return }
+        }
+        if state == .tail || state == .probing {
+            // Оборвалось само — продолжаем проверять с того же места; сразу падает — не настаиваем.
+            guard isFinal || failed else { return }
+            carried = transcript
+            if now() - listenStartedAt > 1 { restartRecognition() } else { stopRecognizing() }
+            return
         }
         guard isFinal || failed else { return }
         let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -291,6 +386,9 @@ import UIKit
         let stillTalking = !said.isEmpty
             && now() - lastChangeAt < AssistantPhraseEnd.pause(for: said, call: true, onDevice: recognizingOnDevice, expectingReply: hints.expectsReply)
         if !said.isEmpty && !stillTalking {
+            // Продолжение фразы услышит уже новое распознавание.
+            carried = said
+            restartRecognition()
             finishUtterance()
             return
         }
@@ -307,6 +405,35 @@ import UIKit
             return fail(online ? .unavailable : .noNetwork)
         }
         restartRecognition(after: min(3.2, 0.4 * pow(2, Double(quickFailures - 1))))
+    }
+
+    /// Слова этой фразы. false — дальше разбирать нечего: слух выключили из `report`.
+    private func told(_ full: String) -> Bool {
+        switch state {
+        case .tail:
+            // Уточнил прежние слова — не продолжение; добавил новое — прежняя просьба не договорена.
+            guard EarWords.grew(from: transcript, to: full) else { return true }
+            hear()
+            spoke = false
+        case .probing:
+            transcript = full
+            guard EarWords.foreign(full, to: voice.caption) else { return true }
+            // Человек, а не шум и не эхо: замолчать и слушать дальше тем же распознаванием.
+            calm()
+            voice.stop()
+            wasSpeaking = false
+            hear()
+            spoke = false
+        default:
+            guard full != transcript else { return true }
+        }
+        transcript = full
+        lastChangeAt = now()
+        guard !spoke else { return true }
+        spoke = true
+        unclearInARow = 0
+        report?(.heard)
+        return state == .listening
     }
 
     /// Новое распознавание без остановки микрофона — тихо слушаем дальше (после сбоя — с паузой).
@@ -327,7 +454,7 @@ import UIKit
         let mine = recognitionSerial
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard let self, self.recognitionSerial == mine, self.state == .listening, self.request == nil else { return }
+            guard let self, self.recognitionSerial == mine, self.state == .listening, !self.dozing, self.request == nil else { return }
             self.listenStartedAt = self.now()
             self.startRecognition(recognizer, onDevice: self.recognizesOnDevice(recognizer))
         }
@@ -356,6 +483,16 @@ import UIKit
             // меряет громкость; голос будит распознавание (`wake`). Не раньше: ответ Нике обдумывают и дольше 8 с, и начало такой
             // фразы не должно зависеть от пробуждения.
             if dozing { return }
+            // Говорили, а слов нет: сказать об этом.
+            if quiet > 2, voiced > 0 {
+                let person = soundsHuman
+                voiced = 0
+                if person, unclearInARow < 2, quickFailures == 0 {
+                    unclearInARow += 1
+                    report?(.unclear)
+                    return
+                }
+            }
             if waited > 15 && quiet > 20 && request != nil { doze(); return }
             if waited > 50 && quiet > 1.0 && request != nil { restartRecognition() }
             return
@@ -371,12 +508,7 @@ import UIKit
 
     /// Долгая тишина: распознавание останавливается, микрофон и громкость остаются.
     private func doze() {
-        recognitionSerial += 1
-        tap.setRequest(nil)
-        request?.endAudio()
-        recognition?.cancel()
-        request = nil
-        recognition = nil
+        stopRecognizing()
         carried = ""
         dozing = true
         tap.keepRecent()
@@ -391,13 +523,20 @@ import UIKit
         startRecognition(recognizer, onDevice: recognizesOnDevice(recognizer), replay: true)
     }
 
-    private func finishUtterance() {
+    /// `more` — человек мог не договорить: следующие 2,5 с новое слово продолжает эту же фразу.
+    private func finishUtterance(more: Bool = true) {
         let said = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         // Когда человек замолчал: последний громкий звук (если он был недавно), иначе последнее новое слово.
         let now = now()
         let spokeEnd = min(now, now - lastLoudAt < 4 ? max(lastLoudAt, listenStartedAt) : lastChangeAt)
-        stopRecognition()
-        state = .waiting
+        if more, !said.isEmpty, request != nil {
+            state = .tail
+            tailUntil = now + Self.tailSeconds
+            quiet()
+        } else {
+            stopRecognition()
+            state = .waiting
+        }
         guard !said.isEmpty else {
             report?(.unclear)
             return
@@ -405,16 +544,34 @@ import UIKit
         report?(.phrase(said, ended: Date().addingTimeInterval(spokeEnd - now)))
     }
 
+    /// Слово в первые секунды после конца фразы — её продолжение.
+    static let tailSeconds: TimeInterval = 2.5
+
+    /// Больше ничего не проверяем: Ника думает или говорит.
+    private func endTail() {
+        stopRecognition()
+        state = .waiting
+    }
+
     private func stopRecognition() {
-        watchdog?.cancel()
-        watchdog = nil
+        stopRecognizing()
         dozing = false
+        quiet()
+    }
+
+    private func stopRecognizing() {
         recognitionSerial += 1
         tap.setRequest(nil)
         request?.endAudio()
         recognition?.cancel()
         request = nil
         recognition = nil
+    }
+
+    /// Для экрана слух молчит: конец фразы больше не ждём.
+    private func quiet() {
+        watchdog?.cancel()
+        watchdog = nil
         if bus.assistantListening { bus.assistantListening = false }
         if bus.assistantLevel != 0 { bus.assistantLevel = 0 }
     }
@@ -424,9 +581,16 @@ import UIKit
     /// Запись и речь — в одной сессии и в одном движке с эхоподавлением: Ника не слышит сама себя, человек может её перебить, а
     /// голос её весь разговор звучит одинаково.
     private func startAudio() throws {
+        closing?.cancel()
+        closing = nil
+        voice.callEnding = nil
         // Движок уже идёт — режим прежний, каким бы он ни был: сменить его посреди разговора — сменить громкость и тембр.
         try VoiceSession.shared.begin(.call, processing: !engineRunning || voiceProcessing)
-        guard !engineRunning else { return }
+        guard !engineRunning else {
+            // Закрыли и сразу открыли: движок ещё идёт.
+            if !tapped { installTap(engine.inputNode.outputFormat(forBus: 0)) }
+            return
+        }
         do {
             try startEngine(processing: true)
         } catch {
@@ -459,24 +623,37 @@ import UIKit
         engine.connect(engine.mainMixerNode, to: engine.outputNode, format: nil)
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw EarError.noInput }
-        let tap = self.tap
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in tap.consume(buffer) }
+        removeTap()
+        installTap(format)
         engine.prepare()
         do {
             try engine.start()
         } catch {
-            input.removeTap(onBus: 0)
+            removeTap()
             throw error
         }
+    }
+
+    private func installTap(_ format: AVAudioFormat) {
+        let tap = self.tap
+        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in tap.consume(buffer) }
+        tapped = true
+    }
+
+    private func removeTap() {
+        guard tapped else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        tapped = false
     }
 
     private enum EarError: Error { case noInput }
 
     /// Микрофон и речь замолкают сразу, а сам движок останавливается не на главном потоке: панель уходит без задержки.
     private func stopAudio() {
+        closing?.cancel()
+        closing = nil
         voice.leave()
-        if engineRunning { engine.inputNode.removeTap(onBus: 0) }
+        removeTap()
         VoiceSession.shared.end(.call, stopping: engineRunning ? engine : nil)
         engineRunning = false
     }
@@ -488,14 +665,38 @@ import UIKit
     }
 
     private func interrupted(_ began: Bool) {
-        if began { stop() }
+        guard began != onPhone else { return }
+        onPhone = began
+        if began { close() }
         report?(began ? .away(.phone) : .back(.phone))
+    }
+
+    private func returned() {
+        guard onPhone else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            self?.interrupted(false)
+        }
+    }
+
+    /// Наушники вынули: речь уже остановлена, микрофон — тоже, при людях разговор не продолжается сам.
+    private func headphonesLost(_ spoke: Bool) {
+        // Микрофон ещё включается — маршрут звука меняется сам: терять пока нечего.
+        guard !unplugged, spoke || state != .off && state != .opening else { return }
+        unplugged = true
+        close()
+        report?(.away(.headphones))
+    }
+
+    private func headphonesBack() {
+        guard unplugged else { return }
+        unplugged = false
+        report?(.back(.headphones))
     }
 
     /// iOS перезапустила звук: прежний движок не годится, следующее включение создаст новый.
     private func soundReset() {
         let was = state != .off
-        engineRunning = false
         close()
         voiceProcessing = false
         if let engineObserver { NotificationCenter.default.removeObserver(engineObserver) }
@@ -514,17 +715,24 @@ import UIKit
     private func engineConfigurationChanged() {
         guard engineRunning, !engine.isRunning, state != .off, state != .opening else { return }
         engineRunning = false
+        tapped = false
+        engine.inputNode.removeTap(onBus: 0)
         engineRestarts = engineRestarts.filter { now() - $0 < 10 } + [now()]
         // Микрофон то появляется, то пропадает — дальше не крутим.
         guard engineRestarts.count <= 3 else { return fail(.unavailable) }
         do { try startAudio() } catch { return fail(.busy) }
-        // Думает или говорит: речь продолжается с того же места.
-        guard state == .listening else {
+        switch state {
+        case .listening:
+            if transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { beginPhrase() } else { finishUtterance(more: false) }
+        case .waiting, .tail, .probing:
+            // Думает или говорит: речь продолжается с того же места. Проверка слов — заново: у новых наушников другой звук.
+            calm()
+            endTail()
+            if voice.isSpeaking { tap.keepRecent() }
             voice.revive()
             bargeInAllowed = voiceProcessing || Self.headphonesConnected()
-            return
+        case .off, .opening: break
         }
-        if transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { beginPhrase() } else { finishUtterance() }
     }
 
     private static func headphonesConnected() -> Bool {
@@ -535,7 +743,11 @@ import UIKit
     // MARK: Громкость: шар, пробуждение, перебивание
 
     private func receive(level: Double) {
+        guard state != .off, state != .opening else { return }
         followVoice()
+        let now = now()
+        let passed = min(max(now - levelAt, 0), 0.1)
+        levelAt = now
         switch state {
         case .listening:
             // Шару хватает шага 0,05: в тишине громкость почти не меняется — и шар с полосой вкладок не перерисовываются 20 раз в
@@ -545,24 +757,59 @@ import UIKit
             // Дремлющее распознавание будит и тихий голос (порог ниже): лишнее пробуждение (кашель, дверь) само задремлет через
             // 20 с, а пропущенное слово — потеря.
             if dozing, level > max(0.25, ambient + 0.08) { wake() }
-            if level > max(0.38, ambient + 0.15) {
-                lastLoudAt = now()
-            } else {
-                ambient = ambient * 0.96 + level * 0.04
-            }
-        case .waiting where voice.isSpeaking && bargeInAllowed:
+            measure(level, passed)
+        case .tail:
+            measure(level, passed)
+            if now > tailUntil { endTail() }
+        case .probing:
+            probe(level)
+        case .waiting where voice.isSpeaking && bargeInAllowed && !voice.isFiller:
             bargeInCheck(level)
         default:
             break
         }
     }
 
-    /// Ника заговорила: порог перебивания — с чистого листа.
+    private func measure(_ level: Double, _ passed: TimeInterval) {
+        if level > max(0.38, ambient + 0.15) {
+            lastLoudAt = now()
+            if voiced == 0 { voicedFrom = lastLoudAt - passed }
+            voiced += passed
+        } else {
+            ambient = ambient * 0.96 + level * 0.04
+        }
+    }
+
+    /// Громкий звук без слов был похож на речь: хлопок короче, перфоратор и музыка дольше, а ровный гул без единой щёлочки — не
+    /// голос: между словами он всегда проседает.
+    private var soundsHuman: Bool {
+        guard voiced >= 0.5, voiced <= 6 else { return false }
+        return voiced < 1.5 || voiced < (lastLoudAt - voicedFrom) * 0.95
+    }
+
+    /// Заговорила или замолчала Ника: продолжения прежней фразы больше не ждём, порог перебивания — с чистого листа.
     private func followVoice() {
+        // Эхо меряется с первого звука, а не с начала загрузки.
+        if voice.isSounding, !wasSounding {
+            speechStartedAt = now()
+            echoFloor = 0
+        }
+        wasSounding = voice.isSounding
         let speaking = voice.isSpeaking
         guard speaking != wasSpeaking else { return }
+        // Человек как раз говорит — фразу не бросаем.
+        if speaking, state == .listening, !transcript.isEmpty { return }
         wasSpeaking = speaking
-        guard speaking, state == .waiting else { return }
+        guard speaking else {
+            if pausedByVoice, state == .waiting { beginPhrase() }
+            return
+        }
+        if state == .tail { endTail() }
+        if state == .listening {
+            stopRecognition()
+            state = .waiting
+            pausedByVoice = true
+        }
         speechStartedAt = now()
         echoFloor = 0
         loudSince = nil
@@ -572,26 +819,56 @@ import UIKit
         if bargeInAllowed { tap.keepRecent() }
     }
 
-    /// Человек заговорил поверх Ники (громче эха речи дольше 0,3 с) — она замолкает и слушает.
+    private var bargeInLevel: Double { max(0.55, min(0.85, echoFloor + 0.2)) }
+
+    /// Поверх Ники громче эха её речи дольше 0,3 с — она притихает, распознавание проверяет, человек ли это.
     private func bargeInCheck(_ level: Double) {
         let now = now()
-        let threshold = max(0.55, min(0.85, echoFloor + 0.2))
-        guard now - speechStartedAt > 0.4 else {
+        guard now - speechStartedAt > 0.4 || loudSince != nil || !voice.isSounding else {
             echoFloor = max(echoFloor * 0.9, level * 0.9)
             return
         }
-        if level > threshold {
-            if loudSince == nil { loudSince = now }
-            if let since = loudSince, now - since >= 0.3 {
-                loudSince = nil
-                voice.stop()
-                // Распознавание начнёт с первых слов человека, а не с середины фразы, — и не с хвоста речи Ники перед ними.
-                beginPhrase(from: since - 0.15)
-            }
-        } else {
+        guard level > bargeInLevel else {
             loudSince = nil
             echoFloor = echoFloor * 0.92 + level * 0.08
+            return
         }
+        let since = loudSince ?? now
+        loudSince = since
+        // Сотые — запас на округление: сторож громкости идёт шагами по 0,05 с.
+        guard now - since >= 0.29, let recognizer = speechRecognizer() else { return }
+        loudSince = nil
+        state = .probing
+        probeAt = now
+        noisyAt = now
+        hushed = true
+        voice.hush(true)
+        transcript = ""
+        carried = ""
+        spoke = false
+        voiced = 0
+        listenStartedAt = now
+        // С первых слов человека, а не с середины фразы, — и не с хвоста речи Ники перед ними.
+        startRecognition(recognizer, onDevice: recognizesOnDevice(recognizer), replay: true, from: since - 0.15)
+    }
+
+    /// Слов нет полторы секунды — это шум: говорит дальше в полный голос. Пока шумно, распознавание не выключаем: слово поверх
+    /// перфоратора остановит её сразу, а сам перфоратор — ни разу.
+    private func probe(_ level: Double) {
+        let now = now()
+        if level > bargeInLevel { noisyAt = now }
+        if hushed, now - probeAt >= 1.5 { calm() }
+        if !hushed, now - noisyAt > 1.5 {
+            endTail()
+            if voice.isSpeaking { tap.keepRecent() } else if pausedByVoice { beginPhrase() }
+        }
+    }
+
+    /// Снова в полный голос.
+    private func calm() {
+        guard hushed else { return }
+        hushed = false
+        voice.hush(false)
     }
 
     // MARK: Подсказки распознаванию
@@ -731,3 +1008,69 @@ final class EarTap: @unchecked Sendable {
     }
 }
 
+// MARK: - Слова: продолжение и эхо
+
+/// Что в распознанном — новое слово человека, а что — уточнение или собственная речь Ники, вернувшаяся в микрофон.
+enum EarWords {
+    /// Слова без знаков и регистра; число — одно слово, как бы его ни разбили пробелами («20 000»); китайские знаки — по одному.
+    static func list(_ text: String) -> [String] {
+        var out: [String] = [], word = "", apart = false
+        func close() {
+            guard !word.isEmpty else { return }
+            if !apart, let last = out.last, word.allSatisfy(\.isNumber), last.allSatisfy(\.isNumber) {
+                out[out.count - 1] = last + word
+            } else {
+                out.append(word)
+            }
+            word = ""
+            apart = false
+        }
+        for letter in text.lowercased().replacingOccurrences(of: "ё", with: "е") {
+            if let code = letter.unicodeScalars.first?.value, (0x3400...0x9FFF).contains(code) {
+                close()
+                out.append(String(letter))
+            } else if letter.isLetter || letter.isNumber {
+                if let last = word.last, last.isNumber != letter.isNumber { close() }
+                word.append(letter)
+            } else {
+                close()
+                if !letter.isWhitespace { apart = true }
+            }
+        }
+        close()
+        return out
+    }
+
+    /// Прибавилось новое слово, а не уточнились прежние («20000» → «20 000», «кино прогулка» → «кинопрогулка»).
+    static func grew(from old: String, to new: String) -> Bool {
+        let before = list(old), after = list(new)
+        return after.count > before.count && after.joined().count >= before.joined().count + (after.last.map { min($0.count, 2) } ?? 0)
+    }
+
+    /// Есть слово, которого Ника сейчас не говорит.
+    static func foreign(_ heard: String, to caption: String) -> Bool {
+        let own = list(caption)
+        let counts = own.contains { $0.allSatisfy(\.isNumber) }
+        var strange: [String] = []
+        for word in list(heard) {
+            // Число само по себе — ещё не человек: её «двадцать восемь» распознаётся как «28», её «20 000 ₽» — как «двадцать тысяч рублей».
+            if word.allSatisfy(\.isNumber) || counts && units.contains(where: { word.hasPrefix($0) }) { continue }
+            if own.contains(where: { same(word, $0) }) { continue }
+            strange.append(word)
+        }
+        // Одна буква или один китайский знак — ещё не слово.
+        return strange.count > 1 || strange.contains { $0.count > 1 }
+    }
+
+    /// То же слово, хоть окончание и расслышали иначе: «приёмку» — «приёмка».
+    private static func same(_ a: String, _ b: String) -> Bool {
+        if a == b { return true }
+        let short = min(a.count, b.count)
+        guard short >= 4, abs(a.count - b.count) <= 2 else { return false }
+        return zip(a, b).prefix { $0 == $1 }.count >= max(4, short - 1)
+    }
+
+    /// Слова рядом с числом: в тексте ответа их нет, а вслух есть.
+    private static let units = ["тысяч", "миллион", "рубл", "метр", "сантиметр", "миллиметр", "квадрат", "процент", "кредит", "целых", "десят", "thousand",
+                                "ruble", "meter", "metro", "percent", "credit", "rublo"]
+}

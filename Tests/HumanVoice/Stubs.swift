@@ -15,7 +15,7 @@ enum SHA256 { static func hash(data: Data) -> [UInt8] {
     return out
 } }
 
-let AVAudioSessionInterruptionTypeKey = "type", AVAudioSessionRouteChangeReasonKey = "reason", AVAudioSessionRouteChangePreviousRouteKey = "before"
+let AVAudioSessionInterruptionTypeKey = "type", AVAudioSessionRouteChangeReasonKey = "reason", AVAudioSessionRouteChangePreviousRouteKey = "before", AVAudioSessionInterruptionReasonKey = "why"
 struct AVAudioSessionRouteDescription: Sendable { var outputs: [AVAudioSessionPortDescription] }
 struct AVAudioSessionPortDescription: Sendable { var portType: AVAudioSession.Port }
 /// Полный — Core/NikaStage.swift, его проверка — Tests/NikaStage.
@@ -24,7 +24,12 @@ enum SpeechCue { static let listen: [Float] = [1], pause: [Float] = [2], error: 
 enum AVAudioSession {
     enum Port { case builtInSpeaker, builtInReceiver, headphones }
     enum RouteChangeReason: UInt { case newDeviceAvailable = 1, oldDeviceUnavailable = 2 }
+    enum InterruptionReason: UInt { case `default` = 0, routeDisconnected = 4 }
     static let routeChangeNotification = Notification.Name("route")
+    /// Куда звук идёт сейчас.
+    nonisolated(unsafe) static var port = Port.builtInSpeaker
+    struct Session { var currentRoute: AVAudioSessionRouteDescription { .init(outputs: [.init(portType: AVAudioSession.port)]) } }
+    static func sharedInstance() -> Session { Session() }
     enum InterruptionType: UInt { case began = 1, ended = 0 }
     static let interruptionNotification = Notification.Name("interruption")
     static let mediaServicesWereResetNotification = Notification.Name("reset")
@@ -124,6 +129,7 @@ struct AssistantSpeechAudio: Sendable {
     let voice: String?
     let fallback: Bool
     var keep = true
+    var marked = false
     let chunks: AsyncThrowingStream<Data, Error>
 }
 enum AssistantClientError: Error, Equatable {

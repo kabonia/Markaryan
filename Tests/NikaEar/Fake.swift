@@ -55,7 +55,7 @@ final class AVAudioEngine {
     func stop() { isRunning = false }
 }
 extension Notification.Name { static let AVAudioEngineConfigurationChange = Notification.Name("engine") }
-let AVAudioSessionInterruptionTypeKey = "type", AVAudioSessionRouteChangeReasonKey = "reason"
+let AVAudioSessionInterruptionTypeKey = "type", AVAudioSessionInterruptionReasonKey = "why", AVAudioSessionRouteChangeReasonKey = "reason"
 
 final class AVAudioSession: @unchecked Sendable {
     enum Category: String { case none, playback, record, playAndRecord }
@@ -66,6 +66,7 @@ final class AVAudioSession: @unchecked Sendable {
     }
     struct SetActiveOptions: OptionSet { let rawValue: Int; static let notifyOthersOnDeactivation = SetActiveOptions(rawValue: 1) }
     enum InterruptionType: UInt { case began = 1, ended = 0 }
+    enum InterruptionReason: UInt { case `default` = 0, routeDisconnected = 4 }
     enum RouteChangeReason: UInt { case newDeviceAvailable = 1, oldDeviceUnavailable = 2, categoryChange = 3 }
     static let interruptionNotification = Notification.Name("interruption"), mediaServicesWereResetNotification = Notification.Name("reset")
     static let routeChangeNotification = Notification.Name("route")
@@ -156,18 +157,18 @@ enum UIApplication { static let didBecomeActiveNotification = Notification.Name(
     static let shared = HumanVoice()
     nonisolated static func speechLocale(_ language: String) -> String { "ru-RU" }
     nonisolated static var languageCode: String { "ru" }
-    var isSpeaking = false, isSounding = false, caption = ""
+    var isSpeaking = false, isSounding = false, isFiller = false, caption = ""
     private(set) var log: [String] = []
     private(set) var call: AVAudioEngine?
-    func say(_ text: String) { caption = text; isSpeaking = true; isSounding = true }
-    func done() { isSpeaking = false; isSounding = false }
+    func say(_ text: String, filler: Bool = false) { caption = text; isSpeaking = true; isSounding = true; isFiller = filler }
+    func done() { isSpeaking = false; isSounding = false; isFiller = false }
     func stop() { if isSpeaking { log.append("stop") }; done() }
     func pullHeadphones() { let spoke = isSpeaking; stop(); onUnplugged?(spoke) }
     func join(_ engine: AVAudioEngine) { call = engine }
     func leave() { stop(); call = nil }
     func revive() { log.append("revive") }
     func hush(_ on: Bool) { log.append(on ? "hush" : "loud") }
-    var onUnplugged: ((Bool) -> Void)?, callEnding: (() -> Void)?
+    var onUnplugged: ((Bool) -> Void)?, callEnding: (() -> Void)?, onCallStopped: (() -> Void)?
     func take() -> [String] { defer { log = [] }; return log }
 }
 @MainActor final class AssistantBus {

@@ -36,6 +36,8 @@ import Combine
     private(set) var unspoken = false
     /// Звук реплики слышен прямо сейчас, а не качается с сервера: «секунду» ждут, только пока она звучит.
     private(set) var isSounding = false
+    /// Говорит «Секунду…» (`fill`): ответа ещё нет, перебивать нечего — слух в это время чужих слов не ловит.
+    private(set) var isFiller = false
 
     // MARK: Настройки
 
@@ -93,14 +95,18 @@ import Combine
     /// готовые фразы, новые — текстом.
     private var refusedUntil = Date.distantPast
     private var refusedStatus: Int?
-    /// Готовые фразы уже скачивались в этом запуске (`warmUp`).
+    /// Готовые фразы уже скачивались в этом запуске (`warmUp`) · ждут, пока станет ясно, какой это сервер.
     private var warmed: Set<String> = []
+    private var postponed: [String] = []
     /// Зазвучала реплика — для замера «конец фразы → первый звук» (раз на реплику).
     var onFirstSound: (@MainActor () -> Void)?
     /// Слуху: наушники вынули, речь уже остановлена; говорила ли она в этот миг.
     var onUnplugged: (@MainActor (Bool) -> Void)?
     /// Слух выключен, но его движок ещё доигрывает короткий звук. Говорить в нём уже нельзя: перед новой речью его гасят.
     var callEnding: (@MainActor () -> Void)?
+    /// Слуху: движок звонка встал, а говорить пора. Поднимает его только слух — вместе с микрофоном: у новых наушников другой
+    /// формат звука, с прежним движок не пойдёт.
+    var onCallStopped: (@MainActor () -> Void)?
 
     private override init() {
         super.init()
@@ -108,7 +114,9 @@ import Combine
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
-            MainActor.assumeIsolated { HumanVoice.shared.stop() }
+            let reason = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
+            let unplugged = reason == AVAudioSession.InterruptionReason.routeDisconnected.rawValue
+            MainActor.assumeIsolated { if unplugged { HumanVoice.shared.unplugged() } else { HumanVoice.shared.stop() } }
         })
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { HumanVoice.shared.soundReset() }
@@ -117,9 +125,9 @@ import Combine
         observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
             let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             guard raw == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
-            // Отключили то, что звук не играло (микрофон на проводе), — речь ни при чём.
+            // Отключили то, что звук не играло (микрофон на проводе), или звук ушёл в другие наушники — речь ни при чём.
             let before = note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
-            if let before, before.outputs.allSatisfy({ $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver }) { return }
+            guard before.map(Self.isPrivate) ?? true, !Self.isPrivate(AVAudioSession.sharedInstance().currentRoute) else { return }
             MainActor.assumeIsolated { HumanVoice.shared.unplugged() }
         })
     }
@@ -139,6 +147,9 @@ import Combine
 
     /// Без связи (сервер помощника не ответил): без ожидания сервера — звучат готовые фразы тем же голосом, остальное — текстом.
     func sayOffline(_ text: String, emotion: String? = nil) async { await speak(text, mode: .offline) }
+
+    /// «Секунду…», пока сервер думает: та же фраза тем же голосом, но это не ответ.
+    func fill(_ text: String) async { await speak(text, mode: .conversation, filler: true) }
 
     /// Ролик‑подсказка: голосом Ники, независимо от «Отвечать голосом».
     func narrate(_ text: String) async { await speak(text, mode: .narration) }
@@ -181,6 +192,7 @@ import Combine
             refusedStatus = nil
         }
         refreshNotice(Date())
+        if !postponed.isEmpty { warmUp(postponed) }
     }
 
     /// Замолчать сразу (перебили голосом, нажали на шар, закрыли панель).
@@ -200,10 +212,12 @@ import Combine
     func hush(_ on: Bool) { player.hush(on) }
 
     /// Заранее скачать частые фразы, пока есть связь: они звучат сразу и без связи. Раз за запуск, по одной, только тех, что
-    /// нет в кэше; при отказе или паузе сервера — ничего.
+    /// нет в кэше; при отказе или паузе сервера — ничего. Прежний сервер (меток голоса не присылает) считает каждую такую фразу
+    /// вопросом: у него заранее не просим. Меток ещё не знаем — вернёмся к этому, когда сервер ответит.
     func warmUp(_ phrases: [String]) {
         let now = Date()
-        guard Self.speaksAnswers, now >= refusedUntil, now >= serverPausedUntil else { return }
+        postponed = SpeechCache.streams ? [] : phrases
+        guard Self.speaksAnswers, SpeechCache.streams, now >= refusedUntil, now >= serverPausedUntil else { return }
         let request = SpeechRequest()
         let todo = phrases.filter { warmed.insert([request.voice, request.language, "\(request.speed)", $0].joined(separator: "\u{1F}")).inserted }
         guard !todo.isEmpty else { return }
@@ -215,7 +229,7 @@ import Combine
         }
     }
 
-    private func speak(_ text: String, mode: Mode, voice: String? = nil) async {
+    private func speak(_ text: String, mode: Mode, voice: String? = nil, filler: Bool = false) async {
         stop()
         let token = generation
         let pieces = SpeechChunker.pieces(text, language: AssistantRequest.deviceLanguage)
@@ -223,6 +237,7 @@ import Combine
         silentReason = nil
         unspoken = false
         guard !pieces.isEmpty, mode.ignoresSetting || Self.speaksAnswers else { return }
+        isFiller = filler
         isSpeaking = true
         let now = Date()
         refreshNotice(now)
@@ -376,7 +391,10 @@ import Combine
                     }
                     place += chunk.count
                 }
-                guard !Task.isCancelled, got.count > 256, place >= got.count else { return .failed }
+                guard !Task.isCancelled else { return .failed }
+                // Кто‑то по дороге выдал обрыв за обычный конец: метки целой фразы нет — просим ещё раз, как при обрыве связи.
+                if answer.marked, !SpeechCache.isWhole(got) { throw URLError(.networkConnectionLost) }
+                guard got.count > 256, place >= got.count else { return .failed }
                 if answer.keep { SpeechCache.write(got, key: request.key(text)) }
                 return .whole(fresh: true)
             } catch AssistantClientError.server(let status, _) where [402, 403, 429, 503].contains(status) {
@@ -458,6 +476,11 @@ import Combine
         player.attach(to: engine)
     }
 
+    /// Звук идёт не из динамика самого телефона: наушники, машина, колонка.
+    nonisolated private static func isPrivate(_ route: AVAudioSessionRouteDescription) -> Bool {
+        route.outputs.contains { $0.portType != .builtInSpeaker && $0.portType != .builtInReceiver }
+    }
+
     /// Наушники вынули: замолчать и сказать слуху — разговор встаёт на паузу.
     private func unplugged() {
         let spoke = isSpeaking
@@ -487,8 +510,7 @@ import Combine
             ending()
         }
         if let call {
-            // Движок встал, пока Ника думала, — поднимаем: речь звучит в нём.
-            if !call.isRunning { try? call.start() }
+            if !call.isRunning { onCallStopped?() }
             return call.isRunning
         }
         do {
@@ -543,6 +565,7 @@ import Combine
         meter?.cancel()
         meter = nil
         isSounding = false
+        isFiller = false
         smooth = 0
         if isSpeaking { isSpeaking = false }
         if level != 0 { level = 0 }
@@ -633,6 +656,9 @@ enum SpeechCache {
 
     private static let tagsKey = "assistant.speechVoices"
     private static let versionKey = "assistant.speechCacheVersion"
+
+    /// Фраза дошла целиком: сервер кончает её пустой меткой ID3v1 — последние 128 байт, первые три из них «TAG».
+    static func isWhole(_ data: Data) -> Bool { data.count > 128 && data.suffix(128).prefix(3).elementsEqual("TAG".utf8) }
 
     static func read(_ key: String) -> Data? {
         let url = folder.appendingPathComponent(key + ".audio")

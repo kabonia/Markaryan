@@ -260,11 +260,14 @@ struct NikaSettingsView: View {
         .softCard()
     }
 
-    /// Длинное — по касанию: куда уходит речь и сколько стоит голос.
+    /// Длинное — по касанию: сколько стоит вопрос, что бывает без голоса и куда уходит речь.
     private var details: some View {
         DisclosureGroup(isExpanded: $showsDetails) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: voiceCost).captionStyle()
+                // Голос отдельно не считается и не продаётся: он входит в вопрос.
+                Text(verbatim: NikaPayText.rule(BillingCenter.shared.me?.questions)).captionStyle()
+                Text(verbatim: NikaPayText.voiceIncluded).captionStyle()
+                Text("Голос всегда один и тот же. Нет связи или он не успел — ответ придёт текстом.").captionStyle()
                 Text("Речь распознаёт служба Apple: с интернетом звук может уходить на серверы Apple, без интернета её распознаёт сам iPhone. Текст фразы, несколько последних реплик, описание открытого экрана, краткая сводка ваших объектов (названия, город, площадь, этаж, стадия, бюджет и траты, задачи, этапы, планы и комнаты, последние расчёты, подписи к фото, последняя запись дневника и роли в команде — без адреса объекта и контактов; лишнее выключается в «Что видит») и то, что помощник о вас помнит, наш сервер передаёт сторонним ИИ‑сервисам — OpenRouter (Anthropic, Google, OpenAI), GigaChat или YandexGPT — только чтобы ответить. Голос помощника — синтез речи: текст ответа озвучивают ElevenLabs, Microsoft или Яндекс SpeechKit. Память о вас хранится на этом iPhone; наш сервер её не сохраняет.")
                     .captionStyle()
             }
@@ -278,14 +281,6 @@ struct NikaSettingsView: View {
         .tint(Theme.muted)
         .padding(.horizontal, 16)
         .softCard()
-    }
-
-    /// Откуда голос и что бывает, когда его нет.
-    private var voiceCost: String {
-        let me = BillingCenter.shared.me
-        let price = CreditsText.count(me?.prices["tts"] ?? 1)
-        return String(format: "Голос один — живой, его озвучивает наш сервер: каждая новая фраза — в счёт бесплатных ответов помощника (%lld в день), дальше %@; частые фразы — бесплатно. Без связи, без кредитов или если сервер не успел, ответ приходит текстом — другим голосом помощник не говорит.".tr,
-                      me?.helperFreePerDay ?? 20, price)
     }
 
     /// «сегодня», «вчера» или «2 дек».
