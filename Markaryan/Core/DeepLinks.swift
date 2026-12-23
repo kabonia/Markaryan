@@ -410,6 +410,29 @@ enum SiriText {
     }
 }
 
+// MARK: - В какой объект писать из Siri
+
+/// Выбор без вопросов, где он ясен, и никогда — в архив: запись там на экранах не видна.
+enum SiriTarget: Equatable {
+    struct Choice: Equatable { var id: UUID; var name: String; var archived = false }
+
+    case object(UUID)
+    /// Живых объектов нет — «Без объекта».
+    case loose
+    /// Живых несколько, ни один не открыт — спросить.
+    case ask
+    /// Названный — в архиве.
+    case archived(String)
+
+    /// - Parameter open: открытый объект; nil — работают «Без объекта».
+    static func pick(_ named: UUID?, open: UUID?, from choices: [Choice]) -> SiriTarget {
+        if let named, let one = choices.first(where: { $0.id == named }) { return one.archived ? .archived(one.name) : .object(one.id) }
+        if let open { return .object(open) }
+        let live = choices.filter { !$0.archived }
+        return live.count == 1 ? .object(live[0].id) : live.isEmpty ? .loose : .ask
+    }
+}
+
 #if canImport(UIKit)
 // MARK: - Центр ссылок: Siri, виджеты и onOpenURL кладут ссылку, RootView открывает экран
 

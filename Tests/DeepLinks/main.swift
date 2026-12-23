@@ -122,4 +122,14 @@ check(SiriText.same("Плитка", "плитка") && SiriText.same("Ёлка",
 check(SiriText.lowerFirst("Плитка") == "плитка" && SiriText.lowerFirst("ГКЛ") == "ГКЛ" && SiriText.lowerFirst(" iPhone ") == "iPhone", "lowerFirst")
 check(SiriText.upperFirst("купить клей") == "Купить клей" && SiriText.upperFirst("") == "", "upperFirst")
 
+// В какой объект писать из Siri: ясно — без вопроса, в архив — никогда.
+let flat = SiriTarget.Choice(id: UUID(), name: "Квартира"), dacha = SiriTarget.Choice(id: UUID(), name: "Дача"), old = SiriTarget.Choice(id: UUID(), name: "Старая", archived: true)
+check(SiriTarget.pick(nil, open: dacha.id, from: [flat, dacha, old]) == .object(dacha.id), "открытый объект — без вопроса")
+check(SiriTarget.pick(flat.id, open: dacha.id, from: [flat, dacha]) == .object(flat.id), "названный важнее открытого")
+check(SiriTarget.pick(old.id, open: dacha.id, from: [flat, dacha, old]) == .archived("Старая"), "названный — в архиве: говорим, а не пишем туда")
+check(SiriTarget.pick(nil, open: nil, from: [flat, old]) == .object(flat.id), "живой один — он, архив не в счёт")
+check(SiriTarget.pick(nil, open: nil, from: [flat, dacha]) == .ask, "живых два — спросить")
+check(SiriTarget.pick(nil, open: nil, from: [old]) == .loose && SiriTarget.pick(nil, open: nil, from: []) == .loose, "живых нет — без объекта")
+check(SiriTarget.pick(UUID(), open: dacha.id, from: [flat, dacha]) == .object(dacha.id), "объект из старой команды удалён — открытый")
+
 print("DeepLinks: \(passed) checks passed")

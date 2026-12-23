@@ -173,7 +173,7 @@ enum AppGuide {
         p("studio", .design, "3D‑студия", "3D studio", "", "кнопка «Открыть в 3D»: мебель, стены и отделка",
           "студия, редактор, редактор комнаты, studio, 3d editor", studioWord: true),
         p("live360", .design, "Прогулка", "Walkthrough", "", "пройтись по дому, фото 360°",
-          "прогулка по дому, прогулка по квартире, 3d тур, виртуальный тур, фото 360, walk, walk through, virtual tour, 360 photo", studioWord: true),
+          "прогулка по дому, прогулка по квартире, 3d тур, виртуальный тур, фото 360, walk, walk through, house walkthrough, walk through the house, virtual tour, 360 photo", studioWord: true),
         p("roomDesign", .design, "Сделать дизайн", "Design it", "", "стиль, мебель и цвета по плану комнаты",
           "дизайн комнаты, дизайн квартиры, дизайн проект, дизайн по скану, дизайн по плану, сделать дизайн комнаты, room design, design a room, "
             + "design from scan, make a design", studioWord: true),
@@ -710,7 +710,9 @@ extension AppGuide {
     /// nil — открыли. `part` — вкладка страницы комнаты (сегодняшняя страница открывается на первой, новая — сразу на нужной), а у
     /// объекта — его раздел: «покажи смету дачи».
     @MainActor static func openRoom(_ name: String, part: AssistantRoomPart?, in store: AppStore) -> String? {
-        let rooms = store.floorPlans.map { $0.name.tr }, objects = store.objects
+        let rooms = store.floorPlans.map { $0.name.tr }, archive = MaketObjectArchive.shared
+        // Объект из архива по имени не открываем: правки в нём не видно ни на одном экране.
+        let objects = store.objects.filter { $0.id == store.activeProjectID || !archive.contains($0.id) }
         func show() {
             if let part { open(place(part), in: store) } else { open(.home, in: store) }
         }
@@ -722,6 +724,10 @@ extension AppGuide {
             show()
         case .several: open(.objects, in: store)
         case .none:
+            let old = store.objects.filter { item in !objects.contains { $0.id == item.id } }.map(\.displayName)
+            if case .object(let index) = named(name, rooms: [], objects: old, open: nil) {
+                return String(format: "Объект «%@» в архиве. Верните его в «Моих объектах» или назовите другой.".tr, old[index])
+            }
             // Оговорка или слово из середины названия: для комнаты это не страшно, а объект по догадке не меняем.
             if let index = AssistantScreenText.match(name, in: rooms) {
                 store.planToOpen = store.floorPlans[index].id
