@@ -488,6 +488,9 @@ extension ProStudioController {
         if mode != .inside { mode = .inside }
         houseStage.exterior = setting.kind.hasExterior
         if !houseStage.isBuilt {
+            // Дом уже собирается (коснулись ещё раз или выбрали другой вид) — покажем последний выбранный.
+            housePending = preset
+            guard !houseBuilding else { return }
             houseBuilding = true
             Task { @MainActor [weak self] in
                 // Кадр с подсказкой успевает показаться до сборки.
@@ -495,7 +498,7 @@ extension ProStudioController {
                 guard let self else { return }
                 await self.houseStage.buildInBackground(plans: self.plans, chosen: self.chosenProposals)
                 self.houseBuilding = false
-                self.showHouse(preset, animated: false)
+                self.showHouse(self.housePending, animated: false)
             }
             return
         }
@@ -609,7 +612,7 @@ extension ProStudioController {
     /// Облёт снаружи: весь дом с кровлей в кадре, взгляд чуть сверху, из угла участка. `cut` — разрез: дом до
     /// активного этажа, взгляд круче сверху (видно комнаты и мебель), чуть ближе.
     private func frameWholeHouse(aspect: CGFloat, cut: Bool = false) {
-        setLens(StudioLens.overview)
+        setLens(StudioLens.overview, over: 0.6)
         // Разрез — по комнатам активного этажа (координаты сцены), снаружи — по рамке всех этажей.
         let b = cut ? bounds : houseStage.bounds
         let floor = Float(-houseStage.stack.elevation(level))

@@ -557,6 +557,8 @@ struct StudioCatalogCommand: Identifiable {
             studio.selection = nil
             studio.focus = index
         }
+        // «Дом с улицы»: комнат не видно — сначала этаж изнутри, потом камера к комнате.
+        if studio.mode == .inside, studio.wholeHouse, studio.housePreset == .outside { studio.setHousePreset(.inside) }
         studio.frameRoom(index)
     }
 

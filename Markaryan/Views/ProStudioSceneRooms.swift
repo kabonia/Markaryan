@@ -156,7 +156,7 @@ extension ProStudioController {
         cameraRig.stop()
         if let old = eyeRoom { eyeRoom = nil; rebuildRoom(old) }
         cameraPreset = nil
-        setLens(StudioLens.overview)
+        setLens(StudioLens.overview, over: 0.6)
         let azimuth: Float = 0.42 + Float(corner) * .pi / 2, elevation: Float = 0.95
         let direction = SIMD3<Float>(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation))
         let pose: (eye: SIMD3<Float>, orientation: simd_quatf, pivot: SIMD3<Float>)

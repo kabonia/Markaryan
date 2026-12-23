@@ -333510,6 +333510,75 @@
           }
         }
       }
+    },
+    "Дизайн для «%@» готов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design for “%@” is ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El diseño de «%@» está listo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”的设计已完成"
+          }
+        }
+      }
+    },
+    "ИИ не ответил — в «%@» сохранён простой вариант, бесплатно": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The AI didn’t respond. A simple version is saved in “%@”, free of charge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La IA no respondió. En «%@» queda guardada una versión sencilla, gratis"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 没有响应，已在“%@”中保存简单方案，免费"
+          }
+        }
+      }
+    },
+    "Открываем ваш дом…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening your house…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abriendo su casa…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在打开您的房屋…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

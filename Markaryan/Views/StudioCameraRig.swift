@@ -405,6 +405,10 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
         }
     }
 
+    /// Угол обзора вида «сверху», градусы по высоте: у глаз объектив шире, но расстояния «вся модель в кадре» и ход ползунка
+    /// считаются по нему — иначе высоты поплыли бы вместе с объективом. nil — у камеры один объектив.
+    var overviewDegrees: Double?
+
     private(set) weak var view: SCNView?
     private var core: StudioCameraRigCore?
     private var clock: StudioCameraRigClock?
@@ -615,7 +619,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
     private func eyeFrame() -> StudioEyeLevel.Frame? {
         guard eyeLevelOn, let view, let camera = view.pointOfView ?? fallbackCamera, let box = cachedBox() else { return nil }
         let a = aspect(view)
-        let fit = M.fitDistance(radius: box.radius, fovY: fovY(camera, aspect: a), aspect: a)
+        let fit = M.fitDistance(radius: box.radius, fovY: farY(camera, aspect: a), aspect: a)
         let topPitch = pitchRange.upperBound * .pi / 180
         let eyePitch = max(pitchRange.lowerBound, 6) * .pi / 180
         let minDistance = max(0.35, min(box.radius * 0.12, 2.5))
@@ -683,6 +687,11 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
         return 2 * atan(tan(fov / 2) / max(aspect, 0.05))
     }
 
+    /// Угол, каким он будет, когда вся модель в кадре (рад).
+    private func farY(_ camera: SCNNode, aspect: Double) -> Double {
+        overviewDegrees.map { $0 * .pi / 180 } ?? fovY(camera, aspect: aspect)
+    }
+
     private func aspect(_ view: SCNView) -> Double {
         let size = view.bounds.size
         return size.height > 1 ? Double(size.width / size.height) : 0.5
@@ -691,7 +700,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
     private func limits(_ view: SCNView, camera: SCNNode) -> M.Limits {
         var l: M.Limits
         if let box = cachedBox(maxAge: 0) {
-            l = M.Limits.around(box, fovY: fovY(camera, aspect: aspect(view)), aspect: aspect(view), keepOutside: keepOutside)
+            l = M.Limits.around(box, fovY: farY(camera, aspect: aspect(view)), aspect: aspect(view), keepOutside: keepOutside)
         } else {
             l = M.Limits()
             l.minDistance = 0.3
@@ -707,7 +716,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
         guard let view, let camera = view.pointOfView, let box = cachedBox() else { return nil }
         let a = aspect(view)
         let limits = core?.currentLimits ?? M.Limits()
-        var o = M.fit(box, yaw: yaw, pitch: pitch, fovY: fovY(camera, aspect: a), aspect: a, limits: limits)
+        var o = M.fit(box, yaw: yaw, pitch: pitch, fovY: farY(camera, aspect: a), aspect: a, limits: limits)
         o.target = o.target - o.up * (box.radius * framingLift)
         o.distance = min(max(o.distance, limits.minDistance), limits.maxDistance)
         return o
@@ -914,7 +923,7 @@ final class StudioCameraRig: NSObject, UIGestureRecognizerDelegate, ObservableOb
         let point = scenePoint(at: g.location(in: view), orbit: goal)
         let limits = core?.currentLimits ?? M.Limits()
         let a = aspect(view)
-        let fitDistance = modelBox?().map { M.fitDistance(radius: $0.radius, fovY: fovY(camera, aspect: a), aspect: a) } ?? goal.distance * 2
+        let fitDistance = modelBox?().map { M.fitDistance(radius: $0.radius, fovY: farY(camera, aspect: a), aspect: a) } ?? goal.distance * 2
         Haptics.selection()
         if let closer = M.doubleTapZoom(goal, at: point, fitDistance: fitDistance, limits: limits) {
             core?.fly(to: closer)

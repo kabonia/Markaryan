@@ -836,7 +836,12 @@ struct StudioEstimatePanel: View {
         return hints + (OpeningTally(studio.rooms.map(\.plan)).untyped > 0 ? 1 : 0)
     }
 
+    /// В пустой смете проверять нечего — строки нет.
     @ViewBuilder private var checksRow: some View {
+        if checkCount > 0 || !estimate.lines.isEmpty { checksGroup }
+    }
+
+    @ViewBuilder private var checksGroup: some View {
         let count = checkCount
         let word = StudioWords.form(count, "Проверить: %lld место", "Проверить: %lld места", "Проверить: %lld мест")
         MaketActionGroup {

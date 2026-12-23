@@ -15,7 +15,7 @@ enum StudioChromeMetrics {
     static let railWidth: CGFloat = railCellWidth + 8
     /// Полоса справа под столбик (он сам и отступы): меню предмета и подсказки туда не заходят.
     static let railReserve: CGFloat = railWidth + 20
-    /// Верхние кнопки с отступом под ними.
+    /// Верхние кнопки с отступом под ними; отсюда же начинается столбик справа — верхняя строка занимает всю ширину.
     static let topReserve: CGFloat = 60
     /// Скругление нижней карточки и листа.
     static let cardRadius: CGFloat = 22
@@ -583,8 +583,11 @@ struct StudioBottomSheet<Content: View>: View {
     /// «Готово»: лист опускается, студия и сделанное остаются.
     private var doneButton: some View {
         Button { Haptics.tap(); setDetent(.collapsed) } label: {
-            Text("Готово").maketFont(16, .bold).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 18)
+            Text("Готово").maketFont(15, .bold, relativeTo: .subheadline).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .quietPlate()
+                .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -681,7 +684,12 @@ struct StudioStatusChip: View {
 struct StudioProblem: Identifiable {
     let id = UUID()
     let text: String
+    /// Сколько кредитов спишет повтор; nil — бесплатно или цену не знаем.
+    var price: Int? = nil
     let retry: (() -> Void)?
+
+    /// «Повторить · 4 кредита»: цена — на кнопке, до запуска.
+    var retryTitle: String { price.map { "Повторить".tr + " · " + CreditsText.count($0) } ?? "Повторить".tr }
 }
 
 /// Короткий ответ студии: графитовая плашка с белым текстом 15 — целиком, сколько бы строк ни было. Касание прячет.
@@ -818,7 +826,7 @@ struct StudioObjectMenuLayer: View {
     @ObservedObject private var anchor = StudioAnchor.shared
 
     /// Размер меню: пять кнопок «значок + подпись» с полями.
-    static let size = CGSize(width: 322, height: 64)
+    static let size = CGSize(width: 344, height: 66)
 
     var body: some View {
         GeometryReader { geo in

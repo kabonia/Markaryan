@@ -179,6 +179,8 @@ enum StudioPlanGlyph {
 enum StudioHouseChoice: Equatable {
     /// Свой дом: собранный из комнат или снятый с улицы.
     case own
+    /// Спрашиваем сервер, готов ли обмер.
+    case asking
     /// Обмер отправлен и считается.
     case preparing
     /// Обмер есть, но сейчас его не достать (нет связи).

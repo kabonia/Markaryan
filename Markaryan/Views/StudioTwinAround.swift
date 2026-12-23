@@ -36,10 +36,11 @@ import SwiftUI
     }
 
     /// Сцена своего дома: отделка и предметы на участке — у этого дома, те же, что на странице «Дом снаружи».
-    static func twin(_ house: HouseResult) -> TwinSceneController? {
+    /// `example` — дом примера: предметы, расставленные раньше у своего дома, к нему не попадают.
+    static func twin(_ house: HouseResult, example: Bool = false) -> TwinSceneController? {
         guard let twin = HouseTwin.from(house).map(TwinEdits.applied) else { return nil }
         let key = TwinEdits.key(twin)
-        adoptLoose(key)
+        if !example { adoptLoose(key) }
         return TwinSceneController(twin: twin, look: HouseTwinEntry.look(house), stateKey: key, keepsLook: true)
     }
 
