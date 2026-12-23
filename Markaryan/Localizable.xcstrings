@@ -315386,6 +315386,75 @@
           }
         }
       }
+    },
+    "Комната удалена": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Room deleted"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Habitación eliminada"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "房间已删除"
+          }
+        }
+      }
+    },
+    "Запустите ещё раз — продолжим с того же места, второй раз не спишем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start it again and we’ll pick up where we left off — you won’t be charged twice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a iniciarlo: seguiremos donde lo dejamos y no se cobrará dos veces."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次启动即可从中断处继续，不会重复扣费。"
+          }
+        }
+      }
+    },
+    "Картинка, которую ИИ уже рисует, будет оплачена.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The picture the AI is already drawing will be charged."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La imagen que la IA ya está dibujando se cobrará."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 正在绘制的这张图片会照常扣费。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

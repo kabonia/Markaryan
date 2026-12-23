@@ -44,6 +44,8 @@ struct ProjectDeletionPreview: Identifiable {
 
     /// Каскад объекта (зовёт AppStore.deleteObject до того, как убрать рабочее место).
     static func purge(_ workspace: ProjectWorkspace, store: AppStore) {
+        // Возвращать удалённое раньше станет некуда: его оплаченное — сразу в «Оплаченные».
+        UndoCenter.shared.dismiss()
         let footprint = footprint(workspace)
         let targets = DataDeletion.targets(footprint)
         let name = footprint.name
@@ -139,26 +141,48 @@ struct ProjectDeletionPreview: Identifiable {
 
     // MARK: Комната
 
-    /// Всё оплаченное и сохранённое по комнате: рендеры студии, презентации, примерка отделки, её прогулки и 360°,
-    /// 3D‑модель скана. Зовёт AppStore.deletePlan.
+    /// Всё сохранённое по комнате: рендеры студии, презентации, примерка отделки, её прогулки и 360°, 3D‑модель скана.
+    /// Зовёт AppStore.deletePlan, пока комната ещё в списке: файлы ждут «Отменить», вышло время — оплаченное в «Оплаченных».
+    /// В списке её уже нет (удалили в студии, там своя отмена) — сразу насовсем.
     static func purge(plan: FloorPlan, projectName: String?) {
-        var targets = [DeletionTarget(kind: .roomLook, key: plan.id.uuidString, title: "Отделка · " + plan.name)]
-        for proposal in plan.proposals {
-            targets.append(DeletionTarget(kind: .studioRender, key: proposal.id.uuidString, title: "Рендеры · " + plan.name))
-            targets.append(DeletionTarget(kind: .presentation, key: proposal.id.uuidString, title: "Презентация · " + plan.name))
-        }
-        if let file = plan.modelFilename { targets.append(DeletionTarget(kind: .roomScan, key: file, title: plan.name)) }
-        if let folder = plan.scan3D?.folder { targets.append(DeletionTarget(kind: .roomScan, key: folder, title: "3D‑модель · " + plan.name)) }
-        let keys = derivedKeys([plan])
-        targets += keys.walks.map { DeletionTarget(kind: .walk, key: $0, title: "Прогулка · " + plan.name) }
-        targets += keys.live360.map { DeletionTarget(kind: .live360, key: $0, title: "Рендер 360° · " + plan.name) }
+        let targets = targets(of: plan)
+        let undo = AppStore.main().roomUndo(plan.id)
         for key in DataDeletion.defaultsKeys(plan: plan.id) { UserDefaults.standard.removeObject(forKey: key) }
+        guard let undo else { erase(targets, projectName: projectName); return }
+        let tasks = tasks(of: plan)
+        // Плашка готового вела бы в пустоту.
+        for item in TaskCenter.shared.items where item.finished && tasks.contains(item.id) { TaskCenter.shared.dismiss(item.id) }
+        let files = targets.filter(\.exists).map { UndoTrash.put($0, projectName: projectName) }
+        UndoCenter.shared.deleted(.room, files: files, gone: {
+            // Возвращать уже не будут: рисовать для неё больше нечего, а что успело прийти за эти секунды — убрать следом.
+            for item in TaskCenter.shared.running where item.stoppable && tasks.contains(item.id) { LiveProgress.shared.cancel(item.id) }
+            erase(targets, projectName: projectName)
+        }, undo: undo)
+    }
+
+    private static func erase(_ targets: [DeletionTarget], projectName: String?) {
         let existing = targets.filter(\.exists)
         guard !existing.isEmpty else { return }
         Task.detached(priority: .userInitiated) {
             DataDeletion.execute(existing, projectName: projectName)
             await MainActor.run { announce() }
         }
+    }
+
+    private static func targets(of plan: FloorPlan) -> [DeletionTarget] {
+        let keys = derivedKeys([plan])
+        return DataDeletion.roomTargets(plan.id, name: plan.name, proposals: plan.proposals.map(\.id), modelFile: plan.modelFilename,
+                                        scanFolder: plan.scan3D?.folder, walks: keys.walks, live360: keys.live360)
+    }
+
+    /// Номера задач ИИ этой комнаты (`LiveProgress.start`).
+    private static func tasks(of plan: FloorPlan) -> Set<String> {
+        let keys = derivedKeys([plan])
+        var ids = Set(["render-materials-" + plan.id.uuidString])
+        for proposal in plan.proposals { ids.formUnion(["render-", "design-pres-"].map { $0 + proposal.id.uuidString }) }
+        ids.formUnion(keys.walks.map { "walk-" + $0 })
+        ids.formUnion(keys.live360.flatMap { ["live360-" + $0, "street360-" + $0] })
+        return ids
     }
 
     // MARK: Элемент из списка

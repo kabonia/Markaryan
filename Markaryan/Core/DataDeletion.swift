@@ -520,6 +520,21 @@ enum DataDeletion {
         return report
     }
 
+    /// Что сохранено по одной комнате: примерка отделки, рендеры и презентации её вариантов, 3D‑модель скана, прогулки и 360°.
+    static func roomTargets(_ id: UUID, name: String, proposals: [UUID], modelFile: String?, scanFolder: String?,
+                            walks: [String], live360: [String]) -> [DeletionTarget] {
+        var targets = [DeletionTarget(kind: .roomLook, key: id.uuidString, title: "Отделка · " + name)]
+        for proposal in proposals {
+            targets.append(DeletionTarget(kind: .studioRender, key: proposal.uuidString, title: "Рендеры · " + name))
+            targets.append(DeletionTarget(kind: .presentation, key: proposal.uuidString, title: "Презентация · " + name))
+        }
+        if let modelFile { targets.append(DeletionTarget(kind: .roomScan, key: modelFile, title: name)) }
+        if let scanFolder { targets.append(DeletionTarget(kind: .roomScan, key: scanFolder, title: "3D‑модель · " + name)) }
+        targets += walks.map { DeletionTarget(kind: .walk, key: $0, title: "Прогулка · " + name) }
+        targets += live360.map { DeletionTarget(kind: .live360, key: $0, title: "Рендер 360° · " + name) }
+        return targets
+    }
+
     /// Один элемент из списка (прогулка, файл, дизайн…): оплаченное — в архив, остальное — стереть.
     @discardableResult
     static func remove(_ kind: UserDataKind, key: String, title: String) -> DeletionReport {

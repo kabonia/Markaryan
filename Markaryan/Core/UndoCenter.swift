@@ -17,6 +17,9 @@ import UIKit
     private var undos: [() -> Void] = []
     /// Файлы удалённого: вернутся с «Отменить» или уйдут насовсем вместе с плашкой.
     private var files: [UUID] = []
+    /// Что доделать, когда вернуть уже нельзя.
+    private var gones: [() -> Void] = []
+    private var telling: Task<Void, Never>?
     /// Кнопка плашки «Сохранено».
     private var action: (() -> Void)?
     private var timer: Task<Void, Never>?
@@ -28,15 +31,16 @@ import UIKit
         show(AppToast(kind: .done, text: message.tr, button: AppToast.undoTitle), undo: undo)
     }
 
-    /// Запись удалена. `files` — её файлы в корзине: их возвращает сам центр, до `undo`. `note` — русский ключ.
-    func deleted(_ record: DeletedRecord, note: String? = nil, files: [UndoTrash.Entry?] = [], undo: @escaping () -> Void) {
-        deleted(record.message.tr, note: note?.tr, files: files, undo: undo)
+    /// Запись удалена. `files` — её файлы в корзине: их возвращает сам центр, до `undo`. `note` — русский ключ. `gone` — время
+    /// вышло, вернуть уже нельзя: остановить то, что ещё делалось для удалённого.
+    func deleted(_ record: DeletedRecord, note: String? = nil, files: [UndoTrash.Entry?] = [], gone: (() -> Void)? = nil,
+                 undo: @escaping () -> Void) {
+        deleted(record.message.tr, note: note?.tr, files: files, gone: gone, undo: undo)
     }
 
     /// То же своими словами (уже переведены): «Файл удалён».
-    func deleted(_ text: String, note: String? = nil, files: [UndoTrash.Entry?] = [], undo: @escaping () -> Void) {
-        Haptics.success()
-        show(AppToast(kind: .deleted, text: text, note: note, button: AppToast.undoTitle), files: files.compactMap { $0?.id }, undo: undo)
+    func deleted(_ text: String, note: String? = nil, files: [UndoTrash.Entry?] = [], gone: (() -> Void)? = nil, undo: @escaping () -> Void) {
+        show(AppToast(kind: .deleted, text: text, note: note, button: AppToast.undoTitle), files: files.compactMap { $0?.id }, gone: gone, undo: undo)
     }
 
     /// Сохранили файл или картинку: `button` — русский ключ («Отправить», «Открыть»); без `action` — просто слова.
@@ -54,16 +58,26 @@ import UIKit
         deleted(record) { owner[keyPath: list].putBack(item, at: index) }
     }
 
-    private func show(_ toast: AppToast, files entries: [UUID] = [], undo: (() -> Void)? = nil) {
+    private func show(_ toast: AppToast, files entries: [UUID] = [], gone: (() -> Void)? = nil, undo: (() -> Void)? = nil) {
         let next = AppToast.next(after: current, toast) { String(format: "Удалено: %lld".tr, $0) }
         // Другая плашка вместо прежней: прежнее удаление — насовсем.
         if !next.merged { settle() }
         if let undo { undos.append(undo) }
+        if let gone { gones.append(gone) }
         files += entries
         withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = next.toast }
-        let spoken = toast.kind == .saved ? toast.message : Phrases.line([next.toast.message, "Можно отменить".tr])
-        UIAccessibility.post(notification: .announcement, argument: spoken)
+        tell(toast.kind == .saved ? toast.message : Phrases.line([next.toast.message, "Можно отменить".tr]), buzz: toast.kind == .deleted)
         countdown(next.toast.id)
+    }
+
+    /// Вслух и отдачей — один раз на касание: квартира удаляется по комнатам, а услышать надо «Удалено: 13».
+    private func tell(_ words: String, buzz: Bool) {
+        telling?.cancel()
+        telling = Task {
+            guard !Task.isCancelled else { return }
+            if buzz { Haptics.success() }
+            UIAccessibility.post(notification: .announcement, argument: words)
+        }
     }
 
     // MARK: Нажали или время вышло
@@ -85,6 +99,7 @@ import UIKit
         let back = undos, entries = files
         undos = []
         files = []
+        gones = []
         withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { current = nil }
         Haptics.tap()
         // Сначала файлы, потом записи: список, который перечитывает папку, уже найдёт их на месте.
@@ -104,10 +119,12 @@ import UIKit
     /// Отменить уже нельзя: файлы удалённого — насовсем, оплаченное — в «Оплаченные». Сотни мегабайт — не на главном потоке;
     /// приложение закроют раньше — доделает `UndoTrash.sweep` при запуске.
     private func settle() {
-        let entries = files
+        let entries = files, after = gones
         undos = []
         files = []
+        gones = []
         action = nil
+        after.forEach { $0() }
         guard !entries.isEmpty else { return }
         Task.detached(priority: .utility) { entries.forEach(UndoTrash.finish) }
     }

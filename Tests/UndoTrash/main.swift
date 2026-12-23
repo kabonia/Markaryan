@@ -81,6 +81,43 @@ touch("CineWalks/w1/walk.mp4")
 UndoTrash.finish(UndoTrash.put(DeletionTarget(kind: .walk, key: "w1", title: "Прогулка"))!.id)
 check(PaidArchive.list().first { $0.kind == "walk" }?.files == ["0.jpg", "1.jpg", "2.jpg", "10.jpg", "walk.mp4"], "walk frames in order (\(PaidArchive.list().first { $0.kind == "walk" }?.files ?? []))")
 
+// MARK: Комната целиком: рендеры и презентации вариантов, отделка, скан, прогулка и 360°
+
+let room = UUID(), loft = UUID(), scandi = UUID(), name = "Кухня"
+func fillRoom() {
+    touch("RoomLooks/\(room.uuidString).jpg", "отделка")
+    touch("RoomLooks/\(room.uuidString).base.jpg", "до")
+    touch("StudioRenders/\(loft.uuidString)/1.jpg", "лофт 1")
+    touch("StudioRenders/\(loft.uuidString)/1.json", "{}")
+    touch("MarkaryanPresentations/\(scandi.uuidString)/Дизайн.pdf", "pdf")
+    touch("MarkaryanRoomScans/scan.usdz", "скан")
+    touch("PhotoTours/kitchen/0.jpg", "кадр")
+    touch("Live360/kitchen/1-pano.jpg", "360")
+    DataLedger.record(.studioRender, key: loft.uuidString, project: object, at: made)
+}
+let ours = DataDeletion.roomTargets(room, name: name, proposals: [loft, scandi], modelFile: "scan.usdz", scanFolder: "model-3d", walks: ["kitchen"], live360: ["kitchen"])
+let places = ["RoomLooks/\(room.uuidString).jpg", "RoomLooks/\(room.uuidString).base.jpg", "StudioRenders/\(loft.uuidString)/1.jpg",
+              "MarkaryanPresentations/\(scandi.uuidString)/Дизайн.pdf", "MarkaryanRoomScans/scan.usdz", "PhotoTours/kitchen/0.jpg", "Live360/kitchen/1-pano.jpg"]
+fillRoom()
+touch("StudioRenders/чужая/1.jpg", "другая комната")
+let before = PaidArchive.list().count
+let gone = ours.filter(\.exists).compactMap { UndoTrash.put($0, projectName: "Квартира") }
+check(gone.count == 6 && places.allSatisfy { !exists($0) }, "everything of the room left at once (\(gone.count))")
+check(exists("StudioRenders/чужая/1.jpg"), "another room is untouched")
+gone.reversed().forEach { UndoTrash.restore($0.id) }
+check(places.allSatisfy { exists($0) } && text("StudioRenders/\(loft.uuidString)/1.json") == "{}", "«Отменить» — everything is back in its place")
+check(DataLedger.project(of: .studioRender, key: loft.uuidString) == object && PaidArchive.list().count == before, "with the owner, and nothing in the archive")
+// Вернули — и удалили снова; картинка успела дорисоваться уже после удаления.
+let again = ours.filter(\.exists).compactMap { UndoTrash.put($0, projectName: "Квартира") }
+touch("StudioRenders/\(loft.uuidString)/2.jpg", "лофт 2")
+again.forEach { UndoTrash.finish($0.id) }
+DataDeletion.execute(ours.filter(\.exists), projectName: "Квартира")
+let kept = PaidArchive.list().filter { $0.projectName == "Квартира" }
+check(ours.allSatisfy { !$0.exists } && UndoTrash.entries().isEmpty, "time is up — nothing is left in the lists")
+check(Set(kept.map(\.title)) == ["Отделка · Кухня", "Рендеры · Кухня", "Презентация · Кухня", "Прогулка · Кухня", "Рендер 360° · Кухня"],
+      "paid pictures are in «Оплаченные», the scan is not (\(kept.map(\.title).sorted()))")
+check(kept.filter { $0.title == "Рендеры · Кухня" }.flatMap(\.files).sorted() == ["1.jpg", "2.jpg"], "and the late picture too")
+
 // MARK: Просто файлы: обход дома, фото проверки, PDF
 
 touch("HouseScans/A/state.json", "local")

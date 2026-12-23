@@ -6,7 +6,8 @@ import SwiftUI
 // «… · Отменить» (UndoCenter) и умеет вернуть запись на её место в её объекте. Акт с подписями и неотправленный обход дома
 // сначала спрашивают (`AskFirst`). Сметы по документам — DocEstimateCenter.deleteWithUndo, предложения —
 // ProposalHistoryStore.remove, переписка поддержки — HelperCenter.clearMessages, разговоры — VoiceAssistantModel,
-// поставки сметы — UndoCenter.remove(_:from:of:_:).
+// поставки сметы — UndoCenter.remove(_:from:of:_:). Комнаты и квартиры — прежние `store.deletePlan(план)` и
+// `store.deleteApartment(id)`: «Отменить» у них внутри (DataDeletionCenter.purge(plan:)), вопрос до удаления — у экрана.
 
 extension AppStore {
     // MARK: «Работы» открытого объекта
@@ -51,6 +52,17 @@ extension AppStore {
         guard let object = activeProjectID, let index = projectTasks.firstIndex(where: { $0.id == id }) else { return }
         let task = projectTasks.remove(at: index)
         UndoCenter.shared.deleted("Задача удалена".tr) { [self] in updateTasks(of: object) { $0.putBack(task, at: index) } }
+    }
+
+    /// Как вернуть комнату, которую сейчас удалят (`deletePlan`): на прежнее место, с вариантами и расчётом материалов; у
+    /// соавтора она тоже вернётся — возврат новее удаления. nil — в открытом объекте её уже нет.
+    func roomUndo(_ id: UUID) -> (() -> Void)? {
+        guard let object = activeProjectID, let index = floorPlans.firstIndex(where: { $0.id == id }) else { return nil }
+        let plan = floorPlans[index], works = roomWorks(for: id)
+        return { [self] in
+            updatePlans(of: object) { $0.putBack(plan, at: index) }
+            if let works { setRoomWorks(works, for: id) }
+        }
     }
 
     // MARK: «Деньги» открытого объекта
@@ -177,7 +189,7 @@ extension UndoCenter {
             changed()
             return
         case .plan, .houseScan, .calculation:
-            // Комната уходит со всеми рендерами, обмер дома живёт на сервере: у них вопрос до удаления, а не «Отменить».
+            // «Отменить» у комнаты — внутри её удаления; обмер дома живёт на сервере: у него вопрос до удаления.
             DataDeletionCenter.delete(item, store: store)
             changed()
             return

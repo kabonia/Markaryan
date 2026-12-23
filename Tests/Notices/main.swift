@@ -133,8 +133,8 @@ check(!AppToast.next(after: toast(.saved, "Сохранено"), toast(.saved, "
 check(toast(.deleted, "Смета удалена", note: DeletedRecord.keptPaid).message == "Смета удалена. Осталась в «Оплаченных»", "one line with the note")
 check(toast(.deleted, "Чек убран").message == "Чек убран", "one line without a note")
 
-check(DeletedRecord.allCases.count == 14, "fourteen kinds of records")
-check(Set(DeletedRecord.allCases.map(\.message)).count == 14, "every kind has its own words")
+check(DeletedRecord.allCases.count == 15, "fifteen kinds of records")
+check(Set(DeletedRecord.allCases.map(\.message)).count == 15, "every kind has its own words")
 check(DeletedRecord.act.question(signed: true)?.title == "Удалить акт с подписями?" && DeletedRecord.act.question(signed: false) == nil, "signed act asks first")
 check(DeletedRecord.houseWalk.question() != nil && DeletedRecord.houseWalk.question(sent: true) == nil, "unsent house walk asks first")
 check(DeletedRecord.allCases.filter { $0 != .act && $0 != .houseWalk }.allSatisfy { $0.question(signed: true) == nil }, "the rest never ask")

@@ -55,7 +55,7 @@ struct AppToast: Identifiable, Equatable, Sendable {
 
 /// Записи, которые удаляются сразу, без долгих вопросов: что сказать после, а у двух — что спросить до.
 enum DeletedRecord: String, CaseIterable, Sendable {
-    case act, remark, report, work, check, estimate, model, receipt, houseWalk, delivery, conversation, chat, proposal, count
+    case act, remark, report, work, check, estimate, model, receipt, houseWalk, delivery, conversation, chat, proposal, count, room
 
     /// Русский ключ плашки.
     var message: String {
@@ -74,6 +74,7 @@ enum DeletedRecord: String, CaseIterable, Sendable {
         case .chat: return "Переписка очищена"
         case .proposal: return "Предложение удалено"
         case .count: return "Фото со счётом удалено"
+        case .room: return "Комната удалена"
         }
     }
 
