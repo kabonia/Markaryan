@@ -167,7 +167,8 @@ struct RecordSearch {
     /// Всё, что лежит в объекте. `known` — люди из книги мастеров: они уже добавлены, второй раз из команды не нужны.
     mutating func add(_ place: Place, known: Set<UUID> = []) {
         let object = place.workspace, rank = place.isOpen ? 0 : place.inArchive ? 2 : 1
-        let name = place.isOpen ? nil : place.inArchive ? place.name + " · " + tr("в архиве") : place.name
+        var name: String?
+        if !place.isOpen { name = place.inArchive ? place.name + " · " + tr("в архиве") : place.name }
         let rooms = Dictionary(object.floorPlans.map { ($0.id, tr($0.name)) }, uniquingKeysWith: { first, _ in first })
         func line(_ bits: String?...) -> String { bits.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " · ") }
         func due(_ date: Date?) -> String? { date.map { String(format: tr("срок %@"), NextStep.day($0)) } }

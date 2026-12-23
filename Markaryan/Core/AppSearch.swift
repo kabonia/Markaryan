@@ -102,7 +102,11 @@ enum SearchText {
     // MARK: Служебные слова
 
     /// Не обязательны: совпали — хорошо, нет — не беда. Запрос из одних таких слов ищется целиком.
-    static let weak: Set<String> = Set("""
+    static let weak: Set<String> = {
+        let words: [Substring] = weakText.split(whereSeparator: \.isWhitespace)
+        return Set(words.map { String($0) })
+    }()
+    private static let weakText = """
     в во на по и а с со к ко у о об от до для из за под над при же ли бы не ни ну это этот эта эти то та те так там тут \
     что как где куда когда какой какая какие какое сколько почему можно нужно надо хочу хочется нужен нужна нужны мне меня мой моя мое мои \
     моего моей мою моих я мы нам наш наша наши вы ваш есть быть еще уже или через прямо сейчас \
@@ -110,7 +114,7 @@ enum SearchText {
     посчитать посчитай рассчитать подсчитать узнать получить купить заказать новый новая новое новую добавить добавь создать создай \
     the a an my our your to of for in on at and or how what where when is are do does can could i me we want need show open find get see make buy new add please \
     el la los las un una unos unas de del al en y o a para por con mi mis tu que como donde cuando cuanto quiero ver abrir buscar hacer comprar nuevo nueva
-    """.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init))
+    """
 }
 
 // MARK: - Запрос

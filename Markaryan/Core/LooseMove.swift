@@ -138,9 +138,11 @@ struct LooseMove {
         var known: [String: String] = [:], arriving: [ObjectTeamMember] = []
         let team = home.object.team ?? []
         for member in loose.object.team ?? [] {
-            let same = team.first {
-                $0.id == member.id || ($0.contactID != nil && $0.contactID == member.contactID)
-                    || (!plain($0.name).isEmpty && plain($0.name) == plain(member.name) && $0.role == member.role && plain($0.phone) == plain(member.phone))
+            let name = plain(member.name), phone = plain(member.phone)
+            let same = team.first { mine in
+                if mine.id == member.id { return true }
+                if let contact = mine.contactID, contact == member.contactID { return true }
+                return !name.isEmpty && plain(mine.name) == name && mine.role == member.role && plain(mine.phone) == phone
             }
             if let same { known[member.id.uuidString] = same.id.uuidString } else { arriving.append(member) }
         }
