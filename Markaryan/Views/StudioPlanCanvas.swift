@@ -1063,6 +1063,7 @@ struct StudioPlanRoom {
     var outerLabels: [StudioPlanOuterLabel] = []
     /// Предметы, снятые камерой (у комнаты ещё нет дизайна): рисуются теми же рисунками, только спокойнее.
     let scanned: [DesignFurniture]
+    let scannedIcons: [String]
 }
 
 /// Наружная длина стены: середина наружной грани, нормаль наружу, длина (м).
@@ -1305,7 +1306,8 @@ final class StudioPlanModel: ObservableObject {
         let body = WallBody(plan: plan)
         var result = StudioPlanRoom(plan: plan, body: body, outline: outline, furniture: furniture, fills: fills, icons: icons,
                                     floorImage: image, floorColor: color, kindFill: StudioPlanDraw.roomFill(kind), name: plan.name,
-                                    area: plan.netFloorArea, label: label, wallLabels: labels, scanned: scanned)
+                                    area: plan.netFloorArea, label: label, wallLabels: labels, scanned: scanned,
+                                    scannedIcons: scanned.map { ProStudioView.icon($0.kind, name: $0.name) })
         result.outerLabels = outerLabels(result)
         return result
     }
@@ -2649,7 +2651,7 @@ enum StudioPlanFont {
     case name, area, wall, wallFocus, outer, pill
 
     /// Не мельче 13 — и растут с крупным шрифтом системы (до полутора раз: план должен остаться планом).
-    @MainActor static var scale: CGFloat { min(1.5, max(1, UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 100) / 100)) }
+    static var scale: CGFloat { min(1.5, max(1, UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 100) / 100)) }
 
     private var size: CGFloat {
         switch self {
@@ -2658,7 +2660,7 @@ enum StudioPlanFont {
         }
     }
 
-    @MainActor var ui: UIFont {
+    var ui: UIFont {
         let size = size * Self.scale
         switch self {
         case .name: return .systemFont(ofSize: size, weight: .bold)
@@ -2668,7 +2670,7 @@ enum StudioPlanFont {
         }
     }
 
-    @MainActor var font: Font {
+    var font: Font {
         let size = size * Self.scale
         switch self {
         case .name: return .system(size: size, weight: .bold)
@@ -2941,9 +2943,7 @@ enum StudioPlanDraw {
     }
 
     private static func scanned(_ context: inout GraphicsContext, _ room: StudioPlanRoom, _ t: StudioPlanTransform) {
-        for item in room.scanned {
-            piece(&context, item, fill: Theme.faint, icon: ProStudioView.icon(item.kind, name: item.name), t: t, flagged: false)
-        }
+        for (item, icon) in zip(room.scanned, room.scannedIcons) { piece(&context, item, fill: Theme.faint, icon: icon, t: t, flagged: false) }
     }
 
     private static func furniture(_ context: inout GraphicsContext, _ room: StudioPlanRoom, index: Int, _ scene: StudioPlanScene) {

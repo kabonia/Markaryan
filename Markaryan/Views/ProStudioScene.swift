@@ -3316,11 +3316,14 @@ struct StudioBuildingCard: View {
 /// (первый раз — сборка дома и шейдеров), над ним «Строим 3D…»; кадр быстрее 0,2 с — заставки нет совсем (не мигает).
 struct StudioTwinStage: View {
     let twin: TwinSceneController
+    /// Коснулись предмета, который человек сам поставил на участок (его номер).
+    var onObject: (Int) -> Void = { _ in }
     @State private var drawn = false
     @State private var slow = false
 
     var body: some View {
         TwinSceneView(controller: twin, onFirstFrame: { if !drawn { drawn = true } })
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap in if let id = object(at: tap.location) { onObject(id) } })
             .overlay {
                 ZStack {
                     if slow && !drawn { StudioBuildingCard().transition(.opacity) }
@@ -3332,6 +3335,18 @@ struct StudioTwinStage: View {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 if !drawn { slow = true }
             }
+    }
+
+    private func object(at point: CGPoint) -> Int? {
+        guard let view = twin.cameraRig.view else { return nil }
+        var node = view.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue, .ignoreHiddenNodes: true]).first?.node
+        while let current = node {
+            if let name = current.name, name.hasPrefix("obj-"), let id = Int(name.dropFirst(4)) {
+                return twin.userObjects.contains { $0.id == id } ? id : nil
+            }
+            node = current.parent
+        }
+        return nil
     }
 }
 

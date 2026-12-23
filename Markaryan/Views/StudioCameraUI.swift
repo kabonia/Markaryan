@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Камера студии в 3D: ползунок высоты «Сверху … Глаза» и подсказка про щипок
 // Ползунок следит за ригом (`StudioCameraRig` публикует высоту ~12 раз в секунду); места на экране выбирает хозяин.
 
-/// Вертикальный ползунок высоты камеры у правого края (плашка шириной со столбик справа): вверху — вид сверху, внизу — глаза.
+/// Вертикальный ползунок высоты камеры у правого края (плашка у столбика справа): вверху — вид сверху, внизу — глаза.
 /// Тянуть — камера плавно меняет высоту и наклон; касание подписи — сразу туда.
 struct StudioHeightSlider: View {
     @ObservedObject var rig: StudioCameraRig
@@ -17,7 +17,7 @@ struct StudioHeightSlider: View {
     @ObservedObject private var prefs = StudioPrefs.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let width: CGFloat = StudioChromeMetrics.railWidth
+    static let width: CGFloat = 64
     private static let labelHeight: CGFloat = 44
     private static let thumb: CGFloat = 28
     /// Подпись 13; с крупным шрифтом растёт до 16, как у столбика.

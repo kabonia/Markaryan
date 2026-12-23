@@ -332,7 +332,10 @@ struct ProStudioView: View {
         }
         .modifier(StudioPriceRefresh(studio: studio))
         // Тема — как во всём приложении: днём вокруг макета бетон, вечером графит.
-        .onChange(of: colorScheme, initial: true) { _, scheme in studio.dark = scheme == .dark }
+        .onChange(of: colorScheme, initial: true) { _, scheme in
+            // Готовый кадр показан на тёмном экране — сцену под ним не перекрашиваем.
+            if render == nil { studio.dark = scheme == .dark }
+        }
     }
 
     private var stageColor: Color { Theme.background }
@@ -626,7 +629,16 @@ extension ProStudioView {
             // «Строим 3D: стены, свет, мебель…», а не пустое место.
             if !studio.rooms.isEmpty { ProStudioSceneView(studio: studio).overlay { StudioSceneLoadingCover(studio: studio) } }
             if studio.mode == .outside {
-                if let twin = studio.twin, !houseWaiting { StudioTwinStage(twin: twin).id(ObjectIdentifier(twin)) } else { stageColor }
+                if let twin = studio.twin, !houseWaiting {
+                    StudioTwinStage(twin: twin) { id in
+                        guard !renderCardOpen, render == nil else { return }
+                        // Свой предмет на участке: снова двигается, список с «Убрать» — рядом.
+                        Haptics.selection()
+                        setOutTool(.yard)
+                        twin.movingObject = id
+                    }
+                    .id(ObjectIdentifier(twin))
+                } else { stageColor }
             }
             if planMounted, !studio.rooms.isEmpty { planCanvas }
             if studio.mode == .inside { StudioLabelsOverlay(labels: studio.labels) }
@@ -1026,7 +1038,6 @@ extension ProStudioView {
         let hidden = studio.furnitureHiddenByPrefs && studio.mode != .outside && !studio.rooms.isEmpty
         let ready = renderPending != nil
         let designed = designDone && !designBusy
-        // Готовых плашек и плашки примера вместе — не больше двух.
         let working = designBusy || exporting != nil || recognizing || studio.houseBuilding
         // Лист на весь экран встаёт сразу под «×» — плашки его не закрывают.
         if lock || hidden || ready || designed || working, !toastAtBottom {
@@ -1706,6 +1717,8 @@ extension ProStudioView {
         }
         // Новый выбор — лист предмета развёрнут, когда его откроют; лист вкладок уходит вниз: предмет и меню над ним видны.
         if old == nil { objectBus.collapsed = false }
+        // Коснулись предмета в 3D, открытом из «Отделки», — остаёмся у предмета, а не уходим на план.
+        finishFromPlan = false
         if !wideLayout, sheetDetent != .collapsed { collapseSheet() }
     }
 
@@ -2422,7 +2435,7 @@ extension ProStudioView {
     private var photoAskMessage: String {
         let about = photoUse == nil
             ? "Стул, раковина, светильник — ИИ поймёт, что это, размер и цвет, и поставит в комнату; рендер нарисует именно этот товар.".tr
-            : "Плитка, обои, доска — ИИ поймёт, что это и какого размера один кусок, и положит в комнату. Материал останется в «Моих».".tr
+            : "Плитка, обои, доска — ИИ поймёт, что это и какого размера один кусок, и положит в комнату. Материал сохранится в «Отделке».".tr
         guard let credits = MaketPrice.credits(.ownMaterial) else { return about }
         return about + " " + String(format: "Стоит %@ за одно фото.".tr, CreditsText.count(credits))
     }
@@ -3822,7 +3835,7 @@ extension ProStudioView {
     private func closeFound(_ item: PhotoItem) {
         withAnimation(.snappy) { found = nil }
         if keep(item, uses: item.use == "floor" ? [.floor] : (item.use == "wall" ? [.wall] : [.wall, .floor])) != nil {
-            studio.toast = "Материал сохранён в «Отделке», раздел «Мои»".tr
+            studio.toast = "Материал сохранён в «Отделке»".tr
         }
     }
 
