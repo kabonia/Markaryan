@@ -92,24 +92,6 @@ extension FloorPlan {
         } + proposals.filter { !known.contains($0.id) }
         return out
     }
-
-    /// Комната, которую правили на двух телефонах: победила более поздняя правка (`self`), а варианты дизайна, которых она
-    /// не знала (`other`), не пропадают — за них платили. Выбранным остаётся вариант победителя. `mine` — комната этого
-    /// iPhone: рендеры лежат в нём, поэтому и запись о них своя. `alive` — вариант не удаляли.
-    func joining(_ other: FloorPlan, mine: FloorPlan, alive: (UUID) -> Bool) -> FloorPlan {
-        let known = Set(proposals.map(\.id))
-        var all = proposals.filter { alive($0.id) }
-        all.insert(contentsOf: other.proposals.filter { !known.contains($0.id) && alive($0.id) }, at: max(0, all.count - 1))
-        let records = Dictionary(mine.proposals.compactMap { item in item.presentation.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
-        var out = self
-        out.proposals = all.map { proposal in
-            guard let own = records[proposal.id], own != proposal.presentation else { return proposal }
-            var kept = proposal
-            kept.presentation = own
-            return kept
-        }
-        return out
-    }
 }
 
 // MARK: Сравнить

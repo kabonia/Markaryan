@@ -52,6 +52,13 @@ struct RoomRetake {
         plan.survey = fresh.survey
         plan.modelFilename = fresh.modelFilename
         plan.scan3D = fresh.scan3D
+        // Точность — новой съёмки: прежние стены сверяли рулеткой, а эти — только если сверили сразу после неё. Буквы стен
+        // остались прежними — у сверок они тоже.
+        plan.measure = fresh.measure
+        let names = RoomWalls.renumbering(from: fresh, to: plan)
+        plan.measure?.checks = (fresh.measure?.checks ?? []).compactMap { check in
+            names[check.wall].map { RoomMeasure.Check(wall: $0, length: check.length, date: check.date) }
+        }
         let walls = PlanWalls.numbered(plan)
         let own = old.features.filter { $0.source == .manual || $0.confirmed }.map { Self.onItsWall($0, walls) }
         plan.features = PlanFeatures.merge(own, adding: fresh.features)
