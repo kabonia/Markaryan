@@ -1,215 +1,214 @@
-// Один голос — живой, голоса iPhone нет: кэш только голосом помощника (метка голоса сервера, запасной голос не
-// кэшируется), мгновенный сбой — ещё попытка, голос сервера, которым идёт разговор, держится до конца разговора. Сервер
-// не успел — остаток текстом, следующая реплика снова живым голосом; две осечки подряд — пауза 2 минуты; без связи и
-// при отказе (лимит, кредиты) — готовые фразы тем же живым голосом, новые текстом, «нет кредитов» снимает ответ
-// сервера помощника; почему текстом — строка в панели и настройках. Ролики — живым голосом; частые фразы — заранее.
-// Звук и сервер — заглушки (Stubs.swift).
+// Голос Ники: реплика — одним запросом и одним куском; говорит только голос помощника (чужой от старого сервера не играем);
+// связь моргнула посреди фразы — тот же звук продолжается, другой дубль не приклеивается; сменилась метка голоса — прежние
+// готовые фразы не звучат ни разу; не вышло — текстом с понятной причиной; без связи и при отказе — готовые фразы тем же
+// голосом; в звонке — в его движке. Звук и сервер — заглушки (Stubs.swift).
 import Foundation
 
 Task.detached { try? await Task.sleep(nanoseconds: 60_000_000_000); print("FAIL: voice tests hung"); exit(1) }
 var failures = 0, passed = 0
 func check(_ ok: Bool, _ name: String) { if ok { passed += 1 } else { failures += 1; print("FAIL:", name) } }
-func ok(_ tag: String, fallback: Bool = false) -> (String) throws -> AssistantSpeechAudio {
-    { text in AssistantSpeechAudio(data: Data((tag + text).utf8) + Data(repeating: 7, count: 300), voice: tag, fallback: fallback) }
+
+/// Звук фразы голосом `tag`: одинаковый для одинаковой фразы.
+@Sendable func sound(_ tag: String, _ text: String) -> Data { Data((tag + "|" + text).utf8) + Data(repeating: 7, count: 3_000) }
+@Sendable func stream(_ parts: [Data], breaks: Bool = false) -> AsyncThrowingStream<Data, Error> {
+    AsyncThrowingStream { out in
+        for part in parts { out.yield(part) }
+        if breaks { out.finish(throwing: URLError(.networkConnectionLost)) } else { out.finish() }
+    }
 }
-/// Дождаться фоновой работы (стереть старый кэш, записать в кэш ответ сервера): ждём само событие, а не паузу, — на
-/// загруженной машине фон идёт дольше. Не дождались за `timeout` секунд — дальше, проверка после покажет сбой.
+@Sendable func cut(_ data: Data, _ size: Int = 700) -> [Data] { stride(from: 0, to: data.count, by: size).map { data.subdata(in: $0..<min($0 + size, data.count)) } }
+func ok(_ tag: String, fallback: Bool = false, keep: Bool = true) -> @Sendable (String) throws -> AssistantSpeechAudio {
+    { AssistantSpeechAudio(voice: tag, fallback: fallback, keep: keep, chunks: stream(cut(sound(tag, $0)))) }
+}
 @MainActor func settle(_ timeout: Double = 15, until done: () -> Bool) async {
     let end = Date().addingTimeInterval(timeout)
     while !done(), Date() < end { try? await Task.sleep(for: .milliseconds(10)) }
 }
-/// Звук фразы уже в кэше: ищем файл кэша ровно с тем звуком, что отдала заглушка сервера (`ok`). Только «*.audio»:
-/// атомарная запись сначала пишет тот же звук во временный файл рядом, и по нему кэш ещё не читается.
-func cached(_ text: String, _ tag: String) -> Bool {
-    guard let sound = try? ok(tag)(text).data else { return false }
-    let files = (try? FileManager.default.contentsOfDirectory(at: UserDataPaths.assistantSpeechCache, includingPropertiesForKeys: nil)) ?? []
-    return files.contains { $0.pathExtension == "audio" && (try? Data(contentsOf: $0)) == sound }
-}
 
 let defaults = UserDefaults.standard
-defaults.removeObject(forKey: "assistant.speechVoices")
-defaults.removeObject(forKey: "assistant.speechCacheVersion")
-try? FileManager.default.removeItem(at: UserDataPaths.assistantSpeechCache)
-// Старый кэш (v1) — стирается один раз при первом запуске новой версии.
-try? FileManager.default.createDirectory(at: UserDataPaths.assistantSpeechCache, withIntermediateDirectories: true)
-_ = FileManager.default.createFile(atPath: UserDataPaths.assistantSpeechCache.appendingPathComponent("old.audio").path, contents: Data(repeating: 1, count: 400))
+for key in ["assistant.speechVoices", "assistant.speechCacheVersion", "assistant.speechLoudness", "assistant.speechStreams"] { defaults.removeObject(forKey: key) }
+let folder = UserDataPaths.assistantSpeechCache
+try? FileManager.default.removeItem(at: folder)
+try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+defaults.set(2, forKey: "assistant.speechCacheVersion")
+_ = FileManager.default.createFile(atPath: folder.appendingPathComponent("old.audio").path, contents: Data(repeating: 1, count: 400))
 
 @MainActor func run() async {
     let voice = HumanVoice.shared
-    let legacy = UserDataPaths.assistantSpeechCache.appendingPathComponent("old.audio").path
+    let legacy = folder.appendingPathComponent("old.audio").path
     await settle { !FileManager.default.fileExists(atPath: legacy) }
-    check(!FileManager.default.fileExists(atPath: legacy), "legacy cache dropped")
-    check(defaults.integer(forKey: "assistant.speechCacheVersion") == 2, "cache version stored")
-    let two = "Готово. Сейчас открою смету и покажу итог по материалам."
+    check(!FileManager.default.fileExists(atPath: legacy) && defaults.integer(forKey: "assistant.speechCacheVersion") == 3, "old sentence-by-sentence cache is dropped once")
+    let reply = "Готово. Сейчас открою смету и покажу итог по материалам. Всего нужно двадцать четыре пачки ламината, это примерно пятьдесят три тысячи рублей, и ещё подложка."
 
-    // A: живой голос; повтор — из кэша, без сервера.
+    // A: реплика — целиком, одним запросом и одним куском; повтор — готовая, без сервера.
     speechScript = ok("aaa")
-    await voice.say(two)
-    check(speechCalls.count == 2 && playedAudio.count == 2, "A: two chunks by the server voice")
-    await voice.say(two)
-    check(speechCalls.count == 2 && playedAudio.count == 4, "A: repeat from the cache")
+    var firsts = 0
+    voice.onFirstSound = { firsts += 1 }
+    await voice.say(reply)
+    check(speechCalls == [reply] && played == [Played(sound: sound("aaa", reply))], "A: the whole reply in one request and one piece")
+    check(firsts == 1 && voice.silentReason == nil && !voice.isSpeaking && !voice.unspoken, "A: one first sound, nothing left as text")
+    await voice.say(reply)
+    check(speechCalls.count == 1 && played.count == 2 && played[1] == played[0], "A: the same sound again, no server")
 
-    // B: запасной голос звучит, но в кэш не идёт.
-    speechScript = ok("bbb", fallback: true)
-    await voice.say("Новая фраза запасным голосом.")
-    await voice.say("Новая фраза запасным голосом.")
-    check(speechCalls.count == 4 && playedAudio.count == 6, "B: fallback voice is not cached")
+    // B: чужой голос старого сервера не играем: спрашиваем ещё раз — голос помощника у сервера уже готов.
+    nonisolated(unsafe) var asked = 0
+    speechScript = { asked += 1; return try (asked == 1 ? ok("zzz", fallback: true) : ok("aaa"))($0) }
+    await voice.say("Долгий ответ старого сервера.")
+    check(asked == 2 && played.last == Played(sound: sound("aaa", "Долгий ответ старого сервера.")), "B: another voice is never played, the assistant's one is")
+    speechScript = ok("zzz", fallback: true)
+    let b = played.count
+    await voice.say("Только чужой голос.")
+    check(played.count == b && voice.unspoken && voice.silentReason != nil, "B: only another voice → text")
+    speechScript = ok("aaa")
+    await voice.say("Снова голос помощника.")
+    check(played.count == b + 1 && voice.silentReason == nil, "B: the next reply speaks")
 
-    // C: сервер сменил голос помощника — после первой новой фразы прежние из кэша не звучат.
-    speechScript = ok("ccc")
-    await voice.say("Совсем новая фраза.")
-    check(speechCalls.count == 5, "C: new phrase asks the server")
-    let before = speechCalls.count
-    await voice.say(two)
-    check(speechCalls.count == before + 2, "C: old voice's phrases are not served after the voice changed")
-    await voice.say(two)
-    check(speechCalls.count == before + 2, "C: new voice's phrases are cached")
+    // C: сервер сменил голос (или его настройки) — метка пришла до первой фразы: прежние готовые фразы не звучат ни разу.
+    speechScript = ok("bbb")
+    SpeechCache.update(["female": "bbb", "male": "mmm"], language: "ru")
+    let c = speechCalls.count
+    await voice.say(reply)
+    check(speechCalls.count == c + 1 && played.last == Played(sound: sound("bbb", reply)), "C: a phrase of the old voice does not play even once")
+    check(SpeechCache.streams, "C: a server with labels streams")
 
-    // D: мгновенный сбой — ещё одна попытка, голос тот же.
-    var first = true
+    // D: связь моргнула посреди фразы: сервер отдаёт тот же звук с начала — продолжаем с того же места, без повтора.
+    asked = 0
     speechScript = { text in
-        if first { first = false; throw AssistantClientError.server(status: 500, message: "") }
-        return try ok("ccc")(text)
+        asked += 1
+        let all = cut(sound("bbb", text))
+        return AssistantSpeechAudio(voice: "bbb", fallback: false, chunks: asked == 1 ? stream(Array(all.prefix(2)), breaks: true) : stream(cut(sound("bbb", text), 333)))
     }
-    let d = speechCalls.count, dp = playedAudio.count
-    await voice.say("Фраза с осечкой.")
-    check(speechCalls.count == d + 2 && playedAudio.count == dp + 1, "D: one quick retry keeps the server voice")
-
-    // H: разговор начал запасной голос сервера (голос помощника молчал) — им разговор и продолжается, даже когда голос
-    // помощника вернулся: сервер получает метку голоса разговора, фразы голоса помощника из кэша не звучат.
-    func voiced(_ tag: String, from start: Int) -> Bool { playedAudio[start...].allSatisfy { $0.starts(with: Data(tag.utf8)) } }
-    voice.conversationEnded()
-    speechScript = ok("fff", fallback: true)
-    let h = speechCalls.count, hp = playedAudio.count
-    await voice.say("Секунду. Открываю раздел с материалами и считаю итог.")
-    check(playedAudio.count == hp + 2 && voiced("fff", from: hp) && speechPrefers[h...].allSatisfy { $0 == nil }, "H: a conversation may start with the fallback voice")
-    speechVoiceScript = { text, prefer in try (prefer == "fff" ? ok("fff", fallback: true) : ok("ccc"))(text) }
-    let h2 = speechCalls.count, hp2 = playedAudio.count
-    await voice.say(two)
-    check(speechCalls.count == h2 + 2 && speechPrefers[h2...].allSatisfy { $0 == "fff" } && playedAudio.count == hp2 + 2 && voiced("fff", from: hp2),
-          "H: the conversation keeps its voice; cached phrases of another voice do not play")
-    // Новый разговор — снова голос помощника (готовые фразы — из кэша, без сервера).
-    voice.conversationEnded()
-    let h3 = speechCalls.count, hp3 = playedAudio.count
-    await voice.say(two)
-    check(speechCalls.count == h3 && playedAudio.count == hp3 + 2 && voiced("ccc", from: hp3), "H: the next conversation starts with the assistant's voice")
-    // Посреди ответа голос разговора осёкся и сказал запасной — дальше разговор идёт им, без возврата туда‑обратно.
-    speechVoiceScript = { text, prefer in
-        try (prefer == "ggg" || text.hasPrefix("Второе") ? ok("ggg", fallback: true) : ok("ccc"))(text)
+    await voice.say("Фраза, на которой моргнула связь.")
+    check(asked == 2 && played.last == Played(sound: sound("bbb", "Фраза, на которой моргнула связь.")), "D: continues the same take without a repeat or a gap")
+    let kept = speechCalls.count
+    await voice.say("Фраза, на которой моргнула связь.")
+    check(speechCalls.count == kept, "D: the restored phrase is kept whole")
+    // Старый сервер озвучил заново — другой дубль: не приклеиваем, остаток текстом.
+    asked = 0
+    speechScript = { text in
+        asked += 1
+        let take = Data("take\(asked)".utf8) + sound("bbb", text)
+        return AssistantSpeechAudio(voice: "bbb", fallback: false, chunks: asked == 1 ? stream(Array(cut(take).prefix(2)), breaks: true) : stream(cut(take)))
     }
-    await voice.say("Первое предложение ответа. Второе предложение ответа, которое длиннее первого.")
-    let h4 = speechCalls.count, hp4 = playedAudio.count
-    await voice.say("Следующий ответ в том же разговоре.")
-    check(speechPrefers[h4...].allSatisfy { $0 == "ggg" } && playedAudio.count == hp4 + 1 && voiced("ggg", from: hp4), "H: after a switch the conversation keeps the new voice")
-    speechVoiceScript = nil
-    voice.conversationEnded()
+    await voice.say("Другой дубль.")
+    check(asked == 2 && played.last?.sound.count == 1_400 && voice.unspoken && voice.silentReason != nil, "D: another take is not glued on, the rest is text")
+    speechScript = ok("bbb")
+    await voice.say("Дальше всё как обычно.")
 
-    // F: без связи — звучат только готовые фразы тем же живым голосом, без сервера; новые — текстом. Голоса iPhone нет.
-    speechScript = ok("ccc")
-    let f = speechCalls.count, fp = playedAudio.count
-    await voice.sayOffline(two)
-    check(speechCalls.count == f && playedAudio.count == fp + 2 && voice.silentReason == nil, "F: offline → cached phrases by the live voice")
+    // «once» — голос тот же, но не ровный (провайдер не принял настройки): звучит, но не хранится.
+    speechScript = ok("bbb", keep: false)
+    await voice.say("Не хранить.")
+    let once = speechCalls.count
+    await voice.say("Не хранить.")
+    check(speechCalls.count == once + 1, "a phrase marked «once» is not kept")
+
+    // F: без связи — готовые фразы звучат, новые — текстом, сервер не ждём.
+    speechScript = ok("bbb")
+    let f = speechCalls.count, fp = played.count
+    await voice.sayOffline(reply)
+    check(speechCalls.count == f && played.count == fp + 1 && voice.silentReason == nil, "F: offline → a ready phrase by the same voice")
     await voice.sayOffline("Без связи понимаю простые команды.")
-    check(speechCalls.count == f && playedAudio.count == fp + 2 && voice.revealed == voice.caption.count && voice.silentReason == nil,
-          "F: offline → a new phrase as text, no server")
-    let f2 = playedAudio.count
-    await voice.say("Связь вернулась, говорю живым голосом.")
-    check(playedAudio.count == f2 + 1, "F: online again → live voice")
-    voice.conversationEnded()
+    check(speechCalls.count == f && played.count == fp + 1 && voice.unspoken && voice.silentReason == nil, "F: offline → a new phrase as text")
 
-    // G: сервер не ответил — остаток реплики текстом и строка «почему»; следующая реплика — снова живой голос.
-    let failing: (String) throws -> AssistantSpeechAudio = { _ in throw AssistantClientError.server(status: 500, message: "") }
-    speechScript = failing
-    let g0 = playedAudio.count
-    await voice.say("Ещё одна новая фраза.")
-    check(playedAudio.count == g0 && voice.revealed == voice.caption.count && voice.silentReason != nil && voice.notice == nil,
-          "G: failure → text with a reason")
-    speechScript = ok("ccc")
-    let gp = playedAudio.count
-    await voice.say("Реплика после осечки живым голосом.")
-    check(playedAudio.count == gp + 1 && voice.silentReason == nil, "G: one failure does not stop the live voice")
-    // Две осечки подряд — 2 минуты без ожидания сервера: готовые фразы звучат, новые — текстом.
-    speechScript = failing
+    // G: сервер не ответил — текст и причина; две реплики подряд — пауза 2 минуты; «Послушать» снимает её.
+    let down: @Sendable (String) throws -> AssistantSpeechAudio = { _ in throw AssistantClientError.server(status: 500, message: "") }
+    speechScript = down
     await voice.say("Тишина номер один.")
-    check(voice.notice == nil, "G: one failure in a row is not a pause")
+    check(played.count == fp + 1 && voice.silentReason != nil && voice.notice == nil, "G: failure → text with a reason")
     await voice.say("Молчание номер два.")
-    check(voice.notice != nil, "G: two failures in a row → pause with a notice")
-    speechScript = ok("ccc")
-    let g2 = speechCalls.count, gp2 = playedAudio.count
+    check(voice.notice != nil, "G: two in a row → a pause with a notice")
+    speechScript = ok("bbb")
+    let g = speechCalls.count, gp = played.count
     await voice.say("Пока пауза, новая фраза текстом.")
-    check(speechCalls.count == g2 && playedAudio.count == gp2 && voice.silentReason == voice.notice, "G: paused → no server wait, text with the reason")
-    await voice.say(two)
-    check(speechCalls.count == g2 && playedAudio.count == gp2 + 2, "G: paused → cached phrases still by the live voice")
-    // Новый разговор паузу не снимает: молчащий сервер не ждём по 6 с.
-    voice.conversationEnded()
-    await voice.say("Новый разговор во время паузы.")
-    check(speechCalls.count == g2, "G: the pause outlives the conversation")
-    // «Послушать» спрашивает сервер всегда; новая фраза с сервера снимает паузу.
+    check(speechCalls.count == g && voice.silentReason == voice.notice, "G: paused → no waiting for the server")
+    await voice.say(reply)
+    check(speechCalls.count == g && played.count == gp + 1, "G: paused → ready phrases still sound")
     await voice.preview()
-    check(voice.notice == nil, "G: a fresh server phrase lifts the pause")
-    // Кэш заглушки различает фразы по первым буквам: «Послушать» из кэша не должно мешать проверке отказа ниже
-    // (готовая фраза для неё — снова в кэше).
-    try? FileManager.default.removeItem(at: UserDataPaths.assistantSpeechCache)
-    let g3 = playedAudio.count
-    await voice.say("После паузы снова живой голос.")
-    check(playedAudio.count == g3 + 1 && voice.silentReason == nil, "G: live voice again after the pause")
-    await voice.say(two)
+    check(voice.notice == nil && played.count == gp + 2, "G: «Послушать» asks the server and lifts the pause")
 
-    // Ролик‑подсказка — живым голосом, даже когда «Отвечать голосом» выключено; ответы тогда — только текстом.
+    // E: нет кредитов или лимит дня — новые текстом, готовые звучат; «нет кредитов» снимает ответ помощника.
+    speechScript = { _ in throw AssistantClientError.server(status: 402, message: "") }
+    let e = speechCalls.count
+    await voice.say("Отказ сервера.")
+    check(speechCalls.count == e + 1 && voice.notice?.contains("исчерпан") == true && voice.notice?.contains("кредит") == false && voice.silentReason == voice.notice, "E: refusal → text, no retry, the reason is said")
+    await voice.say("Ещё одна новая.")
+    check(speechCalls.count == e + 1, "E: while refused the server is not asked")
+    speechScript = ok("bbb")
+    voice.serverAnswered()
+    await voice.say("Кредиты есть.")
+    check(voice.notice == nil && voice.silentReason == nil && speechCalls.count == e + 2, "E: the assistant answered → voice again")
+
+    // Выключенные ответы — только текст; ролик‑подсказка звучит всё равно.
     defaults.set(false, forKey: HumanVoice.speakKey)
-    let n = playedAudio.count, nc = speechCalls.count
-    await voice.say("Выключено — только текст.")
-    check(playedAudio.count == n && speechCalls.count == nc && voice.revealed == voice.caption.count, "answers off → text only")
-    await voice.narrate("Ролик живым голосом.")
-    check(playedAudio.count == n + 1, "narration ignores the answers setting")
+    let n = played.count
+    await voice.say("Выключено.")
+    check(played.count == n && voice.caption == "Выключено.", "answers off → text only")
     defaults.removeObject(forKey: HumanVoice.speakKey)
 
-    // Частые фразы — заранее, раз за запуск: потом звучат сразу, в том числе без связи.
-    let w = speechCalls.count
-    voice.warmUp([(text: "Секунду…", emotion: nil), (text: "Всегда рада помочь!", emotion: "good")])
-    // Обе фразы спрошены у сервера, и ответ записан в кэш (запись — после ответа сервера, в фоне).
-    await settle { speechCalls.count >= w + 2 && speechCalls[w..<(w + 2)].allSatisfy { cached($0, "ccc") } }
-    let wp = playedAudio.count
-    await voice.sayOffline("Всегда рада помочь!", emotion: "good")
-    check(speechCalls.count == w + 2 && playedAudio.count == wp + 1, "warm-up: phrases cached ahead, played offline")
-    voice.warmUp([(text: "Секунду…", emotion: nil)])
-    try? await Task.sleep(for: .milliseconds(100))
-    check(speechCalls.count == w + 2, "warm-up: once per launch")
+    // Перебили: реплика кончается сразу, звук следующей — её собственный.
+    nonisolated(unsafe) var hold = true
+    speechScript = { text in
+        guard text.contains("долго") else { return try ok("bbb")(text) }
+        return AssistantSpeechAudio(voice: "bbb", fallback: false, chunks: AsyncThrowingStream { out in
+            out.yield(cut(sound("bbb", text))[0])
+            Task { while hold { try? await Task.sleep(for: .milliseconds(5)) }; out.finish() }
+        })
+    }
+    let long = Task { await voice.say("Говорю долго.") }
+    await settle { voice.isSounding }
+    voice.stop()
+    await long.value
+    check(!voice.isSpeaking && voice.level == 0, "interrupted: silence at once")
+    await voice.say("Новый ответ.")
+    hold = false
+    check(played.last == Played(sound: sound("bbb", "Новый ответ.")), "interrupted: the next reply is clean")
 
-    // E: голос на сегодня исчерпан (402 — прежний сервер) — новые фразы текстом, готовые — тем же живым голосом. О кредитах
-    // за голос не говорим: ответ вслух входит в вопрос.
-    voice.conversationEnded()
-    speechScript = { _ in throw AssistantClientError.server(status: 402, message: "") }
-    let e = playedAudio.count, ec = speechCalls.count
-    await voice.preview()
-    check(playedAudio.count == e && speechCalls.count - ec <= 2, "E: refusal → text, no retry")
-    // Вторую фразу «Послушать» спрашивают заранее, вместе с первой. Её запрос мог уйти до отмены, а на загруженной
-    // машине дойти до сервера уже после preview() — он не в счёт. Запросов других фраз при отказе быть не должно.
-    let previewed = voice.caption
-    func asked(since start: Int) -> [String] { speechCalls[start...].filter { !previewed.contains($0) } }
-    let c2 = speechCalls.count, p2 = playedAudio.count
-    await voice.say(two)
-    check(asked(since: c2).isEmpty && playedAudio.count == p2 + 2, "E: while refused, cached phrases still play by the live voice")
-    await voice.say("Отказ: новая фраза.")
-    check(asked(since: c2).isEmpty && voice.notice?.contains("исчерпан") == true && voice.notice?.contains("кредит") == false && voice.silentReason == voice.notice,
-          "E: new phrases as text; the panel and settings say why")
-    // Сервер помощника снова ответил (ответ оплачен — значит, и озвучку есть чем оплатить): живой голос снова.
-    speechScript = ok("ccc")
-    voice.serverAnswered()
-    let e3 = playedAudio.count
-    await voice.say("Кредиты есть, снова живой голос.")
-    check(playedAudio.count == e3 + 1 && voice.notice == nil && voice.silentReason == nil, "E: after the assistant answered, the live voice is back")
-    // Лимит озвучки на день ответ помощника не снимает.
+    // Звонок: речь — в его движке; кончился — снова в своём, а не заговорит в остановленном.
+    let call = AVAudioEngine()
+    try? call.start()
+    voice.join(call)
+    let sessions = VoiceSession.shared.log.count
+    await voice.say("Слово в звонке.")
+    check(VoiceSession.shared.log.count == sessions && played.last == Played(sound: sound("bbb", "Слово в звонке.")), "call: the session is not touched")
+    call.stop()
+    let still = played.count
+    await voice.say("Движок звонка стоит.")
+    check(played.count == still && voice.unspoken, "call: the engine stopped → text, not another path")
+    // Звук не открыл телефон, а не сервер подвёл: сколько бы раз ни повторилось — сервер не «отдыхает» две минуты.
+    for word in ["Раз.", "Два.", "Три."] { await voice.say(word) }
+    check(voice.notice == nil && voice.silentReason != nil, "call: no sound on the phone is not the server's failure")
+    voice.leave()
+    await voice.say("После звонка.")
+    check(played.count == still + 1 && VoiceSession.shared.log.count > sessions, "after the call: own engine again")
+
+    // Длинная реплика — крупными частями по концу предложения, следующая — тем же голосом и в той же реплике плеера.
+    let sentence = "Сначала выровняйте стены по маякам, потом загрунтуйте их и дайте высохнуть сутки. "
+    let book = String(repeating: sentence, count: 14).trimmingCharacters(in: .whitespaces)
+    let l = speechCalls.count
+    await voice.say(book)
+    check(speechCalls.count == l + 2 && speechCalls[l...].allSatisfy { $0.count <= SpeechChunker.limit && $0.hasSuffix(".") } && played.last?.files == 2, "a very long reply: two large parts, one talk")
+
+    // Частые фразы — заранее, раз за запуск; громкость голоса запоминается.
+    let w = speechCalls.count
+    voice.warmUp(["Секунду…", "Готово."])
+    await settle { speechCalls.count == w + 2 }
+    try? await Task.sleep(for: .milliseconds(150))
+    voice.warmUp(["Секунду…"])
+    let wp = played.count
+    await voice.sayOffline("Готово.")
+    check(speechCalls.count == w + 2 && played.count == wp + 1, "ready phrases are fetched ahead once")
+    check(abs(SpeechLoudness.usual("bbb", voice: "female") + 14) < 0.7 && SpeechLoudness.usual("new", voice: "male") == -16.1, "the usual loudness is learned per voice")
+
+    // Лимит дня ответ помощника не снимает — до получаса только готовые фразы.
     speechScript = { _ in throw AssistantClientError.server(status: 429, message: "") }
-    await voice.say("Лимит дня исчерпан.")
+    await voice.say("Лимит дня.")
     voice.serverAnswered()
-    speechScript = ok("ccc")
-    let e4 = speechCalls.count
-    await voice.say("Сверх лимита ещё фраза.")
-    check(asked(since: e4).isEmpty && voice.notice != nil && voice.notice?.contains("кредит") == false,
-          "E: the daily limit is not lifted by an assistant answer")
+    speechScript = ok("bbb")
+    let limited = speechCalls.count
+    await voice.say("Сверх лимита.")
+    check(voice.notice != nil && speechCalls.count == limited, "E: the daily limit is not lifted by an answer")
 }
 await run()
-try? FileManager.default.removeItem(at: UserDataPaths.assistantSpeechCache)
+try? FileManager.default.removeItem(at: folder)
 print("passed \(passed)")
 if failures > 0 { print("failed \(failures)"); exit(1) }
