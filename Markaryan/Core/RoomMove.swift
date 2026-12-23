@@ -133,7 +133,8 @@ struct RoomMove {
                 home.schedule += part.schedule
                 target.works = home
             }
-            move.moved.formUnion((tasks.map(\.id) + part.schedule.map(\.id) + part.remarks.map(\.id) + part.acts.map(\.id)).map(\.uuidString))
+            let carried = [tasks.map(\.id), part.schedule.map(\.id), part.remarks.map(\.id), part.acts.map(\.id)]
+            for ids in carried { move.moved.formUnion(ids.map(\.uuidString)) }
             move.numbers = Dictionary(part.remarks.map { ($0.id, $0.number) }, uniquingKeysWith: { first, _ in first })
             move.count = Count(remarks: part.remarks.count, acts: part.acts.count, tasks: tasks.count + part.schedule.count)
             move.carryBudget(from: &source.budgetItems, to: &target.budgetItems)
@@ -191,17 +192,21 @@ struct RoomMove {
 
     private mutating func remember(_ object: ProjectWorkspace) {
         let works = object.works ?? ObjectWorks()
-        let lists = [object.floorPlans.map(\.id), object.tasks.map(\.id), object.projectPhotos.map(\.id), works.schedule.map(\.id), works.remarks.map(\.id),
-                     works.acts.map(\.id)].map { $0.map(\.uuidString) } + [object.budgetItems.map(\.id)]
-        for list in lists { for (place, id) in list.enumerated() { places[id] = place } }
+        let lists = [object.floorPlans.map(\.id), object.tasks.map(\.id), object.projectPhotos.map(\.id),
+                     works.schedule.map(\.id), works.remarks.map(\.id), works.acts.map(\.id)]
+        for list in lists { for (place, id) in list.enumerated() { places[id.uuidString] = place } }
+        for (place, line) in object.budgetItems.enumerated() { places[line.id] = place }
     }
 
     /// Записи объекта, привязанные к комнате по номеру.
     private static func records(of room: UUID, in object: ProjectWorkspace) -> Set<String> {
         var works = object.works ?? ObjectWorks()
         let part = works.take(room: room)
-        let ids = object.tasks.filter { $0.roomID == room }.map(\.id) + object.projectPhotos.filter { $0.roomID == room }.map(\.id)
-        return Set((ids + part.remarks.map(\.id) + part.acts.map(\.id)).map(\.uuidString))
+        var ids = object.tasks.filter { $0.roomID == room }.map(\.id)
+        ids += object.projectPhotos.filter { $0.roomID == room }.map(\.id)
+        ids += part.remarks.map(\.id)
+        ids += part.acts.map(\.id)
+        return Set(ids.map(\.uuidString))
     }
 
     /// На что ссылается запись: все номера в ней. Новые списки и поля найдутся сами.
@@ -307,7 +312,8 @@ extension ShoppingList {
         return true
     }
 
-    /// Такая позиция здесь уже есть — складываем нужное и купленное; иначе — как приехала.
+    /// Такая позиция здесь уже есть — складываем нужное и купленное; иначе — как приехала. Фасовка бывает разной: две
+    /// канистры по 10 л — это четыре по 5 л, и цена у них своя, а потраченное от переезда не меняется.
     private mutating func receive(_ item: ShoppingItem, share: Double, of key: String) {
         guard let index = items.firstIndex(where: { $0.key == item.key }) else {
             var next = item
@@ -316,18 +322,22 @@ extension ShoppingList {
             return
         }
         var own = items[index]
+        let ratio = own.fixedPacks != nil && item.fixedPacks != nil ? 1 : item.packSize / own.packSize
+        let bought = own.isBought || item.isBought, spent = own.spent + item.spent
         // Число вписали руками хоть в одной — складываем то, что собирались купить; иначе считает расчёт.
         let typed = own.custom || own.manualCount != nil || item.manualCount != nil
-        let count = own.buyCount(reserve: reserve) + item.buyCount(reserve: reserve)
-        let bought = own.isBought || item.isBought
+        var count = own.buyCount(reserve: reserve) + item.buyCount(reserve: reserve) * ratio
+        if own.package != nil || own.fixedPacks != nil { count = (count - 1e-6).rounded(.up) }
         own.custom = false
         own.contributions[key] = share
         own.recalculate()
         own.manualCount = typed ? count : nil
-        own.boughtCount += item.boughtCount
+        own.boughtCount += item.boughtCount * ratio
         own.spentRecorded += item.spentRecorded
-        own.actualPrice = own.actualPrice ?? item.actualPrice
-        own.plannedPrice = own.plannedPrice ?? item.plannedPrice
+        own.actualPrice = own.actualPrice ?? item.actualPrice.map { $0 / ratio }
+        own.plannedPrice = own.plannedPrice ?? item.plannedPrice.map { $0 / ratio }
+        // Покупали по разным ценам — средняя.
+        if spent > 0, own.boughtCount > 1e-9, abs(own.spent - spent) >= 0.01 { own.actualPrice = spent / own.boughtCount }
         own.boughtAt = own.boughtAt ?? item.boughtAt
         own.barcodes += item.barcodes.filter { !own.barcodes.contains($0) }
         if own.note.isEmpty { own.note = item.note }
@@ -338,6 +348,13 @@ extension ShoppingList {
 }
 
 private extension ShoppingItem {
+    /// Сколько в одной единице покупки: 10 — в канистре на 10 л, 1 — у того, что берут без упаковки.
+    var packSize: Double {
+        if let size = package?.size, size > 0 { return size }
+        if let packs = fixedPacks, packs > 0, quantity > 0 { return quantity / Double(packs) }
+        return 1
+    }
+
     /// Доля одной комнаты — отдельной позицией: её ещё предстоит купить.
     func part(_ share: Double, of source: String) -> ShoppingItem {
         var part = ShoppingItem(key: key, name: name, unit: unit, quantity: quantity, contributions: [source: share], package: package,

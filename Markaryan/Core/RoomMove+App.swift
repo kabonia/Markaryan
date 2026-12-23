@@ -57,9 +57,9 @@ extension AppStore {
         guard let move = RoomMove.perform(planID, from: &from, to: &to, everything: everything, copy: Self.copiedPhotoFile) else { return nil }
         DataLedger.move(files, to: target)
         EngineeringSettings.hand(room: planID, from: source, to: target)
-        let shopping = everything ? handOverShopping(planID, from: source, to: to) : nil
         store(from, to, spare: move.spareFiles)
-        return MovedRoom(move: move, files: files, shopping: shopping)
+        // Закупка — после объектов: снимок объекта может нести с собой и прежний список.
+        return MovedRoom(move: move, files: files, shopping: everything ? handOverShopping(planID, from: source, to: to) : nil)
     }
 
     /// «Отменить» перенос: комната и её записи — на прежних местах, файлы и закупка — у прежнего объекта.
@@ -69,17 +69,16 @@ extension AppStore {
               let spare = move.undo(from: &from, to: &to, copy: Self.copiedPhotoFile) else { return }
         DataLedger.move(moved.files, to: move.source)
         EngineeringSettings.hand(room: move.room, from: move.target, to: move.source)
-        if let shopping = moved.shopping {
-            let store = ShoppingListStore(), a = move.source.uuidString, b = move.target.uuidString
-            if store.load(a) == shopping.after.from, store.load(b) == shopping.after.to {
-                store.put(shopping.before.from, for: a)
-                store.put(shopping.before.to, for: b)
-            } else {
-                // Закупку успели поправить — возвращаем только то, что относится к комнате.
-                _ = handOverShopping(move.room, from: move.target, to: to)
-            }
-        }
         store(from, to, spare: spare)
+        guard let shopping = moved.shopping else { return }
+        let lists = ShoppingListStore(), a = move.source.uuidString, b = move.target.uuidString
+        if lists.load(a) == shopping.after.from, lists.load(b) == shopping.after.to {
+            lists.put(shopping.before.from, for: a)
+            lists.put(shopping.before.to, for: b)
+        } else {
+            // Закупку успели поправить — возвращаем только то, что относится к комнате.
+            _ = handOverShopping(move.room, from: move.target, to: to)
+        }
     }
 
     // MARK: Внутреннее
@@ -152,8 +151,11 @@ extension DataDeletionCenter {
 }
 
 private extension ShoppingListStore {
+    /// nil — списка не было: остаётся пустой. Стёртый файл вернулся бы от соавтора вместе с материалами уехавшей комнаты.
     func put(_ list: ShoppingList?, for key: String) {
-        if let list { try? save(list) } else { delete(key) }
+        guard var next = list ?? load(key) else { return }
+        if list == nil { (next.items, next.sources, next.dismissed) = ([], [], [:]) }
+        try? save(next)
     }
 }
 

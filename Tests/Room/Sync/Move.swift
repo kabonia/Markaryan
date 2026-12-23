@@ -173,14 +173,23 @@ private func shoppingTests(_ cook: UUID, _ sleep: UUID) {
     same(item(here, "Плитка")?.boughtCount, item(before, "Плитка")?.boughtCount, "…и купленное тоже")
     check(there.items.isEmpty && !there.handOver(room: cook, to: &here), "Второй раз переносить нечего")
 
-    // Такая же позиция там уже есть, а здесь число вписали руками.
-    there.merge([ShoppingSourceLine(name: "Плитка белая", quantity: 5, unit: "м²")], from: ShoppingImportSource(key: ShoppingList.roomKey(UUID()), title: "Ванная"))
-    let need = (item(here, "Плитка")?.buyCount() ?? 0) + (item(there, "Плитка")?.buyCount() ?? 0)
-    here.items[here.items.firstIndex { $0.id == tile.id } ?? 0].manualCount = item(here, "Плитка")?.buyCount()
+    // Такая же позиция там уже есть, а здесь её купили и число вписали руками. Плитка у каждой комнаты своя — не складывается.
+    let bath = ShoppingImportSource(key: ShoppingList.roomKey(UUID()), title: "Ванная")
+    here.merge([ShoppingSourceLine(name: "Плитка белая", quantity: 10, unit: "м²"), ShoppingSourceLine(name: "Краска для стен", quantity: 6, unit: "л"),
+                ShoppingSourceLine(name: "Грунтовка", quantity: 20, unit: "л")], from: kitchenSource)
+    there.merge([ShoppingSourceLine(name: "Плитка белая", quantity: 5, unit: "м²"), ShoppingSourceLine(name: "Грунтовка", quantity: 5, unit: "л")], from: bath)
+    guard let primer = here.items.firstIndex(where: { $0.name == "Грунтовка" }) else { fatalError("FAIL: грунтовка") }
+    here.items[primer].manualCount = here.items[primer].buyCount()
+    here.items[primer].actualPrice = 900
+    here.setStatus(.bought, of: here.items[primer].id, now: hour(3.5))
     here.handOver(room: cook, to: &there, now: hour(4))
-    same(there.items.count { $0.name.hasPrefix("Плитка") }, 1, "Одинаковое — одной строкой")
-    same(item(there, "Плитка")?.buyCount(), need, "Купить — сколько нужно обеим комнатам")
-    check(item(there, "Плитка")?.status == .needed && item(there, "Плитка")?.boughtCount == item(before, "Плитка")?.boughtCount, "Купили не всё — остальное докупить")
+    same(there.items.count { $0.name == "Грунтовка" }, 1, "Одинаковое — одной строкой")
+    same(there.items.count { $0.name.hasPrefix("Плитка") }, 2, "…а плитка у каждой комнаты своя")
+    // Две канистры по 10 л куплены, а здесь — канистры по 5 л: из пяти четыре уже есть.
+    guard let joined = item(there, "Грунтовка"), let size = joined.package?.size else { fatalError("FAIL: канистра") }
+    same(joined.buyCount() * size, 25, "Купить — сколько нужно обеим комнатам")
+    check(joined.boughtCount * size == 20 && joined.status == .needed, "Купили не всё — остальное докупить")
+    check(abs(joined.spent - 1_800) < 0.01, "Потратили столько же")
 
     // Убрали из списка руками — на новом месте само не появится.
     here.merge([ShoppingSourceLine(name: "Клей", quantity: 25, unit: "кг")], from: kitchenSource)
