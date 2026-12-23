@@ -306,9 +306,23 @@ actor RoomLookShots {
         return owner(plan, design, dark: dark) + "-\(room)-" + look
     }
 
-    func picture(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> UIImage? {
+    private static func url(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> URL? {
+        folder?.appendingPathComponent(key(plan, design, dark: dark) + ".jpg")
+    }
+
+    /// Готовый снимок — сразу, не дожидаясь, пока дорисуются другие комнаты; нет его — в очередь.
+    nonisolated func picture(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) async -> UIImage? {
+        let ready = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            Self.url(plan, design, dark: dark).flatMap { UIImage(contentsOfFile: $0.path) }
+        }.value
+        if let ready { return ready }
+        return await draw(plan, design, dark: dark)
+    }
+
+    private func draw(_ plan: FloorPlan, _ design: DesignProposal?, dark: Bool) -> UIImage? {
         guard !Task.isCancelled else { return nil }
-        let url = Self.folder?.appendingPathComponent(Self.key(plan, design, dark: dark) + ".jpg")
+        let url = Self.url(plan, design, dark: dark)
+        // Пока ждали очереди, его уже нарисовали.
         if let url, let ready = UIImage(contentsOfFile: url.path) { return ready }
         guard plan.bounds.maxX - plan.bounds.minX > 0.3, plan.bounds.maxY - plan.bounds.minY > 0.3 else { return nil }
         let night = UIColor(Theme.panel).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))

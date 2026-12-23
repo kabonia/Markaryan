@@ -279,7 +279,8 @@ struct PlanMeasurementsView: View {
                     .accessibilityHint(Text("Изменить размеры"))
             }
         }
-        .sheet(isPresented: $editing) { NavigationStack { PlanEditorView(planID: plan.id) } }
+        // Своя цепочка мест: «Сколько купить» из правки ляжет в этом же окне, а не под ним.
+        .sheet(isPresented: $editing) { NavigationStack { PlaceStep { PlanEditorView(planID: plan.id) } } }
         .navigationTitle("Все размеры").helperScreen("Все размеры")
         .navigationBarTitleDisplayMode(.inline)
     }
