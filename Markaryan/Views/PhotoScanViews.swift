@@ -1176,7 +1176,7 @@ struct PhotoModelView: View {
         .confirmationDialog("Удалить 3D‑модель?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { PhotoScanStore.delete(item.id); onChange(); dismiss() }
         } message: {
-            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
+            Text(DataDeletion.paidStays.tr)
         }
         .confirmationDialog("Вернуть модель, какой она была до правки?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Вернуть исходную") { restoreOriginal() }

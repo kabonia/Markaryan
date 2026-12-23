@@ -55,7 +55,7 @@ struct FloorPlansView: View {
             Button("Удалить", role: .destructive) { if let plan = planToDelete { withAnimation { store.deletePlan(plan) } }; planToDelete = nil }
             Button("Отмена", role: .cancel) { planToDelete = nil }
         } message: {
-            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
+            Text(DataDeletion.paidStays.tr)
         }
         .alert("Переименовать комнату", isPresented: Binding(get: { planToRename != nil }, set: { if !$0 { planToRename = nil } })) {
             TextField("Название комнаты", text: $roomName)

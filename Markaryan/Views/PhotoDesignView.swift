@@ -125,7 +125,7 @@ struct PhotoDesignView: View {
                 confirmDelete = nil
             }
         } message: {
-            Text("Оплаченное останется в «Профиль → История кредитов → Оплаченные».")
+            Text(DataDeletion.paidStays.tr)
         }
         .sheet(item: $shareFile) { file in ActivityShareSheet(items: [file.url]) }
         .sheet(item: $opened) { item in NavigationStack { RenderResultView(image: item.image, title: "Дизайн".tr + " · " + (room ?? .other).title.tr) } }

@@ -1,13 +1,24 @@
 import SwiftUI
 import PhotosUI
 
-/// «Реквизиты для КП»: the person's company in the header of commercial proposals instead of «СтройПлан 3D».
+/// «Имя и реквизиты»: как к вам обращаться и чьё имя стоит в шапке предложений, договоров и актов.
 struct ProposalProfileView: View {
     @ObservedObject private var store = ProposalProfileStore.shared
     @State private var logoItem: PhotosPickerItem?
+    /// Имя — одно на приложение: приветствие, плитка в шапке, Ника.
+    @AppStorage(MaketUserName.key) private var ownName = ""
 
     var body: some View {
         MaketForm {
+            Section {
+                TextField("Имя", text: $ownName).textContentType(.givenName).submitLabel(.done).font(.headline)
+                    .onSubmit { ownName = UserName.clean(ownName) }
+            } header: {
+                Text("Как к вам обращаться?")
+            } footer: {
+                Text("Видно только на этом iPhone. Ниже — данные для документов, их можно не заполнять.")
+            }
+
             Section {
                 HStack(spacing: 14) {
                     Group {
@@ -26,7 +37,7 @@ struct ProposalProfileView: View {
                             Text(store.logo == nil ? "Добавить логотип" : "Заменить логотип")
                         }
                         if store.logo != nil {
-                            Button("Убрать логотип", role: .destructive) { store.setLogo(nil) }.font(.footnote)
+                            Button("Убрать логотип", role: .destructive) { store.setLogo(nil) }.font(.subheadline).buttonStyle(.borderless)
                         }
                     }
                 }
@@ -92,10 +103,11 @@ struct ProposalProfileView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .scrollContentBackground(.hidden)
-        .background { MeshBackground() }
+        .screenBackground()
         .tint(Theme.accent)
-        .navigationTitle("Реквизиты для КП")
+        .navigationTitle(Text("Имя и реквизиты"))
+        .helperScreen("Имя и реквизиты")
+        .onDisappear { ownName = UserName.clean(ownName) }
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: logoItem) { _, item in
             guard let item else { return }

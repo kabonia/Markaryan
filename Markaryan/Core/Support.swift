@@ -111,7 +111,7 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
     /// Новое обращение. Возвращает созданное или nil (текст ошибки — в `error`). `screen` — экран для менеджера
     /// (по умолчанию тот, что открыт сейчас).
     func create(topic: String, feature: String?, text: String, contact: String, photo: UIImage?, screen: String? = nil) async -> SupportTicket? {
-        let place = String((screen ?? HelperCenter.shared.screen).prefix(80))
+        let place = String((screen ?? HelperCenter.shared.workScreen).prefix(80))
         var body: [String: Any] = ["topic": topic, "text": text, "contact": contact, "screen": place,
                                    "appVersion": Brand.appVersion, "device": UIDevice.current.model, "language": AppLanguage.code]
         if let feature { body["feature"] = feature }
@@ -120,10 +120,24 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
         let attachment = await operationNote()
         body["operation"] = attachment
         body["text"] = String((text + "\n\n" + attachment).prefix(2000))
-        let ticket = await post("v1/support/tickets", body)
-        if let ticket { upsert(ticket); markSeen(ticket) }
+        var ticket = await post("v1/support/tickets", body)
+        if ticket == nil { ticket = await landed(text) }
+        if let ticket { error = nil; upsert(ticket); markSeen(ticket) }
         return ticket
     }
+
+    /// Ответ сервера потерялся, а письмо дошло (связь пропала на полпути): вторым обращением его не шлём.
+    private func landed(_ text: String, in id: String? = nil) async -> SupportTicket? {
+        await refresh()
+        let start = Self.letters(text)
+        return tickets.first { ticket in
+            guard id == nil || ticket.id == id, let last = ticket.messages.last(where: { !$0.isManager }) else { return false }
+            guard let date = last.date, abs(date.timeIntervalSinceNow) < 180 else { return false }
+            return Self.letters(last.text).hasPrefix(start)
+        }
+    }
+
+    private static func letters(_ text: String) -> String { String(text.filter { $0.isLetter || $0.isNumber }.prefix(80)) }
 
     /// «Приложено: операция 13:01 · −4 кредита («Примерка»), версия 3.2 (180)» — без фото и цен.
     func operationNote() async -> String {
@@ -139,7 +153,10 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
     func reply(_ ticket: SupportTicket, text: String, photo: UIImage?) async -> Bool {
         var body: [String: Any] = ["text": text]
         if let jpeg = photo.flatMap(Self.jpeg) { body["photo"] = jpeg.base64EncodedString() }
-        guard let updated = await post("v1/support/tickets/\(ticket.id)/messages", body) else { return false }
+        var updated = await post("v1/support/tickets/\(ticket.id)/messages", body)
+        if updated == nil { updated = await landed(text, in: ticket.id) }
+        guard let updated else { return false }
+        error = nil
         upsert(updated); markSeen(updated)
         return true
     }
@@ -179,6 +196,26 @@ struct SupportTicket: Decodable, Identifiable, Equatable {
             if let data = resized.jpegData(compressionQuality: quality), data.count < 1_400_000 { return data }
         }
         return nil
+    }
+}
+
+/// Недописанное «Написать нам»: закрыли окно — текст ждёт; отправили — стёрся.
+struct SupportDraft: Codable {
+    var topic: String
+    var feature: String?
+    var text: String
+
+    static let key = "support.draft"
+    /// Как связаться — одно на все обращения: второй раз не набирать.
+    static let contactKey = "support.contact"
+
+    static func read() -> SupportDraft? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(SupportDraft.self, from: $0) }
+    }
+
+    static func keep(_ draft: SupportDraft?) {
+        guard let draft, let data = try? JSONEncoder().encode(draft) else { UserDefaults.standard.removeObject(forKey: key); return }
+        UserDefaults.standard.set(data, forKey: key)
     }
 }
 

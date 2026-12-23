@@ -1,186 +1,365 @@
 import SwiftUI
 import PhotosUI
 
-/// «Поддержка» (Профиль → Поддержка): сверху «Помощник поддержки» — ИИ ответит сразу, 24/7; ниже — оператор (живой
-/// человек, обращения и переписка; менеджер получает их в Telegram).
+// MARK: - «Помощь и видеоуроки» и «Написать нам»
+// Одна страница помощи: поиск, вопрос Нике, видеоуроки, инструкции, частые вопросы (ответ раскрывается на месте, под ним — кнопка,
+// которая сразу открывает нужное) и ваши обращения. Внизу всегда «Написать оператору» — живой человек. Слова вопросов —
+// Core/HelpContent.swift, инструкции — HelpGuides.swift, обращения — Core/Support.swift.
+
+/// «Помощь». С темой (пришли из ошибки — «Сообщить о проблеме») — сразу форма обращения.
 struct SupportView: View {
-    @ObservedObject private var support = SupportCenter.shared
-    @State private var composing = false
-    /// Обращение с темой (из «Сообщить о проблеме») открывается само один раз — после загрузки обращений.
-    @State private var autoOpened = false
-    /// Вопрос из подсказки под карточкой помощника ("" — просто открыть чат).
-    @State private var ask: String?
-    @State private var history = false
-    @State private var composeTopic = "broken"
-    @State private var composeFeature: String?
     var presetTopic: String? = nil
     var presetFeature: String? = nil
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                nikaRow.maketAppear(0)
-                Text("Частая проблема? Нажмите — откроется то, что поможет.")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                topicGrid.maketAppear(1)
-                sectionTitle("Нужен человек?")
-                Button { compose(topic: presetTopic ?? "broken", feature: presetFeature) } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "headphones").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
-                            .frame(width: 44, height: 44).background(Theme.panelRaised, in: MaketPlate())
-                            .symbolEffect(.bounce, value: support.unread)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Написать оператору").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text("ответ обычно за 2 часа · 9:00–21:00").font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        Spacer(minLength: 6)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                    }
-                    .padding(14)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                    .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-                }
-                .buttonStyle(PressScaleStyle(scale: 0.98))
-
-                if support.tickets.isEmpty {
-                    if support.loading { ProgressView().frame(maxWidth: .infinity).padding(.top, 20) }
-                } else {
-                    sectionTitle("Мои обращения")
-                    VStack(spacing: 0) {
-                        ForEach(support.tickets) { ticket in
-                            NavigationLink { SupportTicketView(ticketID: ticket.id) } label: { ticketLine(ticket) }
-                                .buttonStyle(.plain)
-                            if ticket.id != support.tickets.last?.id { Divider().overlay(Theme.hairline).padding(.leading, 14) }
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                    .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-                }
-
-                HStack(alignment: .firstTextBaseline) {
-                    sectionTitle("Частые вопросы")
-                    Spacer()
-                    NavigationLink { MaketCapabilitiesView() } label: {
-                        Text("Все функции").font(.subheadline.weight(.semibold)).maketWordLink()
-                    }
-                }
-                VStack(spacing: 0) {
-                    ForEach(Self.faq, id: \.self) { question in
-                        Button { Haptics.tap(); ask = question.tr } label: {
-                            MaketProfileRow(symbol: "questionmark.circle", title: question)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 4)
-                .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-            }
-            .padding(16)
-            .readableWidth()
+        if let presetTopic {
+            SupportComposeView(topic: presetTopic, feature: presetFeature)
+        } else {
+            HelpScreen()
         }
-        .scrollIndicators(.hidden)
-        .background { MeshBackground() }
-        .navigationTitle("Поддержка")
-        // Пришли с плашки ошибки — сразу форма обращения, без памятки поверх.
-        .featureIntro(.support, auto: presetTopic == nil)
+    }
+}
+
+private struct HelpScreen: View {
+    @EnvironmentObject private var store: AppStore
+    @ObservedObject private var support = SupportCenter.shared
+    @ObservedObject private var billing = BillingCenter.shared
+    @Environment(\.openPlace) private var open
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var query = ""
+    /// Вопрос Нике ("" — просто открыть чат).
+    @State private var ask: String?
+    @State private var lesson: ShowcaseItem?
+    @State private var opened: String?
+    @State private var allGuides = false
+    @State private var scanHelp = false
+    @State private var greeting = false
+    @State private var overview = false
+    @State private var hintsBack = false
+
+    private var needle: String { query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    private var searching: Bool { !needle.isEmpty }
+
+    private func hit(_ texts: [String]) -> Bool {
+        guard searching else { return true }
+        let text = texts.flatMap { [$0, $0.tr] }.joined(separator: " ").lowercased()
+        return needle.split(separator: " ").allSatisfy { text.contains($0) }
+    }
+
+    private var lessons: [ShowcaseItem] {
+        HelpGuide.lessonIDs.compactMap { id in ShowcaseItem.all.first { $0.id == id } }.filter { hit([$0.name, $0.why]) }
+    }
+    private var guides: [HelpGuide] { HelpGuide.all.filter { hit([$0.title, $0.item?.name ?? "", $0.item?.why ?? ""]) } }
+    private var questions: [HelpContent.Question] { HelpContent.find(query) }
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HelpSearchField(text: $query, prompt: "Смета, скан, кредиты…")
+                    if !searching {
+                        nika
+                        troubles(reader)
+                    }
+                    found
+                    if !searching {
+                        around
+                        SupportTicketsCard()
+                    }
+                }
+                .padding(16)
+                .readableWidth(720)
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .screenBackground()
+        .maketPinned {
+            PrimaryButton(title: "Написать оператору", icon: "bubble.left.fill") { open(.support) }
+            Text(HelpContent.operatorHours.tr).font(.footnote).foregroundStyle(Theme.muted)
+        }
+        .navigationTitle(Text("Помощь"))
         .navigationBarTitleDisplayMode(.inline)
+        .helperScreen("Помощь")
         .refreshable { await support.refresh() }
-        .task {
-            await support.refresh()
-            if presetTopic != nil && support.tickets.isEmpty && !autoOpened {
-                autoOpened = true
-                compose(topic: presetTopic ?? "broken", feature: presetFeature)
-            }
-        }
+        .task { await support.refresh() }
         .navigationDestination(item: $ask) { question in SupportAssistantChat(question: question.isEmpty ? nil : question) }
-        .navigationDestination(isPresented: $history) { CreditsHistoryView(filter: .all) }
-        .sheet(isPresented: $composing) {
-            NavigationStack { SupportComposeView(topic: composeTopic, feature: composeFeature) }
+        .modifier(HelpLessonCover(lesson: $lesson))
+        .sheet(isPresented: $scanHelp) { ScanGuideHelpSheet(kind: .room, hasLiDAR: RoomScanView.lidarAvailable) }
+        .sheet(isPresented: $overview) { FeatureIntroSheet(intro: .home) }
+        .fullScreenCover(isPresented: $greeting) { MaketOnboardingView { greeting = false }.environmentObject(store) }
+    }
+
+    // MARK: Нике
+
+    private var nika: some View {
+        MaketActionGroup {
+            MaketActionRow(symbol: "sparkles", title: "Спросить Нику", detail: "ответит сразу", clip: "nika") { ask = "" }
+            Text(verbatim: NikaPayText.footer(billing.me?.questions)).font(.footnote).foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 12)
         }
     }
 
-    private static let faq = ["Как вернуть кредиты?", "Как дать доступ бригаде?"]
-
-    private func compose(topic: String, feature: String?) {
-        composeTopic = topic
-        composeFeature = feature
-        composing = true
-    }
-
-    private func sectionTitle(_ title: String) -> some View {
-        SectionHeader(title).padding(.top, 4)
-    }
-
-    /// «Спросить Нику — ответит сразу · знает ваш объект»: чат помощника поддержки.
-    private var nikaRow: some View {
-        Button { Haptics.tap(); ask = "" } label: {
-            HStack(spacing: 12) {
-                VoiceOrb(size: 40, listening: false, level: 0).frame(width: 48, height: 48)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Спросить Нику").font(.body.weight(.bold)).foregroundStyle(Theme.ink)
-                    HStack(spacing: 5) {
-                        LiveDot()
-                        Text("ответит сразу").font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
-                        Text("· знает ваш объект · бесплатно").font(.footnote).foregroundStyle(Theme.muted)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                }
-                Spacer(minLength: 6)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+    /// Четыре частые беды — сразу к ответу ниже, а не в форму.
+    private func troubles(_ reader: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Что‑то не так?")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 10) {
+                trouble("refund", "creditcard", "Списались кредиты", reader)
+                trouble("scan", "viewfinder", "Не работает скан", reader)
+                trouble("price", "tag", "Что сколько стоит", reader)
+                trouble("access", "person.2", "Доступ мастеру", reader)
             }
-            .padding(14)
-            .glassPanel(in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .shadow(color: Theme.cardShadow, radius: 10, x: 0, y: 5)
-        }
-        .buttonStyle(PressScaleStyle(scale: 0.98))
-        .accessibilityHint(Text("Ответит сразу, 24/7"))
-    }
-
-    /// Частые темы — сразу видны: каждая ведёт туда, где её решают.
-    private var topicGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-            topic("rublesign.circle", "Списались кредиты") { history = true }
-            topic("viewfinder", "Не работает скан") { compose(topic: "broken", feature: "Скан комнаты") }
-            topic("creditcard", "Оплата и подписка") { compose(topic: "payment", feature: "Кредиты") }
-            topic("person.2", "Доступ бригады") { ask = "Как дать доступ бригаде?".tr }
         }
     }
 
-    private func topic(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button { Haptics.tap(); action() } label: {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).font(.subheadline.weight(.semibold))
-                Text(title.tr).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 12).frame(height: 44)
-            .glassPanel(in: MaketPlate(), chip: true)
-            .overlay(MaketPlate().strokeBorder(Theme.hairline, lineWidth: 0.75))
+    private func trouble(_ id: String, _ symbol: String, _ title: String, _ reader: ScrollViewProxy) -> some View {
+        Button {
+            Haptics.tap()
+            withAnimation(.snappy) { opened = id; reader.scrollTo("faq-" + id, anchor: .top) }
+        } label: {
+            Label(title.tr, systemImage: symbol).font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, 13).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .softCard(radius: 14)
         }
         .buttonStyle(PressScaleStyle(scale: 0.97))
     }
 
-    /// Обращение одной строкой: номер и тема, последний ответ, статус справа («новый ответ» / «решено»).
-    private func ticketLine(_ ticket: SupportTicket) -> some View {
-        let unread = support.isUnread(ticket)
-        return HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("№\(ticket.number) · \(ticket.topicTitle.tr)").font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(ticket.messages.last?.text ?? "").font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            Text(unread ? "новый ответ".tr : ticket.statusTitle.tr).font(.footnote.weight(.bold))
-                .foregroundStyle(unread ? Theme.onAccent : ticket.statusColor)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(unread ? AnyShapeStyle(Theme.fill) : AnyShapeStyle(ticket.statusColor.opacity(0.12)), in: MaketPlate())
+    // MARK: Уроки, инструкции, вопросы
+
+    @ViewBuilder private var found: some View {
+        if lessons.isEmpty, guides.isEmpty, questions.isEmpty {
+            MaketEmptyState(symbol: "magnifyingglass", title: "Ничего не нашлось", text: "Спросите своими словами — Ника ответит сразу.",
+                            button: "Спросить Нику", icon: "sparkles") { ask = query }
         }
-        .padding(.horizontal, 14).padding(.vertical, 11)
+        if !lessons.isEmpty { videos }
+        if !guides.isEmpty { guideList }
+        if !questions.isEmpty { faq }
+    }
+
+    private var videos: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Видеоуроки")
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(lessons) { item in
+                        Button { Haptics.tap(); lesson = item } label: { HelpLessonCard(item: item) }
+                            .buttonStyle(PressScaleStyle(scale: 0.98))
+                            .accessibilityLabel(Text(String(format: "Видеоурок: %@".tr, item.name.tr)))
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.horizontal, -16)
+        }
+    }
+
+    /// Первые пять; остальные — по кнопке, чтобы до частых вопросов не листать.
+    private var guideList: some View {
+        let short = !allGuides && !searching && guides.count > 6
+        let shown = short ? Array(guides.prefix(5)) : guides
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Инструкции")
+            MaketActionGroup {
+                ForEach(shown) { guide in guideRow(guide, last: guide.id == shown.last?.id) }
+            }
+            if short { MaketLink(String(format: "Ещё инструкции: %lld".tr, guides.count - shown.count), chevron: false) { withAnimation(.snappy) { allGuides = true } } }
+        }
+    }
+
+    /// «Как снять комнату» — живой гид по съёмке, тот же, что перед сканом; остальное — шаги.
+    @ViewBuilder private func guideRow(_ guide: HelpGuide, last: Bool) -> some View {
+        if guide.id == "room" {
+            MaketActionRow(symbol: "viewfinder", title: guide.title, separator: !last, clip: guide.clip) { scanHelp = true }
+        } else {
+            NavigationLink { HelpGuideView(guide: guide) } label: {
+                MaketActionRowLabel(symbol: "list.number", title: guide.title, separator: !last, clip: guide.clip)
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.98))
+        }
+    }
+
+    private var faq: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Частые вопросы")
+            VStack(spacing: 0) {
+                ForEach(questions) { question in
+                    HelpAnswerRow(question: question, open: opened == question.id, last: question.id == questions.last?.id,
+                                  toggle: { withAnimation(.snappy) { opened = opened == question.id ? nil : question.id } },
+                                  follow: { follow($0) })
+                        .id("faq-" + question.id)
+                }
+            }
+            .padding(.horizontal, 14).softCard(radius: 22)
+        }
+    }
+
+    private func follow(_ place: HelpContent.Place) {
+        switch place {
+        case .scanHelp: scanHelp = true
+        case .history: open(.creditsHistory)
+        case .credits: open(.credits)
+        case .access: open(.invite)
+        case .city: open(.city)
+        case .nika: open(.nikaSettings)
+        case .data: open(.privacy)
+        case .notifications: open(.notifications)
+        }
+    }
+
+    // MARK: Освоиться
+
+    private var around: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Освоиться")
+            MaketActionGroup {
+                MaketActionRow(symbol: "map", title: "Что где находится", detail: "покажем по вкладкам за минуту", separator: true, clip: "tour") { HelperCenter.shared.startTour() }
+                MaketActionRow(symbol: "square.grid.2x2", title: "Как всё устроено", detail: "пять вкладок и что в них", separator: true) { overview = true }
+                PlaceRow(.allFunctions, "list.bullet", "Все функции", "с ценами и роликами")
+                MaketActionRow(symbol: "hand.wave", title: "Знакомство ещё раз", detail: "ролик и с чего начать", separator: true) { greeting = true }
+                MaketActionRow(symbol: "lightbulb", title: "Показать подсказки заново", detail: hintsBack ? "готово — подсказки снова появятся" : "закрытые подсказки вернутся на экраны",
+                               chevron: false) {
+                    MaketHintStore.resetAll()
+                    FeatureIntro.resetAll()
+                    Haptics.success()
+                    withAnimation(.snappy) { hintsBack = true }
+                }
+            }
+        }
+    }
+}
+
+/// Поле поиска «Помощи».
+private struct HelpSearchField: View {
+    @Binding var text: String
+    /// Русский ключ.
+    let prompt: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").font(.body.weight(.semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+            TextField(prompt.tr, text: $text).submitLabel(.search).foregroundStyle(Theme.ink)
+            if !text.isEmpty {
+                Button { withAnimation(.snappy) { text = "" } } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted).tapArea(12)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Очистить"))
+            }
+        }
+        .padding(.horizontal, 16).frame(minHeight: 52)
+        .softCard(radius: 14)
+    }
+}
+
+/// Вопрос строкой; касание раскрывает ответ здесь же, под ним — кнопка в нужное место.
+private struct HelpAnswerRow: View {
+    let question: HelpContent.Question
+    let open: Bool
+    let last: Bool
+    let toggle: () -> Void
+    let follow: (HelpContent.Place) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { Haptics.selection(); toggle() } label: {
+                HStack(spacing: 12) {
+                    Text(question.title.tr).font(.headline).foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                        .rotationEffect(.degrees(open ? 180 : 0)).accessibilityHidden(true)
+                }
+                .padding(.vertical, 12).frame(minHeight: 56)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(Text(open ? "Развёрнуто" : "Свёрнуто"))
+            if open {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(question.answer.tr).font(.body).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                    if let place = question.place, let title = question.button {
+                        MaketButton(title: title, icon: "arrow.right", primary: false) { follow(place) }
+                    }
+                }
+                .padding(.bottom, 16)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+    }
+}
+
+// MARK: - Мои обращения
+
+/// Обращения списком: номер, тема, последняя фраза и чем кончилось. Обращений нет — ничего не занимает.
+struct SupportTicketsCard: View {
+    @ObservedObject private var support = SupportCenter.shared
+
+    var body: some View {
+        if !support.tickets.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader("Мои обращения")
+                VStack(spacing: 0) {
+                    ForEach(support.tickets) { ticket in
+                        PlaceLink(place: .ticket(ticket.id)) { SupportTicketRow(ticket: ticket, unread: support.isUnread(ticket), last: ticket.id == support.tickets.last?.id) }
+                            .buttonStyle(PressScaleStyle(scale: 0.98))
+                    }
+                }
+                .padding(.horizontal, 14).softCard(radius: 22)
+            }
+        }
+    }
+}
+
+/// «Мои обращения» отдельной страницей — из чата, который открыт листом.
+struct SupportTicketsView: View {
+    @ObservedObject private var support = SupportCenter.shared
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if support.tickets.isEmpty {
+                    if support.loading {
+                        SkeletonBlock(height: 120, radius: Theme.Radius.card).accessibilityLabel(Text("Загрузка"))
+                    } else {
+                        MaketEmptyState(symbol: "tray", title: "Обращений пока нет", text: "Напишете оператору — переписка будет здесь.")
+                    }
+                }
+                SupportTicketsCard()
+            }
+            .padding(16)
+            .readableWidth(720)
+        }
+        .screenBackground()
+        .navigationTitle(Text("Мои обращения"))
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await support.refresh() }
+        .task { await support.refresh() }
+    }
+}
+
+private struct SupportTicketRow: View {
+    let ticket: SupportTicket
+    let unread: Bool
+    let last: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: "№\(ticket.number) · \(ticket.topicTitle.tr)").font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
+                Text(verbatim: ticket.messages.last?.text ?? "").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 6)
+            if unread { MaketTag("новый ответ", kind: .action) } else { StatusTag(ticket.statusTitle, kind: ticket.status == "answered" ? .success : .neutral) }
+        }
+        .padding(.vertical, 12).frame(minHeight: 64)
         .contentShape(Rectangle())
+        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Theme.hairline).frame(height: 1) } }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -215,7 +394,7 @@ struct SupportAssistantChat: View {
 
     var body: some View {
         HelperChatContent { callOperator() }
-            .navigationTitle("Помощник поддержки")
+            .navigationTitle(Text("Ника · поддержка"))
             .navigationBarTitleDisplayMode(.inline)
             .hidesFloatingTabBar()
             .toolbar {
@@ -230,7 +409,7 @@ struct SupportAssistantChat: View {
                 NavigationStack { SupportComposeView(draft: draft) { ticket in sentTicket = ticket.id } }
             }
             .navigationDestination(item: $openTicket) { id in SupportTicketView(ticketID: id) }
-            .navigationDestination(isPresented: $showTickets) { SupportView() }
+            .navigationDestination(isPresented: $showTickets) { SupportTicketsView() }
             .onAppear {
                 helper.chatScreens += 1
                 if let question, !asked {
@@ -295,227 +474,222 @@ struct SupportAssistantChat: View {
     }
 }
 
-struct SupportTicketRow: View {
-    let ticket: SupportTicket
-    let unread: Bool
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            let icon = SupportCenter.topics.first { $0.key == ticket.topic }?.icon ?? "bubble.left.fill"
-            GradientIconTile(icon, palette: IconPalette.forSymbol(icon), size: 42)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("№\(ticket.number) · \(ticket.topicTitle.tr)").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if unread { Circle().fill(Theme.danger).frame(width: 9, height: 9).accessibilityLabel("Новый ответ") }
-                }
-                Text(ticket.messages.last?.text ?? "").font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
-                Text(ticket.statusTitle.tr).font(.footnote.weight(.bold)).foregroundStyle(ticket.statusColor)
-            }
-        }
-        .padding(14).panelCard(Theme.Radius.card)
-    }
-}
+// MARK: - «Написать нам»
 
-/// Новое обращение: тема, функция, описание, снимок экрана, контакт. Из «Помощника поддержки» — уже заполнено перепиской
-/// (`init(draft:onSent:)`): после отправки лист закрывается и `onSent` открывает обращение.
+/// Обращение к оператору: что случилось, снимок экрана, как связаться. Отправили — на этом же месте открывается переписка.
+/// `sheet` — листом (чат, ошибка, «На что ушли»): своя «Отмена». Окном «Профиля» — без неё: написанное сохраняется само и ждёт.
 struct SupportComposeView: View {
     @ObservedObject private var support = SupportCenter.shared
+    @ObservedObject private var billing = BillingCenter.shared
     @Environment(\.dismiss) private var dismiss
     @State private var topic: String
     @State private var feature: String?
     @State private var text: String
-    @State private var contact = ""
+    @AppStorage(SupportDraft.contactKey) private var contact = ""
     @State private var pickerItem: PhotosPickerItem?
     @State private var photo: UIImage?
     @State private var sending = false
-    @State private var created: SupportTicket?
+    @State private var sent: String?
     @State private var confirmDiscard = false
-    /// Текст и снимок, с которыми форма открылась (черновик из помощника), и экран для менеджера.
+    @State private var copied = false
+    /// Текст и снимок, с которыми форма открылась (черновик из помощника), и экран для оператора.
     private let initialText: String
     private let initialPhoto: UIImage?
     private let screen: String?
     private let fromAssistant: Bool
+    private let sheet: Bool
     private let onSent: ((SupportTicket) -> Void)?
 
     init(topic: String, feature: String?, text: String = "", photo: UIImage? = nil, screen: String? = nil,
-         fromAssistant: Bool = false, onSent: ((SupportTicket) -> Void)? = nil) {
-        _topic = State(initialValue: topic)
-        _feature = State(initialValue: feature)
-        _text = State(initialValue: text)
+         fromAssistant: Bool = false, sheet: Bool = true, onSent: ((SupportTicket) -> Void)? = nil) {
+        let kept = sheet ? nil : SupportDraft.read()
+        _topic = State(initialValue: kept?.topic ?? topic)
+        _feature = State(initialValue: kept?.feature ?? feature)
+        _text = State(initialValue: kept?.text ?? text)
         _photo = State(initialValue: photo)
         initialText = text
         initialPhoto = photo
         self.screen = screen
         self.fromAssistant = fromAssistant
+        self.sheet = sheet
         self.onSent = onSent
     }
 
-    /// Черновик из «Помощника поддержки»: тема, функция, вопрос с перепиской, снимок и экран.
+    /// Черновик из чата с Никой: тема, функция, вопрос с перепиской, снимок и экран.
     init(draft: SupportOperatorDraft, onSent: ((SupportTicket) -> Void)? = nil) {
         self.init(topic: draft.topic, feature: draft.feature, text: draft.text, photo: draft.photo, screen: draft.screen,
                   fromAssistant: true, onSent: onSent)
     }
 
+    private var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var ready: Bool { typed.count >= 3 }
+
     /// Написано или изменено что‑то — «Отмена» и смахивание листа не теряют черновик молча.
-    private var hasDraft: Bool {
-        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (!typed.isEmpty && text != initialText) || photo !== initialPhoto
-    }
+    private var hasDraft: Bool { sent == nil && ((!typed.isEmpty && text != initialText) || photo !== initialPhoto) }
 
     var body: some View {
+        if let sent {
+            SupportTicketView(ticketID: sent)
+                .toolbar { if sheet { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) } } }
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
         MaketForm {
-            Section("Что случилось") {
+            Section {
                 Picker("Тема", selection: $topic) {
-                    ForEach(SupportCenter.topics, id: \.key) { t in Label(t.title.tr, systemImage: t.icon).tag(t.key) }
+                    ForEach(SupportCenter.topics, id: \.key) { t in Text(t.title.tr).tag(t.key) }
                 }
                 Picker("Функция", selection: $feature) {
                     Text("Не выбрана").tag(String?.none)
-                    ForEach(SupportCenter.features, id: \.self) { Text($0.tr).tag(String?.some($0)) }
+                    ForEach(featureChoices, id: \.self) { Text($0.tr).tag(String?.some($0)) }
                 }
-            }
-            Section {
-                TextField("Опишите: что делали, что ожидали и что получилось", text: $text, axis: .vertical)
-                    .lineLimit(4...10)
-            } header: { Text("Описание") } footer: {
-                if fromAssistant {
-                    Text("Мы добавили ваш вопрос и переписку с помощником — оператор увидит, что уже пробовали. Можно дописать или поправить.")
-                } else {
-                    Text(topic == "paid" ? "Менеджер видит ваши списания — проверит и вернёт кредиты, если результат не получен." : "Чем подробнее, тем быстрее поможем.")
-                }
-            }
+                TextField("Опишите: что делали, что ожидали и что получилось", text: $text, axis: .vertical).lineLimit(4...10)
+            } header: { Text("Что случилось") } footer: { Text(hint.tr) }
             Section {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     Label(photo == nil ? "Приложить снимок экрана" : "Заменить снимок", systemImage: "photo.on.rectangle")
                 }
-                if let photo {
-                    HStack {
-                        Image(uiImage: photo).resizable().scaledToFit().frame(height: 90).clipShape(RoundedRectangle(cornerRadius: 10))
-                        Spacer()
-                        Button(role: .destructive) { self.photo = nil; pickerItem = nil } label: { Image(systemName: "trash").tapArea(12) }
-                            .accessibilityLabel("Убрать фото")
-                    }
-                }
+                if let photo { attached(photo) }
             } footer: { Text("Необязательно. Снимок экрана помогает понять, что пошло не так.") }
             Section {
                 TextField("Телефон, Telegram или e‑mail", text: $contact)
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-            } header: { Text("Как с вами связаться") } footer: {
-                Text("Необязательно: ответ в любом случае придёт сюда, в «Поддержку».")
-            }
-            if let error = support.error { Section { Text(error).foregroundStyle(Theme.danger).font(.footnote) } }
+            } header: { Text("Как с вами связаться") } footer: { Text("Необязательно: ответ в любом случае придёт сюда.") }
+            if let code = billing.me?.code { account(code) }
         }
         .tint(Theme.accent)
-        .navigationTitle(fromAssistant ? Text("Обращение к оператору") : Text("Новое обращение"))
+        .maketPinned { bar }
+        .navigationTitle(Text("Написать нам"))
         .navigationBarTitleDisplayMode(.inline)
+        .helperScreen("Написать нам")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Отмена") { if hasDraft { confirmDiscard = true } else { dismiss() } }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                if sending { ProgressView() } else {
-                    Button("Отправить") { Task { await send() } }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).count < 3)
-                }
+            if sheet {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { if hasDraft { confirmDiscard = true } else { dismiss() } } }
             }
         }
         .onChange(of: pickerItem) { _, item in
             Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data) } }
         }
-        .interactiveDismissDisabled(hasDraft)
+        .onAppear { support.error = nil }
+        .onDisappear { keep() }
+        .onChange(of: text) { keep() }
+        .task { if billing.me == nil { await billing.refreshBalance() } }
+        .interactiveDismissDisabled(sending || sheet && hasDraft)
+        .holdsScreen(hasDraft || sending)
         .confirmationDialog("Удалить черновик?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { dismiss() }
             Button("Продолжить писать", role: .cancel) {}
         }
-        .alert("Обращение отправлено", isPresented: Binding(get: { created != nil }, set: { if !$0 { created = nil; dismiss() } })) {
-            Button("Хорошо") { created = nil; dismiss() }
-        } message: {
-            Text("Номер обращения — \(created?.number ?? 0). Менеджер ответит здесь, в «Поддержке».")
+    }
+
+    /// Функция из чата или ошибки может называться иначе, чем в списке, — показываем и её, а не пустое поле.
+    private var featureChoices: [String] {
+        guard let feature, !SupportCenter.features.contains(feature) else { return SupportCenter.features }
+        return [feature] + SupportCenter.features
+    }
+
+    private var hint: String {
+        if fromAssistant { return "Мы добавили ваш вопрос и переписку с Никой — оператор увидит, что уже пробовали. Можно дописать или поправить." }
+        return topic == "paid" ? "Оператор видит ваши списания — проверит и вернёт кредиты, если результата не было." : "Чем подробнее, тем быстрее поможем."
+    }
+
+    private func attached(_ photo: UIImage) -> some View {
+        HStack {
+            Image(uiImage: photo).resizable().scaledToFit().frame(height: 90).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Spacer()
+            Button(role: .destructive) { self.photo = nil; pickerItem = nil } label: { Image(systemName: "trash").tapArea(12) }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Убрать снимок"))
         }
     }
 
+    /// Номер нужен, когда человек пишет нам не из приложения.
+    private func account(_ code: String) -> some View {
+        Section {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Номер аккаунта").font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(verbatim: code).font(.headline).monospacedDigit().foregroundStyle(Theme.ink).textSelection(.enabled)
+                }
+                Spacer()
+                Button(copied ? "Скопировано" : "Скопировать") {
+                    UIPasteboard.general.string = code
+                    Haptics.success()
+                    copied = true
+                }
+                .font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+            }
+        } footer: { Text("Назовите его, если пишете нам не отсюда.") }
+    }
+
+    @ViewBuilder private var bar: some View {
+        if let error = support.error {
+            Text(verbatim: error).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger).multilineTextAlignment(.center)
+        }
+        PrimaryButton(title: sending ? "Отправляем…" : "Отправить", icon: "paperplane.fill") { Task { await send() } }
+            .disabled(sending || !ready)
+        Text(HelpContent.operatorHours.tr).font(.footnote).foregroundStyle(Theme.muted)
+    }
+
+    private func keep() {
+        guard !sheet, sent == nil else { return }
+        SupportDraft.keep(typed.isEmpty ? nil : SupportDraft(topic: topic, feature: feature, text: text))
+    }
+
     private func send() async {
-        sending = true; defer { sending = false }
-        let ticket = await support.create(topic: topic, feature: feature, text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+        guard !sending, ready else { return }
+        sending = true
+        defer { sending = false }
+        let ticket = await support.create(topic: topic, feature: feature, text: typed,
                                           contact: contact.trimmingCharacters(in: .whitespacesAndNewlines), photo: photo, screen: screen)
-        guard let ticket else { return }
+        guard let ticket else { Haptics.warning(); return }
         Haptics.success()
-        // Из помощника — сразу к обращению (его покажет чат), без лишнего окна.
-        if let onSent { onSent(ticket); dismiss() } else { created = ticket }
+        if !sheet { SupportDraft.keep(nil) }
+        // Из чата — обращение покажет он сам; иначе переписка открывается здесь же.
+        if let onSent { onSent(ticket); dismiss() } else { withAnimation(.snappy) { sent = ticket.id } }
     }
 }
+
+// MARK: - Переписка
 
 /// Переписка по обращению; новые ответы подтягиваются, пока экран открыт.
 struct SupportTicketView: View {
     let ticketID: String
     @ObservedObject private var support = SupportCenter.shared
+    @Environment(\.scenePhase) private var phase
     @State private var text = ""
     @State private var pickerItem: PhotosPickerItem?
     @State private var photo: UIImage?
     @State private var sending = false
+    /// Обращений ещё не прочитали: открыли из уведомления сразу после запуска.
+    @State private var looked = false
     /// «Помогли?» уже ответили для последнего ответа оператора.
     @State private var rated = false
     private var ticket: SupportTicket? { support.tickets.first { $0.id == ticketID } }
     private var rateKey: String { "support.rated.\(ticketID).\(ticket?.messages.count ?? 0)" }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let ticket {
-                            HStack {
-                                Text(ticket.topicTitle.tr).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                                if let f = ticket.feature { Text("· \(f.tr)").font(.footnote).foregroundStyle(Theme.muted) }
-                                Spacer()
-                                Text(ticket.statusTitle.tr).font(.footnote.weight(.bold)).foregroundStyle(ticket.statusColor)
-                            }
-                            ForEach(ticket.messages) { m in SupportBubble(message: m).id(m.id) }
-                            if ticket.messages.last?.isManager == true && !rated {
-                                HStack {
-                                    Text("Помогли?").font(.subheadline.weight(.bold)).foregroundStyle(Theme.ink)
-                                    Spacer()
-                                    Button("Нет") { rate(false) }.buttonStyle(.bordered)
-                                    Button("Да") { rate(true) }.buttonStyle(.borderedProminent).tint(Theme.fill).foregroundStyle(Theme.onAccent)
-                                }
-                                .padding(.top, 6)
-                            }
-                        }
-                    }
-                    .padding(16)
-                    .readableWidth()
+        Group {
+            if let ticket {
+                VStack(spacing: 0) {
+                    messages(ticket)
+                    composer
                 }
-                .onChange(of: ticket?.messages.count) { _, _ in
-                    if let last = ticket?.messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-                }
-                .onAppear { if let last = ticket?.messages.last { proxy.scrollTo(last.id, anchor: .bottom) } }
+            } else {
+                waiting
             }
-            if let error = support.error { Text(error).font(.footnote).foregroundStyle(Theme.danger).padding(.horizontal, 16) }
-            HStack(alignment: .bottom, spacing: 10) {
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Image(systemName: photo == nil ? "photo" : "photo.fill").font(.title3).foregroundStyle(Theme.accent)
-                        .frame(width: 40, height: 40).background(Theme.accentTint, in: MaketPlate())
-                }
-                .accessibilityLabel("Приложить снимок")
-                TextField("Сообщение менеджеру", text: $text, axis: .vertical).lineLimit(1...5)
-                    .padding(10).glassPanel(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
-                Button { Task { await send() } } label: {
-                    if sending { ProgressView().frame(width: 40, height: 40) } else {
-                        Image(systemName: "arrow.up").font(.headline.weight(.bold)).foregroundStyle(Theme.onAccent)
-                            .frame(width: 40, height: 40).background(Theme.accentGradient, in: MaketPlate())
-                    }
-                }
-                .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel("Отправить")
-            }
-            .padding(12).background(Theme.panel)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.stroke).frame(height: 1) }
         }
-        .background { MeshBackground() }
+        .screenBackground()
         .hidesFloatingTabBar()
-        .navigationTitle("Обращение №\(ticket?.number ?? 0)")
+        .navigationTitle(ticket.map { Text(verbatim: String(format: "Обращение №%lld".tr, $0.number)) } ?? Text("Обращение"))
         .navigationBarTitleDisplayMode(.inline)
+        .helperScreen("Написать нам")
+        .holdsScreen(sending)
         .onChange(of: pickerItem) { _, item in
             Task { if let data = try? await item?.loadTransferable(type: Data.self) { photo = UIImage(data: data) } }
         }
@@ -523,35 +697,130 @@ struct SupportTicketView: View {
             if let t { support.markSeen(t) }
             rated = UserDefaults.standard.bool(forKey: rateKey)
         }
-        .onAppear { rated = UserDefaults.standard.bool(forKey: rateKey) }
-        .task {
-            if let ticket { support.markSeen(ticket) }
+        .onAppear { support.error = nil; rated = UserDefaults.standard.bool(forKey: rateKey) }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            if let ticket { support.markSeen(ticket) } else { await support.refresh(); looked = true }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
-                await support.refresh()
+                if !Task.isCancelled { await support.refresh() }
             }
         }
     }
 
-    /// «Да» — короткое «помогли» оператору; «Нет» — поле ответа с началом фразы.
-    private func rate(_ helped: Bool) {
-        Haptics.selection()
-        UserDefaults.standard.set(true, forKey: rateKey)
-        rated = true
-        if helped {
-            text = "Помогли, спасибо!".tr
-            Task { await send() }
+    @ViewBuilder private var waiting: some View {
+        if looked {
+            MaketEmptyState(symbol: "wifi.exclamationmark", title: "Переписка не загрузилась", text: "Проверьте интернет и повторите.",
+                            button: "Повторить", icon: "arrow.clockwise", page: true) {
+                looked = false
+                Task { await support.refresh(); looked = true }
+            }
         } else {
-            text = "Не помогло: ".tr
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func send() async {
-        guard let ticket else { return }
-        sending = true; defer { sending = false }
-        if await support.reply(ticket, text: text.trimmingCharacters(in: .whitespacesAndNewlines), photo: photo) {
-            text = ""; photo = nil; pickerItem = nil
+    private func messages(_ ticket: SupportTicket) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(verbatim: [ticket.topicTitle.tr, ticket.feature?.tr].compactMap { $0 }.joined(separator: " · "))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                        Spacer(minLength: 6)
+                        StatusTag(ticket.statusTitle, kind: ticket.status == "answered" ? .success : .neutral)
+                    }
+                    ForEach(ticket.messages) { m in SupportBubble(message: m).id(m.id) }
+                    if ticket.messages.last?.isManager == true { if !rated { helped } } else {
+                        Text(HelpContent.operatorHours.tr).font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                }
+                .padding(16)
+                .readableWidth(720)
+            }
+            .onChange(of: ticket.messages.count) { _, _ in
+                if let last = ticket.messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+            }
+            .onAppear { if let last = ticket.messages.last { proxy.scrollTo(last.id, anchor: .bottom) } }
         }
+    }
+
+    private var helped: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Помогли?").font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            MaketButtonRow {
+                MaketButton(title: "Да", icon: "hand.thumbsup") { rate(true) }
+                MaketButton(title: "Нет", icon: nil, primary: false) { rate(false) }
+            }
+            .disabled(sending)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).softCard()
+        .padding(.top, 6)
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let error = support.error { Text(verbatim: error).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.danger) }
+            if let photo {
+                HStack(spacing: 10) {
+                    Image(uiImage: photo).resizable().scaledToFill().frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text("Снимок приложен").font(.subheadline).foregroundStyle(Theme.muted)
+                    Spacer()
+                    Button("Убрать") { self.photo = nil; pickerItem = nil }.font(.subheadline.weight(.semibold)).buttonStyle(.quiet)
+                }
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Image(systemName: "photo").font(.title3).foregroundStyle(Theme.ink).frame(width: 48, height: 48).quietPlate()
+                }
+                .accessibilityLabel(Text("Приложить снимок"))
+                TextField("Сообщение оператору", text: $text, axis: .vertical).lineLimit(1...5)
+                    .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
+                    .background(Theme.panelRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
+                Button { Task { await send() } } label: {
+                    Group {
+                        if sending { ProgressView() } else { Image(systemName: "arrow.up").font(.headline.weight(.black)) }
+                    }
+                    .frame(width: 48, height: 48).maketActionPlate(canSend)
+                }
+                .disabled(!canSend)
+                .accessibilityLabel(Text("Отправить"))
+            }
+        }
+        .padding(12).background(Theme.panel)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+    }
+
+    private var canSend: Bool { !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// «Да» — короткое «помогли» оператору; «Нет» — поле ответа с началом фразы. Уже набранное не затираем.
+    private func rate(_ helped: Bool) {
+        Haptics.selection()
+        let own = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if helped {
+            Task {
+                guard await send("Помогли, спасибо!".tr) else { return }
+                UserDefaults.standard.set(true, forKey: rateKey)
+                rated = true
+            }
+        } else {
+            UserDefaults.standard.set(true, forKey: rateKey)
+            rated = true
+            if own.isEmpty { text = "Не помогло: ".tr }
+        }
+    }
+
+    /// `words` — готовая фраза вместо набранного: поле и снимок остаются на месте.
+    @discardableResult private func send(_ words: String? = nil) async -> Bool {
+        guard let ticket, !sending else { return false }
+        let message = words ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else { return false }
+        sending = true
+        defer { sending = false }
+        guard await support.reply(ticket, text: message, photo: words == nil ? photo : nil) else { Haptics.warning(); return false }
+        if words == nil { text = ""; photo = nil; pickerItem = nil }
+        return true
     }
 }
 

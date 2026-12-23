@@ -782,7 +782,7 @@ struct SmetaSiriGuideView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 20) {
                 hero.appearStagger(index: 0)
                 SiriTipView(intent: AddExpenseIntent(), isVisible: $tipVisible)
                 phrases.appearStagger(index: 1)
@@ -793,12 +793,12 @@ struct SmetaSiriGuideView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 12)
             }
-            .padding(20)
-            .readableWidth()
+            .padding(16)
+            .readableWidth(720)
         }
         .screenBackground()
-        .navigationTitle("Siri и виджеты")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationTitle(Text("Siri и виджеты"))
+        .navigationBarTitleDisplayMode(.inline)
         .helperScreen("Siri и виджеты")
     }
 
@@ -806,20 +806,17 @@ struct SmetaSiriGuideView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 SmetaSiriOrb(size: 44)
-                Text("Привет, Siri").font(.footnote.weight(.heavy))
-                    .foregroundStyle(Color.white.opacity(0.88))
+                Text("Скажите Siri").font(.headline).foregroundStyle(Theme.onHeroMuted)
             }
             Text(verbatim: String(format: "«%@»".tr, SiriReply.fill("Добавь трату в %@".tr, [Brand.name])))
-                .maketFont(26, .heavy, relativeTo: .title).tracking(-0.6).foregroundStyle(Color.white)
+                .maketFont(26, .heavy, relativeTo: .title).tracking(-0.6).foregroundStyle(Theme.onHero)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Siri спросит сумму и на что, запишет трату в объект и скажет, сколько осталось. Приложение открывать не нужно.")
-                .font(.subheadline).foregroundStyle(Color.white.opacity(0.88))
+                .font(.body).foregroundStyle(Theme.onHeroMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: Theme.Radius.hero, style: .continuous))
-        .shadow(color: Theme.raisedShadow, radius: 24, x: 0, y: 12)
+        .maketHero(padding: 18)
     }
 
     private var phrases: some View {
@@ -874,46 +871,6 @@ struct SmetaSiriGuideView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .softCard()
-    }
-}
-
-/// Подсказка в объекте: «Скажите Siri: „Добавь трату в СтройПлан 3D“». Ведёт в «Siri и виджеты»; крестик прячет её насовсем.
-struct SmetaSiriTipCard: View {
-    @AppStorage("siriTipHidden") private var hidden = false
-
-    var body: some View {
-        if !hidden {
-            ZStack(alignment: .topTrailing) {
-                NavigationLink { SmetaSiriGuideView() } label: { card }
-                    .buttonStyle(.pressScale)
-                Button { withAnimation(.snappy) { hidden = true } } label: {
-                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
-                        .frame(width: 28, height: 28).quietPlate()
-                }
-                .buttonStyle(.plain)
-                .padding(10)
-                .accessibilityLabel("Скрыть")
-            }
-            .transition(.opacity.combined(with: .scale(scale: 0.97)))
-        }
-    }
-
-    private var card: some View {
-        HStack(spacing: 12) {
-            SmetaSiriOrb(size: 42)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Скажите Siri").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                Text(verbatim: String(format: "«%@»".tr, SiriReply.fill("Добавь трату в %@".tr, [Brand.name])))
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Трата запишется в объект, Siri скажет остаток").font(.footnote).foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 30)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .softCard(radius: 18)
     }
 }
 

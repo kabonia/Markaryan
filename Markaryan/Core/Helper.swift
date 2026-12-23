@@ -100,7 +100,7 @@ struct HelperMessage: Identifiable {
     }
 
     /// Экраны «вокруг» поддержки — не то, с чем был вопрос.
-    private static let serviceScreens: Set<String> = ["Профиль", "Поддержка", "Помощь", "Помощник поддержки"]
+    private static let serviceScreens: Set<String> = ["Профиль", "Поддержка", "Написать нам", "Помощь", "Помощь и видеоуроки", "Помощник поддержки", "Ника"]
 
     /// Экран, с которым человек работал до «Поддержки» (для ответа и обращения к оператору).
     var workScreen: String { recentScreens.last { !Self.serviceScreens.contains($0) } ?? screen }

@@ -324,11 +324,11 @@ enum ScreenshotRoute {
         } else if route == "photo-room" {
             NavigationStack { PhotoRoomView() }
         } else if route == "help" {
-            HelpCenterView()
+            SupportView()
         } else if route == "helpguide" {
             HelpGuideView(guide: HelpGuide.all[0])
         } else if route == "support" {
-            SupportView()
+            SupportComposeView(topic: "howto", feature: nil, sheet: false)
         } else if route == "purchase" {
             ShoppingListView(demo: ShoppingList.sample())
         } else if route == "region" {
