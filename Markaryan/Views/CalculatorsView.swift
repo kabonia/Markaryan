@@ -2223,7 +2223,7 @@ enum VisualizationStyle: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .object: return "house.and.flag.fill"
-        case .space: return "square.3.layers.3d.fill"
+        case .space: return "square.3.layers.3d"
         }
     }
 }

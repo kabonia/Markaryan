@@ -41,6 +41,19 @@ check(folded.joints.allSatisfy { near($0.x, 0, 1e-9) }, "сложенный ме
 check(near(folded.joints.map(\.y).min() ?? 9, -0.5) && near(folded.joints.map(\.y).max() ?? 9, 0.5), "пачка по центру")
 check(FoldingRuler.pose(at: -3) == folded && FoldingRuler.pose(at: 7) == house, "вне ролика — его края")
 
+// Ролик начинается и кончается готовым домом — первый кадр тот же, что у системного экрана запуска; посередине — метр.
+check(FoldingRuler.replay(at: 0) == 1 && FoldingRuler.replay(at: 1) == 1, "ролик — от дома до дома")
+let run = (0...200).map { FoldingRuler.replay(at: Double($0) / 200) }
+check((run.min() ?? 1) < 0.01, "дом разбирается в метр целиком")
+check(zip(run, run.dropFirst()).allSatisfy { abs($0 - $1) < 0.05 }, "без скачков")
+
+// Картинка первого кадра: части не налезают друг на друга и помещаются в неё.
+let houseHeight = LaunchMark.base * (FoldingRuler.rise + FoldingRuler.width)
+check(near(houseHeight, LaunchMark.houseHeight, 0.5), "высота дома на картинке: \(houseHeight)")
+check(LaunchMark.titleTop > LaunchMark.houseTop + LaunchMark.houseHeight, "название ниже дома")
+check(LaunchMark.trackTop > LaunchMark.titleTop && LaunchMark.trackTop + LaunchMark.trackHeight < LaunchMark.height, "линейка ниже названия")
+check(LaunchMark.base * (1 + FoldingRuler.width) < LaunchMark.width && LaunchMark.width <= 320, "по ширине входит в самый узкий iPhone")
+
 // Раз в день: по календарному дню, а не через 24 часа; часы, переведённые назад, заставку не прячут навсегда.
 var calendar = Calendar(identifier: .gregorian)
 calendar.timeZone = TimeZone(secondsFromGMT: 3 * 3600)!

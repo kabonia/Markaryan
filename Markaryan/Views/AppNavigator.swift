@@ -314,13 +314,28 @@ import UIKit
         HelperCenter.shared.isOpen = false
         AssistantBus.shared.studioRequest = nil
         TaskCenter.shared.presented = nil; TaskCenter.shared.detailID = nil
-        for step in 0..<40 {
+        var closer = SheetCloser()
+        for step in 0..<SheetCloser.steps {
             guard let shown = host.presentedViewController else { return true }
             // Лист самого экрана (их больше двухсот): его флаг знает только экран — закрываем через UIKit.
-            if step == 6, !shown.isBeingDismissed { host.dismiss(animated: true) }
+            if closer.asks(step: step, arriving: shown.isBeingPresented, leaving: shown.isBeingDismissed) { dismissSheets(over: host) }
             try? await Task.sleep(for: .milliseconds(40))
         }
         return false
+    }
+
+    /// О листе, который смахнули, UIKit сообщает его экрану, а о закрытом из кода — нет. Сообщаем сами: иначе флаг экрана
+    /// остался бы поднятым, и лист открылся бы снова.
+    private func dismissSheets(over host: UIViewController) {
+        var closed: [UIPresentationController] = []
+        var top = host.presentedViewController
+        while let shown = top {
+            if let sheet = shown.presentationController { closed.append(sheet) }
+            top = shown.presentedViewController
+        }
+        host.dismiss(animated: true) {
+            for sheet in closed.reversed() { sheet.delegate?.presentationControllerDidDismiss?(sheet) }
+        }
     }
 
     /// Освободить место для просьбы. Экран занят — она подождёт. Не закрылось чужое окно (выбор файла, «Поделиться») —

@@ -575,7 +575,7 @@ struct MaketModelView: View {
     private func draw(_ context: GraphicsContext, _ p: MaketProjection) {
         // Тень под макетом.
         if threeD, let bounds = p.footprint {
-            context.fill(Path(ellipseIn: bounds.insetBy(dx: -18, dy: -6).offsetBy(dx: 0, dy: 16)),
+            context.fill(Path(ellipseIn: bounds.insetBy(dx: -18 * p.line, dy: -6 * p.line).offsetBy(dx: 0, dy: 16 * p.line)),
                          with: .color(Theme.Model.shadow.opacity(0.5)))
         }
         // Полы.
@@ -611,7 +611,7 @@ struct MaketModelView: View {
         for face in faces.sorted(by: { $0.depth < $1.depth }) {
             context.fill(face.path, with: .color(face.lit ? Theme.Model.wallLit : Theme.Model.wallShade))
             context.stroke(face.path, with: .color(Theme.Model.edge), lineWidth: 0.6)
-            context.stroke(face.top, with: .color(Theme.Model.wallTop), style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+            context.stroke(face.top, with: .color(Theme.Model.wallTop), style: StrokeStyle(lineWidth: 4.5 * p.line, lineCap: .round))
             context.stroke(face.top, with: .color(Theme.Model.edge), lineWidth: 0.5)
         }
     }
@@ -700,10 +700,14 @@ struct MaketProjection {
     private var scale: CGFloat = 1
     private var offset: CGPoint = .zero
     private(set) var footprint: CGRect?
+    /// Доля обычной толщины линий: в маленькой плитке — тоньше.
+    let line: CGFloat
 
     init(layout: MaketLayout, threeD: Bool, angle: Double, frame: CGRect) {
         self.threeD = threeD
         self.angle = threeD ? angle : 0
+        let margins = MaketFit.margins(width: Double(frame.width), height: Double(frame.height))
+        line = CGFloat(margins.line)
         let all = layout.rooms.flatMap(\.outline)
         let xs = all.map(\.x), ys = all.map(\.y)
         center = PlanPoint(x: ((xs.min() ?? 0) + (xs.max() ?? 1)) / 2, y: ((ys.min() ?? 0) + (ys.max() ?? 1)) / 2)
@@ -718,8 +722,9 @@ struct MaketProjection {
         guard let minX = raw.map(\.x).min(), let maxX = raw.map(\.x).max(),
               let minY = raw.map(\.y).min(), let maxY = raw.map(\.y).max() else { return }
         let width = max(maxX - minX, 0.5), height = max(maxY - minY, 0.5)
-        // Место под ярлыки сверху.
-        let room = frame.inset(by: UIEdgeInsets(top: 44, left: 8, bottom: 8, right: 8))
+        // Место под ярлыки сверху; в маленькой плитке ярлыков нет — макет занимает её целиком.
+        let edges = UIEdgeInsets(top: margins.top, left: margins.side, bottom: margins.bottom, right: margins.side)
+        let room = frame.inset(by: edges)
         scale = min(room.width / width, room.height / height, 120)
         offset = CGPoint(x: room.midX - (minX + maxX) / 2 * scale, y: room.midY - (minY + maxY) / 2 * scale)
         let floor = layout.rooms.flatMap(\.outline).map { point($0, z: 0) }

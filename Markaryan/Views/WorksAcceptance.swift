@@ -436,7 +436,7 @@ struct RemarkDetailView: View {
                     .mask(alignment: .leading) { Rectangle().frame(width: remark.afterPhoto == nil ? width : width * split) }
                 if remark.afterPhoto != nil {
                     Rectangle().fill(Color.white).frame(width: 3).offset(x: width * split - 1.5)
-                    Image(systemName: "chevron.left.chevron.right").font(.headline.weight(.bold)).foregroundStyle(Theme.Day.ink)
+                    Image(systemName: "arrow.left.and.right").font(.headline.weight(.bold)).foregroundStyle(Theme.Day.ink)
                         .frame(width: 52, height: 52).background(Color.white, in: MaketPlate())
                         .offset(x: width * split - 26)
                 }
