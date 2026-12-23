@@ -808,6 +808,11 @@ private enum AssistantText {
 
 // MARK: - Правила
 
+/// Стена, названная буквой: «стена Б» — сторона контура 1 → номер 101. Какая это стена плана, знает открытая комната (`WallNames`).
+enum WallLetters {
+    static let base = 100
+}
+
 private enum AssistantRules {
     // Глаголы и словари
     static let openVerbs = ["открой", "открыть", "откро", "покажи", "показать", "перейди", "перейти", "зайди", "зайти", "иди", "запусти",
@@ -2561,8 +2566,6 @@ extension AssistantRules {
         return nil
     }
 
-    /// Буква вместо номера: «стена Б» — сторона контура 1 → 101. Какая это стена плана, знает открытая комната (`WallNames`).
-    static let wallLetterBase = 100
     private static let wallLetters: [String: Int] = {
         let ru = ["а", "б", "в", "г", "д", "е", "ж", "з", "и", "к", "л", "м", "н", "о", "п", "р"]
         let en = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"]
@@ -2578,7 +2581,7 @@ extension AssistantRules {
         guard k < t.count, let index = wallLetters[t[k]] else { return nil }
         let words: Set<String> = ["а", "в", "и", "к", "о", "a", "i"]
         if words.contains(t[k]), k + 1 < t.count { return nil }
-        return wallLetterBase + index
+        return WallLetters.base + index
     }
 
     /// Номер стены: «стена 2», «стену номер 3», «вторую стену», «wall 2»; `at` — где во фразе это число.
@@ -2592,7 +2595,7 @@ extension AssistantRules {
             let unitAfter = next < t.count ? AssistantText.unit(t[next]) : nil
             if !["m", "cm", "mm"].contains(unitAfter ?? "") { return (Int(value), k) }
         }
-        if k < t.count, ["буква", "букву", "letter"].contains(t[k]), k + 1 < t.count, let index = wallLetters[t[k + 1]] { return (wallLetterBase + index, k + 1) }
+        if k < t.count, ["буква", "букву", "letter"].contains(t[k]), k + 1 < t.count, let index = wallLetters[t[k + 1]] { return (WallLetters.base + index, k + 1) }
         if let letter = wallLetter(t, at: k) { return (letter, k) }
         let ordinals: [(String, Int)] = [("перв", 1), ("втор", 2), ("трет", 3), ("четверт", 4), ("пят", 5), ("шест", 6), ("седьм", 7), ("восьм", 8),
                                          ("first", 1), ("second", 2), ("third", 3), ("fourth", 4), ("fifth", 5), ("sixth", 6)]
@@ -3412,7 +3415,7 @@ enum AssistantVocabulary {
     /// Что студия умеет открыть голосом (`StudioCommand.open`); «catalog-search:<запрос>» — поиск в каталоге.
     static let studioRequests = ["render", "settings", "sheet-rooms", "sheet-walls", "sheet-furniture", "sheet-finish", "sheet-search", "sheet-full",
                                  "sheet-close", "estimate", "share", "drawings", "drawing-set", "dxf", "estimate-pdf", "share-plan", "fit", "mode-2d", "mode-3d", "mode-outside", "ai-design", "draft", "hd",
-                                 "360", "cine", "camera-eye", "camera-top", "object-size", "object-look", "undo", "redo"]
+                                 "360", "cine", "walk", "window", "networks", "measure", "camera-eye", "camera-top", "object-size", "object-look", "undo", "redo"]
     /// Переключатели листа «Вид и привязки» (StudioPrefs).
     static let viewPrefs = ["snapWalls", "snapObjects", "snapGrid", "lockWalls", "hideFurniture", "dimsInside", "dimsOutside"]
     static let aspects = ["4:3", "16:9", "9:16"]
@@ -3441,6 +3444,8 @@ enum AssistantVocabulary {
         if w.has(["сверху"]) { return "camera-top" }
         if w.has(["кинопрогул", "кино"]) { return "cine" }
         if w.has(["поделит", "поделис", "отправ", "чертеж", "dxf", "автокад", "картинк"]) { return AssistantRules.sharing(w) }
+        if w.has(["электрик", "проводк", "розетк", "труб", "wiring", "pipes"]) { return "networks" }
+        if w.has(["рулетк", "измер", "tape"]) { return "measure" }
         if w.has(["впиш", "вписа"]) { return "fit" }
         if w.has(["дизайн"]) { return "ai-design" }
         if w.has(["рендер", "снимок"]) { return "render" }
@@ -3529,7 +3534,7 @@ enum AssistantVocabulary {
         if hideFurniture { parts.append("мебель скрыта") }
         parts.append("размеры внутри \(onOff(dimsInside)), снаружи \(onOff(dimsOutside))")
         parts.append("единицы: \(unit)")
-        return "Вид и привязки: " + parts.joined(separator: "; ") + "."
+        return "Вид: " + parts.joined(separator: "; ") + "."
     }
 }
 
@@ -3833,7 +3838,7 @@ enum AssistantTitles {
                 return en ? "Searching the catalog: \(q)" : "Ищу в каталоге: \(q)"
             }
             let names: [String: (String, String)] = [
-                "render": ("Открываю снимок этого вида", "Opening the snapshot card"), "settings": ("Открываю «Вид и привязки»", "Opening View & snapping"),
+                "render": ("Открываю рендер этого вида", "Opening the render of this view"), "settings": ("Открываю «Вид»", "Opening View"),
                 "sheet-rooms": ("Открываю комнаты", "Opening rooms"), "sheet-walls": ("Открываю стены", "Opening walls"),
                 "sheet-furniture": ("Открываю каталог мебели", "Opening the furniture catalog"), "sheet-finish": ("Открываю отделку", "Opening finishes"),
                 "sheet-search": ("Открываю поиск по каталогу", "Opening catalog search"), "sheet-full": ("Разворачиваю лист", "Expanding the sheet"),
@@ -3843,12 +3848,14 @@ enum AssistantTitles {
                 "dxf": ("Готовлю DXF для автокада", "Preparing a DXF for AutoCAD"), "estimate-pdf": ("Готовлю смету в PDF", "Preparing the estimate PDF"),
                 "fit": ("Вписываю план в экран", "Fitting the plan to the screen"), "mode-2d": ("Показываю план", "Showing the plan"),
                 "mode-3d": ("Показываю в 3D", "Showing in 3D"), "mode-outside": ("Показываю дом снаружи", "Showing the house outside"),
-                "ai-design": ("Открываю ИИ‑дизайн", "Opening AI design"), "draft": ("Делаю бесплатный черновик", "Making a free draft"),
-                "hd": ("Рендер этого вида", "render of this view"), "360": ("Открываю прогулку", "Opening the walkthrough"),
+                "ai-design": ("Открываю ИИ‑дизайн", "Opening AI design"), "draft": ("Делаю картинку 3D — бесплатно", "Making a 3D picture, free"),
+                "hd": ("Рендер этого вида", "Render of this view"), "360": ("Открываю фото 360°", "Opening the 360° photo"),
                 "cine": ("Снимаю кино‑тур", "Making a cinematic tour"), "camera-eye": ("Камера на уровне глаз", "Camera at eye level"),
                 "camera-top": ("Камера сверху", "Camera from above"), "object-size": ("Открываю размеры предмета", "Opening the item's size"),
                 "object-look": ("Открываю вид и материал", "Opening look & material"), "undo": ("Отменяю последнее", "Undoing the last step"),
-                "redo": ("Возвращаю", "Redoing"),
+                "redo": ("Возвращаю", "Redoing"), "networks": ("Показываю электрику и трубы", "Showing wiring and pipes"),
+                "measure": ("Включаю рулетку", "Turning on the tape measure"), "walk": ("Открываю прогулку", "Opening the walkthrough"),
+                "window": ("Показываю вид из окна", "Showing the window view"),
             ]
             let name = names[request] ?? ("Открываю", "Opening")
             return en ? name.1 : name.0
@@ -3861,7 +3868,7 @@ enum AssistantTitles {
             case "hideFurniture": return en ? (on ? "Hiding the furniture" : "Showing the furniture") : (on ? "Скрываю мебель" : "Показываю мебель")
             case "dimsInside": return en ? "Inside dimensions \(on ? "on" : "off")" : "Размеры внутри \(on ? "включены" : "выключены")"
             case "dimsOutside": return en ? "Outside dimensions \(on ? "on" : "off")" : "Размеры снаружи \(on ? "включены" : "выключены")"
-            default: return en ? "View & snapping" : "Вид и привязки"
+            default: return en ? "View" : "Вид"
             }
         case .units(let units):
             let names: [String: (String, String)] = ["m": ("метры", "metres"), "cm": ("сантиметры", "centimetres"), "mm": ("миллиметры", "millimetres")]

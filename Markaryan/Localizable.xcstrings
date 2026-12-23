@@ -443612,6 +443612,29 @@
         }
       }
     },
+    "Все комнаты объекта: суммы по этапам станут планом трат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All rooms of the project: stage totals become the spending plan"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las habitaciones del proyecto: los importes por etapas serán el plan de gastos"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目的所有房间：各阶段金额将成为支出计划"
+          }
+        }
+      }
+    },
     "Рендер — %@. Делаем?": {
       "extractionState": "manual",
       "localizations": {
@@ -443654,6 +443677,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "渲染 — 从套餐扣除。要执行吗？"
+          }
+        }
+      }
+    },
+    "сделать рендер за %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "make a render for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hacer un render por %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作渲染，需 %@"
+          }
+        }
+      }
+    },
+    "сделать рендер из пакета": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "make a render from your pack"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hacer un render de su paquete"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用套餐制作渲染"
+          }
+        }
+      }
+    },
+    "сделать рендер": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "make a render"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hacer un render"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "制作渲染"
           }
         }
       }

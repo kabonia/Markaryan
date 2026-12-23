@@ -2128,8 +2128,10 @@ extension ProStudioView {
         if renderKind != .draft, StudioRedraw.available(renderRun) { redraw = { redrawRender() } }
         var diary: (() -> Bool)?
         if persist, !isDemo { diary = { saveToDiary(image) } }
+        // «Ещё вариант» — того кадра, что на экране, а не того, куда с тех пор повернули 3D.
+        let shown = renderKind == .draft ? nil : renderRun
         return StudioRenderResult(image: image, kind: renderKind, hdPrice: StudioRenderPricing.hd(), busy: renderBusy,
-                                  makeHD: { startHD() },
+                                  makeHD: { startHD(again: shown) },
                                   redraw: redraw,
                                   share: { share = StudioShareItem(items: [image]) },
                                   close: { closeResult() },
@@ -2366,7 +2368,7 @@ extension ProStudioView {
 
     /// «Рендер · цена»: цена уже на кнопке — нажатие и есть согласие, второго вопроса нет. Не хватает кредитов —
     /// «Пополнить». Кадр снимается сразу (ровно рамка над 3D), дальше студию можно править: ход — на плашке с «Остановить».
-    private func startHD() {
+    private func startHD(again shown: StudioRenderRun? = nil) {
         guard !renderBusy else { return }
         // Цена ещё не пришла (голосом «сделай рендер» — вопрос с «цена…»): платный кадр не запускаем, как кнопки карточки.
         if StudioRenderPricing.hd().isLoading {
@@ -2384,6 +2386,10 @@ extension ProStudioView {
         let launch = paidLaunch(.render, price: StudioRenderPricing.hd().launch, room: focusRoom?.plan)
         renderTask = Task { @MainActor in
             defer { finishRenderTask() }
+            if let shown {
+                await draw(shown.another(), launch: launch)
+                return
+            }
             guard let run = await StudioRenderRun.capture(studio: studio, aspect: aspect) else {
                 studio.fail("Не удалось снять 3D для рендера.".tr) { startHD() }
                 return
@@ -3455,9 +3461,9 @@ extension ProStudioView {
 
     /// Номер стены: названный, иначе выбранный на 2D‑плане (в той же комнате); nil — не понятно какая.
     private func voiceWallNumber(_ number: Int?, room index: Int) -> Int? {
-        if let number, number >= AssistantRules.wallLetterBase {
+        if let number, number >= WallLetters.base {
             // «Стена Б»: сторона контура; из нескольких кусков — пусть покажут на плане.
-            let found = WallNames.numbers(ofSide: number - AssistantRules.wallLetterBase, in: studio.rooms[index].plan)
+            let found = WallNames.numbers(ofSide: number - WallLetters.base, in: studio.rooms[index].plan)
             return found.count == 1 ? found[0] : nil
         }
         if let number, number > 0 { return number }

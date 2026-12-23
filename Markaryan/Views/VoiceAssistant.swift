@@ -1851,14 +1851,14 @@ import os
             return String(format: "удалить комнату «%@»".tr, room)
         case .removeWall(let number):
             guard let number else { return "убрать выбранную стену с её дверями и окнами".tr }
-            if number >= AssistantRules.wallLetterBase {
-                let letter = MaketWalls.letter(number - AssistantRules.wallLetterBase)
+            if number >= WallLetters.base {
+                let letter = MaketWalls.letter(number - WallLetters.base)
                 return String(format: "убрать стену %@ с её дверями и окнами".tr, letter)
             }
             return String(format: "убрать стену %lld с её дверями и окнами".tr, number)
         case .wallLength(let number, let meters):
-            if number >= AssistantRules.wallLetterBase {
-                let letter = MaketWalls.letter(number - AssistantRules.wallLetterBase)
+            if number >= WallLetters.base {
+                let letter = MaketWalls.letter(number - WallLetters.base)
                 return String(format: "сделать стену %@ длиной %@".tr, letter, Units.length(meters))
             }
             return String(format: "сделать стену %lld длиной %@".tr, number, Units.length(meters))
@@ -1884,8 +1884,8 @@ import os
         case .resetCalculator:
             return "сбросить поля калькулятора".tr
         case .render:
-            guard let credits = renderCredits else { return "сделать рендер HD".tr }
-            return credits > 0 ? String(format: "сделать рендер HD за %@".tr, CreditsText.count(credits)) : "сделать рендер HD из пакета".tr
+            guard let credits = renderCredits else { return "сделать рендер".tr }
+            return credits > 0 ? String(format: "сделать рендер за %@".tr, CreditsText.count(credits)) : "сделать рендер из пакета".tr
         case .cineTour:
             return "снять видеоролик прогулки".tr
         }

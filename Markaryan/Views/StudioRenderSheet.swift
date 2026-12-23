@@ -853,6 +853,8 @@ struct StudioRenderRun {
     let startedAt: Date
     /// Это уже бесплатная перерисовка (вторую сервер не даёт).
     var redrawn = false
+    /// «Ещё вариант»: какой по счёту — у каждого своё зерно, иначе ИИ нарисовал бы почти то же самое.
+    var variant = 0
 
     /// Задача на плашке («studio-1A2B3C4D»).
     var jobID: String { RenderJobKey.job(requestKey: requestKey) ?? "studio" }
@@ -1100,7 +1102,8 @@ struct StudioRenderRun {
         request.libraryTitle = run.title.isEmpty ? nil : run.title
         // Отделку и мебель в студии меняют между рендерами: опорный кадр прошлого рендера тянул бы ИИ к старым материалам.
         request.useAnchor = false
-        request.seedOffset = seedOffset
+        // Повторы проверки идут зерном +0…+2, перерисовка — +7: варианты шагают через них.
+        request.seedOffset = seedOffset + run.variant * 20
         request.run = started
         do {
             let result = try await GeometryLockedRender.render(request, job: job, store: store)
@@ -1123,10 +1126,17 @@ struct StudioRenderRun {
         return false
     }
 
+    /// «Ещё вариант» того же вида — новый оплаченный кадр: студию могли уже повернуть или поправить, а просят этот.
+    func another() -> StudioRenderRun {
+        let key = "render:studio-" + String(UUID().uuidString.prefix(8)) + ":0"
+        return StudioRenderRun(sketch: sketch, recipe: recipe, facts: facts, products: products, requestKey: key, look: look,
+                               title: title, aspect: aspect, shot: shot, startedAt: Date(), variant: variant + 1)
+    }
+
     /// Тот же кадр как бесплатная перерисовка: ключ «<кадр>:r1» (сервер даёт её один раз в пределах 3 часов).
     func redrawRequest() -> StudioRenderRun {
         StudioRenderRun(sketch: sketch, recipe: recipe, facts: facts, products: products, requestKey: requestKey + ":r1", look: look,
-                        title: title, aspect: aspect, shot: shot, startedAt: startedAt, redrawn: true)
+                        title: title, aspect: aspect, shot: shot, startedAt: startedAt, redrawn: true, variant: variant)
     }
 }
 
