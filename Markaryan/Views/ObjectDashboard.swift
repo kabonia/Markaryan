@@ -229,18 +229,20 @@ struct ObjectDashboard: View {
     }
 
     @ViewBuilder private func stepLink<Label: View>(_ step: Step, @ViewBuilder label: () -> Label) -> some View {
+        // Готовым видом: ссылка хранит содержимое у себя, а замыкание параметра жить дольше вызова не может.
+        let face = label()
         switch step.id {
-        case "measure": Menu { measureMenu } label: { label() }
-        case "materials", "design": PlaceLink(place: .roomDesign) { label() }.buttonStyle(.plain)
+        case "measure": Menu { measureMenu } label: { face }
+        case "materials", "design": PlaceLink(place: .roomDesign) { face }.buttonStyle(.plain)
         case "estimate":
             if store.objectKind.inBuilding {
-                NavigationLink { ApartmentEstimateHubView() } label: { label() }.buttonStyle(.plain)
+                NavigationLink { ApartmentEstimateHubView() } label: { face }.buttonStyle(.plain)
             } else {
-                NavigationLink { FullEstimateHubView() } label: { label() }.buttonStyle(.plain)
+                NavigationLink { FullEstimateHubView() } label: { face }.buttonStyle(.plain)
             }
-        case "purchase": NavigationLink { ShoppingListView() } label: { label() }.buttonStyle(.plain)
-        case "acceptance": NavigationLink { AcceptanceView() } label: { label() }.buttonStyle(.plain)
-        default: NavigationLink { ProjectTasksView() } label: { label() }.buttonStyle(.plain)
+        case "purchase": NavigationLink { ShoppingListView() } label: { face }.buttonStyle(.plain)
+        case "acceptance": NavigationLink { AcceptanceView() } label: { face }.buttonStyle(.plain)
+        default: NavigationLink { ProjectTasksView() } label: { face }.buttonStyle(.plain)
         }
     }
 
@@ -1024,6 +1026,9 @@ struct ObjectTeamCard: View {
 
     private func memberRow(_ member: ObjectTeamMember) -> some View {
         let role = ContactRole(rawValue: member.role)
+        var spoken = [member.name, subtitle(member, role: role)]
+        if member.shared { spoken.append("видно участникам объекта".tr) }
+        let label = spoken.joined(separator: ", ")
         return HStack(spacing: 10) {
             Button { editing = TeamDraft(member: member, isNew: false) } label: {
                 HStack(spacing: 12) {
@@ -1045,7 +1050,7 @@ struct ObjectTeamCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text(member.name + ", " + subtitle(member, role: role) + (member.shared ? ", " + "видно участникам объекта".tr : "")))
+            .accessibilityLabel(Text(label))
             .accessibilityHint(Text("Изменить"))
             if member.phone != nil || member.telegram != nil {
                 ContactActionsMenu(name: member.name, phone: member.phone, telegram: member.telegram,

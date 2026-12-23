@@ -469,10 +469,13 @@ struct TenderDetailView: View {
     private func lineRow(_ t: Tender, line: TenderLine, position: Int) -> some View {
         let median = t.medianPrice(at: position)
         let low = t.bids.compactMap { t.price($0, at: position) }.min()
+        // По строкам: одной суммой это выражение компилятор Xcode разбирает секундами.
+        let amount = HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.tr
+        let market: String? = line.market.map { String(format: "рынок %@ за ед.".tr, CalculationEngine.money($0)) }
+        let detail: String = market.map { amount + " · " + $0 } ?? amount
         return VStack(alignment: .leading, spacing: 6) {
             Text(line.name.tr).font(.footnote.weight(.semibold))
-            Text(HouseTakeoff.fmt(line.quantity, 1) + " " + line.unit.tr + (line.market.map { " · " + String(format: "рынок %@ за ед.".tr, CalculationEngine.money($0)) } ?? ""))
-                .font(.footnote).foregroundStyle(Theme.muted)
+            Text(detail).font(.footnote).foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(t.bids) { b in

@@ -40,10 +40,14 @@ print(phones[-1]['udid']+' '+phones[-1]['name'] if phones else '')")
 [ -n "$device" ] || stop "в Xcode нет симулятора iPhone. Xcode → Settings → Components → iOS."
 udid=${device%% *}
 echo "Симулятор: ${device#* } · ветка $(git branch --show-current) · коммит $(git rev-parse --short HEAD)"
+# Версия нужна тому, кто чинит: старый компилятор не осиливает длинные строки, которые новый принимает.
+echo "$(xcodebuild -version | tr '\n' ' ')· $(xcrun swift --version 2>/dev/null | grep -oE 'Swift version [0-9.]+' | head -1)"
 
 echo "$(date +%H:%M) сборка для симулятора…"
+# Собирать дальше после первой ошибки: одним запуском видны все, а не по одной за раз.
 if ! caffeinate -i xcodebuild -project Markaryan.xcodeproj -scheme Markaryan -configuration Debug -destination "id=$udid" \
-    -derivedDataPath "$OUT/DerivedData" CODE_SIGNING_ALLOWED=NO build > "$OUT/shots-build.log" 2>&1; then
+    -derivedDataPath "$OUT/DerivedData" -IDEBuildingContinueBuildingAfterErrors=YES CODE_SIGNING_ALLOWED=NO build \
+    > "$OUT/shots-build.log" 2>&1; then
   grep -E "error:" "$OUT/shots-build.log" | sort -u | head -60 >&2
   stop "приложение не собралось. Весь журнал: $OUT/shots-build.log"
 fi

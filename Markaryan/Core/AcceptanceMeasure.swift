@@ -184,6 +184,7 @@ enum AcceptanceMeasure {
 
     static func number(_ value: Double, digits: Int, minDigits: Int? = nil, locale: Locale) -> String {
         let f = NumberFormatter()
+        f.numberStyle = .decimal
         f.locale = locale
         f.minimumFractionDigits = min(minDigits ?? digits, digits)
         f.maximumFractionDigits = digits
