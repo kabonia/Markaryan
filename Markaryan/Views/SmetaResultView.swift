@@ -336,7 +336,7 @@ struct DocEstimateResultView: View {
         case .house: HouseEstimateParamsView(from: saveID)
         case .metal: MetalEstimateParamsView(from: saveID)
         case .look: HouseLookPage(params: OwnEstimate.form(HouseParams.self, from: saved?.answers) ?? HouseParams())
-        case .crew: SmetaCrewPage(result: result)
+        case .crew: SmetaCrewPage(result: result, key: saveID)
         case .shopping: ShoppingListView(importing: .estimate(key: "estimate-" + (saveID ?? result.title), title: result.title.tr, lines: goodsLines))
         }
     }
@@ -515,9 +515,10 @@ struct HouseLookPage: View {
 
 struct SmetaCrewPage: View {
     let result: DocEstimateResult
+    var key: String? = nil
 
     var body: some View {
-        ScrollView { DocCrewCard(result: result).padding(20).readableWidth() }
+        ScrollView { DocCrewCard(result: result, key: key).padding(20).readableWidth() }
             .screenBackground()
             .navigationTitle("Кого позвать").navigationBarTitleDisplayMode(.inline)
             .helperScreen("Кого позвать по смете")

@@ -576,6 +576,8 @@ extension TaxMode {
 /// мастеру уходит объём без цен. «Позвать» открывает запрос мастеру с объёмами этой специальности.
 struct DocCrewCard: View {
     let result: DocEstimateResult
+    /// Номер сохранённой сметы: с ней сравнят смету мастера.
+    var key: String? = nil
     @State private var calling: CallScope?
 
     struct CallScope: Identifiable {
@@ -657,7 +659,7 @@ struct DocCrewCard: View {
                 }
                 Text(priceNote.tr).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 CallMasterButton(scope: wholeScope)
-                NavigationLink { QuoteCheckView(against: result.id) } label: {
+                NavigationLink { QuoteCheckView(against: key) } label: {
                     Label("Мастер прислал смету? Сравнить предложение", systemImage: "checkmark.shield").font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.accent).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }

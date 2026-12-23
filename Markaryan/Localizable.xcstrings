@@ -413090,6 +413090,29 @@
           }
         }
       }
+    },
+    "Это картинка, а нужна 3D‑модель: USDZ, GLB, OBJ, STL или PLY.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That’s an image — a 3D model is needed: USDZ, GLB, OBJ, STL or PLY."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es una imagen; hace falta un modelo 3D: USDZ, GLB, OBJ, STL o PLY."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是图片，需要 3D 模型：USDZ、GLB、OBJ、STL 或 PLY。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
