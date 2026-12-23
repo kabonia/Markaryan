@@ -25,6 +25,10 @@ struct PlaceScreen: View {
         // `.id` обязателен: «комната ⌄ другая комната» меняет место на той же странице, и @State прошлой комнаты остался бы.
         case .room(let id, let tab): return AnyView(RoomPage(planID: id, tab: tab ?? .dims) { page.place = .room(id, $0) }.id(id))
         case .wall(let id, let wall): return AnyView(WallUnderTileView(planID: id, wall: wall).id(wall))
+        case .materialsRoom(let id): return AnyView(RoomBuyingPage(id: id))
+        case .priceRoom(let id): return AnyView(RoomPricePage(id: id))
+        case .drawingsRoom(let id): return AnyView(DrawingsPage(roomID: id))
+        case .networksRoom(let id): return AnyView(EngineeringScreen(focus: EngineeringFocus(room: id.uuidString)))
         case .apartment(let id): return AnyView(ApartmentPage(id: id).id(id))
         case .objectMap: return AnyView(ApartmentPage(id: nil))
         case .house(let id): return AnyView(HousePage(id: id))
@@ -154,6 +158,10 @@ struct PlaceScreen: View {
         case .send, .cad: return AnyView(ExportSendSheet(planID: nil, embedded: true))
         case .sendRoom(let id): return AnyView(ExportSendSheet(planID: id, embedded: true))
         case .sendTo(let member): return AnyView(ExportSendSheet(planID: nil, member: member, embedded: true))
+        // Незнакомое имя файла («report» придёт с разделом «Чертежи») — обычное окно «Отправить».
+        case .sendFile(let name):
+            let one = ExportSendSheet.Format(rawValue: name).map { Set([$0]) }
+            return AnyView(ExportSendSheet(planID: nil, formats: one, embedded: true))
         case .profile: return AnyView(MaketProfileView())
         case .credits: return AnyView(MaketCreditsView())
         case .creditsHistory: return AnyView(CreditsHistoryView(filter: .all))
@@ -236,7 +244,7 @@ struct PlaceLink<Label: View>: View {
     @Environment(\.placePage) private var page
 
     var body: some View {
-        if page == nil, place.shape == .page {
+        if page == nil, AppNavigator.shared.named(place).shape == .page {
             NavigationLink { PlaceView(place) } label: { label() }
         } else {
             Button { Haptics.tap(); AppNavigator.shared.open(place, from: page) } label: { label() }
@@ -344,7 +352,7 @@ private struct WindowRoot: View {
 
     private var ownHeader: Bool {
         switch page.place {
-        case .objects, .addRoom, .send, .sendRoom, .sendTo, .cad: return true
+        case .objects, .addRoom, .send, .sendRoom, .sendTo, .sendFile, .cad: return true
         default: return false
         }
     }
