@@ -556,12 +556,7 @@ struct CrewDoneCard: View {
         else { StatusTag("Принято", kind: .success, icon: "checkmark") }
     }
 
-    private var buttons: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { accept; giveBack }
-            VStack(spacing: 10) { accept; giveBack }
-        }
-    }
+    private var buttons: some View { MaketButtonRow { accept; giveBack } }
 
     private var accept: some View {
         Button { Haptics.success(); settle(store.acceptHandover(id)) } label: { MaketButtonFace(title: "Принять", icon: "checkmark", kind: primary ? .primary : .second) }

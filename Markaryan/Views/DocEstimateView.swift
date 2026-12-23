@@ -238,7 +238,7 @@ struct DocEstimateNewView: View {
                     // Что это за документ, как его читать, что в нём пропустить и где ловушки — без сети.
                     DocReadingCard(doc: $doc).padding(.top, -8)
                 }
-                HStack(spacing: 10) {
+                MaketButtonRow {
                     Button { importing = true } label: { SecondaryActionLabel(title: "PDF / Excel", icon: "doc.badge.plus") }
                     PhotosPicker(selection: $photos, maxSelectionCount: 20, matching: .images) { SecondaryActionLabel(title: "Фото листов", icon: "photo.on.rectangle") }
                 }

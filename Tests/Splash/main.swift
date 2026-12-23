@@ -1,7 +1,7 @@
 import Foundation
 
 // Заставка: складной метр остаётся метром (звенья не растягиваются, движение без рывков), в конце — ровный замкнутый
-// дом, в начале — пачка по центру; живая заставка показывается раз в день.
+// дом, в начале — пачка по центру; приложение открывается, когда готово, а линейка показывает загрузку честно.
 
 var failures = 0
 func check(_ ok: Bool, _ what: String) {
@@ -41,16 +41,30 @@ check(folded.joints.allSatisfy { near($0.x, 0, 1e-9) }, "сложенный ме
 check(near(folded.joints.map(\.y).min() ?? 9, -0.5) && near(folded.joints.map(\.y).max() ?? 9, 0.5), "пачка по центру")
 check(FoldingRuler.pose(at: -3) == folded && FoldingRuler.pose(at: 7) == house, "вне ролика — его края")
 
-// Раз в день: по календарному дню, а не через 24 часа; часы, переведённые назад, заставку не прячут навсегда.
-var calendar = Calendar(identifier: .gregorian)
-calendar.timeZone = TimeZone(secondsFromGMT: 3 * 3600)!
-func at(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
-    calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
-}
-check(SplashDay.isDue(last: nil, now: at(22, 9, 0), calendar: calendar), "первый запуск — с роликом")
-check(!SplashDay.isDue(last: at(22, 0, 5), now: at(22, 23, 55), calendar: calendar), "в тот же день — без ролика")
-check(SplashDay.isDue(last: at(22, 23, 55), now: at(23, 0, 5), calendar: calendar), "после полуночи — снова ролик")
-check(SplashDay.isDue(last: at(25, 9, 0), now: at(22, 9, 0), calendar: calendar), "часы перевели назад — ролик есть")
+// Картинка первого кадра: части не налезают друг на друга и помещаются в неё.
+let houseHeight = LaunchMark.base * (FoldingRuler.rise + FoldingRuler.width)
+check(near(houseHeight, LaunchMark.houseHeight, 0.5), "высота дома на картинке: \(houseHeight)")
+check(LaunchMark.titleTop > LaunchMark.houseTop + LaunchMark.houseHeight, "название ниже дома")
+check(LaunchMark.trackTop > LaunchMark.titleTop && LaunchMark.trackTop + LaunchMark.trackHeight < LaunchMark.height, "линейка ниже названия")
+check(LaunchMark.base * (1 + FoldingRuler.width) < LaunchMark.width && LaunchMark.width <= 320, "по ширине входит в самый узкий iPhone")
+
+check(LaunchMark.base * (1 + FoldingRuler.width) <= LaunchMark.houseHeight, "сложенный метр помещается на месте дома")
+
+// Экран загрузки: готово раньше — ролик доигрывает, дольше — ждём; касание и «Уменьшение движения» ролика не ждут.
+let long = SplashPlan.length
+check(!SplashPlan.opens(ready: true, elapsed: 0.4, tapped: false, still: false), "готово раньше — ролик доигрывает")
+check(SplashPlan.opens(ready: true, elapsed: long, tapped: false, still: false), "доиграл — сразу приложение")
+check(!SplashPlan.opens(ready: false, elapsed: 9, tapped: true, still: true), "не загрузилось — дом стоит, даже если коснулись")
+check(SplashPlan.opens(ready: true, elapsed: 0.4, tapped: true, still: false), "касание — сразу в приложение")
+check(SplashPlan.opens(ready: true, elapsed: 0, tapped: false, still: true), "без ролика — сразу")
+
+// Полоса: только вперёд, без скачков, и сама до конца не доходит, сколько бы ни шла загрузка.
+let fills = (0...600).map { SplashPlan.fill(at: Double($0) * 0.05) }
+check(fills[0] == 0 && zip(fills, fills.dropFirst()).allSatisfy { $1 > $0 && $1 - $0 < 0.04 }, "полоса идёт вперёд и плавно")
+check((fills.last ?? 1) < 0.97, "не готово — полоса не полная: \(fills.last ?? 0)")
+check(near(SplashPlan.finish(elapsed: 0.45, tapped: false, still: false), 1, 1e-9), "полоса доходит вместе с роликом")
+check(SplashPlan.finish(elapsed: 5, tapped: false, still: false) == SplashPlan.lastPush, "после ролика — быстро, но не прыжком")
+check(SplashPlan.finish(elapsed: 0.1, tapped: true, still: false) == SplashPlan.lastPush, "после касания — тоже")
 
 print(failures == 0 ? "Splash: всё верно" : "Splash: ошибок \(failures)")
 exit(failures == 0 ? 0 : 1)
