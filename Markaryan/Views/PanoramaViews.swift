@@ -361,10 +361,8 @@ struct PanoramaCaptureView: View {
     }
 
     private var cancelButton: some View {
-        Button {
+        Button("Отмена") {
             if model.captured > 0 { confirmCancel = true } else { model.stop(); dismiss() }
-        } label: {
-            Text("Отмена").font(.headline).maketHeaderPill()
         }
         .font(.headline).foregroundStyle(Theme.ink)
             .padding(.horizontal, 14).frame(minHeight: 44).glassSurface(in: MaketPlate())
