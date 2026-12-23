@@ -12,6 +12,38 @@ enum AccountArchive {
         case rest = "Остальное"
     }
 
+    /// Файл своих цен в корне архива; русский ключ. «Прайс работ» открывает его обратно.
+    static let prices = "Прайс работ"
+
+    /// Что вернётся, а что нет, — тремя списками: в «Прочтите» и на экране, до «Удалить аккаунт».
+    enum Fate: CaseIterable, Sendable {
+        case opens, reads, stays
+
+        /// Русский ключ.
+        var title: String {
+            switch self {
+            case .opens: return "Откроется в приложении"
+            case .reads: return "Для чтения"
+            case .stays: return "Не вошло — перенесёт только копия iPhone"
+            }
+        }
+
+        /// Уже переведено. `prices` — свои цены работ есть, их таблица в архиве.
+        func lines(prices: Bool) -> [String] {
+            func name(_ folder: Folder) -> String { folder.rawValue.tr }
+            switch self {
+            case .opens:
+                let objects = String(format: "«%@»: комнаты, деньги, закупка, работы и фото".tr, name(.objects))
+                return [objects] + (prices ? [String(format: "«%@»: ваши цены таблицей".tr, AccountArchive.prices.tr)] : [])
+            case .reads:
+                return [String(format: "«%@»: в PDF".tr, name(.estimates)),
+                        String(format: "«%1$@», «%2$@», «%3$@», «%4$@»: обычные файлы".tr, name(.photos), name(.videos), name(.renders), name(.walks))]
+            case .stays:
+                return ["Сметы и расчёты, чтобы править их дальше".tr, "Найденные цены и «Дом из комнат»".tr, "Кредиты, память Ники и настройки".tr]
+            }
+        }
+    }
+
     struct Item: Equatable, Sendable {
         var source: URL
         var folder: Folder
@@ -62,10 +94,11 @@ enum AccountArchive {
         return lost.isEmpty ? nil : lost.joined(separator: " ")
     }
 
-    /// «Прочтите» в корне архива: что в нём и как открыть обратно.
-    static func readme(app: String, objects: Int) -> String {
-        [String(format: "Архив приложения %@".tr, app),
-         String(format: "«Объекты» — копии ваших объектов (%lld). Откройте файл на iPhone, где есть приложение, — объект вернётся с комнатами, сметой, задачами и фото.".tr, objects),
-         "«Фото», «Видео», «Рендеры», «Прогулки» и «Сметы» — обычные файлы, они открываются на любом компьютере. «Остальное» — служебные файлы приложения.".tr].joined(separator: "\n\n")
+    /// «Прочтите» в корне архива: что в нём, что вернётся и как открыть обратно.
+    static func readme(app: String, objects: Int, prices: Bool = false) -> String {
+        let lists = Fate.allCases.map { fate in ([fate.title.tr] + fate.lines(prices: prices).map { "– " + $0 }).joined(separator: "\n") }
+        return ([String(format: "Архив приложения %@".tr, app)] + lists
+            + [String(format: "Как вернуть объект: откройте его файл на iPhone, где есть приложение. Объектов здесь: %lld.".tr, objects),
+               String(format: "«%@»: служебные файлы приложения.".tr, Folder.rest.rawValue.tr)]).joined(separator: "\n\n")
     }
 }

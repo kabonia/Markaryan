@@ -28,7 +28,7 @@ enum AccountData {
         return total
     }
 
-    /// Архив: копия каждого объекта (её приложение открывает обратно), фото, видео, рендеры, прогулки и сметы в PDF обычными
+    /// Архив: копия каждого объекта и свой прайс (их приложение открывает обратно), фото, видео, рендеры, прогулки и сметы в PDF обычными
     /// файлами → zip средствами системы (NSFileCoordinator .forUploading). Что‑то не скопировалось — остальное всё равно в архиве, а `warning`
     /// говорит, чего в нём нет.
     @MainActor static func archive(_ store: AppStore) async throws -> (url: URL, warning: String?) {
@@ -54,7 +54,8 @@ enum AccountData {
         let estimates = DocEstimateCenter.shared.saved.compactMap { saved in
             DocEstimateCenter.shared.result(saved.id).map { (title: saved.title, date: saved.date, result: $0) }
         }
-        let readme = AccountArchive.readme(app: Brand.name, objects: copies.count)
+        let prices = WorksPriceCSV.own()
+        let readme = AccountArchive.readme(app: Brand.name, objects: copies.count, prices: prices != nil)
         return try await Task.detached(priority: .userInitiated) {
             var lostFiles = 0
             // Сметы — теми же PDF, что уходят из «Отправить».
@@ -82,6 +83,7 @@ enum AccountData {
             for source in folders.map({ $0.appendingPathComponent(photoFolder, isDirectory: true) }).flatMap(inside) where !known.contains(source.lastPathComponent) {
                 copy(source, to: rest.appendingPathComponent(AccountArchive.Folder.photos.rawValue.tr, isDirectory: true).appendingPathComponent(source.lastPathComponent))
             }
+            if let prices { try Data(prices.utf8).write(to: folder.appendingPathComponent(AccountArchive.prices.tr + ".csv")) }
             try Data(readme.utf8).write(to: folder.appendingPathComponent("Прочтите".tr + ".txt"))
             return (try zip(folder, into: root), AccountArchive.warning(objects: lostObjects, files: lostFiles, partial: partial))
         }.value
