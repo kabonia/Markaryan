@@ -96,17 +96,23 @@ import UIKit
         }
     }
 
+    /// Просьба, которая ждёт занятый экран: новая заменяет прежнюю, как у навигатора.
+    private static var asked: Task<Void, Never>?
+
     /// Открыть место в его объекте. Другой объект: на занятом экране (идёт скан, подписывают акт) его не меняем — просьба ждёт, а
     /// студию или прогулку прежнего сначала закрываем.
     private static func go(_ place: AppPlace, object: UUID?) {
         let nav = AppNavigator.shared
+        asked?.cancel()
         guard let object, object != store.activeProjectID, workspace(object) != nil else { nav.go(place); return }
-        Task {
-            while nav.busy { try? await Task.sleep(for: .milliseconds(300)) }
+        asked = Task {
+            while nav.busy, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
             _ = await nav.closeWindows()
             store.selectProject(object)
             // Навигатор узнаёт о смене объекта с ближайшей перерисовкой и начинает вкладки сначала.
             try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled else { return }
             nav.go(place)
         }
     }
