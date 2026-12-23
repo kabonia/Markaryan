@@ -166,7 +166,9 @@ check(unsent(["task:1": before], since: nil) && !unsent(["task:1": before], shar
 // MARK: Слова
 
 check(ObjectPeople.headline(others: 0) == "Только вы" && ObjectPeople.headline(others: 2) == "Вы и ещё 2", "сколько видят")
-check(ObjectPeople.summary(code: nil, nil) == "Только вы" && ObjectPeople.summary(code: "ABCDEFGH", nil) == "Открыт по коду", "строка для других экранов без списка")
+check(ObjectPeople.summary(code: nil, nil) == "по коду и по ссылкам" && ObjectPeople.summary(code: "ABCDEFGH", nil) == "Открыт по коду", "списка ещё не было — «только вы» не говорим")
+check(ObjectPeople.summary(code: nil, AccessSnapshot()) == "по коду и по ссылкам" && ObjectPeople.summary(code: nil, AccessSnapshot(linksKnown: true)) == "Только вы", "ссылки прочитаны и их нет — только вы")
+check(ObjectPeople.summary(code: nil, AccessSnapshot(links: list, linksKnown: true)) == "Только вы · ссылок: 5", "без кода, но со ссылками")
 var known = AccessSnapshot(code: "ABCDEFGH", people: people, links: list, at: now)
 check(ObjectPeople.summary(code: "ABCDEFGH", known) == "Вы и ещё 2 · ссылок: 5", "строка со списком")
 known.detailed = false; known.count = 3; known.people = []; known.links = []

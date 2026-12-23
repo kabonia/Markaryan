@@ -476,15 +476,13 @@ enum ObjectPeople {
         others > 0 ? String(format: "Вы и ещё %lld".tr, others) : "Только вы".tr
     }
 
-    /// Одна строка о доступе для других экранов: «Только вы», «Вы и ещё 2 · ссылок: 3», «Открыт по коду».
+    /// Одна строка о доступе для других экранов: «Только вы», «Вы и ещё 2 · ссылок: 3». Пока списка не было, говорим только
+    /// то, что знаем: «Открыт по коду» — или о чём этот список.
     static func summary(code: String?, _ list: AccessSnapshot?) -> String {
-        let links = list?.links.filter(\.bound).count ?? 0
-        let people: String
-        if let list, code != nil, list.code != nil {
-            people = headline(others: list.othersCount)
-        } else {
-            people = code == nil ? "Только вы".tr : "Открыт по коду".tr
+        guard let list, code == nil ? list.linksKnown != nil : list.code != nil else {
+            return code == nil ? "по коду и по ссылкам".tr : "Открыт по коду".tr
         }
+        let people = headline(others: code == nil ? 0 : list.othersCount), links = list.links.filter(\.bound).count
         return links > 0 ? people + " · " + String(format: "ссылок: %lld".tr, links) : people
     }
 

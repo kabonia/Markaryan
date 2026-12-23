@@ -487,6 +487,15 @@ private struct AccessFarewell: Codable {
         await reading.value
     }
 
+    /// Для строки на других экранах: обновить, если прочитанному больше минуты.
+    func freshen(_ object: UUID, store: AppStore) async {
+        if let list = list(object), list.linksKnown != nil, Date().timeIntervalSince(list.at) < 60 { return }
+        await load(object, store: store)
+    }
+
+    /// Одна строка о доступе: «Вы и ещё 2 · ссылок: 3».
+    func summary(_ object: UUID) -> String { ObjectPeople.summary(code: code(object), list(object)) }
+
     /// false — пока читали, всё изменилось: прочитать заново.
     private func read(_ object: UUID, _ store: AppStore) async -> Bool {
         let before = revision

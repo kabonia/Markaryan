@@ -758,14 +758,15 @@ private struct WhoSeesLostCard: View {
 
 /// Строка «Кто видит объект» для «Команды» и «Данных и аккаунта»: сразу видно, сколько людей и ссылок.
 struct WhoSeesRow: View {
+    @EnvironmentObject private var store: AppStore
     @ObservedObject private var access = ObjectAccessCenter.shared
     let object: UUID
     var separator = false
     let action: () -> Void
 
     var body: some View {
-        MaketActionRow(symbol: "eye", title: "Кто видит объект", detail: ObjectPeople.summary(code: access.code(object), access.list(object)),
-                       separator: separator, clip: "team", action: action)
+        MaketActionRow(symbol: "eye", title: "Кто видит объект", detail: access.summary(object), separator: separator, clip: "team", action: action)
+            .task(id: object) { await access.freshen(object, store: store) }
     }
 }
 
