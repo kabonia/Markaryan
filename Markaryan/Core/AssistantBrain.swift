@@ -961,8 +961,9 @@ enum AssistantToolCatalog {
                       args: ["kind": "string? — door, window, arch, opening", "room": room, "wall": "int? — номер стены"]),
         AssistantTool("studio.listItems", "Назвать, что стоит в комнате", args: ["room": room]),
         AssistantTool("studio.listDetails", "Назвать, что нашёл скан: короба, ниши, радиаторы…", args: ["room": room]),
-        AssistantTool("studio.open", "Открыть в студии лист, настройки, отправку, снимок",
-                      args: ["what": "string — estimate, settings, sheet-furniture (каталог), sheet-rooms, sheet-walls, sheet-finish, sheet-close, share, drawings, dxf, share-plan, fit, ai-design, draft, hd, 360, walk, window, networks, measure, camera-eye, object-size"]),
+        // Что значат слова — в описании: аргумент длиннее 240 знаков сервер обрежет, и конец списка Ника не увидит.
+        AssistantTool("studio.open", "Открыть в студии лист, настройки, отправку, снимок. settings — вид и привязки, sheet-furniture — каталог, share-plan — картинка, walk — прогулка, window — вид из окна, networks — электрика и трубы, measure — рулетка",
+                      args: ["what": "string — estimate, settings, sheet-furniture, sheet-rooms, sheet-walls, sheet-finish, sheet-search, sheet-close, share, drawings, dxf, share-plan, fit, ai-design, draft, hd, walk, window, 360, networks, measure, camera-eye, object-size"]),
         AssistantTool("studio.viewPref", "Лист «Вид»: включить или выключить",
                       args: ["pref": "string — snapWalls (привязка к стенам), snapObjects, snapGrid, lockWalls (закрепить стены), hideFurniture, dimsInside (размеры внутри), dimsOutside",
                              "on": "bool — включить"]),
